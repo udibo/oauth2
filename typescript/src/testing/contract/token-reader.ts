@@ -1,5 +1,5 @@
 /**
- * Contract test suite for {@link TokenReaderInterface} implementations.
+ * Contract test suite for {@link TokenReader} implementations.
  *
  * A resource server only ever calls `getToken`, so the contract is small
  * and strict: an accepted token comes back with the same access-token
@@ -14,17 +14,17 @@
  * @example
  * ```ts
  * import { runTokenReaderContractTests } from "@udibo/oauth2/testing/contract";
- * import type { ClientInterface, TokenReaderInterface } from "@udibo/oauth2/server";
+ * import type { Client, TokenReader } from "@udibo/oauth2/server";
  *
  * interface AppUser {
  *   id: string;
  *   username: string;
  * }
  * declare function freshTokenReader(): Promise<
- *   TokenReaderInterface<ClientInterface, AppUser>
+ *   TokenReader<{ client: Client; user: AppUser }>
  * >;
  *
- * runTokenReaderContractTests<ClientInterface, AppUser>({
+ * runTokenReaderContractTests<{ client: Client; user: AppUser }>({
  *   setup: async () => ({
  *     reader: await freshTokenReader(),
  *     validAccessToken: "seeded-token",
@@ -38,18 +38,13 @@
  */
 
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
-import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
-import type { TokenReaderInterface } from "../../server/services/token.ts";
+import type { OAuth2Types } from "../../models/types.ts";
+import type { TokenReader } from "../../server/services/token.ts";
 
 /** The reader under test plus the tokens the suite exercises it with. */
-export interface TokenReaderContractFixture<
-  C extends ClientInterface,
-  U,
-  S extends ScopeInterface = BasicScope,
-> {
+export interface TokenReaderContractFixture<App extends OAuth2Types> {
   /** The reader under test. */
-  reader: TokenReaderInterface<C, U, S>;
+  reader: TokenReader<App>;
   /** An access token the reader must accept. */
   validAccessToken: string;
   /** What the accepted token must project. */
@@ -72,30 +67,24 @@ export interface TokenReaderContractFixture<
 }
 
 /** Options for {@link runTokenReaderContractTests}. */
-export interface TokenReaderContractOptions<
-  C extends ClientInterface,
-  U,
-  S extends ScopeInterface = BasicScope,
-> {
+export interface TokenReaderContractOptions<App extends OAuth2Types> {
   /**
    * Builds a fresh fixture for each test. Must be isolated — one test
    * leaking state into another defeats the contract guarantees.
    */
   setup():
-    | Promise<TokenReaderContractFixture<C, U, S>>
-    | TokenReaderContractFixture<C, U, S>;
+    | Promise<TokenReaderContractFixture<App>>
+    | TokenReaderContractFixture<App>;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
 }
 
-/** Runs the {@link TokenReaderInterface} contract suite. */
-export function runTokenReaderContractTests<
-  C extends ClientInterface,
-  U,
-  S extends ScopeInterface = BasicScope,
->(options: TokenReaderContractOptions<C, U, S>): void {
-  describe(options.describeName ?? "TokenReaderInterface contract", () => {
-    let fixture: TokenReaderContractFixture<C, U, S>;
+/** Runs the {@link TokenReader} contract suite. */
+export function runTokenReaderContractTests<App extends OAuth2Types>(
+  options: TokenReaderContractOptions<App>,
+): void {
+  describe(options.describeName ?? "TokenReader contract", () => {
+    let fixture: TokenReaderContractFixture<App>;
 
     beforeEach(async () => {
       fixture = await options.setup();

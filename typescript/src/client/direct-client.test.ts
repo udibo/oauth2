@@ -21,7 +21,6 @@ import {
   withServices,
 } from "../testing/_test_fixtures.ts";
 import {
-  AccessDeniedError,
   AccountSelectionRequiredError,
   ConsentRequiredError,
   InteractionRequiredError,
@@ -53,8 +52,14 @@ import {
   opaqueTokenGenerator,
 } from "../server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const ISSUER = "http://localhost";
 const TOKEN_URL = `${ISSUER}/token`;
@@ -1061,7 +1066,7 @@ describe("DirectClient", () => {
       expect(calls).toBe(3);
     });
 
-    it("rejects with access_denied when aborted mid-wait", async () => {
+    it("rejects with the signal reason when aborted mid-wait", async () => {
       using time = new FakeTime();
       const controller = new AbortController();
       const client = new DirectClient({
@@ -1084,7 +1089,7 @@ describe("DirectClient", () => {
       });
       await time.tickAsync(0);
       controller.abort();
-      await rejection(() => promise, AccessDeniedError);
+      await expect(promise).rejects.toMatchObject({ name: "AbortError" });
     });
   });
 

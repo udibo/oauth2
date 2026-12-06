@@ -533,7 +533,7 @@ accepting both issuers needs no second resource server. Chain a `JwksTokenReader
 for the destination with the reader you already use for the old tokens:
 
 ```ts
-import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import type { TokenReader } from "@udibo/oauth2/server";
 import { JwksTokenReader } from "@udibo/oauth2/server/resource";
 
 interface Client {
@@ -544,17 +544,17 @@ interface User {
   id: string;
 }
 
-declare const previousTokens: TokenReaderInterface<Client, User>;
+declare const previousTokens: TokenReader<{ client: Client; user: User }>;
 declare const previousClientIds: string[];
 
-const destinationTokens = new JwksTokenReader<Client, User>({
+const destinationTokens = new JwksTokenReader<{ client: Client; user: User }>({
   issuer: "https://auth.example.com",
   audience: "https://api.example.com",
   getClient: (claims) => ({ id: String(claims.client_id) }),
   getUser: (claims) => ({ id: claims.sub }),
 });
 
-export const tokenReader: TokenReaderInterface<Client, User> = {
+export const tokenReader: TokenReader<{ client: Client; user: User }> = {
   async getToken(accessToken) {
     let failure: unknown;
     try {

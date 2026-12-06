@@ -5,10 +5,9 @@
  */
 
 import { isPast } from "../../utils/_expiry.ts";
+import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
 import type { RefreshTokenStore } from "../services/token.ts";
-import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import {
   InvalidGrantError,
   InvalidRequestError,
@@ -44,25 +43,23 @@ const REPLAY_GRACE_CLOCK_TOLERANCE_SECONDS = 300;
 
 /** Services required by the refresh token grant. */
 export interface RefreshTokenGrantServices<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> extends GrantServices<Client, User, S> {
+  App extends OAuth2Types,
+> extends GrantServices<App> {
   /** Issues tokens and rotates refresh tokens in one atomic step. */
-  tokenService: RefreshTokenStore<Client, User, S>;
+  tokenService: RefreshTokenStore<App>;
 }
 
 /**
  * What the refresh grant observed when a rotated-out refresh token was
  * replayed. Passed to {@link RefreshTokenGrantOptions.onTokenReuse}.
  */
-export interface TokenReuseEvent<Client extends ClientInterface, User> {
+export interface TokenReuseEvent<App extends OAuth2Types> {
   /** The rotation family the replayed token belonged to. */
   familyId: string;
   /** The client the replayed token was issued to. */
-  client: Client;
+  client: App["client"];
   /** The user the replayed token was issued for, if any. */
-  user?: User;
+  user?: App["user"];
   /** Whether {@linkcode TokenStore.revokeFamily} revoked anything. */
   familyRevoked: boolean;
 }
@@ -71,11 +68,10 @@ export interface TokenReuseEvent<Client extends ClientInterface, User> {
  * Options for configuring the refresh token grant. The grant always issues a
  * refresh token, so `allowRefreshToken` is not offered.
  */
-export interface RefreshTokenGrantOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> extends Omit<GrantOptions<S>, "allowRefreshToken"> {
+export interface RefreshTokenGrantOptions<App extends OAuth2Types> extends Omit<
+  GrantOptions,
+  "allowRefreshToken"
+> {
   /**
    * Called when reuse detection catches a rotated-out refresh token being
    * replayed by the client it was issued to (after the family was revoked) —
@@ -86,7 +82,7 @@ export interface RefreshTokenGrantOptions<
    * rethrown, so a failing security-logging hook cannot change the
    * client-facing `invalid_grant` a replayed token always yields.
    */
-  onTokenReuse?: (event: TokenReuseEvent<Client, User>) => void | Promise<void>;
+  onTokenReuse?: (event: TokenReuseEvent<App>) => void | Promise<void>;
   /**
    * Seconds after a refresh token is rotated during which presenting it again
    * is answered with `invalid_grant` but not treated as reuse: the family
@@ -141,28 +137,12 @@ export interface RefreshTokenGrantOptions<
   resourceIndicators?: boolean;
 }
 
-/**
- * The refresh token grant type.
- * https://datatracker.ietf.org/doc/html/rfc6749.html#section-6
- *
- * Allows clients to obtain a new access token using a refresh token
- * without requiring the user to re-authenticate.
- */
-export class RefreshTokenGrant<
+/** The implementation behind {@linkcode RefreshTokenGrant}. */
+class RefreshTokenGrantClass<
   // oxlint-disable-next-line typescript/no-explicit-any
-  Client extends ClientInterface = any,
+  App extends OAuth2Types = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  User = any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-  S extends ScopeInterface = any,
-> implements Grant<
-  Client,
-  User,
-  S,
-  RefreshTokenGrantServices<Client, User, S>
-> {
-  /** Constructor used to parse scope strings into scope objects. */
-  readonly Scope: ScopeConstructor<S>;
+> implements Grant<App, RefreshTokenGrantServices<App>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -175,9 +155,7 @@ export class RefreshTokenGrant<
   readonly requiredServices: GrantServiceRequirements;
   /** The parameters this grant reads once. */
   readonly singletonParameters: readonly string[] = ["refresh_token", "scope"];
-  #onTokenReuse?: (
-    event: TokenReuseEvent<Client, User>,
-  ) => void | Promise<void>;
+  #onTokenReuse?: (event: TokenReuseEvent<App>) => void | Promise<void>;
   readonly #replayGraceSeconds: number;
   /**
    * Whether single-resource indicators are enabled. See
@@ -186,9 +164,8 @@ export class RefreshTokenGrant<
   readonly resourceIndicators: boolean;
 
   /** Creates the grant from its {@linkcode RefreshTokenGrantOptions}. */
-  constructor(options: RefreshTokenGrantOptions<Client, User, S> = {}) {
+  constructor(options: RefreshTokenGrantOptions<App> = {}) {
     const settings = grantSettings({ ...options, allowRefreshToken: true });
-    this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
       tokenService: [
@@ -221,8 +198,8 @@ export class RefreshTokenGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: RefreshTokenGrantServices<Client, User, S>,
-  ): Promise<AuthenticatedClient<Client>> {
+    services: RefreshTokenGrantServices<App>,
+  ): Promise<AuthenticatedClient<App["client"]>> {
     return await authenticateRequestClient(
       request,
       body,
@@ -260,10 +237,10 @@ export class RefreshTokenGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: RefreshTokenGrantServices<Client, User, S>,
-    { client, method }: AuthenticatedClient<Client>,
+    services: RefreshTokenGrantServices<App>,
+    { client, method }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
-  ): Promise<RefreshToken<Client, User, S>> {
+  ): Promise<RefreshToken<App>> {
     const { tokenService } = services;
 
     const refreshTokenStr = body.get("refresh_token");
@@ -337,9 +314,9 @@ export class RefreshTokenGrant<
     let nextScope = scope;
     const requestedScopeText = body.get("scope");
     if (typeof requestedScopeText === "string") {
-      const requestedScope = parseScope(this.Scope, requestedScopeText);
+      const requestedScope = parseScope(requestedScopeText);
       if (requestedScope) {
-        if (!scope || !scope.has(requestedScope)) {
+        if (!scope || !scope.isSupersetOf(requestedScope)) {
           throw new InvalidScopeError(
             "requested scope exceeds the scope of the original grant",
           );
@@ -370,9 +347,9 @@ export class RefreshTokenGrant<
       extensions: bindingExtensions(binding),
     });
 
-    const nextRefreshToken: RefreshToken<Client, User, S> =
+    const nextRefreshToken: RefreshToken<App> =
       "refreshToken" in nextToken
-        ? (nextToken as RefreshToken<Client, User, S>)
+        ? (nextToken as RefreshToken<App>)
         : {
             ...nextToken,
             refreshToken: currentToken.refreshToken,
@@ -399,8 +376,8 @@ export class RefreshTokenGrant<
   }
 
   async #withinReplayGrace(
-    tokenService: RefreshTokenGrantServices<Client, User, S>["tokenService"],
-    replayed: RefreshToken<Client, User, S>,
+    tokenService: RefreshTokenGrantServices<App>["tokenService"],
+    replayed: RefreshToken<App>,
   ): Promise<boolean> {
     const { rotatedAt, familyId } = replayed;
     if (this.#replayGraceSeconds === 0 || !rotatedAt || !familyId) {
@@ -425,7 +402,7 @@ export class RefreshTokenGrant<
     );
   }
 
-  async #notifyTokenReuse(event: TokenReuseEvent<Client, User>): Promise<void> {
+  async #notifyTokenReuse(event: TokenReuseEvent<App>): Promise<void> {
     if (!this.#onTokenReuse) return;
     try {
       await this.#onTokenReuse(event);
@@ -437,3 +414,45 @@ export class RefreshTokenGrant<
     }
   }
 }
+/**
+ * The constructor of {@linkcode RefreshTokenGrant}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface RefreshTokenGrantConstructor {
+  /**
+   * Builds a {@linkcode RefreshTokenGrant} whose client and user types come from the
+   * authorization server slot it is put in.
+   */
+  new (
+    options?: RefreshTokenGrantOptions<AnyOAuth2Types>,
+  ): RefreshTokenGrant<AnyOAuth2Types>;
+  /**
+   * Builds a {@linkcode RefreshTokenGrant} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <
+    // oxlint-disable-next-line typescript/no-explicit-any
+    App extends OAuth2Types = any,
+  >(
+    options?: RefreshTokenGrantOptions<App>,
+  ): RefreshTokenGrant<App>;
+  /** The prototype every {@linkcode RefreshTokenGrant} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: RefreshTokenGrant<any>;
+}
+
+/**
+ * The refresh token grant type.
+ * https://datatracker.ietf.org/doc/html/rfc6749.html#section-6
+ *
+ * Allows clients to obtain a new access token using a refresh token
+ * without requiring the user to re-authenticate.
+ */
+export const RefreshTokenGrant: RefreshTokenGrantConstructor =
+  RefreshTokenGrantClass;
+/** A {@linkcode RefreshTokenGrant} instance, typed for the application's `{ client; user }` types. */
+export type RefreshTokenGrant<
+  // oxlint-disable-next-line typescript/no-explicit-any
+  App extends OAuth2Types = any,
+> = RefreshTokenGrantClass<App>;

@@ -21,24 +21,13 @@ routing. For a Hono app you use its subclass `HonoResourceServer` (from
 
 The resource server itself never talks to a database or an identity provider. It
 delegates token lookup to a `tokenService` — any object implementing
-`TokenReaderInterface` from `@udibo/oauth2/server`:
+`TokenReader` from `@udibo/oauth2/server`:
 
 ```ts
-import type {
-  ScopeInterface,
-  BasicScope,
-  ClientInterface,
-  Token,
-} from "@udibo/oauth2/server";
+import type { OAuth2Types, Token } from "@udibo/oauth2/server";
 
-interface TokenReaderInterface<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
-  getToken(
-    accessToken: string,
-  ): Promise<Token<Client, User, Scope> | undefined>;
+interface TokenReader<App extends OAuth2Types> {
+  getToken(accessToken: string): Promise<Token<App> | undefined>;
 }
 ```
 
@@ -71,7 +60,7 @@ interface User {
   username?: string;
 }
 
-const tokenReader = new IntrospectionTokenReader<Client, User>({
+const tokenReader = new IntrospectionTokenReader<{ client: Client; user: User }>({
   introspectionEndpoint: "https://auth.example.com/oauth2/introspect",
   clientId: "my-api",
   clientSecret: process.env.INTROSPECTION_CLIENT_SECRET!,
@@ -108,7 +97,7 @@ the seam for mTLS, retries, or a different bound; note that an injected `fetch`
 which ignores `AbortSignal` also ignores `fetchTimeoutMs`:
 
 ```ts ignore
-const tokenReader = new IntrospectionTokenReader<Client, User>({
+const tokenReader = new IntrospectionTokenReader<{ client: Client; user: User }>({
   // …
   fetch: (input, init) =>
     fetch(input, { ...init, signal: AbortSignal.timeout(2_000) }),
@@ -132,7 +121,7 @@ only when its `token_type` names a bearer token, so a refresh token presented as
 `Authorization: Bearer …` resolves to `undefined` (`invalid_token`) rather than
 bypassing rotation and reuse detection. The consequence is that this reader
 cannot read an authorization server that omits `token_type` from active
-responses. A custom `TokenReaderInterface` over introspection needs the same
+responses. A custom `TokenReader` over introspection needs the same
 check.
 
 ## Strategy 2: Local JWT validation against the JWKS endpoint
@@ -161,7 +150,7 @@ interface User {
   username?: string;
 }
 
-const tokenReader = new JwksTokenReader<Client, User>({
+const tokenReader = new JwksTokenReader<{ client: Client; user: User }>({
   issuer: "https://auth.example.com",
   audience: "https://api.example.com",
   getClient: (claims) => ({ id: String(claims.client_id) }),
@@ -297,7 +286,7 @@ interface User {
   id: string;
 }
 
-const tokenReader = new CombinedTokenReader<Client, User>({
+const tokenReader = new CombinedTokenReader<{ client: Client; user: User }>({
   jwt: new JwksTokenReader({
     issuer: "https://auth.example.com",
     audience: "https://api.example.com",
@@ -340,7 +329,7 @@ one authorization server serves several APIs, check the introspected
 introspection reports an `aud` you can check.
 
 A fourth option worth naming: if your API shares a database with the
-authorization server, implement `TokenReaderInterface` directly against that
+authorization server, implement `TokenReader` directly against that
 token table — no HTTP and no JWT parsing. The
 [`app-with-own-auth`](https://github.com/udibo/oauth2/tree/main/typescript/examples/hono/app-with-own-auth)
 example uses this in-process shape.
@@ -348,8 +337,8 @@ example uses this in-process shape.
 ## A minimal protected API
 
 With a token reader in hand, construct the Hono resource server and mount its
-middleware. The `resolve` option supplies the services for each request; for an
-application API it's a constant function returning the same reader every time.
+middleware. The `services` option holds the token reader it checks every
+request with.
 
 ```ts
 import { Hono } from "hono";
@@ -357,7 +346,7 @@ import {
   HonoResourceServer,
   type HonoResourceServerVariables,
 } from "@udibo/oauth2/hono/resource-server";
-import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import type { TokenReader } from "@udibo/oauth2/server";
 
 interface Client {
   id: string;
@@ -368,15 +357,15 @@ interface User {
   username?: string;
 }
 
-declare const tokenReader: TokenReaderInterface<Client, User>;
+declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
-const resourceServer = new HonoResourceServer<Client, User>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
+  services: { tokenService: tokenReader },
   realm: "Example API",
 });
 
 const app = new Hono<{
-  Variables: HonoResourceServerVariables<Client, User>;
+  Variables: HonoResourceServerVariables<{ client: Client; user: User }>;
 }>();
 
 app.get("/api/public", (c) => c.json({ message: "No token required." }));
@@ -416,7 +405,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 
 declare const app: Hono;
-declare const resourceServer: HonoResourceServer<{ id: string }, { id: string }>;
+declare const resourceServer: HonoResourceServer<{ client: { id: string }; user: { id: string } }>;
 
 app.use("/api/*", bodyLimit({ maxSize: 64 * 1024 }));
 app.use("/api/*", resourceServer.protect());
@@ -431,7 +420,7 @@ the authenticated context on `res.locals`, so `getContext(res)` reads it back:
 ```ts
 import express from "express";
 import { ExpressResourceServer } from "@udibo/oauth2/express/resource-server";
-import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import type { TokenReader } from "@udibo/oauth2/server";
 
 interface Client {
   id: string;
@@ -441,10 +430,10 @@ interface User {
   id: string;
 }
 
-declare const tokenReader: TokenReaderInterface<Client, User>;
+declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
-const resourceServer = new ExpressResourceServer<Client, User>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+const resourceServer = new ExpressResourceServer<{ client: Client; user: User }>({
+  services: { tokenService: tokenReader },
   realm: "Example API",
 });
 
@@ -482,7 +471,7 @@ resource server accepts bound tokens under the `DPoP` scheme:
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import {
   MemoryDpopReplayStore,
-  type TokenReaderInterface,
+  type TokenReader,
 } from "@udibo/oauth2/server";
 
 interface Client {
@@ -493,13 +482,11 @@ interface User {
   id: string;
 }
 
-declare const tokenReader: TokenReaderInterface<Client, User>;
+declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
-const resourceServer = new HonoResourceServer<Client, User>({
-  resolve: () => ({
-    services: { tokenService: tokenReader },
-    origin: "https://api.example.com",
-  }),
+const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
+  services: { tokenService: tokenReader },
+  origin: "https://api.example.com",
   dpop: { replayStore: new MemoryDpopReplayStore() },
 });
 ```
@@ -527,10 +514,10 @@ token lookup — and emits the identical `insufficient_scope` response:
 ```ts
 import type { Handler, Hono } from "hono";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
 declare const app: Hono;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 declare const listItems: Handler;
 declare const createItem: Handler;
 
@@ -560,10 +547,10 @@ authorization server's `introspectionClaims` option is what puts them there):
 ```ts
 import type { Handler, Hono } from "hono";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import { Scope, type Client } from "@udibo/oauth2/server";
 
 declare const app: Hono;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 declare const createPost: Handler;
 declare const removePost: Handler;
 
@@ -571,7 +558,10 @@ app.use("/api/*", resourceServer.protect());
 
 app.post(
   "/api/posts",
-  resourceServer.require({ scope: ["posts:write"], permission: ["posts:write"] }),
+  resourceServer.require({
+    scope: new Scope("posts:write"),
+    permission: ["posts:write"],
+  }),
   createPost,
 );
 
@@ -604,10 +594,10 @@ on the object in a handler, where the semantics stay visible:
 ```ts
 import type { Context } from "hono";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
 declare const c: Context;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 
 const { authorization } = resourceServer.getContext(c);
 authorization.can("posts:write"); // permission — the recommended check
@@ -745,7 +735,7 @@ logs.
 
 ```ts
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import type { TokenReader } from "@udibo/oauth2/server";
 
 interface Client {
   id: string;
@@ -756,10 +746,10 @@ interface User {
   username?: string;
 }
 
-declare const tokenReader: TokenReaderInterface<Client, User>;
+declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
-const resourceServer = new HonoResourceServer<Client, User>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
+  services: { tokenService: tokenReader },
   realm: "Example API",
   errorFormat: "problem-details",
 });
@@ -865,11 +855,11 @@ request, then your `resourceServer.protect()` validates it as usual:
 import type { Hono } from "hono";
 import type { HonoBff } from "@udibo/oauth2/hono/bff";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
 declare const app: Hono;
 declare const bff: HonoBff;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 
 app.use("/api/*", bff.attachToken(), resourceServer.protect());
 ```

@@ -17,7 +17,7 @@
  * @module
  */
 
-import { type ScopeInterface, BasicScope } from "./scope.ts";
+import { Scope } from "./scope.ts";
 
 /**
  * The active organization a credential was issued in: the one organization
@@ -46,8 +46,12 @@ export interface OrganizationContext {
  * object in a handler instead, where the semantics stay visible.
  */
 export interface RequireConditions {
-  /** Scope tokens the client must have been granted, all of them. */
-  scope?: readonly string[];
+  /**
+   * Scope the client must have been granted, parsed once where the condition
+   * is built. The resource server decides it with
+   * {@linkcode ResourceServer.scopeSatisfies}.
+   */
+  scope?: Scope;
   /** Permissions the subject must hold, all of them ({@link Authorization.can}). */
   permission?: readonly string[];
   /** Issuer-wide roles the subject must hold, all of them ({@link Authorization.hasRole}). */
@@ -96,7 +100,7 @@ export type AuthorizationFailure =
 /** The parts an {@link Authorization} is constructed from. */
 export interface AuthorizationInit {
   /** The scope granted to the client, when known. */
-  scope?: ScopeInterface | null;
+  scope?: Scope | null;
   /** Issuer-wide role slugs the subject holds, outside any organization. */
   roles?: Iterable<string>;
   /** Permissions the subject holds (issuer-wide plus the active organization's). */
@@ -132,7 +136,7 @@ export interface AuthorizationInit {
  */
 export class Authorization {
   /** The scope granted to the client, or `null` when unknown. */
-  readonly scope: ScopeInterface | null;
+  readonly scope: Scope | null;
   /** Issuer-wide role slugs the subject holds, outside any organization. */
   readonly roles: ReadonlySet<string>;
   /** Permissions the subject holds in the credential's scope of issue. */
@@ -154,7 +158,7 @@ export class Authorization {
    * named scopes. `false` when the granted scope is unknown.
    */
   hasScope(scope: string): boolean {
-    return this.scope?.has(new BasicScope(scope)) ?? false;
+    return this.scope?.isSupersetOf(new Scope(scope)) ?? false;
   }
 
   /**
@@ -260,7 +264,7 @@ function stringsOf(value: unknown): string[] {
  */
 export function authorizationFromClaims(
   claims: Record<string, unknown> | null | undefined,
-  scope?: ScopeInterface | null,
+  scope?: Scope | null,
 ): Authorization {
   const orgId = claims?.org_id;
   const orgSlug = claims?.org_slug;
@@ -288,7 +292,10 @@ export function assertRequireConditions(conditions: RequireConditions): void {
   if (typeof conditions !== "object" || conditions === null) {
     throw new TypeError("require conditions must be an object");
   }
-  for (const key of ["scope", "permission", "role", "orgRole"] as const) {
+  if (conditions.scope !== undefined && !(conditions.scope instanceof Scope)) {
+    throw new TypeError("scope must be a Scope");
+  }
+  for (const key of ["permission", "role", "orgRole"] as const) {
     const list: unknown = conditions[key];
     if (list === undefined) continue;
     if (

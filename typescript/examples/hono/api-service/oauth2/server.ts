@@ -14,7 +14,7 @@
  * fields (email, roles, tenant), claim them in `getUser` here.
  *
  * If your resource server shares a database with the authorization
- * server, replace the token reader with a direct `TokenReaderInterface`
+ * server, replace the token reader with a direct `TokenReader`
  * implementation that queries that DB.
  *
  * Testing note: {@linkcode tokenReader} is exported as well so tests can
@@ -54,10 +54,10 @@ export const REDIRECT_URI = `${config.publicUrl}/dev/callback`;
 export const PKCE_COOKIE = "demo_pkce_verifier";
 
 /** Exposed so tests can stub `getToken` directly. */
-export const tokenReader = new IntrospectionTokenReader<
-  ExampleClient,
-  ExampleUser
->({
+export const tokenReader = new IntrospectionTokenReader<{
+  client: ExampleClient;
+  user: ExampleUser;
+}>({
   introspectionEndpoint: `${AUTH_SERVER_URL}/oauth2/introspect`,
   clientId: CLIENT_ID,
   clientSecret: CLIENT_SECRET,
@@ -66,10 +66,10 @@ export const tokenReader = new IntrospectionTokenReader<
     data.sub ? { id: data.sub, username: data.username } : undefined,
 });
 
-export const resourceServer = new HonoResourceServer<
-  ExampleClient,
-  ExampleUser
->({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+export const resourceServer = new HonoResourceServer<{
+  client: ExampleClient;
+  user: ExampleUser;
+}>({
+  services: { tokenService: tokenReader },
   realm: "Example API",
 });

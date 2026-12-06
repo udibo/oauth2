@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import { InvalidGrantError, InvalidRequestError } from "../../errors.ts";
 import { AuthorizationServer } from "../authorization-server.ts";
 import {
@@ -18,8 +17,14 @@ import {
 import { PasswordGrant } from "./password.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const testUser: TestUser = { id: "user-1", username: "kyle" };
 const testClient: TestClient = {
@@ -36,7 +41,7 @@ async function createTestGrant(options: { allowRefreshToken?: boolean } = {}) {
   await userService.add(testUser, "hunter2");
 
   const grant = withServices(
-    new PasswordGrant<TestClient, TestUser, BasicScope>({
+    new PasswordGrant<{ client: TestClient; user: TestUser }>({
       ...options,
     }),
     {
@@ -263,7 +268,7 @@ describe("PasswordGrant", () => {
     function createTokenServer(
       services: Awaited<ReturnType<typeof createTestGrant>>,
     ) {
-      return new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      return new AuthorizationServer<{ client: TestClient; user: TestUser }>({
         resolve: () => ({
           services: servicesOf(services.grant),
           issuer: "https://auth.example.com",

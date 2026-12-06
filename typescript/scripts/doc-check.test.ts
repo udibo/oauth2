@@ -202,7 +202,7 @@ const SYMBOLS: PublicSymbol[] = [
     specifier: "@udibo/oauth2/crypto",
   },
   {
-    name: "BasicScope",
+    name: "Scope",
     file: "models/scope.ts",
     specifier: "@udibo/oauth2/server",
   },
@@ -222,12 +222,12 @@ describe("importPreludeFor", () => {
   it("groups the symbols of one entrypoint into a single import", () => {
     expect(
       importPreludeFor(
-        snippet("new ResourceServer({ Scope: BasicScope });"),
+        snippet(
+          "server.authenticate(request, new Scope('a')); new ResourceServer({});",
+        ),
         SYMBOLS,
       ),
-    ).toEqual(
-      'import { BasicScope, ResourceServer } from "@udibo/oauth2/server";',
-    );
+    ).toEqual('import { ResourceServer, Scope } from "@udibo/oauth2/server";');
   });
 
   it("splits imports across the entrypoints that export them", () => {
@@ -349,7 +349,7 @@ describe("isFragmentDiagnostic", () => {
   it("fails a property that is not on the documented type", () => {
     expect(
       isFragmentDiagnostic(
-        "TS2339: Property 'register' does not exist on type 'UserServiceInterface'.",
+        "TS2339: Property 'register' does not exist on type 'UserService'.",
       ),
     ).toEqual(false);
   });

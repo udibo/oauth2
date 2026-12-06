@@ -10,7 +10,7 @@
  * @module
  */
 
-import type { ClientInterface } from "../models/client.ts";
+import type { Client } from "../models/client.ts";
 import { encodeBasicAuth } from "../utils/basic-auth.ts";
 import {
   type AuthenticatedClient,
@@ -31,7 +31,7 @@ export interface TestUser {
  * confidentiality from whether `add()` was called with a secret, not from
  * a flag. It's preserved here so existing fixture literals keep type-checking.
  */
-export interface TestClient extends ClientInterface {
+export interface TestClient extends Client {
   name?: string;
   confidential?: boolean;
   accessTokenLifetime?: number;
@@ -43,16 +43,16 @@ export interface TestClient extends ClientInterface {
  * Runs a grant's token exchange the way the token endpoint does: the request
  * body parsed once, then handed to the grant.
  */
-export async function exchangeToken<Client extends ClientInterface, T>(
+export async function exchangeToken<C extends Client, T>(
   grant: {
     token(
       tokenRequest: TokenRequest,
       services: never,
-      client: AuthenticatedClient<Client>,
+      client: AuthenticatedClient<C>,
     ): Promise<T>;
   },
   request: Request,
-  client: Client,
+  client: C,
 ): Promise<T> {
   const body = await request.clone().formData();
   return await grant.token({ request, body }, servicesOf(grant), {

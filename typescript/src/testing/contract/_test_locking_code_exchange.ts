@@ -1,7 +1,6 @@
 import type { CodeExchange } from "../../server/services/token.ts";
 import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
@@ -15,8 +14,8 @@ import type {
   CodeExchangeContractServices,
 } from "./code-exchange.ts";
 
-type TestCode = AuthorizationCode<TestClient, TestUser, BasicScope>;
-type TestToken = Token<TestClient, TestUser, BasicScope>;
+type TestCode = AuthorizationCode<{ client: TestClient; user: TestUser }>;
+type TestToken = Token<{ client: TestClient; user: TestUser }>;
 
 class CodeLocks {
   readonly #tails = new Map<string, Promise<void>>();
@@ -36,16 +35,18 @@ class CodeLocks {
   }
 }
 
-class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<
-  TestClient,
-  TestUser,
-  BasicScope
-> {
+class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<{
+  client: TestClient;
+  user: TestUser;
+}> {
   readonly #locks: CodeLocks;
 
   constructor(
     services: {
-      clientService: MemoryClientService<TestClient, TestUser>;
+      clientService: MemoryClientService<{
+        client: TestClient;
+        user: TestUser;
+      }>;
       userService: MemoryUserService<TestUser>;
     },
     locks: CodeLocks,
@@ -63,11 +64,10 @@ class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<
   }
 }
 
-class LockingCodeExchangeTokenService extends MemoryTokenStore<
-  TestClient,
-  TestUser,
-  BasicScope
-> {
+class LockingCodeExchangeTokenService extends MemoryTokenStore<{
+  client: TestClient;
+  user: TestUser;
+}> {
   readonly #locks: CodeLocks;
   readonly #codes: LockingAuthorizationCodeService;
   readonly #barriers: CodeExchangeBarriers;
@@ -77,7 +77,10 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<
 
   constructor(
     services: {
-      clientService: MemoryClientService<TestClient, TestUser>;
+      clientService: MemoryClientService<{
+        client: TestClient;
+        user: TestUser;
+      }>;
       userService: MemoryUserService<TestUser>;
     },
     codes: LockingAuthorizationCodeService,
@@ -155,9 +158,12 @@ export function lockingCodeExchangeServices(
     locksCodes?: boolean;
     claimsAtCommit?: boolean;
   } = {},
-): CodeExchangeContractServices<TestClient, TestUser> {
+): CodeExchangeContractServices<{ client: TestClient; user: TestUser }> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   const locks = new CodeLocks();

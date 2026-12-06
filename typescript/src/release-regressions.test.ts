@@ -44,8 +44,14 @@ import {
   opaqueTokenGenerator,
 } from "./server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 async function refreshFixture() {
   const userService = new MemoryUserService();
@@ -55,12 +61,15 @@ async function refreshFixture() {
   const user: TestUser = { id: "user-1", username: "user" };
   await userService.add(user, "password");
   await clientService.add(client, "secret");
-  const grant = withServices(new RefreshTokenGrant<TestClient, TestUser>(), {
-    clientService,
-    tokenService,
-    tokenPolicy,
-    tokenGenerator,
-  });
+  const grant = withServices(
+    new RefreshTokenGrant<{ client: TestClient; user: TestUser }>(),
+    {
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    },
+  );
   const token = await saveIssuedToken(
     tokenService,
     await generateToken(

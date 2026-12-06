@@ -10,9 +10,11 @@ const addUser = (
 ): Promise<void> =>
   (service as MemoryUserService<TestUser>).add(user, password);
 const addClient = (service: unknown, client: TestClient): Promise<void> =>
-  (service as MemoryClientService<TestClient, TestUser>).add(client);
+  (service as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+    client,
+  );
 
-runCodeExchangeContractTests<TestClient, TestUser>({
+runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store that awaits between its claim and its insert, takes no code lock, and leaves the barrier unwired",
   makeServices: (barriers) =>
@@ -24,7 +26,7 @@ runCodeExchangeContractTests<TestClient, TestUser>({
   addClient,
 });
 
-runCodeExchangeContractTests<TestClient, TestUser>({
+runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store whose claim is visible before its insert and that takes no code lock",
   makeServices: (barriers) =>

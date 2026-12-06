@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
@@ -25,8 +25,14 @@ import {
 } from "./signing-keys.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const mlDsaSupported = await crypto.subtle
   .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
@@ -63,7 +69,7 @@ async function createServer(options: {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = withServices(
-    new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+    new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
       requirePKCE: false,
     }),
     {
@@ -75,7 +81,7 @@ async function createServer(options: {
     },
   );
   const refreshTokenGrant = withServices(
-    new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+    new RefreshTokenGrant<{ client: TestClient; user: TestUser }>(),
     {
       clientService,
       tokenService,
@@ -84,7 +90,10 @@ async function createServer(options: {
     },
   );
   let claims = options.claims ?? {};
-  const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+  const server = new AuthorizationServer<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     resolve: () => ({
       services: {
         clientService,
@@ -108,7 +117,7 @@ async function createServer(options: {
       {
         client: testClient,
         user: testUser,
-        scope: new BasicScope("openid"),
+        scope: new Scope("openid"),
         redirectUri: "https://example.com/callback",
       },
       servicesOf(grant),
@@ -293,7 +302,7 @@ describe("JWT access token size budget", () => {
     return await generate({
       client: { id: "client-1" },
       user: { id: "user-1" },
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
   }
 

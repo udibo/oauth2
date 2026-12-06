@@ -4,32 +4,30 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
-import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import type { Scope } from "../../models/scope.ts";
 
 /**
  * Service interface for authorization code management.
  */
-export interface AuthorizationCodeServiceInterface<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface AuthorizationCodeService<App extends OAuth2Types> {
   /** Generates an authorization code string. */
   generateCode(
-    client: Client,
-    user: User,
+    client: App["client"],
+    user: App["user"],
     scope?: Scope | null,
   ): Promise<string>;
 
   /** Gets the date that a new authorization code would expire at. */
-  expiresAt(client: Client, user: User, scope?: Scope | null): Promise<Date>;
+  expiresAt(
+    client: App["client"],
+    user: App["user"],
+    scope?: Scope | null,
+  ): Promise<Date>;
 
   /** Retrieves an existing authorization code. */
-  get(
-    code: string,
-  ): Promise<AuthorizationCode<Client, User, Scope> | undefined>;
+  get(code: string): Promise<AuthorizationCode<App> | undefined>;
 
   /**
    * Saves an authorization code, preserving its `authenticationContext`
@@ -39,8 +37,8 @@ export interface AuthorizationCodeServiceInterface<
    * the code back after saving it and refuses to issue one that lost it.
    */
   save(
-    authorizationCode: AuthorizationCode<Client, User, Scope>,
-  ): Promise<AuthorizationCode<Client, User, Scope>>;
+    authorizationCode: AuthorizationCode<App>,
+  ): Promise<AuthorizationCode<App>>;
 
   /**
    * Revokes an authorization code, accepting the record or its raw string.
@@ -70,12 +68,8 @@ export interface AuthorizationCodeServiceDefaultsOptions {
  * The authorization-code-service methods
  * {@linkcode authorizationCodeServiceDefaults} supplies.
  */
-export type AuthorizationCodeServiceDefaults<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> = Pick<
-  AuthorizationCodeServiceInterface<Client, User, Scope>,
+export type AuthorizationCodeServiceDefaults<App extends OAuth2Types> = Pick<
+  AuthorizationCodeService<App>,
   "generateCode" | "expiresAt"
 >;
 
@@ -88,32 +82,28 @@ export type AuthorizationCodeServiceDefaults<
  * @example
  * ```ts
  * import {
- *   type AuthorizationCodeServiceInterface,
+ *   type AuthorizationCodeService,
  *   authorizationCodeServiceDefaults,
  * } from "@udibo/oauth2/server/authorization";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  *
  * interface AppUser {
  *   id: string;
  * }
  * declare const storage: Pick<
- *   AuthorizationCodeServiceInterface<ClientInterface, AppUser>,
+ *   AuthorizationCodeService<{ client: Client; user: AppUser }>,
  *   "get" | "save" | "revoke"
  * >;
  *
- * const codes: AuthorizationCodeServiceInterface<ClientInterface, AppUser> = {
+ * const codes: AuthorizationCodeService<{ client: Client; user: AppUser }> = {
  *   ...authorizationCodeServiceDefaults({ lifetime: 300 }),
  *   ...storage,
  * };
  * ```
  */
-export function authorizationCodeServiceDefaults<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
->(
+export function authorizationCodeServiceDefaults<App extends OAuth2Types>(
   options: AuthorizationCodeServiceDefaultsOptions = {},
-): AuthorizationCodeServiceDefaults<Client, User, Scope> {
+): AuthorizationCodeServiceDefaults<App> {
   const lifetime = options.lifetime ?? 600;
   const clock = options.clock ?? systemClock;
   return {

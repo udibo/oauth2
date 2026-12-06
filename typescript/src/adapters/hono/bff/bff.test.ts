@@ -70,7 +70,10 @@ import {
   type TokenPolicy,
 } from "../../../server/services/token.ts";
 
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const ISSUER = "http://localhost";
 const TOKEN_URL = `${ISSUER}/token`;
@@ -181,7 +184,9 @@ function sizedTokens(algorithm: {
 
 async function buildFixture(
   options: {
-    onTokenReuse?: (event: TokenReuseEvent<TestClient, TestUser>) => void;
+    onTokenReuse?: (
+      event: TokenReuseEvent<{ client: TestClient; user: TestUser }>,
+    ) => void;
     replayGraceSeconds?: number;
   } = {},
 ) {
@@ -198,12 +203,12 @@ async function buildFixture(
   });
 
   const lifetimes = { accessTokenLifetime: 3600 };
-  const tokenPolicy: TokenPolicy<TestClient, TestUser> = {
+  const tokenPolicy: TokenPolicy<{ client: TestClient; user: TestUser }> = {
     ...defaultTokenPolicy(),
     accessTokenExpiresAt: (...args) =>
-      defaultTokenPolicy<TestClient, TestUser>(lifetimes).accessTokenExpiresAt(
-        ...args,
-      ),
+      defaultTokenPolicy<{ client: TestClient; user: TestUser }>(
+        lifetimes,
+      ).accessTokenExpiresAt(...args),
   };
 
   await userService.add(testUser, "password");
@@ -259,7 +264,7 @@ async function buildFixture(
 }
 
 async function performAuthorizeRedirect(
-  authServer: AuthorizationServer<TestClient, TestUser>,
+  authServer: AuthorizationServer<{ client: TestClient; user: TestUser }>,
   authorizeUrl: string,
 ): Promise<string> {
   const response = await authServer.handleAuthorizeRequest(
@@ -4049,7 +4054,10 @@ describe("HonoBff", () => {
         CLIENT_SECRET,
         testUser.id,
       );
-      const perOriginServer = new AuthorizationServer<TestClient, TestUser>({
+      const perOriginServer = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: (request) => ({
           services: {
             clientService: fixture.clientService,
@@ -6489,7 +6497,9 @@ describe("HonoBff", () => {
   });
 
   describe("refresh across instances sharing a session store", () => {
-    let reuse: Mock<(event: TokenReuseEvent<TestClient, TestUser>) => void>;
+    let reuse: Mock<
+      (event: TokenReuseEvent<{ client: TestClient; user: TestUser }>) => void
+    >;
     let refreshExchanges: number;
 
     beforeEach(async () => {
@@ -6898,7 +6908,9 @@ describe("HonoBff", () => {
   });
 
   describe("a request carrying the cookie from before a refresh", () => {
-    let reuse: Mock<(event: TokenReuseEvent<TestClient, TestUser>) => void>;
+    let reuse: Mock<
+      (event: TokenReuseEvent<{ client: TestClient; user: TestUser }>) => void
+    >;
     let refreshExchanges: number;
     const SECRET = "0123456789abcdef0123456789abcdef";
 

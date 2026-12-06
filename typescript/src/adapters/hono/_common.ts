@@ -9,13 +9,13 @@
  */
 
 import type { Context, MiddlewareHandler } from "hono";
+import type { OAuth2Types } from "../../models/types.ts";
 
-import type { ClientInterface } from "../../models/client.ts";
 import {
   assertRequireConditions,
   type RequireConditions,
 } from "../../models/authorization.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import type { Scope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
 import { assertRequestAuthority } from "../../utils/_request-authority.ts";
@@ -30,13 +30,9 @@ export const OAUTH2_CONTEXT_KEY = "@udibo/oauth2" as const;
  * Variables shape to plug into `Hono<{ Variables: ... }>` so
  * `c.get("@udibo/oauth2")` / `server.getContext(c)` is typed.
  */
-export interface HonoResourceServerVariables<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface = BasicScope,
-> {
+export interface HonoResourceServerVariables<App extends OAuth2Types> {
   /** The authenticated OAuth2 context set by the protect middleware. */
-  [OAUTH2_CONTEXT_KEY]: AuthenticatedContext<Client, User, S>;
+  [OAUTH2_CONTEXT_KEY]: AuthenticatedContext<App>;
 }
 
 /**
@@ -53,13 +49,9 @@ export function respondInContext(c: Context, response: Response): Response {
  * authenticated context at {@link OAUTH2_CONTEXT_KEY}, and on failure returns
  * the server's auth error response.
  */
-export function createProtectMiddleware<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
->(
-  server: ResourceServer<Client, User, S>,
-  requiredScope?: S,
+export function createProtectMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
+  requiredScope?: Scope,
 ): MiddlewareHandler {
   return async (c, next) => {
     try {
@@ -81,17 +73,13 @@ export function createProtectMiddleware<
  * scope enforcement. `adapterName` names the class in the "context missing"
  * developer error.
  */
-export function createRequireScopeMiddleware<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
->(
-  server: ResourceServer<Client, User, S>,
+export function createRequireScopeMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   adapterName: string,
-  requiredScope: S,
+  requiredScope: Scope,
 ): MiddlewareHandler {
   return async (c, next) => {
-    const { scope } = readContext<Client, User, S>(c, adapterName);
+    const { scope } = readContext<App>(c, adapterName);
     try {
       server.assertScope(scope, requiredScope);
     } catch (error) {
@@ -107,18 +95,14 @@ export function createRequireScopeMiddleware<
  * re-validating the token. Shared by both adapter classes' `require` so the
  * checks and errors stay identical to {@link ResourceServer.assertAuthorized}.
  */
-export function createRequireMiddleware<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
->(
-  server: ResourceServer<Client, User, S>,
+export function createRequireMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   adapterName: string,
   conditions: RequireConditions,
 ): MiddlewareHandler {
   assertRequireConditions(conditions);
   return async (c, next) => {
-    const context = readContext<Client, User, S>(c, adapterName);
+    const context = readContext<App>(c, adapterName);
     try {
       server.assertAuthorized(context, conditions);
     } catch (error) {
@@ -136,15 +120,11 @@ export function createRequireMiddleware<
  * @throws {InvalidRequestError} When the request URL names another host than
  * the `Host` header.
  */
-export async function authenticateHonoRequest<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
->(
-  server: ResourceServer<Client, User, S>,
+export async function authenticateHonoRequest<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   c: Context | Request,
-  requiredScope?: S,
-): Promise<AuthenticatedContext<Client, User, S>> {
+  requiredScope?: Scope,
+): Promise<AuthenticatedContext<App>> {
   const request = c instanceof Request ? c : c.req.raw;
   if (c instanceof Request) assertRequestAuthority(c);
   else assertHonoRequestAuthority(c);
@@ -173,15 +153,11 @@ function nodeServerTarget(env: unknown): string | undefined {
 }
 
 // Base method on purpose: the Hono subclasses' override would recurse.
-function baseAuthenticate<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
->(
-  server: ResourceServer<Client, User, S>,
+function baseAuthenticate<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   request: Request,
-  requiredScope?: S,
-): Promise<AuthenticatedContext<Client, User, S>> {
+  requiredScope?: Scope,
+): Promise<AuthenticatedContext<App>> {
   // oxlint-disable-next-line typescript/no-explicit-any
   const base: any = ResourceServer.prototype;
   return base.authenticate.call(server, request, requiredScope);
@@ -193,13 +169,12 @@ function baseAuthenticate<
  * @throws {Error} If no `protect` (the adapter's or the BFF's) middleware set
  * it first; the message names `adapterName`.
  */
-export function readContext<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
->(c: Context, adapterName: string): AuthenticatedContext<Client, User, S> {
+export function readContext<App extends OAuth2Types>(
+  c: Context,
+  adapterName: string,
+): AuthenticatedContext<App> {
   const ctx = c.get(OAUTH2_CONTEXT_KEY) as
-    | AuthenticatedContext<Client, User, S>
+    | AuthenticatedContext<App>
     | undefined;
   if (!ctx) {
     throw new Error(

@@ -36,10 +36,7 @@
 import { Hono, type MiddlewareHandler } from "hono";
 
 import type { HonoResourceServerVariables } from "@udibo/oauth2/hono/resource-server";
-import {
-  BasicScope,
-  satisfiesAuthenticationRequest,
-} from "@udibo/oauth2/server";
+import { Scope, satisfiesAuthenticationRequest } from "@udibo/oauth2/server";
 
 import {
   authServer,
@@ -67,7 +64,10 @@ import device from "./routes/device.ts";
 const REAUTHENTICATION_WINDOW_SECONDS = 10 * 60;
 
 const app = new Hono<{
-  Variables: HonoResourceServerVariables<DemoClient, DemoUser>;
+  Variables: HonoResourceServerVariables<{
+    client: DemoClient;
+    user: DemoUser;
+  }>;
 }>();
 
 const bindIssuerSession: MiddlewareHandler = (c, next) => {
@@ -129,10 +129,8 @@ app.route(
       );
       if (decision === undefined) {
         const displayScope = requestedScope
-          ? BasicScope.intersection(
-              requestedScope,
-              new BasicScope(u.maxScope),
-            ).toString() || undefined
+          ? requestedScope.intersection(new Scope(u.maxScope)).toString() ||
+            undefined
           : undefined;
         return Promise.resolve(
           renderConsentPage(c, client, displayScope, u, url.search),
@@ -140,10 +138,7 @@ app.route(
       }
       if (decision !== "approve") return Promise.resolve({ approved: false });
       if (!requestedScope) return Promise.resolve({ approved: true });
-      const granted = BasicScope.intersection(
-        requestedScope,
-        new BasicScope(u.maxScope),
-      );
+      const granted = requestedScope.intersection(new Scope(u.maxScope));
       return Promise.resolve({ approved: true, scope: granted });
     },
   }),

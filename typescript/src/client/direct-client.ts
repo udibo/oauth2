@@ -1,3 +1,4 @@
+import { markUpstream } from "../_upstream.ts";
 /**
  * OAuth2 client that talks to the authorization server directly and holds the
  * resulting tokens (RFC 6749 + RFC 7636 PKCE + RFC 7009 revocation +
@@ -11,9 +12,9 @@
  * @module
  */
 
+import { markClientErrors } from "./_mark-upstream.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import {
-  AccessDeniedError,
   InvalidGrantError,
   isOAuth2Error,
   type OAuth2Error,
@@ -52,7 +53,7 @@ import {
   type LogoutRedirect,
   mergedHeaders,
   clientFetch,
-  type OAuth2ClientInterface,
+  type OAuth2Client,
   type SessionState,
   SIGNED_OUT,
   type UserInfoClaims,
@@ -196,9 +197,11 @@ function assertSafeDiscoveredEndpoints(
     if (value === undefined || value === null || value === "") continue;
     const reason = unsafeEndpointReason(value, allowInsecure);
     if (reason) {
-      throw new ServerError(
-        `the discovery document's ${field} ${JSON.stringify(value)} ` +
-          `${reason}. None of the document was adopted.`,
+      throw markUpstream(
+        new ServerError(
+          `the discovery document's ${field} ${JSON.stringify(value)} ` +
+            `${reason}. None of the document was adopted.`,
+        ),
       );
     }
   }
@@ -594,7 +597,7 @@ const MAX_DPOP_NONCE_ORIGINS = 32;
  * const tokens = await client.getClientCredentialsToken({ scope: "jobs:run" });
  * ```
  */
-export class DirectClient implements OAuth2ClientInterface {
+export class DirectClient implements OAuth2Client {
   readonly #events = new EventBus();
   /** The configured `fetch`, or the global one resolved at call time. */
   protected readonly fetchImpl: typeof fetch;
@@ -833,7 +836,8 @@ export class DirectClient implements OAuth2ClientInterface {
         lastError = error;
       }
     }
-    if (!document) throw lastError ?? new ServerError("discovery failed");
+    if (!document)
+      throw lastError ?? markUpstream(new ServerError("discovery failed"));
     assertSafeDiscoveredEndpoints(document, this.#allowInsecureEndpoints);
     return document;
   }
@@ -1222,12 +1226,15 @@ export class DirectClient implements OAuth2ClientInterface {
     const authRequestStorage =
       withTake(options.authRequestStorage) ?? this.#requireAuthRequestStorage();
     const record = await authRequestStorage.take(state);
-    if (!record) throw new InvalidGrantError("unknown state parameter");
+    if (!record)
+      throw markUpstream(new InvalidGrantError("unknown state parameter"));
     if (
       this.#authRequestTtlMs !== Infinity &&
       this.#clock.now() - record.createdAt > this.#authRequestTtlMs
     ) {
-      throw new InvalidGrantError("authorization request expired");
+      throw markUpstream(
+        new InvalidGrantError("authorization request expired"),
+      );
     }
 
     const body = new URLSearchParams({
@@ -1418,10 +1425,12 @@ export class DirectClient implements OAuth2ClientInterface {
         };
       });
     if (version !== this.#sessionVersion) {
-      throw new InvalidGrantError("session changed during refresh");
+      throw markUpstream(
+        new InvalidGrantError("session changed during refresh"),
+      );
     }
     if (!refreshToken) {
-      throw new InvalidGrantError("no refresh token available");
+      throw markUpstream(new InvalidGrantError("no refresh token available"));
     }
     let presented = refreshToken;
     for (let attempt = 0; ; attempt++) {
@@ -1438,7 +1447,9 @@ export class DirectClient implements OAuth2ClientInterface {
         return tokens.accessToken;
       } catch (error) {
         if (version !== this.#sessionVersion) {
-          throw new InvalidGrantError("session changed during refresh");
+          throw markUpstream(
+            new InvalidGrantError("session changed during refresh"),
+          );
         }
         if (isOAuth2ErrorCode(error, "invalid_grant")) {
           const outcome = await this.#clearSessionUnlessReplaced(
@@ -1446,7 +1457,9 @@ export class DirectClient implements OAuth2ClientInterface {
             version,
           );
           if (outcome.superseded) {
-            throw new InvalidGrantError("session changed during refresh");
+            throw markUpstream(
+              new InvalidGrantError("session changed during refresh"),
+            );
           }
           if (outcome.replacement === undefined) {
             this.emit({ type: "logged_out", reason: "invalid_grant" });
@@ -1536,7 +1549,9 @@ export class DirectClient implements OAuth2ClientInterface {
    * @returns The persisted token bundle.
    * @throws {TypeError} outside a browser when the client has no
    * `refreshTokenStorage`.
-   * @throws {AccessDeniedError} when `signal` aborts, or the user declines.
+   * @throws The signal's `reason` (an `AbortError` unless the caller gave
+   * another) when `signal` aborts.
+   * @throws {AccessDeniedError} when the user declines.
    * @throws {InvalidGrantError} when `expiresAt` passes before approval. A
    * server that reports the code expired first throws `ExpiredTokenError`
    * instead.
@@ -1556,10 +1571,12 @@ export class DirectClient implements OAuth2ClientInterface {
 
     for (;;) {
       if (options.signal?.aborted) {
-        throw new AccessDeniedError("polling aborted");
+        throw options.signal.reason;
       }
       if (this.#clock.now() >= deadline) {
-        throw new InvalidGrantError("device code expired before authorization");
+        throw markUpstream(
+          new InvalidGrantError("device code expired before authorization"),
+        );
       }
 
       try {
@@ -1931,7 +1948,7 @@ export class DirectClient implements OAuth2ClientInterface {
    * revokes and clears locally rather than sending the browser somewhere.
    *
    * Never rejects — a failure to resolve claims reports a signed-out session
-   * and emits `error`, per {@link OAuth2ClientInterface.getSession}.
+   * and emits `error`, per {@link OAuth2Client.getSession}.
    *
    * @returns The current {@link SessionState}.
    */
@@ -2107,8 +2124,10 @@ export class DirectClient implements OAuth2ClientInterface {
     accessToken?: string,
   ): Promise<string> {
     if (!this.#dpop) {
-      throw new ServerError(
-        "the stored access token is DPoP-bound but this client has no `dpop` option",
+      throw markUpstream(
+        new ServerError(
+          "the stored access token is DPoP-bound but this client has no `dpop` option",
+        ),
       );
     }
     return await createDpopProof(
@@ -2227,7 +2246,9 @@ export class DirectClient implements OAuth2ClientInterface {
   ): Promise<TokenBundle> {
     return this.#mutateSession(async () => {
       if (version !== this.#sessionVersion) {
-        throw new InvalidGrantError("session changed during token exchange");
+        throw markUpstream(
+          new InvalidGrantError("session changed during token exchange"),
+        );
       }
       const bundle = responseToBundle(response, this.#clock.now());
       await this.#tokenStorage.set(bundle);
@@ -2237,7 +2258,9 @@ export class DirectClient implements OAuth2ClientInterface {
         await this.#refreshTokenStorage?.clear();
       }
       if (version !== this.#sessionVersion) {
-        throw new InvalidGrantError("session changed during token exchange");
+        throw markUpstream(
+          new InvalidGrantError("session changed during token exchange"),
+        );
       }
       if (!preserveRefreshToken) {
         this.#sessionVersion++;
@@ -2346,13 +2369,15 @@ function authorizationResponseError(
 ): OAuth2Error {
   const description = params.get("error_description") ?? undefined;
   const ErrorClass = errorClassForCode(error);
-  return new ErrorClass(description ?? "authorization error", {
-    extensions: {
-      error,
-      error_description: description,
-      error_uri: params.get("error_uri") ?? undefined,
-    },
-  });
+  return markUpstream(
+    new ErrorClass(description ?? "authorization error", {
+      extensions: {
+        error,
+        error_description: description,
+        error_uri: params.get("error_uri") ?? undefined,
+      },
+    }),
+  );
 }
 
 function issuerAtOrigin(issuer: string, origin: string): string {
@@ -2422,16 +2447,20 @@ function assertUsableSecret(secret: string | undefined): void {
 function assertIssuer(meta: Record<string, unknown>, issuer: string): void {
   const reported = meta.issuer;
   if (typeof reported !== "string" || reported.length === 0) {
-    throw new ServerError(
-      "the discovery document reported no `issuer` (RFC 8414 §3.3)",
+    throw markUpstream(
+      new ServerError(
+        "the discovery document reported no `issuer` (RFC 8414 §3.3)",
+      ),
     );
   }
   if (trimSlash(reported) !== trimSlash(issuer)) {
-    throw new ServerError(
-      `the discovery document reported issuer ` +
-        `"${sanitizeProviderText(reported)}" but was fetched ` +
-        `from "${issuer}" (RFC 8414 §3.3); refusing metadata that names ` +
-        `another provider's endpoints`,
+    throw markUpstream(
+      new ServerError(
+        `the discovery document reported issuer ` +
+          `"${sanitizeProviderText(reported)}" but was fetched ` +
+          `from "${issuer}" (RFC 8414 §3.3); refusing metadata that names ` +
+          `another provider's endpoints`,
+      ),
     );
   }
 }
@@ -2445,7 +2474,7 @@ function isOAuth2ErrorCode(error: unknown, code: string): boolean {
 }
 
 function pollDelay(ms: number, signal?: AbortSignal): Promise<void> {
-  return delay(ms, { signal }).catch(() => {
-    throw new AccessDeniedError("aborted");
-  });
+  return delay(ms, { signal });
 }
+
+markClientErrors(DirectClient);

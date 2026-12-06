@@ -5,7 +5,9 @@ protocol behavior through an API that reads as native to its language. The
 shared [`spec/`](spec/) and [`conformance/`](conformance/) suites pin the
 behavior. This guide pins the API shape: which decisions are shared, and how
 each language expresses them. Each language's own guide
-([`rust/PORTING.md`](rust/PORTING.md), [`go/PORTING.md`](go/PORTING.md)) adds
+([`rust/PORTING.md`](rust/PORTING.md), [`go/PORTING.md`](go/PORTING.md), and
+for TypeScript the divergences table in
+[`typescript/CONTRIBUTING.md`](typescript/CONTRIBUTING.md)) adds
 its patterns and traps and must not contradict this one, except through a
 ledgered divergence (rule 26). Where existing code predates a rule, the gap is
 tracked in [#490](https://github.com/udibo/oauth2/issues/490) until it is
@@ -75,7 +77,7 @@ withdrawn rule keeps its number and says so.
    | Language kind | Form |
    | --- | --- |
    | Associated types (Rust, Swift) | One trait: `impl OAuth2Types for App { type Client = MyClient; type User = MyUser; }`, then `AuthorizationServer<App, R>` |
-   | Structural generics (TypeScript) | One object type parameter, `{ client: MyClient; user: MyUser }`, inferred from the services and grants passed; writing it is optional. The typed grant slots and the compile-time check that each grant's services are present (PR 439) survive the change. |
+   | Structural generics (TypeScript) | One object type parameter, `{ client: MyClient; user: MyUser }`, inferred from the services and grants passed; writing it is optional. A type that involves only one of the two (a client store, a user store) keeps that one parameter. The typed grant slots and the compile-time check that each grant's services are present (PR 439) survive the change. |
    | Nominal generics (C#, Java, Kotlin, Go) | Type parameters, `T`-prefixed in C#, Java and Kotlin (`AuthorizationServer<TClient, TUser>`). Go uses type parameters (`Server[C Client, U User]`) where they let hooks be checked at compile time; its own guide decides where interface values suffice. |
    | Type-checker generics (Python, PHP) | `Generic` and `Protocol` parameters checked by mypy and pyright; `@template` for PHPStan and Psalm |
    | None (Ruby, Elixir) | Duck types and behaviours |

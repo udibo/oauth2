@@ -22,6 +22,7 @@
   "include": [
     "src",
     "scripts/*.ts",
+    "codemods/*.ts",
     "conformance",
     "vitest.config.ts",
     "vitest.global-setup.ts",

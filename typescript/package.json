@@ -29,6 +29,9 @@
   },
   "files": [
     "dist",
+    "codemods/_lex.mjs",
+    "codemods/migrate-to-standard.mjs",
+    "codemods/table.json",
     "skills/udibo-oauth2/SKILL.md",
     "!dist/**/*.test.*",
     "README.md",

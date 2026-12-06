@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { rejection } from "../../_test_assert.ts";
 import { InvalidRequestError } from "../../errors.ts";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   MemoryClientService,
   MemoryTokenStore,
@@ -53,7 +53,7 @@ function rawGet(
 }
 
 describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
-  let server: ExpressResourceServer<TestClient, TestUser>;
+  let server: ExpressResourceServer<{ client: TestClient; user: TestUser }>;
   let listening: Listening | undefined;
   let resolvedUrls: string[];
 
@@ -68,10 +68,10 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       user: testUser,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
     resolvedUrls = [];
-    server = new ExpressResourceServer<TestClient, TestUser>({
+    server = new ExpressResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: (request) => {
         resolvedUrls.push(request.url);
         return { services: { tokenService } };
@@ -180,9 +180,13 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
   it("answers require() scope failures with the insufficient_scope challenge", async () => {
     const app = express();
     app.use("/api", server.protect());
-    app.get("/api/admin", server.require({ scope: ["admin"] }), (_req, res) => {
-      res.send("admin");
-    });
+    app.get(
+      "/api/admin",
+      server.require({ scope: new Scope("admin") }),
+      (_req, res) => {
+        res.send("admin");
+      },
+    );
     const origin = await serve(app);
 
     const response = await fetch(`${origin}/api/admin`, {
@@ -297,7 +301,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
   it("authenticates an Express request inline", async () => {
     const app = express();
     app.get("/inline", async (req, res) => {
-      const context = await server.authenticate(req, new BasicScope("read"));
+      const context = await server.authenticate(req, new Scope("read"));
       res.json({ user: context.user?.id });
     });
     const origin = await serve(app);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { thrown } from "../../_test_assert.ts";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import { ManualClock } from "../../testing/clock.ts";
 import type { TestClient, TestUser } from "../../testing/_test_fixtures.ts";
 import { authorizationCodeServiceDefaults } from "./authorization-code.ts";
@@ -12,7 +12,10 @@ const START = Date.parse("2026-01-01T00:00:00.000Z");
 
 describe("opaqueTokenGenerator", () => {
   it("generates a distinct opaque access and refresh token each call", async () => {
-    const generator = opaqueTokenGenerator<TestClient, TestUser>();
+    const generator = opaqueTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>();
     const request = { client: testClient, user: testUser };
     const tokens = [
       await generator.generateAccessToken(request),
@@ -25,8 +28,11 @@ describe("opaqueTokenGenerator", () => {
 
 describe("defaultTokenPolicy", () => {
   it("accepts the requested scope unchanged", async () => {
-    const scope = new BasicScope("read");
-    const defaults = defaultTokenPolicy<TestClient, TestUser>();
+    const scope = new Scope("read");
+    const defaults = defaultTokenPolicy<{
+      client: TestClient;
+      user: TestUser;
+    }>();
     expect(
       await defaults.acceptedScope(testClient, testUser, scope),
     ).toStrictEqual({ kind: "accept" });
@@ -36,9 +42,11 @@ describe("defaultTokenPolicy", () => {
   });
 
   it("expires access tokens after an hour and refresh tokens after 14 days by default", async () => {
-    const defaults = defaultTokenPolicy<TestClient, TestUser>({
-      clock: new ManualClock(START),
-    });
+    const defaults = defaultTokenPolicy<{ client: TestClient; user: TestUser }>(
+      {
+        clock: new ManualClock(START),
+      },
+    );
     expect(
       (await defaults.accessTokenExpiresAt(testClient, testUser))?.getTime(),
     ).toBe(START + 3600 * 1000);
@@ -49,11 +57,13 @@ describe("defaultTokenPolicy", () => {
 
   it("reads the configured lifetimes from the clock at each call", async () => {
     const clock = new ManualClock(START);
-    const defaults = defaultTokenPolicy<TestClient, TestUser>({
-      accessTokenLifetime: 60,
-      refreshTokenLifetime: 120,
-      clock,
-    });
+    const defaults = defaultTokenPolicy<{ client: TestClient; user: TestUser }>(
+      {
+        accessTokenLifetime: 60,
+        refreshTokenLifetime: 120,
+        clock,
+      },
+    );
     clock.advance(5000);
     expect(
       (await defaults.accessTokenExpiresAt(testClient, testUser))?.getTime(),
@@ -84,7 +94,10 @@ describe("defaultTokenPolicy", () => {
     });
 
     it("accepts a sliding lifetime equal to the cap", async () => {
-      const defaults = defaultTokenPolicy<TestClient, TestUser>({
+      const defaults = defaultTokenPolicy<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         refreshTokenLifetime: 86400,
         refreshTokenMaxLifetime: 86400,
       });
@@ -103,7 +116,10 @@ describe("defaultTokenPolicy", () => {
 
   describe("refreshTokenFamilyExpiresAt", () => {
     it("caps the family at its anchor plus the maximum lifetime", async () => {
-      const defaults = defaultTokenPolicy<TestClient, TestUser>({
+      const defaults = defaultTokenPolicy<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         refreshTokenLifetime: 86400,
         refreshTokenMaxLifetime: 2592000,
       });
@@ -119,7 +135,10 @@ describe("defaultTokenPolicy", () => {
     });
 
     it("leaves the family uncapped when no maximum is configured", async () => {
-      const defaults = defaultTokenPolicy<TestClient, TestUser>();
+      const defaults = defaultTokenPolicy<{
+        client: TestClient;
+        user: TestUser;
+      }>();
       expect(
         await defaults.refreshTokenFamilyExpiresAt(
           testClient,
@@ -133,7 +152,10 @@ describe("defaultTokenPolicy", () => {
 
 describe("authorizationCodeServiceDefaults", () => {
   it("expires a code ten minutes from now by default", async () => {
-    const defaults = authorizationCodeServiceDefaults<TestClient, TestUser>({
+    const defaults = authorizationCodeServiceDefaults<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clock: new ManualClock(START),
     });
     expect((await defaults.expiresAt(testClient, testUser)).getTime()).toBe(
@@ -143,7 +165,10 @@ describe("authorizationCodeServiceDefaults", () => {
 
   it("expires a code after the configured lifetime on the clock's time", async () => {
     const clock = new ManualClock(START);
-    const defaults = authorizationCodeServiceDefaults<TestClient, TestUser>({
+    const defaults = authorizationCodeServiceDefaults<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       lifetime: 30,
       clock,
     });
@@ -154,7 +179,10 @@ describe("authorizationCodeServiceDefaults", () => {
   });
 
   it("generates a distinct opaque code each call", async () => {
-    const defaults = authorizationCodeServiceDefaults<TestClient, TestUser>();
+    const defaults = authorizationCodeServiceDefaults<{
+      client: TestClient;
+      user: TestUser;
+    }>();
     const codes = new Set([
       await defaults.generateCode(testClient, testUser),
       await defaults.generateCode(testClient, testUser),

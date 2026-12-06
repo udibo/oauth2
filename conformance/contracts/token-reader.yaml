@@ -1,5 +1,5 @@
 suite: token-reader
-trait: TokenReaderInterface
+trait: TokenReader
 runner: runTokenReaderContractTests
 source: typescript/src/testing/contract/token-reader.ts
 cases:

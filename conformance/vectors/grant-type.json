@@ -1,0 +1,137 @@
+{
+  "description": "grant_type syntax and recognition (RFC 6749 sections 4.5 and A.10, PORTING.md rule 11). A grant type is a non-empty string of visible ASCII (0x21 to 0x7E) and compares by exact string: no trimming, case folding or Unicode normalization. `valid: false` is refused when parsed; at the token endpoint it is answered with unsupported_grant_type, like any grant type the server does not serve. `known: true` marks one of the six grant types the library names (`authorization_code`, the device code URN, `refresh_token`, `client_credentials`, `password`, the token exchange URN): it parses to its named case, never to the open extension case, and is never accepted as an extra grant. Any other valid value is an extension grant type, kept exactly as spelled, so a known name in another case is an extension, not the known grant.",
+  "cases": [
+    {
+      "name": "authorization code",
+      "value": "authorization_code",
+      "valid": true,
+      "known": true
+    },
+    {
+      "name": "device code",
+      "value": "urn:ietf:params:oauth:grant-type:device_code",
+      "valid": true,
+      "known": true
+    },
+    {
+      "name": "refresh token",
+      "value": "refresh_token",
+      "valid": true,
+      "known": true
+    },
+    {
+      "name": "client credentials",
+      "value": "client_credentials",
+      "valid": true,
+      "known": true
+    },
+    {
+      "name": "password",
+      "value": "password",
+      "valid": true,
+      "known": true
+    },
+    {
+      "name": "token exchange",
+      "value": "urn:ietf:params:oauth:grant-type:token-exchange",
+      "valid": true,
+      "known": true
+    },
+    {
+      "name": "extension URN",
+      "value": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "valid": true,
+      "known": false
+    },
+    {
+      "name": "extension absolute URI",
+      "value": "https://grants.example/custom",
+      "valid": true,
+      "known": false
+    },
+    {
+      "name": "known name in another case",
+      "value": "Authorization_Code",
+      "valid": true,
+      "known": false
+    },
+    {
+      "name": "known name upper case",
+      "value": "PASSWORD",
+      "valid": true,
+      "known": false
+    },
+    {
+      "name": "device code URN in another case",
+      "value": "urn:IETF:params:oauth:grant-type:device_code",
+      "valid": true,
+      "known": false
+    },
+    {
+      "name": "empty",
+      "value": "",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "leading space",
+      "value": " password",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "trailing space",
+      "value": "password ",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "embedded space",
+      "value": "client credentials",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "tab",
+      "value": "refresh_token\t",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "newline",
+      "value": "password\n",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "NUL",
+      "value": "password\u0000",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "DEL",
+      "value": "password",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "non-ASCII letter",
+      "value": "passwörd",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "non-breaking space",
+      "value": "password ",
+      "valid": false,
+      "known": false
+    },
+    {
+      "name": "zero-width space",
+      "value": "pass​word",
+      "valid": false,
+      "known": false
+    }
+  ]
+}

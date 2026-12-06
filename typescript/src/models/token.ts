@@ -1,28 +1,24 @@
-import type { ScopeInterface, BasicScope } from "./scope.ts";
-import type { ClientInterface } from "./client.ts";
+import type { Scope } from "./scope.ts";
+import type { OAuth2Types } from "./types.ts";
 import type { AuthenticationContext } from "./authentication.ts";
 
 /**
  * Token model representing an access token.
  *
  * Returned by the token services and the resource server, and part of the
- * public `TokenStore` / `TokenReaderInterface` surface that
+ * public `TokenStore` / `TokenReader` surface that
  * consumers implement. The generic parameters allow customizing the client,
  * user, and scope types.
  */
-export interface Token<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface Token<App extends OAuth2Types> {
   /** The access token string. */
   accessToken: string;
   /** When the access token expires. */
   accessTokenExpiresAt?: Date;
   /** The client this token was issued to. */
-  client: Client;
+  client: App["client"];
   /** The user this token was issued for (if applicable). */
-  user?: User;
+  user?: App["user"];
   /**
    * Exact resource URI (RFC 8707) this token is bound to: accepted by an
    * opted-in client-credentials policy, carried from a resource-bound
@@ -107,7 +103,10 @@ export interface TokenConfirmation {
 
 /**
  * The RFC 8693 `act` claim: who is acting, and the earlier actor it acted
- * through, most recent actor outermost.
+ * through, most recent actor outermost. `sub`, `client_id` and `act` are the
+ * whole claim: a store must return them as saved, in any key order, and the
+ * library compares only these three (any other member a store adds is
+ * ignored).
  *
  * @example
  * ```ts
@@ -143,11 +142,7 @@ export interface ActorClaim {
  * `rotate` or an exchange method carries the real value, which becomes the
  * response's `access_token`.
  */
-export interface RefreshToken<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> extends Token<Client, User, Scope> {
+export interface RefreshToken<App extends OAuth2Types> extends Token<App> {
   /** The refresh token string. */
   refreshToken: string;
   /** When the refresh token expires. */

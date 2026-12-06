@@ -1,5 +1,5 @@
-import type { ScopeInterface, BasicScope } from "./scope.ts";
-import type { ClientInterface } from "./client.ts";
+import type { Scope } from "./scope.ts";
+import type { OAuth2Types } from "./types.ts";
 import type { AuthenticationContext } from "./authentication.ts";
 
 /**
@@ -9,19 +9,15 @@ import type { AuthenticationContext } from "./authentication.ts";
  * after the resource owner grants authorization. The code is exchanged
  * for tokens at the token endpoint.
  */
-export interface AuthorizationCode<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface AuthorizationCode<App extends OAuth2Types> {
   /** The authorization code string. */
   code: string;
   /** When the code expires. */
   expiresAt: Date;
   /** The client that requested authorization. */
-  client: Client;
+  client: App["client"];
   /** The user who authorized the request. */
-  user: User;
+  user: App["user"];
   /** The scope that was authorized. */
   scope?: Scope | null;
   /** The redirect URI used in the authorization request. */

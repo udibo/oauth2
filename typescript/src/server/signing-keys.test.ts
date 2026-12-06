@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBase64Url } from "../utils/_encoding.ts";
-import { BasicScope } from "../models/scope.ts";
-import type { UserInterface } from "../models/user.ts";
+import { Scope } from "../models/scope.ts";
+import type { User } from "../models/user.ts";
 import {
   exportSigningKeyJwk,
   generateSigningKey,
@@ -433,8 +433,8 @@ describe("jwtTokenGenerator userClaims", () => {
 
   async function generateAndVerify(
     options: Omit<JwtTokenGeneratorOptions, "signingKeys" | "issuer">,
-    subject: UserInterface | undefined,
-    scope?: BasicScope,
+    subject: User | undefined,
+    scope?: Scope,
   ): Promise<Record<string, unknown>> {
     const key = await generateSigningKey();
     const { generateAccessToken: generate } = jwtTokenGenerator({
@@ -461,8 +461,8 @@ describe("jwtTokenGenerator userClaims", () => {
 
   it.each([
     ["an empty id", { id: "" }],
-    ["no id", {} as UserInterface],
-    ["a numeric id", { id: 7 } as unknown as UserInterface],
+    ["no id", {} as User],
+    ["a numeric id", { id: 7 } as unknown as User],
   ])(
     "refuses a user with %s instead of stating a made-up sub",
     async (_name, user) => {
@@ -486,7 +486,7 @@ describe("jwtTokenGenerator userClaims", () => {
         },
       },
       user,
-      new BasicScope("openid posts:read"),
+      new Scope("openid posts:read"),
     );
 
     expect(claims.permissions).toStrictEqual(["posts:write"]);
@@ -533,7 +533,7 @@ describe("jwtTokenGenerator userClaims", () => {
         },
       },
       undefined,
-      new BasicScope("identity:users:read"),
+      new Scope("identity:users:read"),
     );
 
     expect(invoked).toStrictEqual(false);

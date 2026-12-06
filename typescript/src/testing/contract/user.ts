@@ -1,5 +1,5 @@
 /**
- * Contract test suite for {@link UserServiceInterface} implementations.
+ * Contract test suite for {@link UserService} implementations.
  *
  * Apps that swap a `MemoryUserService` for a DB-backed implementation
  * can run this suite against their factory to verify they satisfy what
@@ -8,13 +8,13 @@
  * @example
  * ```ts
  * import { runUserServiceContractTests } from "@udibo/oauth2/testing/contract";
- * import type { UserServiceInterface } from "@udibo/oauth2/server/authorization";
+ * import type { UserService } from "@udibo/oauth2/server/authorization";
  *
  * interface AppUser {
  *   id: string;
  *   username: string;
  * }
- * interface DrizzleUserService extends UserServiceInterface<AppUser> {
+ * interface DrizzleUserService extends UserService<AppUser> {
  *   register(user: AppUser, password: string): Promise<void>;
  * }
  * declare function freshUserService(): Promise<DrizzleUserService>;
@@ -30,7 +30,7 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 
 /** Options for {@link runUserServiceContractTests}. */
@@ -39,17 +39,13 @@ export interface UserServiceContractOptions<U extends MemoryUserShape> {
    * Returns a fresh service for each test. Must be isolated — one test
    * leaking state into another defeats the contract guarantees.
    */
-  makeService(): Promise<UserServiceInterface<U>> | UserServiceInterface<U>;
+  makeService(): Promise<UserService<U>> | UserService<U>;
   /**
    * Adds a user with the given password to the service. Not part of the
    * interface, so the consumer supplies it. For the framework's own
    * `MemoryUserService` this is `(svc, user, pw) => svc.add(user, pw)`.
    */
-  addUser(
-    service: UserServiceInterface<U>,
-    user: U,
-    password: string,
-  ): Promise<void>;
+  addUser(service: UserService<U>, user: U, password: string): Promise<void>;
   /**
    * Optional factory for the test user. Defaults to a sequenced
    * `{ id, username }` shape that satisfies {@link MemoryUserShape}.
@@ -58,7 +54,7 @@ export interface UserServiceContractOptions<U extends MemoryUserShape> {
   makeUser?(seq: number): U;
   /**
    * Optional name for the inner `describe` block. Defaults to
-   * `"UserServiceInterface contract"`.
+   * `"UserService contract"`.
    */
   describeName?: string;
 }
@@ -67,7 +63,7 @@ const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
   ({ id: `u${seq}`, username: `user${seq}` }) as U;
 
 /**
- * Runs the {@link UserServiceInterface} contract suite. Call from your
+ * Runs the {@link UserService} contract suite. Call from your
  * own test file — the suite registers `describe` / `it` blocks that the
  * runner picks up.
  */
@@ -76,8 +72,8 @@ export function runUserServiceContractTests<U extends MemoryUserShape>(
 ): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
 
-  describe(options.describeName ?? "UserServiceInterface contract", () => {
-    let service: UserServiceInterface<U>;
+  describe(options.describeName ?? "UserService contract", () => {
+    let service: UserService<U>;
 
     beforeEach(async () => {
       service = await options.makeService();

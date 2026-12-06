@@ -67,9 +67,11 @@ async function signToken(key: SigningPair, issuer: string): Promise<string> {
 
 function jwksReader(
   issuer: string,
-  options: Partial<JwksTokenReaderOptions<TestClient, undefined>> = {},
-): JwksTokenReader<TestClient, undefined> {
-  return new JwksTokenReader<TestClient, undefined>({
+  options: Partial<
+    JwksTokenReaderOptions<{ client: TestClient; user: undefined }>
+  > = {},
+): JwksTokenReader<{ client: TestClient; user: undefined }> {
+  return new JwksTokenReader<{ client: TestClient; user: undefined }>({
     issuer,
     audience: AUDIENCE,
     minFetchIntervalMs: 0,
@@ -278,8 +280,8 @@ describe("JwksTokenReader response size limit", () => {
 function introspectionReader(
   endpoint: string,
   options: { maxResponseBytes?: number; fetchTimeoutMs?: number } = {},
-): IntrospectionTokenReader<TestClient, undefined> {
-  return new IntrospectionTokenReader<TestClient, undefined>({
+): IntrospectionTokenReader<{ client: TestClient; user: undefined }> {
+  return new IntrospectionTokenReader<{ client: TestClient; user: undefined }>({
     introspectionEndpoint: endpoint,
     clientId: "api",
     clientSecret: "secret",

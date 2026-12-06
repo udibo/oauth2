@@ -33,11 +33,11 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
-import type { BasicScope } from "@udibo/oauth2/server";
+import type { Scope } from "@udibo/oauth2/server";
 import {
   type AuthorizationCode,
   AuthorizationCodeGrant,
-  type AuthorizationCodeServiceInterface,
+  type AuthorizationCodeService,
   defaultTokenPolicy,
   localAuthServerFetch,
   opaqueTokenGenerator,
@@ -95,7 +95,10 @@ export const APP_CLIENT: AppClient = {
 const APP_CLIENT_SECRET = config.clientSecret;
 
 export const userService = new MemoryUserService<AppUser>();
-const clientService = new MemoryClientService<AppClient, AppUser>({
+const clientService = new MemoryClientService<{
+  client: AppClient;
+  user: AppUser;
+}>({
   userService,
 });
 
@@ -105,7 +108,10 @@ const clientService = new MemoryClientService<AppClient, AppUser>({
  */
 export const issuerSession = new AsyncLocalStorage<string>();
 
-type AppAuthorizationCode = AuthorizationCode<AppClient, AppUser>;
+type AppAuthorizationCode = AuthorizationCode<{
+  client: AppClient;
+  user: AppUser;
+}>;
 
 interface PendingCode {
   expiresAt: Date;
@@ -120,21 +126,29 @@ interface PendingCode {
  * A database-backed code store keeps the user and issuer session ids on the
  * code row instead.
  */
-class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
-  AppClient,
-  AppUser
-> {
-  readonly #codes: AuthorizationCodeServiceInterface<AppClient, AppUser>;
+class SessionBoundCodeService implements AuthorizationCodeService<{
+  client: AppClient;
+  user: AppUser;
+}> {
+  readonly #codes: AuthorizationCodeService<{
+    client: AppClient;
+    user: AppUser;
+  }>;
   readonly #pendingByUser = new Map<string, Map<string, PendingCode>>();
 
-  constructor(codes: AuthorizationCodeServiceInterface<AppClient, AppUser>) {
+  constructor(
+    codes: AuthorizationCodeService<{
+      client: AppClient;
+      user: AppUser;
+    }>,
+  ) {
     this.#codes = codes;
   }
 
   generateCode(
     client: AppClient,
     user: AppUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<string> {
     return this.#codes.generateCode(client, user, scope);
   }
@@ -142,7 +156,7 @@ class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
   expiresAt(
     client: AppClient,
     user: AppUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<Date> {
     return this.#codes.expiresAt(client, user, scope);
   }
@@ -198,7 +212,10 @@ class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
  * The code store the token store claims codes from when it exchanges one, so
  * the claim and the token save happen in one step.
  */
-const codeStore = new MemoryAuthorizationCodeService<AppClient, AppUser>({
+const codeStore = new MemoryAuthorizationCodeService<{
+  client: AppClient;
+  user: AppUser;
+}>({
   clientService,
   userService,
 });
@@ -208,9 +225,12 @@ const tokenService = new MemoryTokenStore({
   userService,
   authorizationCodeService: codeStore,
 });
-const tokenPolicy = defaultTokenPolicy<AppClient, AppUser>();
+const tokenPolicy = defaultTokenPolicy<{ client: AppClient; user: AppUser }>();
 /** Mints the server's opaque access and refresh tokens. */
-export const tokenGenerator = opaqueTokenGenerator<AppClient, AppUser>();
+export const tokenGenerator = opaqueTokenGenerator<{
+  client: AppClient;
+  user: AppUser;
+}>();
 
 if (config.demoAccount) {
   await userService.add(DEMO_USER, DEMO_PASSWORD);
@@ -261,7 +281,10 @@ const oauthClient = new DirectClient({
  * validate in-process. Passed to the BFF so `bff.protect()` is the only
  * middleware a protected route needs.
  */
-export const resourceServer = new HonoResourceServer<AppClient, AppUser>({
+export const resourceServer = new HonoResourceServer<{
+  client: AppClient;
+  user: AppUser;
+}>({
   resolve: () => ({ services: { tokenService } }),
 });
 

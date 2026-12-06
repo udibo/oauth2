@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BasicScope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import {
   basicAuthHeader,
@@ -69,16 +68,14 @@ const strict: TestClient = {
 };
 
 type Services = {
-  clientService: MemoryClientService<TestClient, TestUser>;
-  tokenService: RefreshTokenStore<TestClient, TestUser, BasicScope>;
-  tokenPolicy: TokenPolicy<TestClient, TestUser, BasicScope>;
-  tokenGenerator: TokenGenerator<TestClient, TestUser, BasicScope>;
+  clientService: MemoryClientService<{ client: TestClient; user: TestUser }>;
+  tokenService: RefreshTokenStore<{ client: TestClient; user: TestUser }>;
+  tokenPolicy: TokenPolicy<{ client: TestClient; user: TestUser }>;
+  tokenGenerator: TokenGenerator<{ client: TestClient; user: TestUser }>;
 };
 
 class UnbindingGrant implements Grant<
-  TestClient,
-  TestUser,
-  BasicScope,
+  { client: TestClient; user: TestUser },
   Services
 > {
   readonly grantType = "custom";
@@ -95,7 +92,7 @@ class UnbindingGrant implements Grant<
     _tokenRequest: TokenRequest,
     services: Services,
     { client }: AuthenticatedClient<TestClient>,
-  ): Promise<Token<TestClient, TestUser>> {
+  ): Promise<Token<{ client: TestClient; user: TestUser }>> {
     return await services.tokenService.save(
       await generateToken(grantSettings({}), services, { client }),
     );
@@ -107,23 +104,28 @@ async function setup(
     dpop?: DpopOptions | null;
     issuer?: null;
     tokenService?: (
-      service: MemoryTokenStore<TestClient, TestUser, BasicScope>,
-    ) => RefreshTokenStore<TestClient, TestUser, BasicScope>;
-    tokenGenerator?: TokenGenerator<TestClient, TestUser, BasicScope>;
+      service: MemoryTokenStore<{ client: TestClient; user: TestUser }>,
+    ) => RefreshTokenStore<{ client: TestClient; user: TestUser }>;
+    tokenGenerator?: TokenGenerator<{ client: TestClient; user: TestUser }>;
     server?: Partial<
-      AuthorizationServerOptions<TestClient, TestUser, BasicScope>
+      AuthorizationServerOptions<{ client: TestClient; user: TestUser }>
     >;
   } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const memoryTokenService = new MemoryTokenStore<
-    TestClient,
-    TestUser,
-    BasicScope
-  >({ clientService, userService });
+  const memoryTokenService = new MemoryTokenStore<{
+    client: TestClient;
+    user: TestUser;
+  }>({
+    clientService,
+    userService,
+  });
   const tokenService =
     options.tokenService?.(memoryTokenService) ?? memoryTokenService;
   await userService.add(user, "password");
@@ -629,7 +631,7 @@ describe("DPoP at the token endpoint", () => {
 
   describe("introspection", () => {
     async function introspect(
-      server: AuthorizationServer<TestClient, TestUser, BasicScope>,
+      server: AuthorizationServer<{ client: TestClient; user: TestUser }>,
       token: string,
     ): Promise<Record<string, unknown>> {
       const response = await server.handleIntrospectionRequest(

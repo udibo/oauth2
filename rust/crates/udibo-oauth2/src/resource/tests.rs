@@ -483,6 +483,49 @@ fn never_asks_the_predicate_about_an_empty_or_absent_grant_and_lets_an_empty_req
     assert!(!plain.scope_satisfies(Some(&Scope::empty()), &scope("read")));
 }
 
+/// Each case of `spec/scope.yaml` as `key: value` pairs, quotes dropped. The
+/// file is flat YAML written by hand, so a line reader is enough.
+fn scope_spec_cases() -> Vec<HashMap<String, String>> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/scope.yaml");
+    let text = std::fs::read_to_string(path).unwrap();
+    let cases = text.split("\ncases:").nth(1).unwrap();
+    cases
+        .split("\n  - ")
+        .skip(1)
+        .map(|block| {
+            block
+                .lines()
+                .filter_map(|line| line.trim().split_once(": "))
+                .map(|(key, value)| (key.to_owned(), value.trim_matches('"').to_owned()))
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn scope_satisfaction_follows_every_spec_case() {
+    let cases = scope_spec_cases();
+    assert!(cases.len() >= 12);
+    for case in &cases {
+        let plain = server(Vec::new());
+        let checked = match case["predicate"].as_str() {
+            "containment" => plain,
+            "always" => plain.with_scope_predicate(|_, _| true),
+            other => panic!("unknown predicate {other}"),
+        };
+        let granted = case
+            .get("granted")
+            .map(|text| text.parse::<Scope>().unwrap());
+        let required: Scope = case["required"].parse().unwrap();
+        let expected: bool = case["satisfied"].parse().unwrap();
+        assert_eq!(
+            checked.scope_satisfies(granted.as_ref(), &required),
+            expected,
+            "{case:?}"
+        );
+    }
+}
+
 #[test]
 fn server_has_scope_applies_the_predicate_where_authorization_has_scope_does_not() {
     let server = hierarchy_server();

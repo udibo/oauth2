@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import { authorizationFromClaims } from "./authorization.ts";
-import { BasicScope } from "./scope.ts";
+import { Scope } from "./scope.ts";
 
 describe("authorizationFromClaims", () => {
   const claims = {
@@ -14,7 +14,7 @@ describe("authorizationFromClaims", () => {
   it("answers each check from its own claim", () => {
     const authorization = authorizationFromClaims(
       claims,
-      new BasicScope("openid posts:read"),
+      new Scope("openid posts:read"),
     );
 
     assert(authorization.hasScope("posts:read"));
@@ -236,9 +236,9 @@ describe("authorizationFromClaims", () => {
     });
 
     it("ignores scope conditions — the resource server asserts those", () => {
-      expect(authorization.unmet({ scope: ["anything"] })).toStrictEqual(
-        undefined,
-      );
+      expect(
+        authorization.unmet({ scope: new Scope("anything") }),
+      ).toStrictEqual(undefined);
     });
   });
 });

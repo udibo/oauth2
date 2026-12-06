@@ -63,7 +63,10 @@ import home from "./routes/home.ts";
 import api from "./routes/api.ts";
 
 const app = new Hono<{
-  Variables: HonoResourceServerVariables<ExternalClient, ExternalUser>;
+  Variables: HonoResourceServerVariables<{
+    client: ExternalClient;
+    user: ExternalUser;
+  }>;
 }>();
 
 app.route("/", home);

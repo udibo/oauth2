@@ -1,0 +1,2861 @@
+{
+  "acceptScope": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AccessTokenRequest": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "assertStoredResource": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "authenticateClientCredentials": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthenticatedClient": {
+    "before": [
+      {
+        "name": "Client"
+      }
+    ],
+    "now": [
+      {
+        "name": "C"
+      }
+    ]
+  },
+  "AuthenticatedContext": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "authenticateExpressRequest": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "authenticateHonoRequest": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "authenticateRequestClient": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthenticateUserFn": {
+    "before": [
+      {
+        "name": "User"
+      },
+      {
+        "name": "Client",
+        "default": "ClientInterface"
+      },
+      {
+        "name": "S",
+        "default": "ScopeInterface"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "OAuth2Types"
+      }
+    ]
+  },
+  "AuthorizationCode": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthorizationCodeGrant": {
+    "before": [
+      {
+        "name": "Client",
+        "default": "any"
+      },
+      {
+        "name": "User",
+        "default": "any"
+      },
+      {
+        "name": "S",
+        "default": "any"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "any"
+      }
+    ]
+  },
+  "AuthorizationCodeGrantOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthorizationCodeGrantServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthorizationCodeServiceContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "authorizationCodeServiceDefaults": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthorizationCodeServiceDefaults": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthorizationCodeServiceInterface": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthorizationCodeTokenStore": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthorizationServer": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<Client, User, S>"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<App>"
+      }
+    ]
+  },
+  "AuthorizationServerContext": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<Client, User, S>"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<App>"
+      }
+    ]
+  },
+  "AuthorizationServerGrants": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<Client, User, S>"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<App>"
+      }
+    ]
+  },
+  "AuthorizationServerOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<Client, User, S>"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<App>"
+      }
+    ]
+  },
+  "AuthorizationServerServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "AuthorizeAuthenticationRequest": {
+    "before": [
+      {
+        "name": "Client",
+        "default": "ClientInterface"
+      },
+      {
+        "name": "S",
+        "default": "ScopeInterface"
+      }
+    ],
+    "now": [
+      {
+        "name": "C",
+        "default": "Client"
+      }
+    ]
+  },
+  "capAtFamilyExpiry": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ClientCredentialsGrant": {
+    "before": [
+      {
+        "name": "Client",
+        "default": "any"
+      },
+      {
+        "name": "User",
+        "default": "any"
+      },
+      {
+        "name": "S",
+        "default": "any"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "any"
+      }
+    ]
+  },
+  "ClientCredentialsGrantOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ClientCredentialsGrantServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ClientServiceContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ClientServiceInterface": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "CodeExchangeContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "CodeExchangeContractServices": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "CodeReuseEvent": {
+    "before": [
+      {
+        "name": "Client"
+      }
+    ],
+    "now": [
+      {
+        "name": "C"
+      }
+    ]
+  },
+  "CombinedTokenReader": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "CombinedTokenReaderOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ContractTokenStore": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "createAuthenticatedTestSession": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "CreateAuthenticatedTestSessionOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "createIdentifierResolver": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "createMemoryAuthorizationServer": {
+    "before": [
+      {
+        "name": "C",
+        "default": "ClientInterface"
+      },
+      {
+        "name": "U",
+        "default": "MemoryUserShape"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "OAuth2Types<MemoryUserShape>"
+      }
+    ]
+  },
+  "CreateMemoryAuthorizationServerOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "createProtectMiddleware": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "createRequireMiddleware": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "createRequireScopeMiddleware": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "defaultTokenPolicy": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "DeviceAuthorization": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "DeviceAuthorizationGrant": {
+    "before": [
+      {
+        "name": "Client",
+        "default": "any"
+      },
+      {
+        "name": "User",
+        "default": "any"
+      },
+      {
+        "name": "S",
+        "default": "any"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "any"
+      }
+    ]
+  },
+  "DeviceAuthorizationGrantServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "DeviceAuthorizationServiceContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "DeviceAuthorizationServiceInterface": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "DeviceCodeExchangeContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "DeviceCodeExchangeContractServices": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "DeviceCodeTokenStore": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "DpopTokenStorageContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "EndSessionContext": {
+    "before": [
+      {
+        "name": "Client"
+      }
+    ],
+    "now": [
+      {
+        "name": "C"
+      }
+    ]
+  },
+  "EndSessionFn": {
+    "before": [
+      {
+        "name": "Client"
+      }
+    ],
+    "now": [
+      {
+        "name": "C"
+      }
+    ]
+  },
+  "exchangeToken": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "T"
+      }
+    ],
+    "now": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "T"
+      }
+    ]
+  },
+  "ExpressAuthenticateUserFn": {
+    "before": [
+      {
+        "name": "User"
+      },
+      {
+        "name": "Req",
+        "default": "ExpressRequestLike"
+      },
+      {
+        "name": "Res",
+        "default": "ExpressResponseLike"
+      },
+      {
+        "name": "Client",
+        "default": "ClientInterface"
+      },
+      {
+        "name": "S",
+        "default": "ScopeInterface"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "OAuth2Types"
+      },
+      {
+        "name": "Req",
+        "default": "ExpressRequestLike"
+      },
+      {
+        "name": "Res",
+        "default": "ExpressResponseLike"
+      }
+    ]
+  },
+  "ExpressAuthorizationServer": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<Client, User, S>"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<App>"
+      }
+    ]
+  },
+  "ExpressAuthorizeHandlerOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      },
+      {
+        "name": "Req",
+        "default": "ExpressRequestLike"
+      },
+      {
+        "name": "Res",
+        "default": "ExpressResponseLike"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Req",
+        "default": "ExpressRequestLike"
+      },
+      {
+        "name": "Res",
+        "default": "ExpressResponseLike"
+      }
+    ]
+  },
+  "ExpressHandleConsentFn": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "S"
+      },
+      {
+        "name": "Req",
+        "default": "ExpressRequestLike"
+      },
+      {
+        "name": "Res",
+        "default": "ExpressResponseLike"
+      }
+    ],
+    "now": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "Req",
+        "default": "ExpressRequestLike"
+      },
+      {
+        "name": "Res",
+        "default": "ExpressResponseLike"
+      }
+    ]
+  },
+  "ExpressResourceServer": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ExpressRoutesOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      },
+      {
+        "name": "Req",
+        "default": "ExpressRequestLike"
+      },
+      {
+        "name": "Res",
+        "default": "ExpressResponseLike"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Req",
+        "default": "ExpressRequestLike"
+      },
+      {
+        "name": "Res",
+        "default": "ExpressResponseLike"
+      }
+    ]
+  },
+  "GenerateAuthorizationCodeOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "generateToken": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "GenerateTokenRequest": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "Grant": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      },
+      {
+        "name": "Services",
+        "default": "GrantServices<Client, User, Scope>"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Services",
+        "default": "GrantServices<App>"
+      }
+    ]
+  },
+  "GrantServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "HandleConsentFn": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "C"
+      }
+    ]
+  },
+  "HonoAuthenticateUserFn": {
+    "before": [
+      {
+        "name": "User"
+      },
+      {
+        "name": "Client",
+        "default": "ClientInterface"
+      },
+      {
+        "name": "S",
+        "default": "ScopeInterface"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "OAuth2Types"
+      }
+    ]
+  },
+  "HonoAuthorizationServer": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<Client, User, S>"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Services",
+        "default": "UncheckedServices<App>"
+      }
+    ]
+  },
+  "HonoAuthorizeHandlerOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "HonoBffResourceServer": {
+    "before": [
+      {
+        "name": "Client",
+        "default": "any"
+      },
+      {
+        "name": "User",
+        "default": "any"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "any"
+      }
+    ]
+  },
+  "HonoHandleConsentFn": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "C"
+      }
+    ]
+  },
+  "HonoIdentityOptions": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "honoIdentityRoutes": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "HonoResourceServer": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "HonoResourceServerVariables": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "HonoRoutesOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "IdentifierLookups": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "IdentityService": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "IdentityServiceOptions": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "IdentityUserStore": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "IdentityUserStoreContractFixture": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "IdentityUserStoreContractOptions": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "IntrospectionTokenReader": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "IntrospectionTokenReaderOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "JwksTokenReader": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "JwksTokenReaderOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "jwtTokenGenerator": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "localAuthServerFetch": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      },
+      {
+        "name": "Services"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      },
+      {
+        "name": "Services"
+      }
+    ]
+  },
+  "LockingTokenService": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "MemoryAuthorizationCodeService": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "MemoryAuthorizationCodeServiceOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "MemoryAuthorizationServerHarness": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "MemoryClientService": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "MemoryDeviceAuthorizationService": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "MemoryDeviceAuthorizationServiceOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "MemoryTokenStore": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "MemoryTokenStoreOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "opaqueTokenGenerator": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "PasswordGrant": {
+    "before": [
+      {
+        "name": "Client",
+        "default": "any"
+      },
+      {
+        "name": "User",
+        "default": "any"
+      },
+      {
+        "name": "S",
+        "default": "any"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "any"
+      }
+    ]
+  },
+  "PasswordGrantServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "readContext": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "RefreshToken": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "RefreshTokenGrant": {
+    "before": [
+      {
+        "name": "Client",
+        "default": "any"
+      },
+      {
+        "name": "User",
+        "default": "any"
+      },
+      {
+        "name": "S",
+        "default": "any"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "any"
+      }
+    ]
+  },
+  "RefreshTokenGrantOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "RefreshTokenGrantServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "RefreshTokenRequest": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "RefreshTokenStore": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ResourcePolicy": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ResourceServer": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ResourceServerContext": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ResourceServerOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "ResourceServerServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "RotatedOutRevocationEvent": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "RotationTokenStore": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runAuthorizationCodeServiceContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runClientServiceContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runCodeExchangeContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runDeviceAuthorizationServiceContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runDeviceCodeExchangeContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runDpopTokenStorageContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runIdentityUserStoreContractTests": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  },
+  "runTokenExchangeContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runTokenGeneratorContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runTokenPolicyContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runTokenReaderContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runTokenRotationContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "runTokenStoreContractTests": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "saveIssuedToken": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "Token": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenExchangeContext": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenExchangeContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenExchangeEvent": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenExchangeGrant": {
+    "before": [
+      {
+        "name": "Client",
+        "default": "any"
+      },
+      {
+        "name": "User",
+        "default": "any"
+      },
+      {
+        "name": "S",
+        "default": "any"
+      }
+    ],
+    "now": [
+      {
+        "name": "App",
+        "default": "any"
+      }
+    ]
+  },
+  "TokenExchangeGrantOptions": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenExchangeGrantServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenGenerator": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenGeneratorContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenPolicy": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenPolicyContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenReaderContractFixture": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenReaderContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenReaderInterface": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenReuseEvent": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenRotationContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenRotationContractServices": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenStore": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "Scope",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "TokenStoreContractOptions": {
+    "before": [
+      {
+        "name": "C"
+      },
+      {
+        "name": "U"
+      },
+      {
+        "name": "S",
+        "default": "BasicScope"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "UncheckedServices": {
+    "before": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "User"
+      },
+      {
+        "name": "S"
+      }
+    ],
+    "now": [
+      {
+        "name": "App"
+      }
+    ]
+  },
+  "UserServiceInterface": {
+    "before": [
+      {
+        "name": "User"
+      }
+    ],
+    "now": [
+      {
+        "name": "U"
+      }
+    ]
+  }
+}

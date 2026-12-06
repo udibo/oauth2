@@ -20,18 +20,18 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
-import type { ClientInterface } from "../../models/client.ts";
-import { BasicScope } from "../../models/scope.ts";
-import type { ScopeInterface } from "../../models/scope.ts";
+import type { Client } from "../../models/client.ts";
+import { Scope } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
-import type { ClientServiceInterface } from "../../server/services/client.ts";
+import type { ClientService } from "../../server/services/client.ts";
 import type {
   AuthorizationCodeTokenStore,
   RefreshTokenStore,
 } from "../../server/services/token.ts";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
@@ -41,49 +41,42 @@ import { CONCURRENT_CALLERS, race } from "./_race.ts";
  * device-code exchanges have suites of their own, so a store without a
  * device grant need not implement `exchangeDeviceCode` here.
  */
-export type ContractTokenStore<
-  C extends ClientInterface,
-  U,
-  S extends ScopeInterface = BasicScope,
-> = AuthorizationCodeTokenStore<C, U, S> & RefreshTokenStore<C, U, S>;
+export type ContractTokenStore<App extends OAuth2Types> =
+  AuthorizationCodeTokenStore<App> & RefreshTokenStore<App>;
 
 /** Options for {@link runTokenStoreContractTests}. */
 export interface TokenStoreContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** Returns fresh services for each test. */
   makeServices():
     | Promise<{
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
-        tokenService: ContractTokenStore<C, U, S>;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
+        tokenService: ContractTokenStore<App>;
       }>
     | {
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
-        tokenService: ContractTokenStore<C, U, S>;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
+        tokenService: ContractTokenStore<App>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
-    service: UserServiceInterface<U>,
-    user: U,
+    service: UserService<App["user"]>,
+    user: App["user"],
     password: string,
   ): Promise<void>;
   /** Persists a client (optionally with a secret and owning user) into the client service under test. */
   addClient(
-    service: ClientServiceInterface<C, U>,
-    client: C,
+    service: ClientService<App>,
+    client: App["client"],
     secret?: string,
     ownerUserId?: string,
   ): Promise<void>;
   /** Builds a distinct user fixture for the given sequence number. Defaults to a minimal `{ id, username }` shape. */
-  makeUser?(seq: number): U;
+  makeUser?(seq: number): App["user"];
   /** Builds a distinct client fixture for the given sequence number. Defaults to a client granting `authorization_code` and `refresh_token`. */
-  makeClient?(seq: number): C;
-  /** Builds a scope from its string value. Defaults to a {@linkcode BasicScope}. */
-  makeScope?(value: string): S;
+  makeClient?(seq: number): App["client"];
   /**
    * A scope value the store can persist for the fixture client, set on the
    * resource-bound tokens. Set it when the store only keeps scopes from a
@@ -155,13 +148,11 @@ export interface TokenStoreContractOptions<
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
   ({ id: `u${seq}`, username: `user${seq}` }) as U;
-const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
+const defaultMakeClient = <C extends Client>(seq: number): C =>
   ({
     id: `client-${seq}`,
     grants: ["authorization_code", "refresh_token"],
   }) as C;
-const defaultMakeScope = <S extends ScopeInterface>(value: string): S =>
-  new BasicScope(value) as unknown as S;
 const defaultMakeFamilyId = (): string => crypto.randomUUID();
 const randomVerifierHash = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
@@ -170,26 +161,23 @@ const randomVerifierHash = (): string =>
 
 /** Runs the {@link ContractTokenStore} contract suite. */
 export function runTokenStoreContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: TokenStoreContractOptions<C, U, S>): void {
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: TokenStoreContractOptions<App>): void {
   const clock = options.clock ?? systemClock;
   const advance = options.advance ?? ((ms: number) => delay(ms));
-  const makeUser = options.makeUser ?? defaultMakeUser<U>;
-  const makeClient = options.makeClient ?? defaultMakeClient<C>;
-  const makeScope = options.makeScope ?? defaultMakeScope<S>;
+  const makeUser = options.makeUser ?? defaultMakeUser<App["user"]>;
+  const makeClient = options.makeClient ?? defaultMakeClient<App["client"]>;
   const supportedScope = options.supportedScope ?? "read";
   const makeFamilyId = options.makeFamilyId ?? defaultMakeFamilyId;
   const expectCodeClientCheck = options.revokeCodeChecksClient ?? true;
   const expectCodeVerifierCheck = options.revokeCodeChecksVerifier ?? true;
 
   describe(options.describeName ?? "TokenStore contract", () => {
-    let userService: UserServiceInterface<U>;
-    let clientService: ClientServiceInterface<C, U>;
-    let tokenService: ContractTokenStore<C, U, S>;
-    let user: U;
-    let client: C;
+    let userService: UserService<App["user"]>;
+    let clientService: ClientService<App>;
+    let tokenService: ContractTokenStore<App>;
+    let user: App["user"];
+    let client: App["client"];
 
     beforeEach(async () => {
       const services = await options.makeServices();
@@ -205,7 +193,7 @@ export function runTokenStoreContractTests<
     async function familyMember(
       familyId: string,
       refreshTokenExpiresAt = new Date(clock.now() + 600_000),
-    ): Promise<RefreshToken<C, U, S>> {
+    ): Promise<RefreshToken<App>> {
       const accessToken = crypto.randomUUID();
       const refreshToken = crypto.randomUUID();
       return {
@@ -223,13 +211,13 @@ export function runTokenStoreContractTests<
     async function saveFamilyMember(
       familyId: string,
       refreshTokenExpiresAt?: Date,
-    ): Promise<RefreshToken<C, U, S>> {
+    ): Promise<RefreshToken<App>> {
       const token = await familyMember(familyId, refreshTokenExpiresAt);
       await tokenService.saveRefreshToken(token);
       return token;
     }
 
-    async function isLive(token: RefreshToken<C, U, S>): Promise<boolean> {
+    async function isLive(token: RefreshToken<App>): Promise<boolean> {
       return (
         (await tokenService.getRefreshToken(token.refreshToken)) !==
           undefined ||
@@ -238,8 +226,8 @@ export function runTokenStoreContractTests<
     }
 
     async function rotateTo(
-      current: RefreshToken<C, U, S>,
-      next: RefreshToken<C, U, S>,
+      current: RefreshToken<App>,
+      next: RefreshToken<App>,
     ): Promise<void> {
       assert(await tokenService.rotate(current, next));
     }
@@ -248,10 +236,10 @@ export function runTokenStoreContractTests<
       for (const withUser of [false, true]) {
         it(`preserves the exact resource through save and lookup with${withUser ? "" : "out"} a user [contract:token-store/preserves-exact-resource-through-save]`, async () => {
           const resource = options.supportedResource!;
-          const token: Token<C, U, S> = {
+          const token: Token<App> = {
             accessToken: crypto.randomUUID(),
             client,
-            scope: makeScope(supportedScope),
+            scope: new Scope(supportedScope),
             resource,
             ...(withUser ? { user } : {}),
           };
@@ -271,10 +259,10 @@ export function runTokenStoreContractTests<
 
         async function boundMember(
           familyId: string,
-        ): Promise<RefreshToken<C, U, S>> {
+        ): Promise<RefreshToken<App>> {
           return {
             ...(await familyMember(familyId)),
-            scope: makeScope(supportedScope),
+            scope: new Scope(supportedScope),
             resource,
           };
         }
@@ -318,7 +306,7 @@ export function runTokenStoreContractTests<
       it("round-trips an access-only token [contract:token-store/save-gettoken/round-trips-access-only-token]", async () => {
         const accessToken = crypto.randomUUID();
         const expiresAt = new Date(clock.now() + 60_000);
-        const token: Token<C, U, S> = {
+        const token: Token<App> = {
           accessToken,
           accessTokenExpiresAt: expiresAt,
           client,
@@ -363,7 +351,7 @@ export function runTokenStoreContractTests<
       it("round-trips a refresh token [contract:token-store/save-getrefreshtoken/round-trips-refresh-token]", async () => {
         const accessToken = crypto.randomUUID();
         const refreshToken = crypto.randomUUID();
-        const token: RefreshToken<C, U, S> = {
+        const token: RefreshToken<App> = {
           accessToken,
           accessTokenExpiresAt: new Date(clock.now() + 60_000),
           refreshToken,
@@ -398,7 +386,7 @@ export function runTokenStoreContractTests<
           refreshToken,
           client,
           user,
-        } as RefreshToken<C, U, S>);
+        } as RefreshToken<App>);
         const ok = await tokenService.revoke(refreshToken, "refresh_token");
         expect(ok).toBe(true);
         expect(await tokenService.getRefreshToken(refreshToken)).toBe(
@@ -415,7 +403,7 @@ export function runTokenStoreContractTests<
 
       it("answers true only for the call that removed a live token [contract:token-store/revoke/answers-true-only-call-removed]", async () => {
         const accessToken = crypto.randomUUID();
-        const token: Token<C, U, S> = { accessToken, client, user };
+        const token: Token<App> = { accessToken, client, user };
         expect(
           await tokenService.revoke(token.accessToken, "access_token"),
           "a token that was never saved was not revoked by this call — " +
@@ -453,7 +441,7 @@ export function runTokenStoreContractTests<
         await options.addUser(userService, other, "pw");
         const first = await saveFamilyMember(makeFamilyId());
         const second = await saveFamilyMember(makeFamilyId());
-        const accessOnly: Token<C, U, S> = {
+        const accessOnly: Token<App> = {
           accessToken: crypto.randomUUID(),
           accessTokenExpiresAt: new Date(clock.now() + 60_000),
           client,
@@ -466,7 +454,7 @@ export function runTokenStoreContractTests<
           ...familyless
         } = await familyMember(makeFamilyId());
         await tokenService.saveRefreshToken(familyless);
-        const othersToken: RefreshToken<C, U, S> = {
+        const othersToken: RefreshToken<App> = {
           ...(await familyMember(makeFamilyId())),
           accessToken: crypto.randomUUID(),
           refreshToken: crypto.randomUUID(),
@@ -987,8 +975,8 @@ export function runTokenStoreContractTests<
       });
 
       async function rotateOut(): Promise<{
-        tombstone: RefreshToken<C, U, S>;
-        successor: RefreshToken<C, U, S>;
+        tombstone: RefreshToken<App>;
+        successor: RefreshToken<App>;
       }> {
         const parent = await saveFamilyMember(family);
         const successor = await familyMember(family);

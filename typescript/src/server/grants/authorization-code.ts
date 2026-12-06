@@ -5,6 +5,7 @@
  */
 
 import { isPast } from "../../utils/_expiry.ts";
+import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
 import type {
   AuthorizationCodeTokenStore,
   ResourcePolicy,
@@ -12,9 +13,9 @@ import type {
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
-import type { ClientInterface } from "../../models/client.ts";
+import type { Client } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
+import { type Scope } from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -39,8 +40,8 @@ import {
   extractClientCredentials,
 } from "../client-authentication.ts";
 import { sha256Hash } from "../utils/hash.ts";
-import type { ClientServiceInterface } from "../services/client.ts";
-import type { AuthorizationCodeServiceInterface } from "../services/authorization-code.ts";
+import type { ClientService } from "../services/client.ts";
+import type { AuthorizationCodeService } from "../services/authorization-code.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
   acceptScope,
@@ -59,14 +60,12 @@ import {
 
 /** Services required by the authorization code grant. */
 export interface AuthorizationCodeGrantServices<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> extends GrantServices<Client, User, S> {
+  App extends OAuth2Types,
+> extends GrantServices<App> {
   /** Issues tokens and exchanges a code for its token in one atomic step. */
-  tokenService: AuthorizationCodeTokenStore<Client, User, S>;
+  tokenService: AuthorizationCodeTokenStore<App>;
   /** Generates, stores, and looks up authorization codes for the exchange. */
-  authorizationCodeService: AuthorizationCodeServiceInterface<Client, User, S>;
+  authorizationCodeService: AuthorizationCodeService<App>;
 }
 
 /**
@@ -74,7 +73,7 @@ export interface AuthorizationCodeGrantServices<
  * tokens was presented again. Passed to
  * {@link AuthorizationCodeGrantOptions.onCodeReuse}.
  */
-export interface CodeReuseEvent<Client extends ClientInterface> {
+export interface CodeReuseEvent<C extends Client> {
   /**
    * The SHA-256 digest of the replayed code, as lowercase hex — the value a
    * store that hashes codes keys them on, so it correlates without recording
@@ -90,7 +89,7 @@ export interface CodeReuseEvent<Client extends ClientInterface> {
    * `code_verifier` that redeemed the code and `revokeCode` honors its
    * `codeVerifierHash` argument.
    */
-  client: Client;
+  client: C;
 }
 
 /**
@@ -100,10 +99,8 @@ export interface CodeReuseEvent<Client extends ClientInterface> {
  * @see https://datatracker.ietf.org/doc/html/rfc7636
  */
 export interface AuthorizationCodeGrantOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> extends GrantOptions<S> {
+  App extends OAuth2Types,
+> extends GrantOptions {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
   /** Custom PKCE challenge methods. Defaults to S256 only. */
@@ -158,7 +155,7 @@ export interface AuthorizationCodeGrantOptions<
    * rethrown, so a failing security-logging hook cannot change the
    * client-facing `invalid_grant` a replayed code always yields.
    */
-  onCodeReuse?: (event: CodeReuseEvent<Client>) => void | Promise<void>;
+  onCodeReuse?: (event: CodeReuseEvent<App["client"]>) => void | Promise<void>;
   /**
    * Opts this grant into single-resource indicators (RFC 8707), each decided
    * by this policy. Omit it to leave `resource` an ignored extension
@@ -182,29 +179,25 @@ export interface AuthorizationCodeGrantOptions<
    *
    * @see https://www.rfc-editor.org/rfc/rfc8707.html
    */
-  resourceIndicators?: ResourcePolicy<Client, User, S>;
+  resourceIndicators?: ResourcePolicy<App>;
 }
 
-interface CodeReplay<Client extends ClientInterface> {
+interface CodeReplay<C extends Client> {
   code: string;
-  client: AuthenticatedClient<Client>;
+  client: AuthenticatedClient<C>;
   codeVerifier: string | undefined;
 }
 
 /** Options for generating an authorization code. */
-export interface GenerateAuthorizationCodeOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface GenerateAuthorizationCodeOptions<App extends OAuth2Types> {
   /** Verified event to capture on this code, supplied by authentication policy. */
   authenticationContext?: AuthenticationContext;
   /** The client the code is issued to. */
-  client: Client;
+  client: App["client"];
   /** The resource owner the code authorizes. */
-  user: User;
+  user: App["user"];
   /** The scope to bind to the code. */
-  scope?: S | null;
+  scope?: Scope | null;
   /** Redirect URI to bind to the code; must match again at the token exchange. */
   redirectUri?: string | null;
   /** PKCE `code_challenge` to bind to the code (RFC 7636). */
@@ -222,34 +215,12 @@ export interface GenerateAuthorizationCodeOptions<
   resource?: string | null;
 }
 
-/**
- * The authorization code grant type.
- *
- * Implements RFC 6749 Section 4.1 with PKCE support (RFC 7636).
- *
- * PKCE (Proof Key for Code Exchange) is **required by default** for all
- * clients, including confidential ones, per OAuth 2.1. Set `requirePKCE: false`
- * only to interoperate with legacy clients that cannot send a `code_challenge`.
- *
- * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1
- * @see https://datatracker.ietf.org/doc/html/rfc7636
- * @see https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics#section-2.1.1
- */
-export class AuthorizationCodeGrant<
+/** The implementation behind {@linkcode AuthorizationCodeGrant}. */
+class AuthorizationCodeGrantClass<
   // oxlint-disable-next-line typescript/no-explicit-any
-  Client extends ClientInterface = any,
+  App extends OAuth2Types = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  User = any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-  S extends ScopeInterface = any,
-> implements Grant<
-  Client,
-  User,
-  S,
-  AuthorizationCodeGrantServices<Client, User, S>
-> {
-  /** Constructor used to parse scope strings into scope objects. */
-  readonly Scope: ScopeConstructor<S>;
+> implements Grant<App, AuthorizationCodeGrantServices<App>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -284,15 +255,14 @@ export class AuthorizationCodeGrant<
    * `undefined` when resource indicators are off. See
    * {@linkcode AuthorizationCodeGrantOptions.resourceIndicators}.
    */
-  readonly resourcePolicy: ResourcePolicy<Client, User, S> | undefined;
+  readonly resourcePolicy: ResourcePolicy<App> | undefined;
   readonly #onCodeReuse?: (
-    event: CodeReuseEvent<Client>,
+    event: CodeReuseEvent<App["client"]>,
   ) => void | Promise<void>;
 
   /** Creates the grant from its {@linkcode AuthorizationCodeGrantOptions}. */
-  constructor(options: AuthorizationCodeGrantOptions<Client, User, S> = {}) {
+  constructor(options: AuthorizationCodeGrantOptions<App> = {}) {
     const settings = grantSettings(options, true);
-    this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
       authorizationCodeService: [
@@ -317,8 +287,8 @@ export class AuthorizationCodeGrant<
   /** Gets a client by ID without authentication. */
   async getClient(
     clientId: string,
-    clientService: ClientServiceInterface<Client, User>,
-  ): Promise<Client> {
+    clientService: ClientService<App>,
+  ): Promise<App["client"]> {
     const client = await clientService.get(clientId);
     if (!client) {
       throw new InvalidClientError("client not found");
@@ -338,8 +308,8 @@ export class AuthorizationCodeGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: AuthorizationCodeGrantServices<Client, User, S>,
-  ): Promise<AuthenticatedClient<Client>> {
+    services: AuthorizationCodeGrantServices<App>,
+  ): Promise<AuthenticatedClient<App["client"]>> {
     const { clientService } = services;
     const credentials = extractClientCredentials(request, body);
 
@@ -383,7 +353,7 @@ export class AuthorizationCodeGrant<
    * https://datatracker.ietf.org/doc/html/rfc7636#section-4.6
    */
   async verifyCode(
-    code: AuthorizationCode<Client, User, S>,
+    code: AuthorizationCode<App>,
     verifier: string,
   ): Promise<boolean> {
     if (!code.challenge) return false;
@@ -405,14 +375,11 @@ export class AuthorizationCodeGrant<
    * @throws {InvalidScopeError} If the policy rejects the scope.
    */
   async acceptScope(
-    client: Client,
-    user: User,
-    scope: S | undefined,
-    services: Pick<
-      AuthorizationCodeGrantServices<Client, User, S>,
-      "tokenPolicy"
-    >,
-  ): Promise<S | undefined> {
+    client: App["client"],
+    user: App["user"],
+    scope: Scope | undefined,
+    services: Pick<AuthorizationCodeGrantServices<App>, "tokenPolicy">,
+  ): Promise<Scope | undefined> {
     return await acceptScope(client, user, scope, services.tokenPolicy);
   }
 
@@ -427,12 +394,12 @@ export class AuthorizationCodeGrant<
    * `resourceIndicators`, or the store does not round-trip it.
    */
   async generateAuthorizationCode(
-    options: GenerateAuthorizationCodeOptions<Client, User, S>,
+    options: GenerateAuthorizationCodeOptions<App>,
     services: Pick<
-      AuthorizationCodeGrantServices<Client, User, S>,
+      AuthorizationCodeGrantServices<App>,
       "authorizationCodeService"
     >,
-  ): Promise<AuthorizationCode<Client, User, S>> {
+  ): Promise<AuthorizationCode<App>> {
     const authenticationContext = snapshotAuthenticationContext(
       options.authenticationContext,
     );
@@ -451,7 +418,7 @@ export class AuthorizationCodeGrant<
       throw new ServerError("resource requires resourceIndicators");
     }
 
-    const authorizationCode: AuthorizationCode<Client, User, S> = {
+    const authorizationCode: AuthorizationCode<App> = {
       code: await authorizationCodeService.generateCode(client, user, scope),
       expiresAt: await authorizationCodeService.expiresAt(client, user, scope),
       client,
@@ -538,10 +505,10 @@ export class AuthorizationCodeGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: AuthorizationCodeGrantServices<Client, User, S>,
-    { client, method }: AuthenticatedClient<Client>,
+    services: AuthorizationCodeGrantServices<App>,
+    { client, method }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User, S>> {
+  ): Promise<Token<App>> {
     const { authorizationCodeService, tokenService } = services;
 
     const code = body.get("code");
@@ -550,7 +517,7 @@ export class AuthorizationCodeGrant<
     }
 
     const codeVerifier = body.get("code_verifier");
-    const replay: CodeReplay<Client> = {
+    const replay: CodeReplay<App["client"]> = {
       code,
       client: { client, method },
       codeVerifier: typeof codeVerifier === "string" ? codeVerifier : undefined,
@@ -564,7 +531,7 @@ export class AuthorizationCodeGrant<
     }
 
     const resource = authorizationCode.resource ?? undefined;
-    let token: Token<Client, User, S>;
+    let token: Token<App>;
     try {
       await this.#checkExchange(authorizationCode, client, body);
       token = await generateToken(this, services, {
@@ -611,8 +578,8 @@ export class AuthorizationCodeGrant<
   }
 
   async #checkExchange(
-    authorizationCode: AuthorizationCode<Client, User, S>,
-    client: Client,
+    authorizationCode: AuthorizationCode<App>,
+    client: App["client"],
     body: FormData,
   ): Promise<void> {
     const codeVerifier = body.get("code_verifier");
@@ -659,17 +626,9 @@ export class AuthorizationCodeGrant<
   }
 
   async #consumeFailedExchange(
-    authorizationCodeService: AuthorizationCodeGrantServices<
-      Client,
-      User,
-      S
-    >["authorizationCodeService"],
-    tokenService: AuthorizationCodeGrantServices<
-      Client,
-      User,
-      S
-    >["tokenService"],
-    replay: CodeReplay<Client>,
+    authorizationCodeService: AuthorizationCodeGrantServices<App>["authorizationCodeService"],
+    tokenService: AuthorizationCodeGrantServices<App>["tokenService"],
+    replay: CodeReplay<App["client"]>,
   ): Promise<void> {
     try {
       if (!(await authorizationCodeService.revoke(replay.code))) {
@@ -684,12 +643,12 @@ export class AuthorizationCodeGrant<
   }
 
   async #refuseClaimedCode(
-    tokenService: AuthorizationCodeGrantServices<
-      Client,
-      User,
-      S
-    >["tokenService"],
-    { code, client: { client, method }, codeVerifier }: CodeReplay<Client>,
+    tokenService: AuthorizationCodeGrantServices<App>["tokenService"],
+    {
+      code,
+      client: { client, method },
+      codeVerifier,
+    }: CodeReplay<App["client"]>,
     unrevokedMessage = "code already used",
   ): Promise<OAuth2Error> {
     let revoked = false;
@@ -707,7 +666,7 @@ export class AuthorizationCodeGrant<
     return new InvalidGrantError("code already used");
   }
 
-  async #notifyCodeReuse(event: CodeReuseEvent<Client>): Promise<void> {
+  async #notifyCodeReuse(event: CodeReuseEvent<App["client"]>): Promise<void> {
     if (!this.#onCodeReuse) return;
     try {
       await this.#onCodeReuse(event);
@@ -719,3 +678,51 @@ export class AuthorizationCodeGrant<
     }
   }
 }
+/**
+ * The constructor of {@linkcode AuthorizationCodeGrant}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface AuthorizationCodeGrantConstructor {
+  /**
+   * Builds a {@linkcode AuthorizationCodeGrant} whose client and user types come from the
+   * authorization server slot it is put in.
+   */
+  new (
+    options?: AuthorizationCodeGrantOptions<AnyOAuth2Types>,
+  ): AuthorizationCodeGrant<AnyOAuth2Types>;
+  /**
+   * Builds a {@linkcode AuthorizationCodeGrant} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <
+    // oxlint-disable-next-line typescript/no-explicit-any
+    App extends OAuth2Types = any,
+  >(
+    options?: AuthorizationCodeGrantOptions<App>,
+  ): AuthorizationCodeGrant<App>;
+  /** The prototype every {@linkcode AuthorizationCodeGrant} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: AuthorizationCodeGrant<any>;
+}
+
+/**
+ * The authorization code grant type.
+ *
+ * Implements RFC 6749 Section 4.1 with PKCE support (RFC 7636).
+ *
+ * PKCE (Proof Key for Code Exchange) is **required by default** for all
+ * clients, including confidential ones, per OAuth 2.1. Set `requirePKCE: false`
+ * only to interoperate with legacy clients that cannot send a `code_challenge`.
+ *
+ * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1
+ * @see https://datatracker.ietf.org/doc/html/rfc7636
+ * @see https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics#section-2.1.1
+ */
+export const AuthorizationCodeGrant: AuthorizationCodeGrantConstructor =
+  AuthorizationCodeGrantClass;
+/** A {@linkcode AuthorizationCodeGrant} instance, typed for the application's `{ client; user }` types. */
+export type AuthorizationCodeGrant<
+  // oxlint-disable-next-line typescript/no-explicit-any
+  App extends OAuth2Types = any,
+> = AuthorizationCodeGrantClass<App>;

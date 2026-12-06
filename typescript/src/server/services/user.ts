@@ -2,9 +2,9 @@
  * Service interface for user management.
  * Provides user lookup and authentication.
  */
-export interface UserServiceInterface<User> {
+export interface UserService<U> {
   /** Retrieves a user by their unique identifier. */
-  get(id: string): Promise<User | undefined>;
+  get(id: string): Promise<U | undefined>;
   /**
    * Retrieves an authenticated user if the username/password combination is
    * correct.
@@ -18,10 +18,7 @@ export interface UserServiceInterface<User> {
    * Throwing an OAuth2 error (e.g. `InvalidGrantError`) surfaces it on the
    * token response as that error; anything else becomes a `server_error`.
    */
-  getAuthenticated(
-    username: string,
-    password: string,
-  ): Promise<User | undefined>;
+  getAuthenticated(username: string, password: string): Promise<U | undefined>;
 }
 
 /**

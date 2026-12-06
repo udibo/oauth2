@@ -1,3 +1,4 @@
+import { markUpstream } from "../_upstream.ts";
 /**
  * Client for a permission check endpoint — the asynchronous escape hatch for
  * what a credential's own claims cannot answer: an organization the
@@ -152,13 +153,17 @@ export async function checkPermissions(
   );
   if (response.status >= 500) {
     await response.body?.cancel();
-    throw new TemporarilyUnavailableError(
-      `check endpoint answered ${response.status}`,
+    throw markUpstream(
+      new TemporarilyUnavailableError(
+        `check endpoint answered ${response.status}`,
+      ),
     );
   }
   if (!response.ok) {
     await response.body?.cancel();
-    throw new ServerError(`check request refused: ${response.status}`);
+    throw markUpstream(
+      new ServerError(`check request refused: ${response.status}`),
+    );
   }
   return (await receiveJson(
     response,

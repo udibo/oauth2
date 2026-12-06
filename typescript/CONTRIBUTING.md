@@ -117,7 +117,7 @@ The package sits deliberately below the turnkey-identity line: the application
 owns identity policy, and the library owns the protocol. Four invariants carry
 that, and a change that erodes one is a change to the positioning.
 
-- **`ClientInterface` stays minimal** — `id`, `grants`, `redirectUris`, the
+- **`Client` stays minimal** — `id`, `grants`, `redirectUris`, the
   fields the framework actually reads. Application policy (`firstParty`,
   `userId`) does not belong in the library's client model; the owner user is
   resolved through `clientService.getUser(client)`, so the service decides how.
@@ -150,6 +150,18 @@ that, and a change that erodes one is a change to the positioning.
   genuinely needs the wire uses a real listener on an ephemeral port. The framework's
   own tests already cover the wire format — an example test only proves the
   wiring.
+
+### Divergences from PORTING.md
+
+Where TypeScript differs from the repository's root `PORTING.md`, the
+difference is recorded here (rule 26).
+
+| Rule | TypeScript | Why |
+| --- | --- | --- |
+| 6, 16 | With `resolve`, an `AuthorizationServer` checks that each grant's services are present on every request and answers `server_error` when one is missing. With `services`, it checks at construction and throws a `TypeError`. | `resolve` returns its services only when a request arrives, so there is nothing to check earlier. |
+| 8.1 | A local error's headers are not yet filtered to the lists in `spec/errors.yaml`. | Those lists do not yet name every header the library itself sets, such as `DPoP-Nonce` and `Retry-After`, so filtering now would drop them; tracked in #490. |
+| 8.2 | Client errors carry the upstream mark as a non-enumerable property under `Symbol.for("@udibo/oauth2.upstream")`, set by `markUpstream` where each error is built; `DirectClient` and `BffClient` also mark any OAuth error that escapes a public method. A frozen error cannot carry the mark. | A registered symbol is shared by two copies of the library in one process, so `/client` and `/server` agree even when bundled apart. |
+| 8.3 | An endpoint rethrows an error named `AbortError` instead of answering. A `TimeoutError` is answered as `server_error`. | JavaScript has no other cancellation signal than an abort reason; a timeout is a failure of the request, not its withdrawal. |
 
 ### Commit messages
 

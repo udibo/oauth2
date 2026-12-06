@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { AccessTokenFormat } from "../models/client.ts";
-import type { BasicScope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   MemoryClientService,
@@ -25,7 +24,7 @@ import {
   type SigningKeyProvider,
   signJwt,
 } from "./signing-keys.ts";
-import type { TokenReaderInterface } from "./services/token.ts";
+import type { TokenReader } from "./services/token.ts";
 import { defaultTokenPolicy } from "./services/token.ts";
 
 const ISSUER = "https://auth.example.com";
@@ -58,17 +57,28 @@ class SwitchableKeys implements SigningKeyProvider {
 
 async function createDeployment(keys: SigningKey[]) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<SwitchableClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: SwitchableClient;
+    user: TestUser;
+  }>({
     userService,
   });
   const signingKeys = new SwitchableKeys(keys);
-  const tokenService = new MemoryTokenStore<
-    SwitchableClient,
-    TestUser,
-    BasicScope
-  >({ clientService, userService });
-  const tokenPolicy = defaultTokenPolicy<SwitchableClient, TestUser>();
-  const tokenGenerator = jwtTokenGenerator<SwitchableClient, TestUser>({
+  const tokenService = new MemoryTokenStore<{
+    client: SwitchableClient;
+    user: TestUser;
+  }>({
+    clientService,
+    userService,
+  });
+  const tokenPolicy = defaultTokenPolicy<{
+    client: SwitchableClient;
+    user: TestUser;
+  }>();
+  const tokenGenerator = jwtTokenGenerator<{
+    client: SwitchableClient;
+    user: TestUser;
+  }>({
     signingKeys,
     issuer: ISSUER,
     audience: API,
@@ -83,11 +93,10 @@ async function createDeployment(keys: SigningKey[]) {
     { id: "orders-api", confidential: true, grants: [] },
     "api-secret",
   );
-  const server = new AuthorizationServer<
-    SwitchableClient,
-    TestUser,
-    BasicScope
-  >({
+  const server = new AuthorizationServer<{
+    client: SwitchableClient;
+    user: TestUser;
+  }>({
     resolve: () => ({
       services: { clientService, tokenService, tokenPolicy, tokenGenerator },
       issuer: ISSUER,
@@ -108,7 +117,10 @@ async function createDeployment(keys: SigningKey[]) {
     return (await response.json()).access_token;
   };
   const introspected: string[] = [];
-  const reader = new CombinedTokenReader<SwitchableClient, TestUser>({
+  const reader = new CombinedTokenReader<{
+    client: SwitchableClient;
+    user: TestUser;
+  }>({
     jwt: new JwksTokenReader({
       issuer: ISSUER,
       audience: API,
@@ -219,7 +231,10 @@ describe("CombinedTokenReader", () => {
         return Promise.resolve(undefined);
       },
     });
-    const reader = new CombinedTokenReader<TestClient, TestUser>({
+    const reader = new CombinedTokenReader<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       jwt: recorder("jwt"),
       introspection: recorder("introspection"),
     });
@@ -265,7 +280,10 @@ describe("CombinedTokenReader", () => {
 
   it("routes the JWT types it is given", async () => {
     const seen: string[] = [];
-    const reader = new CombinedTokenReader<TestClient, TestUser>({
+    const reader = new CombinedTokenReader<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       jwt: {
         getToken: () => {
           seen.push("jwt");
@@ -290,13 +308,13 @@ describe("CombinedTokenReader", () => {
   });
 
   it("refuses an empty jwtTypes, which would leave every JWT to introspection", () => {
-    const reader: TokenReaderInterface<TestClient, TestUser> = {
+    const reader: TokenReader<{ client: TestClient; user: TestUser }> = {
       getToken: () => Promise.resolve(undefined),
     };
 
     expect(
       () =>
-        new CombinedTokenReader<TestClient, TestUser>({
+        new CombinedTokenReader<{ client: TestClient; user: TestUser }>({
           jwt: reader,
           introspection: reader,
           jwtTypes: [],

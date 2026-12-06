@@ -120,8 +120,8 @@ on a free port.
 - **Replace `MemoryUserService`, `MemoryClientService`, `MemoryTokenStore`,
   `MemoryAuthorizationCodeService`, and `MemoryDeviceAuthorizationService`**
   with DB-backed implementations of the corresponding interfaces
-  (`UserServiceInterface`, `ClientServiceInterface`, `TokenStore`,
-  `AuthorizationCodeServiceInterface`, `DeviceAuthorizationServiceInterface`).
+  (`UserService`, `ClientService`, `TokenStore`,
+  `AuthorizationCodeService`, `DeviceAuthorizationService`).
   `oauth2/server.ts` shows the shape: its session-bound code and device
   services implement those interfaces by wrapping a store, rather than
   extending one. Your token store's `exchangeCode` and `exchangeDeviceCode`
@@ -225,7 +225,7 @@ first-party you can skip consent two ways:
   if (!requestedScope) return Promise.resolve({ approved: true });
   return Promise.resolve({
     approved: true,
-    scope: BasicScope.intersection(requestedScope, new BasicScope(u.maxScope)),
+    scope: requestedScope.intersection(new Scope(u.maxScope)),
   });
   ```
 

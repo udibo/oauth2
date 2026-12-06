@@ -207,7 +207,10 @@ describe("createFakeTenant", () => {
     const issued = await machineToken(ORGANIZATIONS_READ, JWT_REPORTER);
     expect(issued.status, JSON.stringify(issued.body)).toStrictEqual(200);
     const accessToken = issued.body.access_token!;
-    const reader = new JwksTokenReader<{ id: string }, unknown>({
+    const reader = new JwksTokenReader<{
+      client: { id: string };
+      user: unknown;
+    }>({
       issuer: tenant.issuer,
       audience: MCP,
       getClient: (claims) => ({ id: claims.client_id! }),
@@ -434,7 +437,10 @@ describe("createFakeTenant", () => {
       userId: "ada",
       organizationId: "org-acme",
     });
-    const reader = new JwksTokenReader<{ id: string }, unknown>({
+    const reader = new JwksTokenReader<{
+      client: { id: string };
+      user: unknown;
+    }>({
       issuer: tenant.issuer,
       audience: MCP,
       getClient: (claims) => ({ id: claims.client_id! }),

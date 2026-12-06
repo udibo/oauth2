@@ -1,5 +1,5 @@
 suite: device-authorization-service
-trait: DeviceAuthorizationServiceInterface
+trait: DeviceAuthorizationService
 runner: runDeviceAuthorizationServiceContractTests
 source: typescript/src/testing/contract/device-authorization.ts
 cases:

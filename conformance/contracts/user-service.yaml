@@ -1,5 +1,5 @@
 suite: user-service
-trait: UserServiceInterface
+trait: UserService
 runner: runUserServiceContractTests
 source: typescript/src/testing/contract/user.ts
 cases:

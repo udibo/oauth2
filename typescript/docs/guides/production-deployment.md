@@ -30,7 +30,7 @@ cookie.
 | ---------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | BFF session                  | `SessionStore`                                     | Enforce expiry and revocation; stateful `update` must never recreate a missing session                                                    |
 | Pending browser login        | `AuthRequestStorage` / `AuthRequestStorageFactory` | Preserve state and PKCE verifier across redirects; bind completion to the initiating browser; atomic single-use `take` of a shared record |
-| Authorization codes          | `AuthorizationCodeServiceInterface`                | Atomic single-use consumption, expiry, client and redirect binding                                                                        |
+| Authorization codes          | `AuthorizationCodeService`                | Atomic single-use consumption, expiry, client and redirect binding                                                                        |
 | Tokens                       | `TokenStore`                            | Protect stored token material; atomic revocation/rotation claims                                                                          |
 | App credentials              | `IdentityUserStore`                                | Persist the complete credential, including `params`; unique identifiers                                                                   |
 | Reset and verification links | `TokenFlowStore`                                   | Expiring, single-use records; implement invalidation capabilities your app needs                                                          |
@@ -50,8 +50,7 @@ requested scopes, session lifetimes, and storage configuration in deployment
 configuration. Validate required values at startup. Do not silently fall back to
 demo secrets or localhost URLs in production.
 
-For an app-owned issuer, construct `resolve` with the configured services and
-issuer. Do not derive the issuer or emailed links from an unvalidated `Host`
+For an app-owned issuer, pass the configured `services` and `issuer`. Do not derive the issuer or emailed links from an unvalidated `Host`
 header.
 
 ## Secrets

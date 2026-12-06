@@ -36,8 +36,14 @@ import {
   opaqueTokenGenerator,
 } from "../server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const ISSUER = "http://localhost";
 const API = "https://api.example.com";
@@ -70,7 +76,10 @@ async function setup(
   } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
@@ -113,7 +122,10 @@ async function setup(
           },
         }),
   });
-  const resourceServer = new ResourceServer<TestClient, TestUser>({
+  const resourceServer = new ResourceServer<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     resolve: () => ({ services: { tokenService }, origin: API }),
     dpop: options.resourceServerDpop ?? {
       replayStore: new MemoryDpopReplayStore(),

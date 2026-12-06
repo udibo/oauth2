@@ -34,6 +34,7 @@
  */
 
 import { Hono } from "hono";
+import type { OAuth2Types } from "../../models/types.ts";
 import type { Context, Handler, MiddlewareHandler } from "hono";
 
 import type { RequireConditions } from "../../models/authorization.ts";
@@ -41,9 +42,9 @@ import type {
   AuthenticationContext,
   AuthenticationRequest,
 } from "../../models/authentication.ts";
-import type { ClientInterface } from "../../models/client.ts";
-import type { UserInterface } from "../../models/user.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import type { Client } from "../../models/client.ts";
+import type { User } from "../../models/user.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   type AuthenticateUserFn,
   type AuthorizeAuthenticationRequest,
@@ -98,17 +99,13 @@ import {
  * when the returned user fails `satisfiesAuthenticationRequest`, so send the
  * user to sign in again whenever the session cannot meet it.
  */
-export type HonoAuthenticateUserFn<
-  User,
-  Client extends ClientInterface = ClientInterface,
-  S extends ScopeInterface = ScopeInterface,
-> = (
+export type HonoAuthenticateUserFn<App extends OAuth2Types = OAuth2Types> = (
   c: Context,
-  authentication?: AuthorizeAuthenticationRequest<Client, S>,
+  authentication?: AuthorizeAuthenticationRequest<App["client"]>,
 ) => Promise<
   | {
-      user: User;
-      authorizedScope?: ScopeInterface;
+      user: App["user"];
+      authorizedScope?: Scope;
       authenticationContext?: AuthenticationContext;
       reauthenticated?: boolean;
     }
@@ -136,68 +133,33 @@ export type HonoAuthenticateUserFn<
  * With `prompt=consent` the server calls it even when the scope is already
  * authorized, and the fifth argument, always passed, says so.
  */
-export type HonoHandleConsentFn<
-  Client extends ClientInterface,
-  S extends ScopeInterface,
-> = (
+export type HonoHandleConsentFn<C extends Client> = (
   c: Context,
-  client: Client,
-  requestedScope: S | undefined,
+  client: C,
+  requestedScope: Scope | undefined,
   user: unknown,
   authentication?: AuthenticationRequest,
-) => Promise<{ approved: boolean; scope?: S } | Response>;
+) => Promise<{ approved: boolean; scope?: Scope } | Response>;
 
 /** Options for {@link HonoAuthorizationServer.routes}. */
-export interface HonoRoutesOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface HonoRoutesOptions<App extends OAuth2Types> {
   /** Authenticates the resource owner at the authorize endpoint. */
-  authenticateUser: HonoAuthenticateUserFn<User, Client, S>;
+  authenticateUser: HonoAuthenticateUserFn<App>;
   /** Collects consent for the requested scope. Omit to auto-consent. */
-  handleConsent?: HonoHandleConsentFn<Client, S>;
+  handleConsent?: HonoHandleConsentFn<App["client"]>;
 }
 
 /** Options for {@link HonoAuthorizationServer.authorizeHandler}. */
-export type HonoAuthorizeHandlerOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> = HonoRoutesOptions<Client, User, S>;
+export type HonoAuthorizeHandlerOptions<App extends OAuth2Types> =
+  HonoRoutesOptions<App>;
 
-/**
- * Hono-specific wrapper around {@link AuthorizationServer}. Adds endpoint
- * handler factories and the resource-server-shaped helpers (`protect`,
- * `requireScope`, `require`, `authenticate`, `getContext`) against this same
- * instance.
- *
- * Resource-server behavior (realm, errorFormat, throwOnError, token lookup)
- * reads directly off the auth-server instance, so mutating those fields
- * after construction propagates without the need to rewire any companion
- * objects.
- *
- * Every endpoint handler and `protect` refuse a request whose URL names
- * another host than its `Host` header, as an absolute-form request target
- * does, with `400 invalid_request` before `resolve` runs (thrown instead
- * under `throwOnError`). `authenticate` throws it. Under `@hono/node-server`
- * they also refuse an absolute-form target that arrives with no `Host`
- * header, read from `c.env.incoming.url`; a request built in process, such
- * as `app.request("/path")`, has no `Host` header and is not refused. The
- * scheme is never compared: it is whatever the runtime or proxy
- * configuration put in the URL, so `resolve` takes the public origin from
- * trusted configuration. A middleware that rebuilds `c.req.raw` with a
- * public URL must set its `Host` header to the same host.
- */
-export class HonoAuthorizationServer<
-  Client extends ClientInterface,
-  User extends UserInterface,
-  S extends ScopeInterface = BasicScope,
-  Services extends AuthorizationServerServices<Client, User, S> =
-    UncheckedServices<Client, User, S>,
-> extends AuthorizationServer<Client, User, S, Services> {
+/** The implementation behind {@linkcode HonoAuthorizationServer}. */
+class HonoAuthorizationServerClass<
+  App extends OAuth2Types<User>,
+  Services extends AuthorizationServerServices<App> = UncheckedServices<App>,
+> extends AuthorizationServer<App, Services> {
   /** Forwards `options` to the core {@linkcode AuthorizationServer}. */
-  constructor(options: AuthorizationServerOptions<Client, User, S, Services>) {
+  constructor(options: AuthorizationServerOptions<App, Services>) {
     super(options);
   }
 
@@ -211,9 +173,7 @@ export class HonoAuthorizationServer<
   protect(requiredScope?: string): MiddlewareHandler {
     return createProtectMiddleware(
       this.resourceServer,
-      requiredScope === undefined
-        ? undefined
-        : new this.resourceServer.Scope(requiredScope),
+      requiredScope === undefined ? undefined : new Scope(requiredScope),
     );
   }
 
@@ -227,7 +187,7 @@ export class HonoAuthorizationServer<
     return createRequireScopeMiddleware(
       this.resourceServer,
       "HonoAuthorizationServer",
-      new this.resourceServer.Scope(requiredScope),
+      new Scope(requiredScope),
     );
   }
 
@@ -257,8 +217,8 @@ export class HonoAuthorizationServer<
    */
   authenticate(
     c: Context | Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<App>> {
     return authenticateHonoRequest(this.resourceServer, c, requiredScope);
   }
 
@@ -272,8 +232,8 @@ export class HonoAuthorizationServer<
   }
 
   /** Typed accessor for the authenticated OAuth2 context. */
-  getContext(c: Context): AuthenticatedContext<Client, User, S> {
-    return readContext<Client, User, S>(c, "HonoAuthorizationServer");
+  getContext(c: Context): AuthenticatedContext<App> {
+    return readContext<App>(c, "HonoAuthorizationServer");
   }
 
   #endpoint(
@@ -302,16 +262,12 @@ export class HonoAuthorizationServer<
    * Handler for the authorization endpoint (RFC 6749 Section 3.1).
    * Mount at `GET /authorize`. Callbacks receive the Hono {@link Context}.
    */
-  authorizeHandler(
-    options: HonoAuthorizeHandlerOptions<Client, User, S>,
-  ): Handler {
+  authorizeHandler(options: HonoAuthorizeHandlerOptions<App>): Handler {
     const { authenticateUser, handleConsent } = options;
     return this.#endpoint((request, c) => {
-      const auth: AuthenticateUserFn<User, Client, S> = (
-        _request,
-        authentication,
-      ) => authenticateUser(c, authentication);
-      const consent: HandleConsentFn<Client, S> | undefined = handleConsent
+      const auth: AuthenticateUserFn<App> = (_request, authentication) =>
+        authenticateUser(c, authentication);
+      const consent: HandleConsentFn<App["client"]> | undefined = handleConsent
         ? (client, requestedScope, user, authentication) =>
             handleConsent(c, client, requestedScope, user, authentication)
         : undefined;
@@ -415,7 +371,7 @@ export class HonoAuthorizationServer<
    * points at where you mounted it. Users who want custom paths or only a
    * subset of endpoints should mount the individual handler factories instead.
    */
-  routes(options: HonoRoutesOptions<Client, User, S>): Hono {
+  routes(options: HonoRoutesOptions<App>): Hono {
     const handlers: Record<keyof typeof ENDPOINT_PATHS, Handler> = {
       authorization: this.authorizeHandler(options),
       token: this.tokenHandler(),
@@ -440,3 +396,71 @@ export class HonoAuthorizationServer<
     return app;
   }
 }
+/**
+ * The constructor of {@linkcode HonoAuthorizationServer}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface HonoAuthorizationServerConstructor {
+  /**
+   * Builds a {@linkcode HonoAuthorizationServer} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <
+    App extends OAuth2Types<User> = never,
+    Services extends AuthorizationServerServices<App> = UncheckedServices<App>,
+  >(
+    options: AuthorizationServerOptions<App, Services>,
+  ): HonoAuthorizationServer<App, Services>;
+  /**
+   * Builds a {@linkcode HonoAuthorizationServer}, inferring the client and user types from the
+   * services in `options`. Leave the type parameters to inference; the
+   * extra one only keeps this overload apart from the other.
+   */
+  new <
+    C extends Client,
+    U extends User,
+    _Inferred,
+    Services extends AuthorizationServerServices<{ client: C; user: U }> =
+      UncheckedServices<{
+        client: C;
+        user: U;
+      }>,
+  >(
+    options: AuthorizationServerOptions<{ client: C; user: U }, Services>,
+  ): HonoAuthorizationServer<{ client: C; user: U }, Services>;
+  /** The prototype every {@linkcode HonoAuthorizationServer} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: HonoAuthorizationServer<any, any>;
+}
+
+/**
+ * Hono-specific wrapper around {@link AuthorizationServer}. Adds endpoint
+ * handler factories and the resource-server-shaped helpers (`protect`,
+ * `requireScope`, `require`, `authenticate`, `getContext`) against this same
+ * instance.
+ *
+ * Resource-server behavior (realm, errorFormat, throwOnError, token lookup)
+ * reads directly off the auth-server instance, so mutating those fields
+ * after construction propagates without the need to rewire any companion
+ * objects.
+ *
+ * Every endpoint handler and `protect` refuse a request whose URL names
+ * another host than its `Host` header, as an absolute-form request target
+ * does, with `400 invalid_request` before `resolve` runs (thrown instead
+ * under `throwOnError`). `authenticate` throws it. Under `@hono/node-server`
+ * they also refuse an absolute-form target that arrives with no `Host`
+ * header, read from `c.env.incoming.url`; a request built in process, such
+ * as `app.request("/path")`, has no `Host` header and is not refused. The
+ * scheme is never compared: it is whatever the runtime or proxy
+ * configuration put in the URL, so `resolve` takes the public origin from
+ * trusted configuration. A middleware that rebuilds `c.req.raw` with a
+ * public URL must set its `Host` header to the same host.
+ */
+export const HonoAuthorizationServer: HonoAuthorizationServerConstructor =
+  HonoAuthorizationServerClass;
+/** A {@linkcode HonoAuthorizationServer} instance, typed for the application's `{ client; user }` types. */
+export type HonoAuthorizationServer<
+  App extends OAuth2Types<User>,
+  Services extends AuthorizationServerServices<App> = UncheckedServices<App>,
+> = HonoAuthorizationServerClass<App, Services>;

@@ -10,14 +10,14 @@ import type { SigningAlgorithm } from "../server/signing-keys.ts";
  *
  * @example
  * ```ts
- * interface MyClient extends ClientInterface {
+ * interface MyClient extends Client {
  *   name: string;
  *   confidential: boolean;
  *   logoUri: string;
  * }
  * ```
  */
-export interface ClientInterface {
+export interface Client {
   /** Unique client identifier. */
   id: string;
   /**
@@ -64,7 +64,7 @@ export interface ClientInterface {
    * logout (OpenID Connect RP-Initiated Logout 1.0 §2). A logout request's
    * `post_logout_redirect_uri` is authorized against this list by **exact
    * string match only** — no patterns, no prefix matching. Unlike
-   * {@link ClientInterface.redirectUris}, a logout redirect carries no
+   * {@link Client.redirectUris}, a logout redirect carries no
    * credential and so has no code to steal, but it is still an open redirect
    * wearing your domain, which is a phishing primitive.
    *

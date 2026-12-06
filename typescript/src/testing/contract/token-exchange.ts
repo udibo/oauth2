@@ -9,50 +9,47 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
-import type { ClientServiceInterface } from "../../server/services/client.ts";
+import type { ClientService } from "../../server/services/client.ts";
 import type { TokenStore } from "../../server/services/token.ts";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { UserService } from "../../server/services/user.ts";
 import { sha256Hash } from "../../server/utils/hash.ts";
 import type { MemoryUserShape } from "../services.ts";
 
 /** Options for {@link runTokenExchangeContractTests}. */
 export interface TokenExchangeContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** Returns fresh services for each test. */
   makeServices():
     | Promise<{
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenStore<C, U, S>;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
+        tokenService: TokenStore<App>;
       }>
     | {
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenStore<C, U, S>;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
+        tokenService: TokenStore<App>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
-    service: UserServiceInterface<U>,
-    user: U,
+    service: UserService<App["user"]>,
+    user: App["user"],
     password: string,
   ): Promise<void>;
   /** Persists a client with the given secret into the client service under test. */
   addClient(
-    service: ClientServiceInterface<C, U>,
-    client: C,
+    service: ClientService<App>,
+    client: App["client"],
     secret?: string,
   ): Promise<void>;
   /** Builds the user fixture. Defaults to `{ id: "exchange-user", username: "exchange-user" }`. */
-  makeUser?(): U;
+  makeUser?(): App["user"];
   /** Builds a client fixture with the given id. Defaults to `{ id }`. */
-  makeClient?(id: string): C;
+  makeClient?(id: string): App["client"];
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
   /**
@@ -74,17 +71,17 @@ export interface TokenExchangeContractOptions<
  *   MemoryUserService,
  * } from "@udibo/oauth2/testing";
  * import { runTokenExchangeContractTests } from "@udibo/oauth2/testing/contract";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  *
  * type User = { id: string; username: string };
  *
- * runTokenExchangeContractTests<ClientInterface, User>({
+ * runTokenExchangeContractTests<{ client: Client; user: User }>({
  *   makeServices: () => {
  *     const userService = new MemoryUserService<User>();
- *     const clientService = new MemoryClientService<ClientInterface, User>({
+ *     const clientService = new MemoryClientService<{ client: Client; user: User }>({
  *       userService,
  *     });
- *     const tokenService = new MemoryTokenStore<ClientInterface, User>({
+ *     const tokenService = new MemoryTokenStore<{ client: Client; user: User }>({
  *       clientService,
  *       userService,
  *     });
@@ -93,26 +90,25 @@ export interface TokenExchangeContractOptions<
  *   addUser: (service, user, password) =>
  *     (service as MemoryUserService<User>).add(user, password),
  *   addClient: (service, client, secret) =>
- *     (service as MemoryClientService<ClientInterface, User>).add(client, secret),
+ *     (service as MemoryClientService<{ client: Client; user: User }>).add(client, secret),
  * });
  * ```
  */
 export function runTokenExchangeContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: TokenExchangeContractOptions<C, U, S>): void {
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: TokenExchangeContractOptions<App>): void {
   const clock = options.clock ?? systemClock;
   const makeUser =
     options.makeUser ??
-    (() => ({ id: "exchange-user", username: "exchange-user" }) as U);
-  const makeClient = options.makeClient ?? ((id: string) => ({ id }) as C);
+    (() => ({ id: "exchange-user", username: "exchange-user" }) as App["user"]);
+  const makeClient =
+    options.makeClient ?? ((id: string) => ({ id }) as App["client"]);
 
   describe(options.describeName ?? "token exchange storage contract", () => {
-    let tokenService: TokenStore<C, U, S>;
-    let user: U;
-    let subjectClient: C;
-    let agentClient: C;
+    let tokenService: TokenStore<App>;
+    let user: App["user"];
+    let subjectClient: App["client"];
+    let agentClient: App["client"];
 
     beforeEach(async () => {
       const services = await options.makeServices();
@@ -134,11 +130,11 @@ export function runTokenExchangeContractTests<
     });
 
     async function save(
-      client: C,
+      client: App["client"],
       fields: { actor?: ActorClaim; exchangedFrom?: string } = {},
     ): Promise<string> {
       const accessToken = crypto.randomUUID();
-      const token: Token<C, U, S> = {
+      const token: Token<App> = {
         accessToken,
         accessTokenExpiresAt: new Date(clock.now() + 3_600_000),
         client,

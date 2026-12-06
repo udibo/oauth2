@@ -10,7 +10,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | --- | --- | --- | --- |
 | `AccessTokenFormat` | `udibo_oauth2::models::AccessTokenFormat` |  |  |
 | `ClientCredentials` | `udibo_oauth2::models::ClientCredentials` |  |  |
-| `ClientInterface` | `udibo_oauth2::models::Client` |  |  |
+| `Client` | `udibo_oauth2::models::Client` |  |  |
 | `AuthorizeAuthenticationRequest` | `udibo_oauth2::authorization::AuthorizeAuthentication` | authorization | Dereferences to `AuthenticationRequest`. |
 | `AuthenticationContext` | `udibo_oauth2::models::AuthenticationContext` |  |  |
 | `AuthenticationRequest` | `udibo_oauth2::models::AuthenticationRequest` |  |  |
@@ -20,10 +20,10 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `Token` | `udibo_oauth2::models::Token` |  |  |
 | `TokenConfirmation` | `udibo_oauth2::models::TokenConfirmation` |  |  |
 | `TokenResponse` | `udibo_oauth2::models::TokenResponse` |  |  |
-| `UserInterface` | `udibo_oauth2::models::User` |  |  |
-| `ScopeInterface` |  |  | Not ported: Scope is one concrete type, not a trait (root `PORTING.md` rule 10); `BasicScope` maps to it. |
-| `BasicScope` | `udibo_oauth2::scope::Scope` |  | The one concrete, immutable scope set; parses with `FromStr`. |
-| `ScopeConstructor` |  |  | Not ported: `Scope` parses with `FromStr`; there is no pluggable scope type to construct. |
+| `User` | `udibo_oauth2::models::User` |  |  |
+| `OAuth2Types` | `udibo_oauth2::types::OAuth2Types` |  |  |
+| `Scope` | `udibo_oauth2::scope::Scope` |  | The one concrete, immutable scope set; parses with `FromStr`. |
+| `ScopeSyntaxError` | `udibo_oauth2::scope::ScopeSyntaxError` |  |  |
 | `Authorization` | `udibo_oauth2::models::Authorization` |  |  |
 | `authorizationFromClaims` | `udibo_oauth2::models::authorization_from_claims` |  |  |
 | `AuthorizationFailure` | `udibo_oauth2::models::AuthorizationFailure` |  |  |
@@ -47,7 +47,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `InvalidScopeError` | `udibo_oauth2::error::ErrorCode::InvalidScope` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `InvalidTokenError` | `udibo_oauth2::error::ErrorCode::InvalidToken` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `InvalidTargetError` | `udibo_oauth2::error::ErrorCode::InvalidTarget` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
+| `isLocalOAuth2Error` | `udibo_oauth2::error::OAuth2Error::is_upstream` |  | Local is `!error.is_upstream()`. |
 | `isOAuth2Error` |  |  | Not ported: Rust's type system answers it: functions return `Result<_, OAuth2Error>`. |
+| `isUpstreamOAuth2Error` | `udibo_oauth2::error::OAuth2Error::is_upstream` |  | A method on the error; `ServiceError` conversion answers a marked error as `server_error`. |
 | `LoginRequiredError` | `udibo_oauth2::error::ErrorCode::LoginRequired` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `OAuth2Error` | `udibo_oauth2::error::OAuth2Error` |  | Struct holding an `ErrorCode`, status, description, URI and source; `OAuth2Error::default()` is a `server_error`. |
 | `RequestNotSupportedError` | `udibo_oauth2::error::ErrorCode::RequestNotSupported` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
@@ -66,7 +68,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `OAuth2ProblemDetailsExtensions` | `udibo_oauth2::error::OAuth2Error` |  | Its `code`, `description` and `uri` carry `error`, `error_description` and `error_uri`; other members are `with_extension`, and `to_http_error`/`problem_details_response` render RFC 9457 problem details. |
 | `AuthenticationOutcome` | `udibo_oauth2::authorization::AuthenticationOutcome` | authorization |  |
 | `satisfiesAuthenticationRequest` | `udibo_oauth2::authorization::satisfies_authentication_request` | authorization |  |
-| `TokenReaderInterface` | `udibo_oauth2::services::TokenReader` | resource, authorization |  |
+| `TokenReader` | `udibo_oauth2::services::TokenReader` | resource, authorization |  |
 | `DPOP_SIGNING_ALGORITHMS` | `udibo_oauth2::dpop::DPOP_SIGNING_ALGORITHMS` | resource, authorization |  |
 | `MemoryDpopReplayStore` | `udibo_oauth2::dpop::MemoryDpopReplayStore` | resource, authorization |  |
 | `verifyDpopProof` | `udibo_oauth2::dpop::verify_dpop_proof` | resource, authorization |  |
@@ -102,8 +104,10 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ResolvedEndpoints` | `udibo_oauth2::authorization::ResolvedEndpoints` | authorization |  |
 | `EndpointKey` | `udibo_oauth2::authorization::EndpointKey` | authorization |  |
 | `BUILT_IN_GRANT_TYPES` | `udibo_oauth2::models::GrantType::KNOWN` |  | Grant types are the `GrantType` enum (PORTING.md rule 11); `KNOWN` lists the named variants in `grant_types_supported` order, and an extra grant must be a `GrantType::Extension`. |
+| `isGrantType` | `udibo_oauth2::models::GrantType` |  | Parsing (`FromStr`) refuses a malformed name with `InvalidGrantType`. |
 | `ENDPOINT_PATHS` | `udibo_oauth2::authorization::ENDPOINT_PATHS` | authorization |  |
 | `ENDPOINT_METHODS` | `udibo_oauth2::authorization::ENDPOINT_METHODS` | authorization |  |
+| `AuthorizationServerConstructor` | `udibo_oauth2::authorization::AuthorizationServerConstructor` | authorization |  |
 | `AuthorizationServer` | `udibo_oauth2::authorization::AuthorizationServer` | authorization |  |
 | `localAuthServerFetch` |  |  | Not ported: Rust clients take a transport::HttpClient, not a fetch function; to reach an in-process server, implement HttpClient over its handle_* methods, as rust/examples/app-with-own-auth's server::LocalHttpClient does. |
 | `AuthenticatedClient` | `udibo_oauth2::authorization::AuthenticatedClient` | authorization |  |
@@ -188,15 +192,15 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TokenPolicy` | `udibo_oauth2::services::TokenPolicy` | authorization |  |
 | `TokenStore` | `udibo_oauth2::services::TokenStore` | authorization | `save` takes a `Token` and `save_refresh_token` a `RefreshToken`, in place of the overloaded `save`. |
 | `TokenTypeHint` | `udibo_oauth2::services::TokenTypeHint` | authorization |  |
-| `ClientServiceInterface` | `udibo_oauth2::services::ClientService` | authorization |  |
+| `ClientService` | `udibo_oauth2::services::ClientService` | authorization |  |
 | `AuthorizationCodeServiceDefaults` |  |  | Not ported: The defaults are trait methods; see `authorizationCodeServiceDefaults`. |
 | `authorizationCodeServiceDefaults` |  |  | Not ported: `AuthorizationCodeService`'s `generate_code` and `expires_at` have default methods, configured by overriding `lifetime` and `clock`. |
 | `AuthorizationCodeServiceDefaultsOptions` |  |  | Not ported: The defaults are trait methods; see `authorizationCodeServiceDefaults`. |
-| `AuthorizationCodeServiceInterface` | `udibo_oauth2::services::AuthorizationCodeService` | authorization |  |
+| `AuthorizationCodeService` | `udibo_oauth2::services::AuthorizationCodeService` | authorization |  |
 | `DeviceAuthorizationKey` | `udibo_oauth2::services::DeviceAuthorizationKey` | authorization |  |
-| `DeviceAuthorizationServiceInterface` | `udibo_oauth2::services::DeviceAuthorizationService` | authorization |  |
+| `DeviceAuthorizationService` | `udibo_oauth2::services::DeviceAuthorizationService` | authorization |  |
 | `deviceAuthorizationKey` | `udibo_oauth2::services::device_authorization_key` | authorization |  |
-| `UserServiceInterface` | `udibo_oauth2::services::UserService` | authorization |  |
+| `UserService` | `udibo_oauth2::services::UserService` | authorization |  |
 | `AuthorizationCode` | `udibo_oauth2::models::AuthorizationCode` | authorization |  |
 | `AuthorizeParameters` | `udibo_oauth2::models::AuthorizeParameters` | authorization |  |
 | `AuthenticationRequest` | `udibo_oauth2::models::AuthenticationRequest` |  |  |
@@ -241,6 +245,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ResourceServerContext` | `udibo_oauth2::services::ResourceContext` | resource | A `Resolver` resolves each request's context from its head; `StaticResolver` serves one context to every request. |
 | `ResourceServerOptions` |  |  | Not ported: `ResourceServer::new(resolver)` then `with_realm`, `with_clock_skew`, `with_clock` and `with_max_token_body_bytes`. |
 | `AuthenticatedContext` | `udibo_oauth2::resource::Authenticated` | resource | Holds the token and its authorization; `client`, `user`, `scope` and `actor` read from the token. |
+| `ResourceServerConstructor` | `udibo_oauth2::resource::ResourceServerConstructor` | resource |  |
 | `ResourceServer` | `udibo_oauth2::resource::ResourceServer` | resource |  |
 | `CombinedTokenReader` | `udibo_oauth2::resource::CombinedTokenReader` | resource |  |
 | `CombinedTokenReaderOptions` |  |  | Not ported: `CombinedTokenReader::new(jwt, introspection)` then `with_jwt_types`. |
@@ -266,7 +271,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `LoginRedirect` |  |  | Not ported: `DirectClient::login` returns an `AuthorizationRedirect`. |
 | `LogoutOptions` | `udibo_oauth2::client::LogoutOptions` | client |  |
 | `LogoutRedirect` | `udibo_oauth2::client::LogoutRedirect` | client |  |
-| `OAuth2ClientInterface` |  |  | Not ported: Rust has one client, `DirectClient`, so no shared interface. |
+| `OAuth2Client` |  |  | Not ported: Rust has one client, `DirectClient`, so no shared interface. |
 | `SessionState` | `udibo_oauth2::client::SessionState` | client |  |
 | `SIGNED_OUT` | `udibo_oauth2::client::SessionState::signed_out` | client | A constructor returning the signed-out state. |
 | `UserInfoClaims` | `udibo_oauth2::client::UserInfoClaims` | client |  |
@@ -321,7 +326,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `OrganizationContext` | `udibo_oauth2::models::OrganizationContext` |  |  |
 | `OrganizationMatch` | `udibo_oauth2::models::OrganizationMatch` |  |  |
 | `OrganizationRequirement` | `udibo_oauth2::models::OrganizationRequirement` |  |  |
+| `isLocalOAuth2Error` | `udibo_oauth2::error::OAuth2Error::is_upstream` |  | Local is `!error.is_upstream()`. |
 | `isOAuth2Error` |  |  | Not ported: Rust's type system answers it: functions return `Result<_, OAuth2Error>`. |
+| `isUpstreamOAuth2Error` | `udibo_oauth2::error::OAuth2Error::is_upstream` |  | A method on the error; `ServiceError` conversion answers a marked error as `server_error`. |
 | `OAuth2Error` | `udibo_oauth2::error::OAuth2Error` |  | Struct holding an `ErrorCode`, status, description, URI and source; `OAuth2Error::default()` is a `server_error`. |
 | `IndexedDBRefreshTokenStorage` |  |  | Not ported: Browser storage; the Rust port skips browser code. |
 | `IndexedDBRefreshTokenStorageOptions` |  |  | Not ported: Browser storage; the Rust port skips browser code. |
@@ -571,6 +578,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
+| `HonoResourceServerConstructor` | `udibo_oauth2_axum::resource::ResourceServerConstructor` | resource |  |
 | `HonoResourceServer` | `udibo_oauth2_axum::resource::ResourceServer` | resource |  |
 | `HonoResourceServerVariables` | `udibo_oauth2_axum::ResourceServerVariables` |  |  |
 | `OAUTH2_CONTEXT_KEY` | `udibo_oauth2_axum::OAUTH2_CONTEXT_KEY` |  |  |
@@ -583,6 +591,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `HonoHandleConsentFn` | `udibo_oauth2::authorization::HandleConsent` | authorization |  |
 | `HonoRoutesOptions` | `udibo_oauth2_axum::authorization::AuthorizationRoutes` | authorization | `AuthorizationRoutes::with_authorize(authenticate_user, handle_consent)`; the authorize and device authorization endpoints are mounted only once added, since they need the code and device capability traits. |
 | `HonoAuthorizeHandlerOptions` | `udibo_oauth2_axum::authorization::AuthorizationRoutes` | authorization | `with_authorize` then `endpoint(Endpoint::Authorization)`. |
+| `HonoAuthorizationServerConstructor` | `udibo_oauth2_axum::authorization::AuthorizationServerConstructor` | authorization |  |
 | `HonoAuthorizationServer` | `udibo_oauth2_axum::authorization::AuthorizationRoutes` | authorization | Wraps an `Arc<AuthorizationServer>`: `router()` mounts every endpoint at `Endpoint::path`, `endpoint(Endpoint)` gives one `MethodRouter`. The `protect`/`authenticate` helpers belong to the resource feature. |
 
 ## `@udibo/oauth2/hono/bff`
@@ -654,6 +663,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
+| `ExpressResourceServerConstructor` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressResourceServer` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressMiddleware` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressNextFunction` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
@@ -669,6 +679,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ExpressHandleConsentFn` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressRoutesOptions` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressAuthorizeHandlerOptions` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressAuthorizationServerConstructor` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressAuthorizationServer` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressMiddleware` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressNextFunction` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |

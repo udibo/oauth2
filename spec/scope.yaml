@@ -1,0 +1,87 @@
+# How a scope is parsed, held and compared. Every implementation has one
+# concrete, immutable scope set type (root PORTING.md rule 10), and its tests
+# replay the cases below through the resource server's scope check. Parse
+# vectors live in conformance/vectors/scope.json.
+rules:
+  - id: scope-syntax
+    rule: >-
+      A scope string is one or more tokens separated by single spaces, each
+      token one or more NQCHAR characters (%x21 / %x23-5B / %x5D-7E). The
+      empty string is the empty scope. Any other text (a leading, trailing or
+      doubled space, a tab, a double quote, a backslash, a non-ASCII
+      character) does not parse. There is no limit on the number or length of
+      tokens beyond the size limit of the request or response that carries
+      them.
+    reference: https://www.rfc-editor.org/rfc/rfc6749#section-3.3
+  - id: scope-set
+    rule: >-
+      A scope is a set: a repeated token is kept once, the first-seen order is
+      kept, and two scopes with the same tokens are equal whatever their
+      order. Its string form joins the tokens with single spaces, and JSON
+      carries that string. A scope value never changes after it is built;
+      union, intersection and difference return new values.
+    reference: https://www.rfc-editor.org/rfc/rfc6749#section-3.3
+  - id: scope-parse-errors
+    rule: >-
+      A scope parameter in a request that does not parse is answered
+      invalid_scope. A stored scope that does not parse is corrupt data, not
+      the caller's mistake, and is answered server_error. The parse error
+      itself is a plain error, not an OAuth error.
+    reference: https://www.rfc-editor.org/rfc/rfc6749#section-5.2
+  - id: scope-satisfaction
+    rule: >-
+      The resource server decides whether a granted scope satisfies a
+      required one. An empty requirement is always satisfied. Otherwise an
+      absent or empty grant never satisfies it. Otherwise the server's scope
+      predicate decides, when the application set one (for a hierarchy such
+      as repo implying repo:read), or set containment when it did not. The
+      predicate never sees an empty requirement or an empty grant.
+    reference: https://www.rfc-editor.org/rfc/rfc6750#section-3.1
+# granted is absent when the token carries no scope. predicate is
+# "containment" (none set) or "always" (one that returns true for anything).
+cases:
+  - granted: "read write"
+    required: "read"
+    predicate: containment
+    satisfied: true
+  - granted: "write read"
+    required: "read write"
+    predicate: containment
+    satisfied: true
+  - granted: "read"
+    required: "read write"
+    predicate: containment
+    satisfied: false
+  - granted: "repo"
+    required: "repo:read"
+    predicate: containment
+    satisfied: false
+  - granted: "read"
+    required: ""
+    predicate: containment
+    satisfied: true
+  - granted: ""
+    required: ""
+    predicate: containment
+    satisfied: true
+  - required: ""
+    predicate: containment
+    satisfied: true
+  - required: "read"
+    predicate: containment
+    satisfied: false
+  - granted: ""
+    required: "read"
+    predicate: containment
+    satisfied: false
+  - required: "read"
+    predicate: always
+    satisfied: false
+  - granted: ""
+    required: "read"
+    predicate: always
+    satisfied: false
+  - granted: "other"
+    required: "read"
+    predicate: always
+    satisfied: true

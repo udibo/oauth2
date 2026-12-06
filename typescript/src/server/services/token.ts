@@ -1,4 +1,4 @@
-import type { ClientInterface } from "../../models/client.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
@@ -9,7 +9,7 @@ import type {
   Token,
   TokenConfirmation,
 } from "../../models/token.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import type { Scope } from "../../models/scope.ts";
 import type { OAuth2Error } from "../../errors.ts";
 
 /**
@@ -17,7 +17,7 @@ import type { OAuth2Error } from "../../errors.ts";
  * {@linkcode ResourcePolicy.acceptedResource} for a decision, passed as
  * its fifth argument. One policy serves machine issuance
  * (`client_credentials`, where `user` is whatever
- * `ClientServiceInterface.getUser` resolves for the client and nobody
+ * `ClientService.getUser` resolves for the client and nobody
  * interacts) and user issuance at the authorization endpoint
  * (`authorization_code`, after a person signed in and consented), so a policy
  * that should treat them differently reads `grantType`.
@@ -66,15 +66,9 @@ export interface AccessTokenExtensions {
  * an external authorization server (e.g., via introspection) or
  * a shared token store.
  */
-export interface TokenReaderInterface<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface TokenReader<App extends OAuth2Types> {
   /** Retrieves an existing token by access token string. */
-  getToken(
-    accessToken: string,
-  ): Promise<Token<Client, User, Scope> | undefined>;
+  getToken(accessToken: string): Promise<Token<App> | undefined>;
 }
 
 /** Which kind of token a raw value names, as RFC 7009 §2.1 hints it. */
@@ -86,7 +80,7 @@ export type TokenTypeHint = "access_token" | "refresh_token";
  * none was requested), or refuse with
  * `invalid_scope`.
  */
-export type ScopeDecision<Scope extends ScopeInterface = BasicScope> =
+export type ScopeDecision =
   | { kind: "accept" }
   | { kind: "grant"; scope: Scope }
   | { kind: "reject" };
@@ -107,24 +101,20 @@ export type ScopeDecision<Scope extends ScopeInterface = BasicScope> =
  * @example
  * ```ts
  * import type { AccessTokenRequest } from "@udibo/oauth2/server/authorization";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  *
- * const request: AccessTokenRequest<ClientInterface, { id: string }> = {
+ * const request: AccessTokenRequest<{ client: Client; user: { id: string } }> = {
  *   client: { id: "client-1" },
  *   user: { id: "user-1" },
  *   expiresAt: new Date("2026-01-01T01:00:00Z"),
  * };
  * ```
  */
-export interface AccessTokenRequest<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface AccessTokenRequest<App extends OAuth2Types> {
   /** The client the token is issued to. */
-  readonly client: Client;
+  readonly client: App["client"];
   /** The resource owner, absent for client credentials. */
-  readonly user?: User;
+  readonly user?: App["user"];
   /** The granted scope. */
   readonly scope?: Scope;
   /** The authentication event the token carries. */
@@ -144,23 +134,19 @@ export interface AccessTokenRequest<
  * @example
  * ```ts
  * import type { RefreshTokenRequest } from "@udibo/oauth2/server/authorization";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  *
- * const request: RefreshTokenRequest<ClientInterface, { id: string }> = {
+ * const request: RefreshTokenRequest<{ client: Client; user: { id: string } }> = {
  *   client: { id: "client-1" },
  *   user: { id: "user-1" },
  * };
  * ```
  */
-export interface RefreshTokenRequest<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface RefreshTokenRequest<App extends OAuth2Types> {
   /** The client the token is issued to. */
-  readonly client: Client;
+  readonly client: App["client"];
   /** The resource owner. */
-  readonly user: User;
+  readonly user: App["user"];
   /** The granted scope. */
   readonly scope?: Scope;
 }
@@ -172,19 +158,11 @@ export interface RefreshTokenRequest<
  * Whether a refresh token is issued at all is the grant's
  * `allowRefreshToken` setting, not the generator's.
  */
-export interface TokenGenerator<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface TokenGenerator<App extends OAuth2Types> {
   /** Mints an access token string for `request`. */
-  generateAccessToken(
-    request: AccessTokenRequest<Client, User, Scope>,
-  ): Promise<string>;
+  generateAccessToken(request: AccessTokenRequest<App>): Promise<string>;
   /** Mints a refresh token string for `request`. */
-  generateRefreshToken(
-    request: RefreshTokenRequest<Client, User, Scope>,
-  ): Promise<string>;
+  generateRefreshToken(request: RefreshTokenRequest<App>): Promise<string>;
 }
 
 /**
@@ -196,11 +174,7 @@ export interface TokenGenerator<
  * `user` is `undefined` for a client acting as its own resource owner (client
  * credentials); decide from the client alone then.
  */
-export interface TokenPolicy<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface TokenPolicy<App extends OAuth2Types> {
   /**
    * Decides the scope to grant a client and user: `{ kind: "accept" }` grants
    * the requested scope as-is, `{ kind: "grant", scope }` grants `scope` in
@@ -208,22 +182,22 @@ export interface TokenPolicy<
    * `invalid_scope`.
    */
   acceptedScope(
-    client: Client,
-    user: User | undefined,
+    client: App["client"],
+    user: App["user"] | undefined,
     scope?: Scope,
-  ): Promise<ScopeDecision<Scope>>;
+  ): Promise<ScopeDecision>;
 
   /** The expiry of a new access token, or `undefined` for none. */
   accessTokenExpiresAt(
-    client: Client,
-    user: User | undefined,
+    client: App["client"],
+    user: App["user"] | undefined,
     scope?: Scope,
   ): Promise<Date | undefined>;
 
   /** The expiry of a new refresh token, or `undefined` for none. */
   refreshTokenExpiresAt(
-    client: Client,
-    user: User,
+    client: App["client"],
+    user: App["user"],
     scope?: Scope,
   ): Promise<Date | undefined>;
 
@@ -240,8 +214,8 @@ export interface TokenPolicy<
    * token that has none, so cap from the client alone in that case.
    */
   refreshTokenFamilyExpiresAt(
-    client: Client,
-    user: User | undefined,
+    client: App["client"],
+    user: App["user"] | undefined,
     familyCreatedAt: Date,
     scope?: Scope,
   ): Promise<Date | undefined>;
@@ -253,11 +227,7 @@ export interface TokenPolicy<
  * credentials and token exchange grants, which enables resource indicators on
  * them.
  */
-export interface ResourcePolicy<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface ResourcePolicy<App extends OAuth2Types> {
   /**
    * Resolves `true` to bind `resource` (or no resource, when `undefined`) to
    * the token; any other result refuses with `invalid_target`. Called after
@@ -281,8 +251,8 @@ export interface ResourcePolicy<
    * support resource indicators.
    */
   acceptedResource(
-    client: Client,
-    user: User | undefined,
+    client: App["client"],
+    user: App["user"] | undefined,
     resource: string | undefined,
     scope: Scope | undefined,
     context: ResourcePolicyContext,
@@ -296,22 +266,16 @@ export interface ResourcePolicy<
  * The grants resolve it per request as `tokenService`.
  *
  * **A token need not have a user.** The client credentials grant (RFC 6749
- * §4.4) has no resource owner, so when `ClientServiceInterface.getUser`
+ * §4.4) has no resource owner, so when `ClientService.getUser`
  * resolves none it saves a {@linkcode Token} whose `user` is unset. A store
  * with a non-nullable user column cannot persist the result.
  */
-export interface TokenStore<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> extends TokenReaderInterface<Client, User, Scope> {
+export interface TokenStore<App extends OAuth2Types> extends TokenReader<App> {
   /**
    * Retrieves an existing token by refresh token. The record's `accessToken`
    * is not read from this lookup and may be an empty string.
    */
-  getRefreshToken(
-    refreshToken: string,
-  ): Promise<RefreshToken<Client, User, Scope> | undefined>;
+  getRefreshToken(refreshToken: string): Promise<RefreshToken<App> | undefined>;
 
   /**
    * Persists an access token that has no refresh token and returns the saved
@@ -323,17 +287,13 @@ export interface TokenStore<
    * authorization code and refresh grants also read a bound token back
    * through `getToken` and `getRefreshToken` to check it.
    */
-  save(
-    token: Token<Client, User, Scope> & { refreshToken?: undefined },
-  ): Promise<Token<Client, User, Scope>>;
+  save(token: Token<App> & { refreshToken?: undefined }): Promise<Token<App>>;
 
   /**
    * Persists an access token with its refresh token and returns the saved
    * record, under the same preservation rules as {@linkcode save}.
    */
-  saveRefreshToken(
-    token: RefreshToken<Client, User, Scope>,
-  ): Promise<RefreshToken<Client, User, Scope>>;
+  saveRefreshToken(token: RefreshToken<App>): Promise<RefreshToken<App>>;
 
   /**
    * Revokes a token by its raw value, as the revocation endpoint receives it.
@@ -368,7 +328,7 @@ export interface TokenStore<
    */
   getRevokedRefreshToken(
     refreshToken: string,
-  ): Promise<RefreshToken<Client, User, Scope> | undefined>;
+  ): Promise<RefreshToken<App> | undefined>;
 
   /**
    * Revokes every token belonging to a rotation family — called by the
@@ -437,13 +397,11 @@ export type CodeExchange<T> =
  * atomically and revokes a replayed code's tokens.
  */
 export interface AuthorizationCodeTokenStore<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> extends TokenStore<Client, User, Scope> {
+  App extends OAuth2Types,
+> extends TokenStore<App> {
   /**
    * Exchanges the presented authorization `code` in one atomic step: claims
-   * it as `AuthorizationCodeServiceInterface.revoke` would, and persists
+   * it as `AuthorizationCodeService.revoke` would, and persists
    * `token`, the token issued from it, or does neither. Key the claim and the
    * saved token on `code`, never on `authorizationCode.code`;
    * `authorizationCode` is the record the grant read for it, passed so the
@@ -473,9 +431,9 @@ export interface AuthorizationCodeTokenStore<
    */
   exchangeCode(
     code: string,
-    authorizationCode: AuthorizationCode<Client, User, Scope>,
-    token: Token<Client, User, Scope>,
-  ): Promise<CodeExchange<Token<Client, User, Scope>>>;
+    authorizationCode: AuthorizationCode<App>,
+    token: Token<App>,
+  ): Promise<CodeExchange<Token<App>>>;
 
   /**
    * Revokes all tokens issued with the given authorization code, called by the
@@ -515,7 +473,7 @@ export interface AuthorizationCodeTokenStore<
    */
   revokeCode(
     code: string,
-    client?: Client,
+    client?: App["client"],
     codeVerifierHash?: string,
   ): Promise<boolean>;
 }
@@ -526,14 +484,12 @@ export interface AuthorizationCodeTokenStore<
  * authorization for its token atomically.
  */
 export interface DeviceCodeTokenStore<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> extends TokenStore<Client, User, Scope> {
+  App extends OAuth2Types,
+> extends TokenStore<App> {
   /**
    * Redeems the approved device authorization for the presented
    * `deviceCode` in one atomic step: claims it as
-   * `DeviceAuthorizationServiceInterface.revoke` would, removing it by both
+   * `DeviceAuthorizationService.revoke` would, removing it by both
    * of its codes, and persists `token`, the token issued from it, or does
    * neither. Key the claim on `deviceCode`, never on
    * `authorization.deviceCode`. Concurrent calls for one device code persist
@@ -551,9 +507,9 @@ export interface DeviceCodeTokenStore<
    */
   exchangeDeviceCode(
     deviceCode: string,
-    authorization: DeviceAuthorization<Client, User, Scope>,
-    token: Token<Client, User, Scope>,
-  ): Promise<CodeExchange<Token<Client, User, Scope>>>;
+    authorization: DeviceAuthorization<App>,
+    token: Token<App>,
+  ): Promise<CodeExchange<Token<App>>>;
 }
 
 /**
@@ -562,10 +518,8 @@ export interface DeviceCodeTokenStore<
  * atomically and answers the replay-grace questions.
  */
 export interface RefreshTokenStore<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> extends TokenStore<Client, User, Scope> {
+  App extends OAuth2Types,
+> extends TokenStore<App> {
   /**
    * Rotates a refresh token in one atomic step: claims `current` and persists
    * `next`, its successor in the same family, or does neither. Resolves the
@@ -585,9 +539,9 @@ export interface RefreshTokenStore<
    * the store's barrier wired between its claim and its insert.
    */
   rotate(
-    current: RefreshToken<Client, User, Scope>,
-    next: RefreshToken<Client, User, Scope>,
-  ): Promise<RefreshToken<Client, User, Scope> | undefined>;
+    current: RefreshToken<App>,
+    next: RefreshToken<App>,
+  ): Promise<RefreshToken<App> | undefined>;
 
   /**
    * Whether the rotation family still has a live, unexpired refresh token.
@@ -613,7 +567,7 @@ export interface RefreshTokenStore<
    * `getRevokedRefreshToken`.
    */
   isWithinReplayGrace(
-    tombstone: RefreshToken<Client, User, Scope>,
+    tombstone: RefreshToken<App>,
     graceSeconds: number,
   ): Promise<boolean>;
 }
@@ -656,11 +610,9 @@ export interface DefaultTokenPolicyOptions {
  * const tokenPolicy = defaultTokenPolicy({ accessTokenLifetime: 900 });
  * ```
  */
-export function defaultTokenPolicy<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
->(options: DefaultTokenPolicyOptions = {}): TokenPolicy<Client, User, Scope> {
+export function defaultTokenPolicy<App extends OAuth2Types>(
+  options: DefaultTokenPolicyOptions = {},
+): TokenPolicy<App> {
   const accessTokenLifetime = options.accessTokenLifetime ?? 3600;
   const refreshTokenLifetime = options.refreshTokenLifetime ?? 1209600;
   const refreshTokenMaxLifetime = options.refreshTokenMaxLifetime;
@@ -703,10 +655,8 @@ export function defaultTokenPolicy<
  * ```
  */
 export function opaqueTokenGenerator<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
->(): TokenGenerator<Client, User, Scope> {
+  App extends OAuth2Types,
+>(): TokenGenerator<App> {
   return {
     generateAccessToken: () => Promise.resolve(crypto.randomUUID()),
     generateRefreshToken: () => Promise.resolve(crypto.randomUUID()),

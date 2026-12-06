@@ -10,14 +10,14 @@
  * ```ts
  * import express from "express";
  * import { ExpressResourceServer } from "@udibo/oauth2/express/resource-server";
- * import type { TokenReaderInterface } from "@udibo/oauth2/server";
+ * import type { TokenReader } from "@udibo/oauth2/server";
  *
  * interface Client { id: string }
  * interface User { id: string }
- * declare const tokenService: TokenReaderInterface<Client, User>;
+ * declare const tokenService: TokenReader<{ client: Client; user: User }>;
  *
- * const resourceServer = new ExpressResourceServer<Client, User>({
- *   resolve: () => ({ services: { tokenService } }),
+ * const resourceServer = new ExpressResourceServer<{ client: Client; user: User }>({
+ *   services: { tokenService },
  * });
  * const app = express();
  *
@@ -30,9 +30,11 @@
  * @module
  */
 
+import type { ResourceServerOptions } from "../../server/resource-server.ts";
 import type { RequireConditions } from "../../models/authorization.ts";
-import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import type { OAuth2Types } from "../../models/types.ts";
+import type { Client } from "../../models/client.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   type AuthenticatedContext,
   ResourceServer,
@@ -57,21 +59,10 @@ export {
   OAUTH2_CONTEXT_KEY,
 } from "./_common.ts";
 
-/**
- * Express-specific wrapper around {@link ResourceServer}. Construction options
- * are identical to the core server; the subclass only adds Express middleware
- * helpers.
- *
- * `protect` reads the bearer token from the `Authorization` header. It never
- * reads the request stream, so routes behind it keep their body for later
- * middleware; a form-encoded `access_token` (RFC 6750 Section 2.2) is honored
- * only when a body parser has already parsed it onto `req.body`.
- */
-export class ExpressResourceServer<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface = BasicScope,
-> extends ResourceServer<Client, User, S> {
+/** The implementation behind {@linkcode ExpressResourceServer}. */
+class ExpressResourceServerClass<
+  App extends OAuth2Types,
+> extends ResourceServer<App> {
   /**
    * Returns an Express middleware that validates the bearer token.
    *
@@ -83,7 +74,7 @@ export class ExpressResourceServer<
   protect(requiredScope?: string): ExpressMiddleware {
     return createProtectMiddleware(
       this,
-      requiredScope === undefined ? undefined : new this.Scope(requiredScope),
+      requiredScope === undefined ? undefined : new Scope(requiredScope),
     );
   }
 
@@ -101,7 +92,7 @@ export class ExpressResourceServer<
    * import express from "express";
    * import { ExpressResourceServer } from "@udibo/oauth2/express/resource-server";
    *
-   * declare const resourceServer: ExpressResourceServer<{ id: string }, { id: string }>;
+   * declare const resourceServer: ExpressResourceServer<{ client: { id: string }; user: { id: string } }>;
    * declare const list: express.RequestHandler;
    * declare const create: express.RequestHandler;
    * const app = express();
@@ -115,7 +106,7 @@ export class ExpressResourceServer<
     return createRequireScopeMiddleware(
       this,
       "ExpressResourceServer",
-      new this.Scope(requiredScope),
+      new Scope(requiredScope),
     );
   }
 
@@ -138,8 +129,8 @@ export class ExpressResourceServer<
    */
   override authenticate(
     req: ExpressRequestLike | Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<App>> {
     return authenticateExpressRequest(this, req, requiredScope);
   }
 
@@ -149,7 +140,47 @@ export class ExpressResourceServer<
    *
    * @throws {Error} If `protect` did not run first for this request.
    */
-  getContext(res: ExpressResponseLike): AuthenticatedContext<Client, User, S> {
-    return readContext<Client, User, S>(res, "ExpressResourceServer");
+  getContext(res: ExpressResponseLike): AuthenticatedContext<App> {
+    return readContext<App>(res, "ExpressResourceServer");
   }
 }
+/**
+ * The constructor of {@linkcode ExpressResourceServer}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface ExpressResourceServerConstructor {
+  /**
+   * Builds a {@linkcode ExpressResourceServer} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <App extends OAuth2Types = never>(
+    options: ResourceServerOptions<App>,
+  ): ExpressResourceServer<App>;
+  /**
+   * Builds a {@linkcode ExpressResourceServer}, inferring the client and user types from the
+   * services in `options`.
+   */
+  new <C extends Client, U>(
+    options: ResourceServerOptions<{ client: C; user: U }>,
+  ): ExpressResourceServer<{ client: C; user: U }>;
+  /** The prototype every {@linkcode ExpressResourceServer} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: ExpressResourceServer<any>;
+}
+
+/**
+ * Express-specific wrapper around {@link ResourceServer}. Construction options
+ * are identical to the core server; the subclass only adds Express middleware
+ * helpers.
+ *
+ * `protect` reads the bearer token from the `Authorization` header. It never
+ * reads the request stream, so routes behind it keep their body for later
+ * middleware; a form-encoded `access_token` (RFC 6750 Section 2.2) is honored
+ * only when a body parser has already parsed it onto `req.body`.
+ */
+export const ExpressResourceServer: ExpressResourceServerConstructor =
+  ExpressResourceServerClass;
+/** A {@linkcode ExpressResourceServer} instance, typed for the application's `{ client; user }` types. */
+export type ExpressResourceServer<App extends OAuth2Types> =
+  ExpressResourceServerClass<App>;

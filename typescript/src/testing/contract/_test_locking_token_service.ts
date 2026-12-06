@@ -1,6 +1,6 @@
 import type { CodeExchange } from "../../server/services/token.ts";
-import type { ClientInterface } from "../../models/client.ts";
-import type { BasicScope } from "../../models/scope.ts";
+import type { OAuth2Types } from "../../models/types.ts";
+import type { Scope } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
 import type {
   ScopeDecision,
@@ -12,9 +12,7 @@ import type {
   TokenRotationBarriers,
 } from "./token-rotation.ts";
 
-type AnyToken<C extends ClientInterface, U> =
-  | Token<C, U, BasicScope>
-  | RefreshToken<C, U, BasicScope>;
+type AnyToken<App extends OAuth2Types> = Token<App> | RefreshToken<App>;
 
 /**
  * A token store shaped like a database-backed one: `rotate` awaits between its
@@ -25,15 +23,14 @@ type AnyToken<C extends ClientInterface, U> =
  * it throws on a family id outside it, as a typed column would.
  */
 export class LockingTokenService<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-> implements RotationTokenStore<C, U, BasicScope> {
+  App extends OAuth2Types<MemoryUserShape>,
+> implements RotationTokenStore<App> {
   accessTokenLifetime = 3600;
   refreshTokenLifetime = 1_209_600;
   readonly #barriers: TokenRotationBarriers;
-  readonly #byAccess = new Map<string, AnyToken<C, U>>();
-  readonly #byRefresh = new Map<string, RefreshToken<C, U, BasicScope>>();
-  readonly #revoked = new Map<string, RefreshToken<C, U, BasicScope>>();
+  readonly #byAccess = new Map<string, AnyToken<App>>();
+  readonly #byRefresh = new Map<string, RefreshToken<App>>();
+  readonly #revoked = new Map<string, RefreshToken<App>>();
   readonly #byCode = new Map<string, Set<string>>();
   readonly #codeClients = new Map<string, string>();
   readonly #codeVerifierHashes = new Map<string, string | undefined>();
@@ -65,10 +62,10 @@ export class LockingTokenService<
   }
 
   acceptedScope(
-    _client: C,
-    _user: U | undefined,
-    _scope?: BasicScope | null,
-  ): Promise<ScopeDecision<BasicScope>> {
+    _client: App["client"],
+    _user: App["user"] | undefined,
+    _scope?: Scope | null,
+  ): Promise<ScopeDecision> {
     return Promise.resolve({ kind: "accept" });
   }
 
@@ -96,35 +93,31 @@ export class LockingTokenService<
     return Promise.resolve(undefined);
   }
 
-  getToken(accessToken: string): Promise<Token<C, U, BasicScope> | undefined> {
+  getToken(accessToken: string): Promise<Token<App> | undefined> {
     const token = this.#byAccess.get(accessToken);
     return Promise.resolve(token && { ...token });
   }
 
   getRefreshToken(
     refreshToken: string,
-  ): Promise<RefreshToken<C, U, BasicScope> | undefined> {
+  ): Promise<RefreshToken<App> | undefined> {
     const token = this.#byRefresh.get(refreshToken);
     return Promise.resolve(token && { ...token });
   }
 
   getRevokedRefreshToken(
     refreshToken: string,
-  ): Promise<RefreshToken<C, U, BasicScope> | undefined> {
+  ): Promise<RefreshToken<App> | undefined> {
     const token = this.#revoked.get(refreshToken);
     return Promise.resolve(token && { ...token });
   }
 
-  save(
-    token: Token<C, U, BasicScope> & { refreshToken?: undefined },
-  ): Promise<Token<C, U, BasicScope>> {
+  save(token: Token<App> & { refreshToken?: undefined }): Promise<Token<App>> {
     this.#insert({ ...token });
     return Promise.resolve(token);
   }
 
-  saveRefreshToken(
-    token: RefreshToken<C, U, BasicScope>,
-  ): Promise<RefreshToken<C, U, BasicScope>> {
+  saveRefreshToken(token: RefreshToken<App>): Promise<RefreshToken<App>> {
     this.checkFamilyId(token.familyId);
     this.#insert({ ...token });
     return Promise.resolve(token);
@@ -140,9 +133,7 @@ export class LockingTokenService<
     return Promise.resolve(true);
   }
 
-  protected claimRotated(
-    token: RefreshToken<C, U, BasicScope>,
-  ): Promise<boolean> {
+  protected claimRotated(token: RefreshToken<App>): Promise<boolean> {
     const found = this.#byRefresh.get(token.refreshToken);
     if (!found) return Promise.resolve(false);
     this.#remove(found, new Date());
@@ -150,9 +141,9 @@ export class LockingTokenService<
   }
 
   rotate(
-    current: RefreshToken<C, U, BasicScope>,
-    next: RefreshToken<C, U, BasicScope>,
-  ): Promise<RefreshToken<C, U, BasicScope> | undefined> {
+    current: RefreshToken<App>,
+    next: RefreshToken<App>,
+  ): Promise<RefreshToken<App> | undefined> {
     this.checkFamilyId(current.familyId);
     this.checkFamilyId(next.familyId);
     return this.#withFamilyLock(current.familyId, async () => {
@@ -167,7 +158,7 @@ export class LockingTokenService<
   }
 
   isWithinReplayGrace(
-    tombstone: RefreshToken<C, U, BasicScope>,
+    tombstone: RefreshToken<App>,
     graceSeconds: number,
   ): Promise<boolean> {
     const rotatedAt = this.#revoked.get(tombstone.refreshToken)?.rotatedAt;
@@ -177,7 +168,7 @@ export class LockingTokenService<
     );
   }
 
-  exchangeCode(): Promise<CodeExchange<Token<C, U, BasicScope>>> {
+  exchangeCode(): Promise<CodeExchange<Token<App>>> {
     return Promise.reject(
       new Error("LockingTokenService does not exchange authorization codes"),
     );
@@ -237,7 +228,7 @@ export class LockingTokenService<
 
   async revokeCode(
     code: string,
-    client?: C,
+    client?: App["client"],
     codeVerifierHash?: string,
   ): Promise<boolean> {
     const accessTokens = this.#byCode.get(code);
@@ -263,7 +254,7 @@ export class LockingTokenService<
     return true;
   }
 
-  #insert(token: AnyToken<C, U>): void {
+  #insert(token: AnyToken<App>): void {
     this.#byAccess.set(token.accessToken, token);
     if ("refreshToken" in token) this.#byRefresh.set(token.refreshToken, token);
     if (token.code) {
@@ -280,7 +271,7 @@ export class LockingTokenService<
     }
   }
 
-  #remove(token: AnyToken<C, U>, rotatedAt?: Date): void {
+  #remove(token: AnyToken<App>, rotatedAt?: Date): void {
     this.#byAccess.delete(token.accessToken);
     if ("refreshToken" in token) {
       this.#byRefresh.delete(token.refreshToken);

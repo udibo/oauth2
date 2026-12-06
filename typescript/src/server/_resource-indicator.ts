@@ -4,8 +4,7 @@ import {
   InvalidTargetError,
   ServerError,
 } from "../errors.ts";
-import type { ClientInterface } from "../models/client.ts";
-import type { ScopeInterface } from "../models/scope.ts";
+import type { OAuth2Types } from "../models/types.ts";
 import type { RefreshToken, Token } from "../models/token.ts";
 import type { TokenStore } from "./services/token.ts";
 
@@ -86,13 +85,9 @@ export function resourceIndicatorOf(
  * @throws {InvalidGrantError} When a bound token is no longer found on the
  * read-back, as after a concurrent revocation.
  */
-export async function assertStoredResource<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface,
->(
-  tokenService: TokenStore<Client, User, Scope>,
-  saved: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
+export async function assertStoredResource<App extends OAuth2Types>(
+  tokenService: TokenStore<App>,
+  saved: Token<App> | RefreshToken<App>,
   resource: string | undefined,
 ): Promise<void> {
   const stored = await storedResource(tokenService, saved, resource);
@@ -110,13 +105,9 @@ export async function assertStoredResource<
     : new ServerError("token storage did not preserve resource");
 }
 
-async function storedResource<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface,
->(
-  tokenService: TokenStore<Client, User, Scope>,
-  saved: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
+async function storedResource<App extends OAuth2Types>(
+  tokenService: TokenStore<App>,
+  saved: Token<App> | RefreshToken<App>,
   resource: string | undefined,
 ): Promise<"kept" | "changed" | "gone"> {
   if ((saved.resource ?? undefined) !== resource) return "changed";

@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 
-import { BasicScope } from "@udibo/oauth2/server";
+import { Scope } from "@udibo/oauth2/server";
 
 import app from "./main.ts";
 import { CLIENT_ID, CLIENT_SECRET, tokenReader } from "./oauth2/server.ts";
@@ -48,7 +48,7 @@ describe("api-service example", () => {
           accessToken: token,
           client: { id: claims.client },
           user: { id: claims.user },
-          scope: claims.scope ? new BasicScope(claims.scope) : undefined,
+          scope: claims.scope ? new Scope(claims.scope) : undefined,
         });
       });
   });

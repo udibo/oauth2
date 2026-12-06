@@ -10,14 +10,14 @@
  */
 
 import { isPast } from "../../utils/_expiry.ts";
+import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
 import type {
   CodeExchange,
   DeviceCodeTokenStore,
   TokenPolicy,
 } from "../services/token.ts";
-import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
+import { type Scope } from "../../models/scope.ts";
 import {
   AccessDeniedError,
   AuthorizationPendingError,
@@ -28,7 +28,7 @@ import {
   SlowDownError,
 } from "../../errors.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { DeviceAuthorizationServiceInterface } from "../services/device-authorization.ts";
+import type { DeviceAuthorizationService } from "../services/device-authorization.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
   type AuthenticatedClient,
@@ -53,18 +53,12 @@ import {
  * Services required by the device authorization grant.
  */
 export interface DeviceAuthorizationGrantServices<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> extends GrantServices<Client, User, S> {
+  App extends OAuth2Types,
+> extends GrantServices<App> {
   /** Issues tokens and redeems an approved device code in one atomic step. */
-  tokenService: DeviceCodeTokenStore<Client, User, S>;
+  tokenService: DeviceCodeTokenStore<App>;
   /** Generates, stores, and polls device/user codes for the device flow. */
-  deviceAuthorizationService: DeviceAuthorizationServiceInterface<
-    Client,
-    User,
-    S
-  >;
+  deviceAuthorizationService: DeviceAuthorizationService<App>;
 }
 
 /**
@@ -72,42 +66,17 @@ export interface DeviceAuthorizationGrantServices<
  *
  * @see https://datatracker.ietf.org/doc/html/rfc8628
  */
-export interface DeviceAuthorizationGrantOptions<
-  S extends ScopeInterface,
-> extends GrantOptions<S> {
+export interface DeviceAuthorizationGrantOptions extends GrantOptions {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
 }
 
-/**
- * The Device Authorization Grant type (RFC 8628).
- *
- * This grant is used for devices that lack a browser or have limited
- * input capabilities (TVs, game consoles, CLI tools, etc.).
- *
- * Flow:
- * 1. Device requests authorization, receives device_code and user_code
- * 2. User visits verification_uri on another device and enters user_code
- * 3. User authorizes or denies the request
- * 4. Device polls token endpoint with device_code until authorized/denied/expired
- *
- * @see https://datatracker.ietf.org/doc/html/rfc8628
- */
-export class DeviceAuthorizationGrant<
+/** The implementation behind {@linkcode DeviceAuthorizationGrant}. */
+class DeviceAuthorizationGrantClass<
   // oxlint-disable-next-line typescript/no-explicit-any
-  Client extends ClientInterface = any,
+  App extends OAuth2Types = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  User = any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-  S extends ScopeInterface = any,
-> implements Grant<
-  Client,
-  User,
-  S,
-  DeviceAuthorizationGrantServices<Client, User, S>
-> {
-  /** Constructor used to parse scope strings into scope objects. */
-  readonly Scope: ScopeConstructor<S>;
+> implements Grant<App, DeviceAuthorizationGrantServices<App>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -125,9 +94,8 @@ export class DeviceAuthorizationGrant<
   readonly singletonParameters: readonly string[] = ["device_code"];
 
   /** Creates the grant from its {@linkcode DeviceAuthorizationGrantOptions}. */
-  constructor(options: DeviceAuthorizationGrantOptions<S> = {}) {
+  constructor(options: DeviceAuthorizationGrantOptions = {}) {
     const settings = grantSettings(options, true);
-    this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
       deviceAuthorizationService: [
@@ -153,16 +121,16 @@ export class DeviceAuthorizationGrant<
    * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.1
    */
   async initiateDeviceAuthorization(
-    client: Client,
+    client: App["client"],
     services: Pick<
-      DeviceAuthorizationGrantServices<Client, User, S>,
+      DeviceAuthorizationGrantServices<App>,
       "deviceAuthorizationService"
     >,
-    scope?: S | null,
-  ): Promise<DeviceAuthorization<Client, User, S>> {
+    scope?: Scope | null,
+  ): Promise<DeviceAuthorization<App>> {
     const { deviceAuthorizationService } = services;
 
-    const deviceAuthorization: DeviceAuthorization<Client, User, S> = {
+    const deviceAuthorization: DeviceAuthorization<App> = {
       deviceCode: await deviceAuthorizationService.generateDeviceCode(
         client,
         scope,
@@ -188,8 +156,8 @@ export class DeviceAuthorizationGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: DeviceAuthorizationGrantServices<Client, User, S>,
-  ): Promise<AuthenticatedClient<Client>> {
+    services: DeviceAuthorizationGrantServices<App>,
+  ): Promise<AuthenticatedClient<App["client"]>> {
     return await authenticateRequestClient(
       request,
       body,
@@ -250,10 +218,10 @@ export class DeviceAuthorizationGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: DeviceAuthorizationGrantServices<Client, User, S>,
-    { client }: AuthenticatedClient<Client>,
+    services: DeviceAuthorizationGrantServices<App>,
+    { client }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User, S>> {
+  ): Promise<Token<App>> {
     const { deviceAuthorizationService, tokenService } = services;
 
     const deviceCode = body.get("device_code");
@@ -322,7 +290,7 @@ export class DeviceAuthorizationGrant<
       services.tokenPolicy,
       deviceCode,
     );
-    let token: Token<Client, User, S>;
+    let token: Token<App>;
     try {
       token = await generateToken(this, services, {
         client,
@@ -337,7 +305,7 @@ export class DeviceAuthorizationGrant<
       });
       throw error;
     }
-    let exchange: CodeExchange<Token<Client, User, S>>;
+    let exchange: CodeExchange<Token<App>>;
     try {
       exchange = await settleCodeExchange(() =>
         tokenService.exchangeDeviceCode(deviceCode, authorization, token),
@@ -368,17 +336,13 @@ export class DeviceAuthorizationGrant<
   }
 
   async #acceptedScopeOrSpend(
-    deviceAuthorizationService: DeviceAuthorizationServiceInterface<
-      Client,
-      User,
-      S
-    >,
-    authorization: DeviceAuthorization<Client, User, S>,
-    client: Client,
-    tokenPolicy: TokenPolicy<Client, User, S>,
+    deviceAuthorizationService: DeviceAuthorizationService<App>,
+    authorization: DeviceAuthorization<App>,
+    client: App["client"],
+    tokenPolicy: TokenPolicy<App>,
     deviceCode: string,
-  ): Promise<S | undefined> {
-    let accepted: S | undefined;
+  ): Promise<Scope | undefined> {
+    let accepted: Scope | undefined;
     try {
       accepted = await acceptScope(
         client,
@@ -412,12 +376,8 @@ export class DeviceAuthorizationGrant<
   }
 
   async #recordPoll(
-    deviceAuthorizationService: DeviceAuthorizationServiceInterface<
-      Client,
-      User,
-      S
-    >,
-    authorization: DeviceAuthorization<Client, User, S>,
+    deviceAuthorizationService: DeviceAuthorizationService<App>,
+    authorization: DeviceAuthorization<App>,
     deviceCode: string,
   ): Promise<void> {
     try {
@@ -438,11 +398,60 @@ export class DeviceAuthorizationGrant<
     }
   }
 }
+/**
+ * The constructor of {@linkcode DeviceAuthorizationGrant}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface DeviceAuthorizationGrantConstructor {
+  /**
+   * Builds a {@linkcode DeviceAuthorizationGrant} whose client and user types come from the
+   * authorization server slot it is put in.
+   */
+  new (
+    options?: DeviceAuthorizationGrantOptions,
+  ): DeviceAuthorizationGrant<AnyOAuth2Types>;
+  /**
+   * Builds a {@linkcode DeviceAuthorizationGrant} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <
+    // oxlint-disable-next-line typescript/no-explicit-any
+    App extends OAuth2Types = any,
+  >(
+    options?: DeviceAuthorizationGrantOptions,
+  ): DeviceAuthorizationGrant<App>;
+  /** The prototype every {@linkcode DeviceAuthorizationGrant} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: DeviceAuthorizationGrant<any>;
+}
+
+/**
+ * The Device Authorization Grant type (RFC 8628).
+ *
+ * This grant is used for devices that lack a browser or have limited
+ * input capabilities (TVs, game consoles, CLI tools, etc.).
+ *
+ * Flow:
+ * 1. Device requests authorization, receives device_code and user_code
+ * 2. User visits verification_uri on another device and enters user_code
+ * 3. User authorizes or denies the request
+ * 4. Device polls token endpoint with device_code until authorized/denied/expired
+ *
+ * @see https://datatracker.ietf.org/doc/html/rfc8628
+ */
+export const DeviceAuthorizationGrant: DeviceAuthorizationGrantConstructor =
+  DeviceAuthorizationGrantClass;
+/** A {@linkcode DeviceAuthorizationGrant} instance, typed for the application's `{ client; user }` types. */
+export type DeviceAuthorizationGrant<
+  // oxlint-disable-next-line typescript/no-explicit-any
+  App extends OAuth2Types = any,
+> = DeviceAuthorizationGrantClass<App>;
 
 function isWithinApprovedScope(
-  accepted: ScopeInterface | undefined,
-  approved: ScopeInterface | null | undefined,
+  accepted: Scope | undefined,
+  approved: Scope | null | undefined,
 ): boolean {
   if (!accepted || accepted.size === 0) return true;
-  return approved ? approved.has(accepted) : false;
+  return approved ? approved.isSupersetOf(accepted) : false;
 }

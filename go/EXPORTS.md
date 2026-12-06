@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 812 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
+This inventory covers 823 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -22,7 +22,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `AccessTokenFormat` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `ClientCredentials` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `ClientInterface` | Client | Available |
+| `Client` | Client | Available |
 | `AuthorizeAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthenticationContext` | AuthenticationContext | Available |
 | `AuthenticationRequest` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
@@ -32,10 +32,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `Token` | Token | Available |
 | `TokenConfirmation` | Confirmation | Available |
 | `TokenResponse` | ClientToken | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
-| `UserInterface` | User | Available |
-| `ScopeInterface` | Scope | Available |
-| `BasicScope` | Scope | Available |
-| `ScopeConstructor` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `User` | User | Available |
+| `OAuth2Types` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `Scope` | Scope | Available |
+| `ScopeSyntaxError` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `Authorization` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `authorizationFromClaims` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `AuthorizationFailure` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
@@ -59,7 +59,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `InvalidScopeError` | Error, constructed with the corresponding OAuth error code | Available |
 | `InvalidTokenError` | Error, constructed with the corresponding OAuth error code | Available |
 | `InvalidTargetError` | Error, constructed with the corresponding OAuth error code | Available |
-| `isOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
+| `isLocalOAuth2Error` | !Error.IsUpstream | Available |
+| `isOAuth2Error` | errors.As with *Error | Available |
+| `isUpstreamOAuth2Error` | Error.IsUpstream | Available |
 | `LoginRequiredError` | Error, constructed with the corresponding OAuth error code | Available |
 | `OAuth2Error` | Error, NewError | Available |
 | `RequestNotSupportedError` | Error, constructed with the corresponding OAuth error code | Available |
@@ -67,7 +69,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ServerError` | Error, constructed with the corresponding OAuth error code | Available |
 | `SlowDownError` | Error, constructed with the corresponding OAuth error code | Available |
 | `TemporarilyUnavailableError` | Error, constructed with the corresponding OAuth error code | Available |
-| `toOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
+| `toOAuth2Error` | ProtocolError | Available |
 | `UnauthorizedClientError` | Error, constructed with the corresponding OAuth error code | Available |
 | `UnsupportedGrantTypeError` | Error, constructed with the corresponding OAuth error code | Available |
 | `UnsupportedResponseTypeError` | Error, constructed with the corresponding OAuth error code | Available |
@@ -78,7 +80,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2ProblemDetailsExtensions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `AuthenticationOutcome` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `satisfiesAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `TokenReaderInterface` | TokenReader | Available |
+| `TokenReader` | TokenReader | Available |
 | `DPOP_SIGNING_ALGORITHMS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `MemoryDpopReplayStore` | MemoryDPoPReplayStore | Available |
 | `verifyDpopProof` | DPoPVerifier.Verify | Available |
@@ -114,8 +116,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ResolvedEndpoints` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `EndpointKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `BUILT_IN_GRANT_TYPES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `isGrantType` | ParseGrantType | Available |
 | `ENDPOINT_PATHS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `ENDPOINT_METHODS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizationServerConstructor` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServer` | AuthorizationServer | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `localAuthServerFetch` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthenticatedClient` | AuthenticatedClient | Available |
@@ -200,15 +204,15 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TokenPolicy` | TokenPolicy | Available |
 | `TokenStore` | TokenStore | Available |
 | `TokenTypeHint` | TokenHint | Available |
-| `ClientServiceInterface` | ServerClients and RegisteredClient.Owner | Available |
+| `ClientService` | ServerClients and RegisteredClient.Owner | Available |
 | `AuthorizationCodeServiceDefaults` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `authorizationCodeServiceDefaults` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `AuthorizationCodeServiceDefaultsOptions` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
-| `AuthorizationCodeServiceInterface` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `AuthorizationCodeService` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `DeviceAuthorizationKey` | DeviceKey | Available |
-| `DeviceAuthorizationServiceInterface` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `DeviceAuthorizationService` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `deviceAuthorizationKey` | ByDeviceCode, ByUserCode | Available |
-| `UserServiceInterface` | UserService | Available |
+| `UserService` | UserService | Available |
 | `AuthorizationCode` | AuthorizationCode | Available |
 | `AuthorizeParameters` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `AuthenticationRequest` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
@@ -253,6 +257,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ResourceServerContext` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
 | `ResourceServerOptions` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
 | `AuthenticatedContext` | RequestToken | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
+| `ResourceServerConstructor` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
 | `ResourceServer` | BearerHandler, DPoPHandler and RequestToken | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `CombinedTokenReader` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
 | `CombinedTokenReaderOptions` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
@@ -278,7 +283,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `LoginRedirect` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `LogoutOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `LogoutRedirect` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OAuth2ClientInterface` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `OAuth2Client` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `SessionState` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `SIGNED_OUT` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `UserInfoClaims` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
@@ -333,7 +338,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OrganizationContext` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `OrganizationMatch` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `OrganizationRequirement` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `isOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
+| `isLocalOAuth2Error` | !Error.IsUpstream | Available |
+| `isOAuth2Error` | errors.As with *Error | Available |
+| `isUpstreamOAuth2Error` | Error.IsUpstream | Available |
 | `OAuth2Error` | Error, NewError | Available |
 | `IndexedDBRefreshTokenStorage` | Browser API | TypeScript |
 | `IndexedDBRefreshTokenStorageOptions` | Browser API | TypeScript |
@@ -583,6 +590,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
+| `HonoResourceServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `HonoResourceServer` | net/http resource handlers | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `HonoResourceServerVariables` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `OAUTH2_CONTEXT_KEY` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
@@ -595,6 +603,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `HonoHandleConsentFn` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `HonoRoutesOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `HonoAuthorizeHandlerOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `HonoAuthorizationServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `HonoAuthorizationServer` | AuthorizationServer.ServeHTTP | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 
 ## `@udibo/oauth2/hono/bff`
@@ -666,6 +675,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
+| `ExpressResourceServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressResourceServer` | net/http resource handlers | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `ExpressMiddleware` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressNextFunction` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
@@ -681,6 +691,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExpressHandleConsentFn` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressRoutesOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressAuthorizeHandlerOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `ExpressAuthorizationServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressAuthorizationServer` | AuthorizationServer.ServeHTTP | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `ExpressMiddleware` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressNextFunction` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |

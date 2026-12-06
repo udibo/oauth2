@@ -33,16 +33,16 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
-import { BasicScope } from "@udibo/oauth2/server";
+import { Scope } from "@udibo/oauth2/server";
 import {
   type AuthorizationCode,
   AuthorizationCodeGrant,
-  type AuthorizationCodeServiceInterface,
+  type AuthorizationCodeService,
   ClientCredentialsGrant,
   type DeviceAuthorization,
   DeviceAuthorizationGrant,
   type DeviceAuthorizationKey,
-  type DeviceAuthorizationServiceInterface,
+  type DeviceAuthorizationService,
   deviceAuthorizationKey,
   defaultTokenPolicy,
   localAuthServerFetch,
@@ -121,7 +121,10 @@ export const DEMO_CLIENT: DemoClient = {
 export const DEMO_CLIENT_SECRET = "spa-secret";
 
 export const userService = new MemoryUserService<DemoUser>();
-const clientService = new MemoryClientService<DemoClient, DemoUser>({
+const clientService = new MemoryClientService<{
+  client: DemoClient;
+  user: DemoUser;
+}>({
   userService,
 });
 
@@ -132,8 +135,14 @@ const clientService = new MemoryClientService<DemoClient, DemoUser>({
  */
 export const issuerSession = new AsyncLocalStorage<string>();
 
-type DemoAuthorizationCode = AuthorizationCode<DemoClient, DemoUser>;
-type DemoDeviceAuthorization = DeviceAuthorization<DemoClient, DemoUser>;
+type DemoAuthorizationCode = AuthorizationCode<{
+  client: DemoClient;
+  user: DemoUser;
+}>;
+type DemoDeviceAuthorization = DeviceAuthorization<{
+  client: DemoClient;
+  user: DemoUser;
+}>;
 
 interface PendingCode {
   expiresAt: Date;
@@ -148,21 +157,29 @@ interface PendingCode {
  * database-backed code store keeps the user and IDP session ids on the code
  * row instead.
  */
-class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
-  DemoClient,
-  DemoUser
-> {
-  readonly #codes: AuthorizationCodeServiceInterface<DemoClient, DemoUser>;
+class SessionBoundCodeService implements AuthorizationCodeService<{
+  client: DemoClient;
+  user: DemoUser;
+}> {
+  readonly #codes: AuthorizationCodeService<{
+    client: DemoClient;
+    user: DemoUser;
+  }>;
   readonly #pendingByUser = new Map<string, Map<string, PendingCode>>();
 
-  constructor(codes: AuthorizationCodeServiceInterface<DemoClient, DemoUser>) {
+  constructor(
+    codes: AuthorizationCodeService<{
+      client: DemoClient;
+      user: DemoUser;
+    }>,
+  ) {
     this.#codes = codes;
   }
 
   generateCode(
     client: DemoClient,
     user: DemoUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<string> {
     return this.#codes.generateCode(client, user, scope);
   }
@@ -170,7 +187,7 @@ class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
   expiresAt(
     client: DemoClient,
     user: DemoUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<Date> {
     return this.#codes.expiresAt(client, user, scope);
   }
@@ -236,16 +253,14 @@ interface IssuedDeviceCode {
  * it is live, so an approval stored after the reset ended that session is
  * refused too.
  */
-class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
-  DemoClient,
-  DemoUser,
-  BasicScope
-> {
-  readonly #devices: DeviceAuthorizationServiceInterface<
-    DemoClient,
-    DemoUser,
-    BasicScope
-  >;
+class SessionBoundDeviceService implements DeviceAuthorizationService<{
+  client: DemoClient;
+  user: DemoUser;
+}> {
+  readonly #devices: DeviceAuthorizationService<{
+    client: DemoClient;
+    user: DemoUser;
+  }>;
   readonly #approvedByUser = new Map<
     string,
     Map<string, DemoDeviceAuthorization>
@@ -254,11 +269,10 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
   readonly #issuedByUserCode = new Map<string, IssuedDeviceCode>();
 
   constructor(
-    devices: DeviceAuthorizationServiceInterface<
-      DemoClient,
-      DemoUser,
-      BasicScope
-    >,
+    devices: DeviceAuthorizationService<{
+      client: DemoClient;
+      user: DemoUser;
+    }>,
   ) {
     this.#devices = devices;
   }
@@ -273,19 +287,16 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
 
   generateDeviceCode(
     client: DemoClient,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<string> {
     return this.#devices.generateDeviceCode(client, scope);
   }
 
-  generateUserCode(
-    client: DemoClient,
-    scope?: BasicScope | null,
-  ): Promise<string> {
+  generateUserCode(client: DemoClient, scope?: Scope | null): Promise<string> {
     return this.#devices.generateUserCode(client, scope);
   }
 
-  expiresAt(client: DemoClient, scope?: BasicScope | null): Promise<Date> {
+  expiresAt(client: DemoClient, scope?: Scope | null): Promise<Date> {
     return this.#devices.expiresAt(client, scope);
   }
 
@@ -333,7 +344,7 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
   async approve(
     key: DeviceAuthorizationKey,
     user: DemoUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<DemoDeviceAuthorization> {
     const issued =
       key.kind === "userCode"
@@ -386,11 +397,17 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
  * code or a device's approval, so the claim and the token save happen in one
  * step.
  */
-const codeStore = new MemoryAuthorizationCodeService<DemoClient, DemoUser>({
+const codeStore = new MemoryAuthorizationCodeService<{
+  client: DemoClient;
+  user: DemoUser;
+}>({
   clientService,
   userService,
 });
-const deviceStore = new MemoryDeviceAuthorizationService<DemoClient, DemoUser>({
+const deviceStore = new MemoryDeviceAuthorizationService<{
+  client: DemoClient;
+  user: DemoUser;
+}>({
   clientService,
   userService,
 });
@@ -403,16 +420,16 @@ const tokenService = new MemoryTokenStore({
   authorizationCodeService: codeStore,
   deviceAuthorizationService: deviceStore,
 });
-const defaultPolicy = defaultTokenPolicy<DemoClient, DemoUser>();
-const tokenPolicy: TokenPolicy<DemoClient, DemoUser> = {
+const defaultPolicy = defaultTokenPolicy<{
+  client: DemoClient;
+  user: DemoUser;
+}>();
+const tokenPolicy: TokenPolicy<{ client: DemoClient; user: DemoUser }> = {
   ...defaultPolicy,
   acceptedScope(client, user, scope) {
     if (!user || !scope)
       return defaultPolicy.acceptedScope(client, user, scope);
-    const granted = BasicScope.intersection(
-      scope,
-      new BasicScope(user.maxScope),
-    );
+    const granted = scope.intersection(new Scope(user.maxScope));
     if (granted.toString() === "") return Promise.resolve({ kind: "reject" });
     return Promise.resolve(
       granted.toString() === scope.toString()
@@ -422,30 +439,31 @@ const tokenPolicy: TokenPolicy<DemoClient, DemoUser> = {
   },
 };
 /** Mints the server's opaque access and refresh tokens. */
-export const tokenGenerator = opaqueTokenGenerator<DemoClient, DemoUser>();
+export const tokenGenerator = opaqueTokenGenerator<{
+  client: DemoClient;
+  user: DemoUser;
+}>();
 
 await userService.add(ADMIN_USER, "password");
 await userService.add(STANDARD_USER, "password");
 await clientService.add(DEMO_CLIENT, DEMO_CLIENT_SECRET);
 
 export const authServer = new HonoAuthorizationServer({
-  resolve: () => ({
-    services: {
-      clientService,
-      tokenService,
-      tokenPolicy,
-      tokenGenerator,
-      authorizationCodeService,
-      deviceAuthorizationService: deviceService,
-    },
-    issuer,
-    tokenEndpoint: `${issuer}/oauth2/token`,
-    authorizationEndpoint: `${issuer}/oauth2/authorize`,
-    revocationEndpoint: `${issuer}/oauth2/revoke`,
-    introspectionEndpoint: `${issuer}/oauth2/introspect`,
-    deviceAuthorizationEndpoint: `${issuer}/oauth2/device_authorization`,
-    verificationUri: `${issuer}/device`,
-  }),
+  services: {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
+    authorizationCodeService,
+    deviceAuthorizationService: deviceService,
+  },
+  issuer,
+  tokenEndpoint: `${issuer}/oauth2/token`,
+  authorizationEndpoint: `${issuer}/oauth2/authorize`,
+  revocationEndpoint: `${issuer}/oauth2/revoke`,
+  introspectionEndpoint: `${issuer}/oauth2/introspect`,
+  deviceAuthorizationEndpoint: `${issuer}/oauth2/device_authorization`,
+  verificationUri: `${issuer}/device`,
   grants: {
     authorizationCode: new AuthorizationCodeGrant({ allowRefreshToken: true }),
     clientCredentials: new ClientCredentialsGrant(),
@@ -467,8 +485,11 @@ const oauthClient = new DirectClient({
   fetch: localAuthServerFetch(authServer),
 });
 
-export const resourceServer = new HonoResourceServer<DemoClient, DemoUser>({
-  resolve: () => ({ services: { tokenService } }),
+export const resourceServer = new HonoResourceServer<{
+  client: DemoClient;
+  user: DemoUser;
+}>({
+  services: { tokenService },
 });
 
 /** The BFF's server-side sessions, each holding one browser's tokens. */

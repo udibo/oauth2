@@ -9,6 +9,7 @@
  * @module
  */
 
+import { markClientErrors } from "./_mark-upstream.ts";
 import { loginContinuation as computeLoginContinuation } from "../utils/url.ts";
 
 import { receiveJson, sendGuarded } from "./_http.ts";
@@ -21,7 +22,7 @@ import {
   type LogoutRedirect,
   mergedHeaders,
   clientFetch,
-  type OAuth2ClientInterface,
+  type OAuth2Client,
   type SessionState,
   SIGNED_OUT,
   type UserInfoClaims,
@@ -117,7 +118,7 @@ interface ResolvedBffEndpoints {
  * });
  * ```
  */
-export class BffClient implements OAuth2ClientInterface {
+export class BffClient implements OAuth2Client {
   readonly #events = new EventBus();
   /** The configured `fetch`, or the global one resolved at call time. */
   protected readonly fetchImpl: typeof fetch;
@@ -235,7 +236,7 @@ export class BffClient implements OAuth2ClientInterface {
    * `isAuthenticated`, `user`, plus the `sessionExpiresIn` and `logoutUrl` a
    * SPA uses to schedule a re-probe and render a sign-out link.
    *
-   * **Never rejects**, per {@link OAuth2ClientInterface.getSession}: an
+   * **Never rejects**, per {@link OAuth2Client.getSession}: an
    * unreachable BFF, a non-OK status, and a body that is not a JSON object
    * (an HTML error page from a misrouted path is the common one) all read as
    * signed out. A failure that was not simply "nobody is signed in" — anything
@@ -309,7 +310,7 @@ export class BffClient implements OAuth2ClientInterface {
    * shortly before {@link SessionState.sessionExpiresIn} elapses to keep the
    * UI honest about whether the session is still alive.
    *
-   * Emits no `error` event, per {@link OAuth2ClientInterface.renewSession}: this
+   * Emits no `error` event, per {@link OAuth2Client.renewSession}: this
    * runs on a background timer, where a failed probe means "ask again shortly",
    * not "show the user a problem".
    *
@@ -391,3 +392,5 @@ export class BffClient implements OAuth2ClientInterface {
     });
   }
 }
+
+markClientErrors(BffClient);

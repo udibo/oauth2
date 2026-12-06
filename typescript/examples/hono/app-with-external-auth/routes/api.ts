@@ -27,7 +27,10 @@ import {
 } from "../oauth2/server.ts";
 
 const app = new Hono<{
-  Variables: HonoResourceServerVariables<ExternalClient, ExternalUser>;
+  Variables: HonoResourceServerVariables<{
+    client: ExternalClient;
+    user: ExternalUser;
+  }>;
 }>();
 
 app.use("/me", bff.protect());

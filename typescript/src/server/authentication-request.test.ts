@@ -1,3 +1,4 @@
+import type { Client } from "../models/client.ts";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import { assert, describe, expect, it, vi } from "vitest";
@@ -6,7 +7,7 @@ import type {
   AuthenticationContext,
   AuthenticationRequest,
 } from "../models/authentication.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
@@ -44,7 +45,7 @@ const client: TestClient = {
 };
 const VALIDATED_REQUEST = {
   client,
-  requestedScope: new BasicScope("openid"),
+  requestedScope: new Scope("openid"),
   redirectUri: CALLBACK,
 };
 
@@ -54,7 +55,7 @@ function nowSeconds(): number {
 
 async function createServer(
   options: Partial<
-    AuthorizationServerOptions<TestClient, TestUser, BasicScope>
+    AuthorizationServerOptions<{ client: TestClient; user: TestUser }>
   > = {},
 ) {
   const userService = new MemoryUserService();
@@ -75,19 +76,21 @@ async function createServer(
     clientService,
     tokenService,
     authorizationCodeService,
-    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
-    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
+    tokenPolicy: defaultTokenPolicy<{ client: TestClient; user: TestUser }>(),
+    tokenGenerator: opaqueTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
   };
   const key = await generateSigningKey();
-  const serverOptions: AuthorizationServerOptions<
-    TestClient,
-    TestUser,
-    BasicScope
-  > = {
+  const serverOptions: AuthorizationServerOptions<{
+    client: TestClient;
+    user: TestUser;
+  }> = {
     resolve: () => ({ services, issuer: ISSUER }),
     grants: {
       authorizationCode: withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           requirePKCE: false,
         }),
         services,
@@ -119,11 +122,12 @@ function authorizeRequest(extra: Record<string, string> = {}): Request {
 function signedIn(
   authenticationContext?: AuthenticationContext,
   extra: { reauthenticated?: boolean } = {},
-): AuthenticateUserFn<TestUser> & ReturnType<typeof vi.fn> {
+): AuthenticateUserFn<{ client: Client; user: TestUser }> &
+  ReturnType<typeof vi.fn> {
   return vi.fn(() =>
     Promise.resolve({
       user,
-      authorizedScope: new BasicScope("openid"),
+      authorizedScope: new Scope("openid"),
       authenticationContext,
       ...extra,
     }),
@@ -155,7 +159,7 @@ function expectError(response: Response, error: string): URLSearchParams {
 }
 
 async function idTokenClaims(
-  server: AuthorizationServer<TestClient, TestUser, BasicScope>,
+  server: AuthorizationServer<{ client: TestClient; user: TestUser }>,
   key: Awaited<ReturnType<typeof generateSigningKey>>,
   response: Response,
 ): Promise<Record<string, unknown>> {
@@ -207,7 +211,7 @@ describe("prompt=none", () => {
   it("issues a code silently for a signed-in user who already consented", async () => {
     const { server } = await createServer();
     const authenticateUser = signedIn();
-    const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>();
+    const handleConsent = vi.fn<HandleConsentFn<TestClient>>();
     const response = await server.handleAuthorizeRequest(
       authorizeRequest({ prompt: "none" }),
       authenticateUser,
@@ -253,8 +257,11 @@ describe("RFC 9207 iss on authentication-control errors", () => {
     name: string;
     extra: Record<string, string>;
     error: string;
-    authenticateUser: AuthenticateUserFn<TestUser>;
-    handleConsent?: HandleConsentFn<TestClient, BasicScope>;
+    authenticateUser: AuthenticateUserFn<{
+      client: Client;
+      user: TestUser;
+    }>;
+    handleConsent?: HandleConsentFn<TestClient>;
   }[] = [
     {
       name: "prompt=none with a login page",
@@ -503,7 +510,7 @@ describe("max_age", () => {
 describe("prompt=consent", () => {
   it("asks for consent again even when the scope is already authorized", async () => {
     const { server } = await createServer();
-    const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(() =>
+    const handleConsent = vi.fn<HandleConsentFn<TestClient>>(() =>
       Promise.resolve(loginPage()),
     );
     const response = await server.handleAuthorizeRequest(
@@ -517,7 +524,7 @@ describe("prompt=consent", () => {
 
   it("asks for consent even when no scope was requested", async () => {
     const { server } = await createServer();
-    const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(() =>
+    const handleConsent = vi.fn<HandleConsentFn<TestClient>>(() =>
       Promise.resolve({ approved: true }),
     );
     const url = new URL(authorizeRequest({ prompt: "consent" }).url);
@@ -670,7 +677,7 @@ describe("acr_values and acr", () => {
 
 describe("discovery", () => {
   async function metadata(
-    server: AuthorizationServer<TestClient, TestUser, BasicScope>,
+    server: AuthorizationServer<{ client: TestClient; user: TestUser }>,
     path = "/.well-known/openid-configuration",
   ): Promise<Record<string, unknown>> {
     const response =
@@ -743,7 +750,7 @@ describe("Hono authorize handler", () => {
           seen.push(authentication);
           return Promise.resolve(
             c.req.query("signed_in")
-              ? { user, authorizedScope: new BasicScope("openid") }
+              ? { user, authorizedScope: new Scope("openid") }
               : c.html("<form>sign in</form>"),
           );
         },

@@ -51,6 +51,11 @@ while users keep signing in where they do today. Then
 [move to another authorization server](guides/migrate-from-another-provider.md#move-to-another-authorization-server),
 one client at a time.
 
+## Upgrading
+
+Coming from 0.103 or earlier? [Upgrade to the cross-language standard](upgrade-to-the-standard.md)
+with the codemod, then fix what the type checker reports.
+
 ## Testing and reference
 
 - [React integration](guides/react.md): session state, rendering guards, and

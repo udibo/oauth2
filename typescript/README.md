@@ -61,7 +61,7 @@ const tokenService = new JwksTokenReader({
   getUser: (claims) => (claims.sub ? { id: claims.sub } : undefined),
 });
 const api = new HonoResourceServer({
-  resolve: () => ({ services: { tokenService } }),
+  services: { tokenService },
 });
 
 const app = new Hono();

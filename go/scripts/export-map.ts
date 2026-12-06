@@ -24,22 +24,23 @@ const implemented: Record<string, string> = {
   runTokenFlowStoreContractTests:"contracttest.TokenFlows",runOtpStoreContractTests:"contracttest.EmailCodes (multiple active records per pair)",
   runClientServiceContractTests: "contracttest.ClientAuthentication and contracttest.ClientOwners",
   runUserServiceContractTests: "contracttest.Users",
-  UserServiceInterface: "UserService", ClientServiceInterface: "ServerClients and RegisteredClient.Owner",
+  UserService: "UserService", ClientService: "ServerClients and RegisteredClient.Owner",
   MemoryClientService: "oauthtest.Directory", MemoryUserService: "oauthtest.Directory",
   MemoryClientServiceOptions: "oauthtest.ClientFixture and NewDirectory parameters",
   MemoryUserServiceOptions: "oauthtest.UserFixture and NewDirectory parameters",
-  BasicScope: "Scope", ScopeInterface: "Scope", parseScope: "ParseScope",
+  Scope: "Scope", parseScope: "ParseScope",
   AuthenticatedEvent: "ClientAuthenticated and ClientEvent.Tokens",
   TokenRefreshedEvent: "ClientTokenRefreshed and ClientEvent.Tokens",
   LoggedOutEvent: "ClientLoggedOut and ClientEvent.Reason", ErrorEvent: "ClientFailed and ClientEvent.Err",
   OAuth2ClientEvent: "ClientEvent", OAuth2ClientEventListener: "ClientSession.Subscribe callback",
   TokenBundle: "ClientToken and ClientEvent.Tokens",
-  ClientInterface: "Client", UserInterface: "User", Token: "Token",
-  TokenReaderInterface: "TokenReader", TokenTypeHint: "TokenHint",
+  Client: "Client", User: "User", Token: "Token",
+  TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
   AccessTokenRequest: "AccessTokenRequest", AuthenticationContext: "AuthenticationContext",
   OAuth2Error: "Error, NewError", OAuth2ErrorOptions: "ErrorOptions",
   toOAuth2Error: "ProtocolError", isOAuth2Error: "errors.As with *Error",
+  isGrantType: "ParseGrantType", isUpstreamOAuth2Error: "Error.IsUpstream", isLocalOAuth2Error: "!Error.IsUpstream",
   Clock: "Clock", systemClock: "time.Now supplied by the application", epochSeconds: "time.Time.Unix",
   encodeBasicAuth: "BasicAuth", parseBasicAuth: "ParseBasicAuth", tryParseBasicAuth: "ParseBasicAuth",
   generateCodeVerifier: "NewVerifier", validateCodeVerifier: "ValidVerifier",
@@ -135,6 +136,7 @@ function issue(n: number): string {
 
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
+  if (Object.hasOwn(implemented, name)) return [implemented[name], "Available"];
   if (file === "errors.ts" && name.endsWith("Error") && name !== "OAuth2Error") {
     return ["Error, constructed with the corresponding OAuth error code", "Available"];
   }

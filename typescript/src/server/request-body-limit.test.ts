@@ -1,7 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import { rejection } from "../_test_assert.ts";
 import { serve } from "../_test_server.ts";
-import type { BasicScope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   MemoryClientService,
@@ -51,10 +50,16 @@ async function createServer(maxBodyBytes?: number) {
   const grantResolve = () => ({
     clientService,
     tokenService,
-    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
-    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
+    tokenPolicy: defaultTokenPolicy<{ client: TestClient; user: TestUser }>(),
+    tokenGenerator: opaqueTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
   });
-  const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+  const server = new AuthorizationServer<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     resolve: () => {
       calls.resolve++;
       return {

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { BasicScope } from "../../models/scope.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
   MemoryClientService,
@@ -18,22 +17,29 @@ const addUser = (
 ): Promise<void> =>
   (service as MemoryUserService<TestUser>).add(user, password);
 const addClient = (service: unknown, client: TestClient): Promise<void> =>
-  (service as MemoryClientService<TestClient, TestUser>).add(client);
+  (service as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+    client,
+  );
 
-runDeviceCodeExchangeContractTests<TestClient, TestUser>({
+runDeviceCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "MemoryTokenStore paired with its device store satisfies the device code exchange contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
-      TestClient,
-      TestUser,
-      BasicScope
-    >({ clientService, userService });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
+      client: TestClient;
+      user: TestUser;
+    }>({ clientService, userService });
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
       deviceAuthorizationService,
@@ -50,7 +56,7 @@ runDeviceCodeExchangeContractTests<TestClient, TestUser>({
   exchangeAwaitsBarrier: false,
 });
 
-runDeviceCodeExchangeContractTests<TestClient, TestUser>({
+runDeviceCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store that awaits between its claim and its insert satisfies the device code exchange contract when held there",
   makeServices: (barriers) => lockingDeviceCodeExchangeServices(barriers),

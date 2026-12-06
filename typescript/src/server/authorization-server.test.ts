@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
 import { FakeTime } from "../_test_fake-time.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import { OAuth2Error, ServerError } from "../errors.ts";
 import { ResourceServer } from "./resource-server.ts";
 import type { Token } from "../models/token.ts";
@@ -41,13 +41,19 @@ import type { IsPublicSuffix } from "./redirect-uri.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 import type { AuthenticatedClient } from "./client-authentication.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
 /** A grant that dispatches token requests but serves no endpoint of its own. */
-class TokenOnlyGrant implements Grant<TestClient, TestUser, BasicScope> {
+class TokenOnlyGrant implements Grant<{ client: TestClient; user: TestUser }> {
   readonly grantType: string;
 
   constructor(grantType: string) {
@@ -60,7 +66,7 @@ class TokenOnlyGrant implements Grant<TestClient, TestUser, BasicScope> {
     return Promise.resolve({ client: testClient, method: "none" });
   }
 
-  token(): Promise<Token<TestClient, TestUser, BasicScope>> {
+  token(): Promise<Token<{ client: TestClient; user: TestUser }>> {
     return Promise.reject(new Error("not implemented"));
   }
 }
@@ -116,17 +122,23 @@ const testClient: TestClient = {
 
 function createTestServices() {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    TestClient,
-    TestUser
-  >({
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+  const tokenService = new MemoryTokenStore<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
     authorizationCodeService,
@@ -137,13 +149,12 @@ function createTestServices() {
 function createTestServer(
   options: {
     isPublicSuffix?: IsPublicSuffix;
-    canIntrospectToken?: AuthorizationServerOptions<
-      TestClient,
-      TestUser,
-      BasicScope
-    >["canIntrospectToken"];
+    canIntrospectToken?: AuthorizationServerOptions<{
+      client: TestClient;
+      user: TestUser;
+    }>["canIntrospectToken"];
     introspectionClaims?: (
-      token: Token<TestClient, TestUser, BasicScope>,
+      token: Token<{ client: TestClient; user: TestUser }>,
     ) => Record<string, unknown>;
     claimsSupported?: string[];
     maxBodyBytes?: number;
@@ -225,7 +236,6 @@ describe("AuthorizationServer", () => {
     it("holds a resource server built from its own options", () => {
       const { server } = createTestServer();
       expect(server.resourceServer).toBeInstanceOf(ResourceServer);
-      expect(server.resourceServer.Scope).toBe(server.Scope);
       server.throwOnError = true;
       expect(server.resourceServer.throwOnError).toBe(true);
     });
@@ -267,6 +277,75 @@ describe("AuthorizationServer", () => {
       );
     });
 
+    it("refuses services and resolve together", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            services,
+            resolve: () => ({ services }),
+            grants: {},
+          }),
+        TypeError,
+        "give either services or resolve, not both",
+      );
+    });
+
+    it("refuses options with neither services nor resolve", () => {
+      thrown(
+        () => new AuthorizationServer({ grants: {} } as never),
+        TypeError,
+        "give services or resolve",
+      );
+    });
+
+    it("refuses a resolve that is not a function", () => {
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: "nope" as never,
+            grants: {},
+          }),
+        TypeError,
+        "resolve must be a function",
+      );
+    });
+
+    it("refuses an issuer or endpoint option beside resolve", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services }),
+            issuer: "https://auth.example.com",
+            tokenEndpoint: "https://auth.example.com/oauth/token",
+            grants: {},
+          }),
+        TypeError,
+        "with resolve, return issuer, tokenEndpoint from resolve",
+      );
+    });
+
+    it("serves every request from services given directly", async () => {
+      const services = grantServerServices();
+      const server = new AuthorizationServer({
+        services,
+        issuer: "https://auth.example.com",
+        tokenEndpoint: "https://auth.example.com/oauth/token",
+        grants: {},
+      });
+      const response = await server.handleMetadataRequest(
+        new Request(
+          "https://auth.example.com/.well-known/oauth-authorization-server",
+        ),
+      );
+      const metadata = (await response.json()) as Record<string, unknown>;
+      expect(metadata.issuer).toBe("https://auth.example.com");
+      expect(metadata.token_endpoint).toBe(
+        "https://auth.example.com/oauth/token",
+      );
+    });
+
     it("throws when a slot holds a grant of another grant type", () => {
       const services = grantServerServices();
       thrown(
@@ -279,6 +358,19 @@ describe("AuthorizationServer", () => {
           }),
         Error,
         'the clientCredentials slot serves "client_credentials" but its grant uses "refresh_token"',
+      );
+    });
+
+    it("throws when an extra grant's grant type is not visible ASCII", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services, issuer: "https://auth.example.com" }),
+            grants: { extra: [new TokenOnlyGrant("urn:example:my grant")] },
+          }),
+        Error,
+        'the extra grant\'s grant type "urn:example:my grant" is not a non-empty string of visible ASCII',
       );
     });
 
@@ -312,7 +404,10 @@ describe("AuthorizationServer", () => {
 
     it("refuses a request whose services lack one a slotted grant needs", async () => {
       const services = createTestServices();
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -330,7 +425,7 @@ describe("AuthorizationServer", () => {
             new Request("https://auth.example.com/token"),
           ),
         ServerError,
-        "the authorization_code grant needs authorizationCodeService, which resolve did not return",
+        "the authorization_code grant needs authorizationCodeService, which the services do not provide",
       );
     });
 
@@ -347,7 +442,10 @@ describe("AuthorizationServer", () => {
             (services.tokenService as unknown as Record<string, unknown>)[name],
           ]),
         );
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -366,7 +464,7 @@ describe("AuthorizationServer", () => {
             new Request("https://auth.example.com/token"),
           ),
         ServerError,
-        "the authorization_code grant needs tokenService.exchangeCode, which resolve did not return",
+        "the authorization_code grant needs tokenService.exchangeCode, which the services do not provide",
       );
     });
 
@@ -376,7 +474,10 @@ describe("AuthorizationServer", () => {
         new TokenOnlyGrant("urn:example:grant-type:custom"),
         { requiredServices: { auditLog: ["record"] } },
       );
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: { ...services, auditLog: null } as never,
           issuer: "https://auth.example.com",
@@ -389,7 +490,7 @@ describe("AuthorizationServer", () => {
             new Request("https://auth.example.com/token"),
           ),
         ServerError,
-        "the urn:example:grant-type:custom grant needs auditLog, which resolve did not return",
+        "the urn:example:grant-type:custom grant needs auditLog, which the services do not provide",
       );
     });
 
@@ -401,7 +502,10 @@ describe("AuthorizationServer", () => {
         Promise.resolve({
           client: testClient,
         } as AuthenticatedClient<TestClient>);
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -470,7 +574,7 @@ describe("AuthorizationServer", () => {
   describe("bearerToken", () => {
     it("should create bearer token response body", () => {
       const { server } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -486,7 +590,7 @@ describe("AuthorizationServer", () => {
 
     it("derives expires_in from the token's own expiry, not the service default", () => {
       const { server } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 120000),
         client: testClient,
@@ -500,7 +604,7 @@ describe("AuthorizationServer", () => {
 
     it("omits expires_in when the token has no expiry", () => {
       const { server } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         client: testClient,
         user: testUser,
@@ -529,12 +633,12 @@ describe("AuthorizationServer", () => {
 
     it("should include scope when present", () => {
       const { server } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       };
 
       const body = server.bearerToken(token);
@@ -546,7 +650,7 @@ describe("AuthorizationServer", () => {
   describe("createTokenResponse", () => {
     it("should create JSON response with correct headers", async () => {
       const { server, clientService, tokenService } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -612,12 +716,15 @@ describe("AuthorizationServer", () => {
 
   describe("handleTokenRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
-    let clientService: MemoryClientService<TestClient, TestUser>;
-    let tokenService: MemoryTokenStore<TestClient, TestUser>;
-    let authorizationCodeService: MemoryAuthorizationCodeService<
-      TestClient,
-      TestUser
-    >;
+    let clientService: MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>;
+    let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
+    let authorizationCodeService: MemoryAuthorizationCodeService<{
+      client: TestClient;
+      user: TestUser;
+    }>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -915,16 +1022,19 @@ describe("AuthorizationServer", () => {
 
   describe("handleAuthorizeRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
-    let clientService: MemoryClientService<TestClient, TestUser>;
-    let authorizationCodeService: MemoryAuthorizationCodeService<
-      TestClient,
-      TestUser
-    >;
+    let clientService: MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>;
+    let authorizationCodeService: MemoryAuthorizationCodeService<{
+      client: TestClient;
+      user: TestUser;
+    }>;
 
     const authenticateUser = () =>
       Promise.resolve({
         user: testUser,
-        authorizedScope: new BasicScope("read write"),
+        authorizedScope: new Scope("read write"),
       });
 
     beforeEach(async () => {
@@ -980,7 +1090,7 @@ describe("AuthorizationServer", () => {
         ],
       };
 
-      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+      type SignIn = AuthenticateUserFn<{ client: TestClient; user: TestUser }>;
 
       beforeEach(async () => {
         await clientService.add(trusted);
@@ -1097,7 +1207,7 @@ describe("AuthorizationServer", () => {
     });
 
     describe("an authorization request sent as a form POST (OpenID Connect Core §3.1.2.1)", () => {
-      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+      type SignIn = AuthenticateUserFn<{ client: TestClient; user: TestUser }>;
 
       function formPost(
         body: string,
@@ -1334,7 +1444,7 @@ describe("AuthorizationServer", () => {
     });
 
     describe("an authorization request carrying a request object (OpenID Connect Core §6)", () => {
-      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+      type SignIn = AuthenticateUserFn<{ client: TestClient; user: TestUser }>;
       const unsignedObject =
         "eyJhbGciOiJub25lIn0.eyJzdGF0ZSI6Inh5eiIsIm5vbmNlIjoibiJ9.";
 
@@ -1788,13 +1898,13 @@ describe("AuthorizationServer", () => {
       const limitedAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         });
 
       const handleConsent = () =>
         Promise.resolve({
           approved: true,
-          scope: new BasicScope("read write"),
+          scope: new Scope("read write"),
         });
 
       const request = new Request(
@@ -1817,7 +1927,7 @@ describe("AuthorizationServer", () => {
       const limitedAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         });
 
       const handleConsent = () =>
@@ -1869,7 +1979,7 @@ describe("AuthorizationServer", () => {
       const limitedAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope(""),
+          authorizedScope: new Scope(""),
         });
       const renderConsent = () =>
         Promise.resolve(
@@ -1895,7 +2005,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("asks for consent on a request without scope when the user has authorized nothing", async () => {
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(() =>
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>(() =>
         Promise.resolve(new Response("<html>consent</html>")),
       );
       const request = new Request(
@@ -1914,7 +2024,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("issues a code once the user approves a request without scope", async () => {
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(() =>
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>(() =>
         Promise.resolve({ approved: true }),
       );
       const request = new Request(
@@ -1935,7 +2045,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("answers consent_required for a request without scope under prompt=none", async () => {
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(() =>
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>(() =>
         Promise.resolve(new Response("<html>consent</html>")),
       );
       const request = new Request(
@@ -1954,11 +2064,11 @@ describe("AuthorizationServer", () => {
     });
 
     it("skips consent on a request without scope when the user already authorized the client", async () => {
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>();
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>();
       const priorAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         });
       const request = new Request(
         "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
@@ -1982,7 +2092,7 @@ describe("AuthorizationServer", () => {
       const limitedAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         });
 
       const request = new Request(
@@ -2032,7 +2142,7 @@ describe("AuthorizationServer", () => {
 
   describe("handleRevocationRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
-    let tokenService: MemoryTokenStore<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -2096,7 +2206,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("should revoke token and return 200", async () => {
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "revoke-me",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -2187,10 +2297,10 @@ describe("AuthorizationServer", () => {
         await services.clientService.add(publicClient);
         await services.clientService.add(otherPublicClient);
         const reuseEvents: string[] = [];
-        const revocationEvents: RotatedOutRevocationEvent<
-          TestClient,
-          TestUser
-        >[] = [];
+        const revocationEvents: RotatedOutRevocationEvent<{
+          client: TestClient;
+          user: TestUser;
+        }>[] = [];
         const rotating = new AuthorizationServer({
           resolve: () => ({
             services: {
@@ -2224,7 +2334,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function issueFamily(
-        tokenService: MemoryTokenStore<TestClient, TestUser>,
+        tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>,
         client: TestClient = testClient,
         familyId: string = crypto.randomUUID(),
       ) {
@@ -2242,7 +2352,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function refresh(
-        rotating: AuthorizationServer<TestClient, TestUser, BasicScope>,
+        rotating: AuthorizationServer<{ client: TestClient; user: TestUser }>,
         refreshToken: string,
         credentials: [string, string] = ["client-1", "secret"],
       ): Promise<Response> {
@@ -2255,7 +2365,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function rotate(
-        rotating: AuthorizationServer<TestClient, TestUser, BasicScope>,
+        rotating: AuthorizationServer<{ client: TestClient; user: TestUser }>,
         refreshToken: string,
         credentials?: [string, string],
       ): Promise<{ access_token: string; refresh_token: string }> {
@@ -2265,7 +2375,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function revoke(
-        rotating: AuthorizationServer<TestClient, TestUser, BasicScope>,
+        rotating: AuthorizationServer<{ client: TestClient; user: TestUser }>,
         fields: Record<string, string>,
         credentials: [string, string] = ["client-1", "secret"],
       ): Promise<Response> {
@@ -3496,7 +3606,7 @@ describe("AuthorizationServer", () => {
       const response = await server.handleAuthorizeRequest(request, () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         }),
       );
 
@@ -3539,7 +3649,7 @@ describe("AuthorizationServer", () => {
       const response = await result.server.handleAuthorizeRequest(request, () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         }),
       );
 
@@ -3580,7 +3690,7 @@ describe("AuthorizationServer", () => {
             refreshTokenExpiresAt: new Date(Date.now() + 600_000),
             client: testClient,
             user: testUser,
-            scope: new BasicScope("read"),
+            scope: new Scope("read"),
           });
           const fields = {
             token: token[kind],
@@ -3690,7 +3800,7 @@ describe("AuthorizationServer", () => {
     });
 
     let server: ReturnType<typeof createTestServer>["server"];
-    let tokenService: MemoryTokenStore<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -3768,7 +3878,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("should return inactive for expired token", async () => {
-      const expiredToken: Token<TestClient, TestUser> = {
+      const expiredToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "expired-token",
         accessTokenExpiresAt: new Date(Date.now() - 1000),
         client: testClient,
@@ -3813,12 +3923,12 @@ describe("AuthorizationServer", () => {
     });
 
     it("should return active with token info for valid token", async () => {
-      const validToken: Token<TestClient, TestUser> = {
+      const validToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "valid-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       };
       await tokenService.save(validToken);
 
@@ -3859,12 +3969,12 @@ describe("AuthorizationServer", () => {
         }),
       });
       await setupTestData(result);
-      const validToken: Token<TestClient, TestUser> = {
+      const validToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "claimed-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await result.tokenService.save(validToken);
 
@@ -3903,7 +4013,7 @@ describe("AuthorizationServer", () => {
         accessToken: "machine-token-with-hook",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       const response = await result.server.handleIntrospectionRequest(
@@ -3928,11 +4038,11 @@ describe("AuthorizationServer", () => {
     });
 
     it("should omit sub and username for a token with no user, identifying it by client_id alone", async () => {
-      const machineToken: Token<TestClient, TestUser> = {
+      const machineToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "machine-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await tokenService.save(machineToken);
 
@@ -4082,7 +4192,10 @@ describe("AuthorizationServer", () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService({ userService });
       const tokenService = new MemoryTokenStore({ clientService, userService });
-      const tenantPolicy = defaultTokenPolicy<TestClient, TestUser>({
+      const tenantPolicy = defaultTokenPolicy<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         accessTokenLifetime,
       });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
@@ -4277,7 +4390,7 @@ describe("authorization response issuer (RFC 9207)", () => {
   const authenticated = () =>
     Promise.resolve({
       user: testUser,
-      authorizedScope: new BasicScope("read write"),
+      authorizedScope: new Scope("read write"),
     });
 
   async function issuerServer(

@@ -39,7 +39,10 @@ import api from "./routes/api.ts";
 import dev from "./routes/dev.ts";
 
 const app = new Hono<{
-  Variables: HonoResourceServerVariables<ExampleClient, ExampleUser>;
+  Variables: HonoResourceServerVariables<{
+    client: ExampleClient;
+    user: ExampleUser;
+  }>;
 }>();
 
 app.route("/", home);

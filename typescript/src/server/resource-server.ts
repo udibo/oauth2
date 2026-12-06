@@ -7,19 +7,20 @@
  * @module
  */
 
+import { rethrowCancellation } from "./_cancellation.ts";
 import { isPast } from "../utils/_expiry.ts";
+import type { OAuth2Types } from "../models/types.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
-import type { ClientInterface } from "../models/client.ts";
+import type { Client } from "../models/client.ts";
 import type { ActorClaim, Token } from "../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../models/scope.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   InsufficientPermissionsError,
   InsufficientScopeError,
   InvalidDpopProofError,
   InvalidTokenError,
-  isOAuth2Error,
+  isLocalOAuth2Error,
   type OAuth2Error,
   ServerError,
   toOAuth2Error,
@@ -37,7 +38,7 @@ import {
   type OrganizationRequirement,
   type RequireConditions,
 } from "../models/authorization.ts";
-import type { TokenReaderInterface } from "./services/token.ts";
+import type { TokenReader } from "./services/token.ts";
 import { oauth2ErrorResponse } from "./_error-response.ts";
 import { assertClockSkewSeconds } from "./_clock-skew.ts";
 import {
@@ -79,23 +80,15 @@ const DPOP_CHALLENGE_ERROR_CODES = new Set([
 ]);
 
 /** Services required by the resource server. */
-export interface ResourceServerServices<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface ResourceServerServices<App extends OAuth2Types> {
   /** Reads and validates access tokens for this request. */
-  tokenService: TokenReaderInterface<Client, User, S>;
+  tokenService: TokenReader<App>;
 }
 
 /** Per-request context resolved by a {@link ResourceServer}. */
-export interface ResourceServerContext<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface ResourceServerContext<App extends OAuth2Types> {
   /** The services to use for this request. */
-  services: ResourceServerServices<Client, User, S>;
+  services: ResourceServerServices<App>;
   /**
    * This resource's public origin, such as `https://api.example.com`, from
    * trusted configuration. With {@linkcode ResourceServerOptions.dpop}, a
@@ -106,25 +99,38 @@ export interface ResourceServerContext<
 }
 
 /** Options for configuring the resource server. */
-export interface ResourceServerOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface ResourceServerOptions<App extends OAuth2Types> {
   /**
-   * Resolves the per-request configuration — the {@link
-   * ResourceServerServices} for THIS request — so one server can serve the
-   * origins or applications a business operates. This is the only services
-   * seam: for a single deployment it is a constant function returning the
-   * same services every time (create the services once, outside `resolve`,
-   * and return them here).
+   * The services the server uses for every request. Give either `services`
+   * (with `origin` when DPoP is on) or `resolve`, never both.
+   *
+   * @example
+   * ```ts
+   * import type { Client, TokenReader, User } from "@udibo/oauth2/server";
+   * import { ResourceServer } from "@udibo/oauth2/server/resource";
+   *
+   * declare const tokenService: TokenReader<{ client: Client; user: User }>;
+   * const server = new ResourceServer({ services: { tokenService } });
+   * ```
+   */
+  services?: ResourceServerServices<App>;
+  /**
+   * This resource's public origin, such as `https://api.example.com`, used
+   * with `services`; see {@linkcode ResourceServerContext.origin}. With
+   * `resolve`, return it from `resolve` instead.
+   */
+  origin?: string;
+  /**
+   * Resolves the configuration per request, the {@link
+   * ResourceServerServices} and `origin` for this request, in place of
+   * `services`. Give either `services` or `resolve`, never both.
    *
    * `request.url` is whatever the host or adapter built. Its authority comes
    * from the `Host` header, or from the request target itself when a client
    * sends an absolute-form one, and either is chosen by the caller. Before
-   * keying a tenant, an issuer or a set of services on it, check it against
+   * keying a choice of services or an origin on it, check it against
    * trusted configuration such as an allowlist of hosts, and never echo it
-   * into an issuer or endpoint URL unchecked. Its scheme is whatever the
+   * into a URL unchecked. Its scheme is whatever the
    * adapter or proxy configuration says (the socket's, a trusted
    * `X-Forwarded-Proto`, or the one an absolute-form target names), so take
    * the public origin, scheme included, from trusted configuration. The Hono
@@ -132,13 +138,33 @@ export interface ResourceServerOptions<
    * its `Host` header, and one whose absolute-form target arrives with no
    * `Host` header; they compare the host and port, never the scheme.
    */
-  resolve: (
+  resolve?: (
     request: Request,
-  ) =>
-    | ResourceServerContext<Client, User, S>
-    | Promise<ResourceServerContext<Client, User, S>>;
-  /** Scope constructor used to parse and compare scopes. Defaults to {@linkcode BasicScope}. */
-  Scope?: ScopeConstructor<S>;
+  ) => ResourceServerContext<App> | Promise<ResourceServerContext<App>>;
+  /**
+   * Decides whether a granted scope satisfies a required one, for an API
+   * whose scopes form a hierarchy (`repo` implying `repo:read`). Called only
+   * when the requirement is not empty and the grant is not empty: an empty
+   * requirement is always met and an empty or absent grant never meets one,
+   * whatever this returns. Defaults to set containment
+   * ({@linkcode Scope.isSupersetOf}).
+   *
+   * @example
+   * ```ts
+   * import type { TokenReader } from "@udibo/oauth2/server";
+   * import { ResourceServer } from "@udibo/oauth2/server/resource";
+   *
+   * declare const tokenService: TokenReader<{ client: { id: string }; user: { id: string } }>;
+   * const server = new ResourceServer({
+   *   services: { tokenService },
+   *   scopeSatisfies: (granted, required) =>
+   *     [...required].every(
+   *       (token) => granted.has(token) || granted.has(token.split(":")[0]!),
+   *     ),
+   * });
+   * ```
+   */
+  scopeSatisfies?: (granted: Scope, required: Scope) => boolean;
   /**
    * Protection space named in `WWW-Authenticate` challenges. Defaults to
    * `"Service"`. Must be printable ASCII (U+0020 to U+007E); a product name
@@ -230,7 +256,7 @@ export interface ResourceServerOptions<
    */
   dpopUrl?: (
     request: Request,
-    context: ResourceServerContext<Client, User, S>,
+    context: ResourceServerContext<App>,
   ) => string | undefined;
   /**
    * If true, handlers rethrow errors (as {@link OAuth2Error}) instead of
@@ -241,19 +267,15 @@ export interface ResourceServerOptions<
 }
 
 /** Authentication context returned by the resource server. */
-export interface AuthenticatedContext<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface AuthenticatedContext<App extends OAuth2Types> {
   /** The validated access token backing this request. */
-  token: Token<Client, User, S>;
+  token: Token<App>;
   /** The client the token was issued to. */
-  client: Client;
+  client: App["client"];
   /** The resource owner, absent for client-credentials tokens. */
-  user?: User;
+  user?: App["user"];
   /** The scope granted to the token, if any. */
-  scope?: S | null;
+  scope?: Scope | null;
   /**
    * The token's claims as one checkable object — scope, roles, permissions,
    * and the active organization. Built from {@linkcode Token.claims}; a token
@@ -268,77 +290,24 @@ export interface AuthenticatedContext<
   actor?: ActorClaim;
 }
 
-/**
- * Validates OAuth2 bearer access tokens (RFC 6750) so API endpoints can require
- * authentication. Framework-agnostic: it works on web `Request`/`Response`, so
- * an adapter (Hono, etc.) wires {@linkcode authenticate} into its middleware.
- *
- * Per-request services come from the `resolve` callback in
- * {@linkcode ResourceServerOptions}. For a single deployment, `resolve` is a
- * constant function returning the same services every time.
- *
- * {@linkcode authenticate} throws {@linkcode HttpError} subclasses on failure
- * ({@linkcode AccessDeniedError} when no token is sent,
- * {@linkcode InvalidTokenError} for an invalid/expired token, and
- * {@linkcode InsufficientScopeError} when scope is lacking); use
- * {@linkcode handleAuthError} to turn them into RFC 6750 responses.
- *
- * @template Client The client entity type.
- * @template User The resource-owner entity type.
- * @template S The scope type used for granted/required scope comparisons.
- *
- * @example
- * ```ts
- * import { Hono } from "hono";
- * import type { ClientInterface, TokenReaderInterface } from "@udibo/oauth2/server";
- * import { ResourceServer } from "@udibo/oauth2/server/resource";
- *
- * interface User { id: string }
- *
- * declare const app: Hono;
- * declare const tokenService: TokenReaderInterface<ClientInterface, User>;
- *
- * const server = new ResourceServer({
- *   resolve: () => ({ services: { tokenService } }),
- * });
- *
- * app.get("/api/me", async (c) => {
- *   try {
- *     const { user } = await server.authenticate(
- *       c.req.raw,
- *       new server.Scope("identity:read"),
- *     );
- *     return c.json(user ?? null);
- *   } catch (error) {
- *     return server.handleAuthError(error);
- *   }
- * });
- * ```
- */
-export class ResourceServer<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface = BasicScope,
-> {
-  /** Scope constructor used to parse and compare scopes. */
-  Scope: ScopeConstructor<S>;
+/** The implementation behind {@linkcode ResourceServer}. */
+class ResourceServerClass<App extends OAuth2Types> {
   /** Body format of protected-resource refusals: OAuth2 or RFC 9457 problem details. See {@linkcode ResourceServerOptions.errorFormat}. */
   errorFormat: "oauth2" | "problem-details";
   /** When true, handler boundaries rethrow {@linkcode OAuth2Error} instead of returning a response. */
   throwOnError: boolean;
   #resolveContext: (
     request: Request,
-  ) =>
-    | ResourceServerContext<Client, User, S>
-    | Promise<ResourceServerContext<Client, User, S>>;
+  ) => ResourceServerContext<App> | Promise<ResourceServerContext<App>>;
 
   readonly #clock: Clock;
+  readonly #scopeSatisfies?: (granted: Scope, required: Scope) => boolean;
   #clockSkewSeconds = 0;
   #maxTokenBodyBytes: number;
   #dpop?: DpopOptions;
   #dpopUrl: (
     request: Request,
-    context: ResourceServerContext<Client, User, S>,
+    context: ResourceServerContext<App>,
   ) => string | undefined;
   #realm = "Service";
 
@@ -388,9 +357,14 @@ export class ResourceServer<
    * @throws {TypeError} If `realm` contains a character outside printable
    *   ASCII.
    */
-  constructor(options: ResourceServerOptions<Client, User, S>) {
-    this.Scope =
-      options.Scope ?? (BasicScope as unknown as ScopeConstructor<S>);
+  constructor(options: ResourceServerOptions<App>) {
+    if (
+      options.scopeSatisfies !== undefined &&
+      typeof options.scopeSatisfies !== "function"
+    ) {
+      throw new TypeError("scopeSatisfies must be a function");
+    }
+    this.#scopeSatisfies = options.scopeSatisfies;
     this.realm = options.realm ?? "Service";
     this.clockSkewSeconds = options.clockSkewSeconds ?? 0;
     this.#maxTokenBodyBytes =
@@ -398,7 +372,7 @@ export class ResourceServer<
     assertMaxBodyBytes(this.#maxTokenBodyBytes, "maxTokenBodyBytes");
     this.errorFormat = options.errorFormat ?? "oauth2";
     this.throwOnError = options.throwOnError ?? false;
-    this.#resolveContext = options.resolve;
+    this.#resolveContext = resolverOf(options);
     this.#dpop = options.dpop;
     this.#dpopUrl = options.dpopUrl ?? requestDpopUrl;
     this.#clock = options.clock ?? systemClock;
@@ -511,6 +485,7 @@ export class ResourceServer<
     error: unknown,
     prepare?: (error: OAuth2Error) => void,
   ): Response {
+    rethrowCancellation(error);
     const oauth2Error = toOAuth2Error(error);
     prepare?.(oauth2Error);
     if (this.throwOnError) throw oauth2Error;
@@ -526,13 +501,13 @@ export class ResourceServer<
    * @example
    * ```ts
    * import { Hono } from "hono";
-   * import type { ClientInterface } from "@udibo/oauth2/server";
+   * import type { Client } from "@udibo/oauth2/server";
    * import { ResourceServer } from "@udibo/oauth2/server/resource";
    *
    * interface User { id: string }
    *
    * declare const app: Hono;
-   * declare const server: ResourceServer<ClientInterface, User>;
+   * declare const server: ResourceServer<{ client: Client; user: User }>;
    *
    * app.get("/api/me", async (c) => {
    *   try {
@@ -615,8 +590,8 @@ export class ResourceServer<
    */
   async getToken(
     accessToken: string,
-    services: ResourceServerServices<Client, User, S>,
-  ): Promise<Token<Client, User, S>> {
+    services: ResourceServerServices<App>,
+  ): Promise<Token<App>> {
     const { tokenService } = services;
     const token = await tokenService.getToken(accessToken);
 
@@ -652,8 +627,8 @@ export class ResourceServer<
    */
   async authenticate(
     request: Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<App>> {
     const presented = await this.#presentedToken(request);
 
     if (!presented) {
@@ -681,8 +656,8 @@ export class ResourceServer<
   async #assertSender(
     request: Request,
     presented: { accessToken: string; scheme: "Bearer" | "DPoP" },
-    token: Token<Client, User, S>,
-    context: ResourceServerContext<Client, User, S>,
+    token: Token<App>,
+    context: ResourceServerContext<App>,
   ): Promise<void> {
     const dpop = this.#dpop;
     if (!dpop) return;
@@ -739,15 +714,12 @@ export class ResourceServer<
    *   organization condition fails (403, no challenge code).
    */
   assertAuthorized(
-    context: AuthenticatedContext<Client, User, S>,
+    context: AuthenticatedContext<App>,
     conditions: RequireConditions,
   ): void {
     assertRequireConditions(conditions);
     if (conditions.scope !== undefined) {
-      this.assertScope(
-        context.scope,
-        new this.Scope(conditions.scope.join(" ")),
-      );
+      this.assertScope(context.scope, conditions.scope);
     }
     const failure = context.authorization.unmet(conditions);
     if (failure) {
@@ -762,24 +734,158 @@ export class ResourceServer<
   }
 
   /**
-   * Throws {@link InsufficientScopeError} unless `granted` contains
-   * `requiredScope`. Shared by {@link authenticate} and the adapters'
-   * scope-only guards (`requireScope`) so the comparison and the RFC 6750
-   * error stay identical — a guard that checks an already-authenticated
-   * request's scope (without re-validating the token) calls this with the
-   * context's `scope`. Public so a handler authenticating manually can reuse
-   * the same check.
+   * Whether `granted` satisfies `required`, the decision behind
+   * {@linkcode assertScope}:
    *
-   * @throws {InsufficientScopeError} If `granted` lacks `requiredScope` (403).
+   * - An empty `required` asks for nothing and is always satisfied.
+   * - Otherwise an absent or empty `granted` never satisfies it, whatever
+   *   {@linkcode ResourceServerOptions.scopeSatisfies} says, so a token that
+   *   grants nothing is never admitted by a careless predicate.
+   * - Otherwise `scopeSatisfies` decides, or set containment when none is
+   *   set.
+   *
+   * @example
+   * ```ts
+   * import { Scope } from "@udibo/oauth2/server";
+   * import { ResourceServer } from "@udibo/oauth2/server/resource";
+   *
+   * declare const server: ResourceServer<{ client: { id: string }; user: { id: string } }>;
+   * server.scopeSatisfies(new Scope("read write"), new Scope("read")); // true
+   * server.scopeSatisfies(undefined, new Scope()); // true
+   * ```
    */
-  assertScope(granted: S | null | undefined, requiredScope: S): void {
-    if (!granted?.has(requiredScope)) {
+  scopeSatisfies(granted: Scope | null | undefined, required: Scope): boolean {
+    if (!(required instanceof Scope)) {
+      throw new TypeError("required scope must be a Scope");
+    }
+    if (required.isEmpty) return true;
+    if (granted === null || granted === undefined) return false;
+    if (!(granted instanceof Scope)) {
+      throw new TypeError("granted scope must be a Scope");
+    }
+    if (granted.isEmpty) return false;
+    return this.#scopeSatisfies
+      ? this.#scopeSatisfies(granted, required) === true
+      : granted.isSupersetOf(required);
+  }
+
+  /**
+   * Whether the authenticated token's scope satisfies `required`, with this
+   * server's {@linkcode ResourceServerOptions.scopeSatisfies}. Use it in a
+   * handler instead of {@linkcode Authorization.hasScope}, which is literal
+   * containment, when the server has a predicate.
+   *
+   * @example
+   * ```ts
+   * import { Scope } from "@udibo/oauth2/server";
+   * import {
+   *   type AuthenticatedContext,
+   *   ResourceServer,
+   * } from "@udibo/oauth2/server/resource";
+   *
+   * declare const server: ResourceServer<{ client: { id: string }; user: { id: string } }>;
+   * declare const authenticated: AuthenticatedContext<
+   *   { client: { id: string }; user: { id: string } }
+   * >;
+   * if (server.hasScope(authenticated, new Scope("repo:read"))) {
+   *   // read the repository
+   * }
+   * ```
+   */
+  hasScope(authenticated: AuthenticatedContext<App>, required: Scope): boolean {
+    return this.scopeSatisfies(authenticated.scope, required);
+  }
+
+  /**
+   * Throws {@link InsufficientScopeError} unless `granted` satisfies
+   * `requiredScope` ({@linkcode scopeSatisfies}). Shared by
+   * {@link authenticate}, {@link assertAuthorized} and the adapters'
+   * scope-only guards (`requireScope`) so the comparison and the RFC 6750
+   * error stay identical.
+   *
+   * @throws {InsufficientScopeError} If `granted` does not satisfy
+   *   `requiredScope` (403).
+   */
+  assertScope(granted: Scope | null | undefined, requiredScope: Scope): void {
+    if (!this.scopeSatisfies(granted, requiredScope)) {
       throw new InsufficientScopeError("insufficient scope", {
         extensions: { requiredScope: requiredScope.toString() },
       });
     }
   }
 }
+/**
+ * The constructor of {@linkcode ResourceServer}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface ResourceServerConstructor {
+  /**
+   * Builds a {@linkcode ResourceServer} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <App extends OAuth2Types = never>(
+    options: ResourceServerOptions<App>,
+  ): ResourceServer<App>;
+  /**
+   * Builds a {@linkcode ResourceServer}, inferring the client and user types from the
+   * services in `options`.
+   */
+  new <C extends Client, U>(
+    options: ResourceServerOptions<{ client: C; user: U }>,
+  ): ResourceServer<{ client: C; user: U }>;
+  /** The prototype every {@linkcode ResourceServer} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: ResourceServer<any>;
+}
+
+/**
+ * Validates OAuth2 bearer access tokens (RFC 6750) so API endpoints can require
+ * authentication. Framework-agnostic: it works on web `Request`/`Response`, so
+ * an adapter (Hono, etc.) wires {@linkcode authenticate} into its middleware.
+ *
+ * Its services come from the `services` option in
+ * {@linkcode ResourceServerOptions}, or per request from `resolve`.
+ *
+ * {@linkcode authenticate} throws {@linkcode HttpError} subclasses on failure
+ * ({@linkcode AccessDeniedError} when no token is sent,
+ * {@linkcode InvalidTokenError} for an invalid/expired token, and
+ * {@linkcode InsufficientScopeError} when scope is lacking); use
+ * {@linkcode handleAuthError} to turn them into RFC 6750 responses.
+ *
+ * @template App The application's client and user types, `{ client; user }`.
+ *
+ * @example
+ * ```ts
+ * import { Hono } from "hono";
+ * import type { Client, TokenReader } from "@udibo/oauth2/server";
+ * import { ResourceServer } from "@udibo/oauth2/server/resource";
+ *
+ * interface User { id: string }
+ *
+ * declare const app: Hono;
+ * declare const tokenService: TokenReader<{ client: Client; user: User }>;
+ *
+ * const server = new ResourceServer({
+ *   services: { tokenService },
+ * });
+ *
+ * app.get("/api/me", async (c) => {
+ *   try {
+ *     const { user } = await server.authenticate(
+ *       c.req.raw,
+ *       new Scope("identity:read"),
+ *     );
+ *     return c.json(user ?? null);
+ *   } catch (error) {
+ *     return server.handleAuthError(error);
+ *   }
+ * });
+ * ```
+ */
+export const ResourceServer: ResourceServerConstructor = ResourceServerClass;
+/** A {@linkcode ResourceServer} instance, typed for the application's `{ client; user }` types. */
+export type ResourceServer<App extends OAuth2Types> = ResourceServerClass<App>;
 
 function describeOrganization(requirement: OrganizationRequirement): string {
   if (requirement?.kind === "any") return "an active organization";
@@ -807,8 +913,36 @@ export type {
   JwtAccessTokenClaims,
 } from "./jwks-token-reader.ts";
 
+function resolverOf<App extends OAuth2Types>(
+  options: ResourceServerOptions<App>,
+): (
+  request: Request,
+) => ResourceServerContext<App> | Promise<ResourceServerContext<App>> {
+  const { resolve, services, origin } = options;
+  if (resolve !== undefined && services !== undefined) {
+    throw new TypeError("give either services or resolve, not both");
+  }
+  if (resolve !== undefined) {
+    if (typeof resolve !== "function") {
+      throw new TypeError("resolve must be a function");
+    }
+    if (origin !== undefined) {
+      throw new TypeError("with resolve, return origin from resolve");
+    }
+    return resolve;
+  }
+  if (typeof services !== "object" || services === null) {
+    throw new TypeError("give services or resolve");
+  }
+  const context: ResourceServerContext<App> = Object.freeze({
+    services,
+    ...(origin === undefined ? {} : { origin }),
+  });
+  return () => context;
+}
+
 function asUnauthorized(error: unknown): unknown {
-  if (!isOAuth2Error(error) || error.status !== 400) return error;
+  if (!isLocalOAuth2Error(error) || error.status !== 400) return error;
   const Refusal =
     error.extensions.error === "use_dpop_nonce"
       ? UseDpopNonceError
@@ -818,7 +952,7 @@ function asUnauthorized(error: unknown): unknown {
 
 function requestDpopUrl(
   request: Request,
-  context: ResourceServerContext<ClientInterface, unknown, ScopeInterface>,
+  context: ResourceServerContext<{ client: Client; user: unknown }>,
 ): string | undefined {
   if (!context.origin) return undefined;
   return `${context.origin}${new URL(request.url).pathname}`;

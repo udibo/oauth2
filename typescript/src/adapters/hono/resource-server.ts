@@ -15,10 +15,10 @@
  * } from "@udibo/oauth2/hono/resource-server";
  *
  * const resourceServer = new HonoResourceServer({
- *   resolve: () => ({ services: { tokenService } }),
+ *   services: { tokenService },
  * });
  * const app = new Hono<{
- *   Variables: HonoResourceServerVariables<Client, User>;
+ *   Variables: HonoResourceServerVariables<{ client: Client; user: User }>;
  * }>();
  *
  * app.use("/api/*", resourceServer.protect());
@@ -28,10 +28,12 @@
  * @module
  */
 
+import type { ResourceServerOptions } from "../../server/resource-server.ts";
 import type { Context, MiddlewareHandler } from "hono";
+import type { OAuth2Types } from "../../models/types.ts";
 
-import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import type { Client } from "../../models/client.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   type AuthenticatedContext,
   ResourceServer,
@@ -51,25 +53,10 @@ export {
   OAUTH2_CONTEXT_KEY,
 } from "./_common.ts";
 
-/**
- * Hono-specific wrapper around {@link ResourceServer}. Construction options
- * are identical to the core server; the subclass only adds Hono middleware
- * helpers.
- *
- * `protect` refuses a request whose URL names another host than its `Host`
- * header, as an absolute-form request target does, with `400
- * invalid_request` before `resolve` runs; `authenticate` throws it. Under
- * `@hono/node-server` it also refuses an absolute-form target that arrives
- * with no `Host` header; a request built in process, such as
- * `app.request("/path")`, is not refused. The scheme is never compared, and
- * a middleware that rebuilds `c.req.raw` with a public URL must set its
- * `Host` header to the same host.
- */
-export class HonoResourceServer<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface = BasicScope,
-> extends ResourceServer<Client, User, S> {
+/** The implementation behind {@linkcode HonoResourceServer}. */
+class HonoResourceServerClass<
+  App extends OAuth2Types,
+> extends ResourceServer<App> {
   /**
    * Returns a Hono middleware that validates the bearer token.
    *
@@ -82,7 +69,7 @@ export class HonoResourceServer<
   protect(requiredScope?: string): MiddlewareHandler {
     return createProtectMiddleware(
       this,
-      requiredScope === undefined ? undefined : new this.Scope(requiredScope),
+      requiredScope === undefined ? undefined : new Scope(requiredScope),
     );
   }
 
@@ -110,7 +97,7 @@ export class HonoResourceServer<
     return createRequireScopeMiddleware(
       this,
       "HonoResourceServer",
-      new this.Scope(requiredScope),
+      new Scope(requiredScope),
     );
   }
 
@@ -128,7 +115,7 @@ export class HonoResourceServer<
    * app.post(
    *   "/api/posts",
    *   resourceServer.require({
-   *     scope: ["posts:write"],
+   *     scope: new Scope("posts:write"),
    *     permission: ["posts:write"],
    *   }),
    *   create,
@@ -153,13 +140,57 @@ export class HonoResourceServer<
    */
   override authenticate(
     c: Context | Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<App>> {
     return authenticateHonoRequest(this, c, requiredScope);
   }
 
   /** Typed accessor for the authenticated OAuth2 context. */
-  getContext(c: Context): AuthenticatedContext<Client, User, S> {
-    return readContext<Client, User, S>(c, "HonoResourceServer");
+  getContext(c: Context): AuthenticatedContext<App> {
+    return readContext<App>(c, "HonoResourceServer");
   }
 }
+/**
+ * The constructor of {@linkcode HonoResourceServer}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface HonoResourceServerConstructor {
+  /**
+   * Builds a {@linkcode HonoResourceServer} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <App extends OAuth2Types = never>(
+    options: ResourceServerOptions<App>,
+  ): HonoResourceServer<App>;
+  /**
+   * Builds a {@linkcode HonoResourceServer}, inferring the client and user types from the
+   * services in `options`.
+   */
+  new <C extends Client, U>(
+    options: ResourceServerOptions<{ client: C; user: U }>,
+  ): HonoResourceServer<{ client: C; user: U }>;
+  /** The prototype every {@linkcode HonoResourceServer} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: HonoResourceServer<any>;
+}
+
+/**
+ * Hono-specific wrapper around {@link ResourceServer}. Construction options
+ * are identical to the core server; the subclass only adds Hono middleware
+ * helpers.
+ *
+ * `protect` refuses a request whose URL names another host than its `Host`
+ * header, as an absolute-form request target does, with `400
+ * invalid_request` before `resolve` runs; `authenticate` throws it. Under
+ * `@hono/node-server` it also refuses an absolute-form target that arrives
+ * with no `Host` header; a request built in process, such as
+ * `app.request("/path")`, is not refused. The scheme is never compared, and
+ * a middleware that rebuilds `c.req.raw` with a public URL must set its
+ * `Host` header to the same host.
+ */
+export const HonoResourceServer: HonoResourceServerConstructor =
+  HonoResourceServerClass;
+/** A {@linkcode HonoResourceServer} instance, typed for the application's `{ client; user }` types. */
+export type HonoResourceServer<App extends OAuth2Types> =
+  HonoResourceServerClass<App>;

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { assert, describe, expect, it, vi } from "vitest";
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import {
   basicAuthHeader,
@@ -34,12 +34,12 @@ const CLIENT: TestClient = {
   grants: ["client_credentials", "refresh_token"],
 };
 const BOT: TestUser = { id: "inventory-bot", username: "inventory-bot" };
-type BoundToken = Token<TestClient, TestUser>;
+type BoundToken = Token<{ client: TestClient; user: TestUser }>;
 type Policy = (
   client: TestClient,
   user: TestUser | undefined,
   resource: string | undefined,
-  scope?: BasicScope,
+  scope?: Scope,
 ) => Promise<boolean>;
 
 async function fixture(
@@ -50,7 +50,10 @@ async function fixture(
   } = {},
 ) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   if (options.bot) await userService.add(BOT, "unused");
@@ -65,10 +68,16 @@ async function fixture(
       (async (client, _user, resource, scope) =>
         client.id === CLIENT.id &&
         resource === RESOURCE &&
-        scope?.has(new BasicScope("read")) === true),
+        scope?.isSupersetOf(new Scope("read")) === true),
   );
-  const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-  const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+  const tokenPolicy = defaultTokenPolicy<{
+    client: TestClient;
+    user: TestUser;
+  }>();
+  const tokenGenerator = opaqueTokenGenerator<{
+    client: TestClient;
+    user: TestUser;
+  }>();
   const services = { clientService, tokenService, tokenPolicy, tokenGenerator };
   const machine = withServices(
     new ClientCredentialsGrant({
@@ -147,7 +156,7 @@ for (const transport of ["core", "hono"] as const) {
           CLIENT,
           bot ? BOT : undefined,
           RESOURCE,
-          expect.any(BasicScope),
+          expect.any(Scope),
           { grantType: "client_credentials" },
         );
       });
@@ -268,7 +277,7 @@ describe("resource policy and persisted authority", () => {
       CLIENT,
       undefined,
       undefined,
-      expect.any(BasicScope),
+      expect.any(Scope),
       { grantType: "client_credentials" },
     );
   });
@@ -315,7 +324,7 @@ describe("resource policy and persisted authority", () => {
         CLIENT,
         undefined,
         target,
-        expect.any(BasicScope),
+        expect.any(Scope),
         { grantType: "client_credentials" },
       );
       expect(f.generated.mock.calls[0]?.[0].resource).toBe(target);
@@ -327,7 +336,7 @@ describe("resource policy and persisted authority", () => {
     const f = await fixture();
     vi.spyOn(f.tokenPolicy, "acceptedScope").mockResolvedValue({
       kind: "grant",
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
     const response = await f.send([RESOURCE]);
     expect(response.status).toBe(200);
@@ -437,7 +446,7 @@ describe("resource policy and persisted authority", () => {
       refreshToken: "parent-refresh",
       client: CLIENT,
       user: BOT,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
       resource: RESOURCE,
     };
     await f.tokenService.saveRefreshToken(parent);
@@ -468,7 +477,7 @@ describe("resource-bound JWT audience", () => {
   it("keeps signed issuance, stored metadata and introspection on the same accepted target", async () => {
     const key = await generateSigningKey();
     const f = await fixture();
-    const jwt = jwtTokenGenerator<TestClient, TestUser>({
+    const jwt = jwtTokenGenerator<{ client: TestClient; user: TestUser }>({
       signingKeys: new StaticSigningKeyProvider([key]),
       issuer: ISSUER,
       audience: OTHER,
@@ -501,10 +510,10 @@ describe("resource-bound JWT audience", () => {
   it("overrides configured audience with the accepted target and verifies exact issuer/audience", async () => {
     const key = await generateSigningKey();
     const provider = new StaticSigningKeyProvider([key]);
-    const { generateAccessToken: generate } = jwtTokenGenerator<
-      TestClient,
-      TestUser
-    >({
+    const { generateAccessToken: generate } = jwtTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       signingKeys: provider,
       issuer: ISSUER,
       audience: OTHER,
@@ -512,14 +521,14 @@ describe("resource-bound JWT audience", () => {
     });
     const jwt = await generate({
       client: CLIENT,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
       expiresAt: new Date(Date.now() + 60000),
       resource: RESOURCE,
     });
     expect((await verifyJwt(jwt, key.publicJwk))?.aud).toBe(RESOURCE);
     const jwks = await provider.getPublicJwks();
     const reader = (issuer: string, audience: string) =>
-      new JwksTokenReader<TestClient, TestUser>({
+      new JwksTokenReader<{ client: TestClient; user: TestUser }>({
         issuer,
         audience,
         jwksUri: `${ISSUER}/jwks`,
@@ -535,14 +544,14 @@ describe("resource-bound JWT audience", () => {
     ).toBeUndefined();
     const legacy = await generate({
       client: CLIENT,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
     expect((await verifyJwt(legacy, key.publicJwk))?.aud).toBe(OTHER);
     assert.exists((await verifyJwt(jwt, key.publicJwk))?.exp);
     const userToken = await generate({
       client: CLIENT,
       user: BOT,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
       resource: RESOURCE,
     });
     expect((await verifyJwt(userToken, key.publicJwk))?.aud).toBe(RESOURCE);

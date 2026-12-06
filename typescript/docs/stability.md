@@ -60,7 +60,7 @@ subpath is a compatibility change.
   conforming OAuth2/OIDC client is a breaking change even if no TypeScript
   signature moved. Accepting a request that used to be refused, such as an
   authorization request sent as a form `POST`, is additive.
-- The documented storage/service seams (`ClientServiceInterface`,
+- The documented storage/service seams (`ClientService`,
   `TokenStore`, `IdentityUserStore`, `RateLimitStore`, …): **adding a
   required member is breaking**; adding an optional member is not.
 

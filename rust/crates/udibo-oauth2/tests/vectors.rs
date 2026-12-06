@@ -3,6 +3,7 @@
 use serde::Deserialize;
 use udibo_oauth2::basic_auth::{BasicAuth, encode_basic_auth, parse_basic_auth};
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::pkce::{ChallengeMethods, validate_code_verifier};
 use udibo_oauth2::scope::Scope;
 
@@ -227,4 +228,42 @@ fn error_response_vectors() {
         );
         assert_rendered(&case.name, &problem, &case.problem_details);
     }
+}
+
+#[derive(Deserialize)]
+struct GrantTypeVectors {
+    cases: Vec<GrantTypeCase>,
+}
+
+#[derive(Deserialize)]
+struct GrantTypeCase {
+    name: String,
+    value: String,
+    valid: bool,
+    known: bool,
+}
+
+#[test]
+fn grant_type_vectors() {
+    let vectors: GrantTypeVectors = load("grant-type.json");
+    let mut known = Vec::new();
+    for case in vectors.cases {
+        match case.value.parse::<GrantType>() {
+            Ok(grant_type) => {
+                assert!(case.valid, "{}: accepted", case.name);
+                assert_eq!(grant_type.as_str(), case.value, "{}", case.name);
+                assert_eq!(!grant_type.is_extension(), case.known, "{}", case.name);
+                if case.known {
+                    known.push(grant_type);
+                }
+            }
+            Err(_) => assert!(!case.valid, "{}: refused", case.name),
+        }
+    }
+    assert!(
+        GrantType::KNOWN
+            .iter()
+            .all(|grant_type| known.contains(grant_type))
+    );
+    assert_eq!(known.len(), GrantType::KNOWN.len());
 }

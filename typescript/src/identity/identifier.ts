@@ -27,13 +27,13 @@ export function classifyIdentifier(identifier: string): IdentifierKind {
 }
 
 /** Per-kind user lookups supplied by the app. Omit a kind to disallow it. */
-export interface IdentifierLookups<User> {
+export interface IdentifierLookups<U> {
   /** Resolve a user by email; omit to disallow signing in with an email. */
-  email?: (email: string) => Promise<User | undefined> | User | undefined;
+  email?: (email: string) => Promise<U | undefined> | U | undefined;
   /** Resolve a user by username; omit to disallow signing in with a username. */
-  username?: (username: string) => Promise<User | undefined> | User | undefined;
+  username?: (username: string) => Promise<U | undefined> | U | undefined;
   /** Resolve a user by phone number; omit to disallow signing in with a phone. */
-  phone?: (phone: string) => Promise<User | undefined> | User | undefined;
+  phone?: (phone: string) => Promise<U | undefined> | U | undefined;
 }
 
 /**
@@ -52,9 +52,9 @@ export interface IdentifierLookups<User> {
  * const user = await resolve(form.get("identifier"));
  * ```
  */
-export function createIdentifierResolver<User>(
-  lookups: IdentifierLookups<User>,
-): (identifier: string) => Promise<User | undefined> {
+export function createIdentifierResolver<U>(
+  lookups: IdentifierLookups<U>,
+): (identifier: string) => Promise<U | undefined> {
   return async (identifier) => {
     const value = identifier.trim();
     const lookup = lookups[classifyIdentifier(value)];

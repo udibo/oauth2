@@ -1,68 +1,58 @@
 /**
- * Contract test suite for {@link DeviceAuthorizationServiceInterface}
+ * Contract test suite for {@link DeviceAuthorizationService}
  * implementations (RFC 8628).
  *
  * @module
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
-import type { ClientInterface } from "../../models/client.ts";
+import type { Client } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
-import type { ClientServiceInterface } from "../../server/services/client.ts";
+import type { ClientService } from "../../server/services/client.ts";
 import {
-  type DeviceAuthorizationServiceInterface,
+  type DeviceAuthorizationService,
   deviceAuthorizationKey,
 } from "../../server/services/device-authorization.ts";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /** Options for {@link runDeviceAuthorizationServiceContractTests}. */
 export interface DeviceAuthorizationServiceContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** Returns fresh services for each test. */
   makeServices():
     | Promise<{
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
-        deviceAuthorizationService: DeviceAuthorizationServiceInterface<
-          C,
-          U,
-          S
-        >;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
+        deviceAuthorizationService: DeviceAuthorizationService<App>;
       }>
     | {
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
-        deviceAuthorizationService: DeviceAuthorizationServiceInterface<
-          C,
-          U,
-          S
-        >;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
+        deviceAuthorizationService: DeviceAuthorizationService<App>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
-    service: UserServiceInterface<U>,
-    user: U,
+    service: UserService<App["user"]>,
+    user: App["user"],
     password: string,
   ): Promise<void>;
   /** Persists a client (optionally with a secret and owning user) into the client service under test. */
   addClient(
-    service: ClientServiceInterface<C, U>,
-    client: C,
+    service: ClientService<App>,
+    client: App["client"],
     secret?: string,
     ownerUserId?: string,
   ): Promise<void>;
   /** Builds a distinct user fixture for the given sequence number. Defaults to a minimal `{ id, username }` shape. */
-  makeUser?(seq: number): U;
+  makeUser?(seq: number): App["user"];
   /** Builds a distinct client fixture for the given sequence number. Defaults to a client granting the device-code grant. */
-  makeClient?(seq: number): C;
+  makeClient?(seq: number): App["client"];
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
   /**
@@ -75,30 +65,28 @@ export interface DeviceAuthorizationServiceContractOptions<
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
   ({ id: `u${seq}`, username: `user${seq}` }) as U;
-const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
+const defaultMakeClient = <C extends Client>(seq: number): C =>
   ({
     id: `client-${seq}`,
     grants: ["urn:ietf:params:oauth:grant-type:device_code"],
   }) as C;
 
-/** Runs the {@link DeviceAuthorizationServiceInterface} contract suite. */
+/** Runs the {@link DeviceAuthorizationService} contract suite. */
 export function runDeviceAuthorizationServiceContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: DeviceAuthorizationServiceContractOptions<C, U, S>): void {
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: DeviceAuthorizationServiceContractOptions<App>): void {
   const clock = options.clock ?? systemClock;
-  const makeUser = options.makeUser ?? defaultMakeUser<U>;
-  const makeClient = options.makeClient ?? defaultMakeClient<C>;
+  const makeUser = options.makeUser ?? defaultMakeUser<App["user"]>;
+  const makeClient = options.makeClient ?? defaultMakeClient<App["client"]>;
 
   describe(
-    options.describeName ?? "DeviceAuthorizationServiceInterface contract",
+    options.describeName ?? "DeviceAuthorizationService contract",
     () => {
-      let userService: UserServiceInterface<U>;
-      let clientService: ClientServiceInterface<C, U>;
-      let deviceService: DeviceAuthorizationServiceInterface<C, U, S>;
-      let user: U;
-      let client: C;
+      let userService: UserService<App["user"]>;
+      let clientService: ClientService<App>;
+      let deviceService: DeviceAuthorizationService<App>;
+      let user: App["user"];
+      let client: App["client"];
 
       beforeEach(async () => {
         const services = await options.makeServices();
@@ -111,7 +99,7 @@ export function runDeviceAuthorizationServiceContractTests<
         await options.addClient(clientService, client);
       });
 
-      async function makeDeviceAuth(): Promise<DeviceAuthorization<C, U, S>> {
+      async function makeDeviceAuth(): Promise<DeviceAuthorization<App>> {
         return {
           deviceCode: await deviceService.generateDeviceCode(client),
           userCode: await deviceService.generateUserCode(client),
@@ -197,9 +185,9 @@ export function runDeviceAuthorizationServiceContractTests<
       });
 
       interface SavedDeviceAuth {
-        auth: DeviceAuthorization<C, U, S>;
-        byDeviceCode: DeviceAuthorization<C, U, S>;
-        byUserCode: DeviceAuthorization<C, U, S>;
+        auth: DeviceAuthorization<App>;
+        byDeviceCode: DeviceAuthorization<App>;
+        byUserCode: DeviceAuthorization<App>;
       }
 
       const racedShapes: [
@@ -207,7 +195,7 @@ export function runDeviceAuthorizationServiceContractTests<
         recordFor: (
           saved: SavedDeviceAuth,
           caller: number,
-        ) => DeviceAuthorization<C, U, S>,
+        ) => DeviceAuthorization<App>,
       ][] = [
         [
           "every caller holds the getByDeviceCode record",
@@ -237,7 +225,7 @@ export function runDeviceAuthorizationServiceContractTests<
       }
 
       async function assertUnreachableByEitherCode(
-        auth: DeviceAuthorization<C, U, S>,
+        auth: DeviceAuthorization<App>,
       ): Promise<void> {
         expect(
           await deviceService.getByDeviceCode(auth.deviceCode),

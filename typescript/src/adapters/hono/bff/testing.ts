@@ -17,10 +17,10 @@
  */
 
 import { systemClock } from "../../../utils/clock.ts";
+import type { OAuth2Types } from "../../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { delay } from "../../../utils/_delay.ts";
-import type { ClientInterface } from "../../../models/client.ts";
-import type { ScopeInterface } from "../../../models/scope.ts";
+import type { Scope } from "../../../models/scope.ts";
 import type { TokenStore } from "../../../server/services/token.ts";
 import type { TokenBundle, UserInfoClaims } from "../../../client/mod.ts";
 import type { HonoBff } from "./bff.ts";
@@ -105,20 +105,18 @@ export async function createTestSession(
 
 /** Options for {@link createAuthenticatedTestSession}. */
 export interface CreateAuthenticatedTestSessionOptions<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface,
+  App extends OAuth2Types,
 > {
   /**
    * The resource server's token service. The minted access token is saved
    * here so {@link HonoBff.protect} recognizes it — pass the SAME token
    * service the BFF's resource server validates against.
    */
-  tokenService: TokenStore<Client, User, Scope>;
+  tokenService: TokenStore<App>;
   /** Client the token is issued to. */
-  client: Client;
+  client: App["client"];
   /** User the token is issued for. */
-  user?: User;
+  user?: App["user"];
   /** Scope granted to the token (drives `protect("scope")` checks). */
   scope?: Scope;
   /** Access-token lifetime in seconds. Defaults to one hour. */
@@ -146,7 +144,7 @@ export interface CreateAuthenticatedTestSessionOptions<
  *   tokenService,
  *   client: { id: "spa" },
  *   user: { id: "u1", username: "alice" },
- *   scope: new BasicScope("read write"),
+ *   scope: new Scope("read write"),
  *   claims: { sub: "u1", name: "Alice" },
  * });
  * const res = await app.request("/api/me", {
@@ -154,13 +152,9 @@ export interface CreateAuthenticatedTestSessionOptions<
  * });
  * ```
  */
-export async function createAuthenticatedTestSession<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface,
->(
+export async function createAuthenticatedTestSession<App extends OAuth2Types>(
   bff: HonoBff,
-  options: CreateAuthenticatedTestSessionOptions<Client, User, Scope>,
+  options: CreateAuthenticatedTestSessionOptions<App>,
 ): Promise<string> {
   const accessToken = crypto.randomUUID();
   const accessTokenExpiresAt = new Date(

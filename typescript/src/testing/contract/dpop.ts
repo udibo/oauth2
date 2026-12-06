@@ -19,14 +19,13 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import type { DpopReplayStore } from "../../server/dpop.ts";
-import type { ClientServiceInterface } from "../../server/services/client.ts";
+import type { ClientService } from "../../server/services/client.ts";
 import type { TokenStore } from "../../server/services/token.ts";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 
 /** Options for {@link runDpopReplayStoreContractTests}. */
@@ -89,34 +88,32 @@ export function runDpopReplayStoreContractTests(
 
 /** Options for {@link runDpopTokenStorageContractTests}. */
 export interface DpopTokenStorageContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** Returns fresh services for each test. */
   makeServices():
     | Promise<{
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenStore<C, U, S>;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
+        tokenService: TokenStore<App>;
       }>
     | {
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenStore<C, U, S>;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
+        tokenService: TokenStore<App>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
-    service: UserServiceInterface<U>,
-    user: U,
+    service: UserService<App["user"]>,
+    user: App["user"],
     password: string,
   ): Promise<void>;
   /** Persists a client into the client service under test. */
-  addClient(service: ClientServiceInterface<C, U>, client: C): Promise<void>;
+  addClient(service: ClientService<App>, client: App["client"]): Promise<void>;
   /** Builds the user fixture. Defaults to `{ id: "dpop-user", username: "dpop-user" }`. */
-  makeUser?(): U;
+  makeUser?(): App["user"];
   /** Builds the client fixture. Defaults to `{ id: "dpop-client" }`. */
-  makeClient?(): C;
+  makeClient?(): App["client"];
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
   /**
@@ -140,17 +137,17 @@ export interface DpopTokenStorageContractOptions<
  *   MemoryUserService,
  * } from "@udibo/oauth2/testing";
  * import { runDpopTokenStorageContractTests } from "@udibo/oauth2/testing/contract";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  *
  * type User = { id: string; username: string };
  *
- * runDpopTokenStorageContractTests<ClientInterface, User>({
+ * runDpopTokenStorageContractTests<{ client: Client; user: User }>({
  *   makeServices: () => {
  *     const userService = new MemoryUserService<User>();
- *     const clientService = new MemoryClientService<ClientInterface, User>({
+ *     const clientService = new MemoryClientService<{ client: Client; user: User }>({
  *       userService,
  *     });
- *     const tokenService = new MemoryTokenStore<ClientInterface, User>({
+ *     const tokenService = new MemoryTokenStore<{ client: Client; user: User }>({
  *       clientService,
  *       userService,
  *     });
@@ -159,25 +156,24 @@ export interface DpopTokenStorageContractOptions<
  *   addUser: (service, user, password) =>
  *     (service as MemoryUserService<User>).add(user, password),
  *   addClient: (service, client) =>
- *     (service as MemoryClientService<ClientInterface, User>).add(client),
+ *     (service as MemoryClientService<{ client: Client; user: User }>).add(client),
  * });
  * ```
  */
 export function runDpopTokenStorageContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: DpopTokenStorageContractOptions<C, U, S>): void {
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: DpopTokenStorageContractOptions<App>): void {
   const clock = options.clock ?? systemClock;
   const makeUser =
     options.makeUser ??
-    (() => ({ id: "dpop-user", username: "dpop-user" }) as U);
-  const makeClient = options.makeClient ?? (() => ({ id: "dpop-client" }) as C);
+    (() => ({ id: "dpop-user", username: "dpop-user" }) as App["user"]);
+  const makeClient =
+    options.makeClient ?? (() => ({ id: "dpop-client" }) as App["client"]);
 
   describe(options.describeName ?? "DPoP token storage contract", () => {
-    let tokenService: TokenStore<C, U, S>;
-    let user: U;
-    let client: C;
+    let tokenService: TokenStore<App>;
+    let user: App["user"];
+    let client: App["client"];
 
     beforeEach(async () => {
       const services = await options.makeServices();
@@ -188,8 +184,8 @@ export function runDpopTokenStorageContractTests<
       await options.addClient(services.clientService, client);
     });
 
-    async function save(jkt?: string): Promise<RefreshToken<C, U, S>> {
-      const token: RefreshToken<C, U, S> = {
+    async function save(jkt?: string): Promise<RefreshToken<App>> {
+      const token: RefreshToken<App> = {
         accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(clock.now() + 3_600_000),
         refreshToken: crypto.randomUUID(),

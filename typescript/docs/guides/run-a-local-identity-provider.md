@@ -304,7 +304,7 @@ interface ApiUser {
   id: string;
 }
 
-const tokenReader = new JwksTokenReader<ApiClient, ApiUser>({
+const tokenReader = new JwksTokenReader<{ client: ApiClient; user: ApiUser }>({
   issuer: "http://127.0.0.1:9000",
   audience: "https://api.example.com",
   getClient: (claims) => ({ id: String(claims.client_id) }),

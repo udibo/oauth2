@@ -1,7 +1,8 @@
+import { AuthorizationServer } from "./authorization-server.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   InsufficientScopeError,
@@ -36,8 +37,8 @@ function createTestServices() {
 
 function createTestServer() {
   const services = createTestServices();
-  const server = new ResourceServer<TestClient, TestUser>({
-    resolve: () => ({ services: { tokenService: services.tokenService } }),
+  const server = new ResourceServer<{ client: TestClient; user: TestUser }>({
+    services: { tokenService: services.tokenService },
   });
   return { server, ...services };
 }
@@ -91,6 +92,57 @@ describe("BEARER_TOKEN", () => {
 
 describe("ResourceServer", () => {
   describe("constructor", () => {
+    it("refuses services and resolve together", () => {
+      const { tokenService } = createTestServices();
+      thrown(
+        () =>
+          new ResourceServer({
+            services: { tokenService },
+            resolve: () => ({ services: { tokenService } }),
+          }),
+        TypeError,
+        "give either services or resolve, not both",
+      );
+    });
+
+    it("refuses options with neither services nor resolve", () => {
+      thrown(
+        () => new ResourceServer({}),
+        TypeError,
+        "give services or resolve",
+      );
+    });
+
+    it("refuses a resolve that is not a function", () => {
+      thrown(
+        () => new ResourceServer({ resolve: "nope" as never }),
+        TypeError,
+        "resolve must be a function",
+      );
+    });
+
+    it("accepts an origin beside services", () => {
+      const { tokenService } = createTestServices();
+      const server = new ResourceServer({
+        services: { tokenService },
+        origin: "https://api.example.com",
+      });
+      expect(server).toBeInstanceOf(ResourceServer);
+    });
+
+    it("refuses an origin option beside resolve", () => {
+      const { tokenService } = createTestServices();
+      thrown(
+        () =>
+          new ResourceServer({
+            resolve: () => ({ services: { tokenService } }),
+            origin: "https://api.example.com",
+          }),
+        TypeError,
+        "with resolve, return origin from resolve",
+      );
+    });
+
     for (const clockSkewSeconds of [
       NaN,
       Infinity,
@@ -102,7 +154,7 @@ describe("ResourceServer", () => {
         const services = createTestServices();
         thrown(
           () =>
-            new ResourceServer<TestClient, TestUser>({
+            new ResourceServer<{ client: TestClient; user: TestUser }>({
               resolve: () => ({
                 services: { tokenService: services.tokenService },
               }),
@@ -134,7 +186,10 @@ describe("ResourceServer", () => {
         server.clockSkewSeconds = clockSkewSeconds;
         expect(server.clockSkewSeconds).toBe(clockSkewSeconds);
         const services = createTestServices();
-        const configured = new ResourceServer<TestClient, TestUser>({
+        const configured = new ResourceServer<{
+          client: TestClient;
+          user: TestUser;
+        }>({
           resolve: () => ({
             services: { tokenService: services.tokenService },
           }),
@@ -144,12 +199,6 @@ describe("ResourceServer", () => {
       }
     });
 
-    it("should use default Scope class", () => {
-      const { server } = createTestServer();
-      const scope = new server.Scope("read write");
-      expect(scope.toString()).toBe("read write");
-    });
-
     it("should use default realm", () => {
       const { server } = createTestServer();
       expect(server.realm).toBe("Service");
@@ -157,10 +206,14 @@ describe("ResourceServer", () => {
 
     it("should allow custom realm", () => {
       const services = createTestServices();
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: () => ({ services: { tokenService: services.tokenService } }),
-        realm: "MyAPI",
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({
+            services: { tokenService: services.tokenService },
+          }),
+          realm: "MyAPI",
+        },
+      );
       expect(server.realm).toBe("MyAPI");
     });
 
@@ -177,7 +230,7 @@ describe("ResourceServer", () => {
       const services = createTestServices();
       thrown(
         () =>
-          new ResourceServer<TestClient, TestUser>({
+          new ResourceServer<{ client: TestClient; user: TestUser }>({
             resolve: () => ({
               services: { tokenService: services.tokenService },
             }),
@@ -282,10 +335,14 @@ describe("ResourceServer", () => {
 
     it("should throw the oauth2 error when throwOnError is true", () => {
       const services = createTestServices();
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: () => ({ services: { tokenService: services.tokenService } }),
-        throwOnError: true,
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({
+            services: { tokenService: services.tokenService },
+          }),
+          throwOnError: true,
+        },
+      );
 
       let thrown: unknown;
       try {
@@ -298,10 +355,14 @@ describe("ResourceServer", () => {
 
     it("should apply the prepare callback before throwing", () => {
       const services = createTestServices();
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: () => ({ services: { tokenService: services.tokenService } }),
-        throwOnError: true,
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({
+            services: { tokenService: services.tokenService },
+          }),
+          throwOnError: true,
+        },
+      );
 
       let thrown: OAuth2Error | undefined;
       try {
@@ -341,7 +402,10 @@ describe("ResourceServer", () => {
       "keeps every cookie in order in the %s format",
       (errorFormat, contentType) => {
         const services = createTestServices();
-        const server = new ResourceServer<TestClient, TestUser>({
+        const server = new ResourceServer<{
+          client: TestClient;
+          user: TestUser;
+        }>({
           resolve: () => ({
             services: { tokenService: services.tokenService },
           }),
@@ -360,10 +424,14 @@ describe("ResourceServer", () => {
   describe("createErrorResponse with problem-details format", () => {
     function createProblemDetailsServer() {
       const services = createTestServices();
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: () => ({ services: { tokenService: services.tokenService } }),
-        errorFormat: "problem-details",
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({
+            services: { tokenService: services.tokenService },
+          }),
+          errorFormat: "problem-details",
+        },
+      );
       return { server, ...services };
     }
 
@@ -499,10 +567,14 @@ describe("ResourceServer", () => {
 
     it("escapes a quote and a backslash in the realm as quoted-pairs", () => {
       const services = createTestServices();
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: () => ({ services: { tokenService: services.tokenService } }),
-        realm: 'Acme "Prod" \\ API',
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({
+            services: { tokenService: services.tokenService },
+          }),
+          realm: 'Acme "Prod" \\ API',
+        },
+      );
       expect(server.buildWwwAuthenticate()).toBe(
         'Bearer realm="Acme \\"Prod\\" \\\\ API"',
       );
@@ -608,10 +680,12 @@ describe("ResourceServer", () => {
     });
 
     it("keeps an unexposed message out of the DPoP challenge", () => {
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: () => ({ services: {} }) as never,
-        dpop: { replayStore: new MemoryDpopReplayStore() },
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({ services: {} }) as never,
+          dpop: { replayStore: new MemoryDpopReplayStore() },
+        },
+      );
 
       const challenge = server.buildWwwAuthenticate(
         new InvalidDpopProofError(secret, { expose: false }),
@@ -678,10 +752,14 @@ describe("ResourceServer", () => {
 
     it("answers 401 with a valid challenge and the full message in a problem-details body", async () => {
       const services = createTestServices();
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: () => ({ services: { tokenService: services.tokenService } }),
-        errorFormat: "problem-details",
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({
+            services: { tokenService: services.tokenService },
+          }),
+          errorFormat: "problem-details",
+        },
+      );
 
       const response = server.handleAuthError(new InvalidTokenError(message));
 
@@ -767,8 +845,8 @@ describe("ResourceServer", () => {
   });
 
   describe("getToken", () => {
-    let server: ResourceServer<TestClient, TestUser>;
-    let tokenService: MemoryTokenStore<TestClient, TestUser>;
+    let server: ResourceServer<{ client: TestClient; user: TestUser }>;
+    let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -778,7 +856,7 @@ describe("ResourceServer", () => {
     });
 
     it("should return valid token", async () => {
-      const savedToken: Token<TestClient, TestUser> = {
+      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "valid-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -799,7 +877,7 @@ describe("ResourceServer", () => {
     });
 
     it("should throw InvalidTokenError for expired token", async () => {
-      const expiredToken: Token<TestClient, TestUser> = {
+      const expiredToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "expired-token",
         accessTokenExpiresAt: new Date(Date.now() - 1000),
         client: testClient,
@@ -815,7 +893,7 @@ describe("ResourceServer", () => {
     });
 
     it("refuses a token whose expiry is an invalid date", async () => {
-      const unreadable: Token<TestClient, TestUser> = {
+      const unreadable: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "unreadable-expiry",
         accessTokenExpiresAt: new Date(Number.NaN),
         client: testClient,
@@ -838,7 +916,10 @@ describe("ResourceServer", () => {
     it("accepts a token that expired within the configured clock skew", async () => {
       const services = createTestServices();
       await setupTestData(services);
-      const skewedServer = new ResourceServer<TestClient, TestUser>({
+      const skewedServer = new ResourceServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({ services: { tokenService: services.tokenService } }),
         clockSkewSeconds: 30,
       });
@@ -859,7 +940,10 @@ describe("ResourceServer", () => {
     it("refuses a token that expired beyond the configured clock skew", async () => {
       const services = createTestServices();
       await setupTestData(services);
-      const skewedServer = new ResourceServer<TestClient, TestUser>({
+      const skewedServer = new ResourceServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({ services: { tokenService: services.tokenService } }),
         clockSkewSeconds: 30,
       });
@@ -881,7 +965,7 @@ describe("ResourceServer", () => {
     });
 
     it("refuses a token the moment it expires when no clock skew is configured", async () => {
-      const expiredToken: Token<TestClient, TestUser> = {
+      const expiredToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "just-expired-token",
         accessTokenExpiresAt: new Date(Date.now() - 1),
         client: testClient,
@@ -913,7 +997,7 @@ describe("ResourceServer", () => {
     });
 
     it("should accept token without expiration", async () => {
-      const noExpiryToken: Token<TestClient, TestUser> = {
+      const noExpiryToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "no-expiry-token",
         client: testClient,
         user: testUser,
@@ -967,8 +1051,8 @@ describe("ResourceServer", () => {
   });
 
   describe("authenticate", () => {
-    let server: ResourceServer<TestClient, TestUser>;
-    let tokenService: MemoryTokenStore<TestClient, TestUser>;
+    let server: ResourceServer<{ client: TestClient; user: TestUser }>;
+    let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -978,12 +1062,12 @@ describe("ResourceServer", () => {
     });
 
     it("should return authenticated context", async () => {
-      const savedToken: Token<TestClient, TestUser> = {
+      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "auth-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       };
       await tokenService.save(savedToken);
 
@@ -1010,12 +1094,12 @@ describe("ResourceServer", () => {
     });
 
     it("should verify required scope as string", async () => {
-      const savedToken: Token<TestClient, TestUser> = {
+      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "scoped-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write delete"),
+        scope: new Scope("read write delete"),
       };
       await tokenService.save(savedToken);
 
@@ -1023,21 +1107,18 @@ describe("ResourceServer", () => {
         headers: { Authorization: "Bearer scoped-token" },
       });
 
-      const context = await server.authenticate(
-        request,
-        new BasicScope("read"),
-      );
+      const context = await server.authenticate(request, new Scope("read"));
 
       expect(context.token.accessToken).toBe("scoped-token");
     });
 
     it("should verify required scope as Scope object", async () => {
-      const savedToken: Token<TestClient, TestUser> = {
+      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "scoped-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write delete"),
+        scope: new Scope("read write delete"),
       };
       await tokenService.save(savedToken);
 
@@ -1047,19 +1128,19 @@ describe("ResourceServer", () => {
 
       const context = await server.authenticate(
         request,
-        new BasicScope("read write"),
+        new Scope("read write"),
       );
 
       expect(context.token.accessToken).toBe("scoped-token");
     });
 
     it("should throw InsufficientScopeError for insufficient scope (HTTP 403)", async () => {
-      const savedToken: Token<TestClient, TestUser> = {
+      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "limited-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await tokenService.save(savedToken);
 
@@ -1068,14 +1149,14 @@ describe("ResourceServer", () => {
       });
 
       await rejection(
-        () => server.authenticate(request, new BasicScope("write")),
+        () => server.authenticate(request, new Scope("write")),
         InsufficientScopeError,
         "insufficient scope",
       );
     });
 
     it("should throw InsufficientScopeError when token has no scope but scope required", async () => {
-      const savedToken: Token<TestClient, TestUser> = {
+      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "no-scope-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -1088,19 +1169,19 @@ describe("ResourceServer", () => {
       });
 
       await rejection(
-        () => server.authenticate(request, new BasicScope("read")),
+        () => server.authenticate(request, new Scope("read")),
         InsufficientScopeError,
         "insufficient scope",
       );
     });
 
     it("should include required scope in InsufficientScopeError", async () => {
-      const savedToken: Token<TestClient, TestUser> = {
+      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "limited-token-2",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await tokenService.save(savedToken);
 
@@ -1109,7 +1190,7 @@ describe("ResourceServer", () => {
       });
 
       try {
-        await server.authenticate(request, new BasicScope("admin"));
+        await server.authenticate(request, new Scope("admin"));
         throw new Error("Should have thrown");
       } catch (error) {
         if (error instanceof InsufficientScopeError) {
@@ -1123,7 +1204,7 @@ describe("ResourceServer", () => {
     });
 
     it("should not require scope when not specified", async () => {
-      const savedToken: Token<TestClient, TestUser> = {
+      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "any-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -1138,6 +1219,149 @@ describe("ResourceServer", () => {
       const context = await server.authenticate(request);
 
       expect(context.token.accessToken).toBe("any-token");
+    });
+  });
+
+  describe("scope satisfaction", () => {
+    const hierarchy = (granted: Scope, required: Scope): boolean =>
+      [...required].every(
+        (token) => granted.has(token) || granted.has(token.split(":")[0]!),
+      );
+
+    async function serverWith(
+      scopeSatisfies?: (granted: Scope, required: Scope) => boolean,
+    ) {
+      const services = createTestServices();
+      await setupTestData(services);
+      for (const [accessToken, scope] of [
+        ["parent", new Scope("repo")],
+        ["none", undefined],
+        ["empty", new Scope()],
+      ] as const) {
+        await services.tokenService.save({
+          accessToken,
+          accessTokenExpiresAt: new Date(Date.now() + 3600000),
+          client: testClient,
+          user: testUser,
+          ...(scope ? { scope } : {}),
+        });
+      }
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({
+            services: { tokenService: services.tokenService },
+          }),
+          ...(scopeSatisfies ? { scopeSatisfies } : {}),
+        },
+      );
+      return server;
+    }
+
+    const bearer = (token: string): Request =>
+      new Request("http://localhost/api", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+    it("honors a scope hierarchy through scopeSatisfies but never for a scopeless token", async () => {
+      const server = await serverWith(hierarchy);
+      await server.authenticate(bearer("parent"), new Scope("repo:read"));
+      await rejection(
+        () => server.authenticate(bearer("parent"), new Scope("admin")),
+        InsufficientScopeError,
+      );
+      for (const token of ["none", "empty"]) {
+        await rejection(
+          () => server.authenticate(bearer(token), new Scope("repo:read")),
+          InsufficientScopeError,
+        );
+      }
+    });
+
+    it("never asks scopeSatisfies about an empty or absent grant, and passes an empty requirement", async () => {
+      const asked: string[] = [];
+      const server = await serverWith((granted) => {
+        asked.push(granted.toString());
+        return true;
+      });
+      expect(server.scopeSatisfies(undefined, new Scope("read"))).toBe(false);
+      expect(server.scopeSatisfies(null, new Scope("read"))).toBe(false);
+      expect(server.scopeSatisfies(new Scope(), new Scope("read"))).toBe(false);
+      expect(server.scopeSatisfies(undefined, new Scope())).toBe(true);
+      expect(server.scopeSatisfies(new Scope("x"), new Scope())).toBe(true);
+      expect(asked).toStrictEqual([]);
+    });
+
+    it("is honored by an authorization server's resource server", () => {
+      const services = createTestServices();
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
+        resolve: () => ({ services }),
+        grants: {},
+        scopeSatisfies: hierarchy,
+      });
+      expect(
+        server.resourceServer.scopeSatisfies(
+          new Scope("repo"),
+          new Scope("repo:read"),
+        ),
+      ).toBe(true);
+    });
+
+    it("propagates an aborted request as cancellation", async () => {
+      const server = await serverWith();
+      const abort = new DOMException("gone", "AbortError");
+      expect(() => server.handleError(abort)).toThrow(abort);
+    });
+
+    it("admits only a predicate answer of exactly true", async () => {
+      const server = await serverWith(
+        (() => "yes") as unknown as () => boolean,
+      );
+      expect(server.scopeSatisfies(new Scope("a"), new Scope("b"))).toBe(false);
+    });
+
+    it("applies the predicate in hasScope where Authorization.hasScope stays literal", async () => {
+      const server = await serverWith(hierarchy);
+      const parent = await server.authenticate(bearer("parent"));
+      expect(server.hasScope(parent, new Scope("repo:read"))).toBe(true);
+      expect(parent.authorization.hasScope("repo:read")).toBe(false);
+      expect(server.hasScope(parent, new Scope("admin"))).toBe(false);
+    });
+
+    it("applies the predicate to a require scope condition", async () => {
+      const server = await serverWith(hierarchy);
+      const parent = await server.authenticate(bearer("parent"));
+      server.assertAuthorized(parent, { scope: new Scope("repo:read") });
+      expect(() =>
+        server.assertAuthorized(parent, { scope: new Scope("admin") }),
+      ).toThrow(InsufficientScopeError);
+    });
+
+    it("refuses a scope condition or argument that is not a Scope", async () => {
+      const server = await serverWith();
+      const parent = await server.authenticate(bearer("parent"));
+      expect(() =>
+        server.assertAuthorized(parent, {
+          scope: ["repo"] as unknown as Scope,
+        }),
+      ).toThrow(TypeError);
+      expect(() =>
+        server.scopeSatisfies("repo" as unknown as Scope, new Scope("repo")),
+      ).toThrow(TypeError);
+    });
+
+    it("refuses a scopeSatisfies option that is not a function", () => {
+      expect(
+        () =>
+          new ResourceServer<{ client: TestClient; user: TestUser }>({
+            resolve: () => {
+              throw new Error("not called");
+            },
+            scopeSatisfies: true as unknown as () => boolean,
+          }),
+      ).toThrow(TypeError);
     });
   });
 
@@ -1160,16 +1384,18 @@ describe("ResourceServer", () => {
         user: testUser,
       });
 
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: (request) => ({
-          services: {
-            tokenService:
-              request.headers.get("x-tenant") === "b"
-                ? tenantB.tokenService
-                : tenantA.tokenService,
-          },
-        }),
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: (request) => ({
+            services: {
+              tokenService:
+                request.headers.get("x-tenant") === "b"
+                  ? tenantB.tokenService
+                  : tenantA.tokenService,
+            },
+          }),
+        },
+      );
 
       const context = await server.authenticate(
         new Request("http://localhost/api", {

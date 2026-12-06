@@ -126,7 +126,7 @@ const tokenService = new JwksTokenReader({
   getUser: (claims) => (claims.sub ? { id: claims.sub } : undefined),
 });
 const api = new HonoResourceServer({
-  resolve: () => ({ services: { tokenService } }),
+  services: { tokenService },
 });
 
 const app = new Hono();
@@ -359,6 +359,11 @@ while users keep signing in where they do today. Then
 [move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server),
 one client at a time.
 
+## Upgrading
+
+Coming from 0.103 or earlier? [Upgrade to the cross-language standard](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md)
+with the codemod, then fix what the type checker reports.
+
 ## Testing and reference
 
 - [React integration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md): session state, rendering guards, and
@@ -466,10 +471,10 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { requestLogger } from "@udibo/oauth2/hono/log";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
 declare const sessions: SessionStore;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 
 function required(name: string): string {
   const value = process.env[name];
@@ -935,11 +940,11 @@ The framework owns the protocol; you own the data. Every server and grant is
 generic over your `Client` and `User` types, and all storage flows through
 service interfaces you implement against your own database.
 
-Your client entity extends `ClientInterface` from `@udibo/oauth2/server` — the
+Your client entity extends `Client` from `@udibo/oauth2/server` — the
 minimum the framework inspects:
 
 ```ts
-interface ClientInterface {
+interface Client {
   id: string;
   grants?: string[];
   redirectUris?: string[];
@@ -959,7 +964,7 @@ the framework never sees those fields.
 
 Three services back the server:
 
-- **`ClientServiceInterface<Client, User>`** — `get(id)`,
+- **`ClientService<{ client: Client; user: User }>`** — `get(id)`,
   `getAuthenticated(id, secret?)`, and `getUser(client)` (the subject of a
   client-credentials token). For `getUser`, returning `undefined` is the
   conformant default: RFC 6749 §4.4 has no resource owner, so the grant issues a
@@ -973,7 +978,7 @@ Three services back the server:
   never issued resolves `undefined`, which the server answers with
   `invalid_client`. `runClientServiceContractTests` from
   `@udibo/oauth2/testing/contract` pins all three rules.
-- **`TokenStore<Client, User, Scope>`** — token storage and revocation:
+- **`TokenStore<{ client: Client; user: User }>`** — token storage and revocation:
   `getToken`, `getRefreshToken`, `save`, `saveRefreshToken`, `revoke`, `getRevokedRefreshToken`,
   `revokeFamily` and `revokeByUser`. `getRevokedRefreshToken` and
   `revokeFamily` drive refresh-token reuse detection (covered below), and
@@ -983,17 +988,17 @@ Three services back the server:
   `revokeCode`) for the authorization code grant, `DeviceCodeTokenStore`
   (`exchangeDeviceCode`) for the device grant, and `RefreshTokenStore`
   (`rotate`, `hasLiveRefreshToken`, `isWithinReplayGrace`) for refresh tokens.
-- **`TokenPolicy<Client, User, Scope>`** — which scope a token gets
+- **`TokenPolicy<{ client: Client; user: User }>`** — which scope a token gets
   (`acceptedScope`) and when it expires (`accessTokenExpiresAt`,
   `refreshTokenExpiresAt`, `refreshTokenFamilyExpiresAt`).
   `defaultTokenPolicy({ accessTokenLifetime, refreshTokenLifetime,
   refreshTokenMaxLifetime })` accepts the requested scope and applies fixed
   lifetimes; spread it and replace a method to change one decision.
-- **`TokenGenerator<Client, User, Scope>`** — the token strings
+- **`TokenGenerator<{ client: Client; user: User }>`** — the token strings
   (`generateAccessToken`, `generateRefreshToken`), each given the whole token
   being minted. `opaqueTokenGenerator()` mints random strings, and
   `jwtTokenGenerator({ signingKeys, issuer })` signs JWT access tokens.
-- **`AuthorizationCodeServiceInterface<Client, User, Scope>`** — single-use code
+- **`AuthorizationCodeService<{ client: Client; user: User }>`** — single-use code
   storage for the authorization-code grant; spread
   `authorizationCodeServiceDefaults()` into it for code generation and expiry.
 
@@ -1007,27 +1012,28 @@ implementations and prove them with the contract test runners in
 
 `HonoAuthorizationServer` (from `@udibo/oauth2/hono/authorization-server`) takes
 the same options as the core `AuthorizationServer` and adds the Hono mounting
-helpers. Configuration flows through one seam: `resolve(request)` returns the
-services the server's endpoints and its grants need plus the issuer and
-endpoint URLs. For an application server, return the configured issuer and
-persistent services. Keep issuer selection in trusted application
+helpers. Give it `services`, every service the server's endpoints and its
+grants need, plus the `issuer` and any endpoint URLs that differ from the
+issuer-derived defaults. A server that must choose them per request passes
+`resolve(request)` instead, returning the same fields; give one or the
+other, never both. Keep issuer selection in trusted application
 configuration.
 
 ```ts
 import { HonoAuthorizationServer } from "@udibo/oauth2/hono/authorization-server";
 import {
   AuthorizationCodeGrant,
-  type AuthorizationCodeServiceInterface,
-  type ClientServiceInterface,
+  type AuthorizationCodeService,
+  type ClientService,
   defaultTokenPolicy,
   opaqueTokenGenerator,
   RefreshTokenGrant,
   type AuthorizationCodeTokenStore,
   type RefreshTokenStore,
 } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1035,11 +1041,10 @@ interface AppUser {
   id: string;
 }
 
-declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: AuthorizationCodeTokenStore<AppClient, AppUser> & RefreshTokenStore<AppClient, AppUser>;
-declare const authorizationCodeService: AuthorizationCodeServiceInterface<
-  AppClient,
-  AppUser
+declare const clientService: ClientService<{ client: AppClient; user: AppUser }>;
+declare const tokenService: AuthorizationCodeTokenStore<{ client: AppClient; user: AppUser }> & RefreshTokenStore<{ client: AppClient; user: AppUser }>;
+declare const authorizationCodeService: AuthorizationCodeService<
+  { client: AppClient; user: AppUser }
 >;
 
 const issuer = "https://auth.example.com";
@@ -1047,19 +1052,17 @@ const services = {
   clientService,
   tokenService,
   authorizationCodeService,
-  tokenPolicy: defaultTokenPolicy<AppClient, AppUser>(),
-  tokenGenerator: opaqueTokenGenerator<AppClient, AppUser>(),
+  tokenPolicy: defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),
+  tokenGenerator: opaqueTokenGenerator<{ client: AppClient; user: AppUser }>(),
 };
 
 const authServer = new HonoAuthorizationServer({
-  resolve: () => ({
-    services,
-    issuer,
-    authorizationEndpoint: `${issuer}/oauth2/authorize`,
-    tokenEndpoint: `${issuer}/oauth2/token`,
-    revocationEndpoint: `${issuer}/oauth2/revoke`,
-    introspectionEndpoint: `${issuer}/oauth2/introspect`,
-  }),
+  services,
+  issuer,
+  authorizationEndpoint: `${issuer}/oauth2/authorize`,
+  tokenEndpoint: `${issuer}/oauth2/token`,
+  revocationEndpoint: `${issuer}/oauth2/revoke`,
+  introspectionEndpoint: `${issuer}/oauth2/introspect`,
   grants: {
     authorizationCode: new AuthorizationCodeGrant({ allowRefreshToken: true }),
     refreshToken: new RefreshTokenGrant(),
@@ -1068,9 +1071,9 @@ const authServer = new HonoAuthorizationServer({
 });
 ```
 
-`resolve` returns every service the server and its grants use; the grants
+`services` holds every service the server and its grants use; the grants
 hold none. Each built-in grant has its own slot in `grants`, and a grant type
-outside them goes in `grants.extra`. A request whose `resolve` leaves out a
+outside them goes in `grants.extra`. A request whose services leave out a
 service a slotted grant needs fails with a `server_error` naming it. For
 machine-to-machine callers, add `clientCredentials: new ClientCredentialsGrant()`.
 
@@ -1082,7 +1085,7 @@ compiler then checks two things: a slotted grant's services are present,
 always returned and typed for those clients and users, failing with an error
 that names them; and a `tokenService` or grant service typed looser than
 `clientService`, such as `new MemoryTokenStore()` beside a
-`MemoryClientService<AppClient, AppUser>`, fails where `resolve` returns it.
+`MemoryClientService<{ client: AppClient; user: AppUser }>`, fails where it is passed.
 Per-tenant services typed for different clients fail too: type them for the
 clients' common supertype.
 
@@ -1090,15 +1093,14 @@ The compiler does not catch everything. A `clientService` typed wider than the
 other services widens the whole server to its types; a `tokenPolicy` or
 `tokenGenerator` typed for another user compiles; a client service whose
 `getUser` does not carry your user type leaves the user type at
-`UserInterface`; and grants in `grants.extra` are not checked. The server's
-per-request check stays the backstop: a request whose `resolve` leaves out a
+`User`; and grants in `grants.extra` are not checked. The server's
+per-request check stays the backstop: a request whose services leave out a
 service a grant needs fails with `server_error` naming it.
 
 The compile-time check is off entirely when the type arguments are written
-out (`new HonoAuthorizationServer<AppClient, AppUser>(…)`), when `resolve` is
-annotated to return `AuthorizationServerContext<AppClient, AppUser,
-BasicScope>`, and when the options are built as
-`AuthorizationServerOptions<AppClient, AppUser, BasicScope>` and passed in.
+out (`new HonoAuthorizationServer<{ client: AppClient; user: AppUser }>(…)`), when `resolve` is
+annotated to return `AuthorizationServerContext<{ client: AppClient; user: AppUser }>`, and when the options are built as
+`AuthorizationServerOptions<{ client: AppClient; user: AppUser }>` and passed in.
 Pass `typeof services` as the fourth type argument to keep it with written-out
 type arguments.
 
@@ -1119,14 +1121,12 @@ import {
   type ClientCredentialsGrantServices,
   type ResourcePolicy,
 } from "@udibo/oauth2/server/authorization";
-import type { BasicScope } from "@udibo/oauth2/server";
+import type { Scope } from "@udibo/oauth2/server";
 
 interface InventoryClient { id: string }
 interface ServiceAccount { id: string }
 declare const services: ClientCredentialsGrantServices<
-  InventoryClient,
-  ServiceAccount,
-  BasicScope
+  { client: InventoryClient; user: ServiceAccount }
 >;
 declare function currentResourceAccess(
   clientId: string,
@@ -1135,13 +1135,13 @@ declare function currentResourceAccess(
   scopes: readonly string[],
 ): Promise<boolean>;
 
-const resourcePolicy: ResourcePolicy<InventoryClient, ServiceAccount> = {
+const resourcePolicy: ResourcePolicy<{ client: InventoryClient; user: ServiceAccount }> = {
   acceptedResource: async (client, user, resource, scope) =>
     resource !== undefined &&
     await currentResourceAccess(client.id, user?.id, resource, [...(scope ?? [])]),
 };
 
-const machine = new ClientCredentialsGrant<InventoryClient, ServiceAccount>({
+const machine = new ClientCredentialsGrant<{ client: InventoryClient; user: ServiceAccount }>({
   resourceIndicators: resourcePolicy,
 });
 ```
@@ -1203,8 +1203,8 @@ may use.
 import {
   AuthorizationCodeGrant,
   RefreshTokenGrant,
-  type AuthorizationCodeServiceInterface,
-  type ClientServiceInterface,
+  type AuthorizationCodeService,
+  type ClientService,
   type AuthorizationCodeTokenStore,
   defaultTokenPolicy,
   opaqueTokenGenerator,
@@ -1214,11 +1214,10 @@ import {
 
 interface McpClient { id: string; grants?: string[]; redirectUris?: string[] }
 interface Person { id: string }
-declare const clientService: ClientServiceInterface<McpClient, Person>;
-declare const tokenService: AuthorizationCodeTokenStore<McpClient, Person> & RefreshTokenStore<McpClient, Person>;
-declare const authorizationCodeService: AuthorizationCodeServiceInterface<
-  McpClient,
-  Person
+declare const clientService: ClientService<{ client: McpClient; user: Person }>;
+declare const tokenService: AuthorizationCodeTokenStore<{ client: McpClient; user: Person }> & RefreshTokenStore<{ client: McpClient; user: Person }>;
+declare const authorizationCodeService: AuthorizationCodeService<
+  { client: McpClient; user: Person }
 >;
 declare function personMayUse(
   personId: string,
@@ -1236,7 +1235,7 @@ const resourcesByClient = new Map<string, readonly string[]>([
   ["inventory-worker", ["https://api.example.com/inventory"]],
 ]);
 
-const resourcePolicy: ResourcePolicy<McpClient, Person> = {
+const resourcePolicy: ResourcePolicy<{ client: McpClient; user: Person }> = {
   async acceptedResource(client, user, resource, scope, context) {
     if (resource === undefined) return true;
     if (!resourcesByClient.get(client.id)?.includes(resource)) return false;
@@ -1255,15 +1254,15 @@ const resourcePolicy: ResourcePolicy<McpClient, Person> = {
 const services = {
   clientService,
   tokenService,
-  tokenPolicy: defaultTokenPolicy<McpClient, Person>(),
-  tokenGenerator: opaqueTokenGenerator<McpClient, Person>(),
+  tokenPolicy: defaultTokenPolicy<{ client: McpClient; user: Person }>(),
+  tokenGenerator: opaqueTokenGenerator<{ client: McpClient; user: Person }>(),
   authorizationCodeService,
 };
 const grants = {
-  authorizationCode: new AuthorizationCodeGrant<McpClient, Person>({
+  authorizationCode: new AuthorizationCodeGrant<{ client: McpClient; user: Person }>({
     resourceIndicators: resourcePolicy,
   }),
-  refreshToken: new RefreshTokenGrant<McpClient, Person>({
+  refreshToken: new RefreshTokenGrant<{ client: McpClient; user: Person }>({
     resourceIndicators: true,
   }),
 };
@@ -1387,9 +1386,9 @@ the actor:
 - `onExchange` receives every outcome, issued or refused, for your audit log.
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import {
-  type ClientServiceInterface,
+  type ClientService,
   type SigningKeyProvider,
   type TokenStore,
   TokenExchangeGrant,
@@ -1399,12 +1398,12 @@ import {
 
 interface User { id: string }
 declare const signingKeys: SigningKeyProvider;
-declare const clientService: ClientServiceInterface<ClientInterface, User>;
-declare const tokenService: TokenStore<ClientInterface, User>;
-declare const tokenPolicy: TokenPolicy<ClientInterface, User>;
-declare const tokenGenerator: TokenGenerator<ClientInterface, User>;
+declare const clientService: ClientService<{ client: Client; user: User }>;
+declare const tokenService: TokenStore<{ client: Client; user: User }>;
+declare const tokenPolicy: TokenPolicy<{ client: Client; user: User }>;
+declare const tokenGenerator: TokenGenerator<{ client: Client; user: User }>;
 
-const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
+const tokenExchange = new TokenExchangeGrant<{ client: Client; user: User }>({
   issuer: "https://auth.example.com",
   signingKeys,
   onExchange: (event) => {
@@ -1434,12 +1433,12 @@ endpoint accepts a `DPoP` proof header on every grant:
 
 ```ts
 import {
-  type ClientInterface,
+  type Client,
   MemoryDpopReplayStore,
 } from "@udibo/oauth2/server";
 import {
   AuthorizationServer,
-  type ClientServiceInterface,
+  type ClientService,
   ClientCredentialsGrant,
   type TokenStore,
   type TokenGenerator,
@@ -1447,16 +1446,14 @@ import {
 } from "@udibo/oauth2/server/authorization";
 
 interface User { id: string }
-declare const clientService: ClientServiceInterface<ClientInterface, User>;
-declare const tokenService: TokenStore<ClientInterface, User>;
-declare const tokenPolicy: TokenPolicy<ClientInterface, User>;
-declare const tokenGenerator: TokenGenerator<ClientInterface, User>;
+declare const clientService: ClientService<{ client: Client; user: User }>;
+declare const tokenService: TokenStore<{ client: Client; user: User }>;
+declare const tokenPolicy: TokenPolicy<{ client: Client; user: User }>;
+declare const tokenGenerator: TokenGenerator<{ client: Client; user: User }>;
 
 const server = new AuthorizationServer({
-  resolve: () => ({
-    services: { clientService, tokenService, tokenPolicy, tokenGenerator },
-    issuer: "https://auth.example.com",
-  }),
+  services: { clientService, tokenService, tokenPolicy, tokenGenerator },
+  issuer: "https://auth.example.com",
   grants: {
     clientCredentials: new ClientCredentialsGrant(),
   },
@@ -1510,10 +1507,10 @@ or `null` for an explicit denial:
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { HonoAuthorizationServer } from "@udibo/oauth2/hono/authorization-server";
-import type { UserServiceInterface } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { UserService } from "@udibo/oauth2/server/authorization";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1521,8 +1518,8 @@ interface AppUser {
   id: string;
 }
 
-declare const authServer: HonoAuthorizationServer<AppClient, AppUser>;
-declare const userService: UserServiceInterface<AppUser>;
+declare const authServer: HonoAuthorizationServer<{ client: AppClient; user: AppUser }>;
+declare const userService: UserService<AppUser>;
 declare function readSessionUserId(c: Context): string | undefined;
 
 const app = new Hono();
@@ -1570,8 +1567,7 @@ names no scope can be granted whatever default `acceptedScope` supplies. Show
 the user the scope being granted from `handleConsent`, which receives the scope
 after `acceptedScope`, rather than presenting `requestedScope` as the grant.
 
-A deployment that serves several hosts picks its issuer and services in
-`resolve`, from `request.url`. Treat that URL as caller-supplied. Its authority
+A `resolve` callback sees `request.url`. Treat that URL as caller-supplied. Its authority
 comes from the `Host` header, or from the request target itself when a client
 sends an absolute-form one (`GET http://other.example/… HTTP/1.1`). Its scheme
 is whatever your adapter or proxy configuration says: the socket's under
@@ -1646,9 +1642,9 @@ already keeps:
 import express from "express";
 import { ExpressAuthorizationServer } from "@udibo/oauth2/express/authorization-server";
 import type { AuthorizationServerOptions } from "@udibo/oauth2/server/authorization";
-import type { BasicScope, ClientInterface } from "@udibo/oauth2/server";
+import type { Scope, Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1656,10 +1652,10 @@ interface AppUser {
   id: string;
 }
 
-declare const options: AuthorizationServerOptions<AppClient, AppUser, BasicScope>;
+declare const options: AuthorizationServerOptions<{ client: AppClient; user: AppUser }>;
 declare function readSessionUser(req: express.Request): AppUser | undefined;
 
-const authServer = new ExpressAuthorizationServer<AppClient, AppUser>(options);
+const authServer = new ExpressAuthorizationServer<{ client: AppClient; user: AppUser }>(options);
 const app = express();
 
 app.use(
@@ -1828,15 +1824,15 @@ your audit log:
 ```ts
 import {
   AuthorizationCodeGrant,
-  type AuthorizationCodeServiceInterface,
-  type ClientServiceInterface,
+  type AuthorizationCodeService,
+  type ClientService,
   type AuthorizationCodeTokenStore,
   type TokenGenerator,
   type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1844,19 +1840,18 @@ interface AppUser {
   id: string;
 }
 
-declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: AuthorizationCodeTokenStore<AppClient, AppUser>;
-declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
-declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
-declare const authorizationCodeService: AuthorizationCodeServiceInterface<
-  AppClient,
-  AppUser
+declare const clientService: ClientService<{ client: AppClient; user: AppUser }>;
+declare const tokenService: AuthorizationCodeTokenStore<{ client: AppClient; user: AppUser }>;
+declare const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }>;
+declare const tokenGenerator: TokenGenerator<{ client: AppClient; user: AppUser }>;
+declare const authorizationCodeService: AuthorizationCodeService<
+  { client: AppClient; user: AppUser }
 >;
 declare const auditLog: {
   record(entry: Record<string, unknown>): Promise<void>;
 };
 
-const codeGrant = new AuthorizationCodeGrant<AppClient, AppUser>({
+const codeGrant = new AuthorizationCodeGrant<{ client: AppClient; user: AppUser }>({
   onCodeReuse: async (event) => {
     await auditLog.record({
       type: "authorization_code_reuse_detected",
@@ -1904,9 +1899,9 @@ import type {
   HonoAuthenticateUserFn,
   HonoAuthorizationServer,
 } from "@udibo/oauth2/hono/authorization-server";
-import type { ScopeInterface, ClientInterface } from "@udibo/oauth2/server";
+import type { Scope, Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1915,18 +1910,18 @@ interface AppUser {
 }
 
 declare const app: Hono;
-declare const authServer: HonoAuthorizationServer<AppClient, AppUser>;
-declare const authenticateUser: HonoAuthenticateUserFn<AppUser>;
+declare const authServer: HonoAuthorizationServer<{ client: AppClient; user: AppUser }>;
+declare const authenticateUser: HonoAuthenticateUserFn<{ client: Client; user: AppUser }>;
 declare function takePendingConsent(
   c: Context,
   user: unknown,
   client: AppClient,
-  requestedScope: ScopeInterface | undefined,
+  requestedScope: Scope | undefined,
 ): Promise<"deny" | "approve" | undefined>;
 declare function renderConsentPage(
   c: Context,
   client: AppClient,
-  requestedScope: ScopeInterface | undefined,
+  requestedScope: Scope | undefined,
 ): Response;
 
 app.route(
@@ -2076,8 +2071,8 @@ shape: each exchange renews the refresh token, but the whole chain still dies at
 a fixed point measured from when the family started.
 
 ```ts ignore
-const tokenPolicy: TokenPolicy<AppClient, AppUser> = {
-  ...defaultTokenPolicy<AppClient, AppUser>(),
+const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }> = {
+  ...defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),
   refreshTokenFamilyExpiresAt(
     client: AppClient,
     _user: AppUser,
@@ -2111,15 +2106,15 @@ log:
 
 ```ts
 import {
-  type ClientServiceInterface,
+  type ClientService,
   RefreshTokenGrant,
   type RefreshTokenStore,
   type TokenGenerator,
   type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -2127,15 +2122,15 @@ interface AppUser {
   id: string;
 }
 
-declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: RefreshTokenStore<AppClient, AppUser>;
-declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
-declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
+declare const clientService: ClientService<{ client: AppClient; user: AppUser }>;
+declare const tokenService: RefreshTokenStore<{ client: AppClient; user: AppUser }>;
+declare const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }>;
+declare const tokenGenerator: TokenGenerator<{ client: AppClient; user: AppUser }>;
 declare const auditLog: {
   record(entry: Record<string, unknown>): Promise<void>;
 };
 
-const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
+const refreshGrant = new RefreshTokenGrant<{ client: AppClient; user: AppUser }>({
   onTokenReuse: async (event) => {
     await auditLog.record({
       type: "refresh_token_reuse_detected",
@@ -2185,16 +2180,16 @@ off by default, gives that straggler a plain `invalid_grant` instead:
 
 ```ts
 import {
-  type ClientServiceInterface,
+  type ClientService,
   RefreshTokenGrant,
   type TokenReuseEvent,
   type RefreshTokenStore,
   type TokenGenerator,
   type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -2202,15 +2197,15 @@ interface AppUser {
   id: string;
 }
 
-declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: RefreshTokenStore<AppClient, AppUser>;
-declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
-declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
+declare const clientService: ClientService<{ client: AppClient; user: AppUser }>;
+declare const tokenService: RefreshTokenStore<{ client: AppClient; user: AppUser }>;
+declare const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }>;
+declare const tokenGenerator: TokenGenerator<{ client: AppClient; user: AppUser }>;
 declare function onTokenReuse(
-  event: TokenReuseEvent<AppClient, AppUser>,
+  event: TokenReuseEvent<{ client: AppClient; user: AppUser }>,
 ): Promise<void>;
 
-const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
+const refreshGrant = new RefreshTokenGrant<{ client: AppClient; user: AppUser }>({
   replayGraceSeconds: 10,
   onTokenReuse,
 });
@@ -2245,9 +2240,9 @@ disagree with the store's and with each other. Implement
 instead, so every instance judges the window on the clock that stamped it:
 
 ```ts
-import type { ClientInterface, RefreshToken } from "@udibo/oauth2/server";
+import type { Client, RefreshToken } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -2261,7 +2256,7 @@ declare const db: {
 declare function hashToken(token: string): Promise<string>;
 
 async function isWithinReplayGrace(
-  tombstone: RefreshToken<AppClient, AppUser>,
+  tombstone: RefreshToken<{ client: AppClient; user: AppUser }>,
   graceSeconds: number,
 ): Promise<boolean> {
   const row = await db.queryOne<{ within: boolean }>(
@@ -2376,8 +2371,8 @@ grant is registered. It reports what the server will actually accept rather than
 a fixed string.
 
 `claims_supported` is yours to state: the server does not derive it. Set
-`claimsSupported` on the server options, or return it from `resolve` to vary
-it per request, exactly as `scopesSupported` works; the context's value wins,
+`claimsSupported` on the server options, or return it from `resolve`,
+exactly as `scopesSupported` works; the context's value wins,
 including an empty array, and the field is omitted when neither is set. List
 every claim your ID tokens and UserInfo responses can carry: `sub`, the ones
 your `userClaims` adds, and `auth_time`, `acr` and `amr` when you report them.
@@ -2385,7 +2380,7 @@ your `userClaims` adds, and `auth_time`, `acr` and `amr` when you report them.
 Both discovery documents are sent with `Cache-Control: no-store` unless you set
 `discoveryCacheControl` on the server options, for example
 `"public, max-age=300, must-revalidate"`. The default is conservative because
-`resolve` can answer differently per request; choose a shared-cache policy once
+a `resolve` callback can answer differently per request; choose a shared-cache policy once
 the URL alone determines the document. With the two options a host has no
 reason to parse and re-serialize the document.
 
@@ -2562,9 +2557,9 @@ import type {
   AuthorizationServerServices,
   SigningKeyProvider,
 } from "@udibo/oauth2/server/authorization";
-import { BasicScope, type ClientInterface } from "@udibo/oauth2/server";
+import { Scope, type Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -2576,25 +2571,23 @@ interface AppUser {
   emailVerified?: boolean;
 }
 
-declare const resolve: () => {
-  services: AuthorizationServerServices<AppClient, AppUser, BasicScope>;
-  issuer: string;
-};
-declare const grants: AuthorizationServerGrants<AppClient, AppUser, BasicScope>;
+declare const services: AuthorizationServerServices<{ client: AppClient; user: AppUser }>;
+declare const grants: AuthorizationServerGrants<{ client: AppClient; user: AppUser }>;
 declare const signingKeys: SigningKeyProvider;
 
-const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
-  resolve,
+const authServer = new HonoAuthorizationServer<{ client: AppClient; user: AppUser }>({
+  services,
+  issuer: "https://auth.example.com",
   grants,
   scopesSupported: ["openid", "profile", "email", "read", "write"],
   signingKeys,
   userClaims: (user, scope) => {
     const claims: Record<string, unknown> = {};
-    if (scope?.has(new BasicScope("profile"))) {
+    if (scope?.has("profile")) {
       claims.preferred_username = user.username;
       claims.name = user.name;
     }
-    if (scope?.has(new BasicScope("email")) && user.email) {
+    if (scope?.has("email") && user.email) {
       claims.email = user.email;
       claims.email_verified = user.emailVerified ?? false;
     }
@@ -2604,7 +2597,7 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
 ```
 
 The `sub` claim is always the user's `id`: your user type extends
-`UserInterface`, whose `id` is a stable, non-empty string, and every access
+`User`, whose `id` is a stable, non-empty string, and every access
 token, ID token, UserInfo and introspection response states it. `userClaims`
 releases the
 optional claims, and the scope parameter is how you honor the standard `profile`
@@ -2631,7 +2624,7 @@ With `signingKeys` configured:
   this endpoint — and JWKS and UserInfo — return 404, so relying parties fail
   fast instead of reading a document missing its required members.
 
-Add `jwksEndpoint` and `userinfoEndpoint` to your `resolve` context if the
+Set `jwksEndpoint` and `userinfoEndpoint` beside `issuer` if the
 issuer-derived defaults (`${issuer}/jwks`, `${issuer}/userinfo`) don't match
 where you mounted the routes.
 
@@ -2845,7 +2838,10 @@ template both work this way.
 ```ts
 import type { Context } from "hono";
 import type { HonoAuthenticateUserFn } from "@udibo/oauth2/hono/authorization-server";
-import { satisfiesAuthenticationRequest } from "@udibo/oauth2/server";
+import {
+  type Client,
+  satisfiesAuthenticationRequest,
+} from "@udibo/oauth2/server";
 
 interface AppUser {
   id: string;
@@ -2860,7 +2856,7 @@ interface AppSession {
 
 declare function readSession(c: Context): Promise<AppSession | undefined>;
 
-const authenticateUser: HonoAuthenticateUserFn<AppUser> = async (
+const authenticateUser: HonoAuthenticateUserFn<{ client: Client; user: AppUser }> = async (
   c,
   authentication,
 ) => {
@@ -3937,24 +3933,13 @@ routing. For a Hono app you use its subclass `HonoResourceServer` (from
 
 The resource server itself never talks to a database or an identity provider. It
 delegates token lookup to a `tokenService` — any object implementing
-`TokenReaderInterface` from `@udibo/oauth2/server`:
+`TokenReader` from `@udibo/oauth2/server`:
 
 ```ts
-import type {
-  ScopeInterface,
-  BasicScope,
-  ClientInterface,
-  Token,
-} from "@udibo/oauth2/server";
+import type { OAuth2Types, Token } from "@udibo/oauth2/server";
 
-interface TokenReaderInterface<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
-  getToken(
-    accessToken: string,
-  ): Promise<Token<Client, User, Scope> | undefined>;
+interface TokenReader<App extends OAuth2Types> {
+  getToken(accessToken: string): Promise<Token<App> | undefined>;
 }
 ```
 
@@ -3987,7 +3972,7 @@ interface User {
   username?: string;
 }
 
-const tokenReader = new IntrospectionTokenReader<Client, User>({
+const tokenReader = new IntrospectionTokenReader<{ client: Client; user: User }>({
   introspectionEndpoint: "https://auth.example.com/oauth2/introspect",
   clientId: "my-api",
   clientSecret: process.env.INTROSPECTION_CLIENT_SECRET!,
@@ -4024,7 +4009,7 @@ the seam for mTLS, retries, or a different bound; note that an injected `fetch`
 which ignores `AbortSignal` also ignores `fetchTimeoutMs`:
 
 ```ts ignore
-const tokenReader = new IntrospectionTokenReader<Client, User>({
+const tokenReader = new IntrospectionTokenReader<{ client: Client; user: User }>({
   // …
   fetch: (input, init) =>
     fetch(input, { ...init, signal: AbortSignal.timeout(2_000) }),
@@ -4048,7 +4033,7 @@ only when its `token_type` names a bearer token, so a refresh token presented as
 `Authorization: Bearer …` resolves to `undefined` (`invalid_token`) rather than
 bypassing rotation and reuse detection. The consequence is that this reader
 cannot read an authorization server that omits `token_type` from active
-responses. A custom `TokenReaderInterface` over introspection needs the same
+responses. A custom `TokenReader` over introspection needs the same
 check.
 
 ## Strategy 2: Local JWT validation against the JWKS endpoint
@@ -4077,7 +4062,7 @@ interface User {
   username?: string;
 }
 
-const tokenReader = new JwksTokenReader<Client, User>({
+const tokenReader = new JwksTokenReader<{ client: Client; user: User }>({
   issuer: "https://auth.example.com",
   audience: "https://api.example.com",
   getClient: (claims) => ({ id: String(claims.client_id) }),
@@ -4213,7 +4198,7 @@ interface User {
   id: string;
 }
 
-const tokenReader = new CombinedTokenReader<Client, User>({
+const tokenReader = new CombinedTokenReader<{ client: Client; user: User }>({
   jwt: new JwksTokenReader({
     issuer: "https://auth.example.com",
     audience: "https://api.example.com",
@@ -4256,7 +4241,7 @@ one authorization server serves several APIs, check the introspected
 introspection reports an `aud` you can check.
 
 A fourth option worth naming: if your API shares a database with the
-authorization server, implement `TokenReaderInterface` directly against that
+authorization server, implement `TokenReader` directly against that
 token table — no HTTP and no JWT parsing. The
 [`app-with-own-auth`](https://github.com/udibo/oauth2/tree/main/typescript/examples/hono/app-with-own-auth)
 example uses this in-process shape.
@@ -4264,8 +4249,8 @@ example uses this in-process shape.
 ## A minimal protected API
 
 With a token reader in hand, construct the Hono resource server and mount its
-middleware. The `resolve` option supplies the services for each request; for an
-application API it's a constant function returning the same reader every time.
+middleware. The `services` option holds the token reader it checks every
+request with.
 
 ```ts
 import { Hono } from "hono";
@@ -4273,7 +4258,7 @@ import {
   HonoResourceServer,
   type HonoResourceServerVariables,
 } from "@udibo/oauth2/hono/resource-server";
-import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import type { TokenReader } from "@udibo/oauth2/server";
 
 interface Client {
   id: string;
@@ -4284,15 +4269,15 @@ interface User {
   username?: string;
 }
 
-declare const tokenReader: TokenReaderInterface<Client, User>;
+declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
-const resourceServer = new HonoResourceServer<Client, User>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
+  services: { tokenService: tokenReader },
   realm: "Example API",
 });
 
 const app = new Hono<{
-  Variables: HonoResourceServerVariables<Client, User>;
+  Variables: HonoResourceServerVariables<{ client: Client; user: User }>;
 }>();
 
 app.get("/api/public", (c) => c.json({ message: "No token required." }));
@@ -4332,7 +4317,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 
 declare const app: Hono;
-declare const resourceServer: HonoResourceServer<{ id: string }, { id: string }>;
+declare const resourceServer: HonoResourceServer<{ client: { id: string }; user: { id: string } }>;
 
 app.use("/api/*", bodyLimit({ maxSize: 64 * 1024 }));
 app.use("/api/*", resourceServer.protect());
@@ -4347,7 +4332,7 @@ the authenticated context on `res.locals`, so `getContext(res)` reads it back:
 ```ts
 import express from "express";
 import { ExpressResourceServer } from "@udibo/oauth2/express/resource-server";
-import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import type { TokenReader } from "@udibo/oauth2/server";
 
 interface Client {
   id: string;
@@ -4357,10 +4342,10 @@ interface User {
   id: string;
 }
 
-declare const tokenReader: TokenReaderInterface<Client, User>;
+declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
-const resourceServer = new ExpressResourceServer<Client, User>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+const resourceServer = new ExpressResourceServer<{ client: Client; user: User }>({
+  services: { tokenService: tokenReader },
   realm: "Example API",
 });
 
@@ -4398,7 +4383,7 @@ resource server accepts bound tokens under the `DPoP` scheme:
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import {
   MemoryDpopReplayStore,
-  type TokenReaderInterface,
+  type TokenReader,
 } from "@udibo/oauth2/server";
 
 interface Client {
@@ -4409,13 +4394,11 @@ interface User {
   id: string;
 }
 
-declare const tokenReader: TokenReaderInterface<Client, User>;
+declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
-const resourceServer = new HonoResourceServer<Client, User>({
-  resolve: () => ({
-    services: { tokenService: tokenReader },
-    origin: "https://api.example.com",
-  }),
+const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
+  services: { tokenService: tokenReader },
+  origin: "https://api.example.com",
   dpop: { replayStore: new MemoryDpopReplayStore() },
 });
 ```
@@ -4443,10 +4426,10 @@ token lookup — and emits the identical `insufficient_scope` response:
 ```ts
 import type { Handler, Hono } from "hono";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
 declare const app: Hono;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 declare const listItems: Handler;
 declare const createItem: Handler;
 
@@ -4476,10 +4459,10 @@ authorization server's `introspectionClaims` option is what puts them there):
 ```ts
 import type { Handler, Hono } from "hono";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import { Scope, type Client } from "@udibo/oauth2/server";
 
 declare const app: Hono;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 declare const createPost: Handler;
 declare const removePost: Handler;
 
@@ -4487,7 +4470,10 @@ app.use("/api/*", resourceServer.protect());
 
 app.post(
   "/api/posts",
-  resourceServer.require({ scope: ["posts:write"], permission: ["posts:write"] }),
+  resourceServer.require({
+    scope: new Scope("posts:write"),
+    permission: ["posts:write"],
+  }),
   createPost,
 );
 
@@ -4520,10 +4506,10 @@ on the object in a handler, where the semantics stay visible:
 ```ts
 import type { Context } from "hono";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
 declare const c: Context;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 
 const { authorization } = resourceServer.getContext(c);
 authorization.can("posts:write"); // permission — the recommended check
@@ -4661,7 +4647,7 @@ logs.
 
 ```ts
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import type { TokenReader } from "@udibo/oauth2/server";
 
 interface Client {
   id: string;
@@ -4672,10 +4658,10 @@ interface User {
   username?: string;
 }
 
-declare const tokenReader: TokenReaderInterface<Client, User>;
+declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
-const resourceServer = new HonoResourceServer<Client, User>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
+  services: { tokenService: tokenReader },
   realm: "Example API",
   errorFormat: "problem-details",
 });
@@ -4781,11 +4767,11 @@ request, then your `resourceServer.protect()` validates it as usual:
 import type { Hono } from "hono";
 import type { HonoBff } from "@udibo/oauth2/hono/bff";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
 declare const app: Hono;
 declare const bff: HonoBff;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 
 app.use("/api/*", bff.attachToken(), resourceServer.protect());
 ```
@@ -5360,7 +5346,7 @@ and its token service:
 
 ```ts
 import { expect, test } from "vitest";
-import { BasicScope } from "@udibo/oauth2/server";
+import { Scope } from "@udibo/oauth2/server";
 import { createAuthenticatedTestSession } from "@udibo/oauth2/hono/bff/testing";
 import type { HonoBff } from "@udibo/oauth2/hono/bff";
 import type { TokenStore } from "@udibo/oauth2/server/authorization";
@@ -5369,8 +5355,7 @@ import type { Hono } from "hono";
 declare const app: Hono;
 declare const bff: HonoBff;
 declare const tokenService: TokenStore<
-  { id: string },
-  { id: string }
+  { client: { id: string }; user: { id: string } }
 >;
 
 test("an authenticated user can read the protected route", async () => {
@@ -5378,7 +5363,7 @@ test("an authenticated user can read the protected route", async () => {
     tokenService,
     client: { id: "app" },
     user: { id: "user-1" },
-    scope: new BasicScope("read"),
+    scope: new Scope("read"),
     claims: { sub: "user-1" },
   });
   const response = await app.request("/api/me", {
@@ -5627,17 +5612,17 @@ column runs every family case, and each case sees only its own families. Pass
 the store keeps only scopes from a fixed vocabulary:
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import type {
-  ClientServiceInterface,
-  UserServiceInterface,
+  ClientService,
+  UserService,
 } from "@udibo/oauth2/server/authorization";
 import {
   type ContractTokenStore,
   runTokenStoreContractTests,
 } from "@udibo/oauth2/testing/contract";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 interface AppUser {
@@ -5645,21 +5630,21 @@ interface AppUser {
   username: string;
 }
 declare function freshTokenServices(): Promise<{
-  userService: UserServiceInterface<AppUser>;
-  clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: ContractTokenStore<AppClient, AppUser>;
+  userService: UserService<AppUser>;
+  clientService: ClientService<{ client: AppClient; user: AppUser }>;
+  tokenService: ContractTokenStore<{ client: AppClient; user: AppUser }>;
 }>;
 declare function addUser(
-  service: UserServiceInterface<AppUser>,
+  service: UserService<AppUser>,
   user: AppUser,
   password: string,
 ): Promise<void>;
 declare function addClient(
-  service: ClientServiceInterface<AppClient, AppUser>,
+  service: ClientService<{ client: AppClient; user: AppUser }>,
   client: AppClient,
 ): Promise<void>;
 
-runTokenStoreContractTests<AppClient, AppUser>({
+runTokenStoreContractTests<{ client: AppClient; user: AppUser }>({
   makeServices: freshTokenServices,
   addUser,
   addClient,
@@ -5680,7 +5665,7 @@ start, and
 client with a user and one without:
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import type {
   TokenGenerator,
   TokenPolicy,
@@ -5690,27 +5675,27 @@ import {
   runTokenPolicyContractTests,
 } from "@udibo/oauth2/testing/contract";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 interface AppUser {
   id: string;
   username: string;
 }
-declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
-declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
+declare const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }>;
+declare const tokenGenerator: TokenGenerator<{ client: AppClient; user: AppUser }>;
 
-runTokenPolicyContractTests<AppClient, AppUser>({
+runTokenPolicyContractTests<{ client: AppClient; user: AppUser }>({
   makePolicy: () => tokenPolicy,
   supportedScope: "openid",
 });
-runTokenGeneratorContractTests<AppClient, AppUser>({
+runTokenGeneratorContractTests<{ client: AppClient; user: AppUser }>({
   makeGenerator: () => tokenGenerator,
 });
 ```
 
 The identity user suite covers `IdentityUserStore`, separately from the OAuth2
-`UserServiceInterface`. Its fixture supplies your application's valid sign-up
+`UserService`. Its fixture supplies your application's valid sign-up
 profiles and deterministic lookup keys. Enable `legacyCredentials` when your
 store imports password hashes from another system; the rest of the suite always
 runs:
@@ -5783,10 +5768,10 @@ and its insert, as in `MemoryTokenStore`. The suite then overlaps whole
 calls, which proves nothing about a gap inside `rotate`:
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import type {
-  ClientServiceInterface,
-  UserServiceInterface,
+  ClientService,
+  UserService,
 } from "@udibo/oauth2/server/authorization";
 import {
   type RotationTokenStore,
@@ -5794,7 +5779,7 @@ import {
   type TokenRotationBarriers,
 } from "@udibo/oauth2/testing/contract";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 interface AppUser {
@@ -5802,21 +5787,21 @@ interface AppUser {
   username: string;
 }
 declare function freshTokenServices(barriers: TokenRotationBarriers): Promise<{
-  userService: UserServiceInterface<AppUser>;
-  clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: RotationTokenStore<AppClient, AppUser>;
+  userService: UserService<AppUser>;
+  clientService: ClientService<{ client: AppClient; user: AppUser }>;
+  tokenService: RotationTokenStore<{ client: AppClient; user: AppUser }>;
 }>;
 declare function addUser(
-  service: UserServiceInterface<AppUser>,
+  service: UserService<AppUser>,
   user: AppUser,
   password: string,
 ): Promise<void>;
 declare function addClient(
-  service: ClientServiceInterface<AppClient, AppUser>,
+  service: ClientService<{ client: AppClient; user: AppUser }>,
   client: AppClient,
 ): Promise<void>;
 
-runTokenRotationContractTests<AppClient, AppUser>({
+runTokenRotationContractTests<{ client: AppClient; user: AppUser }>({
   makeServices: freshTokenServices,
   addUser,
   addClient,
@@ -5846,19 +5831,19 @@ and inserting the token, and only a store that never awaits between them sets
 `exchangeAwaitsBarrier: false`, as `MemoryTokenStore` does:
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import type {
-  AuthorizationCodeServiceInterface,
+  AuthorizationCodeService,
   AuthorizationCodeTokenStore,
-  ClientServiceInterface,
-  UserServiceInterface,
+  ClientService,
+  UserService,
 } from "@udibo/oauth2/server/authorization";
 import {
   type CodeExchangeBarriers,
   runCodeExchangeContractTests,
 } from "@udibo/oauth2/testing/contract";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 interface AppUser {
@@ -5866,25 +5851,23 @@ interface AppUser {
   username: string;
 }
 declare function freshCodeStores(barriers: CodeExchangeBarriers): Promise<{
-  userService: UserServiceInterface<AppUser>;
-  clientService: ClientServiceInterface<AppClient, AppUser>;
-  authorizationCodeService: AuthorizationCodeServiceInterface<
-    AppClient,
-    AppUser
-  >;
-  tokenService: AuthorizationCodeTokenStore<AppClient, AppUser>;
+  userService: UserService<AppUser>;
+  clientService: ClientService<{ client: AppClient; user: AppUser }>;
+  authorizationCodeService: AuthorizationCodeService<
+    { client: AppClient; user: AppUser }>;
+  tokenService: AuthorizationCodeTokenStore<{ client: AppClient; user: AppUser }>;
 }>;
 declare function addUser(
-  service: UserServiceInterface<AppUser>,
+  service: UserService<AppUser>,
   user: AppUser,
   password: string,
 ): Promise<void>;
 declare function addClient(
-  service: ClientServiceInterface<AppClient, AppUser>,
+  service: ClientService<{ client: AppClient; user: AppUser }>,
   client: AppClient,
 ): Promise<void>;
 
-runCodeExchangeContractTests<AppClient, AppUser>({
+runCodeExchangeContractTests<{ client: AppClient; user: AppUser }>({
   makeServices: freshCodeStores,
   addUser,
   addClient,
@@ -8000,7 +7983,7 @@ How a model written for those libraries maps onto the package's services:
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `getAccessToken`                                | `getToken` on the token service, which is all a resource server needs                              |
 | `getRefreshToken`                               | `getRefreshToken` on the token service                                                             |
-| `getClient(id, secret)`                         | `ClientServiceInterface.get(id)` and `getAuthenticated(id, secret)`                                |
+| `getClient(id, secret)`                         | `ClientService.get(id)` and `getAuthenticated(id, secret)`                                |
 | `saveToken`                                     | `save` and `saveRefreshToken`, `exchangeCode` for the code grant, and `rotate` for a refresh       |
 | `revokeToken`                                   | `revoke` for the revocation endpoint; `rotate` claims the old token on a refresh                   |
 | `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                                 |
@@ -8629,7 +8612,7 @@ accepting both issuers needs no second resource server. Chain a `JwksTokenReader
 for the destination with the reader you already use for the old tokens:
 
 ```ts
-import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import type { TokenReader } from "@udibo/oauth2/server";
 import { JwksTokenReader } from "@udibo/oauth2/server/resource";
 
 interface Client {
@@ -8640,17 +8623,17 @@ interface User {
   id: string;
 }
 
-declare const previousTokens: TokenReaderInterface<Client, User>;
+declare const previousTokens: TokenReader<{ client: Client; user: User }>;
 declare const previousClientIds: string[];
 
-const destinationTokens = new JwksTokenReader<Client, User>({
+const destinationTokens = new JwksTokenReader<{ client: Client; user: User }>({
   issuer: "https://auth.example.com",
   audience: "https://api.example.com",
   getClient: (claims) => ({ id: String(claims.client_id) }),
   getUser: (claims) => ({ id: claims.sub }),
 });
 
-export const tokenReader: TokenReaderInterface<Client, User> = {
+export const tokenReader: TokenReader<{ client: Client; user: User }> = {
   async getToken(accessToken) {
     let failure: unknown;
     try {
@@ -8842,7 +8825,7 @@ cookie.
 | ---------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | BFF session                  | `SessionStore`                                     | Enforce expiry and revocation; stateful `update` must never recreate a missing session                                                    |
 | Pending browser login        | `AuthRequestStorage` / `AuthRequestStorageFactory` | Preserve state and PKCE verifier across redirects; bind completion to the initiating browser; atomic single-use `take` of a shared record |
-| Authorization codes          | `AuthorizationCodeServiceInterface`                | Atomic single-use consumption, expiry, client and redirect binding                                                                        |
+| Authorization codes          | `AuthorizationCodeService`                | Atomic single-use consumption, expiry, client and redirect binding                                                                        |
 | Tokens                       | `TokenStore`                            | Protect stored token material; atomic revocation/rotation claims                                                                          |
 | App credentials              | `IdentityUserStore`                                | Persist the complete credential, including `params`; unique identifiers                                                                   |
 | Reset and verification links | `TokenFlowStore`                                   | Expiring, single-use records; implement invalidation capabilities your app needs                                                          |
@@ -8862,8 +8845,7 @@ requested scopes, session lifetimes, and storage configuration in deployment
 configuration. Validate required values at startup. Do not silently fall back to
 demo secrets or localhost URLs in production.
 
-For an app-owned issuer, construct `resolve` with the configured services and
-issuer. Do not derive the issuer or emailed links from an unvalidated `Host`
+For an app-owned issuer, pass the configured `services` and `issuer`. Do not derive the issuer or emailed links from an unvalidated `Host`
 header.
 
 ## Secrets
@@ -9946,7 +9928,7 @@ interface ApiUser {
   id: string;
 }
 
-const tokenReader = new JwksTokenReader<ApiClient, ApiUser>({
+const tokenReader = new JwksTokenReader<{ client: ApiClient; user: ApiUser }>({
   issuer: "http://127.0.0.1:9000",
   audience: "https://api.example.com",
   getClient: (claims) => ({ id: String(claims.client_id) }),
@@ -10368,7 +10350,7 @@ validated, a redirect to the client with `error=…`).
 | signing-key                 | `SigningKeyProvider` (`signingKeys`)                                 | `mintIdToken` (`getSigningKey`) and `GET /jwks` (`getPublicJwks`)                                                                                                                                                                                                                                           | no (unset → OIDC surface off)                                 | blocks          | `getSigningKey` throw → token-endpoint `server_error`; `getPublicJwks` throw → JWKS-endpoint error response                                                                                                                             |
 | redirect-guard              | `IsPublicSuffix` (`isPublicSuffix`)                                  | `GET /authorize`, validating a wildcard `redirect_uri`                                                                                                                                                                                                                                                      | no (unset → wildcards refused)                                | blocks          | Caught before a redirect URI is chosen → direct error response (bundled impl never throws). Must be sync, no I/O                                                                                                                        |
 | challenge-method            | `ChallengeMethods` (`challengeMethods`)                              | PKCE verification during the code→token exchange                                                                                                                                                                                                                                                            | no (defaults to `S256`)                                       | blocks          | Converted to a token-endpoint error response                                                                                                                                                                                            |
-| client-store                | `ClientServiceInterface` (`clientService`)                           | Client lookup/auth on every token/revoke/introspect/device call                                                                                                                                                                                                                                             | yes                                                           | blocks          | `undefined` → `invalid_client`; other throws converted to an error response                                                                                                                                                             |
+| client-store                | `ClientService` (`clientService`)                           | Client lookup/auth on every token/revoke/introspect/device call                                                                                                                                                                                                                                             | yes                                                           | blocks          | `undefined` → `invalid_client`; other throws converted to an error response                                                                                                                                                             |
 | token-store                 | `TokenStore` (`tokenService`)                                        | Token storage, refresh, revoke, introspect                                                                                                                                                                                                                                                                  | yes                                                           | blocks          | Converted to a token-endpoint error response                                                                                                                                                                                            |
 | token-policy                | `TokenPolicy` (`tokenPolicy`)                                        | Scope and expiry decisions during issuance and refresh                                                                                                                                                                                                                                                      | yes                                                           | blocks          | Converted to a token-endpoint error response                                                                                                                                                                                            |
 | token-generator             | `TokenGenerator` (`tokenGenerator`)                                  | Minting access and refresh token strings                                                                                                                                                                                                                                                                    | yes                                                           | blocks          | Converted to a token-endpoint error response                                                                                                                                                                                            |
@@ -10377,10 +10359,9 @@ validated, a redirect to the client with `error=…`).
 | code-reuse                  | `onCodeReuse` (`AuthorizationCodeGrantOptions`)                      | A claimed authorization code is presented again and `revokeCode` revoked the tokens issued from it; not for another client's replay when `revokeCode` honors `client`, nor for a replay by a client that did not authenticate with its secret unless it presents the `code_verifier` that redeemed the code | no                                                            | fire-and-forget | Isolated: caught and logged, never rethrown, so a throw can't change the `invalid_grant` a replayed code yields                                                                                                                         |
 | refresh-cap                 | `refreshTokenFamilyExpiresAt` (`TokenPolicy`)                        | Refresh-token issuance and rotation                                                                                                                                                                                                                                                                         | no (absent → uncapped)                                        | blocks          | A past cap → `invalid_grant`; other throws → token-endpoint error response                                                                                                                                                              |
 | accepted-scope              | `acceptedScope` (`TokenPolicy`)                                      | Scope narrowing during issuance                                                                                                                                                                                                                                                                             | yes (with the policy)                                         | blocks          | `{ kind: "reject" }` → `invalid_scope`; other throws converted                                                                                                                                                                          |
-| authorization-code-store    | `AuthorizationCodeServiceInterface` (`authorizationCodeService`)     | Authorize (mint code) and code→token exchange                                                                                                                                                                                                                                                               | with the code grant                                           | blocks          | Missing/expired → `invalid_grant`; other throws converted                                                                                                                                                                               |
-| device-code-store           | `DeviceAuthorizationServiceInterface` (`deviceAuthorizationService`) | Device-authorization request and polling                                                                                                                                                                                                                                                                    | with the device grant                                         | blocks          | RFC 8628 codes (`authorization_pending`, `slow_down`, `expired_token`, …); other throws converted                                                                                                                                       |
-| user-authenticator          | `UserServiceInterface` (`userService`)                               | `PasswordGrant.token` — the only MFA-enforcement point for the (deprecated) password grant                                                                                                                                                                                                                  | with the password grant                                       | blocks          | `undefined` → `invalid_grant`; a thrown OAuth2 error surfaces verbatim, other throws → `server_error`                                                                                                                                   |
-| scope-constructor           | `ScopeConstructor` (`Scope`)                                         | Parsing/comparing scope strings                                                                                                                                                                                                                                                                             | no (defaults to `BasicScope`)                                 | blocks          | Follows its host flow's conversion path                                                                                                                                                                                                 |
+| authorization-code-store    | `AuthorizationCodeService` (`authorizationCodeService`)     | Authorize (mint code) and code→token exchange                                                                                                                                                                                                                                                               | with the code grant                                           | blocks          | Missing/expired → `invalid_grant`; other throws converted                                                                                                                                                                               |
+| device-code-store           | `DeviceAuthorizationService` (`deviceAuthorizationService`) | Device-authorization request and polling                                                                                                                                                                                                                                                                    | with the device grant                                         | blocks          | RFC 8628 codes (`authorization_pending`, `slow_down`, `expired_token`, …); other throws converted                                                                                                                                       |
+| user-authenticator          | `UserService` (`userService`)                               | `PasswordGrant.token` — the only MFA-enforcement point for the (deprecated) password grant                                                                                                                                                                                                                  | with the password grant                                       | blocks          | `undefined` → `invalid_grant`; a thrown OAuth2 error surfaces verbatim, other throws → `server_error`                                                                                                                                   |
 
 ## Resource server — `@udibo/oauth2/server/resource`
 
@@ -10392,7 +10373,7 @@ down issuer (`temporarily_unavailable`) distinct from an invalid token
 | Trigger point     | Symbol                                          | Fires                                                  | Required                      | Control | On throw                                                                                   |
 | ----------------- | ----------------------------------------------- | ------------------------------------------------------ | ----------------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | services-resolver | `resolve` (`ResourceServerOptions`)             | Top of `authenticate()`, after the bearer is extracted | yes                           | blocks  | Propagates to the handler boundary; a non-OAuth2 throw → `server_error`                    |
-| token-reader      | `TokenReaderInterface` (`tokenService`)         | `authenticate()` validates the access token            | yes                           | blocks  | `undefined` → `invalid_token`; a reader may throw `temporarily_unavailable`/`server_error` |
+| token-reader      | `TokenReader` (`tokenService`)         | `authenticate()` validates the access token            | yes                           | blocks  | `undefined` → `invalid_token`; a reader may throw `temporarily_unavailable`/`server_error` |
 | token-owner       | `getClient` / `getUser` (both readers' options) | After a token validates, to resolve client/user        | `getClient` yes, `getUser` no | blocks  | **Not wrapped — a throw propagates out of `getToken` raw** (surfaces as `server_error`)    |
 | reader-fetch      | `fetch` (both readers' options)                 | Introspection POST / JWKS + discovery fetch            | no                            | blocks  | Wrapped: transport/5xx → `temporarily_unavailable`, 4xx / bad body → `server_error`        |
 
@@ -10977,7 +10958,7 @@ has these limits:
   it by default.
 - **The password grant does not enforce MFA, and cannot.** A token request has
   no interactive step, so `PasswordGrant` issues tokens for whatever user
-  `UserServiceInterface.getAuthenticated` returns — including a user enrolled in
+  `UserService.getAuthenticated` returns — including a user enrolled in
   a second factor. Registering the grant is therefore an opt-out of MFA unless
   your `getAuthenticated` enforces the policy itself: return `undefined`, or
   throw an OAuth2 error (`InvalidGrantError` surfaces as `invalid_grant`), for
@@ -11656,7 +11637,7 @@ subpath is a compatibility change.
   conforming OAuth2/OIDC client is a breaking change even if no TypeScript
   signature moved. Accepting a request that used to be refused, such as an
   authorization request sent as a form `POST`, is additive.
-- The documented storage/service seams (`ClientServiceInterface`,
+- The documented storage/service seams (`ClientService`,
   `TokenStore`, `IdentityUserStore`, `RateLimitStore`, …): **adding a
   required member is breaking**; adding an optional member is not.
 
@@ -11678,6 +11659,215 @@ a major.
 - Rename exports without a deprecation window (post-1.0).
 - Change defaults to something less secure. Defaults only ever tighten, and a
   tightening default is documented as breaking.
+
+---
+
+<!-- llms-full:source=docs/upgrade-to-the-standard.md -->
+
+# Upgrade to the cross-language standard
+
+This release moves `@udibo/oauth2` onto the API standard that every language
+port shares (the repository's `PORTING.md`). It breaks the TypeScript API in
+one release so later releases do not have to. Most of the change is
+mechanical, and a codemod does that part.
+
+## 1. Upgrade, then run the codemod
+
+The codemod ships in the package from 0.104.0 on, so upgrade first, commit or
+stash your work so you can review the diff on its own, then run it:
+
+```sh
+npm install @udibo/oauth2@^0.104.0
+node node_modules/@udibo/oauth2/codemods/migrate-to-standard.mjs --dry-run src
+node node_modules/@udibo/oauth2/codemods/migrate-to-standard.mjs src
+```
+
+It works the same under pnpm and Yarn, whose `node_modules` entries are
+symbolic links. With Deno or JSR there is no `node_modules`; install the npm
+package once into a scratch folder and run the script from there:
+
+```sh
+npm install --no-save --prefix /tmp/oauth2-codemod @udibo/oauth2@^0.104.0
+node /tmp/oauth2-codemod/node_modules/@udibo/oauth2/codemods/migrate-to-standard.mjs src
+```
+
+In a checkout of this repository, the script is
+`typescript/codemods/migrate-to-standard.mjs`. It needs no dependencies and
+rewrites only `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs`
+files that import from `@udibo/oauth2`. Running it a second time changes
+nothing more. Run your formatter afterwards, since the rewritten type
+arguments can make lines longer.
+
+The codemod does the following:
+
+- **Renames exports.** It renames these exports and every use of them, and keeps
+  your local name with `as` where the new name is already taken in the file:
+  - `ClientInterface` becomes `Client`
+  - `UserInterface` becomes `User`
+  - `TokenReaderInterface` becomes `TokenReader`
+  - `ClientServiceInterface` becomes `ClientService`
+  - `UserServiceInterface` becomes `UserService`
+  - `AuthorizationCodeServiceInterface` becomes `AuthorizationCodeService`
+  - `DeviceAuthorizationServiceInterface` becomes `DeviceAuthorizationService`
+  - `OAuth2ClientInterface` becomes `OAuth2Client`
+  - `BasicScope` and `ScopeInterface` both become `Scope`
+- **Collapses type arguments.** It turns client, user and scope type arguments
+  into one object and drops the scope argument. For example,
+  `Token<AppClient, AppUser, BasicScope>` becomes
+  `Token<{ client: AppClient; user: AppUser }>`, and
+  `new MemoryTokenStore<AppClient, AppUser>()` becomes
+  `new MemoryTokenStore<{ client: AppClient; user: AppUser }>()`. A type that
+  only ever involved the client, such as `HandleConsentFn<AppClient>`, keeps
+  that one argument.
+- **Rewrites scope set operations.**
+  - `BasicScope.union(a, b)` becomes `a.union(b)`, and likewise for
+    `intersection`.
+  - `BasicScope.from(a)` becomes `a`.
+  - `scope.has(new BasicScope("read"))` becomes `scope.has("read")`.
+  - Any other `has(new BasicScope(x))` becomes `isSupersetOf(new Scope(x))`,
+    which keeps its meaning for a value with several tokens.
+- **Keeps object keys.** `{ BasicScope: 1 }` keeps its key, and a shorthand
+  `{ BasicScope }` becomes `{ BasicScope: Scope }`.
+- **Aliases a name it adds.** Where it fills in a default `Client` or `User`
+  type and the file already uses that name for something else, it imports the
+  library's type as `OAuth2AppClient` or `OAuth2AppUser`.
+
+It does not rewrite:
+
+- a namespace import (`import * as oauth2 from "@udibo/oauth2/server"`); it
+  prints a note, and you rename the members by hand;
+- an `import("@udibo/oauth2/server").ClientInterface` type;
+- code inside template literals;
+- files that reach the library's names only through your own re-exports (a
+  barrel file). Run it on the barrel as well, then fix the files that import
+  from the barrel by hand.
+
+Then run the type checker. Anything left is something the codemod could not
+rewrite safely.
+
+## 2. Fix what the type checker reports
+
+**Scope is immutable.**
+`add`, `remove` and `clear` no longer exist. Build a new value instead, for
+example `scope = scope.union(new Scope("write"))` or
+`scope.difference(other)`.
+
+**`has` takes one token.**
+`scope.has(otherScope)` no longer compiles. Use `scope.isSupersetOf(otherScope)`
+for "has all of these", or `scope.has("read")` for one token.
+
+**No pluggable scope type.**
+`ScopeConstructor` and the `Scope` option on servers and grants are gone. Parse
+with `new Scope(text)`, or `Scope.fromTokens(tokens)` for a list. A malformed
+scope string throws `ScopeSyntaxError`; at a request's `scope` parameter the
+server answers `invalid_scope`.
+
+**`require({ scope })` takes a `Scope`.**
+`RequireConditions.scope` is a `Scope` instead of a string array:
+`resourceServer.require({ scope: new Scope("read write") })`.
+
+## 3. Behavior changes to review
+
+**Errors the client raised are no longer relayed.**
+`DirectClient` and `BffClient` mark every OAuth2 error they raise as upstream.
+That includes an error response from another server, and an error the client
+raised about that exchange, such as a malformed response or a timeout.
+`isUpstreamOAuth2Error(error)` tells you whether an error is marked.
+
+When application code lets such an error reach a server endpoint, the endpoint
+now answers `server_error` and keeps the original as the unexposed `cause`.
+Before, a foreign `4xx` such as `invalid_client` passed through to your own
+caller. If you meant to answer with a specific error, catch the upstream error
+and throw your own, for example
+`throw new InvalidGrantError("upstream refused")`.
+
+**A malformed scope string in your own code is a `server_error`.**
+`new BasicScope(text)` threw `InvalidScopeError`, answered `400
+invalid_scope`. `new Scope(text)` throws `ScopeSyntaxError`, a plain
+`SyntaxError`, which an endpoint answers `500 server_error`. The server's own
+parsing of a request's `scope` parameter still answers `invalid_scope`. Where
+your code parses text a caller sent, catch `ScopeSyntaxError` and throw
+`InvalidScopeError` yourself. A stored scope string that is not valid RFC 6749
+syntax is now a `server_error` when it is read back.
+
+**Errors without an OAuth2 code are unchanged.** An endpoint answers anything
+that is not an OAuth2 error with `server_error`, as 0.103 did. That includes
+an `HttpError` with a `4xx` status but no `error` extension. An OAuth2 error
+your own code constructs, such as `new InvalidGrantError()`, is still answered
+as itself.
+
+**A cancelled request propagates.** When a store, hook or policy rejects with
+an `AbortError`, the endpoint method now rejects with that same error instead
+of answering `server_error`, so your framework sees a cancellation rather than
+a failure. A `TimeoutError` is still answered `server_error`.
+`DirectClient.pollDeviceToken` now rejects with the signal's reason when its
+`signal` aborts, instead of `AccessDeniedError`.
+
+**`Scope.has` checks its argument.** `has` throws a `TypeError` when given
+anything other than a string, such as a `Scope`. A string holding several
+tokens is never held; use `isSupersetOf` for a set.
+
+**Missing services are reported at construction.** With the `services`
+option, an `AuthorizationServer` whose grants need a service that `services`
+does not provide throws a `TypeError` when it is constructed. With `resolve`,
+the check still runs on each request and answers `server_error`.
+
+**`scopeSatisfies` applies to an authorization server's resource server.**
+`AuthorizationServer` accepted the option and ignored it. It now passes it to
+`server.resourceServer`. The UserInfo endpoint's `openid` check stays exact.
+
+**Scope requirements have fixed edges.**
+An empty requirement is always met, and an absent or empty grant never meets a
+non-empty one. Between those, `ResourceServer`'s new `scopeSatisfies` option
+can let one scope imply another, such as `repo` implying `repo:read`. Without
+it, the check is set containment.
+
+**Grant types are checked for syntax.**
+A `grant_type` must be non-empty visible ASCII. An extra grant with any other
+grant type is refused when the server is constructed, and the token endpoint
+answers `unsupported_grant_type` for a malformed value, as it already did for
+an unknown one.
+
+## 4. Optional: pass services directly
+
+A server that uses the same services for every request no longer needs a
+constant `resolve`:
+
+```ts
+import { HonoAuthorizationServer } from "@udibo/oauth2/hono/authorization-server";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+import type { Client, TokenReader, User } from "@udibo/oauth2/server";
+import {
+  type AuthorizationServerServices,
+  ClientCredentialsGrant,
+} from "@udibo/oauth2/server/authorization";
+
+type App = { client: Client; user: User };
+declare const tokenReader: TokenReader<App>;
+declare const services: AuthorizationServerServices<App>;
+
+const resourceServer = new HonoResourceServer({
+  services: { tokenService: tokenReader },
+});
+
+const authServer = new HonoAuthorizationServer<App>({
+  services,
+  issuer: "https://auth.example.com",
+  grants: { clientCredentials: new ClientCredentialsGrant() },
+});
+```
+
+`resolve` still works, for a server that picks its services per request. Give
+one or the other: a server given both, or neither, throws a `TypeError` at
+construction. With `resolve`, the issuer, endpoint URLs and `origin` come from
+its result, never from the options beside it.
+
+## Fixed in this release
+
+`TokenExchangeGrant` used to compare actor claims by key order. A store that
+reorders JSON keys, as Postgres `jsonb` does, made exchanging an
+already-delegated token fail with `server_error`. It now compares the claims
+structurally.
 
 ---
 

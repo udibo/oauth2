@@ -62,10 +62,16 @@ describe("MemoryUserService credential accessors", () => {
 describe("MemoryTokenStore.isWithinReplayGrace", () => {
   async function tokenStore() {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
     });
@@ -73,7 +79,7 @@ describe("MemoryTokenStore.isWithinReplayGrace", () => {
     const client: TestClient = { id: "client-1" };
     await userService.add(user, "hunter2hunter2");
     await clientService.add(client);
-    const token: RefreshToken<TestClient, TestUser> = {
+    const token: RefreshToken<{ client: TestClient; user: TestUser }> = {
       accessToken: crypto.randomUUID(),
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
       refreshToken: crypto.randomUUID(),

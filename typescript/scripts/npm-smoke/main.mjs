@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import { Hono } from "hono";
 
 const KNOWN_EXPORTS = {
-  "./server": "BasicScope",
+  "./server": "Scope",
   "./server/authorization": "AuthorizationServer",
   "./server/resource": "ResourceServer",
   "./server/public-suffix": "isPublicSuffix",
@@ -131,6 +131,30 @@ if (
 }
 if (typeof new BffClient().subscribe !== "function") {
   failures.push("BffClient did not construct with a subscribe method");
+}
+
+const { isUpstreamOAuth2Error, toOAuth2Error } =
+  await import("@udibo/oauth2/server");
+const upstreamClient = new DirectClient({
+  clientId: "node-smoke",
+  clientSecret: "node-smoke-secret",
+  endpoints: { token: "https://issuer.example.com/token" },
+  fetch: () =>
+    Promise.resolve(
+      Response.json(
+        { error: "invalid_client", error_description: "upstream says no" },
+        { status: 401 },
+      ),
+    ),
+});
+const upstream = await upstreamClient.getClientCredentialsToken().then(
+  () => undefined,
+  (error) => error,
+);
+if (!isUpstreamOAuth2Error(upstream)) {
+  failures.push("a DirectClient error was not upstream to /server");
+} else if (toOAuth2Error(upstream).extensions.error !== "server_error") {
+  failures.push("/server relayed a DirectClient error instead of server_error");
 }
 
 if (failures.length > 0) {

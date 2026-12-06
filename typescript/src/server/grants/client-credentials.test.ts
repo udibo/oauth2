@@ -1,5 +1,4 @@
 import { assert, describe, expect, it } from "vitest";
-import type { BasicScope } from "../../models/scope.ts";
 import {
   basicAuthHeader,
   exchangeToken,
@@ -13,12 +12,18 @@ import {
 } from "../../testing/_test_fixtures.ts";
 import { encodeBasicAuth } from "../../utils/basic-auth.ts";
 import { AuthorizationServer } from "../authorization-server.ts";
-import type { ClientServiceInterface } from "../services/client.ts";
+import type { ClientService } from "../services/client.ts";
 import { ClientCredentialsGrant } from "./client-credentials.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const testUser: TestUser = { id: "user-1", username: "service-account" };
 const testClient: TestClient = { id: "client-1", confidential: true };
@@ -31,7 +36,7 @@ async function createTestGrant() {
   await userService.add(testUser, "password");
 
   const grant = withServices(
-    new ClientCredentialsGrant<TestClient, TestUser, BasicScope>(),
+    new ClientCredentialsGrant<{ client: TestClient; user: TestUser }>(),
     {
       clientService,
       tokenService,
@@ -181,8 +186,11 @@ describe("ClientCredentialsGrant", () => {
 
     async function createTestServer(
       wrapClientService?: (
-        clientService: MemoryClientService<TestClient, TestUser>,
-      ) => ClientServiceInterface<TestClient, TestUser>,
+        clientService: MemoryClientService<{
+          client: TestClient;
+          user: TestUser;
+        }>,
+      ) => ClientService<{ client: TestClient; user: TestUser }>,
     ) {
       const userService = new MemoryUserService();
       const memoryClientService = new MemoryClientService({ userService });
@@ -194,7 +202,7 @@ describe("ClientCredentialsGrant", () => {
         clientService: memoryClientService,
         userService,
       });
-      return new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      return new AuthorizationServer<{ client: TestClient; user: TestUser }>({
         resolve: () => ({
           services: {
             clientService,
@@ -204,11 +212,10 @@ describe("ClientCredentialsGrant", () => {
           },
         }),
         grants: {
-          clientCredentials: new ClientCredentialsGrant<
-            TestClient,
-            TestUser,
-            BasicScope
-          >(),
+          clientCredentials: new ClientCredentialsGrant<{
+            client: TestClient;
+            user: TestUser;
+          }>(),
         },
       });
     }
