@@ -437,7 +437,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `isIdentityError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `MemoryRateLimitStore` | identity.MemoryRateLimitStore | Available |
 | `RateLimiter` | identity.RateLimiter | Available |
-| `RateLimiterLike` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `RateLimiterLike` | identity.AttemptLimiter | Available |
 | `RateLimiterOptions` | identity.RateLimiter | Available |
 | `RateLimitResult` | identity.RateLimitResult | Available |
 | `RateLimitStore` | identity.RateLimitStore | Available |
@@ -527,18 +527,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `verifyRecoveryCode` | identity.MatchRecoveryCode | Available |
 | `VerifyRecoveryCodeOptions` | arguments to identity.MatchRecoveryCode | Available |
 | `MemoryMfaStore` | identity.MemoryMFAStore | Available |
-| `MfaEnrollmentConfirmation` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaEnrollmentStart` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaEnrollmentStatus` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaService` | identity.MFA | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaEnrollmentConfirmation` | identity.MFAConfirmation | Available |
+| `MfaEnrollmentStart` | identity.MFAEnrollment | Available |
+| `MfaEnrollmentStatus` | identity.MFAStatus | Available |
+| `MfaService` | identity.MFAService | Available |
+| `MfaServiceOptions` | identity.MFAOptions | Available |
 | `MfaStore` | identity.MFAStore | Available |
-| `MfaTotpOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaTotpOptions` | identity.TOTP and MFAOptions.Window | Available |
 | `MfaTotpRecord` | identity.TOTPRecord | Available |
-| `MfaVerification` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaVerifyFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaVerifyOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `StartEnrollmentOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaVerification` | identity.MFAVerification | Available |
+| `MfaVerifyFailureReason` | identity.MFAVerification.Reason | Available |
+| `MfaVerifyOptions` | identity.MFAMethod | Available |
+| `StartEnrollmentOptions` | issuer and account arguments to MFAService.StartEnrollment | Available |
 
 ## `@udibo/oauth2/identity/passkeys`
 

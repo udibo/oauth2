@@ -228,69 +228,51 @@ type MFAStore interface {
 	SetRecoveryHashes(ctx context.Context, user string, hashes []string) error
 	ConsumeRecoveryHash(ctx context.Context, user, hash string) (bool, error)
 }
+
+// MFA is the convenience API for callers that only need a boolean result.
+// Use NewMFAService to display recovery codes and configure attempt limits.
 type MFA struct {
-	Store  MFAStore
+	Store  EnrollmentStore
 	Clock  func() time.Time
 	TOTP   TOTP
 	Window int
 }
 
+func (m MFA) service() (*MFAService, error) {
+	return NewMFAService(MFAOptions{Store: m.Store, Clock: m.Clock, TOTP: m.TOTP, Window: &m.Window})
+}
 func (m MFA) BeginEnrollment(ctx context.Context, user string) (string, error) {
-	if user == "" || m.Store == nil || m.Clock == nil {
-		return "", errors.New("MFA requires a store, clock and user")
-	}
-	if _, err := m.TOTP.params(); err != nil {
+	s, err := m.service()
+	if err != nil {
 		return "", err
 	}
-	if m.Window < 0 || m.Window > 10 {
-		return "", errors.New("invalid TOTP window")
-	}
 	secret := NewTOTPSecret()
-	if err := m.Store.SetPendingTOTP(ctx, user, secret); err != nil {
+	if err := s.o.Store.StartMFA(ctx, user, secret); err != nil {
 		return "", err
 	}
 	return secret, nil
 }
 func (m MFA) ConfirmEnrollment(ctx context.Context, user, code string) (bool, error) {
-	return m.verify(ctx, user, code, true)
-}
-func (m MFA) VerifyTOTP(ctx context.Context, user, code string) (bool, error) {
-	return m.verify(ctx, user, code, false)
-}
-func (m MFA) verify(ctx context.Context, user, code string, pending bool) (bool, error) {
-	if user == "" || m.Store == nil || m.Clock == nil {
-		return false, errors.New("MFA requires a store, clock and user")
-	}
-	r, err := m.Store.GetTOTP(ctx, user)
-	if err != nil || r == nil {
-		return false, err
-	}
-	secret := r.Secret
-	if pending {
-		secret = r.Pending
-	}
-	if secret == "" {
-		return false, nil
-	}
-	key, err := DecodeTOTPSecret(secret)
+	s, err := m.service()
 	if err != nil {
 		return false, err
 	}
-	step, matched, err := m.TOTP.Match(key, code, m.Clock(), m.Window)
-	if !matched || err != nil {
+	result, err := s.ConfirmEnrollment(ctx, user, code)
+	return result.Confirmed, err
+}
+func (m MFA) VerifyTOTP(ctx context.Context, user, code string) (bool, error) {
+	s, err := m.service()
+	if err != nil {
 		return false, err
 	}
-	if pending {
-		return m.Store.ActivateTOTP(ctx, user, secret, step)
-	}
-	return m.Store.AdvanceTOTP(ctx, user, secret, step)
+	result, err := s.Verify(ctx, user, code, FactorTOTP)
+	return result.Valid, err
 }
 func (m MFA) VerifyRecoveryCode(ctx context.Context, user, code string) (bool, error) {
-	if m.Store == nil || user == "" {
-		return false, errors.New("MFA requires a store and user")
+	s, err := m.service()
+	if err != nil {
+		return false, err
 	}
-	if len(NormalizeRecoveryCode(code)) != RecoveryCodeLength {
-		return false, nil
-	}
-	return m.Store.ConsumeRecoveryHash(ctx, user, RecoveryHash(code))
+	result, err := s.Verify(ctx, user, code, FactorRecovery)
+	return result.Valid, err
 }

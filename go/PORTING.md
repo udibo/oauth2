@@ -237,6 +237,18 @@ including the legacy PBKDF2 iteration count. The hasher accepts a configurable
 upper work factor for imported credentials and reports when a verified password
 needs rehashing. PHC parsing rejects malformed or duplicated parameters.
 
+Use `identity.NewMFAService` for authenticator provisioning, confirmation,
+verification, recovery-code rotation and disabling MFA. The host supplies an
+`identity.EnrollmentStore`. Confirmation promotes the pending secret and saves
+recovery hashes in one transaction. Disabling removes both factors together.
+Redemption and rotation compare the active secret inside the write, including
+when two requests use different service instances. The memory adapter implements
+these operations as well as the shared low-level store contract. The existing
+boolean `identity.MFA` convenience methods now require the same atomic store.
+Only `MFAService.ConfirmEnrollment` returns the plaintext recovery set.
+A configured limiter covers both confirmation and verification. A successful
+verification remains spent if resetting the limiter fails.
+
 TOTP accepts 6–8 digits, whole-second periods, and SHA-1, SHA-256 or SHA-512.
 The service reads its injected clock. Set Window to 1 for the reference skew
 allowance, or leave it at zero to accept only the current step. The maximum

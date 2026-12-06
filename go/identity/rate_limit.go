@@ -135,3 +135,11 @@ func (s *MemoryRateLimitStore) Reset(ctx context.Context, key string) error {
 	delete(s.buckets, key)
 	return nil
 }
+
+// Reset clears a successful user's accumulated attempts.
+func (l RateLimiter) Reset(ctx context.Context, key string) error {
+	if l.Store == nil {
+		return errors.New("missing rate-limit store")
+	}
+	return l.Store.Reset(ctx, key)
+}
