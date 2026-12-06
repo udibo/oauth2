@@ -11,6 +11,8 @@ const implemented: Record<string, string> = {
   AppleClientSecretFactory: "external.AppleClientSecretFactory", AppleClientSecretOptions: "external.AppleClientSecretOptions",
   oauth2Provider: "external.NewOAuth2Provider", OAuth2ProviderOptions: "external.OAuth2Options", OAuth2ProfileMapper: "external.ProfileMapper",
   OAuth2ProfileMapping: "external.Profile", OAuth2TokenResult: "external.TokenResult", discordProvider: "external.NewDiscordProvider", DiscordProviderOptions: "external.DiscordOptions",
+  oidcProvider: "external.NewOIDCProvider", OidcProviderOptions: "external.OIDCOptions", AzpPolicy: "external.OIDCOptions.AllowCrossClientIdentity",
+  googleProvider: "external.NewGoogleProvider", GoogleProviderOptions: "external.GoogleOptions",
   ExternalAuthError: "external.Error", ExternalAuthErrorCode: "external.ErrorCode", isExternalAuthError: "errors.As with *external.Error",
   ExternalAuthorizationUrlInput: "external.AuthorizationInput", ExternalAuthTransient: "external.Transient",
   ExternalProfile: "external.Profile", ExternalProfileInput: "external.ProfileInput", ExternalProvider: "external.Provider",

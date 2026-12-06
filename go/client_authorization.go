@@ -167,11 +167,22 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 	if code == "" {
 		return nil, errors.New("missing code")
 	}
-	target, err := p.client.endpoint(ctx, "token_endpoint", p.client.options.TokenEndpoint)
+	return p.client.ExchangeAuthorizationCode(ctx, code, p.redirect, p.verifier)
+}
+
+// ExchangeAuthorizationCode redeems an authorization code using a private
+// verifier. A caller managing its own browser flow must validate callback
+// state, issuer, lifetime and browser binding before calling this method.
+func (c *DirectClient) ExchangeAuthorizationCode(ctx context.Context, code, redirectURI, verifier string) (result *ClientToken, failure error) {
+	defer finishClientExchange(ctx, &failure)
+	if code == "" || !ValidVerifier(verifier) || safeRedirectURI(redirectURI, c.options.AllowLoopbackHTTP) != nil {
+		return nil, errors.New("invalid authorization code, proof key or redirect URI")
+	}
+	target, err := c.endpoint(ctx, "token_endpoint", c.options.TokenEndpoint)
 	if err != nil {
 		return nil, err
 	}
-	return p.client.exchange(ctx, target, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {p.redirect}, "code_verifier": {p.verifier}})
+	return c.exchange(ctx, target, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}})
 }
 
 // Refresh exchanges a refresh token, retaining it if the endpoint does not
