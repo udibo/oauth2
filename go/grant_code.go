@@ -3,6 +3,7 @@ package oauth2
 import (
 	"context"
 	"errors"
+	"github.com/udibo/oauth2/go/internal/formurl"
 	"io"
 	"mime"
 	"net/http"
@@ -195,7 +196,7 @@ func authorizationParameters(w http.ResponseWriter, r *http.Request) (url.Values
 		}
 		raw += string(body)
 	}
-	return url.ParseQuery(raw)
+	return formurl.Values(raw), nil
 }
 
 func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) {
@@ -365,11 +366,11 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	}
 	authPrompt := AuthorizationPrompt{Parameters: q, RedirectURI: redirect, Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
 	if raw := q.Get("max_age"); raw != "" {
-		age, err := strconv.ParseUint(raw, 10, 53)
-		if err != nil {
+		age, ok := parseMaxAge(raw)
+		if !ok {
 			return authorizationResult{}, oauthFailure("invalid_request")
 		}
-		authPrompt.MaxAgeSeconds = new(int64(age))
+		authPrompt.MaxAgeSeconds = new(age)
 	}
 	if scope.Has("openid") && (s.options.SigningKeys == nil || reg.IDTokenAlgorithm != "" && !slices.Contains(s.options.SigningKeys.algorithms, reg.IDTokenAlgorithm)) {
 		return authorizationResult{}, oauthFailure("invalid_scope")
@@ -645,4 +646,9 @@ func earlier(a, b *time.Time) *time.Time {
 		return b
 	}
 	return a
+}
+
+func parseMaxAge(raw string) (int64, bool) {
+	age, err := strconv.ParseUint(raw, 10, 53)
+	return int64(age), err == nil
 }

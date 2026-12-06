@@ -240,9 +240,12 @@ withdrawn rule keeps its number and says so.
     whitespace set a trim removes; integer ranges; base64 and
     percent-decoding leniency; case folding. Every implementation, TypeScript
     included, implements the named rule rather than emulating another
-    language's standard library. Until a rule is written in `spec/` (#490),
-    the TypeScript behavior pinned by the shared vectors is the rule, and no
-    port changes it on its own. Rules already decided:
+    language's standard library. The text rules are in
+    [`spec/text.yaml`](spec/text.yaml) and replayed by
+    [`conformance/vectors/text.json`](conformance/vectors/text.json); where
+    no rule is written yet, the TypeScript behavior pinned by the shared
+    vectors is the rule, and no port changes it on its own. Rules already
+    decided:
     - JSON numbers are exact I-JSON integers; larger values travel as
       decimal strings, never rounded (`@udibo/http-error`).
     - Response bodies are strict UTF-8 with one optional leading BOM; a body

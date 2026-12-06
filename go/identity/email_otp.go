@@ -67,7 +67,7 @@ func NewEmailOTP(o EmailOTPOptions) (*EmailOTP, error) {
 	}
 	return &EmailOTP{o}, nil
 }
-func foldEmail(email string) string           { return strings.ToLower(strings.TrimSpace(email)) }
+
 func OTPRateKey(purpose, email string) string { return "otp:" + purpose + ":" + foldEmail(email) }
 func otpHash(email, purpose, code string) string {
 	return flowDigest(purpose + "\n" + email + "\n" + code)

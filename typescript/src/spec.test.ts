@@ -248,6 +248,7 @@ describe("spec files", () => {
       "scope.yaml": ["cases", "rules"],
       "metadata.yaml": ["conditions", "fields", "grant_type_order"],
       "passkeys.yaml": ["algorithms", "defaults", "rules"],
+      "text.yaml": ["rules"],
     };
     expect(
       Object.fromEntries(
@@ -257,6 +258,24 @@ describe("spec files", () => {
         ]),
       ),
     ).toEqual(checked);
+  });
+
+  it("replays every text rule in a text.json section and names every section", () => {
+    const rules = readSpec<{ rules: { id: string; vector: string }[] }>(
+      "text.yaml",
+    ).rules;
+    const sections = Object.keys(
+      JSON.parse(
+        readFileSync(
+          new URL("../conformance/vectors/text.json", specUrl),
+          "utf8",
+        ),
+      ) as object,
+    ).filter((key) => key !== "description");
+    expect(new Set(rules.map((rule) => rule.id)).size).toBe(rules.length);
+    expect(
+      [...new Set(rules.map((rule) => rule.vector))].toSorted(byText),
+    ).toEqual(sections.toSorted(byText));
   });
 
   it("lists each error code, endpoint, default and metadata field once", () => {

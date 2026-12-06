@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/udibo/oauth2/go/internal/formurl"
 	"io"
 	"math"
 	"mime"
@@ -208,8 +209,8 @@ func resourceFormToken(r *http.Request, limit int64) (string, bool) {
 	if err != nil || int64(len(body)) > limit {
 		return "", false
 	}
-	form, err := url.ParseQuery(string(body))
-	if err != nil || len(form["access_token"]) != 1 {
+	form := formurl.Values(string(body))
+	if len(form["access_token"]) != 1 {
 		return "", false
 	}
 	return ParseBearerHeader("Bearer " + form.Get("access_token"))
