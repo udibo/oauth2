@@ -107,18 +107,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ServedBy` | typed grant service fields validated by NewAuthorizationServer | Available |
 | `AuthorizationServerGrants` | typed grant fields and Extras on AuthorizationServerOptions | Available |
 | `AuthorizationServerServices` | ServerServices | Available |
-| `AuthorizationServerContext` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizationServerContext` | AuthorizationServerResolver and AuthorizationServerOptions | Available |
 | `AuthorizationServerOptions` | AuthorizationServerOptions | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RotatedOutRevocationEvent` | RefreshFamilyEvent | Available |
 | `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticateUserFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `HandleConsentFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `ResolvedEndpoints` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `EndpointKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `BUILT_IN_GRANT_TYPES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `ResolvedEndpoints` | AuthorizationServer.EndpointURL | Available |
+| `EndpointKey` | ServerEndpoint | Available |
+| `BUILT_IN_GRANT_TYPES` | BuiltInGrantTypes | Available |
 | `isGrantType` | ParseGrantType | Available |
-| `ENDPOINT_PATHS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `ENDPOINT_METHODS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `ENDPOINT_PATHS` | ServerEndpoints and string(ServerEndpoint) | Available |
+| `ENDPOINT_METHODS` | ServerEndpoint.Methods | Available |
 | `AuthorizationServerConstructor` | NewAuthorizationServer and AuthorizationServerResolver | Available |
 | `AuthorizationServer` | AuthorizationServer | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `localAuthServerFetch` | oauthtest.Server.HTTPClient or net/http/httptest with AuthorizationServer | Available |

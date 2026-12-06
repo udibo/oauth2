@@ -90,10 +90,11 @@ func NewResourceHandler(o ResourceServerOptions, next http.Handler) (http.Handle
 }
 
 type resourceProtection struct {
-	realm     string
-	format    ErrorFormat
-	skew      time.Duration
-	formLimit int64
+	proofTarget string
+	realm       string
+	format      ErrorFormat
+	skew        time.Duration
+	formLimit   int64
 }
 
 func resourceDPoPOrigin(origin string) (string, error) {

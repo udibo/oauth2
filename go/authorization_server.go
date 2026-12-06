@@ -118,6 +118,9 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 }
 
 type AuthorizationServerOptions struct {
+	// Endpoints accepts origin-relative handler paths or absolute public URLs.
+	// The application routes requests for those trusted URLs to this handler.
+	Endpoints              map[ServerEndpoint]string
 	OnRotatedOutRevocation func(context.Context, RefreshFamilyEvent)
 	// IsPublicSuffix enables wildcard redirect registrations when configured.
 	IsPublicSuffix func(string) bool
@@ -148,6 +151,7 @@ type AuthorizationServerOptions struct {
 }
 
 type AuthorizationServer struct {
+	routes          issuerRoutes
 	scopes          Scope
 	userInfoHandler http.Handler
 	options         AuthorizationServerOptions
@@ -204,7 +208,11 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 			return nil, errors.New("invalid supported scope")
 		}
 	}
-	server := &AuthorizationServer{options: o, scopes: supported, grants: make(map[GrantType]ServerGrant)}
+	routes, err := resolveIssuerRoutes(o.Issuer, o.Endpoints, o.AllowLoopbackHTTP)
+	if err != nil {
+		return nil, err
+	}
+	server := &AuthorizationServer{routes: routes, options: o, scopes: supported, grants: make(map[GrantType]ServerGrant)}
 	if g := o.AuthorizationCode; g != nil {
 		if s.AuthorizationCodes == nil || g.Approve == nil {
 			return nil, errors.New("authorization code grant requires an atomic code store and approval handler")
@@ -288,11 +296,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		if o.Replay == nil {
 			server.userInfoHandler = BearerHandler(s.Tokens, s.Clock, []string{"openid"}, next)
 		} else {
-			handler, err := DPoPHandler(s.Tokens, s.Clock, []string{"openid"}, next, issuer.Scheme+"://"+issuer.Host, o.Replay)
-			if err != nil {
-				return nil, err
-			}
-			server.userInfoHandler = handler
+			server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, next, "", &DPoPVerifier{Clock: s.Clock, Replay: o.Replay}, resourceProtection{realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo)})
 		}
 	} else if o.EndSession != nil || o.UserInfoClaims != nil {
 		return nil, errors.New("OpenID endpoints require signing keys")
@@ -300,12 +304,12 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	return server, nil
 }
 func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	path := r.URL.Path
-	if path == "/authorize" && s.options.AuthorizationCode != nil {
+	endpoint := s.routes.byPath[r.URL.EscapedPath()]
+	if endpoint == EndpointAuthorization && s.options.AuthorizationCode != nil {
 		s.authorize(w, r)
 		return
 	}
-	if path == "/userinfo" && s.userInfoHandler != nil {
+	if endpoint == EndpointUserInfo && s.userInfoHandler != nil {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != "GET" && r.Method != "POST" {
 			w.Header().Set("Allow", "GET, POST")
@@ -315,7 +319,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		s.userInfoHandler.ServeHTTP(w, r)
 		return
 	}
-	if path == "/end_session" && s.options.EndSession != nil {
+	if endpoint == EndpointEndSession && s.options.EndSession != nil {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.Method != "GET" && r.Method != "POST" {
@@ -328,7 +332,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 		return
 	}
-	if path == "/jwks" && s.options.SigningKeys != nil {
+	if endpoint == EndpointJWKS && s.options.SigningKeys != nil {
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
 			w.WriteHeader(405)
@@ -338,23 +342,22 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		_, _ = w.Write(s.options.SigningKeys.public)
 		return
 	}
-	if path == "/.well-known/oauth-authorization-server" || path == "/.well-known/openid-configuration" && s.options.SigningKeys != nil {
+	if endpoint == EndpointMetadata || endpoint == EndpointOIDCMetadata && s.options.SigningKeys != nil {
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
 			w.WriteHeader(405)
 			return
 		}
-		base := strings.TrimSuffix(s.options.Issuer, "/")
-		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token", "introspection_endpoint": base + "/introspect", "revocation_endpoint": base + "/revoke", "grant_types_supported": append([]GrantType{}, s.order...), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}}
+		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": s.EndpointURL(EndpointAuthorization), "token_endpoint": s.EndpointURL(EndpointToken), "introspection_endpoint": s.EndpointURL(EndpointIntrospection), "revocation_endpoint": s.EndpointURL(EndpointRevocation), "grant_types_supported": append([]GrantType{}, s.order...), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}}
 		if s.options.DeviceCode != nil {
-			doc["device_authorization_endpoint"] = base + "/device_authorization"
+			doc["device_authorization_endpoint"] = s.EndpointURL(EndpointDeviceAuthorization)
 		}
 		if keys := s.options.SigningKeys; keys != nil {
-			doc["userinfo_endpoint"] = base + "/userinfo"
+			doc["userinfo_endpoint"] = s.EndpointURL(EndpointUserInfo)
 			if s.options.EndSession != nil {
-				doc["end_session_endpoint"] = base + "/end_session"
+				doc["end_session_endpoint"] = s.EndpointURL(EndpointEndSession)
 			}
-			doc["jwks_uri"] = base + "/jwks"
+			doc["jwks_uri"] = s.EndpointURL(EndpointJWKS)
 			doc["subject_types_supported"] = []string{"public"}
 			doc["id_token_signing_alg_values_supported"] = keys.algorithms
 		}
@@ -382,7 +385,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		_ = json.NewEncoder(w).Encode(doc)
 		return
 	}
-	if (path != "/device_authorization" || s.options.DeviceCode == nil) && path != "/token" && path != "/introspect" && path != "/revoke" {
+	if (endpoint != EndpointDeviceAuthorization || s.options.DeviceCode == nil) && endpoint != EndpointToken && endpoint != EndpointIntrospection && endpoint != EndpointRevocation {
 		http.NotFound(w, r)
 		return
 	}
@@ -393,7 +396,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		w.WriteHeader(405)
 		return
 	}
-	result, err := s.handle(w, r)
+	result, err := s.handle(w, r, endpoint)
 	if err != nil {
 		e := ProtocolError(err)
 		if e.Code() == "invalid_client" {
@@ -410,7 +413,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	_ = json.NewEncoder(w).Encode(result)
 }
 
-func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (map[string]any, error) {
+func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, endpoint ServerEndpoint) (map[string]any, error) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/x-www-form-urlencoded" {
 		return nil, oauthFailure("invalid_request")
@@ -434,10 +437,10 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 	if err != nil {
 		return nil, err
 	}
-	if r.URL.Path == "/device_authorization" {
+	if endpoint == EndpointDeviceAuthorization {
 		return s.startDevice(ctx, client, form)
 	}
-	if r.URL.Path == "/token" {
+	if endpoint == EndpointToken {
 		if !form.Has("grant_type") {
 			return nil, oauthFailure("invalid_request")
 		}
@@ -469,7 +472,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 				return nil, oauthFailure("invalid_dpop_proof")
 			}
 			verifier := DPoPVerifier{Clock: services.Clock, Replay: s.options.Replay, Nonce: s.options.Nonce}
-			jkt, err := verifier.Verify(ctx, proofs[0], "POST", strings.TrimSuffix(s.options.Issuer, "/")+"/token", "", "")
+			jkt, err := verifier.Verify(ctx, proofs[0], "POST", s.EndpointURL(EndpointToken), "", "")
 			if err != nil {
 				return nil, err
 			}
@@ -534,7 +537,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		}
 		return result, nil
 	}
-	if r.URL.Path == "/introspect" && client.Method == AuthNone {
+	if endpoint == EndpointIntrospection && client.Method == AuthNone {
 		return nil, oauthFailure("invalid_client")
 	}
 	value := form.Get("token")
@@ -554,7 +557,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		}
 	}
 	owned := tok != nil && tok.Client != nil && tok.Client.ClientID() == client.Registration.Client.ClientID()
-	if r.URL.Path == "/revoke" {
+	if endpoint == EndpointRevocation {
 		if tok != nil && !owned {
 			return nil, nil
 		}
