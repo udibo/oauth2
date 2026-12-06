@@ -155,6 +155,13 @@ configured grace period still fails. A live family survives only when the
 store confirms both the grace window and a live successor. An observer
 panic leaves the protocol outcome intact.
 
+Use `oauthtest.NewPasskeyAuthenticator` for WebAuthn application tests.
+The fixture chooses a relying-party-offered algorithm, retains private keys
+and produces registration and assertion responses for the Go service. Its
+public credentials list contains only IDs, handles, counters and algorithms.
+The configured HTTPS origin bounds the relying parties it can exercise.
+Go 1.27 adds the three ML-DSA algorithms alongside ES256 and Ed25519.
+
 For an in-process issuer, use `oauthtest.NewServer`. Seed users and client
 registrations at construction or through its concurrency-safe directory.
 Pass the fixture's HTTP client to a real `DirectClient` and hand browser
@@ -660,6 +667,13 @@ Set the DPoP origin from trusted application configuration. A form-encoded
 POST may carry a bearer token within the configured byte limit. The route
 can read the original body. An explicit Authorization field must be valid.
 The BearerHandler and DPoPHandler convenience functions accept headers only.
+
+Set `AuthorizationServerOptions.Endpoints` to mount issuer routes at custom
+paths or publish a trusted absolute endpoint URL. The same resolved URL
+drives discovery, DPoP verification and the UserInfo audience. The server
+copies the configuration at construction. Relative paths are served
+relative to the handler mount; a host with an issuer path prefix can mount
+it with `http.StripPrefix`.
 
 For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
