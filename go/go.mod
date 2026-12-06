@@ -8,7 +8,7 @@ require (
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/sergeymakinen/go-crypt v1.0.7
-	github.com/udibo/http-error/go v0.0.0-20261205173806-506eb7325fee
+	github.com/udibo/http-error/go v0.1.0
 	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/crypto v0.59.0
 	golang.org/x/net v0.62.0
