@@ -646,12 +646,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `CreateTestSessionOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `createTestSession` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `CreateAuthenticatedTestSessionOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `createAuthenticatedTestSession` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `forceTokenExpiry` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `readTestSession` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `CreateTestSessionOptions` | bff.Session | Available |
+| `createTestSession` | bff.TestSessions.Create | Available |
+| `CreateAuthenticatedTestSessionOptions` | bff.AuthenticatedSessionOptions | Available |
+| `createAuthenticatedTestSession` | bff.TestSessions.CreateAuthenticated | Available |
+| `forceTokenExpiry` | bff.TestSessions.ForceTokenExpiry | Available |
+| `readTestSession` | bff.TestSessions.Read | Available |
 | `SessionStoreContractOptions` | fixture factory passed to contracttest.BFFSessions | Available |
 | `runSessionStoreContractTests` | contracttest.BFFSessions | Available |
 

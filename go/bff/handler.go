@@ -174,13 +174,20 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
+func (h *Handler) sessionStore(write func(string)) SessionStore {
+	if config := h.opts.EncryptedCookies; config != nil {
+		return &cookieSessions{EncryptedCookieOptions: *config, maxAge: h.opts.SessionCookieMaxAge, write: write}
+	}
+	return h.opts.Sessions
+}
+
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if config := h.opts.EncryptedCookies; config != nil {
 		local := *h
 		h = &local
-		h.opts.Sessions = &cookieSessions{EncryptedCookieOptions: *config, maxAge: h.opts.SessionCookieMaxAge, write: func(value string) {
+		h.opts.Sessions = h.sessionStore(func(value string) {
 			h.putCookie(w, sessionCookie, value, int(h.opts.SessionCookieMaxAge/time.Second))
-		}}
+		})
 		if r.URL.Path == "/auth/login" || r.URL.Path == "/auth/callback" {
 			rows, err := config.Keys.OpenPending(h.readBrowserCookie(r, pendingCookie))
 			if err != nil {

@@ -602,6 +602,11 @@ construction and shares one signed assertion across concurrent exchanges.
 Lifetimes and renewal windows use whole-second Go durations. An injected
 clock governs renewal and prevents reuse of a future-dated cached assertion.
 
+Use `bff.TestSessions{Handler: h}` to seed browser tests with the same
+session store and clock as the live handler. Its methods take and return
+`*http.Cookie` for use with `Request.AddCookie`. After forcing expiry,
+use the returned cookie because a sealed session rotates on update.
+
 Use `bff.SafeReturnTo` for an application-controlled fallback and
 `bff.LoginContinuation` to resume an in-flight authorization request with
 its original state. The default limit is 2048 UTF-16 code units. The BFF
