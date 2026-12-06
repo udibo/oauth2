@@ -46,6 +46,20 @@ func (h PasswordHasher) limits() (int, int, error) {
 	}
 	return n, limit, nil
 }
+
+// NewPasswordSalt generates a lowercase hexadecimal salt. A zero size
+// selects 16 random bytes, the size used by PasswordHasher.
+func NewPasswordSalt(size int) (string, error) {
+	if size == 0 {
+		size = 16
+	}
+	if size < 1 || size > 65536 {
+		return "", errors.New("salt size out of range")
+	}
+	salt := make([]byte, size)
+	rand.Read(salt)
+	return hex.EncodeToString(salt), nil
+}
 func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCredential, error) {
 	var c PasswordCredential
 	if err := ctx.Err(); err != nil {
@@ -55,9 +69,10 @@ func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCred
 	if err != nil {
 		return c, err
 	}
-	var salt [16]byte
-	rand.Read(salt[:])
-	s := hex.EncodeToString(salt[:])
+	s, err := NewPasswordSalt(0)
+	if err != nil {
+		return c, err
+	}
 	raw, err := oauthcrypto.PasswordHash(password, s, n)
 	if err != nil {
 		return c, err
