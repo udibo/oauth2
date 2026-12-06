@@ -1320,3 +1320,60 @@ async fn infers_the_client_from_the_uri_when_the_id_token_hint_is_not_this_provi
             .await
     );
 }
+
+#[test]
+fn answers_only_the_bound_address_and_issuer_beyond_loopback() {
+    let address: SocketAddr = "192.0.2.2:9000".parse().unwrap();
+    let hosts = served_hosts("http://idp.test:9000", address, "192.0.2.2", false);
+    assert_eq!(
+        hosts.into_iter().collect::<Vec<_>>(),
+        ["192.0.2.2:9000", "idp.test:9000"]
+    );
+    let address: SocketAddr = "[::1]:9000".parse().unwrap();
+    let hosts = served_hosts("http://[::1]:9000", address, "[::1]", true);
+    for host in ["[::1]:9000", "localhost:9000", "127.0.0.1:9000"] {
+        assert!(hosts.contains(host), "{host}");
+    }
+}
+
+#[tokio::test]
+async fn checks_the_host_on_every_bind_but_a_wildcard() {
+    let start_on = |hostname: &str| {
+        let hostname = hostname.to_owned();
+        async move {
+            start(StartOptions {
+                config: DevIdpConfig {
+                    hostname,
+                    port: 0,
+                    ..default_config()
+                },
+                signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
+                admin_token: None,
+                allow_remote_access: true,
+            })
+            .await
+            .unwrap()
+            .provider
+        }
+    };
+    assert!(start_on("0.0.0.0").await.served_hosts.is_none());
+    assert!(start_on("127.0.0.1").await.served_hosts.is_some());
+}
+
+#[tokio::test]
+async fn refuses_a_consent_post_without_a_session_cookie() {
+    let mut config = default_config();
+    config.consent = ConsentMode::Prompt;
+    let provider = provider(config).await;
+    let ran = send(
+        &provider,
+        post_form(
+            "/consent",
+            "return_to=%2Fauthorize%3Fclient_id%3Ddev-client&decision=approve&form_token=",
+        ),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::SEE_OTHER);
+    assert_eq!(ran.header("location"), "/login");
+    assert_eq!(ran.header("set-cookie"), "");
+}

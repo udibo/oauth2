@@ -655,20 +655,25 @@ fn host_authority(host: &str, port: u16) -> String {
     }
 }
 
-/// The `Host` values a loopback-bound server answers: its issuer and the
-/// loopback names on its port. Anything else is a page that resolved its own
-/// name to this machine (DNS rebinding).
-fn served_hosts(issuer: &str, address: SocketAddr) -> BTreeSet<String> {
+/// The `Host` values the server answers: its issuer, the address it bound
+/// and the name it was asked to bind, plus the loopback names when bound to
+/// loopback. Anything else is a page that resolved its own name to this
+/// machine (DNS rebinding).
+fn served_hosts(
+    issuer: &str,
+    address: SocketAddr,
+    hostname: &str,
+    loopback: bool,
+) -> BTreeSet<String> {
     let port = address.port();
-    let mut hosts: BTreeSet<String> = [
-        address.ip().to_string(),
-        "localhost".to_owned(),
-        "127.0.0.1".to_owned(),
-        "::1".to_owned(),
-    ]
-    .iter()
-    .map(|host| host_authority(host, port))
-    .collect();
+    let mut names = vec![address.ip().to_string(), bind_host(hostname).to_owned()];
+    if loopback {
+        names.extend(["localhost", "127.0.0.1", "::1"].map(str::to_owned));
+    }
+    let mut hosts: BTreeSet<String> = names
+        .iter()
+        .map(|host| host_authority(host, port))
+        .collect();
     if let Ok(issuer) = url::Url::parse(issuer)
         && let Some(host) = issuer.host_str()
     {
@@ -922,9 +927,12 @@ impl HandleConsent<Idp, Context> for AskConsent<'_> {
                 Consent::Denied
             });
         }
+        let Some(session_id) = read_cookie(request.headers(), SESSION_COOKIE) else {
+            return Ok(Consent::Denied);
+        };
         let scope = authentication.requested_scope.map(ToString::to_string);
         let form_token = lock(&self.state.form_tokens).issue(FormPurpose::Consent {
-            session_id: read_cookie(request.headers(), SESSION_COOKIE).unwrap_or_default(),
+            session_id,
             return_to: return_to.clone(),
         });
         Ok(Consent::Respond(html_response(
@@ -1087,11 +1095,11 @@ impl Provider {
             ));
         };
         let purpose = lock(&state.form_tokens).take(form_value(&form, "form_token").as_deref());
-        let session_id = read_cookie(request.headers(), SESSION_COOKIE).unwrap_or_default();
+        let session_id = read_cookie(request.headers(), SESSION_COOKIE);
         let issued_here = matches!(
-            &purpose,
-            Some(FormPurpose::Consent { session_id: issued_to, return_to: issued_for })
-                if *issued_to == session_id && same_return_to(issued_for, &return_to)
+            (&purpose, &session_id),
+            (Some(FormPurpose::Consent { session_id: issued_to, return_to: issued_for }), Some(session_id))
+                if issued_to == session_id && same_return_to(issued_for, &return_to)
         );
         if !issued_here {
             return Ok(html_response(
@@ -1513,7 +1521,7 @@ impl Provider {
                 return json_error(
                     StatusCode::MISDIRECTED_REQUEST,
                     &format!(
-                        "this server does not answer for host {}; use its issuer or a loopback address",
+                        "this server does not answer for host {}; use its issuer or the address it is bound to",
                         serde_json::Value::from(host.unwrap_or_default())
                     ),
                 );
@@ -1707,7 +1715,8 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
     let state = build_state(&config, &signing_keys, &issuer)?;
     let provider = Arc::new(Provider {
         quick_sign_in: loopback,
-        served_hosts: loopback.then(|| served_hosts(&issuer, address)),
+        served_hosts: (loopback || !is_wildcard(address.ip()))
+            .then(|| served_hosts(&issuer, address, &config.hostname, loopback)),
         cors_origins: config::cors_origins_of(&config),
         config,
         issuer,
