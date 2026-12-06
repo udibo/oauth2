@@ -218,6 +218,14 @@ a recorded authentication time. Go compares whole seconds and accepts the
 reference's 60-second future clock skew. Callback changes to the prompt or
 maximum age do not alter the controls enforced at issuance.
 
+Applications can also split authentication and consent between
+`AuthorizationCodeGrant.Authenticate` and `Consent`. An interaction returned
+as an `http.Handler` can render a page or redirect the browser. A silent
+request instead gets the corresponding OAuth error without running the
+handler. Consent can narrow the policy-approved scope. Without a consent
+callback the host must identify the already authorized scope, and a forced
+consent request receives `consent_required`.
+
 Extra grants have their own registration list. Client authentication reports
 the check performed. A public client may omit its secret or send an empty
 secret and resolves with method `none`. A nonempty secret for a public client
