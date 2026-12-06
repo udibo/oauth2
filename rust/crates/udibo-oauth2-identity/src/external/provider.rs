@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use udibo_oauth2::secret::SecretString;
 
 use super::ExternalAuthError;
 use async_trait::async_trait;
@@ -84,7 +85,7 @@ pub struct ExternalAuthTransient {
     pub state: String,
     /// The PKCE code verifier, when the provider uses PKCE.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code_verifier: Option<String>,
+    pub code_verifier: Option<SecretString>,
     /// The OIDC nonce, when the provider uses one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nonce: Option<String>,
