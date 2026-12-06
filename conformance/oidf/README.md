@@ -28,7 +28,9 @@ submission to the Foundation, and this package has not been submitted.
   `server_metadata=discovery` and `client_registration=static_client`. The
   Basic plan runs with the `code` response type, with `client_secret_basic`
   and, for one module, `client_secret_post`.
-- **Provider:** `idp dev` from this checkout's `dist/`, with `state` required
+- **Provider:** `idp dev`, in two languages held to the same expected
+  files: the TypeScript package from this checkout's `dist/`, and the Rust
+  binary from `rust/target/release` (run in a Debian container). Both run with `state` required
   and consent granted automatically. It holds an ES256 and an RS256 signing
   key. Two confidential clients are registered by hand, since the provider has
   no dynamic client registration: `conformance-client` gets RS256 ID tokens
@@ -42,9 +44,9 @@ submission to the Foundation, and this package has not been submitted.
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
 
-`.github/workflows/oidc-conformance.yml` runs both profiles every Tuesday and
-on demand. It uploads each profile's exported logs as the
-`oidc-conformance-results-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
+`.github/workflows/oidc-conformance.yml` runs both profiles for both languages
+every Tuesday and on demand. It uploads each run's exported logs as the
+`oidc-conformance-results-<language>-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
 "OIDC conformance run failed" when a run fails on `main`.
 
 ## Run it locally
@@ -55,12 +57,28 @@ You need Docker with Compose, `python3`, `openssl` and `git`.
 (cd typescript && pnpm build)
 conformance/oidf/run.sh /tmp/oauth2-conformance default
 conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional
+
+(cd rust && cargo build --release -p udibo-oauth2-cli)
+conformance/oidf/run.sh /tmp/oauth2-conformance default rust
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional rust
 ```
+
+The third argument picks the provider: `typescript` (the default) or `rust`.
+`RUST_BIN_DIR` points at another directory holding the `udibo-oauth2` binary;
+it must run on Debian trixie's glibc.
 
 The script exits non-zero when a result differs from the expected files,
 including an expected failure that no longer happens. The suite's own
 interface stays at `https://localhost.emobix.co.uk:8443` while the stack runs.
 Results land in `/tmp/oauth2-conformance/results`.
+
+## Rust, recorded on 2026-12-06
+
+The Rust `idp dev` was run against both profiles with suite v5.3.5 and gave
+the TypeScript results exactly: every `default` failure is one
+`expected-failures.json` lists, and `pkce-optional` passed 26 modules with
+the same one failure and four warnings `expected-failures-pkce-optional.json`
+lists. No expected file changed for it.
 
 ## Results recorded on 2026-12-03
 
