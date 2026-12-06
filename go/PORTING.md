@@ -128,6 +128,13 @@ The BFF callback maps access denial and token refusal to fixed public codes.
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
+The authorization callback reports active authentication with
+`AuthorizationApproval.Reauthenticated`. An existing session alone cannot
+satisfy `prompt=login` or `max_age=0`. A requested maximum age also requires
+a recorded authentication time. Go compares whole seconds and accepts the
+reference's 60-second future clock skew. Callback changes to the prompt or
+maximum age do not alter the controls enforced at issuance.
+
 Extra grants have their own registration list. Client authentication reports
 the check performed. A public client may omit its secret or send an empty
 secret and resolves with method `none`. A nonempty secret for a public client

@@ -53,6 +53,8 @@ const implemented: Record<string, string> = {
   Client: "Client", User: "User", Token: "Token",
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
+  AuthenticationRequest: "AuthorizationPrompt", AuthorizeAuthenticationRequest: "AuthorizationPrompt",
+  AuthenticationOutcome: "AuthorizationApproval", satisfiesAuthenticationRequest: "SatisfiesAuthenticationRequest",
   AccessTokenRequest: "AccessTokenRequest", AuthenticationContext: "AuthenticationContext",
   OAuth2Error: "Error, NewError", OAuth2ErrorOptions: "ErrorOptions",
   toOAuth2Error: "ProtocolError", isOAuth2Error: "errors.As with *Error",
