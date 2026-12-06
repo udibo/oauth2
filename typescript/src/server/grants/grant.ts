@@ -89,7 +89,12 @@ export interface TokenRequest {
    * it, so a failure saves nothing: an authorization or device code stays
    * claimable and a presented refresh token stays usable. The token endpoint
    * always passes it; a grant built for a test may go without. If a grant
-   * never calls it, the endpoint does that work after the save.
+   * never calls it, the endpoint does that work after the save. The last
+   * call counts, and its result is used only when the token the grant
+   * returns has the same client, user, scope, nonce and authentication
+   * context; otherwise the endpoint rebuilds from the returned token. Pass
+   * the token as the client will receive it, with the authorization
+   * request's `nonce` for a code exchange.
    */
   readonly prepareResponse?: (token: Token<OAuth2Types>) => Promise<void>;
 }

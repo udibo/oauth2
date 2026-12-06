@@ -564,6 +564,10 @@ export interface AuthorizationServerOptions<
    * The third argument is this credential's recorded authentication event,
    * including on refresh and UserInfo. Return its fields to emit them; never
    * substitute a user's newer session event. It is absent for legacy records.
+   * Keep it free of side effects: the token endpoint calls it before the
+   * token is saved, so it can run for a request that is then refused, such
+   * as a code another request redeemed first, and can run twice for one
+   * response.
    */
   userClaims?: (
     user: App["user"],
@@ -1105,6 +1109,18 @@ export const ENDPOINT_METHODS: Readonly<
 > = Object.fromEntries(
   ENDPOINT_ENTRIES.map(([key, { methods }]) => [key, methods]),
 ) as Record<EndpointKey, string[]>;
+
+// Every token field #signIdToken reads: a prepared ID token is answered only
+// when the issued token agrees on all of them.
+function idTokenBasis(token: Token<OAuth2Types>): string {
+  return JSON.stringify([
+    token.client.id,
+    (token.user as { id?: string } | undefined)?.id ?? null,
+    token.scope ? [...token.scope].sort() : null,
+    token.nonce ?? null,
+    token.authenticationContext ?? null,
+  ]);
+}
 
 interface AuthorizeRedirectTarget {
   url: URL | null;
@@ -1732,9 +1748,11 @@ class AuthorizationServerClass<
         client.client,
         context,
       );
-      let prepared: { idToken: string | undefined } | undefined;
+      let prepared: { basis: string; idToken: string | undefined } | undefined;
       const prepareResponse = async (issued: Token<OAuth2Types>) => {
+        prepared = undefined;
         prepared = {
+          basis: idTokenBasis(issued),
           idToken: await this.#responseIdToken(
             issued as Token<App>,
             context,
@@ -1753,7 +1771,7 @@ class AuthorizationServerClass<
       return this.#tokenResponse(
         token,
         grant,
-        prepared
+        prepared?.basis === idTokenBasis(token)
           ? prepared.idToken
           : await this.#responseIdToken(token, context, grant),
       );

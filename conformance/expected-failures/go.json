@@ -55,6 +55,16 @@
     "issue": "https://github.com/udibo/oauth2/issues/516"
   },
   {
+    "id": "id-token-failures.code.claims-refused-as-itself",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/516"
+  },
+  {
+    "id": "id-token-failures.device.claims-fail-before-save",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/516"
+  },
+  {
     "id": "id-token-failures.refresh.claims-fail-before-rotation",
     "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
     "issue": "https://github.com/udibo/oauth2/issues/516"

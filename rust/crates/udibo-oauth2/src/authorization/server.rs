@@ -842,8 +842,8 @@ where
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
         body.id_token = match prepared {
-            Some(id_token) => id_token,
-            None => step.build(issued.token()).await?,
+            Some((basis, id_token)) if basis == IdTokenBasis::of(issued.token()) => id_token,
+            _ => step.build(issued.token()).await?,
         };
         Ok(no_store(json_response(StatusCode::OK, &body)?))
     }
@@ -1831,7 +1831,30 @@ where
     context: &'a R::Context,
     refresh: bool,
     issues_id_token: bool,
-    id_token: std::sync::Mutex<Option<Option<String>>>,
+    id_token: std::sync::Mutex<Option<(IdTokenBasis, Option<String>)>>,
+}
+
+/// Every token field an ID token reads: a prepared ID token is answered only
+/// when the issued token agrees on all of them.
+#[derive(PartialEq)]
+struct IdTokenBasis {
+    client_id: String,
+    user_id: Option<String>,
+    scope: Option<Scope>,
+    nonce: Option<String>,
+    authentication_context: Option<crate::models::AuthenticationContext>,
+}
+
+impl IdTokenBasis {
+    fn of<T: OAuth2Types>(token: &Token<T>) -> Self {
+        Self {
+            client_id: token.client.id().to_owned(),
+            user_id: token.user.as_ref().map(|user| user.id().into_owned()),
+            scope: token.scope.clone(),
+            nonce: token.nonce.clone(),
+            authentication_context: token.authentication_context.clone(),
+        }
+    }
 }
 
 impl<T: OAuth2Types, R: Resolver<T>> ResponseStep<'_, T, R>
@@ -1862,11 +1885,16 @@ where
                 "prepare_response was given a token of another type",
             ));
         };
+        self.id_token
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         let id_token = self.build(token).await?;
         *self
             .id_token
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(id_token);
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((IdTokenBasis::of(token), id_token));
         Ok(())
     }
 }

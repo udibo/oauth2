@@ -41,7 +41,7 @@ use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, SigningAlgorithm, Token, TokenConfirmation, User,
 };
 use udibo_oauth2::scope::Scope;
-use udibo_oauth2::services::{Resolver, TokenStore, async_trait};
+use udibo_oauth2::services::{Resolver, TokenReader, TokenStore, async_trait};
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::MemoryContext;
 
@@ -129,6 +129,33 @@ struct SignIn {
     nonce: Option<&'static str>,
     event: Option<AuthenticationContext>,
     confirmation: Option<TokenConfirmation>,
+    prepare: Prepare,
+}
+
+/// How [`SignIn`] calls [`TokenRequest::prepare_response`].
+#[derive(Clone, Copy, Default)]
+enum Prepare {
+    #[default]
+    Never,
+    /// With the token it saves.
+    Saved,
+    /// With a copy carrying this nonce, then saves the token unchanged.
+    OtherNonce(&'static str),
+    /// With the token, then saves it narrowed to this scope, as a store that
+    /// rewrites scope on save would.
+    NarrowedTo(&'static str),
+    /// First with a copy carrying this nonce, then with the token it saves.
+    Twice(&'static str),
+    /// With a token of another `OAuth2Types`.
+    WrongType,
+}
+
+#[derive(Clone, Debug)]
+struct OtherApp;
+
+impl OAuth2Types for OtherApp {
+    type Client = TestClient;
+    type User = TestUser;
 }
 
 impl Default for SignIn {
@@ -140,6 +167,7 @@ impl Default for SignIn {
             nonce: None,
             event: None,
             confirmation: None,
+            prepare: Prepare::Never,
         }
     }
 }
@@ -188,6 +216,30 @@ impl Grant<App, Context> for SignIn {
         token.nonce = self.nonce.map(str::to_owned);
         token.authentication_context = self.event.clone();
         token.confirmation = self.confirmation.clone();
+        match self.prepare {
+            Prepare::Never => {}
+            Prepare::Saved => request.prepare_response(&token).await?,
+            Prepare::OtherNonce(nonce) => {
+                let mut other = token.clone();
+                other.nonce = Some(nonce.to_owned());
+                request.prepare_response(&other).await?;
+            }
+            Prepare::NarrowedTo(scope) => {
+                request.prepare_response(&token).await?;
+                token.scope = Some(scope.parse()?);
+            }
+            Prepare::Twice(nonce) => {
+                let mut first = token.clone();
+                first.nonce = Some(nonce.to_owned());
+                request.prepare_response(&first).await?;
+                request.prepare_response(&token).await?;
+            }
+            Prepare::WrongType => {
+                let mut other = Token::<OtherApp>::new("other", client.client.clone());
+                other.user = Some(TestUser);
+                request.prepare_response(&other).await?;
+            }
+        }
         let store = context.token_store();
         if !self.refresh {
             return Ok(IssuedToken::Access(store.save(token).await?));
@@ -609,6 +661,116 @@ mod id_tokens {
     }
 }
 
+mod prepared_id_tokens {
+    use super::*;
+
+    fn server_with(
+        context: &Context,
+        prepare: Prepare,
+        hook: &Arc<Claims>,
+        keys: &Arc<StaticSigningKeyProvider>,
+    ) -> Server {
+        builder(
+            context,
+            SignIn {
+                nonce: Some("issued"),
+                prepare,
+                ..SignIn::default()
+            },
+        )
+        .signing_keys(keys.clone())
+        .user_claims(hook.clone())
+        .build()
+        .unwrap()
+    }
+
+    fn scopes(hook: &Claims) -> Vec<Option<String>> {
+        hook.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|call| call.1.clone())
+            .collect()
+    }
+
+    #[test]
+    fn answers_with_the_id_token_built_before_the_save() {
+        let context = context();
+        let keys = keys();
+        let hook = claims(json!({}));
+        let server = server_with(&context, Prepare::Saved, &hook, &keys);
+        let id_token = issued_id_token(&sign_in(&server, "app", "openid"));
+        assert_eq!(id_token_claims(&keys, &id_token)["nonce"], "issued");
+        assert_eq!(scopes(&hook), [Some("openid".to_owned())]);
+    }
+
+    #[test]
+    fn builds_the_id_token_after_the_save_for_a_grant_that_never_prepares() {
+        let context = context();
+        let keys = keys();
+        let hook = claims(json!({}));
+        let server = server_with(&context, Prepare::Never, &hook, &keys);
+        let id_token = issued_id_token(&sign_in(&server, "app", "openid"));
+        assert_eq!(id_token_claims(&keys, &id_token)["nonce"], "issued");
+        assert_eq!(scopes(&hook), [Some("openid".to_owned())]);
+    }
+
+    #[test]
+    fn rebuilds_the_id_token_when_the_grant_returns_another_token_than_it_prepared() {
+        let context = context();
+        let keys = keys();
+        let hook = claims(json!({}));
+        let server = server_with(&context, Prepare::OtherNonce("prepared"), &hook, &keys);
+        let id_token = issued_id_token(&sign_in(&server, "app", "openid"));
+        assert_eq!(id_token_claims(&keys, &id_token)["nonce"], "issued");
+        assert_eq!(hook.calls.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn rebuilds_the_id_token_when_the_saved_token_has_another_scope() {
+        let context = context();
+        let keys = keys();
+        let hook = claims(json!({}));
+        let server = server_with(&context, Prepare::NarrowedTo("openid"), &hook, &keys);
+        let response = sign_in(&server, "app", "openid%20profile");
+        issued_id_token(&response);
+        assert_eq!(json_body(&response)["scope"], "openid");
+        assert_eq!(
+            scopes(&hook),
+            [Some("openid profile".to_owned()), Some("openid".to_owned())]
+        );
+    }
+
+    #[test]
+    fn answers_with_the_last_prepared_id_token() {
+        let context = context();
+        let keys = keys();
+        let hook = claims(json!({}));
+        let server = server_with(&context, Prepare::Twice("first"), &hook, &keys);
+        let id_token = issued_id_token(&sign_in(&server, "app", "openid"));
+        assert_eq!(id_token_claims(&keys, &id_token)["nonce"], "issued");
+        assert_eq!(hook.calls.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn refuses_a_prepared_token_of_another_type_as_a_hidden_server_error() {
+        let context = context();
+        let keys = keys();
+        let hook = claims(json!({}));
+        let server = server_with(&context, Prepare::WrongType, &hook, &keys);
+        let response = sign_in(&server, "app", "openid");
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = json_body(&response);
+        assert_eq!(body["error"], "server_error");
+        assert!(!String::from_utf8_lossy(response.body()).contains("another type"));
+        assert!(
+            block_on(context.token_store().get_token("access-openid"))
+                .unwrap()
+                .is_none()
+        );
+    }
+}
+
 mod userinfo {
     use super::*;
 
@@ -922,6 +1084,31 @@ mod hook_failures {
             .build()
             .unwrap();
         assert_hidden_server_error(&sign_in(&server, "app", "openid"));
+    }
+
+    #[test]
+    fn saves_nothing_when_a_prepared_id_token_fails() {
+        let context = context();
+        let grant = SignIn {
+            prepare: Prepare::Saved,
+            ..SignIn::default()
+        };
+        let failing_claims = builder(&context, grant.clone())
+            .signing_keys(keys())
+            .user_claims(FailingClaims)
+            .build()
+            .unwrap();
+        assert_hidden_server_error(&sign_in(&failing_claims, "app", "openid"));
+        let failing_keys = builder(&context, grant)
+            .signing_keys(Arc::new(FailingKeys))
+            .build()
+            .unwrap();
+        assert_hidden_server_error(&sign_in(&failing_keys, "app", "openid"));
+        assert!(
+            block_on(context.token_store().get_token("access-openid"))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

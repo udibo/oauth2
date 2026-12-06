@@ -158,6 +158,12 @@ outside them goes in `grants.extra`. A request whose services leave out a
 service a slotted grant needs fails with a `server_error` naming it. For
 machine-to-machine callers, add `clientCredentials: new ClientCredentialsGrant()`.
 
+A grant of your own should call `await request.prepareResponse?.(token)`
+after it builds the token and before the store call that saves it. The
+server builds the ID token there, so a failure saves nothing; a grant that
+skips the call gets its ID token built after the save, when a failure leaves
+the token saved but unanswered.
+
 Leave out the server's type arguments, as above: the server takes its client
 and user types from `clientService` and its scope type from `tokenService`, and
 each grant in a slot takes its types from the server, so neither needs an

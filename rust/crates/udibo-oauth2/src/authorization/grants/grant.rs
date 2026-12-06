@@ -61,7 +61,10 @@ impl<'a> TokenRequest<'a> {
     /// it will be answered, with the authorization request's `nonce` set on
     /// it for the code grant. Does nothing outside the server's token
     /// endpoint; a grant that never calls it gets its ID token built after
-    /// the save instead.
+    /// the save instead. The last call counts, and its result is used only
+    /// when the token the grant returns has the same client, user, scope,
+    /// nonce and authentication context; otherwise the server rebuilds from
+    /// the returned token.
     ///
     /// # Errors
     ///
@@ -197,7 +200,9 @@ pub trait Grant<T: OAuth2Types, C: ServerContext<T>>: Send + Sync {
     }
 
     /// Exchanges the request for a token. `binding` carries the request's
-    /// verified DPoP key, when it had one.
+    /// verified DPoP key, when it had one. Call
+    /// [`TokenRequest::prepare_response`] with the token before the store call
+    /// that saves it.
     ///
     /// # Errors
     ///

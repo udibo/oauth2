@@ -45,4 +45,8 @@ token.
 
 **What to do:** nothing for the built-in grants. A custom grant should call
 `await request.prepareResponse?.(token)` just before it saves; one that does
-not keeps the old order and gets its ID token built after the save.
+not keeps the old order and gets its ID token built after the save. The
+`userClaims` hook now runs before the save, so it can run for a request that
+is then refused (a code another request redeemed first): keep it free of
+side effects. An ID token over `maxIdTokenBytes` now fails the code exchange
+before the code is spent, so the client can retry once the budget is raised.
