@@ -618,7 +618,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `HonoBffCsrfOptions` | bff.CSRFOptions with origin checks | Available |
 | `HonoBffOptions` | bff.Options | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffPaths` | bff.Paths | Available |
-| `HonoBffResourceServer` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBffResourceServer` | bff.Handler.Protect with ResourceServerOptions | Available |
 | `SessionCookieTooLargeError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestCookieOptions` | bff.Options.InsecureLoopbackCookies | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
