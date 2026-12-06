@@ -20,6 +20,7 @@ import (
 type JWKSOptions struct {
 	Issuer, Audience, JWKSURL string
 	Lookup                    ModelLookup
+	Project                   ClaimProjection
 	Clock                     Clock
 	HTTPClient                *http.Client
 	AllowLoopbackHTTP         bool
@@ -37,7 +38,7 @@ type JWKSTokenReader struct {
 }
 
 func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
-	if o.Clock == nil || o.Lookup.Client == nil || o.Audience == "" {
+	if o.Clock == nil || (o.Lookup.Client == nil && o.Project.Client == nil) || o.Audience == "" {
 		return nil, errors.New("JWKS reader requires clock, client lookup and audience")
 	}
 	if err := safeEndpoint(o.Issuer, o.AllowLoopbackHTTP); err != nil {
@@ -253,5 +254,5 @@ func (r *JWKSTokenReader) token(ctx context.Context, compact string, payload []b
 	}
 	token := &Token{AccessToken: compact, Claims: data}
 	token.ExpiresAt = &exp
-	return tokenFromClaims(ctx, token, r.options.Lookup, "")
+	return tokenFromClaims(ctx, token, r.options.Project.lookup(r.options.Lookup, token.Claims), "")
 }

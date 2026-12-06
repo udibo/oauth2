@@ -805,3 +805,9 @@ The builder retains the application's stores across rotations. A failed key
 lookup refuses the request. Standalone JWT generators accept the same
 provider. `PublicSuffixListInfo()` reports the exact snapshot from the
 compiled Go public suffix dependency.
+
+Introspection and JWKS readers accept a `ClaimProjection` when application
+models need verified extension fields. The reader checks each model ID against
+the original claim. Each callback gets its own copy. The introspection reader
+bounds the HTTP call to five seconds and 64 KiB by default. Configure its
+`Timeout` or `MaxResponseBytes` to use another positive bound.
