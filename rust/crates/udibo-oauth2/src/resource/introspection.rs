@@ -151,11 +151,12 @@ impl<T: OAuth2Types, M, H> IntrospectionTokenReader<T, M, H> {
         let body = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("token", access_token)
             .finish();
-        let authorization = HeaderValue::try_from(encode_basic_auth(
+        let mut authorization = HeaderValue::try_from(encode_basic_auth(
             &self.client_id,
             self.client_secret.expose_secret(),
         ))
         .map_err(OAuth2Error::unexpected)?;
+        authorization.set_sensitive(true);
         http::Request::builder()
             .method(Method::POST)
             .uri(self.endpoint.as_str())
