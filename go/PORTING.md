@@ -288,7 +288,7 @@ in `AuthorizationCodeGrant.ExtraChallengeMethods`. The issuer snapshots the
 map, includes the configured names in discovery and pins the method with the
 stored code. Plain requires explicit configuration. A host cannot override S256.
 
-The authorization endpoint accepts GET and form POST. The application's
+The authorization endpoint accepts GET and form POST. A client can omit the redirect URI when it has exactly one registered literal URI. The code store retains the resolved URI and whether the client supplied it. Exchange requires the same presence and, when supplied, the exact value. The application's
 `Approve` hook handles login and consent and returns a user, approved scope
 and authentication context. Hosts can validate wildcard registrations with `CheckRedirectURIPattern`.
 It returns a typed rule violation and uses the same public suffix checks as

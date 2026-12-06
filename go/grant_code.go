@@ -207,7 +207,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	q, err := authorizationParameters(w, r)
-	if err != nil || len(q["client_id"]) != 1 || len(q["redirect_uri"]) != 1 {
+	if err != nil || len(q["client_id"]) != 1 || len(q["redirect_uri"]) > 1 {
 		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
 		return
 	}
@@ -216,8 +216,15 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		_ = ProtocolError(err).Write(w, s.options.ErrorFormat)
 		return
 	}
+	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") {
+		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+		return
+	}
 	redirect := q.Get("redirect_uri")
-	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") || safeRedirectURI(redirect, s.options.AllowLoopbackHTTP) != nil {
+	if !q.Has("redirect_uri") {
+		redirect = soleRegisteredRedirect(reg)
+	}
+	if safeRedirectURI(redirect, s.options.AllowLoopbackHTTP) != nil {
 		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
 		return
 	}
@@ -238,7 +245,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	result, err := s.issueCode(r, reg, q)
+	result, err := s.issueCode(r, reg, q, redirect)
 	if err != nil {
 		failure := ProtocolError(err)
 		fixed.Set("error", failure.Code())
@@ -262,6 +269,13 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 	location.RawQuery = fixed.Encode()
 	w.Header().Set("Location", location.String())
 	w.WriteHeader(http.StatusFound)
+}
+
+func soleRegisteredRedirect(reg *RegisteredClient) string {
+	if len(reg.RedirectURIs) == 1 && !IsRedirectURIPattern(reg.RedirectURIs[0]) {
+		return reg.RedirectURIs[0]
+	}
+	return ""
 }
 
 func authorizationError(code, message string) *Error {
@@ -293,7 +307,7 @@ func (p AuthorizationPrompt) clone() AuthorizationPrompt {
 	return p
 }
 
-func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, q url.Values) (authorizationResult, error) {
+func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, q url.Values, redirect string) (authorizationResult, error) {
 	if !slices.Contains(reg.GrantTypes, "authorization_code") {
 		return authorizationResult{}, oauthFailure("unauthorized_client")
 	}
@@ -346,7 +360,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return authorizationResult{}, err
 	}
-	authPrompt := AuthorizationPrompt{Parameters: q, RedirectURI: q.Get("redirect_uri"), Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
+	authPrompt := AuthorizationPrompt{Parameters: q, RedirectURI: redirect, Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
 	if raw := q.Get("max_age"); raw != "" {
 		age, err := strconv.ParseUint(raw, 10, 53)
 		if err != nil {
@@ -432,7 +446,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return authorizationResult{}, err
 	}
-	code, err := s.saveApprovedCode(r.Context(), AuthorizationCode{Resource: resource, GrantSubject: sub, RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: approval.Authentication})
+	code, err := s.saveApprovedCode(r.Context(), AuthorizationCode{Resource: resource, GrantSubject: sub, RedirectURI: redirect, RedirectURIOmitted: !q.Has("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: approval.Authentication})
 	if err != nil {
 		return authorizationResult{}, err
 	}
@@ -455,7 +469,7 @@ func (s *AuthorizationServer) GenerateAuthorizationCode(ctx context.Context, app
 	if reg == nil || reg.Client == nil || reg.Client.ClientID() != approved.Client.ClientID() || !slices.Contains(reg.GrantTypes, AuthorizationCodeGrantType) {
 		return nil, oauthFailure("unauthorized_client")
 	}
-	if safeRedirectURI(approved.RedirectURI, s.options.AllowLoopbackHTTP) != nil {
+	if safeRedirectURI(approved.RedirectURI, s.options.AllowLoopbackHTTP) != nil || approved.RedirectURIOmitted && approved.RedirectURI != soleRegisteredRedirect(reg) {
 		return nil, oauthFailure("invalid_request")
 	}
 	if _, ok := MatchRedirectURI(reg.RedirectURIs, approved.RedirectURI, s.options.IsPublicSuffix); !ok {
@@ -509,14 +523,14 @@ func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code Authori
 	if err = store.SaveAuthorizationCode(ctx, code); err != nil {
 		return nil, err
 	}
-	if code.Resource != "" {
+	if code.Resource != "" || code.RedirectURIOmitted {
 		saved, err := store.GetAuthorizationCode(ctx, code.Code)
 		if err != nil {
 			return nil, err
 		}
-		if saved == nil || saved.Resource != code.Resource {
+		if saved == nil || saved.Resource != code.Resource || saved.RedirectURI != code.RedirectURI || saved.RedirectURIOmitted != code.RedirectURIOmitted {
 			_, err = store.ConsumeAuthorizationCode(ctx, code.Code)
-			return nil, errors.Join(errors.New("authorization store lost the requested resource"), err)
+			return nil, errors.Join(errors.New("authorization store lost the resource or redirect binding"), err)
 		}
 	}
 	return &code, nil
@@ -572,7 +586,11 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 	if !ValidVerifier(verifier) {
 		return refused(oauthFailure("invalid_request"))
 	}
-	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || !g.ExtraChallengeMethods.verify(verifier, code.Challenge, code.ChallengeMethod) || code.RedirectURI == "" || code.RedirectURI != r.Form.Get("redirect_uri") {
+	redirectMatches := code.RedirectURI != "" && code.RedirectURI == r.Form.Get("redirect_uri")
+	if code.RedirectURIOmitted {
+		redirectMatches = code.RedirectURI != "" && code.RedirectURI == soleRegisteredRedirect(c.Registration) && !r.Form.Has("redirect_uri")
+	}
+	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || !g.ExtraChallengeMethods.verify(verifier, code.Challenge, code.ChallengeMethod) || !redirectMatches {
 		return refused(oauthFailure("invalid_grant"))
 	}
 	if err := checkBoundResource(grantResourcePolicy(g.ResourcePolicy, s.ResourcePolicy) != nil, r.Form, code.Resource); err != nil {
