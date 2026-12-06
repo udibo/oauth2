@@ -159,7 +159,10 @@ describe("jws.json", () => {
       const payload = await verifyJwt(c.token, key);
       expect(payload !== undefined).toBe(c.signature_valid);
 
-      const reader = new JwksTokenReader<TestClient, TestUser>({
+      const reader = new JwksTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         issuer: file.issuer,
         audience: file.audience,
         jwksUri: `${file.issuer}/jwks`,
@@ -586,7 +589,10 @@ describe("error-responses.json", () => {
             ...c.extensions,
           },
         });
-        const server = new ResourceServer<TestClient, TestUser>({
+        const server = new ResourceServer<{
+          client: TestClient;
+          user: TestUser;
+        }>({
           resolve: () => ({}) as never,
           errorFormat: format,
         });

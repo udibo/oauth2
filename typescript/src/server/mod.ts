@@ -12,7 +12,7 @@
 export type {
   AccessTokenFormat,
   ClientCredentials,
-  ClientInterface,
+  Client,
 } from "../models/client.ts";
 export type { AuthorizeAuthenticationRequest } from "./authorization-server.ts";
 export type {
@@ -27,7 +27,8 @@ export type {
   TokenConfirmation,
   TokenResponse,
 } from "../models/token.ts";
-export type { UserInterface } from "../models/user.ts";
+export type { User } from "../models/user.ts";
+export type { OAuth2Types } from "../models/types.ts";
 export { Scope, ScopeSyntaxError } from "../models/scope.ts";
 export {
   Authorization,
@@ -83,7 +84,7 @@ export {
   type AuthenticationOutcome,
   satisfiesAuthenticationRequest,
 } from "./authentication-request.ts";
-export type { TokenReaderInterface } from "./services/token.ts";
+export type { TokenReader } from "./services/token.ts";
 export {
   DPOP_SIGNING_ALGORITHMS,
   MemoryDpopReplayStore,

@@ -24,13 +24,13 @@
  *   DeviceCodeExchangeContractServices,
  * } from "@udibo/oauth2/testing/contract";
  * import type { MemoryUserShape } from "@udibo/oauth2/testing";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  *
  * declare function freshServices(
  *   barriers: DeviceCodeExchangeBarriers,
- * ): Promise<DeviceCodeExchangeContractServices<ClientInterface, MemoryUserShape>>;
+ * ): Promise<DeviceCodeExchangeContractServices<{ client: Client; user: MemoryUserShape }>>;
  * declare function addUser(service: unknown, user: MemoryUserShape, password: string): Promise<void>;
- * declare function addClient(service: unknown, client: ClientInterface): Promise<void>;
+ * declare function addClient(service: unknown, client: Client): Promise<void>;
  *
  * runDeviceCodeExchangeContractTests({
  *   makeServices: freshServices,
@@ -43,17 +43,18 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
-import type { ClientInterface } from "../../models/client.ts";
+import type { Client } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { Token } from "../../models/token.ts";
-import type { ClientServiceInterface } from "../../server/services/client.ts";
+import type { ClientService } from "../../server/services/client.ts";
 import {
-  type DeviceAuthorizationServiceInterface,
+  type DeviceAuthorizationService,
   deviceAuthorizationKey,
 } from "../../server/services/device-authorization.ts";
 import type { DeviceCodeTokenStore } from "../../server/services/token.ts";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
@@ -76,23 +77,21 @@ export interface DeviceCodeExchangeBarriers {
 
 /** Services built for each case of {@link runDeviceCodeExchangeContractTests}. */
 export interface DeviceCodeExchangeContractServices<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** The user service both stores hydrate users from. */
-  userService: UserServiceInterface<U>;
+  userService: UserService<App["user"]>;
   /** The client service both stores hydrate clients from. */
-  clientService: ClientServiceInterface<C, U>;
+  clientService: ClientService<App>;
   /** The device store `exchangeDeviceCode` claims authorizations from. */
-  deviceAuthorizationService: DeviceAuthorizationServiceInterface<C, U>;
+  deviceAuthorizationService: DeviceAuthorizationService<App>;
   /** The token service under test. It must implement `exchangeDeviceCode`. */
-  tokenService: DeviceCodeTokenStore<C, U>;
+  tokenService: DeviceCodeTokenStore<App>;
 }
 
 /** Options for {@link runDeviceCodeExchangeContractTests}. */
 export interface DeviceCodeExchangeContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /**
    * Returns fresh services for each case, with `exchangeDeviceCode` awaiting
@@ -102,20 +101,20 @@ export interface DeviceCodeExchangeContractOptions<
   makeServices(
     barriers: DeviceCodeExchangeBarriers,
   ):
-    | Promise<DeviceCodeExchangeContractServices<C, U>>
-    | DeviceCodeExchangeContractServices<C, U>;
+    | Promise<DeviceCodeExchangeContractServices<App>>
+    | DeviceCodeExchangeContractServices<App>;
   /** Persists a user with the given password into the user service under test. */
   addUser(
-    service: UserServiceInterface<U>,
-    user: U,
+    service: UserService<App["user"]>,
+    user: App["user"],
     password: string,
   ): Promise<void>;
   /** Persists a client into the client service under test. */
-  addClient(service: ClientServiceInterface<C, U>, client: C): Promise<void>;
+  addClient(service: ClientService<App>, client: App["client"]): Promise<void>;
   /** Builds a distinct user fixture for the given sequence number. Defaults to a minimal `{ id, username }` shape. */
-  makeUser?(seq: number): U;
+  makeUser?(seq: number): App["user"];
   /** Builds a distinct client fixture for the given sequence number. Defaults to a client granting the device-code grant. */
-  makeClient?(seq: number): C;
+  makeClient?(seq: number): App["client"];
   /**
    * Whether `exchangeDeviceCode` awaits `barriers.afterClaim()`. Defaults to
    * `true`. Set `false` only when it never awaits between its claim and its
@@ -150,7 +149,7 @@ interface Hold {
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
   ({ id: `u${seq}`, username: `user${seq}` }) as U;
-const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
+const defaultMakeClient = <C extends Client>(seq: number): C =>
   ({
     id: `client-${seq}`,
     grants: ["urn:ietf:params:oauth:grant-type:device_code"],
@@ -182,22 +181,21 @@ async function settledWithin<T>(
  * implements {@linkcode DeviceCodeTokenStore.exchangeDeviceCode}.
  */
 export function runDeviceCodeExchangeContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
->(options: DeviceCodeExchangeContractOptions<C, U>): void {
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: DeviceCodeExchangeContractOptions<App>): void {
   const clock = options.clock ?? systemClock;
-  const makeUser = options.makeUser ?? defaultMakeUser<U>;
-  const makeClient = options.makeClient ?? defaultMakeClient<C>;
+  const makeUser = options.makeUser ?? defaultMakeUser<App["user"]>;
+  const makeClient = options.makeClient ?? defaultMakeClient<App["client"]>;
   const pausable = options.exchangeAwaitsBarrier ?? true;
   const blockedAfterMs = options.blockedAfterMs ?? 100;
 
   describe(
     options.describeName ?? "TokenStore.exchangeDeviceCode contract",
     () => {
-      let deviceService: DeviceAuthorizationServiceInterface<C, U>;
-      let tokenService: DeviceCodeTokenStore<C, U>;
-      let user: U;
-      let client: C;
+      let deviceService: DeviceAuthorizationService<App>;
+      let tokenService: DeviceCodeTokenStore<App>;
+      let user: App["user"];
+      let client: App["client"];
       let armed: Hold | undefined;
 
       const barriers: DeviceCodeExchangeBarriers = {
@@ -222,9 +220,9 @@ export function runDeviceCodeExchangeContractTests<
       });
 
       async function exchange(
-        authorization: DeviceAuthorization<C, U>,
-        token: Token<C, U>,
-      ): Promise<Token<C, U> | undefined> {
+        authorization: DeviceAuthorization<App>,
+        token: Token<App>,
+      ): Promise<Token<App> | undefined> {
         const result = await tokenService.exchangeDeviceCode(
           authorization.deviceCode,
           authorization,
@@ -239,8 +237,8 @@ export function runDeviceCodeExchangeContractTests<
         return result.kind === "exchanged" ? result.token : undefined;
       }
 
-      async function approved(): Promise<DeviceAuthorization<C, U>> {
-        const authorization: DeviceAuthorization<C, U> = {
+      async function approved(): Promise<DeviceAuthorization<App>> {
+        const authorization: DeviceAuthorization<App> = {
           deviceCode: await deviceService.generateDeviceCode(client),
           userCode: await deviceService.generateUserCode(client),
           expiresAt: await deviceService.expiresAt(client),
@@ -260,7 +258,7 @@ export function runDeviceCodeExchangeContractTests<
         return { ...byDeviceCode, userCode: authorization.userCode };
       }
 
-      async function tokenFor(): Promise<Token<C, U>> {
+      async function tokenFor(): Promise<Token<App>> {
         return {
           accessToken: crypto.randomUUID(),
           accessTokenExpiresAt: new Date(clock.now() + 60_000),
@@ -269,7 +267,7 @@ export function runDeviceCodeExchangeContractTests<
         };
       }
 
-      async function live(tokens: Token<C, U>[]): Promise<string[]> {
+      async function live(tokens: Token<App>[]): Promise<string[]> {
         const found: string[] = [];
         for (const token of tokens) {
           if (await tokenService.getToken(token.accessToken)) {
@@ -280,7 +278,7 @@ export function runDeviceCodeExchangeContractTests<
       }
 
       async function claimable(
-        authorization: DeviceAuthorization<C, U>,
+        authorization: DeviceAuthorization<App>,
       ): Promise<boolean> {
         return (
           (await deviceService.getByDeviceCode(authorization.deviceCode)) !==

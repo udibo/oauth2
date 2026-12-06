@@ -1,4 +1,4 @@
-import type { ClientInterface } from "./client.ts";
+import type { OAuth2Types } from "./types.ts";
 import type { Scope } from "./scope.ts";
 
 /**
@@ -7,7 +7,7 @@ import type { Scope } from "./scope.ts";
  * Contains all the information needed to complete the device flow
  * once the user has authorized the request.
  */
-export interface DeviceAuthorization<Client extends ClientInterface, User> {
+export interface DeviceAuthorization<App extends OAuth2Types> {
   /** The device verification code. */
   deviceCode: string;
   /** The user verification code (displayed to the user). */
@@ -15,7 +15,7 @@ export interface DeviceAuthorization<Client extends ClientInterface, User> {
   /** When the codes expire. */
   expiresAt: Date;
   /** The client that initiated the request. */
-  client: Client;
+  client: App["client"];
   /** The scope requested by the client. */
   scope?: Scope | null;
   /** The minimum polling interval in seconds. */
@@ -23,7 +23,7 @@ export interface DeviceAuthorization<Client extends ClientInterface, User> {
   /** Whether the user has authorized the request. */
   authorized?: boolean;
   /** The user who authorized the request (set after authorization). */
-  user?: User;
+  user?: App["user"];
   /** Whether the request was denied. */
   denied?: boolean;
   /** The last time the client polled for this code. */

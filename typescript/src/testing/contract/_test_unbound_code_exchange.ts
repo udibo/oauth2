@@ -9,9 +9,12 @@ import {
 } from "../services.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 
-type TestToken = Token<TestClient, TestUser>;
+type TestToken = Token<{ client: TestClient; user: TestUser }>;
 
-class UnboundTokenService extends MemoryTokenStore<TestClient, TestUser> {
+class UnboundTokenService extends MemoryTokenStore<{
+  client: TestClient;
+  user: TestUser;
+}> {
   override revokeCode(code: string, client?: TestClient): Promise<boolean> {
     return super.revokeCode(code, client);
   }
@@ -19,13 +22,16 @@ class UnboundTokenService extends MemoryTokenStore<TestClient, TestUser> {
 
 function makeServices() {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    TestClient,
-    TestUser
-  >({ clientService, userService });
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
   const memory = new UnboundTokenService({
     clientService,
     userService,
@@ -37,7 +43,10 @@ function makeServices() {
       if (prop === "exchangeCode") {
         return async (
           code: string,
-          authorizationCode: AuthorizationCode<TestClient, TestUser>,
+          authorizationCode: AuthorizationCode<{
+            client: TestClient;
+            user: TestUser;
+          }>,
           token: TestToken,
         ) =>
           exchangeCode(code, authorizationCode, {
@@ -64,9 +73,11 @@ const addUser = (
 ): Promise<void> =>
   (service as MemoryUserService<TestUser>).add(user, password);
 const addClient = (service: unknown, client: TestClient): Promise<void> =>
-  (service as MemoryClientService<TestClient, TestUser>).add(client);
+  (service as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+    client,
+  );
 
-runCodeExchangeContractTests<TestClient, TestUser>({
+runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "a paired store that drops the verifier",
   exchangeAwaitsBarrier: false,
   makeServices,
@@ -74,7 +85,7 @@ runCodeExchangeContractTests<TestClient, TestUser>({
   addClient,
 });
 
-runCodeExchangeContractTests<TestClient, TestUser>({
+runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "a paired store that drops the verifier, opted out",
   exchangeAwaitsBarrier: false,
   revokeCodeChecksVerifier: false,

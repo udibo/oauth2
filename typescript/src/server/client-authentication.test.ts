@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { rejection } from "../_test_assert.ts";
 import { InvalidClientError, ServerError } from "../errors.ts";
-import type { ClientInterface } from "../models/client.ts";
-import type { ClientServiceInterface } from "./services/client.ts";
+import type { Client } from "../models/client.ts";
+import type { ClientService } from "./services/client.ts";
 import { authenticateClientCredentials } from "./client-authentication.ts";
 
 function clientServiceReturning(
-  client: ClientInterface | undefined,
-): ClientServiceInterface<ClientInterface, unknown> {
+  client: Client | undefined,
+): ClientService<{ client: Client; user: unknown }> {
   return {
     get: () => Promise.resolve(client),
     getAuthenticated: () => Promise.resolve(client),
     getUser: () => Promise.resolve(undefined),
-  } as unknown as ClientServiceInterface<ClientInterface, unknown>;
+  } as unknown as ClientService<{
+    client: Client;
+    user: unknown;
+  }>;
 }
 
-const client: ClientInterface = {
+const client: Client = {
   id: "client-1",
   grants: ["client_credentials"],
 };

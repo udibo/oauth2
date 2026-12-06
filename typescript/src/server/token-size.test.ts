@@ -25,8 +25,14 @@ import {
 } from "./signing-keys.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const mlDsaSupported = await crypto.subtle
   .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
@@ -63,7 +69,7 @@ async function createServer(options: {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = withServices(
-    new AuthorizationCodeGrant<TestClient, TestUser>({
+    new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
       requirePKCE: false,
     }),
     {
@@ -75,7 +81,7 @@ async function createServer(options: {
     },
   );
   const refreshTokenGrant = withServices(
-    new RefreshTokenGrant<TestClient, TestUser>(),
+    new RefreshTokenGrant<{ client: TestClient; user: TestUser }>(),
     {
       clientService,
       tokenService,
@@ -84,7 +90,10 @@ async function createServer(options: {
     },
   );
   let claims = options.claims ?? {};
-  const server = new AuthorizationServer<TestClient, TestUser>({
+  const server = new AuthorizationServer<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     resolve: () => ({
       services: {
         clientService,

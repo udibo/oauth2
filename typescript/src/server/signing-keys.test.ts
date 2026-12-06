@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBase64Url } from "../utils/_encoding.ts";
 import { Scope } from "../models/scope.ts";
-import type { UserInterface } from "../models/user.ts";
+import type { User } from "../models/user.ts";
 import {
   exportSigningKeyJwk,
   generateSigningKey,
@@ -433,7 +433,7 @@ describe("jwtTokenGenerator userClaims", () => {
 
   async function generateAndVerify(
     options: Omit<JwtTokenGeneratorOptions, "signingKeys" | "issuer">,
-    subject: UserInterface | undefined,
+    subject: User | undefined,
     scope?: Scope,
   ): Promise<Record<string, unknown>> {
     const key = await generateSigningKey();
@@ -461,8 +461,8 @@ describe("jwtTokenGenerator userClaims", () => {
 
   it.each([
     ["an empty id", { id: "" }],
-    ["no id", {} as UserInterface],
-    ["a numeric id", { id: 7 } as unknown as UserInterface],
+    ["no id", {} as User],
+    ["a numeric id", { id: 7 } as unknown as User],
   ])(
     "refuses a user with %s instead of stating a made-up sub",
     async (_name, user) => {

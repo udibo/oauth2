@@ -1,5 +1,5 @@
 /**
- * `<OAuth2Provider>` — wraps the app, wires an {@link OAuth2ClientInterface} into
+ * `<OAuth2Provider>` — wraps the app, wires an {@link OAuth2Client} into
  * a React context, and re-renders subscribers when the client emits
  * authentication state changes.
  *
@@ -17,7 +17,7 @@ import {
 
 import {
   DirectClient,
-  type OAuth2ClientInterface,
+  type OAuth2Client,
   type OAuth2ClientEvent,
   type TokenBundle,
   type UserInfoClaims,
@@ -42,7 +42,7 @@ export interface OAuth2ProviderProps {
    * The OAuth2 client driving the flows — a `BffClient` or a `DirectClient`.
    * Construct once per app.
    */
-  client: OAuth2ClientInterface;
+  client: OAuth2Client;
   /**
    * Optional pre-resolved auth state (typically from a server-side
    * session probe). Populating this skips the on-mount session probe

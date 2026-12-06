@@ -85,17 +85,20 @@ import {
 } from "../../utils/pkce.ts";
 
 runUserServiceContractTests<TestUser>({
-  describeName: "MemoryUserService satisfies UserServiceInterface contract",
+  describeName: "MemoryUserService satisfies UserService contract",
   makeService: () => new MemoryUserService<TestUser>(),
   addUser: (svc, user, password) =>
     (svc as MemoryUserService<TestUser>).add(user, password),
 });
 
-runClientServiceContractTests<TestClient, TestUser>({
-  describeName: "MemoryClientService satisfies ClientServiceInterface contract",
+runClientServiceContractTests<{ client: TestClient; user: TestUser }>({
+  describeName: "MemoryClientService satisfies ClientService contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
     return { userService, clientService };
@@ -103,22 +106,28 @@ runClientServiceContractTests<TestClient, TestUser>({
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
       client,
       secret,
       ownerUserId,
     ),
 });
 
-runTokenExchangeContractTests<TestClient, TestUser>({
+runTokenExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "MemoryTokenStore satisfies the token exchange storage contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
     });
@@ -127,7 +136,10 @@ runTokenExchangeContractTests<TestClient, TestUser>({
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client, secret) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client, secret),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+      secret,
+    ),
 });
 
 runDpopReplayStoreContractTests({
@@ -143,14 +155,20 @@ runDpopReplayStoreContractTests({
   makeStore: () => new MemoryDpopReplayStore({ clock: replayStoreClock }),
 });
 
-runDpopTokenStorageContractTests<TestClient, TestUser>({
+runDpopTokenStorageContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "MemoryTokenStore satisfies the DPoP token storage contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
     });
@@ -159,18 +177,26 @@ runDpopTokenStorageContractTests<TestClient, TestUser>({
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
 });
 
-runTokenStoreContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "MemoryTokenStore satisfies TokenStore contract",
   supportedRefreshResource: "https://api.example.com/inventory",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
     });
@@ -179,7 +205,7 @@ runTokenStoreContractTests<TestClient, TestUser>({
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
       client,
       secret,
       ownerUserId,
@@ -187,7 +213,7 @@ runTokenStoreContractTests<TestClient, TestUser>({
 });
 
 const tokenStoreClock = new ManualClock(Date.UTC(2040, 0, 1));
-runTokenStoreContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "MemoryTokenStore on a manual clock satisfies the contract built from that clock",
   supportedRefreshResource: "https://api.example.com/inventory",
@@ -195,10 +221,16 @@ runTokenStoreContractTests<TestClient, TestUser>({
   advance: (ms) => tokenStoreClock.advance(ms),
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
       clock: tokenStoreClock,
@@ -208,24 +240,24 @@ runTokenStoreContractTests<TestClient, TestUser>({
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
       client,
       secret,
       ownerUserId,
     ),
 });
 
-runTokenPolicyContractTests<TestClient, TestUser>({
+runTokenPolicyContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "defaultTokenPolicy satisfies TokenPolicy contract",
   makePolicy: () => defaultTokenPolicy({ refreshTokenMaxLifetime: 30 * 86400 }),
 });
 
-runTokenGeneratorContractTests<TestClient, TestUser>({
+runTokenGeneratorContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "opaqueTokenGenerator satisfies TokenGenerator contract",
   makeGenerator: () => opaqueTokenGenerator(),
 });
 
-runTokenGeneratorContractTests<TestClient, TestUser>({
+runTokenGeneratorContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "jwtTokenGenerator satisfies TokenGenerator contract",
   makeGenerator: async () =>
     jwtTokenGenerator({
@@ -234,15 +266,21 @@ runTokenGeneratorContractTests<TestClient, TestUser>({
     }),
 });
 
-runTokenRotationContractTests<TestClient, TestUser>({
+runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "MemoryTokenStore satisfies the rotate contract",
   rotateAwaitsBarrier: false,
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
     });
@@ -251,24 +289,32 @@ runTokenRotationContractTests<TestClient, TestUser>({
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
 });
 
-runCodeExchangeContractTests<TestClient, TestUser>({
+runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "MemoryTokenStore paired with its code store satisfies the exchangeCode contract",
   supportedResource: "https://api.example.com/inventory",
   exchangeAwaitsBarrier: false,
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const authorizationCodeService = new MemoryAuthorizationCodeService<
-      TestClient,
-      TestUser
-    >({ clientService, userService });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const authorizationCodeService = new MemoryAuthorizationCodeService<{
+      client: TestClient;
+      user: TestUser;
+    }>({ clientService, userService });
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
       authorizationCodeService,
@@ -283,52 +329,66 @@ runCodeExchangeContractTests<TestClient, TestUser>({
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
 });
 
-runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
+runAuthorizationCodeServiceContractTests<{
+  client: TestClient;
+  user: TestUser;
+}>({
   describeName:
-    "MemoryAuthorizationCodeService satisfies AuthorizationCodeServiceInterface contract",
+    "MemoryAuthorizationCodeService satisfies AuthorizationCodeService contract",
   supportedResource: "https://api.example.com/inventory",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const authorizationCodeService = new MemoryAuthorizationCodeService<
-      TestClient,
-      TestUser
-    >({ clientService, userService });
+    const authorizationCodeService = new MemoryAuthorizationCodeService<{
+      client: TestClient;
+      user: TestUser;
+    }>({ clientService, userService });
     return { userService, clientService, authorizationCodeService };
   },
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
       client,
       secret,
       ownerUserId,
     ),
 });
 
-runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+runDeviceAuthorizationServiceContractTests<{
+  client: TestClient;
+  user: TestUser;
+}>({
   describeName:
-    "MemoryDeviceAuthorizationService satisfies DeviceAuthorizationServiceInterface contract",
+    "MemoryDeviceAuthorizationService satisfies DeviceAuthorizationService contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
-      TestClient,
-      TestUser
-    >({ clientService, userService });
+    const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
+      client: TestClient;
+      user: TestUser;
+    }>({ clientService, userService });
     return { userService, clientService, deviceAuthorizationService };
   },
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
       client,
       secret,
       ownerUserId,
@@ -338,11 +398,13 @@ runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
 const ISSUER = "https://auth.example.com";
 const AUDIENCE = "https://api.example.com";
 
-runTokenReaderContractTests<TestClient, TestUser>({
-  describeName:
-    "IntrospectionTokenReader satisfies TokenReaderInterface contract",
+runTokenReaderContractTests<{ client: TestClient; user: TestUser }>({
+  describeName: "IntrospectionTokenReader satisfies TokenReader contract",
   setup: () => ({
-    reader: new IntrospectionTokenReader<TestClient, TestUser>({
+    reader: new IntrospectionTokenReader<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       introspectionEndpoint: `${ISSUER}/introspect`,
       clientId: "api",
       clientSecret: "api-secret",
@@ -373,8 +435,8 @@ runTokenReaderContractTests<TestClient, TestUser>({
   }),
 });
 
-runTokenReaderContractTests<TestClient, TestUser>({
-  describeName: "JwksTokenReader satisfies TokenReaderInterface contract",
+runTokenReaderContractTests<{ client: TestClient; user: TestUser }>({
+  describeName: "JwksTokenReader satisfies TokenReader contract",
   setup: async () => {
     const key = await generateSigningKey();
     const now = Math.floor(Date.now() / 1000);
@@ -389,7 +451,7 @@ runTokenReaderContractTests<TestClient, TestUser>({
       scope: "read write",
     };
     return {
-      reader: new JwksTokenReader<TestClient, TestUser>({
+      reader: new JwksTokenReader<{ client: TestClient; user: TestUser }>({
         issuer: ISSUER,
         audience: AUDIENCE,
         jwksUri: `${ISSUER}/jwks`,

@@ -50,7 +50,8 @@
  */
 
 import { type Clock, systemClock } from "../utils/clock.ts";
-import type { ClientInterface } from "../models/client.ts";
+import type { OAuth2Types } from "../models/types.ts";
+import type { Client } from "../models/client.ts";
 import {
   AuthorizationServer,
   localAuthServerFetch,
@@ -108,9 +109,7 @@ export interface MemoryAuthorizationServerUserSeed<U extends MemoryUserShape> {
 }
 
 /** Seed entry for a registered OAuth2 client. */
-export interface MemoryAuthorizationServerClientSeed<
-  C extends ClientInterface,
-> {
+export interface MemoryAuthorizationServerClientSeed<C extends Client> {
   /** The client record to register with the memory client service. */
   client: C;
   /** Omit for a public client; supply for a confidential client. */
@@ -124,8 +123,7 @@ export interface MemoryAuthorizationServerClientSeed<
 
 /** Options for {@link createMemoryAuthorizationServer}. */
 export interface CreateMemoryAuthorizationServerOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** Issuer identifier. Defaults to `"http://localhost"`. */
   issuer?: string;
@@ -163,37 +161,36 @@ export interface CreateMemoryAuthorizationServerOptions<
   /** Which grants to enable. */
   grants?: MemoryAuthorizationServerGrants;
   /** Users to seed before the server is returned. */
-  users?: ReadonlyArray<MemoryAuthorizationServerUserSeed<U>>;
+  users?: ReadonlyArray<MemoryAuthorizationServerUserSeed<App["user"]>>;
   /** Clients to seed before the server is returned. */
-  clients?: ReadonlyArray<MemoryAuthorizationServerClientSeed<C>>;
+  clients?: ReadonlyArray<MemoryAuthorizationServerClientSeed<App["client"]>>;
   /**
    * The token policy every grant uses. Defaults to
    * `defaultTokenPolicy({ clock })`.
    */
-  tokenPolicy?: TokenPolicy<C, U>;
+  tokenPolicy?: TokenPolicy<App>;
   /**
    * The token generator every grant uses. Defaults to
    * `opaqueTokenGenerator()`.
    */
-  tokenGenerator?: TokenGenerator<C, U>;
+  tokenGenerator?: TokenGenerator<App>;
 }
 
 /** Harness returned by {@link createMemoryAuthorizationServer}. */
 export interface MemoryAuthorizationServerHarness<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** The composed authorization server. Use it directly when you want full control. */
-  server: AuthorizationServer<C, U>;
+  server: AuthorizationServer<App>;
   /** The Memory* services, exposed for fixture seeding mid-test. */
   services: {
-    userService: MemoryUserService<U>;
-    clientService: MemoryClientService<C, U>;
-    tokenService: MemoryTokenStore<C, U>;
-    tokenPolicy: TokenPolicy<C, U>;
-    tokenGenerator: TokenGenerator<C, U>;
-    authorizationCodeService: MemoryAuthorizationCodeService<C, U>;
-    deviceAuthorizationService: MemoryDeviceAuthorizationService<C, U>;
+    userService: MemoryUserService<App["user"]>;
+    clientService: MemoryClientService<App>;
+    tokenService: MemoryTokenStore<App>;
+    tokenPolicy: TokenPolicy<App>;
+    tokenGenerator: TokenGenerator<App>;
+    authorizationCodeService: MemoryAuthorizationCodeService<App>;
+    deviceAuthorizationService: MemoryDeviceAuthorizationService<App>;
   };
   /**
    * `fetch`-compatible function that dispatches OAuth2 requests directly
@@ -217,15 +214,14 @@ export interface MemoryAuthorizationServerHarness<
    *
    * @example
    * ```ts
-   * import type { ClientInterface } from "@udibo/oauth2/server";
+   * import type { Client } from "@udibo/oauth2/server";
    * import type {
    *   MemoryAuthorizationServerHarness,
    *   MemoryUserShape,
    * } from "@udibo/oauth2/testing";
    *
    * declare const oauth: MemoryAuthorizationServerHarness<
-   *   ClientInterface,
-   *   MemoryUserShape
+   *   { client: Client; user: MemoryUserShape }
    * >;
    * declare const beginUrl: string;
    *
@@ -237,9 +233,9 @@ export interface MemoryAuthorizationServerHarness<
   authorize(
     url: string,
     options?: {
-      authenticateUser?: AuthenticateUserFn<U>;
-      handleConsent?: HandleConsentFn<C>;
-      user?: U;
+      authenticateUser?: AuthenticateUserFn<App>;
+      handleConsent?: HandleConsentFn<App["client"]>;
+      user?: App["user"];
     },
   ): Promise<Response>;
   /**
@@ -247,9 +243,13 @@ export interface MemoryAuthorizationServerHarness<
    * {@linkcode authorize} authenticates as by default. Adding through
    * {@linkcode services}.userService instead skips that.
    */
-  addUser(user: U, password: string): Promise<void>;
+  addUser(user: App["user"], password: string): Promise<void>;
   /** Convenience wrapper around `services.clientService.add`. */
-  addClient(client: C, secret?: string, ownerUserId?: string): Promise<void>;
+  addClient(
+    client: App["client"],
+    secret?: string,
+    ownerUserId?: string,
+  ): Promise<void>;
 }
 
 const DEFAULT_PATHS = {
@@ -273,31 +273,32 @@ const DEFAULT_GRANTS: Required<MemoryAuthorizationServerGrants> = {
  * test. See the module-level example for usage.
  */
 export async function createMemoryAuthorizationServer<
-  C extends ClientInterface = ClientInterface,
-  U extends MemoryUserShape = MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape> = OAuth2Types<MemoryUserShape>,
 >(
-  options: CreateMemoryAuthorizationServerOptions<C, U> = {},
-): Promise<MemoryAuthorizationServerHarness<C, U>> {
+  options: CreateMemoryAuthorizationServerOptions<App> = {},
+): Promise<MemoryAuthorizationServerHarness<App>> {
   const issuer = options.issuer ?? "http://localhost";
   const clock = options.clock ?? systemClock;
   const enabledGrants = { ...DEFAULT_GRANTS, ...options.grants };
 
-  const userService = new MemoryUserService<U>();
-  const clientService = new MemoryClientService<C, U>({ userService });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<C, U>({
+  const userService = new MemoryUserService<App["user"]>();
+  const clientService = new MemoryClientService<App>({ userService });
+  const authorizationCodeService = new MemoryAuthorizationCodeService<App>({
     clientService,
     userService,
     clock,
   });
-  const tokenService = new MemoryTokenStore<C, U>({
+  const tokenService = new MemoryTokenStore<App>({
     clientService,
     userService,
     authorizationCodeService,
     clock,
   });
-  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<C, U>(
-    { clientService, userService, clock },
-  );
+  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<App>({
+    clientService,
+    userService,
+    clock,
+  });
   const tokenPolicy = options.tokenPolicy ?? defaultTokenPolicy({ clock });
   const tokenGenerator = options.tokenGenerator ?? opaqueTokenGenerator();
   const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
@@ -308,31 +309,30 @@ export async function createMemoryAuthorizationServer<
     deviceAuthorizationService,
     userService,
   };
-  const grants: AuthorizationServerOptions<C, U, typeof services>["grants"] =
-    {};
+  const grants: AuthorizationServerOptions<App, typeof services>["grants"] = {};
   if (enabledGrants.authorizationCode) {
-    grants.authorizationCode = new AuthorizationCodeGrant<C, U>({
+    grants.authorizationCode = new AuthorizationCodeGrant<App>({
       clock,
       allowRefreshToken: enabledGrants.refreshToken,
     });
   }
   if (enabledGrants.clientCredentials) {
-    grants.clientCredentials = new ClientCredentialsGrant<C, U>({
+    grants.clientCredentials = new ClientCredentialsGrant<App>({
       clock,
     });
   }
   if (enabledGrants.refreshToken) {
-    grants.refreshToken = new RefreshTokenGrant<C, U>({
+    grants.refreshToken = new RefreshTokenGrant<App>({
       clock,
     });
   }
   if (enabledGrants.password) {
-    grants.password = new PasswordGrant<C, U>({
+    grants.password = new PasswordGrant<App>({
       clock,
     });
   }
   if (enabledGrants.deviceCode) {
-    grants.deviceCode = new DeviceAuthorizationGrant<C, U>({
+    grants.deviceCode = new DeviceAuthorizationGrant<App>({
       clock,
       allowRefreshToken: enabledGrants.refreshToken,
     });
@@ -347,7 +347,7 @@ export async function createMemoryAuthorizationServer<
   };
 
   const verificationUri = options.verificationUri ?? `${issuer}/device`;
-  const server = new AuthorizationServer<C, U, typeof services>({
+  const server = new AuthorizationServer<App, typeof services>({
     resolve: () => ({
       services,
       issuer,
@@ -368,7 +368,7 @@ export async function createMemoryAuthorizationServer<
     clock,
   });
 
-  let defaultUser: U | undefined;
+  let defaultUser: App["user"] | undefined;
   for (const seed of options.users ?? []) {
     await userService.add(seed.user, seed.password);
     defaultUser ??= seed.user;
@@ -390,7 +390,7 @@ export async function createMemoryAuthorizationServer<
     },
     fetch: localAuthServerFetch(server),
     authorize: (url, authorizeOptions = {}) => {
-      const authenticateUser: AuthenticateUserFn<U> =
+      const authenticateUser: AuthenticateUserFn<App> =
         authorizeOptions.authenticateUser ??
         (() => {
           const user = authorizeOptions.user ?? defaultUser;

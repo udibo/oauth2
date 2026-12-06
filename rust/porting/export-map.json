@@ -501,6 +501,10 @@
     "testing/contract/discovery-cache.ts": {
       "crate": "udibo-oauth2-testing",
       "module": "contract"
+    },
+    "models/types.ts": {
+      "crate": "udibo-oauth2",
+      "module": "types"
     }
   },
   "symbols": {
@@ -524,16 +528,6 @@
     },
     "server/grants/grant.ts#grantServiceRequirements": {
       "skip": "Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time."
-    },
-    "models/scope.ts#ScopeInterface": {
-      "skip": "Scope is one concrete type, not a trait (root `PORTING.md` rule 10); `BasicScope` maps to it."
-    },
-    "models/scope.ts#BasicScope": {
-      "name": "Scope",
-      "note": "The one concrete, immutable scope set; parses with `FromStr`."
-    },
-    "models/scope.ts#ScopeConstructor": {
-      "skip": "`Scope` parses with `FromStr`; there is no pluggable scope type to construct."
     },
     "utils/pkce.ts#ChallengeMethod": {
       "note": "Trait with a `challenge(&self, verifier: &str) -> String` method."
@@ -1032,9 +1026,6 @@
     "client/base.ts#LoginRedirect": {
       "skip": "`DirectClient::login` returns an `AuthorizationRedirect`."
     },
-    "client/base.ts#OAuth2ClientInterface": {
-      "skip": "Rust has one client, `DirectClient`, so no shared interface."
-    },
     "client/base.ts#SIGNED_OUT": {
       "crate": "udibo-oauth2",
       "name": "SessionState::signed_out",
@@ -1437,10 +1428,21 @@
     "adapters/hono/bff/auth-request-store.ts#encryptedCookieAuthRequestStorage": {
       "skip": "`EncryptedCookieAuthRequestStorage::builder(secret).build()`."
     },
-    "adapters/hono/identity.ts#HonoIdentityPaths": {"name": "IdentityPaths"},
-    "adapters/hono/identity.ts#HonoIdentityCsrfOptions": {"name": "IdentityRoutes", "note": "`allowed_origins(..)` and `without_csrf()`; `https()` says the routes are served over TLS axum ends itself, which the `Origin` fallback needs since HTTP/1.1 targets carry no scheme."},
-    "adapters/hono/identity.ts#HonoIdentityOptions": {"name": "IdentityRoutes", "note": "Builder methods: `on_authenticated(hook)` (needs `Profile: DeserializeOwned`), `session_user_id(hook)`, `paths(IdentityPaths)`, `max_body_bytes(NonZeroUsize)`, `on_error(hook)`. Hooks take the request `Parts` in place of the Hono `Context`."},
-    "adapters/hono/identity.ts#honoIdentityRoutes": {"name": "IdentityRoutes::router", "note": "`IdentityRoutes::new(Arc<IdentityService>)`, then `router()`, which refuses (`IdentityRoutesError`) a path axum cannot route. `tokio_sleep()` gives the `Sleep` the service needs."},
+    "adapters/hono/identity.ts#HonoIdentityPaths": {
+      "name": "IdentityPaths"
+    },
+    "adapters/hono/identity.ts#HonoIdentityCsrfOptions": {
+      "name": "IdentityRoutes",
+      "note": "`allowed_origins(..)` and `without_csrf()`; `https()` says the routes are served over TLS axum ends itself, which the `Origin` fallback needs since HTTP/1.1 targets carry no scheme."
+    },
+    "adapters/hono/identity.ts#HonoIdentityOptions": {
+      "name": "IdentityRoutes",
+      "note": "Builder methods: `on_authenticated(hook)` (needs `Profile: DeserializeOwned`), `session_user_id(hook)`, `paths(IdentityPaths)`, `max_body_bytes(NonZeroUsize)`, `on_error(hook)`. Hooks take the request `Parts` in place of the Hono `Context`."
+    },
+    "adapters/hono/identity.ts#honoIdentityRoutes": {
+      "name": "IdentityRoutes::router",
+      "note": "`IdentityRoutes::new(Arc<IdentityService>)`, then `router()`, which refuses (`IdentityRoutesError`) a path axum cannot route. `tokio_sleep()` gives the `Sleep` the service needs."
+    },
     "adapters/hono/authorization-server.ts#HonoAuthorizationServer": {
       "name": "AuthorizationRoutes",
       "note": "Wraps an `Arc<AuthorizationServer>`: `router()` mounts every endpoint at `Endpoint::path`, `endpoint(Endpoint)` gives one `MethodRouter`. The `protect`/`authenticate` helpers belong to the resource feature."
@@ -1524,6 +1526,13 @@
       "module": "models",
       "feature": "",
       "note": "Grant types are the `GrantType` enum (PORTING.md rule 11); `KNOWN` lists the named variants in `grant_types_supported` order, and an extra grant must be a `GrantType::Extension`."
+    },
+    "models/scope.ts#Scope": {
+      "name": "Scope",
+      "note": "The one concrete, immutable scope set; parses with `FromStr`."
+    },
+    "client/base.ts#OAuth2Client": {
+      "skip": "Rust has one client, `DirectClient`, so no shared interface."
     }
   }
 }

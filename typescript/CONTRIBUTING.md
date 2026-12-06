@@ -117,7 +117,7 @@ The package sits deliberately below the turnkey-identity line: the application
 owns identity policy, and the library owns the protocol. Four invariants carry
 that, and a change that erodes one is a change to the positioning.
 
-- **`ClientInterface` stays minimal** — `id`, `grants`, `redirectUris`, the
+- **`Client` stays minimal** — `id`, `grants`, `redirectUris`, the
   fields the framework actually reads. Application policy (`firstParty`,
   `userId`) does not belong in the library's client model; the owner user is
   resolved through `clientService.getUser(client)`, so the service decides how.

@@ -51,8 +51,8 @@ type Policy = (
   scope?: Scope,
   context?: ResourcePolicyContext,
 ) => Promise<boolean>;
-type Bound = Token<TestClient, TestUser>;
-type BoundRefresh = RefreshToken<TestClient, TestUser>;
+type Bound = Token<{ client: TestClient; user: TestUser }>;
+type BoundRefresh = RefreshToken<{ client: TestClient; user: TestUser }>;
 
 const SPELLING_VARIANTS = [
   ["a trailing slash", `${RESOURCE}/`],
@@ -80,15 +80,18 @@ async function fixture(
   } = {},
 ) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   await userService.add(ALICE, "unused");
   await clientService.add(CLIENT, SECRET);
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    TestClient,
-    TestUser
-  >({ clientService, userService });
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
   const tokenService = new MemoryTokenStore({
     clientService,
     userService,
@@ -110,7 +113,10 @@ async function fixture(
   Object.assign(tokenService, {
     exchangeCode: async (
       code: string,
-      _authorizationCode: AuthorizationCode<TestClient, TestUser>,
+      _authorizationCode: AuthorizationCode<{
+        client: TestClient;
+        user: TestUser;
+      }>,
       token: Bound,
     ) =>
       (await authorizationCodeService.revoke(code))
@@ -118,11 +124,14 @@ async function fixture(
         : { kind: "claimed" },
   });
   const signingKey = await generateSigningKey();
-  const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+  const tokenPolicy = defaultTokenPolicy<{
+    client: TestClient;
+    user: TestUser;
+  }>();
   const tokenGenerator =
     options.audience === undefined
-      ? opaqueTokenGenerator<TestClient, TestUser>()
-      : jwtTokenGenerator<TestClient, TestUser>({
+      ? opaqueTokenGenerator<{ client: TestClient; user: TestUser }>()
+      : jwtTokenGenerator<{ client: TestClient; user: TestUser }>({
           signingKeys: new StaticSigningKeyProvider([signingKey]),
           issuer: ISSUER,
           audience: options.audience,
@@ -357,10 +366,10 @@ describe("without resourceIndicators on the code and refresh grants", () => {
 
   it("refuses to bind a code to a resource the grant was not opted into", async () => {
     const f = await fixture({ code: false });
-    const grant = f.server.grants.authorizationCode as AuthorizationCodeGrant<
-      TestClient,
-      TestUser
-    >;
+    const grant = f.server.grants.authorizationCode as AuthorizationCodeGrant<{
+      client: TestClient;
+      user: TestUser;
+    }>;
     const { services } = await f.server.authorizationContext(
       new Request(`${ISSUER}/authorize`),
     );
@@ -818,7 +827,7 @@ describe("audience of tokens from the code and refresh grants", () => {
     }
     const jwks = { keys: [f.signingKey.publicJwk] };
     const reader = (audience: string) =>
-      new JwksTokenReader<TestClient, TestUser>({
+      new JwksTokenReader<{ client: TestClient; user: TestUser }>({
         issuer: ISSUER,
         audience,
         jwksUri: `${ISSUER}/jwks`,

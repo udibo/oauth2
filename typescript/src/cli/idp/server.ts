@@ -23,7 +23,7 @@ import { isIPv4 } from "node:net";
 
 import { serve as serveNode } from "@hono/node-server";
 
-import type { ClientInterface } from "../../models/client.ts";
+import type { Client } from "../../models/client.ts";
 import {
   type AuthenticateUserFn,
   AuthorizationServer,
@@ -130,9 +130,12 @@ function newSession(userId: string, signedInFor?: string): DevIdpSession {
 }
 
 interface DevIdpState {
-  server: AuthorizationServer<ClientInterface, DevIdpUser>;
+  server: AuthorizationServer<{ client: Client; user: DevIdpUser }>;
   userService: MemoryUserService<DevIdpUser>;
-  clientService: MemoryClientService<ClientInterface, DevIdpUser>;
+  clientService: MemoryClientService<{
+    client: Client;
+    user: DevIdpUser;
+  }>;
   sessions: Map<string, DevIdpSession>;
   consents: Map<string, ConsentDecision>;
   secrets: Map<string, string>;
@@ -143,13 +146,16 @@ function devIdpTokenGenerator(jwt: {
   signingKeys: SigningKeyProvider;
   issuer: { value: string };
   lifetimeSeconds: number;
-}): TokenGenerator<ClientInterface, DevIdpUser> {
-  const opaque = opaqueTokenGenerator<ClientInterface, DevIdpUser>();
+}): TokenGenerator<{ client: Client; user: DevIdpUser }> {
+  const opaque = opaqueTokenGenerator<{
+    client: Client;
+    user: DevIdpUser;
+  }>();
   return {
     generateAccessToken: (request) => {
       const audience = jwt.audiences.get(request.client.id);
       if (audience === undefined) return opaque.generateAccessToken(request);
-      return jwtTokenGenerator<ClientInterface, DevIdpUser>({
+      return jwtTokenGenerator<{ client: Client; user: DevIdpUser }>({
         signingKeys: jwt.signingKeys,
         issuer: jwt.issuer.value,
         audience,
@@ -220,20 +226,29 @@ async function createState(
   issuer: { value: string },
 ): Promise<DevIdpState> {
   const userService = new MemoryUserService<DevIdpUser>();
-  const clientService = new MemoryClientService<ClientInterface, DevIdpUser>({
+  const clientService = new MemoryClientService<{
+    client: Client;
+    user: DevIdpUser;
+  }>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    ClientInterface,
-    DevIdpUser
-  >({ clientService, userService });
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: Client;
+    user: DevIdpUser;
+  }>({ clientService, userService });
   const sessions = new Map<string, DevIdpSession>();
-  const tokenService = new MemoryTokenStore<ClientInterface, DevIdpUser>({
+  const tokenService = new MemoryTokenStore<{
+    client: Client;
+    user: DevIdpUser;
+  }>({
     clientService,
     userService,
     authorizationCodeService,
   });
-  const tokenPolicy = defaultTokenPolicy<ClientInterface, DevIdpUser>({
+  const tokenPolicy = defaultTokenPolicy<{
+    client: Client;
+    user: DevIdpUser;
+  }>({
     accessTokenLifetime: config.accessTokenLifetime,
   });
   const issuing = {
@@ -250,8 +265,7 @@ async function createState(
 
   const services = { ...issuing, authorizationCodeService, userService };
   const grants: AuthorizationServerOptions<
-    ClientInterface,
-    DevIdpUser,
+    { client: Client; user: DevIdpUser },
     typeof services
   >["grants"] = {};
   if (config.grants.authorization_code) {
@@ -271,8 +285,7 @@ async function createState(
   }
 
   const server = new AuthorizationServer<
-    ClientInterface,
-    DevIdpUser,
+    { client: Client; user: DevIdpUser },
     typeof services
   >({
     resolve: () => ({
@@ -481,7 +494,7 @@ function authenticateUserFor(
   state: DevIdpState,
   config: DevIdpConfig,
   request: Request,
-): AuthenticateUserFn<DevIdpUser> {
+): AuthenticateUserFn<{ client: Client; user: DevIdpUser }> {
   return async (_request, authentication) => {
     const returnTo = pathAndQuery(request);
     const session = currentSession(state, request);
@@ -509,7 +522,7 @@ function authenticateUserFor(
 function handleConsentFor(
   state: DevIdpState,
   request: Request,
-): HandleConsentFn<ClientInterface> {
+): HandleConsentFn<Client> {
   return async (client, requestedScope) => {
     const user = await currentUser(state, request);
     if (!user) return { approved: false };

@@ -1,3 +1,4 @@
+import type { Client } from "../models/client.ts";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import { assert, describe, expect, it, vi } from "vitest";
@@ -53,7 +54,9 @@ function nowSeconds(): number {
 }
 
 async function createServer(
-  options: Partial<AuthorizationServerOptions<TestClient, TestUser>> = {},
+  options: Partial<
+    AuthorizationServerOptions<{ client: TestClient; user: TestUser }>
+  > = {},
 ) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService({ userService });
@@ -73,15 +76,21 @@ async function createServer(
     clientService,
     tokenService,
     authorizationCodeService,
-    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
-    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
+    tokenPolicy: defaultTokenPolicy<{ client: TestClient; user: TestUser }>(),
+    tokenGenerator: opaqueTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
   };
   const key = await generateSigningKey();
-  const serverOptions: AuthorizationServerOptions<TestClient, TestUser> = {
+  const serverOptions: AuthorizationServerOptions<{
+    client: TestClient;
+    user: TestUser;
+  }> = {
     resolve: () => ({ services, issuer: ISSUER }),
     grants: {
       authorizationCode: withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           requirePKCE: false,
         }),
         services,
@@ -113,7 +122,8 @@ function authorizeRequest(extra: Record<string, string> = {}): Request {
 function signedIn(
   authenticationContext?: AuthenticationContext,
   extra: { reauthenticated?: boolean } = {},
-): AuthenticateUserFn<TestUser> & ReturnType<typeof vi.fn> {
+): AuthenticateUserFn<{ client: Client; user: TestUser }> &
+  ReturnType<typeof vi.fn> {
   return vi.fn(() =>
     Promise.resolve({
       user,
@@ -149,7 +159,7 @@ function expectError(response: Response, error: string): URLSearchParams {
 }
 
 async function idTokenClaims(
-  server: AuthorizationServer<TestClient, TestUser>,
+  server: AuthorizationServer<{ client: TestClient; user: TestUser }>,
   key: Awaited<ReturnType<typeof generateSigningKey>>,
   response: Response,
 ): Promise<Record<string, unknown>> {
@@ -247,7 +257,10 @@ describe("RFC 9207 iss on authentication-control errors", () => {
     name: string;
     extra: Record<string, string>;
     error: string;
-    authenticateUser: AuthenticateUserFn<TestUser>;
+    authenticateUser: AuthenticateUserFn<{
+      client: Client;
+      user: TestUser;
+    }>;
     handleConsent?: HandleConsentFn<TestClient>;
   }[] = [
     {
@@ -664,7 +677,7 @@ describe("acr_values and acr", () => {
 
 describe("discovery", () => {
   async function metadata(
-    server: AuthorizationServer<TestClient, TestUser>,
+    server: AuthorizationServer<{ client: TestClient; user: TestUser }>,
     path = "/.well-known/openid-configuration",
   ): Promise<Record<string, unknown>> {
     const response =

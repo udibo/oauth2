@@ -23,9 +23,9 @@ export interface IdentityUserContractProfile {
 }
 
 /** Isolated store and app-owned setup helpers for one test. */
-export interface IdentityUserStoreContractFixture<User extends IdentityUser> {
+export interface IdentityUserStoreContractFixture<U extends IdentityUser> {
   /** Fresh, empty implementation being verified. */
-  store: IdentityUserStore<User>;
+  store: IdentityUserStore<U>;
   /** Valid app-shaped user id that is absent from this fixture. */
   unknownUserId: string;
   /** Distinct valid profiles; return the same profile for the same sequence (1 or 2). */
@@ -57,11 +57,11 @@ export interface IdentityUserStoreContractFixture<User extends IdentityUser> {
 }
 
 /** Options for runIdentityUserStoreContractTests. */
-export interface IdentityUserStoreContractOptions<User extends IdentityUser> {
+export interface IdentityUserStoreContractOptions<U extends IdentityUser> {
   /** Create an isolated fixture for each test. */
   makeFixture():
-    | IdentityUserStoreContractFixture<User>
-    | Promise<IdentityUserStoreContractFixture<User>>;
+    | IdentityUserStoreContractFixture<U>
+    | Promise<IdentityUserStoreContractFixture<U>>;
   /** Override the outer suite's name. */
   describeName?: string;
   /**
@@ -99,12 +99,12 @@ async function drain<T>(calls: Promise<T>[]): Promise<T[]> {
  * Application validation and identifier normalization remain
  * app-owned and are outside this suite.
  */
-export function runIdentityUserStoreContractTests<User extends IdentityUser>(
-  options: IdentityUserStoreContractOptions<User>,
+export function runIdentityUserStoreContractTests<U extends IdentityUser>(
+  options: IdentityUserStoreContractOptions<U>,
 ): void {
   describe(options.describeName ?? "IdentityUserStore contract", () => {
-    let fixture: IdentityUserStoreContractFixture<User>;
-    let store: IdentityUserStore<User>;
+    let fixture: IdentityUserStoreContractFixture<U>;
+    let store: IdentityUserStore<U>;
     beforeEach(async () => {
       fixture = await options.makeFixture();
       store = fixture.store;
@@ -113,7 +113,7 @@ export function runIdentityUserStoreContractTests<User extends IdentityUser>(
       await fixture?.dispose?.();
     });
 
-    async function create(sequence = 1): Promise<User> {
+    async function create(sequence = 1): Promise<U> {
       return await store.create(
         fixture.makeProfile(sequence).profile,
         structuredClone(ORIGINAL),
@@ -267,8 +267,8 @@ export function runIdentityUserStoreContractTests<User extends IdentityUser>(
       expect(await store.getCredential(other.id)).toStrictEqual(ORIGINAL);
     });
     async function resetSetup(): Promise<{
-      user: User;
-      other: User;
+      user: U;
+      other: U;
       sessions: string[];
       otherSession: string;
     }> {

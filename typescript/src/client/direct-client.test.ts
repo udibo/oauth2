@@ -53,8 +53,14 @@ import {
   opaqueTokenGenerator,
 } from "../server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const ISSUER = "http://localhost";
 const TOKEN_URL = `${ISSUER}/token`;

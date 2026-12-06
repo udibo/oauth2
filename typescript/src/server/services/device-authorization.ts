@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { ClientInterface } from "../../models/client.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { Scope } from "../../models/scope.ts";
 
@@ -26,17 +26,16 @@ export type DeviceAuthorizationKey =
  * @example
  * ```ts
  * import {
- *   type DeviceAuthorizationServiceInterface,
+ *   type DeviceAuthorizationService,
  *   deviceAuthorizationKey,
  * } from "@udibo/oauth2/server/authorization";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  *
  * interface User {
  *   id: string;
  * }
- * declare const deviceService: DeviceAuthorizationServiceInterface<
- *   ClientInterface,
- *   User
+ * declare const deviceService: DeviceAuthorizationService<
+ *   { client: Client; user: User }
  * >;
  * declare const userCode: string;
  * declare const user: User;
@@ -77,10 +76,7 @@ export function deviceAuthorizationKey(authorization: {
  *
  * @see https://datatracker.ietf.org/doc/html/rfc8628
  */
-export interface DeviceAuthorizationServiceInterface<
-  Client extends ClientInterface,
-  User,
-> {
+export interface DeviceAuthorizationService<App extends OAuth2Types> {
   /**
    * Lifetime of device codes in seconds. RFC 8628 sets no default; 15–30
    * minutes is common.
@@ -101,7 +97,10 @@ export interface DeviceAuthorizationServiceInterface<
    * The device code is a long, high-entropy string used by the client
    * to poll for authorization status.
    */
-  generateDeviceCode(client: Client, scope?: Scope | null): Promise<string>;
+  generateDeviceCode(
+    client: App["client"],
+    scope?: Scope | null,
+  ): Promise<string>;
 
   /**
    * Generates a user code.
@@ -109,19 +108,22 @@ export interface DeviceAuthorizationServiceInterface<
    * The user code should be short and easy for users to type.
    * Common formats include: ABCD-1234, WDJB-MJHT, 12345678
    */
-  generateUserCode(client: Client, scope?: Scope | null): Promise<string>;
+  generateUserCode(
+    client: App["client"],
+    scope?: Scope | null,
+  ): Promise<string>;
 
   /**
    * Returns when the codes should expire.
    */
-  expiresAt(client: Client, scope?: Scope | null): Promise<Date>;
+  expiresAt(client: App["client"], scope?: Scope | null): Promise<Date>;
 
   /**
    * Saves a device authorization request.
    */
   save(
-    authorization: DeviceAuthorization<Client, User>,
-  ): Promise<DeviceAuthorization<Client, User>>;
+    authorization: DeviceAuthorization<App>,
+  ): Promise<DeviceAuthorization<App>>;
 
   /**
    * Gets a device authorization by device code.
@@ -130,7 +132,7 @@ export interface DeviceAuthorizationServiceInterface<
    */
   getByDeviceCode(
     deviceCode: string,
-  ): Promise<DeviceAuthorization<Client, User> | undefined>;
+  ): Promise<DeviceAuthorization<App> | undefined>;
 
   /**
    * Gets a device authorization by user code.
@@ -139,7 +141,7 @@ export interface DeviceAuthorizationServiceInterface<
    */
   getByUserCode(
     userCode: string,
-  ): Promise<DeviceAuthorization<Client, User> | undefined>;
+  ): Promise<DeviceAuthorization<App> | undefined>;
 
   /**
    * Marks a device authorization as authorized by the user.
@@ -153,7 +155,7 @@ export interface DeviceAuthorizationServiceInterface<
    * after the claim makes the spent device code redeemable for a second
    * token. A second approval must not re-bind the device to another user. To
    * withdraw an approval before the device claims it, call
-   * {@linkcode DeviceAuthorizationServiceInterface.revoke}.
+   * {@linkcode DeviceAuthorizationService.revoke}.
    *
    * @param key The authorization to approve
    * @param user The user who approved the request
@@ -164,19 +166,19 @@ export interface DeviceAuthorizationServiceInterface<
    */
   approve(
     key: DeviceAuthorizationKey,
-    user: User,
+    user: App["user"],
     scope?: Scope | null,
-  ): Promise<DeviceAuthorization<Client, User>>;
+  ): Promise<DeviceAuthorization<App>>;
 
   /**
    * Marks a device authorization as denied by the user.
    *
    * The same precondition as
-   * {@linkcode DeviceAuthorizationServiceInterface.approve} applies: deny only
+   * {@linkcode DeviceAuthorizationService.approve} applies: deny only
    * a stored, unexpired authorization that is neither approved nor denied, in
    * one conditional write, and reject otherwise without re-creating it.
    */
-  deny(key: DeviceAuthorizationKey): Promise<DeviceAuthorization<Client, User>>;
+  deny(key: DeviceAuthorizationKey): Promise<DeviceAuthorization<App>>;
 
   /**
    * Records that the device polled now, storing its current polling
@@ -187,7 +189,7 @@ export interface DeviceAuthorizationServiceInterface<
    * **A failure here is re-classified by re-reading the device code.** The
    * grant calls this only on the non-terminal polling path, and when it
    * rejects, the grant asks {@linkcode
-   * DeviceAuthorizationServiceInterface.getByDeviceCode} whether the record is
+   * DeviceAuthorizationService.getByDeviceCode} whether the record is
    * still stored: gone means a concurrent poll claimed it, and the caller is
    * refused `invalid_grant`; still there means the store itself failed, and
    * the original error propagates. **That read must therefore be at least as
@@ -199,7 +201,7 @@ export interface DeviceAuthorizationServiceInterface<
   updateLastPolled(
     key: DeviceAuthorizationKey,
     interval: number,
-  ): Promise<DeviceAuthorization<Client, User>>;
+  ): Promise<DeviceAuthorization<App>>;
 
   /**
    * Revokes a device authorization, named by either of its codes.

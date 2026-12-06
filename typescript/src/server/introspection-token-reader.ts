@@ -11,10 +11,10 @@
  */
 
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
-import type { ClientInterface } from "../models/client.ts";
+import type { OAuth2Types } from "../models/types.ts";
 import { Scope } from "../models/scope.ts";
 import type { IntrospectionResponse, Token } from "../models/token.ts";
-import type { TokenReaderInterface } from "./services/token.ts";
+import type { TokenReader } from "./services/token.ts";
 import { encodeBasicAuth } from "../utils/basic-auth.ts";
 import {
   assertMaxBodyBytes,
@@ -36,10 +36,7 @@ import {
  * types — RFC 7662 only fixes a minimal set of fields, and most
  * authorization servers carry app-specific claims as extension fields.
  */
-export interface IntrospectionTokenReaderOptions<
-  Client extends ClientInterface,
-  User,
-> {
+export interface IntrospectionTokenReaderOptions<App extends OAuth2Types> {
   /** URL of the authorization server's introspection endpoint. */
   introspectionEndpoint: string;
   /** Client ID used to authenticate introspection requests. */
@@ -55,7 +52,9 @@ export interface IntrospectionTokenReaderOptions<
    * May be async — return a promise to enrich from a DB lookup or a
    * downstream API call (e.g. fetching a client record by `client_id`).
    */
-  getClient: (data: IntrospectionResponse) => Client | Promise<Client>;
+  getClient: (
+    data: IntrospectionResponse,
+  ) => App["client"] | Promise<App["client"]>;
   /**
    * Projects an active introspection response into a typed `User`. Return
    * `undefined` when the token doesn't represent a user. Omit entirely if
@@ -74,7 +73,7 @@ export interface IntrospectionTokenReaderOptions<
    */
   getUser?: (
     data: IntrospectionResponse,
-  ) => User | undefined | Promise<User | undefined>;
+  ) => App["user"] | undefined | Promise<App["user"] | undefined>;
   /**
    * Deadline in milliseconds for an introspection request. Defaults to 5000.
    * Without it an authorization server that accepts the connection and then
@@ -128,7 +127,7 @@ export interface IntrospectionTokenReaderOptions<
  * interface MyClient { id: string }
  * interface MyUser { id: string; email?: string }
  *
- * const tokenReader = new IntrospectionTokenReader<MyClient, MyUser>({
+ * const tokenReader = new IntrospectionTokenReader<{ client: MyClient; user: MyUser }>({
  *   introspectionEndpoint: "https://auth.example.com/introspect",
  *   clientId: "my-api",
  *   clientSecret: "my-secret",
@@ -139,22 +138,23 @@ export interface IntrospectionTokenReaderOptions<
  *       : undefined,
  * });
  *
- * const resourceServer = new ResourceServer<MyClient, MyUser>({
+ * const resourceServer = new ResourceServer<{ client: MyClient; user: MyUser }>({
  *   resolve: () => ({ services: { tokenService: tokenReader } }),
  * });
  * ```
  */
 export class IntrospectionTokenReader<
-  Client extends ClientInterface,
-  User,
-> implements TokenReaderInterface<Client, User> {
+  App extends OAuth2Types,
+> implements TokenReader<App> {
   private introspectionEndpoint: string;
   private clientId: string;
   private clientSecret: string;
-  private getClient: (data: IntrospectionResponse) => Client | Promise<Client>;
+  private getClient: (
+    data: IntrospectionResponse,
+  ) => App["client"] | Promise<App["client"]>;
   private getUser?: (
     data: IntrospectionResponse,
-  ) => User | undefined | Promise<User | undefined>;
+  ) => App["user"] | undefined | Promise<App["user"] | undefined>;
   private fetchTimeoutMs: number;
   private maxResponseBytes: number;
   private customFetch?: typeof fetch;
@@ -166,7 +166,7 @@ export class IntrospectionTokenReader<
    *
    * @throws {RangeError} If `maxResponseBytes` is not a positive integer.
    */
-  constructor(options: IntrospectionTokenReaderOptions<Client, User>) {
+  constructor(options: IntrospectionTokenReaderOptions<App>) {
     this.introspectionEndpoint = options.introspectionEndpoint;
     this.clientId = options.clientId;
     this.clientSecret = options.clientSecret;
@@ -212,9 +212,7 @@ export class IntrospectionTokenReader<
    * detection. An authorization server that omits `token_type` from an active
    * response cannot be read by this reader.
    */
-  async getToken(
-    accessToken: string,
-  ): Promise<Token<Client, User> | undefined> {
+  async getToken(accessToken: string): Promise<Token<App> | undefined> {
     const data = await this.#introspect(accessToken);
     if (data.active !== true) return undefined;
     const tokenType = data.token_type?.toLowerCase();

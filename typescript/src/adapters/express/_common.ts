@@ -9,13 +9,13 @@
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { OAuth2Types } from "../../models/types.ts";
 import { Readable } from "node:stream";
 
 import {
   assertRequireConditions,
   type RequireConditions,
 } from "../../models/authorization.ts";
-import type { ClientInterface } from "../../models/client.ts";
 import type { Scope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
@@ -234,8 +234,8 @@ export function fetchHandler<
  * authenticated context at `res.locals[OAUTH2_CONTEXT_KEY]`, and on failure
  * writes the server's auth error response.
  */
-export function createProtectMiddleware<Client extends ClientInterface, User>(
-  server: ResourceServer<Client, User>,
+export function createProtectMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   requiredScope?: Scope,
 ): ExpressMiddleware {
   return (req, res, next) => {
@@ -260,11 +260,8 @@ export function createProtectMiddleware<Client extends ClientInterface, User>(
  * request carries `requiredScope`, without re-validating the token.
  * `adapterName` names the class in the "context missing" developer error.
  */
-export function createRequireScopeMiddleware<
-  Client extends ClientInterface,
-  User,
->(
-  server: ResourceServer<Client, User>,
+export function createRequireScopeMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   adapterName: string,
   requiredScope: Scope,
 ): ExpressMiddleware {
@@ -277,8 +274,8 @@ export function createRequireScopeMiddleware<
  * Builds an Express middleware that asserts the **already-authenticated**
  * request satisfies `conditions`, without re-validating the token.
  */
-export function createRequireMiddleware<Client extends ClientInterface, User>(
-  server: ResourceServer<Client, User>,
+export function createRequireMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   adapterName: string,
   conditions: RequireConditions,
 ): ExpressMiddleware {
@@ -288,15 +285,15 @@ export function createRequireMiddleware<Client extends ClientInterface, User>(
   );
 }
 
-function assertingMiddleware<Client extends ClientInterface, User>(
-  server: ResourceServer<Client, User>,
+function assertingMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   adapterName: string,
-  assert: (context: AuthenticatedContext<Client, User>) => void,
+  assert: (context: AuthenticatedContext<App>) => void,
 ): ExpressMiddleware {
   return (_req, res, next) => {
-    let context: AuthenticatedContext<Client, User>;
+    let context: AuthenticatedContext<App>;
     try {
-      context = readContext<Client, User>(res, adapterName);
+      context = readContext<App>(res, adapterName);
     } catch (error) {
       next(error);
       return;
@@ -319,14 +316,11 @@ function assertingMiddleware<Client extends ClientInterface, User>(
  * Rejects with `InvalidRequestError` for a raw request whose URL names
  * another host than its `Host` header.
  */
-export function authenticateExpressRequest<
-  Client extends ClientInterface,
-  User,
->(
-  server: ResourceServer<Client, User>,
+export function authenticateExpressRequest<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   req: ExpressRequestLike | Request,
   requiredScope?: Scope,
-): Promise<AuthenticatedContext<Client, User>> {
+): Promise<AuthenticatedContext<App>> {
   if (!(req instanceof Request)) {
     return baseAuthenticate(
       server,
@@ -340,11 +334,11 @@ export function authenticateExpressRequest<
 }
 
 // Base method on purpose: the Express subclasses' override would recurse.
-function baseAuthenticate<Client extends ClientInterface, User>(
-  server: ResourceServer<Client, User>,
+function baseAuthenticate<App extends OAuth2Types>(
+  server: ResourceServer<App>,
   request: Request,
   requiredScope?: Scope,
-): Promise<AuthenticatedContext<Client, User>> {
+): Promise<AuthenticatedContext<App>> {
   // oxlint-disable-next-line typescript/no-explicit-any
   const base: any = ResourceServer.prototype;
   return base.authenticate.call(server, request, requiredScope);
@@ -356,12 +350,12 @@ function baseAuthenticate<Client extends ClientInterface, User>(
  * @throws {Error} If no `protect` middleware set it first; the message names
  * `adapterName`.
  */
-export function readContext<Client extends ClientInterface, User>(
+export function readContext<App extends OAuth2Types>(
   res: ExpressResponseLike,
   adapterName: string,
-): AuthenticatedContext<Client, User> {
+): AuthenticatedContext<App> {
   const context = res.locals[OAUTH2_CONTEXT_KEY] as
-    | AuthenticatedContext<Client, User>
+    | AuthenticatedContext<App>
     | undefined;
   if (!context) {
     throw new Error(

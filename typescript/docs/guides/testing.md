@@ -37,8 +37,7 @@ import type { Hono } from "hono";
 declare const app: Hono;
 declare const bff: HonoBff;
 declare const tokenService: TokenStore<
-  { id: string },
-  { id: string }
+  { client: { id: string }; user: { id: string } }
 >;
 
 test("an authenticated user can read the protected route", async () => {
@@ -295,17 +294,17 @@ column runs every family case, and each case sees only its own families. Pass
 the store keeps only scopes from a fixed vocabulary:
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import type {
-  ClientServiceInterface,
-  UserServiceInterface,
+  ClientService,
+  UserService,
 } from "@udibo/oauth2/server/authorization";
 import {
   type ContractTokenStore,
   runTokenStoreContractTests,
 } from "@udibo/oauth2/testing/contract";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 interface AppUser {
@@ -313,21 +312,21 @@ interface AppUser {
   username: string;
 }
 declare function freshTokenServices(): Promise<{
-  userService: UserServiceInterface<AppUser>;
-  clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: ContractTokenStore<AppClient, AppUser>;
+  userService: UserService<AppUser>;
+  clientService: ClientService<{ client: AppClient; user: AppUser }>;
+  tokenService: ContractTokenStore<{ client: AppClient; user: AppUser }>;
 }>;
 declare function addUser(
-  service: UserServiceInterface<AppUser>,
+  service: UserService<AppUser>,
   user: AppUser,
   password: string,
 ): Promise<void>;
 declare function addClient(
-  service: ClientServiceInterface<AppClient, AppUser>,
+  service: ClientService<{ client: AppClient; user: AppUser }>,
   client: AppClient,
 ): Promise<void>;
 
-runTokenStoreContractTests<AppClient, AppUser>({
+runTokenStoreContractTests<{ client: AppClient; user: AppUser }>({
   makeServices: freshTokenServices,
   addUser,
   addClient,
@@ -348,7 +347,7 @@ start, and
 client with a user and one without:
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import type {
   TokenGenerator,
   TokenPolicy,
@@ -358,27 +357,27 @@ import {
   runTokenPolicyContractTests,
 } from "@udibo/oauth2/testing/contract";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 interface AppUser {
   id: string;
   username: string;
 }
-declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
-declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
+declare const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }>;
+declare const tokenGenerator: TokenGenerator<{ client: AppClient; user: AppUser }>;
 
-runTokenPolicyContractTests<AppClient, AppUser>({
+runTokenPolicyContractTests<{ client: AppClient; user: AppUser }>({
   makePolicy: () => tokenPolicy,
   supportedScope: "openid",
 });
-runTokenGeneratorContractTests<AppClient, AppUser>({
+runTokenGeneratorContractTests<{ client: AppClient; user: AppUser }>({
   makeGenerator: () => tokenGenerator,
 });
 ```
 
 The identity user suite covers `IdentityUserStore`, separately from the OAuth2
-`UserServiceInterface`. Its fixture supplies your application's valid sign-up
+`UserService`. Its fixture supplies your application's valid sign-up
 profiles and deterministic lookup keys. Enable `legacyCredentials` when your
 store imports password hashes from another system; the rest of the suite always
 runs:
@@ -451,10 +450,10 @@ and its insert, as in `MemoryTokenStore`. The suite then overlaps whole
 calls, which proves nothing about a gap inside `rotate`:
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import type {
-  ClientServiceInterface,
-  UserServiceInterface,
+  ClientService,
+  UserService,
 } from "@udibo/oauth2/server/authorization";
 import {
   type RotationTokenStore,
@@ -462,7 +461,7 @@ import {
   type TokenRotationBarriers,
 } from "@udibo/oauth2/testing/contract";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 interface AppUser {
@@ -470,21 +469,21 @@ interface AppUser {
   username: string;
 }
 declare function freshTokenServices(barriers: TokenRotationBarriers): Promise<{
-  userService: UserServiceInterface<AppUser>;
-  clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: RotationTokenStore<AppClient, AppUser>;
+  userService: UserService<AppUser>;
+  clientService: ClientService<{ client: AppClient; user: AppUser }>;
+  tokenService: RotationTokenStore<{ client: AppClient; user: AppUser }>;
 }>;
 declare function addUser(
-  service: UserServiceInterface<AppUser>,
+  service: UserService<AppUser>,
   user: AppUser,
   password: string,
 ): Promise<void>;
 declare function addClient(
-  service: ClientServiceInterface<AppClient, AppUser>,
+  service: ClientService<{ client: AppClient; user: AppUser }>,
   client: AppClient,
 ): Promise<void>;
 
-runTokenRotationContractTests<AppClient, AppUser>({
+runTokenRotationContractTests<{ client: AppClient; user: AppUser }>({
   makeServices: freshTokenServices,
   addUser,
   addClient,
@@ -514,19 +513,19 @@ and inserting the token, and only a store that never awaits between them sets
 `exchangeAwaitsBarrier: false`, as `MemoryTokenStore` does:
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import type {
-  AuthorizationCodeServiceInterface,
+  AuthorizationCodeService,
   AuthorizationCodeTokenStore,
-  ClientServiceInterface,
-  UserServiceInterface,
+  ClientService,
+  UserService,
 } from "@udibo/oauth2/server/authorization";
 import {
   type CodeExchangeBarriers,
   runCodeExchangeContractTests,
 } from "@udibo/oauth2/testing/contract";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 interface AppUser {
@@ -534,25 +533,23 @@ interface AppUser {
   username: string;
 }
 declare function freshCodeStores(barriers: CodeExchangeBarriers): Promise<{
-  userService: UserServiceInterface<AppUser>;
-  clientService: ClientServiceInterface<AppClient, AppUser>;
-  authorizationCodeService: AuthorizationCodeServiceInterface<
-    AppClient,
-    AppUser
-  >;
-  tokenService: AuthorizationCodeTokenStore<AppClient, AppUser>;
+  userService: UserService<AppUser>;
+  clientService: ClientService<{ client: AppClient; user: AppUser }>;
+  authorizationCodeService: AuthorizationCodeService<
+    { client: AppClient; user: AppUser }>;
+  tokenService: AuthorizationCodeTokenStore<{ client: AppClient; user: AppUser }>;
 }>;
 declare function addUser(
-  service: UserServiceInterface<AppUser>,
+  service: UserService<AppUser>,
   user: AppUser,
   password: string,
 ): Promise<void>;
 declare function addClient(
-  service: ClientServiceInterface<AppClient, AppUser>,
+  service: ClientService<{ client: AppClient; user: AppUser }>,
   client: AppClient,
 ): Promise<void>;
 
-runCodeExchangeContractTests<AppClient, AppUser>({
+runCodeExchangeContractTests<{ client: AppClient; user: AppUser }>({
   makeServices: freshCodeStores,
   addUser,
   addClient,

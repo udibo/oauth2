@@ -38,8 +38,14 @@ import {
   opaqueTokenGenerator,
 } from "../../../server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const SECRET = "test-secret-at-least-32-bytes-long!!";
 const OTHER_SECRET = "another-secret-at-least-32-bytes-long";
@@ -711,7 +717,7 @@ async function buildFixture() {
 }
 
 async function followAuthorize(
-  authServer: AuthorizationServer<TestClient, TestUser>,
+  authServer: AuthorizationServer<{ client: TestClient; user: TestUser }>,
   authorizeUrl: string,
 ): Promise<string> {
   const response = await authServer.handleAuthorizeRequest(

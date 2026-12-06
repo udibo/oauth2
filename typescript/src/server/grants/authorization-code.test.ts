@@ -38,8 +38,14 @@ import {
 import { RefreshTokenGrant } from "./refresh-token.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const INHERITED_MEMBER_NAMES = [
   "toString",
@@ -55,16 +61,18 @@ const INHERITED_MEMBER_NAMES = [
  * read-then-delete window a real store faces under concurrency is exercised
  * deterministically instead of by luck of scheduling.
  */
-class RacingAuthorizationCodeService extends MemoryAuthorizationCodeService<
-  TestClient,
-  TestUser
-> {
+class RacingAuthorizationCodeService extends MemoryAuthorizationCodeService<{
+  client: TestClient;
+  user: TestUser;
+}> {
   #bothRead = Promise.withResolvers<void>();
   #reads = 0;
 
   override async get(
     code: string,
-  ): Promise<AuthorizationCode<TestClient, TestUser> | undefined> {
+  ): Promise<
+    AuthorizationCode<{ client: TestClient; user: TestUser }> | undefined
+  > {
     const authorizationCode = await super.get(code);
     if (++this.#reads >= 2) this.#bothRead.resolve();
     return authorizationCode;
@@ -103,7 +111,7 @@ async function createTestGrant(
   await userService.add(testUser, "password");
 
   const grant = withServices(
-    new AuthorizationCodeGrant<TestClient, TestUser>({
+    new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
       requirePKCE: false,
       ...options,
     }),
@@ -155,7 +163,7 @@ describe("AuthorizationCodeGrant", () => {
       const customMethod = (_verifier: string) =>
         Promise.resolve("custom-challenge");
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           challengeMethods: { custom: customMethod },
         }),
         {
@@ -183,7 +191,7 @@ describe("AuthorizationCodeGrant", () => {
         authorizationCodeService,
       });
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({}),
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({}),
         {
           clientService,
           tokenService,
@@ -341,7 +349,7 @@ describe("AuthorizationCodeGrant", () => {
       });
 
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           challengeMethods: {},
         }),
         {
@@ -993,7 +1001,7 @@ describe("AuthorizationCodeGrant", () => {
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({}),
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({}),
         {
           clientService,
           tokenService,
@@ -1281,7 +1289,7 @@ describe("AuthorizationCodeGrant", () => {
         grant,
         request,
         testClient,
-      )) as RefreshToken<TestClient, TestUser>;
+      )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 
       expect("refreshToken" in token).toBe(true);
       expect(typeof token.refreshToken).toBe("string");
@@ -1426,7 +1434,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           requirePKCE: false,
         }),
         {
@@ -1507,7 +1515,7 @@ describe("AuthorizationCodeGrant", () => {
         authorizationCodeService,
       };
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           requirePKCE: false,
           onCodeReuse:
             options.onCodeReuse ??
@@ -1534,10 +1542,10 @@ describe("AuthorizationCodeGrant", () => {
     }
 
     function exchange(
-      grant: AuthorizationCodeGrant<TestClient, TestUser>,
+      grant: AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>,
       client: TestClient,
       fields: Record<string, string> = {},
-    ): Promise<RefreshToken<TestClient, TestUser>> {
+    ): Promise<RefreshToken<{ client: TestClient; user: TestUser }>> {
       const secret = secrets[client.id];
       return exchangeToken(
         grant,
@@ -1551,7 +1559,7 @@ describe("AuthorizationCodeGrant", () => {
           secret ? basicAuthHeader(client.id, secret) : {},
         ),
         client,
-      ) as Promise<RefreshToken<TestClient, TestUser>>;
+      ) as Promise<RefreshToken<{ client: TestClient; user: TestUser }>>;
     }
 
     function passThrough<T extends object>(
@@ -1570,8 +1578,8 @@ describe("AuthorizationCodeGrant", () => {
     }
 
     async function isLive(
-      tokenService: MemoryTokenStore<TestClient, TestUser>,
-      token: RefreshToken<TestClient, TestUser>,
+      tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>,
+      token: RefreshToken<{ client: TestClient; user: TestUser }>,
     ): Promise<boolean> {
       return (
         (await tokenService.getToken(token.accessToken)) !== undefined ||
@@ -1612,7 +1620,7 @@ describe("AuthorizationCodeGrant", () => {
     it(`ends the refresh tokens rotated from the code's token when its own client replays it`, async () => {
       const { grant, services, tokenService } = await createReplayGrant();
       const refreshGrant = withServices(
-        new RefreshTokenGrant<TestClient, TestUser>(),
+        new RefreshTokenGrant<{ client: TestClient; user: TestUser }>(),
         services,
       );
       const issued = await exchange(grant, testClient);
@@ -1623,7 +1631,7 @@ describe("AuthorizationCodeGrant", () => {
           refresh_token: issued.refreshToken,
         }),
         testClient,
-      )) as RefreshToken<TestClient, TestUser>;
+      )) as RefreshToken<{ client: TestClient; user: TestUser }>;
       expect(await isLive(tokenService, rotated)).toBe(true);
 
       await rejection(
@@ -1683,7 +1691,7 @@ describe("AuthorizationCodeGrant", () => {
       };
       const exchangeCode = tokenService.exchangeCode.bind(tokenService);
       const heldGrant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           requirePKCE: false,
           onCodeReuse: (event) => {
             reuseEvents.push(event);
@@ -1746,7 +1754,7 @@ describe("AuthorizationCodeGrant", () => {
           }
         | undefined;
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           requirePKCE: false,
           onCodeReuse: (event) => {
             reuseEvents.push(event);
@@ -1922,13 +1930,13 @@ describe("AuthorizationCodeGrant", () => {
     });
 
     async function issuePublicCode(
-      grant: AuthorizationCodeGrant<TestClient, TestUser>,
-      authorizationCodeService: MemoryAuthorizationCodeService<
-        TestClient,
-        TestUser
-      >,
+      grant: AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>,
+      authorizationCodeService: MemoryAuthorizationCodeService<{
+        client: TestClient;
+        user: TestUser;
+      }>,
       verifier?: string,
-    ): Promise<RefreshToken<TestClient, TestUser>> {
+    ): Promise<RefreshToken<{ client: TestClient; user: TestUser }>> {
       await authorizationCodeService.save({
         code: "public-code",
         expiresAt: new Date(Date.now() + 300000),
@@ -1949,11 +1957,11 @@ describe("AuthorizationCodeGrant", () => {
           ...(verifier ? { code_verifier: verifier } : {}),
         }),
         publicApp,
-      )) as RefreshToken<TestClient, TestUser>;
+      )) as RefreshToken<{ client: TestClient; user: TestUser }>;
     }
 
     function replayPublicCode(
-      grant: AuthorizationCodeGrant<TestClient, TestUser>,
+      grant: AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>,
       fields: Record<string, string> = {},
     ): Promise<unknown> {
       return exchangeToken(
@@ -2146,7 +2154,7 @@ describe("AuthorizationCodeGrant", () => {
       const { services, authorizationCodeService, tokenService, reuseEvents } =
         await createReplayGrant();
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           requireClientAuthentication: false,
           onCodeReuse: (event) => {
             reuseEvents.push(event);
@@ -2182,10 +2190,10 @@ describe("AuthorizationCodeGrant", () => {
         expect(client.method).toBe("none");
         return await grant.token(tokenRequestParts, services, client);
       };
-      const issued = (await replay(verifier)) as RefreshToken<
-        TestClient,
-        TestUser
-      >;
+      const issued = (await replay(verifier)) as RefreshToken<{
+        client: TestClient;
+        user: TestUser;
+      }>;
 
       await rejection(() => replay(generateCodeVerifier()), InvalidGrantError);
       expect(
@@ -2223,7 +2231,7 @@ describe("AuthorizationCodeGrant", () => {
         grant,
         request({ code_verifier: verifier }),
         testClient,
-      )) as RefreshToken<TestClient, TestUser>;
+      )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 
       await rejection(
         () => exchangeToken(grant, request({}), testClient),
@@ -2260,7 +2268,7 @@ describe("AuthorizationCodeGrant", () => {
           tokenService,
           (
             issued[0] as PromiseFulfilledResult<
-              RefreshToken<TestClient, TestUser>
+              RefreshToken<{ client: TestClient; user: TestUser }>
             >
           ).value,
         ),

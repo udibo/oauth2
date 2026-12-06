@@ -78,10 +78,10 @@ export const IDP_CLIENT_SECRET = config.idpClientSecret;
 export const API_SERVICE_URL = config.apiServiceUrl;
 
 /** Exported so tests can stub `getToken` directly. */
-export const tokenReader = new IntrospectionTokenReader<
-  ExternalClient,
-  ExternalUser
->({
+export const tokenReader = new IntrospectionTokenReader<{
+  client: ExternalClient;
+  user: ExternalUser;
+}>({
   introspectionEndpoint: `${IDP_BASE_URL}/oauth2/introspect`,
   clientId: IDP_CLIENT_ID,
   clientSecret: IDP_CLIENT_SECRET,
@@ -101,10 +101,10 @@ const oauthClient = new DirectClient({
   },
 });
 
-export const resourceServer = new HonoResourceServer<
-  ExternalClient,
-  ExternalUser
->({
+export const resourceServer = new HonoResourceServer<{
+  client: ExternalClient;
+  user: ExternalUser;
+}>({
   resolve: () => ({ services: { tokenService: tokenReader } }),
   realm: "App with External Auth",
 });

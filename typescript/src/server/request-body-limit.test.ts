@@ -50,10 +50,16 @@ async function createServer(maxBodyBytes?: number) {
   const grantResolve = () => ({
     clientService,
     tokenService,
-    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
-    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
+    tokenPolicy: defaultTokenPolicy<{ client: TestClient; user: TestUser }>(),
+    tokenGenerator: opaqueTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
   });
-  const server = new AuthorizationServer<TestClient, TestUser>({
+  const server = new AuthorizationServer<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     resolve: () => {
       calls.resolve++;
       return {

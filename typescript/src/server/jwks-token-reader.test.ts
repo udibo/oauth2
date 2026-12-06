@@ -165,9 +165,11 @@ function neverRespondingFetch(): typeof fetch {
 
 function createReader(
   fetchImpl: typeof fetch,
-  options: Partial<JwksTokenReaderOptions<TestClient, TestUser>> = {},
-): JwksTokenReader<TestClient, TestUser> {
-  return new JwksTokenReader<TestClient, TestUser>({
+  options: Partial<
+    JwksTokenReaderOptions<{ client: TestClient; user: TestUser }>
+  > = {},
+): JwksTokenReader<{ client: TestClient; user: TestUser }> {
+  return new JwksTokenReader<{ client: TestClient; user: TestUser }>({
     issuer: ISSUER,
     audience: AUDIENCE,
     jwksUri: JWKS_URI,
@@ -567,7 +569,10 @@ describe("JwksTokenReader", () => {
             headers: { location: `${elsewhere.origin}/jwks` },
           }),
       );
-      const reader = new JwksTokenReader<TestClient, TestUser>({
+      const reader = new JwksTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         issuer: ISSUER,
         audience: AUDIENCE,
         jwksUri: `${redirecting.origin}/jwks`,
@@ -1014,9 +1019,11 @@ describe("JwksTokenReader", () => {
       const key = await createKey("key-a");
       const { fetch } = jwksFetch({ keys: [key.jwk] });
       const reader = createReader(fetch, { clockSkewSeconds: 0.5 });
-      const server = new ResourceServer<TestClient, TestUser>({
-        resolve: () => ({ services: { tokenService: reader } }),
-      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        {
+          resolve: () => ({ services: { tokenService: reader } }),
+        },
+      );
       const exp = Date.now() / 1000 - 0.25;
       const accessToken = await signToken(key, claimsFor({ exp }));
       expect(
@@ -1412,7 +1419,10 @@ describe("JwksTokenReader", () => {
       const issuer = "https://jwks-reconnect.example.com";
       const key = await createKey("key-a");
       const token = await signToken(key, claimsFor({ iss: issuer }));
-      const reader = new JwksTokenReader<TestClient, TestUser>({
+      const reader = new JwksTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         issuer,
         audience: "https://api.example.com",
         minFetchIntervalMs: 0,

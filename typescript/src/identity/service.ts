@@ -88,7 +88,7 @@ export interface ReplaceCredentialBinding {
  * your own database/ORM; the flows only ever address users by opaque id, so the
  * backing store stays entirely yours.
  */
-export interface IdentityUserStore<User extends IdentityUser> {
+export interface IdentityUserStore<U extends IdentityUser> {
   /**
    * Create a user from a sign-up `profile` (your app's fields — validate them)
    * plus the hashed password credential.
@@ -96,9 +96,9 @@ export interface IdentityUserStore<User extends IdentityUser> {
   create(
     profile: Record<string, unknown>,
     credential: PasswordCredential,
-  ): Promise<User>;
+  ): Promise<U>;
   /** Find a user by a sign-in identifier (email/username/phone). */
-  findByIdentifier(identifier: string): Promise<User | undefined>;
+  findByIdentifier(identifier: string): Promise<U | undefined>;
   /**
    * Find a user by email (password-reset / sign-in-link requests).
    *
@@ -107,7 +107,7 @@ export interface IdentityUserStore<User extends IdentityUser> {
    * was sent to to the same user. Normalize as at write time; a lookup that
    * case-folds lets a link requested with different casing still redeem.
    */
-  findByEmail(email: string): Promise<User | undefined>;
+  findByEmail(email: string): Promise<U | undefined>;
   /**
    * The email address stored for `user`, the one {@link findByEmail} matched.
    * {@link IdentityService.requestPasswordReset},
@@ -123,7 +123,7 @@ export interface IdentityUserStore<User extends IdentityUser> {
    * typed address, lower-cased, so pass one normalized the way
    * `findByEmail` folds it when that fold goes beyond letter case.
    */
-  emailOf(user: User): string | undefined | Promise<string | undefined>;
+  emailOf(user: U): string | undefined | Promise<string | undefined>;
   /**
    * The user's stored password credential, or `undefined`.
    *
@@ -241,9 +241,9 @@ export interface IdentityRateLimiters {
 }
 
 /** Options for {@link IdentityService}. */
-export interface IdentityServiceOptions<User extends IdentityUser> {
+export interface IdentityServiceOptions<U extends IdentityUser> {
   /** App-owned user storage. */
-  users: IdentityUserStore<User>;
+  users: IdentityUserStore<U>;
   /**
    * Token flow for the emailed links (verification, reset, unlock, sign-in).
    * The methods that mint or consume them throw an `Error` without it.
@@ -411,7 +411,7 @@ export interface IdentityServiceOptions<User extends IdentityUser> {
   resolveUnknownIdentifier?: (input: {
     identifier: string;
     password: string;
-  }) => Promise<User | null>;
+  }) => Promise<U | null>;
   /**
    * Session revocation, called on a successful password reset. Optional. The
    * reset calls `revokeAllByUser` after
@@ -714,8 +714,8 @@ const NOT_CHECKED = Symbol("not checked");
  * methods from your routes; the credential form, copy, and session creation stay
  * in your app.
  */
-export class IdentityService<User extends IdentityUser> {
-  readonly #users: IdentityUserStore<User>;
+export class IdentityService<U extends IdentityUser> {
+  readonly #users: IdentityUserStore<U>;
   readonly #tokens?: TokenFlowService;
   readonly #passwords: PasswordHasherLike;
   readonly #sessions?: RevocableSessionService;
@@ -735,11 +735,11 @@ export class IdentityService<User extends IdentityUser> {
   readonly #onEvent?: IdentityEventHook;
   readonly #legacyVerifiers?: readonly LegacyPasswordVerifier[];
   readonly #failedSignInFloorMs: number;
-  readonly #resolveUnknownIdentifier?: IdentityServiceOptions<User>["resolveUnknownIdentifier"];
+  readonly #resolveUnknownIdentifier?: IdentityServiceOptions<U>["resolveUnknownIdentifier"];
   readonly #normalizeIdentifier?: (identifier: string) => string;
 
   /** Wires the user store and optional collaborators; applies the TTL and hasher defaults. */
-  constructor(options: IdentityServiceOptions<User>) {
+  constructor(options: IdentityServiceOptions<U>) {
     this.#users = options.users;
     this.#tokens = options.tokens;
     this.#passwords = options.passwords ?? new PasswordIdentityService();
@@ -798,7 +798,7 @@ export class IdentityService<User extends IdentityUser> {
   async signUp(input: {
     password: string;
     profile: Record<string, unknown>;
-  }): Promise<User> {
+  }): Promise<U> {
     await assertPasswordPolicy(input.password, this.#passwordPolicy);
     const credential = await this.#passwords.hash(input.password);
     const user = await this.#users.create(input.profile, credential);
@@ -838,7 +838,7 @@ export class IdentityService<User extends IdentityUser> {
   async signIn(input: {
     identifier: string;
     password: string;
-  }): Promise<User | null> {
+  }): Promise<U | null> {
     const startedAt = performance.now();
     const identifier = this.#canonicalIdentifier(input.identifier);
     // Throttle before lookup so 429s don't reveal whether the account exists.
@@ -891,7 +891,7 @@ export class IdentityService<User extends IdentityUser> {
     identifier: string,
     password: string,
     startedAt: number,
-  ): Promise<User | null> {
+  ): Promise<U | null> {
     const resolved = await this.#tryResolveUnknownIdentifier(
       identifier,
       password,
@@ -919,7 +919,7 @@ export class IdentityService<User extends IdentityUser> {
   async #tryResolveUnknownIdentifier(
     identifier: string,
     password: string,
-  ): Promise<User | typeof NOT_CHECKED | null> {
+  ): Promise<U | typeof NOT_CHECKED | null> {
     if (!this.#resolveUnknownIdentifier) return null;
     try {
       return (
@@ -934,10 +934,10 @@ export class IdentityService<User extends IdentityUser> {
   }
 
   async #bindResolvedUser(
-    resolved: User,
+    resolved: U,
     identifier: string,
     password: string,
-  ): Promise<User | null> {
+  ): Promise<U | null> {
     const found = await this.#users.findByIdentifier(identifier);
     const credential =
       found?.id === resolved.id
@@ -956,7 +956,7 @@ export class IdentityService<User extends IdentityUser> {
     return null;
   }
 
-  async #completeSignIn(user: User, identifier: string): Promise<User> {
+  async #completeSignIn(user: U, identifier: string): Promise<U> {
     await this.#resetThrottle("signIn", this.#signInWindow(identifier));
     if (this.#lockout) await this.#lockout.reset(user.id);
     await this.#emit({
@@ -1867,7 +1867,7 @@ export class IdentityService<User extends IdentityUser> {
     return { status: "success", resolved };
   }
 
-  async #codeAddress(user: User): Promise<string | undefined> {
+  async #codeAddress(user: U): Promise<string | undefined> {
     try {
       return await this.#mailAddress(user);
     } catch (error) {
@@ -1876,7 +1876,7 @@ export class IdentityService<User extends IdentityUser> {
     }
   }
 
-  async #mailAddress(user: User): Promise<string | undefined> {
+  async #mailAddress(user: U): Promise<string | undefined> {
     const stored = await this.#users.emailOf(user);
     return typeof stored === "string" && stored.trim() !== ""
       ? stored

@@ -41,13 +41,19 @@ import type { IsPublicSuffix } from "./redirect-uri.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 import type { AuthenticatedClient } from "./client-authentication.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
 /** A grant that dispatches token requests but serves no endpoint of its own. */
-class TokenOnlyGrant implements Grant<TestClient, TestUser> {
+class TokenOnlyGrant implements Grant<{ client: TestClient; user: TestUser }> {
   readonly grantType: string;
 
   constructor(grantType: string) {
@@ -60,7 +66,7 @@ class TokenOnlyGrant implements Grant<TestClient, TestUser> {
     return Promise.resolve({ client: testClient, method: "none" });
   }
 
-  token(): Promise<Token<TestClient, TestUser>> {
+  token(): Promise<Token<{ client: TestClient; user: TestUser }>> {
     return Promise.reject(new Error("not implemented"));
   }
 }
@@ -116,17 +122,23 @@ const testClient: TestClient = {
 
 function createTestServices() {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    TestClient,
-    TestUser
-  >({
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+  const tokenService = new MemoryTokenStore<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
     authorizationCodeService,
@@ -137,12 +149,12 @@ function createTestServices() {
 function createTestServer(
   options: {
     isPublicSuffix?: IsPublicSuffix;
-    canIntrospectToken?: AuthorizationServerOptions<
-      TestClient,
-      TestUser
-    >["canIntrospectToken"];
+    canIntrospectToken?: AuthorizationServerOptions<{
+      client: TestClient;
+      user: TestUser;
+    }>["canIntrospectToken"];
     introspectionClaims?: (
-      token: Token<TestClient, TestUser>,
+      token: Token<{ client: TestClient; user: TestUser }>,
     ) => Record<string, unknown>;
     claimsSupported?: string[];
     maxBodyBytes?: number;
@@ -310,7 +322,10 @@ describe("AuthorizationServer", () => {
 
     it("refuses a request whose services lack one a slotted grant needs", async () => {
       const services = createTestServices();
-      const server = new AuthorizationServer<TestClient, TestUser>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -345,7 +360,10 @@ describe("AuthorizationServer", () => {
             (services.tokenService as unknown as Record<string, unknown>)[name],
           ]),
         );
-      const server = new AuthorizationServer<TestClient, TestUser>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -374,7 +392,10 @@ describe("AuthorizationServer", () => {
         new TokenOnlyGrant("urn:example:grant-type:custom"),
         { requiredServices: { auditLog: ["record"] } },
       );
-      const server = new AuthorizationServer<TestClient, TestUser>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: { ...services, auditLog: null } as never,
           issuer: "https://auth.example.com",
@@ -399,7 +420,10 @@ describe("AuthorizationServer", () => {
         Promise.resolve({
           client: testClient,
         } as AuthenticatedClient<TestClient>);
-      const server = new AuthorizationServer<TestClient, TestUser>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -468,7 +492,7 @@ describe("AuthorizationServer", () => {
   describe("bearerToken", () => {
     it("should create bearer token response body", () => {
       const { server } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -484,7 +508,7 @@ describe("AuthorizationServer", () => {
 
     it("derives expires_in from the token's own expiry, not the service default", () => {
       const { server } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 120000),
         client: testClient,
@@ -498,7 +522,7 @@ describe("AuthorizationServer", () => {
 
     it("omits expires_in when the token has no expiry", () => {
       const { server } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         client: testClient,
         user: testUser,
@@ -527,7 +551,7 @@ describe("AuthorizationServer", () => {
 
     it("should include scope when present", () => {
       const { server } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -544,7 +568,7 @@ describe("AuthorizationServer", () => {
   describe("createTokenResponse", () => {
     it("should create JSON response with correct headers", async () => {
       const { server, clientService, tokenService } = createTestServer();
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -610,12 +634,15 @@ describe("AuthorizationServer", () => {
 
   describe("handleTokenRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
-    let clientService: MemoryClientService<TestClient, TestUser>;
-    let tokenService: MemoryTokenStore<TestClient, TestUser>;
-    let authorizationCodeService: MemoryAuthorizationCodeService<
-      TestClient,
-      TestUser
-    >;
+    let clientService: MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>;
+    let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
+    let authorizationCodeService: MemoryAuthorizationCodeService<{
+      client: TestClient;
+      user: TestUser;
+    }>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -913,11 +940,14 @@ describe("AuthorizationServer", () => {
 
   describe("handleAuthorizeRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
-    let clientService: MemoryClientService<TestClient, TestUser>;
-    let authorizationCodeService: MemoryAuthorizationCodeService<
-      TestClient,
-      TestUser
-    >;
+    let clientService: MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>;
+    let authorizationCodeService: MemoryAuthorizationCodeService<{
+      client: TestClient;
+      user: TestUser;
+    }>;
 
     const authenticateUser = () =>
       Promise.resolve({
@@ -978,7 +1008,7 @@ describe("AuthorizationServer", () => {
         ],
       };
 
-      type SignIn = AuthenticateUserFn<TestUser, TestClient>;
+      type SignIn = AuthenticateUserFn<{ client: TestClient; user: TestUser }>;
 
       beforeEach(async () => {
         await clientService.add(trusted);
@@ -1095,7 +1125,7 @@ describe("AuthorizationServer", () => {
     });
 
     describe("an authorization request sent as a form POST (OpenID Connect Core §3.1.2.1)", () => {
-      type SignIn = AuthenticateUserFn<TestUser, TestClient>;
+      type SignIn = AuthenticateUserFn<{ client: TestClient; user: TestUser }>;
 
       function formPost(
         body: string,
@@ -1332,7 +1362,7 @@ describe("AuthorizationServer", () => {
     });
 
     describe("an authorization request carrying a request object (OpenID Connect Core §6)", () => {
-      type SignIn = AuthenticateUserFn<TestUser, TestClient>;
+      type SignIn = AuthenticateUserFn<{ client: TestClient; user: TestUser }>;
       const unsignedObject =
         "eyJhbGciOiJub25lIn0.eyJzdGF0ZSI6Inh5eiIsIm5vbmNlIjoibiJ9.";
 
@@ -2030,7 +2060,7 @@ describe("AuthorizationServer", () => {
 
   describe("handleRevocationRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
-    let tokenService: MemoryTokenStore<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -2094,7 +2124,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("should revoke token and return 200", async () => {
-      const token: Token<TestClient, TestUser> = {
+      const token: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "revoke-me",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -2185,10 +2215,10 @@ describe("AuthorizationServer", () => {
         await services.clientService.add(publicClient);
         await services.clientService.add(otherPublicClient);
         const reuseEvents: string[] = [];
-        const revocationEvents: RotatedOutRevocationEvent<
-          TestClient,
-          TestUser
-        >[] = [];
+        const revocationEvents: RotatedOutRevocationEvent<{
+          client: TestClient;
+          user: TestUser;
+        }>[] = [];
         const rotating = new AuthorizationServer({
           resolve: () => ({
             services: {
@@ -2222,7 +2252,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function issueFamily(
-        tokenService: MemoryTokenStore<TestClient, TestUser>,
+        tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>,
         client: TestClient = testClient,
         familyId: string = crypto.randomUUID(),
       ) {
@@ -2240,7 +2270,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function refresh(
-        rotating: AuthorizationServer<TestClient, TestUser>,
+        rotating: AuthorizationServer<{ client: TestClient; user: TestUser }>,
         refreshToken: string,
         credentials: [string, string] = ["client-1", "secret"],
       ): Promise<Response> {
@@ -2253,7 +2283,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function rotate(
-        rotating: AuthorizationServer<TestClient, TestUser>,
+        rotating: AuthorizationServer<{ client: TestClient; user: TestUser }>,
         refreshToken: string,
         credentials?: [string, string],
       ): Promise<{ access_token: string; refresh_token: string }> {
@@ -2263,7 +2293,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function revoke(
-        rotating: AuthorizationServer<TestClient, TestUser>,
+        rotating: AuthorizationServer<{ client: TestClient; user: TestUser }>,
         fields: Record<string, string>,
         credentials: [string, string] = ["client-1", "secret"],
       ): Promise<Response> {
@@ -3688,7 +3718,7 @@ describe("AuthorizationServer", () => {
     });
 
     let server: ReturnType<typeof createTestServer>["server"];
-    let tokenService: MemoryTokenStore<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -3766,7 +3796,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("should return inactive for expired token", async () => {
-      const expiredToken: Token<TestClient, TestUser> = {
+      const expiredToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "expired-token",
         accessTokenExpiresAt: new Date(Date.now() - 1000),
         client: testClient,
@@ -3811,7 +3841,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("should return active with token info for valid token", async () => {
-      const validToken: Token<TestClient, TestUser> = {
+      const validToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "valid-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -3857,7 +3887,7 @@ describe("AuthorizationServer", () => {
         }),
       });
       await setupTestData(result);
-      const validToken: Token<TestClient, TestUser> = {
+      const validToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "claimed-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -3926,7 +3956,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("should omit sub and username for a token with no user, identifying it by client_id alone", async () => {
-      const machineToken: Token<TestClient, TestUser> = {
+      const machineToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: "machine-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
@@ -4080,7 +4110,10 @@ describe("AuthorizationServer", () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService({ userService });
       const tokenService = new MemoryTokenStore({ clientService, userService });
-      const tenantPolicy = defaultTokenPolicy<TestClient, TestUser>({
+      const tenantPolicy = defaultTokenPolicy<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         accessTokenLifetime,
       });
       const authorizationCodeService = new MemoryAuthorizationCodeService({

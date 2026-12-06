@@ -1,3 +1,4 @@
+import type { Client } from "../../models/client.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { Scope } from "../../models/scope.ts";
 
@@ -38,8 +39,14 @@ import {
   opaqueTokenGenerator,
 } from "../../server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const ISSUER = "https://auth.example.com";
 const REDIRECT_URI = "https://app.example.com/callback";
@@ -57,7 +64,7 @@ const FORM = { "content-type": "application/x-www-form-urlencoded" };
 
 async function createServer(
   options: { maxBodyBytes?: number; clients?: TestClient[] } = {},
-): Promise<ExpressAuthorizationServer<TestClient, TestUser>> {
+): Promise<ExpressAuthorizationServer<{ client: TestClient; user: TestUser }>> {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
@@ -73,35 +80,48 @@ async function createServer(
   await clientService.add(webClient, "web-secret");
   await clientService.add(machineClient, "machine-secret");
   for (const client of options.clients ?? []) await clientService.add(client);
-  return new ExpressAuthorizationServer<TestClient, TestUser>({
-    resolve: () => ({
-      services: {
-        clientService,
-        tokenService,
-        authorizationCodeService,
-        tokenPolicy,
-        tokenGenerator,
-      },
-      issuer: ISSUER,
-      authorizationEndpoint: `${ISSUER}/oauth2/authorize`,
-      tokenEndpoint: `${ISSUER}/oauth2/token`,
-      revocationEndpoint: `${ISSUER}/oauth2/revoke`,
-      introspectionEndpoint: `${ISSUER}/oauth2/introspect`,
-    }),
-    grants: {
-      authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>({
-        allowRefreshToken: true,
+  return new ExpressAuthorizationServer<{ client: TestClient; user: TestUser }>(
+    {
+      resolve: () => ({
+        services: {
+          clientService,
+          tokenService,
+          authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
+        },
+        issuer: ISSUER,
+        authorizationEndpoint: `${ISSUER}/oauth2/authorize`,
+        tokenEndpoint: `${ISSUER}/oauth2/token`,
+        revocationEndpoint: `${ISSUER}/oauth2/revoke`,
+        introspectionEndpoint: `${ISSUER}/oauth2/introspect`,
       }),
-      refreshToken: new RefreshTokenGrant<TestClient, TestUser>(),
-      clientCredentials: new ClientCredentialsGrant<TestClient, TestUser>(),
+      grants: {
+        authorizationCode: new AuthorizationCodeGrant<{
+          client: TestClient;
+          user: TestUser;
+        }>({
+          allowRefreshToken: true,
+        }),
+        refreshToken: new RefreshTokenGrant<{
+          client: TestClient;
+          user: TestUser;
+        }>(),
+        clientCredentials: new ClientCredentialsGrant<{
+          client: TestClient;
+          user: TestUser;
+        }>(),
+      },
+      scopesSupported: ["read", "write"],
+      maxBodyBytes: options.maxBodyBytes,
     },
-    scopesSupported: ["read", "write"],
-    maxBodyBytes: options.maxBodyBytes,
-  });
+  );
 }
 
-const signedIn: ExpressAuthenticateUserFn<TestUser> = () =>
-  Promise.resolve({ user: testUser });
+const signedIn: ExpressAuthenticateUserFn<{
+  client: Client;
+  user: TestUser;
+}> = () => Promise.resolve({ user: testUser });
 
 function form(fields: Record<string, string>): string {
   return new URLSearchParams(fields).toString();

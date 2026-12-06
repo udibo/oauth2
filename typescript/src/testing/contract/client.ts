@@ -1,5 +1,5 @@
 /**
- * Contract test suite for {@link ClientServiceInterface} implementations.
+ * Contract test suite for {@link ClientService} implementations.
  *
  * `getUser` is contract-conformant either way: resolving a user and resolving
  * nothing are both required to pass. A client that resolves nothing is a
@@ -12,23 +12,23 @@
  * @example
  * ```ts
  * import { runClientServiceContractTests } from "@udibo/oauth2/testing/contract";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  * import type {
- *   ClientServiceInterface,
- *   UserServiceInterface,
+ *   ClientService,
+ *   UserService,
  * } from "@udibo/oauth2/server/authorization";
  *
  * interface AppUser {
  *   id: string;
  *   username: string;
  * }
- * interface DrizzleUserService extends UserServiceInterface<AppUser> {
+ * interface DrizzleUserService extends UserService<AppUser> {
  *   register(user: AppUser, password: string): Promise<void>;
  * }
  * interface DrizzleClientService
- *   extends ClientServiceInterface<ClientInterface, AppUser> {
+ *   extends ClientService<{ client: Client; user: AppUser }> {
  *   register(
- *     client: ClientInterface,
+ *     client: Client,
  *     secret?: string,
  *     ownerUserId?: string,
  *   ): Promise<void>;
@@ -38,7 +38,7 @@
  *   clientService: DrizzleClientService;
  * }>;
  *
- * runClientServiceContractTests<ClientInterface, AppUser>({
+ * runClientServiceContractTests<{ client: Client; user: AppUser }>({
  *   makeServices: freshServices,
  *   addUser: (svc, user, pw) => (svc as DrizzleUserService).register(user, pw),
  *   addClient: (svc, client, secret, ownerUserId) =>
@@ -50,15 +50,15 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ClientInterface } from "../../models/client.ts";
-import type { ClientServiceInterface } from "../../server/services/client.ts";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { OAuth2Types } from "../../models/types.ts";
+import type { Client } from "../../models/client.ts";
+import type { ClientService } from "../../server/services/client.ts";
+import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 
 /** Options for {@link runClientServiceContractTests}. */
 export interface ClientServiceContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /**
    * Returns fresh services for each test. The `userService` is needed
@@ -66,17 +66,17 @@ export interface ClientServiceContractOptions<
    */
   makeServices():
     | Promise<{
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
       }>
     | {
-        userService: UserServiceInterface<U>;
-        clientService: ClientServiceInterface<C, U>;
+        userService: UserService<App["user"]>;
+        clientService: ClientService<App>;
       };
   /** Adds a user via the consumer's preferred mechanism. */
   addUser(
-    service: UserServiceInterface<U>,
-    user: U,
+    service: UserService<App["user"]>,
+    user: App["user"],
     password: string,
   ): Promise<void>;
   /**
@@ -86,35 +86,34 @@ export interface ClientServiceContractOptions<
    * supported.
    */
   addClient(
-    service: ClientServiceInterface<C, U>,
-    client: C,
+    service: ClientService<App>,
+    client: App["client"],
     secret?: string,
     ownerUserId?: string,
   ): Promise<void>;
   /** Builds a distinct user fixture for the given sequence number. Defaults to a minimal `{ id, username }` shape. */
-  makeUser?(seq: number): U;
+  makeUser?(seq: number): App["user"];
   /** Builds a distinct client fixture for the given sequence number. Defaults to a client granting `client_credentials`. */
-  makeClient?(seq: number): C;
+  makeClient?(seq: number): App["client"];
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
 }
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
   ({ id: `u${seq}`, username: `user${seq}` }) as U;
-const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
+const defaultMakeClient = <C extends Client>(seq: number): C =>
   ({ id: `client-${seq}`, grants: ["client_credentials"] }) as C;
 
-/** Runs the {@link ClientServiceInterface} contract suite. */
+/** Runs the {@link ClientService} contract suite. */
 export function runClientServiceContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
->(options: ClientServiceContractOptions<C, U>): void {
-  const makeUser = options.makeUser ?? defaultMakeUser<U>;
-  const makeClient = options.makeClient ?? defaultMakeClient<C>;
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: ClientServiceContractOptions<App>): void {
+  const makeUser = options.makeUser ?? defaultMakeUser<App["user"]>;
+  const makeClient = options.makeClient ?? defaultMakeClient<App["client"]>;
 
-  describe(options.describeName ?? "ClientServiceInterface contract", () => {
-    let userService: UserServiceInterface<U>;
-    let clientService: ClientServiceInterface<C, U>;
+  describe(options.describeName ?? "ClientService contract", () => {
+    let userService: UserService<App["user"]>;
+    let clientService: ClientService<App>;
 
     beforeEach(async () => {
       const services = await options.makeServices();

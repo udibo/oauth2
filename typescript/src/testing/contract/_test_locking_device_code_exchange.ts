@@ -14,8 +14,11 @@ import type {
   DeviceCodeExchangeContractServices,
 } from "./device-code-exchange.ts";
 
-type TestAuthorization = DeviceAuthorization<TestClient, TestUser>;
-type TestToken = Token<TestClient, TestUser>;
+type TestAuthorization = DeviceAuthorization<{
+  client: TestClient;
+  user: TestUser;
+}>;
+type TestToken = Token<{ client: TestClient; user: TestUser }>;
 
 class DeviceCodeLocks {
   readonly #tails = new Map<string, Promise<void>>();
@@ -35,21 +38,30 @@ class DeviceCodeLocks {
   }
 }
 
-class SaveThenRevokeTokenService extends MemoryTokenStore<
-  TestClient,
-  TestUser
-> {
-  readonly #devices: MemoryDeviceAuthorizationService<TestClient, TestUser>;
+class SaveThenRevokeTokenService extends MemoryTokenStore<{
+  client: TestClient;
+  user: TestUser;
+}> {
+  readonly #devices: MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>;
   readonly #barriers: DeviceCodeExchangeBarriers;
   readonly #locks: DeviceCodeLocks | undefined;
   readonly #awaitsBarrier: boolean;
 
   constructor(
     services: {
-      clientService: MemoryClientService<TestClient, TestUser>;
+      clientService: MemoryClientService<{
+        client: TestClient;
+        user: TestUser;
+      }>;
       userService: MemoryUserService<TestUser>;
     },
-    devices: MemoryDeviceAuthorizationService<TestClient, TestUser>,
+    devices: MemoryDeviceAuthorizationService<{
+      client: TestClient;
+      user: TestUser;
+    }>,
     barriers: DeviceCodeExchangeBarriers,
     locks: DeviceCodeLocks | undefined,
     awaitsBarrier: boolean,
@@ -95,15 +107,18 @@ class SaveThenRevokeTokenService extends MemoryTokenStore<
 export function lockingDeviceCodeExchangeServices(
   barriers: DeviceCodeExchangeBarriers,
   shape: { locksDeviceCodes?: boolean; awaitsBarrier?: boolean } = {},
-): DeviceCodeExchangeContractServices<TestClient, TestUser> {
+): DeviceCodeExchangeContractServices<{ client: TestClient; user: TestUser }> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
-    TestClient,
-    TestUser
-  >({ clientService, userService });
+  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
   const tokenService = new SaveThenRevokeTokenService(
     { clientService, userService },
     deviceAuthorizationService,

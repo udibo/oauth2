@@ -67,10 +67,10 @@ function overridden<T extends object>(target: T, overrides: Overrides<T>): T {
   });
 }
 
-type TestToken = Token<TestClient, TestUser>;
+type TestToken = Token<{ client: TestClient; user: TestUser }>;
 
 function stored(
-  tokens: MemoryTokenStore<TestClient, TestUser>,
+  tokens: MemoryTokenStore<{ client: TestClient; user: TestUser }>,
   value: string,
   tokenType: TokenTypeHint,
 ): Promise<TestToken | undefined> {
@@ -81,7 +81,10 @@ function stored(
 
 function memoryServices() {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   return { userService, clientService };
@@ -90,7 +93,9 @@ function memoryServices() {
 const addUser = (svc: unknown, user: TestUser, pw: string): Promise<void> =>
   (svc as MemoryUserService<TestUser>).add(user, pw);
 const addClient = (svc: unknown, client: TestClient): Promise<void> =>
-  (svc as MemoryClientService<TestClient, TestUser>).add(client);
+  (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+    client,
+  );
 
 /**
  * Refuses a claim through an object an earlier claim already holds, before
@@ -116,10 +121,16 @@ class MarksHandedRecord {
   }
 }
 
-type TestDeviceAuthorization = DeviceAuthorization<TestClient, TestUser>;
+type TestDeviceAuthorization = DeviceAuthorization<{
+  client: TestClient;
+  user: TestUser;
+}>;
 
 function lookUpDevice(
-  devices: MemoryDeviceAuthorizationService<TestClient, TestUser>,
+  devices: MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>,
   key: DeviceAuthorizationKey,
 ): Promise<TestDeviceAuthorization | undefined> {
   return key.kind === "deviceCode"
@@ -182,9 +193,10 @@ function deviceServicesWithFaulty(
   faultyFor: (key: DeviceAuthorizationKey) => boolean = () => true,
 ) {
   const services = memoryServices();
-  const devices = new MemoryDeviceAuthorizationService<TestClient, TestUser>(
-    services,
-  );
+  const devices = new MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>(services);
   const saved = new Map<string, TestDeviceAuthorization>();
   const deviceAuthorizationService = overridden(
     devices,
@@ -252,9 +264,10 @@ function deviceServicesWithFaulty(
  */
 function deviceServicesWhoseApproveUpserts() {
   const services = memoryServices();
-  const devices = new MemoryDeviceAuthorizationService<TestClient, TestUser>(
-    services,
-  );
+  const devices = new MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>(services);
   const saved = new Map<string, TestDeviceAuthorization>();
   const deviceAuthorizationService = overridden(devices, {
     save: (authorization) => {
@@ -287,13 +300,17 @@ function deviceServicesWhoseApproveUpserts() {
 const fault = process.env.CLAIM_FAULT;
 
 if (fault === "code-revoke") {
-  runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
+  runAuthorizationCodeServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName: "a code store whose revoke reads then deletes",
     makeServices: () => {
       const services = memoryServices();
-      const codes = new MemoryAuthorizationCodeService<TestClient, TestUser>(
-        services,
-      );
+      const codes = new MemoryAuthorizationCodeService<{
+        client: TestClient;
+        user: TestUser;
+      }>(services);
       const claims = new ReadThenDelete();
       const authorizationCodeService = overridden(codes, {
         revoke: (code) =>
@@ -308,14 +325,18 @@ if (fault === "code-revoke") {
     addClient,
   });
 } else if (fault === "code-revoke-answers-saved") {
-  runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
+  runAuthorizationCodeServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName:
       "a code store whose revoke answers whether the code was saved",
     makeServices: () => {
       const services = memoryServices();
-      const codes = new MemoryAuthorizationCodeService<TestClient, TestUser>(
-        services,
-      );
+      const codes = new MemoryAuthorizationCodeService<{
+        client: TestClient;
+        user: TestUser;
+      }>(services);
       const saved = new Set<string>();
       const authorizationCodeService = overridden(codes, {
         save: (authorizationCode) => {
@@ -333,14 +354,20 @@ if (fault === "code-revoke") {
     addClient,
   });
 } else if (fault === "device-revoke") {
-  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+  runDeviceAuthorizationServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName: "a device store whose revoke reads then deletes",
     makeServices: () => deviceServicesWithFaulty("revoke", readThenWrite()),
     addUser,
     addClient,
   });
 } else if (fault === "device-revoke-marks-record") {
-  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+  runDeviceAuthorizationServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName: "a device store whose revoke marks the record it was handed",
     makeServices: () =>
       deviceServicesWithFaulty("revoke", new MarksHandedRecord()),
@@ -348,7 +375,10 @@ if (fault === "code-revoke") {
     addClient,
   });
 } else if (fault === "device-revoke-device-code-records") {
-  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+  runDeviceAuthorizationServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName:
       "a device store whose revoke reads then deletes only for device-code records",
     makeServices: () =>
@@ -361,7 +391,10 @@ if (fault === "code-revoke") {
     addClient,
   });
 } else if (fault === "device-approve-user-code-records") {
-  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+  runDeviceAuthorizationServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName:
       "a device store whose approve reads then writes only for user-code records",
     makeServices: () =>
@@ -374,14 +407,20 @@ if (fault === "code-revoke") {
     addClient,
   });
 } else if (fault === "device-approve") {
-  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+  runDeviceAuthorizationServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName: "a device store whose approve reads then writes",
     makeServices: () => deviceServicesWithFaulty("approve", readThenWrite()),
     addUser,
     addClient,
   });
 } else if (fault === "device-approve-marks-record") {
-  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+  runDeviceAuthorizationServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName: "a device store whose approve marks the record it was handed",
     makeServices: () =>
       deviceServicesWithFaulty("approve", new MarksHandedRecord()),
@@ -389,18 +428,24 @@ if (fault === "code-revoke") {
     addClient,
   });
 } else if (fault === "device-approve-restores-claimed") {
-  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+  runDeviceAuthorizationServiceContractTests<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     describeName: "a device store whose approve restores a claimed record",
     makeServices: deviceServicesWhoseApproveUpserts,
     addUser,
     addClient,
   });
 } else {
-  runTokenStoreContractTests<TestClient, TestUser>({
+  runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
     describeName: "a token store whose revoke reads then deletes",
     makeServices: () => {
       const services = memoryServices();
-      const tokens = new MemoryTokenStore<TestClient, TestUser>(services);
+      const tokens = new MemoryTokenStore<{
+        client: TestClient;
+        user: TestUser;
+      }>(services);
       const claims = new ReadThenDelete();
       const tokenService = overridden(tokens, {
         revoke: (value: string, tokenType: TokenTypeHint) =>

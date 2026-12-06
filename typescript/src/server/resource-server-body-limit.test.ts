@@ -92,11 +92,11 @@ function assertStoppedAtLimit(pulled: number, limit = DEFAULT_LIMIT): void {
 }
 
 describe("ResourceServer form-body token read limit", () => {
-  let server: ResourceServer<TestClient, TestUser>;
+  let server: ResourceServer<{ client: TestClient; user: TestUser }>;
 
   beforeEach(() => {
     const { tokenService } = createServices();
-    server = new ResourceServer<TestClient, TestUser>({
+    server = new ResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: () => ({ services: { tokenService } }),
     });
   });
@@ -177,7 +177,7 @@ describe("ResourceServer form-body token read limit", () => {
 
   it("uses maxTokenBodyBytes in place of the default", async () => {
     const { tokenService } = createServices();
-    const small = new ResourceServer<TestClient, TestUser>({
+    const small = new ResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: () => ({ services: { tokenService } }),
       maxTokenBodyBytes: 1024,
     });
@@ -195,7 +195,7 @@ describe("ResourceServer form-body token read limit", () => {
     for (const maxTokenBodyBytes of [0, -1, 1.5, Number.NaN, Infinity]) {
       const error = thrown(
         () =>
-          new ResourceServer<TestClient, TestUser>({
+          new ResourceServer<{ client: TestClient; user: TestUser }>({
             resolve: () => ({ services: { tokenService } }),
             maxTokenBodyBytes,
           }),
@@ -207,7 +207,10 @@ describe("ResourceServer form-body token read limit", () => {
 
   it("applies an AuthorizationServer's maxTokenBodyBytes to its userinfo token read", async () => {
     const { tokenService, clientService } = createServices();
-    const authorizationServer = new AuthorizationServer<TestClient, TestUser>({
+    const authorizationServer = new AuthorizationServer<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       resolve: () => ({
         services: { tokenService, clientService },
         issuer: "https://auth.example.com",
@@ -230,11 +233,11 @@ describe("ResourceServer form-body token read limit", () => {
 });
 
 describe("HonoResourceServer protect() form-body token read limit", () => {
-  let server: HonoResourceServer<TestClient, TestUser>;
+  let server: HonoResourceServer<{ client: TestClient; user: TestUser }>;
 
   beforeEach(async () => {
     const services = createServices();
-    server = new HonoResourceServer<TestClient, TestUser>({
+    server = new HonoResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: () => ({ services: { tokenService: services.tokenService } }),
     });
     await services.userService.add(testUser, "password");

@@ -30,8 +30,14 @@ import {
   opaqueTokenGenerator,
 } from "../../server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const issuer = "https://idp.example";
 const redirectUri = "https://app.example/cb";
@@ -52,21 +58,30 @@ const userClaims = {
 
 async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    TestClient,
-    TestUser
-  >({ clientService, userService });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
+  const tokenService = new MemoryTokenStore<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
     authorizationCodeService,
   });
   await userService.add(user, "password");
   await clientService.add(webClient, "web-secret");
-  const server = new AuthorizationServer<TestClient, TestUser>({
+  const server = new AuthorizationServer<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     resolve: () => ({
       services: {
         clientService,
@@ -78,7 +93,10 @@ async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
       issuer,
     }),
     grants: {
-      authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>(),
+      authorizationCode: new AuthorizationCodeGrant<{
+        client: TestClient;
+        user: TestUser;
+      }>(),
     },
     scopesSupported: ["openid", "email", "profile"],
     signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),

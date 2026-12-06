@@ -9,13 +9,13 @@
  *
  * @example
  * ```ts
- * interface AppUser extends UserInterface {
+ * interface AppUser extends User {
  *   email: string;
  *   name: string;
  * }
  * ```
  */
-export interface UserInterface {
+export interface User {
   /** Stable, unique, non-empty user identifier, stated as the `sub` claim. */
   id: string;
   /** The login name introspection states as `username`, when the user has one. */

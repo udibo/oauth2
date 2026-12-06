@@ -38,8 +38,14 @@ import {
   opaqueTokenGenerator,
 } from "../../server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
@@ -429,7 +435,7 @@ describe("HonoAuthorizationServer", () => {
     }
 
     async function saveTokens(
-      tokenService: MemoryTokenStore<TestClient, TestUser>,
+      tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>,
       client: TestClient,
       prefix: string,
     ) {
@@ -814,7 +820,7 @@ describe("HonoAuthorizationServer", () => {
         plain: (verifier: string) => Promise.resolve(verifier),
       };
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser>({
+        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
           challengeMethods: Object.assign(Object.create(plainOnPrototype), {
             S256: challengeMethods.S256,
             "S256-alt": challengeMethods.S256,
@@ -828,7 +834,10 @@ describe("HonoAuthorizationServer", () => {
           tokenGenerator,
         },
       );
-      const metadataServer = new HonoAuthorizationServer({
+      const metadataServer = new HonoAuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({
           services: servicesOf(grant),
           issuer: "https://auth.example.com",

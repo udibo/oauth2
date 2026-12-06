@@ -34,18 +34,20 @@ function createTestServices() {
 
 function createTestServer(options: { realm?: string } = {}) {
   const services = createTestServices();
-  const server = new HonoResourceServer<TestClient, TestUser>({
-    resolve: () => ({ services: { tokenService: services.tokenService } }),
-    realm: options.realm,
-  });
+  const server = new HonoResourceServer<{ client: TestClient; user: TestUser }>(
+    {
+      resolve: () => ({ services: { tokenService: services.tokenService } }),
+      realm: options.realm,
+    },
+  );
   return { server, ...services };
 }
 
-type Vars = HonoResourceServerVariables<TestClient, TestUser>;
+type Vars = HonoResourceServerVariables<{ client: TestClient; user: TestUser }>;
 
 describe("HonoResourceServer", () => {
-  let server: HonoResourceServer<TestClient, TestUser>;
-  let tokenService: MemoryTokenStore<TestClient, TestUser>;
+  let server: HonoResourceServer<{ client: TestClient; user: TestUser }>;
+  let tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
 
   beforeEach(async () => {
     const result = createTestServer();
@@ -152,7 +154,10 @@ describe("HonoResourceServer", () => {
 
     it("should rethrow when throwOnError is true", async () => {
       const services = createTestServices();
-      const throwing = new HonoResourceServer<TestClient, TestUser>({
+      const throwing = new HonoResourceServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({ services: { tokenService: services.tokenService } }),
         throwOnError: true,
       });
@@ -387,20 +392,22 @@ describe("HonoResourceServer require middleware", () => {
       scope: new Scope("identity:users:read"),
     },
   } as const;
-  const server = new HonoResourceServer<TestClient, TestUser>({
-    resolve: () => ({
-      services: {
-        tokenService: {
-          getToken: (accessToken: string) =>
-            Promise.resolve(
-              tokens[accessToken as keyof typeof tokens] as
-                | (typeof tokens)[keyof typeof tokens]
-                | undefined,
-            ),
+  const server = new HonoResourceServer<{ client: TestClient; user: TestUser }>(
+    {
+      resolve: () => ({
+        services: {
+          tokenService: {
+            getToken: (accessToken: string) =>
+              Promise.resolve(
+                tokens[accessToken as keyof typeof tokens] as
+                  | (typeof tokens)[keyof typeof tokens]
+                  | undefined,
+              ),
+          },
         },
-      },
-    }),
-  });
+      }),
+    },
+  );
 
   function appRequiring(conditions: Parameters<typeof server.require>[0]) {
     const app = new Hono<{ Variables: Vars }>();
@@ -600,7 +607,10 @@ describe("HonoResourceServer request target authority", () => {
       user: testUser,
     });
     const resolved: string[] = [];
-    const server = new HonoResourceServer<TestClient, TestUser>({
+    const server = new HonoResourceServer<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       resolve: (request) => {
         resolved.push(request.url);
         return { services: { tokenService: services.tokenService } };

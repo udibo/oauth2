@@ -349,7 +349,7 @@ describe("isFragmentDiagnostic", () => {
   it("fails a property that is not on the documented type", () => {
     expect(
       isFragmentDiagnostic(
-        "TS2339: Property 'register' does not exist on type 'UserServiceInterface'.",
+        "TS2339: Property 'register' does not exist on type 'UserService'.",
       ),
     ).toEqual(false);
   });

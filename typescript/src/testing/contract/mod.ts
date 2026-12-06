@@ -2,10 +2,10 @@
  * Contract test suites for the framework's service and store interfaces.
  *
  * These runners register `describe` / `it` blocks that verify a
- * consumer's implementation of `UserServiceInterface`,
- * `ClientServiceInterface`, `TokenStore`,
- * `TokenReaderInterface`, `AuthorizationCodeServiceInterface`, or
- * `DeviceAuthorizationServiceInterface` satisfies what the framework
+ * consumer's implementation of `UserService`,
+ * `ClientService`, `TokenStore`,
+ * `TokenReader`, `AuthorizationCodeService`, or
+ * `DeviceAuthorizationService` satisfies what the framework
  * expects. The same suites run against the library's `Memory*Service`
  * fixtures and shipped token readers internally, so consumers and the
  * library are tested by the exact same checks.

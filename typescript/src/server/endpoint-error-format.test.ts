@@ -33,17 +33,22 @@ const CLIENT_ID = "fixture-client";
 const ERROR_FORMATS = ["oauth2", "problem-details"] as const;
 const RFC_MEMBERS = new Set(["error", "error_description", "error_uri"]);
 type Transport = "core" | "hono";
-type Options = Partial<AuthorizationServerOptions<TestClient, TestUser>>;
+type Options = Partial<
+  AuthorizationServerOptions<{ client: TestClient; user: TestUser }>
+>;
 
 async function createServer(
   transport: Transport,
   options: Options,
 ): Promise<{
-  server: AuthorizationServer<TestClient, TestUser>;
+  server: AuthorizationServer<{ client: TestClient; user: TestUser }>;
   fetch: (request: Request) => Promise<Response>;
 }> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   await clientService.add(
@@ -53,22 +58,28 @@ async function createServer(
   const services = {
     clientService,
     userService,
-    tokenService: new MemoryTokenStore<TestClient, TestUser>({
+    tokenService: new MemoryTokenStore<{ client: TestClient; user: TestUser }>({
       clientService,
       userService,
     }),
-    authorizationCodeService: new MemoryAuthorizationCodeService<
-      TestClient,
-      TestUser
-    >({ clientService, userService }),
-    deviceAuthorizationService: new MemoryDeviceAuthorizationService<
-      TestClient,
-      TestUser
-    >({ clientService, userService }),
-    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
-    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
+    authorizationCodeService: new MemoryAuthorizationCodeService<{
+      client: TestClient;
+      user: TestUser;
+    }>({ clientService, userService }),
+    deviceAuthorizationService: new MemoryDeviceAuthorizationService<{
+      client: TestClient;
+      user: TestUser;
+    }>({ clientService, userService }),
+    tokenPolicy: defaultTokenPolicy<{ client: TestClient; user: TestUser }>(),
+    tokenGenerator: opaqueTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
   };
-  const serverOptions: AuthorizationServerOptions<TestClient, TestUser> = {
+  const serverOptions: AuthorizationServerOptions<{
+    client: TestClient;
+    user: TestUser;
+  }> = {
     resolve: () => ({
       services,
       issuer: ORIGIN,

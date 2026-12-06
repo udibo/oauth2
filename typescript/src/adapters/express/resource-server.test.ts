@@ -53,7 +53,7 @@ function rawGet(
 }
 
 describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
-  let server: ExpressResourceServer<TestClient, TestUser>;
+  let server: ExpressResourceServer<{ client: TestClient; user: TestUser }>;
   let listening: Listening | undefined;
   let resolvedUrls: string[];
 
@@ -71,7 +71,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
       scope: new Scope("read"),
     });
     resolvedUrls = [];
-    server = new ExpressResourceServer<TestClient, TestUser>({
+    server = new ExpressResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: (request) => {
         resolvedUrls.push(request.url);
         return { services: { tokenService } };

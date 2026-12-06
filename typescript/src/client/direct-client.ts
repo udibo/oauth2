@@ -52,7 +52,7 @@ import {
   type LogoutRedirect,
   mergedHeaders,
   clientFetch,
-  type OAuth2ClientInterface,
+  type OAuth2Client,
   type SessionState,
   SIGNED_OUT,
   type UserInfoClaims,
@@ -594,7 +594,7 @@ const MAX_DPOP_NONCE_ORIGINS = 32;
  * const tokens = await client.getClientCredentialsToken({ scope: "jobs:run" });
  * ```
  */
-export class DirectClient implements OAuth2ClientInterface {
+export class DirectClient implements OAuth2Client {
   readonly #events = new EventBus();
   /** The configured `fetch`, or the global one resolved at call time. */
   protected readonly fetchImpl: typeof fetch;
@@ -1931,7 +1931,7 @@ export class DirectClient implements OAuth2ClientInterface {
    * revokes and clears locally rather than sending the browser somewhere.
    *
    * Never rejects — a failure to resolve claims reports a signed-out session
-   * and emits `error`, per {@link OAuth2ClientInterface.getSession}.
+   * and emits `error`, per {@link OAuth2Client.getSession}.
    *
    * @returns The current {@link SessionState}.
    */

@@ -49,6 +49,7 @@
  */
 
 import { type Clock, systemClock } from "../../../utils/clock.ts";
+import type { OAuth2Types } from "../../../models/types.ts";
 import { Hono } from "hono";
 import type { Context, Handler, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -74,8 +75,7 @@ import {
   type OAuth2Error,
   TemporarilyUnavailableError,
 } from "../../../errors.ts";
-import type { ClientInterface } from "../../../models/client.ts";
-import type { UserInterface } from "../../../models/user.ts";
+import type { User } from "../../../models/user.ts";
 import { withTake } from "../../../client/_auth-request-storage.ts";
 import { Scope } from "../../../models/scope.ts";
 import { defaultFetch } from "../../../utils/_default-fetch.ts";
@@ -140,10 +140,8 @@ import {
  */
 export type HonoBffResourceServer<
   // oxlint-disable-next-line typescript/no-explicit-any
-  Client extends ClientInterface = any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-  User extends UserInterface = any,
-> = HonoResourceServer<Client, User> | HonoAuthorizationServer<Client, User>;
+  App extends OAuth2Types<User> = any,
+> = HonoResourceServer<App> | HonoAuthorizationServer<App>;
 
 /**
  * Cookie settings for the BFF session cookie. Defaults follow the IETF

@@ -24,7 +24,10 @@ import {
 } from "./signing-keys.ts";
 import { defaultTokenPolicy } from "./services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 describe("authentication event propagation", () => {
   for (const recorded of ["verified", "unknown", "legacy"]) {
@@ -39,7 +42,10 @@ describe("authentication event propagation", () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService({ userService });
       const key = await generateSigningKey();
-      const tokenGenerator = jwtTokenGenerator<TestClient, TestUser>({
+      const tokenGenerator = jwtTokenGenerator<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         signingKeys: new StaticSigningKeyProvider([key]),
         issuer: "https://auth.example",
         userClaims: (_user, _scope, _client, event) => ({ ...event }),
@@ -48,7 +54,10 @@ describe("authentication event propagation", () => {
         clientService,
         userService,
       });
-      const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+      const tokenService = new MemoryTokenStore<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         clientService,
         userService,
         authorizationCodeService,
@@ -68,13 +77,22 @@ describe("authentication event propagation", () => {
         _scope?: Scope | null,
         event?: AuthenticationContext,
       ): Record<string, unknown> => ({ ...event });
-      const server = new AuthorizationServer<TestClient, TestUser>({
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         resolve: () => ({ services, issuer: "https://auth.example" }),
         grants: {
-          authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>({
+          authorizationCode: new AuthorizationCodeGrant<{
+            client: TestClient;
+            user: TestUser;
+          }>({
             requirePKCE: false,
           }),
-          refreshToken: new RefreshTokenGrant<TestClient, TestUser>(),
+          refreshToken: new RefreshTokenGrant<{
+            client: TestClient;
+            user: TestUser;
+          }>(),
         },
         signingKeys: new StaticSigningKeyProvider([key]),
         userClaims: claims,
@@ -177,7 +195,10 @@ describe("authentication event propagation", () => {
   it("does not attach a user event to a token without a user", async () => {
     const key = await generateSigningKey();
     let userClaimsCalled = false;
-    const tokenGenerator = jwtTokenGenerator<TestClient, TestUser>({
+    const tokenGenerator = jwtTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       signingKeys: new StaticSigningKeyProvider([key]),
       issuer: "https://auth.example",
       userClaims: (_user, _scope, _client, event) => {
@@ -212,7 +233,10 @@ describe("authentication event propagation", () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore({ clientService, userService });
-    const server = new AuthorizationServer<TestClient, TestUser>({
+    const server = new AuthorizationServer<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       resolve: () => ({ services: { clientService, tokenService } }),
       grants: {},
     });

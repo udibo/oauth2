@@ -18,15 +18,17 @@ const SERIAL_FAMILY = /^fam_[0-9]+$/;
  * a family id outside its format throws.
  */
 function typedStore(
-  tokenService: MemoryTokenStore<TestClient, TestUser>,
+  tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>,
   familyId: RegExp,
-): MemoryTokenStore<TestClient, TestUser> {
+): MemoryTokenStore<{ client: TestClient; user: TestUser }> {
   const checkFamily = (value: string | undefined): void => {
     if (value !== undefined && !familyId.test(value)) {
       throw new TypeError(`invalid input syntax for family id: "${value}"`);
     }
   };
-  const typed: Partial<MemoryTokenStore<TestClient, TestUser>> = {
+  const typed: Partial<
+    MemoryTokenStore<{ client: TestClient; user: TestUser }>
+  > = {
     saveRefreshToken: (token) => {
       checkFamily(token.familyId);
       return tokenService.saveRefreshToken(token);
@@ -58,11 +60,14 @@ function typedStore(
 
 function typedServices(familyId: RegExp) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   const tokenService = typedStore(
-    new MemoryTokenStore<TestClient, TestUser>({
+    new MemoryTokenStore<{ client: TestClient; user: TestUser }>({
       clientService,
       userService,
     }),
@@ -71,24 +76,26 @@ function typedServices(familyId: RegExp) {
   return { userService, clientService, tokenService };
 }
 
-runTokenStoreContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "a store with uuid family ids satisfies the contract",
   makeServices: () => typedServices(UUID),
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
   supportedScope: "openid",
   supportedResource: "https://api.example.com/inventory",
 });
 
-runTokenPolicyContractTests<TestClient, TestUser>({
+runTokenPolicyContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a policy with a fixed scope vocabulary satisfies the contract with supportedScope",
   makePolicy: () => {
     const vocabulary = ["openid", "profile"];
     return {
-      ...defaultTokenPolicy<TestClient, TestUser>(),
+      ...defaultTokenPolicy<{ client: TestClient; user: TestUser }>(),
       acceptedScope: (_client, _user, scope) =>
         Promise.resolve(
           scope && ![...scope].every((value) => vocabulary.includes(value))
@@ -101,14 +108,16 @@ runTokenPolicyContractTests<TestClient, TestUser>({
 });
 
 let serial = 0;
-runTokenStoreContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store with its own family id format satisfies the contract with makeFamilyId",
   makeServices: () => typedServices(SERIAL_FAMILY),
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
   makeFamilyId: () => `fam_${++serial}`,
 });
 

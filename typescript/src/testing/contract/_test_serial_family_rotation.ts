@@ -7,7 +7,7 @@ import {
   type TokenRotationBarriers,
 } from "./token-rotation.ts";
 
-type TestRefreshToken = RefreshToken<TestClient, TestUser>;
+type TestRefreshToken = RefreshToken<{ client: TestClient; user: TestUser }>;
 
 const SERIAL_FAMILY_ID = /^fam_[0-9]+$/;
 let serial = 0;
@@ -17,10 +17,10 @@ let serial = 0;
  * so a `revokeFamily` that runs while the rotation is held after its claim
  * leaves the successor live.
  */
-class UnlockedRotateTokenService extends LockingTokenService<
-  TestClient,
-  TestUser
-> {
+class UnlockedRotateTokenService extends LockingTokenService<{
+  client: TestClient;
+  user: TestUser;
+}> {
   readonly #barriers: TokenRotationBarriers;
 
   constructor(barriers: TokenRotationBarriers) {
@@ -40,12 +40,15 @@ class UnlockedRotateTokenService extends LockingTokenService<
   }
 }
 
-runTokenRotationContractTests<TestClient, TestUser>({
+runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store with fam_<n> family ids whose rotate takes no family lock",
   makeServices: (barriers) => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
     const tokenService = new UnlockedRotateTokenService(barriers);
@@ -54,6 +57,8 @@ runTokenRotationContractTests<TestClient, TestUser>({
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
   makeFamilyId: () => `fam_${++serial}`,
 });

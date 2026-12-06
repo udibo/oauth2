@@ -15,7 +15,7 @@ import { Hono } from "hono";
 import { HonoAuthorizationServer } from "../src/adapters/hono/authorization-server.ts";
 import { HonoResourceServer } from "../src/adapters/hono/resource-server.ts";
 import type { AuthenticationContext } from "../src/models/authentication.ts";
-import type { ClientInterface } from "../src/models/client.ts";
+import type { Client } from "../src/models/client.ts";
 import { Scope } from "../src/models/scope.ts";
 import type { AuthorizationServerOptions } from "../src/server/authorization-server.ts";
 import { AuthorizationCodeGrant } from "../src/server/grants/authorization-code.ts";
@@ -236,17 +236,20 @@ export async function buildFromSeed(
   const options = seed.options ?? {};
   const clock = new ManualClock((seed.clock ?? DEFAULT_CLOCK_SECONDS) * 1000);
   const userService = new MemoryUserService<HarnessUser>();
-  const clientService = new MemoryClientService<ClientInterface, HarnessUser>({
+  const clientService = new MemoryClientService<{
+    client: Client;
+    user: HarnessUser;
+  }>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    ClientInterface,
-    HarnessUser
-  >({ clientService, userService, clock });
-  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
-    ClientInterface,
-    HarnessUser
-  >({
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: Client;
+    user: HarnessUser;
+  }>({ clientService, userService, clock });
+  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
+    client: Client;
+    user: HarnessUser;
+  }>({
     clientService,
     userService,
     clock,
@@ -254,14 +257,20 @@ export async function buildFromSeed(
       ? { lifetime: options.device_code_lifetime }
       : {}),
   });
-  const tokenService = new MemoryTokenStore<ClientInterface, HarnessUser>({
+  const tokenService = new MemoryTokenStore<{
+    client: Client;
+    user: HarnessUser;
+  }>({
     clientService,
     userService,
     authorizationCodeService,
     deviceAuthorizationService,
     clock,
   });
-  const tokenPolicy = defaultTokenPolicy<ClientInterface, HarnessUser>({
+  const tokenPolicy = defaultTokenPolicy<{
+    client: Client;
+    user: HarnessUser;
+  }>({
     clock,
     ...(typeof options.access_token_lifetime === "number"
       ? { accessTokenLifetime: options.access_token_lifetime }
@@ -276,21 +285,21 @@ export async function buildFromSeed(
   const signingKeys =
     keys.length > 0 ? new StaticSigningKeyProvider(keys) : undefined;
   const tokenGenerator = signingKeys
-    ? jwtTokenGenerator<ClientInterface, HarnessUser>({
+    ? jwtTokenGenerator<{ client: Client; user: HarnessUser }>({
         signingKeys,
         issuer,
         clock,
         userClaims: (user, scope) =>
           claimsFor(user as HarnessUser, scope as Scope),
       })
-    : opaqueTokenGenerator<ClientInterface, HarnessUser>();
+    : opaqueTokenGenerator<{ client: Client; user: HarnessUser }>();
   const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
 
   const resources = Array.isArray(options.resource_indicators)
     ? (options.resource_indicators as string[])
     : undefined;
   const resourcePolicy:
-    | ResourcePolicy<ClientInterface, HarnessUser>
+    | ResourcePolicy<{ client: Client; user: HarnessUser }>
     | undefined = resources
     ? {
         acceptedResource: (_client, _user, resource) =>
@@ -309,8 +318,7 @@ export async function buildFromSeed(
     userService,
   };
   const grants: AuthorizationServerOptions<
-    ClientInterface,
-    HarnessUser,
+    { client: Client; user: HarnessUser },
     typeof services
   >["grants"] = {};
   if (grantTypes.has("authorization_code")) {
@@ -384,14 +392,16 @@ export async function buildFromSeed(
     options.dpop === true
       ? dpopOptions(options.dpop_nonce === true, clock)
       : undefined;
-  const resourceServer = new HonoResourceServer<ClientInterface, HarnessUser>({
+  const resourceServer = new HonoResourceServer<{
+    client: Client;
+    user: HarnessUser;
+  }>({
     resolve: () => ({ services: { tokenService }, origin }),
     clock,
     ...(dpop ? { dpop } : {}),
   });
   const server = new HonoAuthorizationServer<
-    ClientInterface,
-    HarnessUser,
+    { client: Client; user: HarnessUser },
     typeof services
   >({
     resolve: () => ({

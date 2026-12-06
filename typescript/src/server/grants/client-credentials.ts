@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { ClientInterface } from "../../models/client.ts";
+import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
 import type { Token } from "../../models/token.ts";
 import {
   InvalidClientError,
@@ -36,59 +36,29 @@ import {
 } from "./grant.ts";
 
 /** Services required by the client credentials grant. */
-export type ClientCredentialsGrantServices<
-  Client extends ClientInterface,
-  User,
-> = GrantServices<Client, User>;
+export type ClientCredentialsGrantServices<App extends OAuth2Types> =
+  GrantServices<App>;
 
 /**
  * Options for configuring the client credentials grant. This grant never issues
  * a refresh token (RFC 6749 §4.4.3), so `allowRefreshToken` is not offered.
  */
 export interface ClientCredentialsGrantOptions<
-  Client extends ClientInterface,
-  User,
+  App extends OAuth2Types,
 > extends Omit<GrantOptions, "allowRefreshToken"> {
   /**
    * Opts issuance into single-resource indicators (RFC 8707), each decided by
    * this policy. Omit it to ignore `resource` on the request.
    */
-  resourceIndicators?: ResourcePolicy<Client, User>;
+  resourceIndicators?: ResourcePolicy<App>;
 }
 
-/**
- * The client credentials grant type.
- * https://datatracker.ietf.org/doc/html/rfc6749.html#section-4.4
- *
- * Used for machine-to-machine authentication where the client itself
- * is the resource owner. Does not support refresh tokens.
- *
- * **Only confidential clients may use it.** RFC 6749 §4.4 restricts this grant
- * to confidential clients, so a request that presents no client secret — a
- * public client, or a confidential client leaving its secret out — is refused
- * with 401 `invalid_client`. Register a machine client with a secret and send
- * that secret with HTTP Basic or as `client_secret` in the body. The grant
- * relies on `ClientServiceInterface.getAuthenticated` refusing a public client
- * that presents a secret, which `runClientServiceContractTests` pins. A client
- * service written before 0.9.2 must pass `runClientServiceContractTests`, or
- * `client_credentials` is not limited to confidential clients.
- *
- * **The token need not carry a user.** RFC 6749 §4.4 has no resource owner, so
- * a `ClientServiceInterface.getUser` that resolves nothing is the conformant
- * case, not an error: the grant issues a token whose {@linkcode Token.user} is
- * unset, and `jwtTokenGenerator` names the client as its subject
- * (RFC 9068 §2.2). Resolving a human owner instead makes the machine
- * indistinguishable from that person — the _Client Impersonating Resource
- * Owner_ attack of RFC 9700 §4.15 — so map a client to a user only when that
- * user is a principal of its own, such as a per-application service account.
- */
-export class ClientCredentialsGrant<
+/** The implementation behind {@linkcode ClientCredentialsGrant}. */
+class ClientCredentialsGrantClass<
   // oxlint-disable-next-line typescript/no-explicit-any
-  Client extends ClientInterface = any,
+  App extends OAuth2Types = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  User = any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-> implements Grant<Client, User, ClientCredentialsGrantServices<Client, User>> {
+> implements Grant<App, ClientCredentialsGrantServices<App>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -106,10 +76,10 @@ export class ClientCredentialsGrant<
    * The policy deciding the RFC 8707 resource bound to each token, or
    * `undefined` when resource indicators are off.
    */
-  readonly resourcePolicy: ResourcePolicy<Client, User> | undefined;
+  readonly resourcePolicy: ResourcePolicy<App> | undefined;
 
   /** Creates the grant from its {@linkcode ClientCredentialsGrantOptions}. */
-  constructor(options: ClientCredentialsGrantOptions<Client, User> = {}) {
+  constructor(options: ClientCredentialsGrantOptions<App> = {}) {
     const settings = grantSettings({ ...options, allowRefreshToken: false });
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
@@ -133,8 +103,8 @@ export class ClientCredentialsGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: ClientCredentialsGrantServices<Client, User>,
-  ): Promise<AuthenticatedClient<Client>> {
+    services: ClientCredentialsGrantServices<App>,
+  ): Promise<AuthenticatedClient<App["client"]>> {
     const credentials = extractClientCredentials(request, body);
     if (!credentials.clientSecret) {
       throw new InvalidClientError("client authentication failed");
@@ -151,7 +121,7 @@ export class ClientCredentialsGrant<
    * owner.
    *
    * The token's {@linkcode Token.user} is whatever
-   * `ClientServiceInterface.getUser` resolves for the client, and is left
+   * `ClientService.getUser` resolves for the client, and is left
    * unset when it resolves nothing — a user-less machine token, not a failure.
    *
    * With `resourceIndicators` enabled, the grant validates one absolute
@@ -164,10 +134,10 @@ export class ClientCredentialsGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: ClientCredentialsGrantServices<Client, User>,
-    { client }: AuthenticatedClient<Client>,
+    services: ClientCredentialsGrantServices<App>,
+    { client }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User>> {
+  ): Promise<Token<App>> {
     const { tokenService, clientService } = services;
 
     const scopeText = body.get("scope");
@@ -211,3 +181,64 @@ export class ClientCredentialsGrant<
     return saved;
   }
 }
+/**
+ * The constructor of {@linkcode ClientCredentialsGrant}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface ClientCredentialsGrantConstructor {
+  /**
+   * Builds a {@linkcode ClientCredentialsGrant} whose client and user types come from the
+   * authorization server slot it is put in.
+   */
+  new (
+    options?: ClientCredentialsGrantOptions<AnyOAuth2Types>,
+  ): ClientCredentialsGrant<AnyOAuth2Types>;
+  /**
+   * Builds a {@linkcode ClientCredentialsGrant} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <
+    // oxlint-disable-next-line typescript/no-explicit-any
+    App extends OAuth2Types = any,
+  >(
+    options?: ClientCredentialsGrantOptions<App>,
+  ): ClientCredentialsGrant<App>;
+  /** The prototype every {@linkcode ClientCredentialsGrant} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: ClientCredentialsGrant<any>;
+}
+
+/**
+ * The client credentials grant type.
+ * https://datatracker.ietf.org/doc/html/rfc6749.html#section-4.4
+ *
+ * Used for machine-to-machine authentication where the client itself
+ * is the resource owner. Does not support refresh tokens.
+ *
+ * **Only confidential clients may use it.** RFC 6749 §4.4 restricts this grant
+ * to confidential clients, so a request that presents no client secret — a
+ * public client, or a confidential client leaving its secret out — is refused
+ * with 401 `invalid_client`. Register a machine client with a secret and send
+ * that secret with HTTP Basic or as `client_secret` in the body. The grant
+ * relies on `ClientService.getAuthenticated` refusing a public client
+ * that presents a secret, which `runClientServiceContractTests` pins. A client
+ * service written before 0.9.2 must pass `runClientServiceContractTests`, or
+ * `client_credentials` is not limited to confidential clients.
+ *
+ * **The token need not carry a user.** RFC 6749 §4.4 has no resource owner, so
+ * a `ClientService.getUser` that resolves nothing is the conformant
+ * case, not an error: the grant issues a token whose {@linkcode Token.user} is
+ * unset, and `jwtTokenGenerator` names the client as its subject
+ * (RFC 9068 §2.2). Resolving a human owner instead makes the machine
+ * indistinguishable from that person — the _Client Impersonating Resource
+ * Owner_ attack of RFC 9700 §4.15 — so map a client to a user only when that
+ * user is a principal of its own, such as a per-application service account.
+ */
+export const ClientCredentialsGrant: ClientCredentialsGrantConstructor =
+  ClientCredentialsGrantClass;
+/** A {@linkcode ClientCredentialsGrant} instance, typed for the application's `{ client; user }` types. */
+export type ClientCredentialsGrant<
+  // oxlint-disable-next-line typescript/no-explicit-any
+  App extends OAuth2Types = any,
+> = ClientCredentialsGrantClass<App>;

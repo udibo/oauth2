@@ -15,8 +15,8 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
-import type { ClientInterface } from "../../models/client.ts";
-import type { UserInterface } from "../../models/user.ts";
+import type { OAuth2Types } from "../../models/types.ts";
+import type { User } from "../../models/user.ts";
 import { subjectOf } from "../signing-keys.ts";
 import type {
   RefreshToken,
@@ -33,7 +33,7 @@ import {
   ServerError,
 } from "../../errors.ts";
 import type { AuthenticatedClient } from "../client-authentication.ts";
-import type { ClientServiceInterface } from "../services/client.ts";
+import type { ClientService } from "../services/client.ts";
 import type {
   AccessTokenExtensions,
   CodeExchange,
@@ -49,15 +49,15 @@ import type {
  * extending this with the grant-specific services it resolves (e.g.
  * `authorizationCodeService`).
  */
-export interface GrantServices<Client extends ClientInterface, User> {
+export interface GrantServices<App extends OAuth2Types> {
   /** Looks up and authenticates clients presenting a token request. */
-  clientService: ClientServiceInterface<Client, User>;
+  clientService: ClientService<App>;
   /** Persists access and refresh tokens. */
-  tokenService: TokenStore<Client, User>;
+  tokenService: TokenStore<App>;
   /** Decides the scope and expiries of issued tokens. */
-  tokenPolicy: TokenPolicy<Client, User>;
+  tokenPolicy: TokenPolicy<App>;
   /** Mints access and refresh token strings. */
-  tokenGenerator: TokenGenerator<Client, User>;
+  tokenGenerator: TokenGenerator<App>;
 }
 
 /**
@@ -92,11 +92,7 @@ export interface TokenRequest {
  * grant needs and the server's `resolve` must return at least that. Build the
  * token with {@link generateToken}.
  */
-export interface Grant<
-  Client extends ClientInterface,
-  User,
-  Services = GrantServices<Client, User>,
-> {
+export interface Grant<App extends OAuth2Types, Services = GrantServices<App>> {
   /** The OAuth2 `grant_type` value this grant handles (e.g. `authorization_code`). */
   readonly grantType: string;
   /**
@@ -130,7 +126,7 @@ export interface Grant<
   authenticateClient(
     tokenRequest: TokenRequest,
     services: Services,
-  ): Promise<AuthenticatedClient<Client>>;
+  ): Promise<AuthenticatedClient<App["client"]>>;
   /**
    * Exchanges the request for a token. `client` is what
    * {@linkcode authenticateClient} returned; `binding` carries the request's
@@ -139,9 +135,9 @@ export interface Grant<
   token(
     tokenRequest: TokenRequest,
     services: Services,
-    client: AuthenticatedClient<Client>,
+    client: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User>>;
+  ): Promise<Token<App>>;
 }
 
 /**
@@ -303,11 +299,11 @@ export function parseScope(scopeText?: string | null): Scope | undefined {
  *
  * @throws {InvalidScopeError} If the policy rejects the scope.
  */
-export async function acceptScope<Client extends ClientInterface, User>(
-  client: Client,
-  user: User | undefined,
+export async function acceptScope<App extends OAuth2Types>(
+  client: App["client"],
+  user: App["user"] | undefined,
   scope: Scope | undefined,
-  tokenPolicy: TokenPolicy<Client, User>,
+  tokenPolicy: TokenPolicy<App>,
 ): Promise<Scope | undefined> {
   const decision = await tokenPolicy.acceptedScope(client, user, scope);
   switch (decision.kind) {
@@ -326,8 +322,8 @@ export async function acceptScope<Client extends ClientInterface, User>(
  * moment before the ceiling included. Mutates `token`; a token with no
  * expiry of its own takes the family's.
  */
-export function capAtFamilyExpiry<Client extends ClientInterface, User>(
-  token: Token<Client, User> | RefreshToken<Client, User>,
+export function capAtFamilyExpiry<App extends OAuth2Types>(
+  token: Token<App> | RefreshToken<App>,
   familyExpiresAt: Date,
 ): void {
   if (
@@ -337,7 +333,7 @@ export function capAtFamilyExpiry<Client extends ClientInterface, User>(
     token.accessTokenExpiresAt = familyExpiresAt;
   }
   if ("refreshToken" in token) {
-    const refreshToken = token as RefreshToken<Client, User>;
+    const refreshToken = token as RefreshToken<App>;
     if (
       !refreshToken.refreshTokenExpiresAt ||
       familyExpiresAt < refreshToken.refreshTokenExpiresAt
@@ -353,23 +349,23 @@ export function capAtFamilyExpiry<Client extends ClientInterface, User>(
  * @example
  * ```ts
  * import type { GenerateTokenRequest } from "@udibo/oauth2/server/authorization";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import type { Client } from "@udibo/oauth2/server";
  *
- * const request: GenerateTokenRequest<ClientInterface, { id: string }> = {
+ * const request: GenerateTokenRequest<{ client: Client; user: { id: string } }> = {
  *   client: { id: "client-1" },
  *   user: { id: "user-1" },
  * };
  * ```
  */
-export interface GenerateTokenRequest<Client extends ClientInterface, User> {
+export interface GenerateTokenRequest<App extends OAuth2Types> {
   /** The client the token is issued to. */
-  readonly client: Client;
+  readonly client: App["client"];
   /**
    * The resource owner. Omit it for a token the client holds as its own
    * resource owner (client credentials, RFC 6749 §4.4); such a token is never
    * issued a refresh token, whatever `allowRefreshToken` says.
    */
-  readonly user?: User;
+  readonly user?: App["user"];
   /** The granted scope. */
   readonly scope?: Scope;
   /**
@@ -405,21 +401,21 @@ export interface GenerateTokenRequest<Client extends ClientInterface, User> {
  * ({@linkcode TokenPolicy.refreshTokenFamilyExpiresAt}), both expiries are
  * clamped to the new family's ceiling. The token is returned unsaved.
  */
-export async function generateToken<Client extends ClientInterface, User>(
+export async function generateToken<App extends OAuth2Types>(
   settings: Pick<GrantSettings, "allowRefreshToken" | "clock">,
   services: {
-    tokenPolicy: TokenPolicy<Client, User>;
-    tokenGenerator: TokenGenerator<Client, User>;
+    tokenPolicy: TokenPolicy<App>;
+    tokenGenerator: TokenGenerator<App>;
   },
-  request: GenerateTokenRequest<Client, User>,
-): Promise<Token<Client, User>> {
+  request: GenerateTokenRequest<App>,
+): Promise<Token<App>> {
   const { tokenPolicy, tokenGenerator } = services;
   const { client, user, scope, resource, extensions } = request;
   const event =
     user === undefined
       ? undefined
       : snapshotAuthenticationContext(request.authenticationContext);
-  const token: Token<Client, User> = { accessToken: "", client };
+  const token: Token<App> = { accessToken: "", client };
   if (resource !== undefined) token.resource = resource;
   if (extensions?.actor) token.actor = extensions.actor;
   if (extensions?.confirmation) {
@@ -429,7 +425,7 @@ export async function generateToken<Client extends ClientInterface, User>(
   if (event) token.authenticationContext = event;
 
   if (user !== undefined) {
-    subjectOf(user as UserInterface);
+    subjectOf(user as User);
     token.user = user;
   }
   if (scope) token.scope = scope;
@@ -441,12 +437,12 @@ export async function generateToken<Client extends ClientInterface, User>(
   );
   if (accessTokenExpiresAt) token.accessTokenExpiresAt = accessTokenExpiresAt;
 
-  let result: Token<Client, User> | RefreshToken<Client, User> = token;
+  let result: Token<App> | RefreshToken<App> = token;
   let ceiling = request.familyExpiresAt;
 
   if (settings.allowRefreshToken && user !== undefined) {
     const familyCreatedAt = new Date(settings.clock.now());
-    const withRefresh: RefreshToken<Client, User> = {
+    const withRefresh: RefreshToken<App> = {
       ...token,
       refreshToken: await tokenGenerator.generateRefreshToken({
         client,
@@ -500,27 +496,27 @@ export async function generateToken<Client extends ClientInterface, User>(
  *
  * @example
  * ```ts
- * import type { ClientInterface, Token } from "@udibo/oauth2/server";
+ * import type { Client, Token } from "@udibo/oauth2/server";
  * import { saveIssuedToken, type TokenStore } from "@udibo/oauth2/server/authorization";
  *
- * declare const tokenService: TokenStore<ClientInterface, { id: string }>;
- * declare const token: Token<ClientInterface, { id: string }>;
+ * declare const tokenService: TokenStore<{ client: Client; user: { id: string } }>;
+ * declare const token: Token<{ client: Client; user: { id: string } }>;
  *
  * const saved = await saveIssuedToken(tokenService, token);
  * ```
  */
-export function saveIssuedToken<Client extends ClientInterface, User>(
-  tokenService: Pick<TokenStore<Client, User>, "save" | "saveRefreshToken">,
-  token: Token<Client, User> | RefreshToken<Client, User>,
-): Promise<Token<Client, User>> {
+export function saveIssuedToken<App extends OAuth2Types>(
+  tokenService: Pick<TokenStore<App>, "save" | "saveRefreshToken">,
+  token: Token<App> | RefreshToken<App>,
+): Promise<Token<App>> {
   return isRefreshToken(token)
     ? tokenService.saveRefreshToken(token)
     : tokenService.save(token);
 }
 
-function isRefreshToken<Client extends ClientInterface, User>(
-  token: Token<Client, User> | RefreshToken<Client, User>,
-): token is RefreshToken<Client, User> {
+function isRefreshToken<App extends OAuth2Types>(
+  token: Token<App> | RefreshToken<App>,
+): token is RefreshToken<App> {
   return "refreshToken" in token && typeof token.refreshToken === "string";
 }
 

@@ -37,12 +37,12 @@ import { Scope } from "@udibo/oauth2/server";
 import {
   type AuthorizationCode,
   AuthorizationCodeGrant,
-  type AuthorizationCodeServiceInterface,
+  type AuthorizationCodeService,
   ClientCredentialsGrant,
   type DeviceAuthorization,
   DeviceAuthorizationGrant,
   type DeviceAuthorizationKey,
-  type DeviceAuthorizationServiceInterface,
+  type DeviceAuthorizationService,
   deviceAuthorizationKey,
   defaultTokenPolicy,
   localAuthServerFetch,
@@ -121,7 +121,10 @@ export const DEMO_CLIENT: DemoClient = {
 export const DEMO_CLIENT_SECRET = "spa-secret";
 
 export const userService = new MemoryUserService<DemoUser>();
-const clientService = new MemoryClientService<DemoClient, DemoUser>({
+const clientService = new MemoryClientService<{
+  client: DemoClient;
+  user: DemoUser;
+}>({
   userService,
 });
 
@@ -132,8 +135,14 @@ const clientService = new MemoryClientService<DemoClient, DemoUser>({
  */
 export const issuerSession = new AsyncLocalStorage<string>();
 
-type DemoAuthorizationCode = AuthorizationCode<DemoClient, DemoUser>;
-type DemoDeviceAuthorization = DeviceAuthorization<DemoClient, DemoUser>;
+type DemoAuthorizationCode = AuthorizationCode<{
+  client: DemoClient;
+  user: DemoUser;
+}>;
+type DemoDeviceAuthorization = DeviceAuthorization<{
+  client: DemoClient;
+  user: DemoUser;
+}>;
 
 interface PendingCode {
   expiresAt: Date;
@@ -148,14 +157,22 @@ interface PendingCode {
  * database-backed code store keeps the user and IDP session ids on the code
  * row instead.
  */
-class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
-  DemoClient,
-  DemoUser
-> {
-  readonly #codes: AuthorizationCodeServiceInterface<DemoClient, DemoUser>;
+class SessionBoundCodeService implements AuthorizationCodeService<{
+  client: DemoClient;
+  user: DemoUser;
+}> {
+  readonly #codes: AuthorizationCodeService<{
+    client: DemoClient;
+    user: DemoUser;
+  }>;
   readonly #pendingByUser = new Map<string, Map<string, PendingCode>>();
 
-  constructor(codes: AuthorizationCodeServiceInterface<DemoClient, DemoUser>) {
+  constructor(
+    codes: AuthorizationCodeService<{
+      client: DemoClient;
+      user: DemoUser;
+    }>,
+  ) {
     this.#codes = codes;
   }
 
@@ -236,11 +253,14 @@ interface IssuedDeviceCode {
  * it is live, so an approval stored after the reset ended that session is
  * refused too.
  */
-class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
-  DemoClient,
-  DemoUser
-> {
-  readonly #devices: DeviceAuthorizationServiceInterface<DemoClient, DemoUser>;
+class SessionBoundDeviceService implements DeviceAuthorizationService<{
+  client: DemoClient;
+  user: DemoUser;
+}> {
+  readonly #devices: DeviceAuthorizationService<{
+    client: DemoClient;
+    user: DemoUser;
+  }>;
   readonly #approvedByUser = new Map<
     string,
     Map<string, DemoDeviceAuthorization>
@@ -249,7 +269,10 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
   readonly #issuedByUserCode = new Map<string, IssuedDeviceCode>();
 
   constructor(
-    devices: DeviceAuthorizationServiceInterface<DemoClient, DemoUser>,
+    devices: DeviceAuthorizationService<{
+      client: DemoClient;
+      user: DemoUser;
+    }>,
   ) {
     this.#devices = devices;
   }
@@ -374,11 +397,17 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
  * code or a device's approval, so the claim and the token save happen in one
  * step.
  */
-const codeStore = new MemoryAuthorizationCodeService<DemoClient, DemoUser>({
+const codeStore = new MemoryAuthorizationCodeService<{
+  client: DemoClient;
+  user: DemoUser;
+}>({
   clientService,
   userService,
 });
-const deviceStore = new MemoryDeviceAuthorizationService<DemoClient, DemoUser>({
+const deviceStore = new MemoryDeviceAuthorizationService<{
+  client: DemoClient;
+  user: DemoUser;
+}>({
   clientService,
   userService,
 });
@@ -391,8 +420,11 @@ const tokenService = new MemoryTokenStore({
   authorizationCodeService: codeStore,
   deviceAuthorizationService: deviceStore,
 });
-const defaultPolicy = defaultTokenPolicy<DemoClient, DemoUser>();
-const tokenPolicy: TokenPolicy<DemoClient, DemoUser> = {
+const defaultPolicy = defaultTokenPolicy<{
+  client: DemoClient;
+  user: DemoUser;
+}>();
+const tokenPolicy: TokenPolicy<{ client: DemoClient; user: DemoUser }> = {
   ...defaultPolicy,
   acceptedScope(client, user, scope) {
     if (!user || !scope)
@@ -407,7 +439,10 @@ const tokenPolicy: TokenPolicy<DemoClient, DemoUser> = {
   },
 };
 /** Mints the server's opaque access and refresh tokens. */
-export const tokenGenerator = opaqueTokenGenerator<DemoClient, DemoUser>();
+export const tokenGenerator = opaqueTokenGenerator<{
+  client: DemoClient;
+  user: DemoUser;
+}>();
 
 await userService.add(ADMIN_USER, "password");
 await userService.add(STANDARD_USER, "password");
@@ -452,7 +487,10 @@ const oauthClient = new DirectClient({
   fetch: localAuthServerFetch(authServer),
 });
 
-export const resourceServer = new HonoResourceServer<DemoClient, DemoUser>({
+export const resourceServer = new HonoResourceServer<{
+  client: DemoClient;
+  user: DemoUser;
+}>({
   resolve: () => ({ services: { tokenService } }),
 });
 

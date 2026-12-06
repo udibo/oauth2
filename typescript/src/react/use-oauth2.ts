@@ -13,7 +13,7 @@ import {
   BffClient,
   DirectClient,
   type LogoutOptions,
-  type OAuth2ClientInterface,
+  type OAuth2Client,
   type OAuth2Error,
   type UserInfoClaims,
 } from "../client/mod.ts";
@@ -69,7 +69,7 @@ export interface UseOAuth2Result {
    * The underlying client. Narrow it with {@link useBffClient} or
    * {@link useDirectClient} to reach transport-specific methods.
    */
-  client: OAuth2ClientInterface;
+  client: OAuth2Client;
 }
 
 function useOAuth2Context(): OAuth2ContextValue {

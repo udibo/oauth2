@@ -5,14 +5,16 @@ import { runSuiteInChild } from "./_test_child.ts";
 import { lockingCodeExchangeServices } from "./_test_locking_code_exchange.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 
-runCodeExchangeContractTests<TestClient, TestUser>({
+runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store that awaits between its claim and its insert satisfies the code exchange contract when held there",
   makeServices: (barriers) => lockingCodeExchangeServices(barriers),
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
 });
 
 describe("runCodeExchangeContractTests revokeCode verifier check", () => {

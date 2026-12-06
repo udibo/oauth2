@@ -24,7 +24,10 @@ import {
 } from "../oauth2/server.ts";
 
 const app = new Hono<{
-  Variables: HonoResourceServerVariables<ExampleClient, ExampleUser>;
+  Variables: HonoResourceServerVariables<{
+    client: ExampleClient;
+    user: ExampleUser;
+  }>;
 }>();
 
 app.get("/public", (c) =>

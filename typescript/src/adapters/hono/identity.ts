@@ -92,7 +92,7 @@ export interface HonoIdentityCsrfOptions {
 }
 
 /** Options for {@link honoIdentityRoutes}. */
-export interface HonoIdentityOptions<User extends IdentityUser> {
+export interface HonoIdentityOptions<U extends IdentityUser> {
   /**
    * Cross-site request protection, **on by default**. These routes carry no
    * token of their own, so the guard reads what the browser states about the
@@ -138,7 +138,7 @@ export interface HonoIdentityOptions<User extends IdentityUser> {
    */
   onAuthenticated?: (
     c: Context,
-    user: User,
+    user: U,
     action: "signUp" | "signIn",
   ) => Response | Promise<Response>;
   /** Override the default paths. */
@@ -315,9 +315,9 @@ function sameOriginGuard(options: HonoIdentityCsrfOptions): MiddlewareHandler {
  * @throws {RangeError} If `maxBodyBytes` is not a positive integer.
  * @throws {TypeError} If `csrf` is given and is not an options object.
  */
-export function honoIdentityRoutes<User extends IdentityUser>(
-  service: IdentityService<User>,
-  options: HonoIdentityOptions<User> = {},
+export function honoIdentityRoutes<U extends IdentityUser>(
+  service: IdentityService<U>,
+  options: HonoIdentityOptions<U> = {},
 ): Hono {
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   assertMaxBodyBytes(maxBodyBytes, "maxBodyBytes");

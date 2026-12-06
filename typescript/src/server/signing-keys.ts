@@ -18,6 +18,7 @@
  */
 
 import { isJwtExpired } from "../utils/_expiry.ts";
+import type { OAuth2Types } from "../models/types.ts";
 import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
 import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
@@ -25,7 +26,7 @@ import { snapshotAuthenticationContext } from "../utils/authentication-context.t
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import { ServerError } from "../errors.ts";
 import type { AccessTokenFormat } from "../models/client.ts";
-import type { UserInterface } from "../models/user.ts";
+import type { User } from "../models/user.ts";
 import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
 import type { AccessTokenRequest, TokenGenerator } from "./services/token.ts";
 
@@ -371,7 +372,7 @@ export function assertNoSubjectOf(options: object, owner: string): void {
  * The `sub` claim for a user: its `id`.
  * @throws {ServerError} When the user's `id` is not a non-empty string.
  */
-export function subjectOf(user: UserInterface): string {
+export function subjectOf(user: User): string {
   const id: unknown = user.id;
   if (typeof id !== "string" || id === "") {
     throw new ServerError("the user has no id to state as its subject");
@@ -657,10 +658,9 @@ export interface JwtTokenGeneratorOptions {
  * });
  * ```
  */
-export function jwtTokenGenerator<
-  Client extends JwtAccessTokenClient,
-  User extends UserInterface,
->(options: JwtTokenGeneratorOptions): TokenGenerator<Client, User> {
+export function jwtTokenGenerator<App extends OAuth2Types<User>>(
+  options: JwtTokenGeneratorOptions,
+): TokenGenerator<App> {
   assertNoSubjectOf(options, "jwtTokenGenerator");
   const lifetime = options.lifetimeSeconds ?? 3600;
   const maxTokenBytes = options.maxTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
@@ -674,7 +674,7 @@ export function jwtTokenGenerator<
     expiresAt,
     resource,
     extensions,
-  }: AccessTokenRequest<Client, User>): Promise<string> => {
+  }: AccessTokenRequest<App>): Promise<string> => {
     if (client.accessTokenFormat === "opaque") return opaqueAccessToken();
     const event = user
       ? snapshotAuthenticationContext(authenticationContext)
@@ -730,7 +730,7 @@ export function jwtTokenGenerator<
 
 /**
  * The client fields {@link jwtTokenGenerator} reads: a
- * `ClientInterface` satisfies it.
+ * `Client` satisfies it.
  */
 export interface JwtAccessTokenClient {
   /** The client's identifier, the token's `client_id`. */

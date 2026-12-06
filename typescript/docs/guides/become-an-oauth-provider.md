@@ -21,11 +21,11 @@ The framework owns the protocol; you own the data. Every server and grant is
 generic over your `Client` and `User` types, and all storage flows through
 service interfaces you implement against your own database.
 
-Your client entity extends `ClientInterface` from `@udibo/oauth2/server` — the
+Your client entity extends `Client` from `@udibo/oauth2/server` — the
 minimum the framework inspects:
 
 ```ts
-interface ClientInterface {
+interface Client {
   id: string;
   grants?: string[];
   redirectUris?: string[];
@@ -45,7 +45,7 @@ the framework never sees those fields.
 
 Three services back the server:
 
-- **`ClientServiceInterface<Client, User>`** — `get(id)`,
+- **`ClientService<{ client: Client; user: User }>`** — `get(id)`,
   `getAuthenticated(id, secret?)`, and `getUser(client)` (the subject of a
   client-credentials token). For `getUser`, returning `undefined` is the
   conformant default: RFC 6749 §4.4 has no resource owner, so the grant issues a
@@ -59,7 +59,7 @@ Three services back the server:
   never issued resolves `undefined`, which the server answers with
   `invalid_client`. `runClientServiceContractTests` from
   `@udibo/oauth2/testing/contract` pins all three rules.
-- **`TokenStore<Client, User>`** — token storage and revocation:
+- **`TokenStore<{ client: Client; user: User }>`** — token storage and revocation:
   `getToken`, `getRefreshToken`, `save`, `saveRefreshToken`, `revoke`, `getRevokedRefreshToken`,
   `revokeFamily` and `revokeByUser`. `getRevokedRefreshToken` and
   `revokeFamily` drive refresh-token reuse detection (covered below), and
@@ -69,17 +69,17 @@ Three services back the server:
   `revokeCode`) for the authorization code grant, `DeviceCodeTokenStore`
   (`exchangeDeviceCode`) for the device grant, and `RefreshTokenStore`
   (`rotate`, `hasLiveRefreshToken`, `isWithinReplayGrace`) for refresh tokens.
-- **`TokenPolicy<Client, User>`** — which scope a token gets
+- **`TokenPolicy<{ client: Client; user: User }>`** — which scope a token gets
   (`acceptedScope`) and when it expires (`accessTokenExpiresAt`,
   `refreshTokenExpiresAt`, `refreshTokenFamilyExpiresAt`).
   `defaultTokenPolicy({ accessTokenLifetime, refreshTokenLifetime,
   refreshTokenMaxLifetime })` accepts the requested scope and applies fixed
   lifetimes; spread it and replace a method to change one decision.
-- **`TokenGenerator<Client, User>`** — the token strings
+- **`TokenGenerator<{ client: Client; user: User }>`** — the token strings
   (`generateAccessToken`, `generateRefreshToken`), each given the whole token
   being minted. `opaqueTokenGenerator()` mints random strings, and
   `jwtTokenGenerator({ signingKeys, issuer })` signs JWT access tokens.
-- **`AuthorizationCodeServiceInterface<Client, User>`** — single-use code
+- **`AuthorizationCodeService<{ client: Client; user: User }>`** — single-use code
   storage for the authorization-code grant; spread
   `authorizationCodeServiceDefaults()` into it for code generation and expiry.
 
@@ -103,17 +103,17 @@ configuration.
 import { HonoAuthorizationServer } from "@udibo/oauth2/hono/authorization-server";
 import {
   AuthorizationCodeGrant,
-  type AuthorizationCodeServiceInterface,
-  type ClientServiceInterface,
+  type AuthorizationCodeService,
+  type ClientService,
   defaultTokenPolicy,
   opaqueTokenGenerator,
   RefreshTokenGrant,
   type AuthorizationCodeTokenStore,
   type RefreshTokenStore,
 } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -121,11 +121,10 @@ interface AppUser {
   id: string;
 }
 
-declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: AuthorizationCodeTokenStore<AppClient, AppUser> & RefreshTokenStore<AppClient, AppUser>;
-declare const authorizationCodeService: AuthorizationCodeServiceInterface<
-  AppClient,
-  AppUser
+declare const clientService: ClientService<{ client: AppClient; user: AppUser }>;
+declare const tokenService: AuthorizationCodeTokenStore<{ client: AppClient; user: AppUser }> & RefreshTokenStore<{ client: AppClient; user: AppUser }>;
+declare const authorizationCodeService: AuthorizationCodeService<
+  { client: AppClient; user: AppUser }
 >;
 
 const issuer = "https://auth.example.com";
@@ -133,8 +132,8 @@ const services = {
   clientService,
   tokenService,
   authorizationCodeService,
-  tokenPolicy: defaultTokenPolicy<AppClient, AppUser>(),
-  tokenGenerator: opaqueTokenGenerator<AppClient, AppUser>(),
+  tokenPolicy: defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),
+  tokenGenerator: opaqueTokenGenerator<{ client: AppClient; user: AppUser }>(),
 };
 
 const authServer = new HonoAuthorizationServer({
@@ -168,7 +167,7 @@ compiler then checks two things: a slotted grant's services are present,
 always returned and typed for those clients and users, failing with an error
 that names them; and a `tokenService` or grant service typed looser than
 `clientService`, such as `new MemoryTokenStore()` beside a
-`MemoryClientService<AppClient, AppUser>`, fails where `resolve` returns it.
+`MemoryClientService<{ client: AppClient; user: AppUser }>`, fails where `resolve` returns it.
 Per-tenant services typed for different clients fail too: type them for the
 clients' common supertype.
 
@@ -176,14 +175,14 @@ The compiler does not catch everything. A `clientService` typed wider than the
 other services widens the whole server to its types; a `tokenPolicy` or
 `tokenGenerator` typed for another user compiles; a client service whose
 `getUser` does not carry your user type leaves the user type at
-`UserInterface`; and grants in `grants.extra` are not checked. The server's
+`User`; and grants in `grants.extra` are not checked. The server's
 per-request check stays the backstop: a request whose `resolve` leaves out a
 service a grant needs fails with `server_error` naming it.
 
 The compile-time check is off entirely when the type arguments are written
-out (`new HonoAuthorizationServer<AppClient, AppUser>(…)`), when `resolve` is
-annotated to return `AuthorizationServerContext<AppClient, AppUser>`, and when the options are built as
-`AuthorizationServerOptions<AppClient, AppUser>` and passed in.
+out (`new HonoAuthorizationServer<{ client: AppClient; user: AppUser }>(…)`), when `resolve` is
+annotated to return `AuthorizationServerContext<{ client: AppClient; user: AppUser }>`, and when the options are built as
+`AuthorizationServerOptions<{ client: AppClient; user: AppUser }>` and passed in.
 Pass `typeof services` as the fourth type argument to keep it with written-out
 type arguments.
 
@@ -209,8 +208,7 @@ import type { Scope } from "@udibo/oauth2/server";
 interface InventoryClient { id: string }
 interface ServiceAccount { id: string }
 declare const services: ClientCredentialsGrantServices<
-  InventoryClient,
-  ServiceAccount
+  { client: InventoryClient; user: ServiceAccount }
 >;
 declare function currentResourceAccess(
   clientId: string,
@@ -219,13 +217,13 @@ declare function currentResourceAccess(
   scopes: readonly string[],
 ): Promise<boolean>;
 
-const resourcePolicy: ResourcePolicy<InventoryClient, ServiceAccount> = {
+const resourcePolicy: ResourcePolicy<{ client: InventoryClient; user: ServiceAccount }> = {
   acceptedResource: async (client, user, resource, scope) =>
     resource !== undefined &&
     await currentResourceAccess(client.id, user?.id, resource, [...(scope ?? [])]),
 };
 
-const machine = new ClientCredentialsGrant<InventoryClient, ServiceAccount>({
+const machine = new ClientCredentialsGrant<{ client: InventoryClient; user: ServiceAccount }>({
   resourceIndicators: resourcePolicy,
 });
 ```
@@ -287,8 +285,8 @@ may use.
 import {
   AuthorizationCodeGrant,
   RefreshTokenGrant,
-  type AuthorizationCodeServiceInterface,
-  type ClientServiceInterface,
+  type AuthorizationCodeService,
+  type ClientService,
   type AuthorizationCodeTokenStore,
   defaultTokenPolicy,
   opaqueTokenGenerator,
@@ -298,11 +296,10 @@ import {
 
 interface McpClient { id: string; grants?: string[]; redirectUris?: string[] }
 interface Person { id: string }
-declare const clientService: ClientServiceInterface<McpClient, Person>;
-declare const tokenService: AuthorizationCodeTokenStore<McpClient, Person> & RefreshTokenStore<McpClient, Person>;
-declare const authorizationCodeService: AuthorizationCodeServiceInterface<
-  McpClient,
-  Person
+declare const clientService: ClientService<{ client: McpClient; user: Person }>;
+declare const tokenService: AuthorizationCodeTokenStore<{ client: McpClient; user: Person }> & RefreshTokenStore<{ client: McpClient; user: Person }>;
+declare const authorizationCodeService: AuthorizationCodeService<
+  { client: McpClient; user: Person }
 >;
 declare function personMayUse(
   personId: string,
@@ -320,7 +317,7 @@ const resourcesByClient = new Map<string, readonly string[]>([
   ["inventory-worker", ["https://api.example.com/inventory"]],
 ]);
 
-const resourcePolicy: ResourcePolicy<McpClient, Person> = {
+const resourcePolicy: ResourcePolicy<{ client: McpClient; user: Person }> = {
   async acceptedResource(client, user, resource, scope, context) {
     if (resource === undefined) return true;
     if (!resourcesByClient.get(client.id)?.includes(resource)) return false;
@@ -339,15 +336,15 @@ const resourcePolicy: ResourcePolicy<McpClient, Person> = {
 const services = {
   clientService,
   tokenService,
-  tokenPolicy: defaultTokenPolicy<McpClient, Person>(),
-  tokenGenerator: opaqueTokenGenerator<McpClient, Person>(),
+  tokenPolicy: defaultTokenPolicy<{ client: McpClient; user: Person }>(),
+  tokenGenerator: opaqueTokenGenerator<{ client: McpClient; user: Person }>(),
   authorizationCodeService,
 };
 const grants = {
-  authorizationCode: new AuthorizationCodeGrant<McpClient, Person>({
+  authorizationCode: new AuthorizationCodeGrant<{ client: McpClient; user: Person }>({
     resourceIndicators: resourcePolicy,
   }),
-  refreshToken: new RefreshTokenGrant<McpClient, Person>({
+  refreshToken: new RefreshTokenGrant<{ client: McpClient; user: Person }>({
     resourceIndicators: true,
   }),
 };
@@ -471,9 +468,9 @@ the actor:
 - `onExchange` receives every outcome, issued or refused, for your audit log.
 
 ```ts
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 import {
-  type ClientServiceInterface,
+  type ClientService,
   type SigningKeyProvider,
   type TokenStore,
   TokenExchangeGrant,
@@ -483,12 +480,12 @@ import {
 
 interface User { id: string }
 declare const signingKeys: SigningKeyProvider;
-declare const clientService: ClientServiceInterface<ClientInterface, User>;
-declare const tokenService: TokenStore<ClientInterface, User>;
-declare const tokenPolicy: TokenPolicy<ClientInterface, User>;
-declare const tokenGenerator: TokenGenerator<ClientInterface, User>;
+declare const clientService: ClientService<{ client: Client; user: User }>;
+declare const tokenService: TokenStore<{ client: Client; user: User }>;
+declare const tokenPolicy: TokenPolicy<{ client: Client; user: User }>;
+declare const tokenGenerator: TokenGenerator<{ client: Client; user: User }>;
 
-const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
+const tokenExchange = new TokenExchangeGrant<{ client: Client; user: User }>({
   issuer: "https://auth.example.com",
   signingKeys,
   onExchange: (event) => {
@@ -518,12 +515,12 @@ endpoint accepts a `DPoP` proof header on every grant:
 
 ```ts
 import {
-  type ClientInterface,
+  type Client,
   MemoryDpopReplayStore,
 } from "@udibo/oauth2/server";
 import {
   AuthorizationServer,
-  type ClientServiceInterface,
+  type ClientService,
   ClientCredentialsGrant,
   type TokenStore,
   type TokenGenerator,
@@ -531,10 +528,10 @@ import {
 } from "@udibo/oauth2/server/authorization";
 
 interface User { id: string }
-declare const clientService: ClientServiceInterface<ClientInterface, User>;
-declare const tokenService: TokenStore<ClientInterface, User>;
-declare const tokenPolicy: TokenPolicy<ClientInterface, User>;
-declare const tokenGenerator: TokenGenerator<ClientInterface, User>;
+declare const clientService: ClientService<{ client: Client; user: User }>;
+declare const tokenService: TokenStore<{ client: Client; user: User }>;
+declare const tokenPolicy: TokenPolicy<{ client: Client; user: User }>;
+declare const tokenGenerator: TokenGenerator<{ client: Client; user: User }>;
 
 const server = new AuthorizationServer({
   resolve: () => ({
@@ -594,10 +591,10 @@ or `null` for an explicit denial:
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { HonoAuthorizationServer } from "@udibo/oauth2/hono/authorization-server";
-import type { UserServiceInterface } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { UserService } from "@udibo/oauth2/server/authorization";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -605,8 +602,8 @@ interface AppUser {
   id: string;
 }
 
-declare const authServer: HonoAuthorizationServer<AppClient, AppUser>;
-declare const userService: UserServiceInterface<AppUser>;
+declare const authServer: HonoAuthorizationServer<{ client: AppClient; user: AppUser }>;
+declare const userService: UserService<AppUser>;
 declare function readSessionUserId(c: Context): string | undefined;
 
 const app = new Hono();
@@ -730,9 +727,9 @@ already keeps:
 import express from "express";
 import { ExpressAuthorizationServer } from "@udibo/oauth2/express/authorization-server";
 import type { AuthorizationServerOptions } from "@udibo/oauth2/server/authorization";
-import type { Scope, ClientInterface } from "@udibo/oauth2/server";
+import type { Scope, Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -740,10 +737,10 @@ interface AppUser {
   id: string;
 }
 
-declare const options: AuthorizationServerOptions<AppClient, AppUser>;
+declare const options: AuthorizationServerOptions<{ client: AppClient; user: AppUser }>;
 declare function readSessionUser(req: express.Request): AppUser | undefined;
 
-const authServer = new ExpressAuthorizationServer<AppClient, AppUser>(options);
+const authServer = new ExpressAuthorizationServer<{ client: AppClient; user: AppUser }>(options);
 const app = express();
 
 app.use(
@@ -912,15 +909,15 @@ your audit log:
 ```ts
 import {
   AuthorizationCodeGrant,
-  type AuthorizationCodeServiceInterface,
-  type ClientServiceInterface,
+  type AuthorizationCodeService,
+  type ClientService,
   type AuthorizationCodeTokenStore,
   type TokenGenerator,
   type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -928,19 +925,18 @@ interface AppUser {
   id: string;
 }
 
-declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: AuthorizationCodeTokenStore<AppClient, AppUser>;
-declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
-declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
-declare const authorizationCodeService: AuthorizationCodeServiceInterface<
-  AppClient,
-  AppUser
+declare const clientService: ClientService<{ client: AppClient; user: AppUser }>;
+declare const tokenService: AuthorizationCodeTokenStore<{ client: AppClient; user: AppUser }>;
+declare const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }>;
+declare const tokenGenerator: TokenGenerator<{ client: AppClient; user: AppUser }>;
+declare const authorizationCodeService: AuthorizationCodeService<
+  { client: AppClient; user: AppUser }
 >;
 declare const auditLog: {
   record(entry: Record<string, unknown>): Promise<void>;
 };
 
-const codeGrant = new AuthorizationCodeGrant<AppClient, AppUser>({
+const codeGrant = new AuthorizationCodeGrant<{ client: AppClient; user: AppUser }>({
   onCodeReuse: async (event) => {
     await auditLog.record({
       type: "authorization_code_reuse_detected",
@@ -988,9 +984,9 @@ import type {
   HonoAuthenticateUserFn,
   HonoAuthorizationServer,
 } from "@udibo/oauth2/hono/authorization-server";
-import type { Scope, ClientInterface } from "@udibo/oauth2/server";
+import type { Scope, Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -999,8 +995,8 @@ interface AppUser {
 }
 
 declare const app: Hono;
-declare const authServer: HonoAuthorizationServer<AppClient, AppUser>;
-declare const authenticateUser: HonoAuthenticateUserFn<AppUser>;
+declare const authServer: HonoAuthorizationServer<{ client: AppClient; user: AppUser }>;
+declare const authenticateUser: HonoAuthenticateUserFn<{ client: Client; user: AppUser }>;
 declare function takePendingConsent(
   c: Context,
   user: unknown,
@@ -1160,8 +1156,8 @@ shape: each exchange renews the refresh token, but the whole chain still dies at
 a fixed point measured from when the family started.
 
 ```ts ignore
-const tokenPolicy: TokenPolicy<AppClient, AppUser> = {
-  ...defaultTokenPolicy<AppClient, AppUser>(),
+const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }> = {
+  ...defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),
   refreshTokenFamilyExpiresAt(
     client: AppClient,
     _user: AppUser,
@@ -1195,15 +1191,15 @@ log:
 
 ```ts
 import {
-  type ClientServiceInterface,
+  type ClientService,
   RefreshTokenGrant,
   type RefreshTokenStore,
   type TokenGenerator,
   type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1211,15 +1207,15 @@ interface AppUser {
   id: string;
 }
 
-declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: RefreshTokenStore<AppClient, AppUser>;
-declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
-declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
+declare const clientService: ClientService<{ client: AppClient; user: AppUser }>;
+declare const tokenService: RefreshTokenStore<{ client: AppClient; user: AppUser }>;
+declare const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }>;
+declare const tokenGenerator: TokenGenerator<{ client: AppClient; user: AppUser }>;
 declare const auditLog: {
   record(entry: Record<string, unknown>): Promise<void>;
 };
 
-const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
+const refreshGrant = new RefreshTokenGrant<{ client: AppClient; user: AppUser }>({
   onTokenReuse: async (event) => {
     await auditLog.record({
       type: "refresh_token_reuse_detected",
@@ -1269,16 +1265,16 @@ off by default, gives that straggler a plain `invalid_grant` instead:
 
 ```ts
 import {
-  type ClientServiceInterface,
+  type ClientService,
   RefreshTokenGrant,
   type TokenReuseEvent,
   type RefreshTokenStore,
   type TokenGenerator,
   type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1286,15 +1282,15 @@ interface AppUser {
   id: string;
 }
 
-declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: RefreshTokenStore<AppClient, AppUser>;
-declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
-declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
+declare const clientService: ClientService<{ client: AppClient; user: AppUser }>;
+declare const tokenService: RefreshTokenStore<{ client: AppClient; user: AppUser }>;
+declare const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }>;
+declare const tokenGenerator: TokenGenerator<{ client: AppClient; user: AppUser }>;
 declare function onTokenReuse(
-  event: TokenReuseEvent<AppClient, AppUser>,
+  event: TokenReuseEvent<{ client: AppClient; user: AppUser }>,
 ): Promise<void>;
 
-const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
+const refreshGrant = new RefreshTokenGrant<{ client: AppClient; user: AppUser }>({
   replayGraceSeconds: 10,
   onTokenReuse,
 });
@@ -1329,9 +1325,9 @@ disagree with the store's and with each other. Implement
 instead, so every instance judges the window on the clock that stamped it:
 
 ```ts
-import type { ClientInterface, RefreshToken } from "@udibo/oauth2/server";
+import type { Client, RefreshToken } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1345,7 +1341,7 @@ declare const db: {
 declare function hashToken(token: string): Promise<string>;
 
 async function isWithinReplayGrace(
-  tombstone: RefreshToken<AppClient, AppUser>,
+  tombstone: RefreshToken<{ client: AppClient; user: AppUser }>,
   graceSeconds: number,
 ): Promise<boolean> {
   const row = await db.queryOne<{ within: boolean }>(
@@ -1646,9 +1642,9 @@ import type {
   AuthorizationServerServices,
   SigningKeyProvider,
 } from "@udibo/oauth2/server/authorization";
-import { Scope, type ClientInterface } from "@udibo/oauth2/server";
+import { Scope, type Client } from "@udibo/oauth2/server";
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   id: string;
 }
 
@@ -1661,13 +1657,13 @@ interface AppUser {
 }
 
 declare const resolve: () => {
-  services: AuthorizationServerServices<AppClient, AppUser>;
+  services: AuthorizationServerServices<{ client: AppClient; user: AppUser }>;
   issuer: string;
 };
-declare const grants: AuthorizationServerGrants<AppClient, AppUser>;
+declare const grants: AuthorizationServerGrants<{ client: AppClient; user: AppUser }>;
 declare const signingKeys: SigningKeyProvider;
 
-const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
+const authServer = new HonoAuthorizationServer<{ client: AppClient; user: AppUser }>({
   resolve,
   grants,
   scopesSupported: ["openid", "profile", "email", "read", "write"],
@@ -1688,7 +1684,7 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
 ```
 
 The `sub` claim is always the user's `id`: your user type extends
-`UserInterface`, whose `id` is a stable, non-empty string, and every access
+`User`, whose `id` is a stable, non-empty string, and every access
 token, ID token, UserInfo and introspection response states it. `userClaims`
 releases the
 optional claims, and the scope parameter is how you honor the standard `profile`
@@ -1929,7 +1925,10 @@ template both work this way.
 ```ts
 import type { Context } from "hono";
 import type { HonoAuthenticateUserFn } from "@udibo/oauth2/hono/authorization-server";
-import { satisfiesAuthenticationRequest } from "@udibo/oauth2/server";
+import {
+  type Client,
+  satisfiesAuthenticationRequest,
+} from "@udibo/oauth2/server";
 
 interface AppUser {
   id: string;
@@ -1944,7 +1943,7 @@ interface AppSession {
 
 declare function readSession(c: Context): Promise<AppSession | undefined>;
 
-const authenticateUser: HonoAuthenticateUserFn<AppUser> = async (
+const authenticateUser: HonoAuthenticateUserFn<{ client: Client; user: AppUser }> = async (
   c,
   authentication,
 ) => {

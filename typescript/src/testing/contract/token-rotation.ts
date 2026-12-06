@@ -21,16 +21,17 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { InvalidGrantError } from "../../errors.ts";
-import type { ClientInterface } from "../../models/client.ts";
+import type { Client } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import { RefreshTokenGrant } from "../../server/grants/refresh-token.ts";
 import type {
   RefreshTokenGrantServices,
   TokenReuseEvent,
 } from "../../server/grants/refresh-token.ts";
-import type { ClientServiceInterface } from "../../server/services/client.ts";
+import type { ClientService } from "../../server/services/client.ts";
 import {
   type AuthorizationCodeTokenStore,
   defaultTokenPolicy,
@@ -38,7 +39,7 @@ import {
   type RefreshTokenStore,
   type TokenGenerator,
 } from "../../server/services/token.ts";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 import { race } from "./_race.ts";
 
@@ -62,28 +63,24 @@ export interface TokenRotationBarriers {
  * A token service that rotates refresh tokens and revokes by authorization
  * code: the one {@link runTokenRotationContractTests} checks.
  */
-export type RotationTokenStore<
-  C extends ClientInterface,
-  U,
-> = RefreshTokenStore<C, U> & AuthorizationCodeTokenStore<C, U>;
+export type RotationTokenStore<App extends OAuth2Types> =
+  RefreshTokenStore<App> & AuthorizationCodeTokenStore<App>;
 
 /** Services built for each case of {@link runTokenRotationContractTests}. */
 export interface TokenRotationContractServices<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** The user service the token service hydrates users from. */
-  userService: UserServiceInterface<U>;
+  userService: UserService<App["user"]>;
   /** The client service the token service hydrates clients from. */
-  clientService: ClientServiceInterface<C, U>;
+  clientService: ClientService<App>;
   /** The token service under test. It must implement `rotate`. */
-  tokenService: RotationTokenStore<C, U>;
+  tokenService: RotationTokenStore<App>;
 }
 
 /** Options for {@link runTokenRotationContractTests}. */
 export interface TokenRotationContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /**
    * Returns fresh services for each case, with `rotate` awaiting
@@ -93,20 +90,20 @@ export interface TokenRotationContractOptions<
   makeServices(
     barriers: TokenRotationBarriers,
   ):
-    | Promise<TokenRotationContractServices<C, U>>
-    | TokenRotationContractServices<C, U>;
+    | Promise<TokenRotationContractServices<App>>
+    | TokenRotationContractServices<App>;
   /** Persists a user with the given password into the user service under test. */
   addUser(
-    service: UserServiceInterface<U>,
-    user: U,
+    service: UserService<App["user"]>,
+    user: App["user"],
     password: string,
   ): Promise<void>;
   /** Persists a client into the client service under test. */
-  addClient(service: ClientServiceInterface<C, U>, client: C): Promise<void>;
+  addClient(service: ClientService<App>, client: App["client"]): Promise<void>;
   /** Builds a distinct user fixture for the given sequence number. Defaults to a minimal `{ id, username }` shape. */
-  makeUser?(seq: number): U;
+  makeUser?(seq: number): App["user"];
   /** Builds a distinct client fixture for the given sequence number. Defaults to a client granting `authorization_code` and `refresh_token`. */
-  makeClient?(seq: number): C;
+  makeClient?(seq: number): App["client"];
   /**
    * Whether `rotate` awaits `barriers.afterClaim()`. Defaults to `true`: the
    * suite holds a rotation between its claim and its insert while it runs a
@@ -154,7 +151,7 @@ type Settled<T> = PromiseSettledResult<Awaited<T>>;
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
   ({ id: `u${seq}`, username: `user${seq}` }) as U;
-const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
+const defaultMakeClient = <C extends Client>(seq: number): C =>
   ({
     id: `client-${seq}`,
     grants: ["authorization_code", "refresh_token"],
@@ -189,21 +186,20 @@ async function settledWithin<T>(
  * `getRevokedRefreshToken`.
  */
 export function runTokenRotationContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
->(options: TokenRotationContractOptions<C, U>): void {
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: TokenRotationContractOptions<App>): void {
   const clock = options.clock ?? systemClock;
-  const makeUser = options.makeUser ?? defaultMakeUser<U>;
-  const makeClient = options.makeClient ?? defaultMakeClient<C>;
+  const makeUser = options.makeUser ?? defaultMakeUser<App["user"]>;
+  const makeClient = options.makeClient ?? defaultMakeClient<App["client"]>;
   const pausable = options.rotateAwaitsBarrier ?? true;
   const blockedAfterMs = options.blockedAfterMs ?? 100;
   const makeFamilyId = options.makeFamilyId ?? (() => crypto.randomUUID());
 
   describe(options.describeName ?? "TokenStore.rotate contract", () => {
-    let clientService: ClientServiceInterface<C, U>;
-    let tokenService: RotationTokenStore<C, U>;
-    let user: U;
-    let client: C;
+    let clientService: ClientService<App>;
+    let tokenService: RotationTokenStore<App>;
+    let user: App["user"];
+    let client: App["client"];
     let armed: Hold | undefined;
     let family: string;
     let otherFamily: string;
@@ -232,13 +228,13 @@ export function runTokenRotationContractTests<
     });
 
     function rotate(
-      current: RefreshToken<C, U>,
-      next: RefreshToken<C, U>,
-    ): Promise<RefreshToken<C, U> | undefined> {
+      current: RefreshToken<App>,
+      next: RefreshToken<App>,
+    ): Promise<RefreshToken<App> | undefined> {
       return tokenService.rotate(current, next);
     }
 
-    async function member(familyId: string): Promise<RefreshToken<C, U>> {
+    async function member(familyId: string): Promise<RefreshToken<App>> {
       return {
         accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(clock.now() + 60_000),
@@ -251,16 +247,16 @@ export function runTokenRotationContractTests<
       };
     }
 
-    async function savedMember(familyId: string): Promise<RefreshToken<C, U>> {
+    async function savedMember(familyId: string): Promise<RefreshToken<App>> {
       const token = await member(familyId);
       await tokenService.saveRefreshToken(token);
       return token;
     }
 
     async function live(
-      tokens: RefreshToken<C, U>[],
-    ): Promise<RefreshToken<C, U>[]> {
-      const found: RefreshToken<C, U>[] = [];
+      tokens: RefreshToken<App>[],
+    ): Promise<RefreshToken<App>[]> {
+      const found: RefreshToken<App>[] = [];
       for (const token of tokens) {
         if (
           (await tokenService.getRefreshToken(token.refreshToken)) ||
@@ -314,10 +310,10 @@ export function runTokenRotationContractTests<
      * or, for a store that cannot be held, while the rotation is in flight.
      */
     async function whileRotating<T>(
-      current: RefreshToken<C, U>,
-      next: RefreshToken<C, U>,
+      current: RefreshToken<App>,
+      next: RefreshToken<App>,
       during: () => Promise<T>,
-    ): Promise<[Settled<RefreshToken<C, U> | undefined>, Settled<T>]> {
+    ): Promise<[Settled<RefreshToken<App> | undefined>, Settled<T>]> {
       if (!pausable) {
         const rotation = rotate(current, next);
         const other = during();
@@ -344,13 +340,13 @@ export function runTokenRotationContractTests<
      * token the grant generates.
      */
     function observe(beforeRotate?: () => Promise<void>): {
-      observed: RotationTokenStore<C, U>;
-      tokenGenerator: TokenGenerator<C, U>;
+      observed: RotationTokenStore<App>;
+      tokenGenerator: TokenGenerator<App>;
       issued: string[];
     } {
       const issued: string[] = [];
-      const opaque = opaqueTokenGenerator<C, U>();
-      const tokenGenerator: TokenGenerator<C, U> = {
+      const opaque = opaqueTokenGenerator<App>();
+      const tokenGenerator: TokenGenerator<App> = {
         generateAccessToken: (request) => opaque.generateAccessToken(request),
         generateRefreshToken: async (request) => {
           const value = await opaque.generateRefreshToken(request);
@@ -362,8 +358,8 @@ export function runTokenRotationContractTests<
         get(target, prop) {
           if (prop === "rotate" && beforeRotate) {
             return async (
-              current: RefreshToken<C, U>,
-              next: RefreshToken<C, U>,
+              current: RefreshToken<App>,
+              next: RefreshToken<App>,
             ) => {
               await beforeRotate();
               return await rotate(current, next);
@@ -377,16 +373,16 @@ export function runTokenRotationContractTests<
     }
 
     const grantServices = new WeakMap<
-      RefreshTokenGrant<C, U>,
-      RefreshTokenGrantServices<C, U>
+      RefreshTokenGrant<App>,
+      RefreshTokenGrantServices<App>
     >();
 
     function refreshGrant(
-      service: RotationTokenStore<C, U>,
-      tokenGenerator: TokenGenerator<C, U>,
-      reuseEvents: TokenReuseEvent<C, U>[],
-    ): RefreshTokenGrant<C, U> {
-      const grant = new RefreshTokenGrant<C, U>({
+      service: RotationTokenStore<App>,
+      tokenGenerator: TokenGenerator<App>,
+      reuseEvents: TokenReuseEvent<App>[],
+    ): RefreshTokenGrant<App> {
+      const grant = new RefreshTokenGrant<App>({
         onTokenReuse: (event) => {
           reuseEvents.push(event);
         },
@@ -401,9 +397,9 @@ export function runTokenRotationContractTests<
     }
 
     function refresh(
-      grant: RefreshTokenGrant<C, U>,
+      grant: RefreshTokenGrant<App>,
       refreshToken: string,
-    ): Promise<RefreshToken<C, U>> {
+    ): Promise<RefreshToken<App>> {
       const body = new FormData();
       body.set("grant_type", "refresh_token");
       body.set("refresh_token", refreshToken);
@@ -551,7 +547,7 @@ export function runTokenRotationContractTests<
           await release.promise;
         }
       });
-      const reuseEvents: TokenReuseEvent<C, U>[] = [];
+      const reuseEvents: TokenReuseEvent<App>[] = [];
       const grant = refreshGrant(observed, tokenGenerator, reuseEvents);
 
       const first = refresh(grant, parent.refreshToken);
@@ -580,7 +576,7 @@ export function runTokenRotationContractTests<
       skip(!pausable, "rotate cannot be held (rotateAwaitsBarrier: false)");
       const parent = await savedMember(family);
       const { observed, tokenGenerator, issued } = observe();
-      const reuseEvents: TokenReuseEvent<C, U>[] = [];
+      const reuseEvents: TokenReuseEvent<App>[] = [];
       const grant = refreshGrant(observed, tokenGenerator, reuseEvents);
 
       const hold = arm();

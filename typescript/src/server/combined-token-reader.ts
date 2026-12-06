@@ -5,26 +5,23 @@
  * @module
  */
 
-import type { ClientInterface } from "../models/client.ts";
+import type { OAuth2Types } from "../models/types.ts";
 import type { Token } from "../models/token.ts";
 import { base64urlDecode } from "../utils/crypto.ts";
 import { normalizeType } from "./jwks-token-reader.ts";
-import type { TokenReaderInterface } from "./services/token.ts";
+import type { TokenReader } from "./services/token.ts";
 
 /** Options for {@link CombinedTokenReader}. */
-export interface CombinedTokenReaderOptions<
-  Client extends ClientInterface,
-  User,
-> {
+export interface CombinedTokenReaderOptions<App extends OAuth2Types> {
   /**
    * Validates JWT access tokens locally, normally a `JwksTokenReader`. Its
    * answer is final: a JWT it refuses is never sent to introspection.
    */
-  jwt: TokenReaderInterface<Client, User>;
+  jwt: TokenReader<App>;
   /**
    * Resolves every other token, normally an `IntrospectionTokenReader`.
    */
-  introspection: TokenReaderInterface<Client, User>;
+  introspection: TokenReader<App>;
   /**
    * JOSE `typ` header values that route a token to {@link jwt}, compared
    * case-insensitively with an optional `application/` prefix. Defaults to
@@ -64,7 +61,7 @@ export interface CombinedTokenReaderOptions<
  * interface MyClient { id: string }
  * interface MyUser { id: string }
  *
- * const tokenReader = new CombinedTokenReader<MyClient, MyUser>({
+ * const tokenReader = new CombinedTokenReader<{ client: MyClient; user: MyUser }>({
  *   jwt: new JwksTokenReader({
  *     issuer: "https://auth.example.com",
  *     audience: "https://api.example.com",
@@ -80,17 +77,16 @@ export interface CombinedTokenReaderOptions<
  *   }),
  * });
  *
- * const resourceServer = new ResourceServer<MyClient, MyUser>({
+ * const resourceServer = new ResourceServer<{ client: MyClient; user: MyUser }>({
  *   resolve: () => ({ services: { tokenService: tokenReader } }),
  * });
  * ```
  */
 export class CombinedTokenReader<
-  Client extends ClientInterface,
-  User,
-> implements TokenReaderInterface<Client, User> {
-  readonly #jwt: TokenReaderInterface<Client, User>;
-  readonly #introspection: TokenReaderInterface<Client, User>;
+  App extends OAuth2Types,
+> implements TokenReader<App> {
+  readonly #jwt: TokenReader<App>;
+  readonly #introspection: TokenReader<App>;
   readonly #jwtTypes: ReadonlySet<string>;
 
   /**
@@ -98,7 +94,7 @@ export class CombinedTokenReader<
    *
    * @throws {TypeError} When `jwtTypes` is empty.
    */
-  constructor(options: CombinedTokenReaderOptions<Client, User>) {
+  constructor(options: CombinedTokenReaderOptions<App>) {
     const jwtTypes = options.jwtTypes ?? ["at+jwt"];
     if (jwtTypes.length === 0) {
       throw new TypeError(
@@ -118,9 +114,7 @@ export class CombinedTokenReader<
    * @throws Whatever that reader throws, such as a
    *   `TemporarilyUnavailableError` when the issuer cannot be reached.
    */
-  async getToken(
-    accessToken: string,
-  ): Promise<Token<Client, User> | undefined> {
+  async getToken(accessToken: string): Promise<Token<App> | undefined> {
     const reader = this.#isJwtAccessToken(accessToken)
       ? this.#jwt
       : this.#introspection;

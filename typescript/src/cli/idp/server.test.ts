@@ -1444,8 +1444,11 @@ describe("dev identity provider JWT access tokens", () => {
   function readerFor(
     idp: DevIdentityProvider,
     audience: string,
-  ): JwksTokenReader<{ id: string }, { id: string }> {
-    return new JwksTokenReader<{ id: string }, { id: string }>({
+  ): JwksTokenReader<{ client: { id: string }; user: { id: string } }> {
+    return new JwksTokenReader<{
+      client: { id: string };
+      user: { id: string };
+    }>({
       issuer: idp.issuer,
       audience,
       getClient: (claims) => ({ id: String(claims.client_id) }),
@@ -1653,7 +1656,10 @@ describe("dev identity provider JWT access tokens", () => {
       forged = await clientCredentials(other, "api-client", "api-secret");
     });
     await withIdp({ config: { ...jwtConfig, issuer } }, async (idp) => {
-      const reader = new JwksTokenReader<{ id: string }, { id: string }>({
+      const reader = new JwksTokenReader<{
+        client: { id: string };
+        user: { id: string };
+      }>({
         issuer,
         audience: API_AUDIENCE,
         jwksUri: `${idp.url}/jwks`,

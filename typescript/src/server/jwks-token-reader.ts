@@ -15,9 +15,9 @@
  */
 
 import { isJwtExpired } from "../utils/_expiry.ts";
+import type { OAuth2Types } from "../models/types.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
-import type { ClientInterface } from "../models/client.ts";
 import { Scope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import {
@@ -30,7 +30,7 @@ import {
   defaultFetch,
   packageDeadlineSignal,
 } from "../utils/_default-fetch.ts";
-import type { TokenReaderInterface } from "./services/token.ts";
+import type { TokenReader } from "./services/token.ts";
 import { assertClockSkewSeconds } from "./_clock-skew.ts";
 import { actorFromClaims } from "./_actor.ts";
 import { confirmationFromClaims } from "./_confirmation.ts";
@@ -82,7 +82,7 @@ export interface JwtAccessTokenClaims {
  * issuer or a different audience — with local validation there is no
  * authorization server in the request path to do it for you.
  */
-export interface JwksTokenReaderOptions<Client extends ClientInterface, User> {
+export interface JwksTokenReaderOptions<App extends OAuth2Types> {
   /**
    * Expected `iss` claim. Also the discovery base when
    * {@linkcode jwksUri} is omitted.
@@ -207,7 +207,9 @@ export interface JwksTokenReaderOptions<Client extends ClientInterface, User> {
    *
    * May be async — return a promise to enrich from a DB lookup.
    */
-  getClient: (claims: JwtAccessTokenClaims) => Client | Promise<Client>;
+  getClient: (
+    claims: JwtAccessTokenClaims,
+  ) => App["client"] | Promise<App["client"]>;
   /**
    * Projects a validated token's claims into a typed `User`. Return
    * `undefined` when the token doesn't represent a user (e.g.
@@ -219,7 +221,7 @@ export interface JwksTokenReaderOptions<Client extends ClientInterface, User> {
    */
   getUser?: (
     claims: JwtAccessTokenClaims,
-  ) => User | undefined | Promise<User | undefined>;
+  ) => App["user"] | undefined | Promise<App["user"] | undefined>;
   /**
    * `fetch` implementation used for JWKS and discovery requests. Defaults to
    * the global `fetch`. Inject it to route through a custom client (mTLS,
@@ -456,22 +458,21 @@ function scopeTextOf(claims: JwtAccessTokenClaims): string | undefined {
  * interface MyClient { id: string }
  * interface MyUser { id: string }
  *
- * const tokenReader = new JwksTokenReader<MyClient, MyUser>({
+ * const tokenReader = new JwksTokenReader<{ client: MyClient; user: MyUser }>({
  *   issuer: "https://auth.example.com",
  *   audience: "https://api.example.com",
  *   getClient: (claims) => ({ id: String(claims.client_id) }),
  *   getUser: (claims) => claims.sub ? { id: claims.sub } : undefined,
  * });
  *
- * const resourceServer = new ResourceServer<MyClient, MyUser>({
+ * const resourceServer = new ResourceServer<{ client: MyClient; user: MyUser }>({
  *   resolve: () => ({ services: { tokenService: tokenReader } }),
  * });
  * ```
  */
 export class JwksTokenReader<
-  Client extends ClientInterface,
-  User,
-> implements TokenReaderInterface<Client, User> {
+  App extends OAuth2Types,
+> implements TokenReader<App> {
   readonly #issuer: string;
   readonly #audience: string[];
   readonly #algorithms: string[];
@@ -487,10 +488,10 @@ export class JwksTokenReader<
   readonly #metadataUrls: string[];
   readonly #getClient: (
     claims: JwtAccessTokenClaims,
-  ) => Client | Promise<Client>;
+  ) => App["client"] | Promise<App["client"]>;
   readonly #getUser?: (
     claims: JwtAccessTokenClaims,
-  ) => User | undefined | Promise<User | undefined>;
+  ) => App["user"] | undefined | Promise<App["user"] | undefined>;
   readonly #customFetch?: typeof fetch;
 
   #jwksUri?: string;
@@ -514,7 +515,7 @@ export class JwksTokenReader<
    *   overflows when converted to milliseconds, or `maxResponseBytes` is not
    *   a positive integer.
    */
-  constructor(options: JwksTokenReaderOptions<Client, User>) {
+  constructor(options: JwksTokenReaderOptions<App>) {
     this.#issuer = options.issuer;
     this.#metadataUrls = metadataUrlsFor(options.issuer);
     this.#audience = Array.isArray(options.audience)
@@ -572,9 +573,7 @@ export class JwksTokenReader<
    *   no metadata naming the configured issuer with an acceptable `jwks_uri`
    *   — a misconfiguration, not a verdict on the caller's token.
    */
-  async getToken(
-    accessToken: string,
-  ): Promise<Token<Client, User> | undefined> {
+  async getToken(accessToken: string): Promise<Token<App> | undefined> {
     const parsed = parseJws(accessToken);
     if (!parsed) return undefined;
 

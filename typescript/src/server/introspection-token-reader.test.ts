@@ -67,7 +67,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -96,7 +99,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -159,7 +165,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -192,7 +201,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -214,7 +226,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -229,7 +244,10 @@ describe("IntrospectionTokenReader", () => {
 
   it("should return undefined for unknown token", async () => {
     await withMockServer(new Map(), async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -255,7 +273,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -286,7 +307,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, never>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: never;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -321,7 +345,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, RichUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: RichUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -361,7 +388,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, EnrichedUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: EnrichedUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -394,7 +424,10 @@ describe("IntrospectionTokenReader", () => {
     ]);
 
     await withMockServer(responses, async (baseUrl) => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         introspectionEndpoint: `${baseUrl}/introspect`,
         clientId: "test-client",
         clientSecret: "test-secret",
@@ -418,7 +451,10 @@ describe("IntrospectionTokenReader", () => {
 
     it("refuses an active value that is not the boolean true", async () => {
       for (const active of ["false", "true", 1]) {
-        const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+        const reader = new IntrospectionTokenReader<{
+          client: TestClient;
+          user: TestUser;
+        }>({
           ...baseOptions,
           fetch: () =>
             Promise.resolve(
@@ -434,7 +470,10 @@ describe("IntrospectionTokenReader", () => {
 
     it("refuses an active response whose exp is not a number", async () => {
       for (const exp of ["soon", "1e99999", null]) {
-        const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+        const reader = new IntrospectionTokenReader<{
+          client: TestClient;
+          user: TestUser;
+        }>({
           ...baseOptions,
           fetch: () =>
             Promise.resolve(
@@ -454,7 +493,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("refuses an exp that parses as an infinite number", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () =>
           Promise.resolve(
@@ -468,7 +510,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("keeps an exp of 0 as an expiry rather than none", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () =>
           Promise.resolve(
@@ -501,7 +546,10 @@ describe("IntrospectionTokenReader", () => {
             headers: { location: `${elsewhere.origin}/introspect` },
           }),
       );
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         introspectionEndpoint: `${redirecting.origin}/introspect`,
         fetch: (input, init) =>
@@ -532,7 +580,10 @@ describe("IntrospectionTokenReader", () => {
             headers: { location: `${elsewhere.origin}/introspect` },
           }),
       );
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         introspectionEndpoint: `${redirecting.origin}/introspect`,
       });
@@ -545,7 +596,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("refuses an active response that names no token_type, as an introspected refresh token does", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () =>
           Promise.resolve(
@@ -563,7 +617,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("refuses an active response whose token_type is not a bearer token", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () =>
           Promise.resolve(
@@ -575,7 +632,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("accepts a lowercase token_type, since RFC 6750 makes the scheme case-insensitive", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () =>
           Promise.resolve(
@@ -593,7 +653,10 @@ describe("IntrospectionTokenReader", () => {
 
     it("uses the injected fetch instead of the global", async () => {
       let called = 0;
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () => {
           called++;
@@ -616,7 +679,10 @@ describe("IntrospectionTokenReader", () => {
       const clientId = "rs:1";
       const clientSecret = "s3cr3t \u20ac+ ";
       const captured: (string | null)[] = [];
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         clientId,
         clientSecret,
@@ -642,7 +708,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("returns undefined for a 200 inactive response (invalid token)", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () => Promise.resolve(Response.json({ active: false })),
       });
@@ -650,7 +719,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("abandons a request the endpoint never answers, at the configured deadline", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetchTimeoutMs: 10,
         fetch: (_input, init) =>
@@ -676,7 +748,10 @@ describe("IntrospectionTokenReader", () => {
           failBody = () => controller.error(new Error("body abandoned"));
         },
       });
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetchTimeoutMs: 10,
         fetch: (_input, init) => {
@@ -698,7 +773,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("throws temporarily_unavailable when the endpoint is unreachable", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () => Promise.reject(new TypeError("network down")),
       });
@@ -706,7 +784,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("throws temporarily_unavailable on a 5xx from the endpoint", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () => Promise.resolve(new Response("boom", { status: 503 })),
       });
@@ -714,7 +795,10 @@ describe("IntrospectionTokenReader", () => {
     });
 
     it("throws server_error on a 4xx (reader misconfiguration)", async () => {
-      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+      const reader = new IntrospectionTokenReader<{
+        client: TestClient;
+        user: TestUser;
+      }>({
         ...baseOptions,
         fetch: () => Promise.resolve(new Response("nope", { status: 401 })),
       });
@@ -723,7 +807,10 @@ describe("IntrospectionTokenReader", () => {
   });
 
   it("sends the request after a timed-out one on a new connection", async () => {
-    const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+    const reader = new IntrospectionTokenReader<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       introspectionEndpoint:
         "https://introspect-reconnect.example.com/introspect",
       clientId: "rs",

@@ -6,7 +6,7 @@
  */
 
 import { type Clock, systemClock } from "../utils/clock.ts";
-import type { ClientInterface } from "../models/client.ts";
+import type { Client } from "../models/client.ts";
 import { InvalidDpopProofError, UseDpopNonceError } from "../errors.ts";
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
@@ -117,7 +117,7 @@ export interface DpopNonceOptions {
    * Whether proofs from `client` must carry a nonce. Every proof needs one
    * when absent. A resource server passes no client.
    */
-  required?(client?: ClientInterface): boolean | Promise<boolean>;
+  required?(client?: Client): boolean | Promise<boolean>;
 }
 
 /**

@@ -18,10 +18,10 @@
  * @module
  */
 
-import type { ClientInterface } from "../../models/client.ts";
+import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
 import type { Token } from "../../models/token.ts";
 import { InvalidGrantError, InvalidRequestError } from "../../errors.ts";
-import type { UserServiceInterface } from "../services/user.ts";
+import type { UserService } from "../services/user.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
   type AuthenticatedClient,
@@ -45,11 +45,10 @@ import {
 
 /** Services required by the password grant. */
 export interface PasswordGrantServices<
-  Client extends ClientInterface,
-  User,
-> extends GrantServices<Client, User> {
+  App extends OAuth2Types,
+> extends GrantServices<App> {
   /** Authenticates the resource owner by username and password. */
-  userService: UserServiceInterface<User>;
+  userService: UserService<App["user"]>;
 }
 
 /** Options for configuring the password grant. */
@@ -58,40 +57,12 @@ export interface PasswordGrantOptions extends GrantOptions {
   allowRefreshToken?: boolean;
 }
 
-/**
- * The resource owner password credentials grant type.
- *
- * Allows exchanging a user's username and password directly for tokens.
- * This grant type should only be used when there is a high degree of trust
- * between the resource owner and the client.
- *
- * @deprecated This grant is **NOT RECOMMENDED** and is removed in OAuth 2.1.
- * Use the authorization code grant with PKCE instead. Only use this for:
- * - Legacy system migration
- * - First-party trusted applications where no alternative exists
- *
- * Security concerns:
- * - Exposes user credentials directly to the client application
- * - Cannot support MFA or other modern authentication flows
- * - No user consent UI for scope approval
- *
- * **MFA is not enforced here and cannot be.** The grant treats a truthy
- * {@linkcode UserServiceInterface.getAuthenticated} result as sufficient to
- * issue tokens; it never asks whether the user has a second factor, and a
- * token request has no interactive step in which to challenge one. If any of
- * your users can enroll in MFA, either reject them from `getAuthenticated`
- * (fail closed) or accept that their password alone yields full tokens.
- *
- * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.3
- * @see https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics#section-2.4
- */
-export class PasswordGrant<
+/** The implementation behind {@linkcode PasswordGrant}. */
+class PasswordGrantClass<
   // oxlint-disable-next-line typescript/no-explicit-any
-  Client extends ClientInterface = any,
+  App extends OAuth2Types = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  User = any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-> implements Grant<Client, User, PasswordGrantServices<Client, User>> {
+> implements Grant<App, PasswordGrantServices<App>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -124,7 +95,7 @@ export class PasswordGrant<
    * Validates the username/password and issues tokens.
    *
    * The password is the only factor checked. Any second-factor policy must be
-   * applied by {@linkcode UserServiceInterface.getAuthenticated}, whose errors
+   * applied by {@linkcode UserService.getAuthenticated}, whose errors
    * propagate to the token response unchanged.
    *
    * @throws {InvalidRequestError} If `username` or `password` is missing.
@@ -133,10 +104,10 @@ export class PasswordGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: PasswordGrantServices<Client, User>,
-    { client }: AuthenticatedClient<Client>,
+    services: PasswordGrantServices<App>,
+    { client }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User>> {
+  ): Promise<Token<App>> {
     const { tokenService, userService } = services;
 
     const scopeText = body.get("scope");
@@ -183,8 +154,8 @@ export class PasswordGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: PasswordGrantServices<Client, User>,
-  ): Promise<AuthenticatedClient<Client>> {
+    services: PasswordGrantServices<App>,
+  ): Promise<AuthenticatedClient<App["client"]>> {
     return await authenticateRequestClient(
       request,
       body,
@@ -192,3 +163,62 @@ export class PasswordGrant<
     );
   }
 }
+/**
+ * The constructor of {@linkcode PasswordGrant}. Called without type arguments it
+ * infers the client and user types from the services passed; called with
+ * them it takes the one `{ client; user }` object type.
+ */
+export interface PasswordGrantConstructor {
+  /**
+   * Builds a {@linkcode PasswordGrant} whose client and user types come from the
+   * authorization server slot it is put in.
+   */
+  new (options?: PasswordGrantOptions): PasswordGrant<AnyOAuth2Types>;
+  /**
+   * Builds a {@linkcode PasswordGrant} for the application's types written out as
+   * one `{ client; user }` object type.
+   */
+  new <
+    // oxlint-disable-next-line typescript/no-explicit-any
+    App extends OAuth2Types = any,
+  >(
+    options?: PasswordGrantOptions,
+  ): PasswordGrant<App>;
+  /** The prototype every {@linkcode PasswordGrant} shares. */
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly prototype: PasswordGrant<any>;
+}
+
+/**
+ * The resource owner password credentials grant type.
+ *
+ * Allows exchanging a user's username and password directly for tokens.
+ * This grant type should only be used when there is a high degree of trust
+ * between the resource owner and the client.
+ *
+ * @deprecated This grant is **NOT RECOMMENDED** and is removed in OAuth 2.1.
+ * Use the authorization code grant with PKCE instead. Only use this for:
+ * - Legacy system migration
+ * - First-party trusted applications where no alternative exists
+ *
+ * Security concerns:
+ * - Exposes user credentials directly to the client application
+ * - Cannot support MFA or other modern authentication flows
+ * - No user consent UI for scope approval
+ *
+ * **MFA is not enforced here and cannot be.** The grant treats a truthy
+ * {@linkcode UserService.getAuthenticated} result as sufficient to
+ * issue tokens; it never asks whether the user has a second factor, and a
+ * token request has no interactive step in which to challenge one. If any of
+ * your users can enroll in MFA, either reject them from `getAuthenticated`
+ * (fail closed) or accept that their password alone yields full tokens.
+ *
+ * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.3
+ * @see https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics#section-2.4
+ */
+export const PasswordGrant: PasswordGrantConstructor = PasswordGrantClass;
+/** A {@linkcode PasswordGrant} instance, typed for the application's `{ client; user }` types. */
+export type PasswordGrant<
+  // oxlint-disable-next-line typescript/no-explicit-any
+  App extends OAuth2Types = any,
+> = PasswordGrantClass<App>;

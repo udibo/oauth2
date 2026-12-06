@@ -292,7 +292,7 @@ has these limits:
   it by default.
 - **The password grant does not enforce MFA, and cannot.** A token request has
   no interactive step, so `PasswordGrant` issues tokens for whatever user
-  `UserServiceInterface.getAuthenticated` returns — including a user enrolled in
+  `UserService.getAuthenticated` returns — including a user enrolled in
   a second factor. Registering the grant is therefore an opt-out of MFA unless
   your `getAuthenticated` enforces the policy itself: return `undefined`, or
   throw an OAuth2 error (`InvalidGrantError` surfaces as `invalid_grant`), for

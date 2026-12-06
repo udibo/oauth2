@@ -23,23 +23,24 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import type { OAuth2Types } from "../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { InvalidGrantError } from "../../errors.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
-import type { ClientInterface } from "../../models/client.ts";
+import type { Client } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
 import {
   AuthorizationCodeGrant,
   type CodeReuseEvent,
 } from "../../server/grants/authorization-code.ts";
-import type { AuthorizationCodeServiceInterface } from "../../server/services/authorization-code.ts";
-import type { ClientServiceInterface } from "../../server/services/client.ts";
+import type { AuthorizationCodeService } from "../../server/services/authorization-code.ts";
+import type { ClientService } from "../../server/services/client.ts";
 import {
   type AuthorizationCodeTokenStore,
   defaultTokenPolicy,
   opaqueTokenGenerator,
 } from "../../server/services/token.ts";
-import type { UserServiceInterface } from "../../server/services/user.ts";
+import type { UserService } from "../../server/services/user.ts";
 import { sha256Hash } from "../../server/utils/hash.ts";
 import {
   generateCodeChallenge,
@@ -66,23 +67,21 @@ export interface CodeExchangeBarriers {
 
 /** Services built for each case of {@link runCodeExchangeContractTests}. */
 export interface CodeExchangeContractServices<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** The user service both stores hydrate users from. */
-  userService: UserServiceInterface<U>;
+  userService: UserService<App["user"]>;
   /** The client service both stores hydrate clients from. */
-  clientService: ClientServiceInterface<C, U>;
+  clientService: ClientService<App>;
   /** The code store `exchangeCode` claims codes from. */
-  authorizationCodeService: AuthorizationCodeServiceInterface<C, U>;
+  authorizationCodeService: AuthorizationCodeService<App>;
   /** The token service under test. It must implement `exchangeCode`. */
-  tokenService: AuthorizationCodeTokenStore<C, U>;
+  tokenService: AuthorizationCodeTokenStore<App>;
 }
 
 /** Options for {@link runCodeExchangeContractTests}. */
 export interface CodeExchangeContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /**
    * Returns fresh services for each case, with `exchangeCode` awaiting
@@ -92,20 +91,20 @@ export interface CodeExchangeContractOptions<
   makeServices(
     barriers: CodeExchangeBarriers,
   ):
-    | Promise<CodeExchangeContractServices<C, U>>
-    | CodeExchangeContractServices<C, U>;
+    | Promise<CodeExchangeContractServices<App>>
+    | CodeExchangeContractServices<App>;
   /** Persists a user with the given password into the user service under test. */
   addUser(
-    service: UserServiceInterface<U>,
-    user: U,
+    service: UserService<App["user"]>,
+    user: App["user"],
     password: string,
   ): Promise<void>;
   /** Persists a client into the client service under test. */
-  addClient(service: ClientServiceInterface<C, U>, client: C): Promise<void>;
+  addClient(service: ClientService<App>, client: App["client"]): Promise<void>;
   /** Builds a distinct user fixture for the given sequence number. Defaults to a minimal `{ id, username }` shape. */
-  makeUser?(seq: number): U;
+  makeUser?(seq: number): App["user"];
   /** Builds a distinct client fixture for the given sequence number. Defaults to a client granting `authorization_code` and `refresh_token`. */
-  makeClient?(seq: number): C;
+  makeClient?(seq: number): App["client"];
   /**
    * Whether `exchangeCode` awaits `barriers.afterClaim()`. Defaults to
    * `true`: the suite holds an exchange between its claim and its insert
@@ -160,7 +159,7 @@ interface Hold {
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
   ({ id: `u${seq}`, username: `user${seq}` }) as U;
-const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
+const defaultMakeClient = <C extends Client>(seq: number): C =>
   ({
     id: `client-${seq}`,
     grants: ["authorization_code", "refresh_token"],
@@ -195,22 +194,21 @@ async function settledWithin<T>(
  * `exchangeCode`.
  */
 export function runCodeExchangeContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
->(options: CodeExchangeContractOptions<C, U>): void {
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: CodeExchangeContractOptions<App>): void {
   const clock = options.clock ?? systemClock;
-  const makeUser = options.makeUser ?? defaultMakeUser<U>;
-  const makeClient = options.makeClient ?? defaultMakeClient<C>;
+  const makeUser = options.makeUser ?? defaultMakeUser<App["user"]>;
+  const makeClient = options.makeClient ?? defaultMakeClient<App["client"]>;
   const pausable = options.exchangeAwaitsBarrier ?? true;
   const blockedAfterMs = options.blockedAfterMs ?? 100;
   const expectCodeVerifierCheck = options.revokeCodeChecksVerifier ?? true;
 
   describe(options.describeName ?? "TokenStore.exchangeCode contract", () => {
-    let services: CodeExchangeContractServices<C, U>;
-    let codeService: AuthorizationCodeServiceInterface<C, U>;
-    let tokenService: AuthorizationCodeTokenStore<C, U>;
-    let user: U;
-    let client: C;
+    let services: CodeExchangeContractServices<App>;
+    let codeService: AuthorizationCodeService<App>;
+    let tokenService: AuthorizationCodeTokenStore<App>;
+    let user: App["user"];
+    let client: App["client"];
     let armed: Hold | undefined;
     let verifiers: Map<string, string>;
 
@@ -237,9 +235,9 @@ export function runCodeExchangeContractTests<
     });
 
     async function exchangeCode(
-      authorizationCode: AuthorizationCode<C, U>,
-      token: Token<C, U>,
-    ): Promise<Token<C, U> | undefined> {
+      authorizationCode: AuthorizationCode<App>,
+      token: Token<App>,
+    ): Promise<Token<App> | undefined> {
       const exchange = await tokenService.exchangeCode(
         authorizationCode.code,
         authorizationCode,
@@ -254,15 +252,15 @@ export function runCodeExchangeContractTests<
       return exchange.kind === "exchanged" ? exchange.token : undefined;
     }
 
-    function verifierOf(authorizationCode: AuthorizationCode<C, U>): string {
+    function verifierOf(authorizationCode: AuthorizationCode<App>): string {
       const verifier = verifiers.get(authorizationCode.code);
       assert(verifier, "the suite saved no verifier for this code");
       return verifier;
     }
 
-    async function savedCode(): Promise<AuthorizationCode<C, U>> {
+    async function savedCode(): Promise<AuthorizationCode<App>> {
       const verifier = generateCodeVerifier();
-      const authorizationCode: AuthorizationCode<C, U> = {
+      const authorizationCode: AuthorizationCode<App> = {
         code: await codeService.generateCode(client, user),
         expiresAt: await codeService.expiresAt(client, user),
         client,
@@ -276,9 +274,9 @@ export function runCodeExchangeContractTests<
     }
 
     async function tokenFor(
-      authorizationCode: AuthorizationCode<C, U>,
-    ): Promise<Token<C, U>> {
-      const token: Token<C, U> = {
+      authorizationCode: AuthorizationCode<App>,
+    ): Promise<Token<App>> {
+      const token: Token<App> = {
         accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(clock.now() + 60_000),
         client,
@@ -290,7 +288,7 @@ export function runCodeExchangeContractTests<
       return token;
     }
 
-    async function live(tokens: Token<C, U>[]): Promise<string[]> {
+    async function live(tokens: Token<App>[]): Promise<string[]> {
       const found: string[] = [];
       for (const token of tokens) {
         if (await tokenService.getToken(token.accessToken)) {
@@ -301,7 +299,7 @@ export function runCodeExchangeContractTests<
     }
 
     async function claimable(
-      authorizationCode: AuthorizationCode<C, U>,
+      authorizationCode: AuthorizationCode<App>,
     ): Promise<boolean> {
       return (await codeService.get(authorizationCode.code)) !== undefined;
     }
@@ -336,9 +334,9 @@ export function runCodeExchangeContractTests<
     }
 
     function codeGrant(
-      reuseEvents: CodeReuseEvent<C>[],
-    ): AuthorizationCodeGrant<C, U> {
-      return new AuthorizationCodeGrant<C, U>({
+      reuseEvents: CodeReuseEvent<App["client"]>[],
+    ): AuthorizationCodeGrant<App> {
+      return new AuthorizationCodeGrant<App>({
         requirePKCE: false,
         onCodeReuse: (event) => {
           reuseEvents.push(event);
@@ -347,9 +345,9 @@ export function runCodeExchangeContractTests<
     }
 
     function redeem(
-      grant: AuthorizationCodeGrant<C, U>,
-      authorizationCode: AuthorizationCode<C, U>,
-    ): Promise<Token<C, U>> {
+      grant: AuthorizationCodeGrant<App>,
+      authorizationCode: AuthorizationCode<App>,
+    ): Promise<Token<App>> {
       const body = new FormData();
       body.set("grant_type", "authorization_code");
       body.set("code", authorizationCode.code);
@@ -460,7 +458,7 @@ export function runCodeExchangeContractTests<
       const claimed = await savedCode();
       await codeService.revoke(claimed.code);
       const afterClaim = await tokenFor(claimed);
-      const unknown: AuthorizationCode<C, U> = {
+      const unknown: AuthorizationCode<App> = {
         ...claimed,
         code: await codeService.generateCode(client, user),
       };
@@ -521,7 +519,7 @@ export function runCodeExchangeContractTests<
 
     it("revokes the exchanged token when the code's own client replays it through the grant [contract:code-exchange/revokes-exchanged-token-codes-own]", async () => {
       const authorizationCode = await savedCode();
-      const reuseEvents: CodeReuseEvent<C>[] = [];
+      const reuseEvents: CodeReuseEvent<App["client"]>[] = [];
       const grant = codeGrant(reuseEvents);
       const issued = await redeem(grant, authorizationCode);
 
@@ -537,10 +535,10 @@ export function runCodeExchangeContractTests<
 
     it("leaves no live token when the code is replayed through the grant while its exchange is in flight [contract:code-exchange/leaves-no-live-token-code]", async () => {
       const authorizationCode = await savedCode();
-      const reuseEvents: CodeReuseEvent<C>[] = [];
+      const reuseEvents: CodeReuseEvent<App["client"]>[] = [];
       const grant = codeGrant(reuseEvents);
 
-      let outcomes: PromiseSettledResult<Token<C, U>>[];
+      let outcomes: PromiseSettledResult<Token<App>>[];
       if (pausable) {
         const hold = arm();
         const first = redeem(grant, authorizationCode);

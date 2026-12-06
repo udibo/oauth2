@@ -64,7 +64,10 @@ import device from "./routes/device.ts";
 const REAUTHENTICATION_WINDOW_SECONDS = 10 * 60;
 
 const app = new Hono<{
-  Variables: HonoResourceServerVariables<DemoClient, DemoUser>;
+  Variables: HonoResourceServerVariables<{
+    client: DemoClient;
+    user: DemoUser;
+  }>;
 }>();
 
 const bindIssuerSession: MiddlewareHandler = (c, next) => {

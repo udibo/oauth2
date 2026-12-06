@@ -7,14 +7,15 @@
  * @module
  */
 
-import type { ClientCredentials, ClientInterface } from "../models/client.ts";
+import type { ClientCredentials, Client } from "../models/client.ts";
+import type { OAuth2Types } from "../models/types.ts";
 import {
   InvalidClientError,
   InvalidRequestError,
   ServerError,
 } from "../errors.ts";
 import { parseBasicAuth } from "../utils/basic-auth.ts";
-import type { ClientServiceInterface } from "./services/client.ts";
+import type { ClientService } from "./services/client.ts";
 
 const BASIC_SCHEME = /(?:^|,)[ \t]*basic(?:[ \t]|$)/i;
 
@@ -54,9 +55,9 @@ export interface PresentedClientCredentials extends ClientCredentials {
  * };
  * ```
  */
-export interface AuthenticatedClient<Client extends ClientInterface> {
+export interface AuthenticatedClient<C extends Client> {
   /** The authenticated client. */
-  readonly client: Client;
+  readonly client: C;
   /** The check that authenticated it. */
   readonly method: ClientAuthenticationMethod;
 }
@@ -133,13 +134,10 @@ export function extractClientCredentials(
  * @throws {ServerError} If the client service returns a client whose id is
  *   not a string, since grants compare client ids with `===`.
  */
-export async function authenticateClientCredentials<
-  Client extends ClientInterface,
-  User,
->(
+export async function authenticateClientCredentials<App extends OAuth2Types>(
   credentials: PresentedClientCredentials,
-  clientService: ClientServiceInterface<Client, User>,
-): Promise<AuthenticatedClient<Client>> {
+  clientService: ClientService<App>,
+): Promise<AuthenticatedClient<App["client"]>> {
   const client = await clientService.getAuthenticated(
     credentials.clientId,
     credentials.clientSecret,
@@ -165,14 +163,11 @@ export async function authenticateClientCredentials<
  * @throws {InvalidClientError} If the request presents no usable credentials
  *   or authentication fails.
  */
-export async function authenticateRequestClient<
-  Client extends ClientInterface,
-  User,
->(
+export async function authenticateRequestClient<App extends OAuth2Types>(
   request: Request,
   body: FormData,
-  clientService: ClientServiceInterface<Client, User>,
-): Promise<AuthenticatedClient<Client>> {
+  clientService: ClientService<App>,
+): Promise<AuthenticatedClient<App["client"]>> {
   return await authenticateClientCredentials(
     extractClientCredentials(request, body),
     clientService,

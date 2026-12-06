@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { ExpressAuthorizationServer } from "../adapters/express/authorization-server.ts";
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
-import type { ClientInterface } from "../models/client.ts";
-import type { UserInterface } from "../models/user.ts";
+import type { Client } from "../models/client.ts";
+import type { User } from "../models/user.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -26,7 +26,7 @@ interface AppUser {
   plan: "free" | "pro";
 }
 
-interface AppClient extends ClientInterface {
+interface AppClient extends Client {
   tenant: string;
 }
 
@@ -37,22 +37,28 @@ interface OtherUser {
 
 function appServices() {
   const userService = new MemoryUserService<AppUser>();
-  const clientService = new MemoryClientService<AppClient, AppUser>({
+  const clientService = new MemoryClientService<{
+    client: AppClient;
+    user: AppUser;
+  }>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    AppClient,
-    AppUser
-  >({ clientService, userService });
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: AppClient;
+    user: AppUser;
+  }>({ clientService, userService });
   return {
     clientService,
-    tokenService: new MemoryTokenStore<AppClient, AppUser>({
+    tokenService: new MemoryTokenStore<{ client: AppClient; user: AppUser }>({
       clientService,
       userService,
       authorizationCodeService,
     }),
-    tokenPolicy: defaultTokenPolicy<AppClient, AppUser>(),
-    tokenGenerator: opaqueTokenGenerator<AppClient, AppUser>(),
+    tokenPolicy: defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),
+    tokenGenerator: opaqueTokenGenerator<{
+      client: AppClient;
+      user: AppUser;
+    }>(),
     authorizationCodeService,
   };
 }
@@ -75,10 +81,10 @@ describe("AuthorizationServer type inference", () => {
       },
     });
     expectTypeOf(server).toEqualTypeOf<
-      AuthorizationServer<AppClient, AppUser, typeof services>
+      AuthorizationServer<{ client: AppClient; user: AppUser }, typeof services>
     >();
     expectTypeOf(server.grants.authorizationCode).toEqualTypeOf<
-      AuthorizationCodeGrant<AppClient, AppUser> | undefined
+      AuthorizationCodeGrant<{ client: AppClient; user: AppUser }> | undefined
     >();
     expect(server.grants.refreshToken).toBeInstanceOf(RefreshTokenGrant);
   });
@@ -93,7 +99,7 @@ describe("AuthorizationServer type inference", () => {
       grants: { authorizationCode },
     });
     expectTypeOf(server.grants.authorizationCode).toEqualTypeOf<
-      AuthorizationCodeGrant<AppClient, AppUser> | undefined
+      AuthorizationCodeGrant<{ client: AppClient; user: AppUser }> | undefined
     >();
     expect(server.grants.authorizationCode).toBe(authorizationCode);
   });
@@ -111,10 +117,10 @@ describe("AuthorizationServer type inference", () => {
       userClaims: (user) => ({ plan: user.plan }),
     });
     expectTypeOf(hono.grants.authorizationCode).toEqualTypeOf<
-      AuthorizationCodeGrant<AppClient, AppUser> | undefined
+      AuthorizationCodeGrant<{ client: AppClient; user: AppUser }> | undefined
     >();
     expectTypeOf(express.grants.authorizationCode).toEqualTypeOf<
-      AuthorizationCodeGrant<AppClient, AppUser> | undefined
+      AuthorizationCodeGrant<{ client: AppClient; user: AppUser }> | undefined
     >();
   });
 
@@ -148,7 +154,10 @@ describe("AuthorizationServer type inference", () => {
       resolve: () => ({ services, issuer }),
       grants: {
         // @ts-expect-error the grant's user type is not the services' user type
-        authorizationCode: new AuthorizationCodeGrant<AppClient, OtherUser>(),
+        authorizationCode: new AuthorizationCodeGrant<{
+          client: AppClient;
+          user: OtherUser;
+        }>(),
       },
     });
   });
@@ -156,8 +165,7 @@ describe("AuthorizationServer type inference", () => {
   it("keeps the slot check when the grants are typed with the services", () => {
     const services = withoutCodeService();
     const grants: AuthorizationServerGrants<
-      AppClient,
-      AppUser,
+      { client: AppClient; user: AppUser },
       typeof services
     > = {
       refreshToken: new RefreshTokenGrant(),
@@ -169,7 +177,10 @@ describe("AuthorizationServer type inference", () => {
 
   it("skips the compile-time check when the type arguments are written out", () => {
     const services = withoutCodeService();
-    const server = new AuthorizationServer<AppClient, AppUser>({
+    const server = new AuthorizationServer<{
+      client: AppClient;
+      user: AppUser;
+    }>({
       resolve: () => ({ services, issuer }),
       grants: { authorizationCode: new AuthorizationCodeGrant() },
     });
@@ -184,14 +195,18 @@ describe("AuthorizationServer type inference", () => {
       resolve: () => ({ services, issuer }),
       grants: { authorizationCode: new AuthorizationCodeGrant() },
     };
-    const core: AuthorizationServer<AppClient, AppUser> =
+    const core: AuthorizationServer<{ client: AppClient; user: AppUser }> =
       new AuthorizationServer(options);
-    const hono: HonoAuthorizationServer<AppClient, AppUser> =
+    const hono: HonoAuthorizationServer<{ client: AppClient; user: AppUser }> =
       new HonoAuthorizationServer(options);
-    const express: ExpressAuthorizationServer<AppClient, AppUser> =
-      new ExpressAuthorizationServer(options);
-    const typedOptions: AuthorizationServerOptions<AppClient, AppUser> =
-      options;
+    const express: ExpressAuthorizationServer<{
+      client: AppClient;
+      user: AppUser;
+    }> = new ExpressAuthorizationServer(options);
+    const typedOptions: AuthorizationServerOptions<{
+      client: AppClient;
+      user: AppUser;
+    }> = options;
     expect([core, hono, express].every(Boolean)).toBe(true);
     expect(typedOptions.grants.authorizationCode).toBeInstanceOf(
       AuthorizationCodeGrant,
@@ -276,7 +291,10 @@ describe("AuthorizationServer type inference", () => {
 
   it("keeps the check with typeof services as the third type argument", () => {
     const services = withoutCodeService();
-    new AuthorizationServer<AppClient, AppUser, typeof services>({
+    new AuthorizationServer<
+      { client: AppClient; user: AppUser },
+      typeof services
+    >({
       resolve: () => ({ services, issuer }),
       grants: {
         // @ts-expect-error resolve returns no authorizationCodeService
@@ -288,7 +306,10 @@ describe("AuthorizationServer type inference", () => {
   it("skips the compile-time check when resolve is annotated with the context type", () => {
     const services = withoutCodeService();
     const server = new AuthorizationServer({
-      resolve: (): AuthorizationServerContext<AppClient, AppUser> => ({
+      resolve: (): AuthorizationServerContext<{
+        client: AppClient;
+        user: AppUser;
+      }> => ({
         services,
         issuer,
       }),
@@ -301,7 +322,10 @@ describe("AuthorizationServer type inference", () => {
 
   it("accepts extra grants and subclasses of a slot's grant", () => {
     const services = appServices();
-    class LoggingCodeGrant extends AuthorizationCodeGrant<AppClient, AppUser> {}
+    class LoggingCodeGrant extends AuthorizationCodeGrant<{
+      client: AppClient;
+      user: AppUser;
+    }> {}
     const server = new AuthorizationServer({
       resolve: () => ({ services, issuer }),
       grants: {
@@ -333,15 +357,24 @@ describe("AuthorizationServer type inference", () => {
         resolve: () => ({
           services: {
             ...services,
-            tokenPolicy: defaultTokenPolicy<AppClient, OtherUser>(),
-            tokenGenerator: opaqueTokenGenerator<AppClient, OtherUser>(),
+            tokenPolicy: defaultTokenPolicy<{
+              client: AppClient;
+              user: OtherUser;
+            }>(),
+            tokenGenerator: opaqueTokenGenerator<{
+              client: AppClient;
+              user: OtherUser;
+            }>(),
           },
           issuer,
         }),
         grants: {},
       });
       expectTypeOf(server).toEqualTypeOf<
-        AuthorizationServer<AppClient, AppUser, ServicesOf<typeof server>>
+        AuthorizationServer<
+          { client: AppClient; user: AppUser },
+          ServicesOf<typeof server>
+        >
       >();
     });
 
@@ -361,14 +394,13 @@ describe("AuthorizationServer type inference", () => {
       });
       expectTypeOf(server).toEqualTypeOf<
         AuthorizationServer<
-          ClientInterface,
-          MemoryUserShape,
+          { client: Client; user: MemoryUserShape },
           ServicesOf<typeof server>
         >
       >();
     });
 
-    it("known limit: a client service that does not carry the user type leaves User at UserInterface", () => {
+    it("known limit: a client service that does not carry the user type leaves User at User", () => {
       const services = appServices();
       const clientService = {
         get: (_id: string): Promise<AppClient | undefined> =>
@@ -384,26 +416,41 @@ describe("AuthorizationServer type inference", () => {
         grants: {},
       });
       expectTypeOf(server).toEqualTypeOf<
-        AuthorizationServer<AppClient, UserInterface, ServicesOf<typeof server>>
+        AuthorizationServer<
+          { client: AppClient; user: User },
+          ServicesOf<typeof server>
+        >
       >();
     });
 
     it("fails to compile per-tenant services typed for different clients", () => {
-      interface PartnerClient extends ClientInterface {
+      interface PartnerClient extends Client {
         partner: string;
       }
       const userService = new MemoryUserService<AppUser>();
-      const clientService = new MemoryClientService<PartnerClient, AppUser>({
+      const clientService = new MemoryClientService<{
+        client: PartnerClient;
+        user: AppUser;
+      }>({
         userService,
       });
       const partner = {
         clientService,
-        tokenService: new MemoryTokenStore<PartnerClient, AppUser>({
+        tokenService: new MemoryTokenStore<{
+          client: PartnerClient;
+          user: AppUser;
+        }>({
           clientService,
           userService,
         }),
-        tokenPolicy: defaultTokenPolicy<PartnerClient, AppUser>(),
-        tokenGenerator: opaqueTokenGenerator<PartnerClient, AppUser>(),
+        tokenPolicy: defaultTokenPolicy<{
+          client: PartnerClient;
+          user: AppUser;
+        }>(),
+        tokenGenerator: opaqueTokenGenerator<{
+          client: PartnerClient;
+          user: AppUser;
+        }>(),
       };
       const services = appServices();
       new AuthorizationServer({
@@ -421,4 +468,5 @@ describe("AuthorizationServer type inference", () => {
 });
 
 type ServicesOf<T> =
-  T extends AuthorizationServer<infer _C, infer _U, infer X> ? X : never;
+  // oxlint-disable-next-line typescript/no-explicit-any
+  T extends AuthorizationServer<any, infer X> ? X : never;

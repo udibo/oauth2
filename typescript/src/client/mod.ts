@@ -11,7 +11,7 @@
  *   authorization, introspection, revocation) against any RFC 6749-compliant
  *   authorization server.
  *
- * Both implement {@link OAuth2ClientInterface}, which is what code that shouldn't
+ * Both implement {@link OAuth2Client}, which is what code that shouldn't
  * care — the React adapter's `<OAuth2Provider>`, a shared UI helper — should
  * accept.
  *
@@ -32,7 +32,7 @@ export {
   type LoginRedirect,
   type LogoutOptions,
   type LogoutRedirect,
-  type OAuth2ClientInterface,
+  type OAuth2Client,
   type SessionState,
   SIGNED_OUT,
   type UserInfoClaims,

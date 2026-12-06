@@ -64,8 +64,14 @@ import {
   opaqueTokenGenerator,
 } from "./server/services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const specUrl = new URL("../../spec/", import.meta.url);
 
@@ -323,7 +329,7 @@ describe("TypeScript matches spec/errors.yaml", () => {
   }
 
   it("names exactly the bearer_challenge codes in a Bearer challenge", () => {
-    const server = new ResourceServer<TestClient, TestUser>({
+    const server = new ResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: () => ({ services: {} }) as never,
     });
     for (const entry of errorsSpec.errors) {
@@ -339,7 +345,7 @@ describe("TypeScript matches spec/errors.yaml", () => {
   });
 
   it("names exactly the dpop_challenge codes in a DPoP challenge", () => {
-    const server = new ResourceServer<TestClient, TestUser>({
+    const server = new ResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: () => ({ services: {} }) as never,
       dpop: { replayStore: new MemoryDpopReplayStore() },
     });
@@ -356,7 +362,7 @@ describe("TypeScript matches spec/errors.yaml", () => {
   });
 
   it("sends the bearer_protected headers from a resource server", async () => {
-    const server = new ResourceServer<TestClient, TestUser>({
+    const server = new ResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: () => ({ services: {} }) as never,
     });
     const realm = String(specDefault("realm"));
@@ -506,7 +512,10 @@ describe("TypeScript matches spec/defaults.yaml", () => {
   });
 
   it("uses the password, size and skew defaults", () => {
-    const resourceServer = new ResourceServer<TestClient, TestUser>({
+    const resourceServer = new ResourceServer<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       resolve: () => ({ services: {} }) as never,
     });
     expect({
@@ -542,7 +551,7 @@ describe("TypeScript matches spec/defaults.yaml", () => {
     const skew = Number(specDefault("jwks_token_reader_clock_skew"));
     const key = await generateSigningKey();
     const jwks = await new StaticSigningKeyProvider([key]).getPublicJwks();
-    const reader = new JwksTokenReader<TestClient, TestUser>({
+    const reader = new JwksTokenReader<{ client: TestClient; user: TestUser }>({
       issuer: ISSUER,
       audience: "api",
       jwksUri: `${ISSUER}/jwks`,
@@ -708,7 +717,10 @@ const signingKey = await generateSigningKey();
 
 async function createServer(configuration: ServerConfiguration) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   await clientService.add({
@@ -719,24 +731,23 @@ async function createServer(configuration: ServerConfiguration) {
   });
   const services = {
     clientService,
-    tokenService: new MemoryTokenStore<TestClient, TestUser>({
+    tokenService: new MemoryTokenStore<{ client: TestClient; user: TestUser }>({
       clientService,
       userService,
     }),
     tokenPolicy,
     tokenGenerator,
-    authorizationCodeService: new MemoryAuthorizationCodeService<
-      TestClient,
-      TestUser
-    >({ clientService, userService }),
-    deviceAuthorizationService: new MemoryDeviceAuthorizationService<
-      TestClient,
-      TestUser
-    >({ clientService, userService }),
+    authorizationCodeService: new MemoryAuthorizationCodeService<{
+      client: TestClient;
+      user: TestUser;
+    }>({ clientService, userService }),
+    deviceAuthorizationService: new MemoryDeviceAuthorizationService<{
+      client: TestClient;
+      user: TestUser;
+    }>({ clientService, userService }),
   };
   const grants: AuthorizationServerGrants<
-    TestClient,
-    TestUser,
+    { client: TestClient; user: TestUser },
     typeof services
   > = {
     clientCredentials: new ClientCredentialsGrant(),
@@ -778,7 +789,7 @@ async function createServer(configuration: ServerConfiguration) {
 }
 
 function handle(
-  server: AuthorizationServer<TestClient, TestUser>,
+  server: AuthorizationServer<{ client: TestClient; user: TestUser }>,
   endpoint: string,
   request: Request,
 ): Promise<Response> {
@@ -1115,7 +1126,10 @@ describe("TypeScript matches spec/exchange.yaml", () => {
       user,
       authorized: true,
     });
-    const server = new AuthorizationServer<TestClient, TestUser>({
+    const server = new AuthorizationServer<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       resolve: () => ({
         services: {
           clientService,

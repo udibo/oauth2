@@ -1,5 +1,5 @@
 import { type Clock, systemClock } from "../utils/clock.ts";
-import type { ClientInterface } from "../models/client.ts";
+import type { Client } from "../models/client.ts";
 import type { Token } from "../models/token.ts";
 import {
   defaultTokenPolicy,
@@ -87,7 +87,7 @@ export type FakeTenantMachinePermission = "resource_grants.read";
  * `client_credentials` for a machine application, whose token from that grant
  * is the application's own and names no person.
  */
-export interface FakeTenantClient extends ClientInterface {
+export interface FakeTenantClient extends Client {
   /**
    * Omit for a public client. Only a confidential client may use the
    * `client_credentials` grant (RFC 6749 §4.4), since a public client has no
@@ -528,12 +528,15 @@ interface ResourceGrant extends FakeTenantGrant {
   roleId: string | null;
 }
 
-class ConfidentialClientCredentialsGrant extends ClientCredentialsGrant<
-  FakeTenantClient,
-  FakeTenantUser
-> {
+class ConfidentialClientCredentialsGrant extends ClientCredentialsGrant<{
+  client: FakeTenantClient;
+  user: FakeTenantUser;
+}> {
   constructor(
-    options: ClientCredentialsGrantOptions<FakeTenantClient, FakeTenantUser>,
+    options: ClientCredentialsGrantOptions<{
+      client: FakeTenantClient;
+      user: FakeTenantUser;
+    }>,
     isConfidential: (client: FakeTenantClient) => boolean,
   ) {
     super(options);
@@ -544,7 +547,10 @@ class ConfidentialClientCredentialsGrant extends ClientCredentialsGrant<
 
   override async authenticateClient(
     tokenRequest: TokenRequest,
-    services: ClientCredentialsGrantServices<FakeTenantClient, FakeTenantUser>,
+    services: ClientCredentialsGrantServices<{
+      client: FakeTenantClient;
+      user: FakeTenantUser;
+    }>,
   ): Promise<AuthenticatedClient<FakeTenantClient>> {
     const authenticated = await super.authenticateClient(
       tokenRequest,
@@ -582,9 +588,9 @@ type Route = (request: Request, params: string[]) => Promise<Response>;
 
 function tenantTokenPolicy(
   clock: Clock,
-): TokenPolicy<FakeTenantClient, FakeTenantUser> {
+): TokenPolicy<{ client: FakeTenantClient; user: FakeTenantUser }> {
   return {
-    ...defaultTokenPolicy<FakeTenantClient, FakeTenantUser>({
+    ...defaultTokenPolicy<{ client: FakeTenantClient; user: FakeTenantUser }>({
       clock,
     }),
     acceptedScope: (client, user, scope) => {
@@ -610,9 +616,12 @@ function tenantTokenGenerator(options: {
     client: FakeTenantClient,
     user: FakeTenantUser | undefined,
     organizationId: string | undefined,
-  ) => TokenGenerator<FakeTenantClient, FakeTenantUser>;
-}): TokenGenerator<FakeTenantClient, FakeTenantUser> {
-  const opaque = opaqueTokenGenerator<FakeTenantClient, FakeTenantUser>();
+  ) => TokenGenerator<{ client: FakeTenantClient; user: FakeTenantUser }>;
+}): TokenGenerator<{ client: FakeTenantClient; user: FakeTenantUser }> {
+  const opaque = opaqueTokenGenerator<{
+    client: FakeTenantClient;
+    user: FakeTenantUser;
+  }>();
   return {
     generateAccessToken: async (request) => {
       const { client, user } = request;
@@ -931,15 +940,18 @@ export async function createFakeTenant(
   const confidentialClients = new Set<string>();
   const isConfidential = (client: FakeTenantClient) =>
     confidentialClients.has(client.id);
-  const clientService = new MemoryClientService<
-    FakeTenantClient,
-    FakeTenantUser
-  >({ userService });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    FakeTenantClient,
-    FakeTenantUser
-  >({ clientService, userService, clock });
-  const tokenService = new MemoryTokenStore<FakeTenantClient, FakeTenantUser>({
+  const clientService = new MemoryClientService<{
+    client: FakeTenantClient;
+    user: FakeTenantUser;
+  }>({ userService });
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: FakeTenantClient;
+    user: FakeTenantUser;
+  }>({ clientService, userService, clock });
+  const tokenService = new MemoryTokenStore<{
+    client: FakeTenantClient;
+    user: FakeTenantUser;
+  }>({
     clientService,
     userService,
     clock,
@@ -955,7 +967,7 @@ export async function createFakeTenant(
           client.type === "third-party" ? undefined : issuance.sessionId,
       }),
     jwtGenerator: (client, user, organizationId) =>
-      jwtTokenGenerator<FakeTenantClient, FakeTenantUser>({
+      jwtTokenGenerator<{ client: FakeTenantClient; user: FakeTenantUser }>({
         signingKeys,
         issuer,
         clock,
@@ -977,8 +989,7 @@ export async function createFakeTenant(
   };
 
   const server = new AuthorizationServer<
-    FakeTenantClient,
-    FakeTenantUser,
+    { client: FakeTenantClient; user: FakeTenantUser },
     typeof services
   >({
     resolve: () => ({
@@ -1032,8 +1043,9 @@ export async function createFakeTenant(
         : {},
   });
 
-  const isMachineToken = (token: Token<FakeTenantClient, FakeTenantUser>) =>
-    !token.user;
+  const isMachineToken = (
+    token: Token<{ client: FakeTenantClient; user: FakeTenantUser }>,
+  ) => !token.user;
 
   const withIssuance = async <T>(
     userId: string | undefined,
@@ -1059,7 +1071,7 @@ export async function createFakeTenant(
     request: Request,
     machineRefusal: Record<string, unknown> = {},
   ): Promise<Caller | Response> => {
-    let token: Token<FakeTenantClient, FakeTenantUser>;
+    let token: Token<{ client: FakeTenantClient; user: FakeTenantUser }>;
     try {
       ({ token } = await server.resourceServer.authenticate(request));
     } catch (error) {
@@ -2273,7 +2285,7 @@ export async function createFakeTenant(
   const machineCaller = async (
     request: Request,
   ): Promise<{ client: FakeTenantClient; scopes: string[] } | Response> => {
-    let token: Token<FakeTenantClient, FakeTenantUser>;
+    let token: Token<{ client: FakeTenantClient; user: FakeTenantUser }>;
     try {
       ({ token } = await server.resourceServer.authenticate(request));
     } catch (error) {

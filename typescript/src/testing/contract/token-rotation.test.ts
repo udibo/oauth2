@@ -5,44 +5,55 @@ import { MemoryClientService, MemoryUserService } from "../services.ts";
 import { LockingTokenService } from "./_test_locking_token_service.ts";
 import { runTokenRotationContractTests } from "./token-rotation.ts";
 
-runTokenRotationContractTests<TestClient, TestUser>({
+runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store that awaits between its claim and its insert satisfies the rotation contract when held there",
   makeServices: (barriers) => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new LockingTokenService<TestClient, TestUser>(
-      barriers,
-    );
+    const tokenService = new LockingTokenService<{
+      client: TestClient;
+      user: TestUser;
+    }>(barriers);
     return { userService, clientService, tokenService };
   },
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
 });
 
 let serial = 0;
-runTokenRotationContractTests<TestClient, TestUser>({
+runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store with fam_<n> family ids satisfies the rotation contract with makeFamilyId",
   makeServices: (barriers) => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new LockingTokenService<TestClient, TestUser>(
-      barriers,
-      { familyIdFormat: /^fam_[0-9]+$/ },
-    );
+    const tokenService = new LockingTokenService<{
+      client: TestClient;
+      user: TestUser;
+    }>(barriers, { familyIdFormat: /^fam_[0-9]+$/ });
     return { userService, clientService, tokenService };
   },
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(client),
+    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
+      client,
+    ),
   makeFamilyId: () => `fam_${++serial}`,
 });
 

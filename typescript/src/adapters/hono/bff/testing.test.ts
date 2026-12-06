@@ -29,7 +29,10 @@ async function buildBff(
     sessionStore?: ConstructorParameters<typeof HonoBff>[0]["sessionStore"];
   } = {},
 ) {
-  const oauth = await createMemoryAuthorizationServer<TestClient, TestUser>({
+  const oauth = await createMemoryAuthorizationServer<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     issuer: ISSUER,
     users: [{ user: { id: "u1", username: "alice" }, password: "pw" }],
     clients: [
@@ -54,7 +57,10 @@ async function buildBff(
     },
     fetch: oauth.fetch,
   });
-  const resourceServer = new HonoResourceServer<TestClient, TestUser>({
+  const resourceServer = new HonoResourceServer<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     resolve: () => ({
       services: { tokenService: oauth.services.tokenService },
     }),

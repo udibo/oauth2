@@ -6,7 +6,10 @@ import {
 } from "../services.ts";
 import { runTokenStoreContractTests } from "./token.ts";
 
-class UngatedTokenService extends MemoryTokenStore<TestClient, TestUser> {
+class UngatedTokenService extends MemoryTokenStore<{
+  client: TestClient;
+  user: TestUser;
+}> {
   override revokeCode(
     code: string,
     _client?: TestClient,
@@ -18,11 +21,14 @@ class UngatedTokenService extends MemoryTokenStore<TestClient, TestUser> {
 
 function makeServices(): {
   userService: MemoryUserService<TestUser>;
-  clientService: MemoryClientService<TestClient, TestUser>;
+  clientService: MemoryClientService<{ client: TestClient; user: TestUser }>;
   tokenService: UngatedTokenService;
 } {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   const tokenService = new UngatedTokenService({ clientService, userService });
@@ -41,20 +47,20 @@ const addClient = (
   secret?: string,
   ownerUserId?: string,
 ): Promise<void> =>
-  (service as MemoryClientService<TestClient, TestUser>).add(
+  (service as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
     client,
     secret,
     ownerUserId,
   );
 
-runTokenStoreContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "a token service whose revokeCode ignores the client",
   makeServices,
   addUser,
   addClient,
 });
 
-runTokenStoreContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a token service whose revokeCode ignores the client, opted out",
   revokeCodeChecksClient: false,

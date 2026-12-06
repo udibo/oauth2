@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rejection, thrown } from "../../_test_assert.ts";
-import type { ClientInterface } from "../../models/client.ts";
+import type { Client as ClientInterface } from "../../models/client.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
 import { Scope } from "../../models/scope.ts";
 import {
@@ -12,7 +12,7 @@ import {
   TemporarilyUnavailableError,
 } from "../../errors.ts";
 import { basicAuthHeader, tokenRequest } from "../../testing/_test_fixtures.ts";
-import type { ClientServiceInterface } from "../services/client.ts";
+import type { ClientService } from "../services/client.ts";
 import type {
   CodeExchange,
   ScopeDecision,
@@ -54,7 +54,7 @@ interface User {
  * A third-party grant built the way the package's own grants are: it
  * implements `Grant` and composes the shared functions.
  */
-class TestGrant implements Grant<Client, User> {
+class TestGrant implements Grant<{ client: Client; user: User }> {
   readonly grantType = "test";
   readonly issuesIdToken = true;
   readonly allowRefreshToken: boolean;
@@ -81,25 +81,24 @@ class TestGrant implements Grant<Client, User> {
     client: Client,
     user: User | undefined,
     scope: Scope | undefined,
-    tokenPolicy: TokenPolicy<Client, User>,
+    tokenPolicy: TokenPolicy<{ client: Client; user: User }>,
   ): Promise<Scope | undefined> {
     return acceptScope(client, user, scope, tokenPolicy);
   }
 
   generateToken(
-    ...args: Parameters<typeof generateToken<Client, User>> extends [
-      unknown,
-      ...infer Rest,
-    ]
+    ...args: Parameters<
+      typeof generateToken<{ client: Client; user: User }>
+    > extends [unknown, ...infer Rest]
       ? Rest
       : never
-  ): Promise<Token<Client, User>> {
+  ): Promise<Token<{ client: Client; user: User }>> {
     return generateToken(this, ...args);
   }
 
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: GrantServices<Client, User>,
+    services: GrantServices<{ client: Client; user: User }>,
   ): Promise<AuthenticatedClient<Client>> {
     return await authenticateRequestClient(
       request,
@@ -110,15 +109,18 @@ class TestGrant implements Grant<Client, User> {
 
   token(
     _tokenRequest: TokenRequest,
-    _services: GrantServices<Client, User>,
+    _services: GrantServices<{ client: Client; user: User }>,
     _client: AuthenticatedClient<Client>,
-  ): Promise<Token<Client, User>> {
+  ): Promise<Token<{ client: Client; user: User }>> {
     throw new Error("Not implemented in test");
   }
 }
 
 /** Inline mock client service for grant base class tests. */
-class MockClientService implements ClientServiceInterface<Client, User> {
+class MockClientService implements ClientService<{
+  client: Client;
+  user: User;
+}> {
   private clients = new Map<string, Client>();
   private clientUsers = new Map<string, User>();
 
@@ -152,30 +154,36 @@ class MockClientService implements ClientServiceInterface<Client, User> {
 /** A token policy that answers every scope request with `decision`. */
 function decidingPolicy(
   decision: ScopeDecision = { kind: "accept" },
-): TokenPolicy<Client, User> {
+): TokenPolicy<{ client: Client; user: User }> {
   return {
-    ...defaultTokenPolicy<Client, User>({ refreshTokenLifetime: 86400 }),
+    ...defaultTokenPolicy<{ client: Client; user: User }>({
+      refreshTokenLifetime: 86400,
+    }),
     acceptedScope: () => Promise.resolve(decision),
   };
 }
 
 /** Inline mock token store for grant base class tests. */
-class MockTokenStore implements TokenStore<Client, User> {
-  getToken(): Promise<Token<Client, User> | undefined> {
+class MockTokenStore implements TokenStore<{ client: Client; user: User }> {
+  getToken(): Promise<Token<{ client: Client; user: User }> | undefined> {
     return Promise.resolve(undefined);
   }
 
-  getRefreshToken(): Promise<RefreshToken<Client, User> | undefined> {
+  getRefreshToken(): Promise<
+    RefreshToken<{ client: Client; user: User }> | undefined
+  > {
     return Promise.resolve(undefined);
   }
 
-  save(token: Token<Client, User>): Promise<Token<Client, User>> {
+  save(
+    token: Token<{ client: Client; user: User }>,
+  ): Promise<Token<{ client: Client; user: User }>> {
     return Promise.resolve(token);
   }
 
   saveRefreshToken(
-    token: RefreshToken<Client, User>,
-  ): Promise<RefreshToken<Client, User>> {
+    token: RefreshToken<{ client: Client; user: User }>,
+  ): Promise<RefreshToken<{ client: Client; user: User }>> {
     return Promise.resolve(token);
   }
 
@@ -183,7 +191,9 @@ class MockTokenStore implements TokenStore<Client, User> {
     return Promise.resolve(true);
   }
 
-  getRevokedRefreshToken(): Promise<RefreshToken<Client, User> | undefined> {
+  getRevokedRefreshToken(): Promise<
+    RefreshToken<{ client: Client; user: User }> | undefined
+  > {
     return Promise.resolve(undefined);
   }
 
@@ -205,7 +215,8 @@ function createTestGrant(options: CreateTestGrantOptions = {}) {
   const clientService = new MockClientService();
   const tokenService = new MockTokenStore();
   const tokenPolicy = decidingPolicy(options.scopeDecision);
-  const tokenGenerator: TokenGenerator<Client, User> = opaqueTokenGenerator();
+  const tokenGenerator: TokenGenerator<{ client: Client; user: User }> =
+    opaqueTokenGenerator();
   const services = { tokenPolicy, tokenGenerator };
 
   const grant = new TestGrant({
@@ -588,7 +599,7 @@ describe("a grant composed from the shared grant functions", () => {
       expect("refreshToken" in token).toBe(true);
       expect(
         typeof (
-          token as Token<Client, User> & {
+          token as Token<{ client: Client; user: User }> & {
             refreshToken: string;
           }
         ).refreshToken,

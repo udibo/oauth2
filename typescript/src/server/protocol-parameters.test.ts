@@ -35,27 +35,33 @@ type Transport = "core" | "hono";
 async function createFixture(
   transport: Transport,
   options: Pick<
-    AuthorizationServerOptions<TestClient, TestUser>,
+    AuthorizationServerOptions<{ client: TestClient; user: TestUser }>,
     "errorFormat" | "throwOnError"
   > = {},
 ) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    TestClient,
-    TestUser
-  >({ clientService, userService });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
+  const tokenService = new MemoryTokenStore<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
     authorizationCodeService,
   });
-  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
-    TestClient,
-    TestUser
-  >({ clientService, userService });
+  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
   const client: TestClient = {
     id: "fixture-client",
     grants: [
@@ -75,32 +81,48 @@ async function createFixture(
     userService,
     authorizationCodeService,
     deviceAuthorizationService,
-    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
-    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
+    tokenPolicy: defaultTokenPolicy<{ client: TestClient; user: TestUser }>(),
+    tokenGenerator: opaqueTokenGenerator<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
   };
-  const clientCredentials = new ClientCredentialsGrant<TestClient, TestUser>();
+  const clientCredentials = new ClientCredentialsGrant<{
+    client: TestClient;
+    user: TestUser;
+  }>();
   let extensions: Record<string, FormDataEntryValue[]> = {};
-  const custom: Grant<TestClient, TestUser, typeof services> = {
-    grantType: CUSTOM_GRANT,
-    issuesIdToken: false,
-    authenticateClient: (tokenRequest, grantServices) =>
-      clientCredentials.authenticateClient(tokenRequest, grantServices),
-    token: (tokenRequest, grantServices, client) => {
-      extensions = Object.fromEntries(
-        ["resource", "audience", "custom"].map((name) => [
-          name,
-          tokenRequest.body.getAll(name),
-        ]),
-      );
-      return clientCredentials.token(tokenRequest, grantServices, client);
-    },
-  };
+  const custom: Grant<{ client: TestClient; user: TestUser }, typeof services> =
+    {
+      grantType: CUSTOM_GRANT,
+      issuesIdToken: false,
+      authenticateClient: (tokenRequest, grantServices) =>
+        clientCredentials.authenticateClient(tokenRequest, grantServices),
+      token: (tokenRequest, grantServices, client) => {
+        extensions = Object.fromEntries(
+          ["resource", "audience", "custom"].map((name) => [
+            name,
+            tokenRequest.body.getAll(name),
+          ]),
+        );
+        return clientCredentials.token(tokenRequest, grantServices, client);
+      },
+    };
   const grants = {
     clientCredentials,
-    authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>(),
-    refreshToken: new RefreshTokenGrant<TestClient, TestUser>(),
-    password: new PasswordGrant<TestClient, TestUser>(),
-    deviceCode: new DeviceAuthorizationGrant<TestClient, TestUser>(),
+    authorizationCode: new AuthorizationCodeGrant<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
+    refreshToken: new RefreshTokenGrant<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
+    password: new PasswordGrant<{ client: TestClient; user: TestUser }>(),
+    deviceCode: new DeviceAuthorizationGrant<{
+      client: TestClient;
+      user: TestUser;
+    }>(),
     extra: [custom],
   };
   const resolve = vi.fn(() => ({

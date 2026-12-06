@@ -73,10 +73,10 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { requestLogger } from "@udibo/oauth2/hono/log";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import type { Client } from "@udibo/oauth2/server";
 
 declare const sessions: SessionStore;
-declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
+declare const resourceServer: HonoResourceServer<{ client: Client; user: unknown }>;
 
 function required(name: string): string {
   const value = process.env[name];

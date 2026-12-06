@@ -25,8 +25,14 @@ import {
 } from "./signing-keys.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 const ORIGIN = "https://api.example.com";
 const client: TestClient = { id: "app" };
@@ -36,16 +42,22 @@ async function setup(
   options: { dpop?: DpopOptions | null; origin?: string | null } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+  const tokenService = new MemoryTokenStore<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
   });
   await userService.add(user, "password");
   await clientService.add(client, "secret");
-  const server = new ResourceServer<TestClient, TestUser>({
+  const server = new ResourceServer<{ client: TestClient; user: TestUser }>({
     resolve: () =>
       options.origin === null
         ? { services: { tokenService } }
@@ -59,7 +71,7 @@ async function setup(
 
   async function issue(key?: ProofKey): Promise<string> {
     const accessToken = crypto.randomUUID();
-    const token: Token<TestClient, TestUser> = {
+    const token: Token<{ client: TestClient; user: TestUser }> = {
       accessToken,
       accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
       client,
@@ -281,10 +293,16 @@ describe("DPoP at the authorization server", () => {
     },
   ) {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService<TestClient, TestUser>({
+    const clientService = new MemoryClientService<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       userService,
     });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<{
+      client: TestClient;
+      user: TestUser;
+    }>({
       clientService,
       userService,
     });

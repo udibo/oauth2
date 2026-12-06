@@ -12,7 +12,8 @@
  */
 
 import { assert, describe, expect, it } from "vitest";
-import type { ClientInterface } from "../../models/client.ts";
+import type { OAuth2Types } from "../../models/types.ts";
+import type { Client } from "../../models/client.ts";
 import { Scope } from "../../models/scope.ts";
 import type {
   TokenGenerator,
@@ -23,15 +24,14 @@ import type { MemoryUserShape } from "../services.ts";
 
 /** Options for {@link runTokenPolicyContractTests}. */
 export interface TokenPolicyContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** Returns the policy under test, fresh for each test. */
-  makePolicy(): TokenPolicy<C, U> | Promise<TokenPolicy<C, U>>;
+  makePolicy(): TokenPolicy<App> | Promise<TokenPolicy<App>>;
   /** Builds the fixture user. Defaults to `{ id: "u1", username: "user1" }`. */
-  makeUser?(): U;
+  makeUser?(): App["user"];
   /** Builds the fixture client. Defaults to `{ id: "client-1" }`. */
-  makeClient?(): C;
+  makeClient?(): App["client"];
   /**
    * A scope value the policy grants the fixture client. Set it when
    * `acceptedScope` refuses scopes outside a fixed vocabulary, for example
@@ -46,31 +46,28 @@ export interface TokenPolicyContractOptions<
 
 /** Options for {@link runTokenGeneratorContractTests}. */
 export interface TokenGeneratorContractOptions<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
+  App extends OAuth2Types<MemoryUserShape>,
 > {
   /** Returns the generator under test, fresh for each test. */
-  makeGenerator(): TokenGenerator<C, U> | Promise<TokenGenerator<C, U>>;
+  makeGenerator(): TokenGenerator<App> | Promise<TokenGenerator<App>>;
   /** Builds the fixture user. Defaults to `{ id: "u1", username: "user1" }`. */
-  makeUser?(): U;
+  makeUser?(): App["user"];
   /** Builds the fixture client. Defaults to `{ id: "client-1" }`. */
-  makeClient?(): C;
+  makeClient?(): App["client"];
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
 }
 
 const defaultMakeUser = <U extends MemoryUserShape>(): U =>
   ({ id: "u1", username: "user1" }) as U;
-const defaultMakeClient = <C extends ClientInterface>(): C =>
-  ({ id: "client-1" }) as C;
+const defaultMakeClient = <C extends Client>(): C => ({ id: "client-1" }) as C;
 
 /** Runs the {@link TokenPolicy} contract suite. */
 export function runTokenPolicyContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
->(options: TokenPolicyContractOptions<C, U>): void {
-  const makeUser = options.makeUser ?? defaultMakeUser<U>;
-  const makeClient = options.makeClient ?? defaultMakeClient<C>;
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: TokenPolicyContractOptions<App>): void {
+  const makeUser = options.makeUser ?? defaultMakeUser<App["user"]>;
+  const makeClient = options.makeClient ?? defaultMakeClient<App["client"]>;
   const supportedScope = options.supportedScope ?? "read";
   const clock = options.clock ?? systemClock;
 
@@ -142,11 +139,10 @@ export function runTokenPolicyContractTests<
 
 /** Runs the {@link TokenGenerator} contract suite. */
 export function runTokenGeneratorContractTests<
-  C extends ClientInterface,
-  U extends MemoryUserShape,
->(options: TokenGeneratorContractOptions<C, U>): void {
-  const makeUser = options.makeUser ?? defaultMakeUser<U>;
-  const makeClient = options.makeClient ?? defaultMakeClient<C>;
+  App extends OAuth2Types<MemoryUserShape>,
+>(options: TokenGeneratorContractOptions<App>): void {
+  const makeUser = options.makeUser ?? defaultMakeUser<App["user"]>;
+  const makeClient = options.makeClient ?? defaultMakeClient<App["client"]>;
 
   describe(options.describeName ?? "TokenGenerator contract", () => {
     it("produces unique access tokens [contract:token-generator/produces-unique-access-tokens]", async () => {

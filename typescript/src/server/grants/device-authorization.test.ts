@@ -33,8 +33,14 @@ import {
 } from "../services/device-authorization.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
 
-const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
-const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+const tokenPolicy = defaultTokenPolicy<{
+  client: TestClient;
+  user: TestUser;
+}>();
+const tokenGenerator = opaqueTokenGenerator<{
+  client: TestClient;
+  user: TestUser;
+}>();
 
 /**
  * A compare-and-delete device authorization store that holds every write until
@@ -42,17 +48,19 @@ const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
  * real store faces under concurrency is exercised deterministically instead of
  * by luck of scheduling.
  */
-class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
-  TestClient,
-  TestUser
-> {
+class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<{
+  client: TestClient;
+  user: TestUser;
+}> {
   #bothRead = Promise.withResolvers<void>();
   #reads = 0;
   #claimedDeviceCodes = new Set<string>();
 
   override async getByDeviceCode(
     deviceCode: string,
-  ): Promise<DeviceAuthorization<TestClient, TestUser> | undefined> {
+  ): Promise<
+    DeviceAuthorization<{ client: TestClient; user: TestUser }> | undefined
+  > {
     const authorization = await super.getByDeviceCode(deviceCode);
     if (++this.#reads >= 2) this.#bothRead.resolve();
     return authorization;
@@ -61,7 +69,7 @@ class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
   override async updateLastPolled(
     key: DeviceAuthorizationKey,
     interval: number,
-  ): Promise<DeviceAuthorization<TestClient, TestUser>> {
+  ): Promise<DeviceAuthorization<{ client: TestClient; user: TestUser }>> {
     await this.#bothRead.promise;
     return await super.updateLastPolled(key, interval);
   }
@@ -83,16 +91,16 @@ class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
  * matches no row; otherwise the record survives and the failure is the store
  * itself breaking.
  */
-class FailingPollWriteService extends MemoryDeviceAuthorizationService<
-  TestClient,
-  TestUser
-> {
+class FailingPollWriteService extends MemoryDeviceAuthorizationService<{
+  client: TestClient;
+  user: TestUser;
+}> {
   consumedByConcurrentPoll = false;
   readonly failure = new Error("poll-time write failed");
 
   override async updateLastPolled(
     key: DeviceAuthorizationKey,
-  ): Promise<DeviceAuthorization<TestClient, TestUser>> {
+  ): Promise<DeviceAuthorization<{ client: TestClient; user: TestUser }>> {
     if (this.consumedByConcurrentPoll) await super.revoke(key);
     throw this.failure;
   }
@@ -104,23 +112,25 @@ class FailingPollWriteService extends MemoryDeviceAuthorizationService<
  * The grant must surface the **write** failure — the real cause an operator
  * needs — not whatever the recheck raised on its way to answering.
  */
-class UnreachableStoreService extends MemoryDeviceAuthorizationService<
-  TestClient,
-  TestUser
-> {
+class UnreachableStoreService extends MemoryDeviceAuthorizationService<{
+  client: TestClient;
+  user: TestUser;
+}> {
   readonly writeFailure = new Error("poll-time write failed");
   readonly readFailure = new Error("recheck read failed");
   #reads = 0;
 
   override updateLastPolled(): Promise<
-    DeviceAuthorization<TestClient, TestUser>
+    DeviceAuthorization<{ client: TestClient; user: TestUser }>
   > {
     return Promise.reject(this.writeFailure);
   }
 
   override getByDeviceCode(
     deviceCode: string,
-  ): Promise<DeviceAuthorization<TestClient, TestUser> | undefined> {
+  ): Promise<
+    DeviceAuthorization<{ client: TestClient; user: TestUser }> | undefined
+  > {
     this.#reads++;
     return this.#reads === 1
       ? super.getByDeviceCode(deviceCode)
@@ -129,16 +139,16 @@ class UnreachableStoreService extends MemoryDeviceAuthorizationService<
 }
 
 /** A store that counts the poll-time writes the grant performs. */
-class PollWriteCountingService extends MemoryDeviceAuthorizationService<
-  TestClient,
-  TestUser
-> {
+class PollWriteCountingService extends MemoryDeviceAuthorizationService<{
+  client: TestClient;
+  user: TestUser;
+}> {
   pollWrites = 0;
 
   override updateLastPolled(
     key: DeviceAuthorizationKey,
     interval: number,
-  ): Promise<DeviceAuthorization<TestClient, TestUser>> {
+  ): Promise<DeviceAuthorization<{ client: TestClient; user: TestUser }>> {
     this.pollWrites++;
     return super.updateLastPolled(key, interval);
   }
@@ -163,7 +173,7 @@ async function createTestGrant() {
   await userService.add(testUser, "password");
 
   const grant = withServices(
-    new DeviceAuthorizationGrant<TestClient, TestUser>(),
+    new DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>(),
     {
       clientService,
       tokenService,
@@ -177,18 +187,24 @@ async function createTestGrant() {
 }
 
 async function createGrantWithStore<
-  Store extends MemoryDeviceAuthorizationService<TestClient, TestUser>,
+  Store extends MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>,
 >(
   createStore: (options: {
-    clientService: MemoryClientService<TestClient, TestUser>;
+    clientService: MemoryClientService<{ client: TestClient; user: TestUser }>;
     userService: MemoryUserService<TestUser>;
   }) => Store,
 ): Promise<{
-  grant: DeviceAuthorizationGrant<TestClient, TestUser>;
+  grant: DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>;
   deviceAuthorizationService: Store;
 }> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
   const deviceAuthorizationService = createStore({
@@ -205,7 +221,7 @@ async function createGrantWithStore<
   await clientService.add(testClient, "secret", testUser.id);
 
   const grant = withServices(
-    new DeviceAuthorizationGrant<TestClient, TestUser>(),
+    new DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>(),
     {
       clientService,
       tokenService,
@@ -220,14 +236,20 @@ async function createGrantWithStore<
 
 async function createExchangingGrant() {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
-    TestClient,
-    TestUser
-  >({ clientService, userService });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
+  const tokenService = new MemoryTokenStore<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
     deviceAuthorizationService,
@@ -235,7 +257,7 @@ async function createExchangingGrant() {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = withServices(
-    new DeviceAuthorizationGrant<TestClient, TestUser>(),
+    new DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>(),
     {
       clientService,
       tokenService,
@@ -270,14 +292,20 @@ async function createApprovedGrant(options: {
   interval?: number;
 }) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>({
+  const clientService = new MemoryClientService<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     userService,
   });
-  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
-    TestClient,
-    TestUser
-  >({ clientService, userService });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
+  const tokenService = new MemoryTokenStore<{
+    client: TestClient;
+    user: TestUser;
+  }>({
     clientService,
     userService,
     deviceAuthorizationService,
@@ -285,7 +313,7 @@ async function createApprovedGrant(options: {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = withServices(
-    new DeviceAuthorizationGrant<TestClient, TestUser>(),
+    new DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>(),
     {
       clientService,
       tokenService,
@@ -717,7 +745,7 @@ describe("DeviceAuthorizationGrant", () => {
       }
 
       async function refusalFor(
-        grant: DeviceAuthorizationGrant<TestClient, TestUser>,
+        grant: DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>,
         deviceCode: string,
       ): Promise<{ code: string | undefined; message: string }> {
         const request = tokenRequest({
@@ -1102,7 +1130,10 @@ describe("DeviceAuthorizationGrant", () => {
     it("issues one token however many polls race for the same code", async () => {
       const { grant, deviceAuthorizationService } = await createGrantWithStore(
         (options) =>
-          new MemoryDeviceAuthorizationService<TestClient, TestUser>(options),
+          new MemoryDeviceAuthorizationService<{
+            client: TestClient;
+            user: TestUser;
+          }>(options),
       );
       await deviceAuthorizationService.save({
         deviceCode: "five-way-race",
@@ -1477,7 +1508,7 @@ describe("DeviceAuthorizationGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const grant = withServices(
-        new DeviceAuthorizationGrant<TestClient, TestUser>({
+        new DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>({
           allowRefreshToken: false,
         }),
         {
