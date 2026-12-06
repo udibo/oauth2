@@ -276,6 +276,107 @@ describe("allowPrivateNetwork: false", () => {
   });
 });
 
+describe("discovery redirects", () => {
+  const metadata = {
+    issuer: "https://auth.example",
+    authorization_endpoint: "https://auth.example/authorize",
+    token_endpoint: TOKEN_URL,
+  };
+
+  function redirecting(location: string) {
+    const seen: string[] = [];
+    const fetch = ((input: RequestInfo | URL) => {
+      const url = String(input);
+      seen.push(url);
+      return Promise.resolve(
+        url.includes("/.well-known/")
+          ? new Response(null, { status: 302, headers: { Location: location } })
+          : Response.json(metadata),
+      );
+    }) as typeof globalThis.fetch;
+    return { seen, fetch };
+  }
+
+  it("follows a redirect within the issuer's origin", async () => {
+    const { seen, fetch } = redirecting("/moved/metadata");
+    const client = new DirectClient({
+      clientId: "app",
+      issuer: "https://auth.example",
+      fetch,
+    });
+    await client.discover();
+    expect(seen).toEqual([
+      "https://auth.example/.well-known/oauth-authorization-server",
+      "https://auth.example/moved/metadata",
+    ]);
+  });
+
+  it.each([
+    ["another host", "https://other.example/metadata"],
+    ["a scheme downgrade", "http://auth.example/metadata"],
+    ["another port", "https://auth.example:8443/metadata"],
+  ])("refuses a redirect to %s", async (_, location) => {
+    const { seen, fetch } = redirecting(location);
+    const client = new DirectClient({
+      clientId: "app",
+      issuer: "https://auth.example",
+      fetch,
+    });
+    expect(await rejection(client.discover())).toBeInstanceOf(ServerError);
+    expect(seen.every((url) => url.startsWith("https://auth.example/"))).toBe(
+      true,
+    );
+  });
+
+  it("stops after ten redirects", async () => {
+    const { seen, fetch } = redirecting("/.well-known/again");
+    const client = new DirectClient({
+      clientId: "app",
+      issuer: "https://auth.example",
+      fetch,
+    });
+    expect(await rejection(client.discover())).toBeInstanceOf(ServerError);
+    expect(seen).toHaveLength(22);
+  });
+
+  it("checks where a browser's followed redirect ended", async () => {
+    const sent: RequestRedirect[] = [];
+    const answer = (url: string) => {
+      sent.push("follow");
+      const res = Response.json(metadata);
+      Object.defineProperty(res, "redirected", { value: true });
+      Object.defineProperty(res, "url", { value: url });
+      return res;
+    };
+    for (const [ended, refused] of [
+      ["https://auth.example/moved", false],
+      ["https://other.example/moved", true],
+    ] as const) {
+      const fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.redirect === "manual") {
+          const res = new Response(null, { status: 200 });
+          Object.defineProperty(res, "type", { value: "opaqueredirect" });
+          Object.defineProperty(res, "status", { value: 0 });
+          sent.push("manual");
+          return Promise.resolve(res);
+        }
+        return Promise.resolve(answer(ended));
+      }) as typeof globalThis.fetch;
+      const client = new DirectClient({
+        clientId: "app",
+        issuer: "https://auth.example",
+        fetch,
+      });
+      if (refused) {
+        expect(await rejection(client.discover())).toBeInstanceOf(ServerError);
+      } else {
+        await client.discover();
+      }
+    }
+    expect(sent).toContain("follow");
+  });
+});
+
 describe("isPrivateNetworkHost", () => {
   const host = (url: string) => new URL(url).hostname;
 
@@ -299,6 +400,7 @@ describe("isPrivateNetworkHost", () => {
     "http://[64:ff9b::a00:1]",
     "http://[2002:c0a8:101::]",
     "http://[2001:db8::1]",
+    "http://[2002:808:808::]",
   ])("counts %s as private", (url) => {
     expect(isPrivateNetworkHost(host(url))).toBe(true);
   });
@@ -309,7 +411,6 @@ describe("isPrivateNetworkHost", () => {
     "http://172.32.0.1",
     "http://[2606:4700::1111]",
     "http://[::ffff:8.8.8.8]",
-    "http://[2002:808:808::]",
   ])("counts %s as public", (url) => {
     expect(isPrivateNetworkHost(host(url))).toBe(false);
   });

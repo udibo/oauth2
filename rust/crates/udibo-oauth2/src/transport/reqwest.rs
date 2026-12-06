@@ -95,17 +95,21 @@ impl ReqwestHttpClient {
         ReqwestHttpClientBuilder::default()
     }
 
-    fn check_address_literal(&self, uri: &http::Uri) -> Result<(), HttpError> {
+    fn check_address_literal(&self, url: &reqwest::Url) -> Result<(), HttpError> {
         if self.allow_private_network {
             return Ok(());
         }
-        let host = uri.host().unwrap_or_default();
-        let literal = host.trim_start_matches('[').trim_end_matches(']');
-        match literal.parse::<IpAddr>() {
-            Ok(address) if !is_public_address(address) => Err(HttpError::Refused {
+        let address = match url.host() {
+            Some(url::Host::Ipv4(address)) => IpAddr::V4(address),
+            Some(url::Host::Ipv6(address)) => IpAddr::V6(address),
+            Some(url::Host::Domain(_)) | None => return Ok(()),
+        };
+        if is_public_address(address) {
+            Ok(())
+        } else {
+            Err(HttpError::Refused {
                 reason: format!("{address} is not a public address"),
-            }),
-            _ => Ok(()),
+            })
         }
     }
 
@@ -115,6 +119,7 @@ impl ReqwestHttpClient {
         limit: usize,
     ) -> Result<http::Response<Bytes>, HttpError> {
         let request = reqwest::Request::try_from(request).map_err(HttpError::transport)?;
+        self.check_address_literal(request.url())?;
         let mut response = self.client.execute(request).await.map_err(classify)?;
         if response
             .content_length()
@@ -145,7 +150,6 @@ impl HttpClient for ReqwestHttpClient {
         request: http::Request<Bytes>,
         limits: HttpLimits,
     ) -> Result<http::Response<Bytes>, HttpError> {
-        self.check_address_literal(request.uri())?;
         tokio::time::timeout(
             limits.timeout,
             self.exchange(request, limits.max_response_bytes),

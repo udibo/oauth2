@@ -4090,6 +4090,41 @@ describe("IdentityService passwordless", () => {
     expect(limited.enforced).toStrictEqual(false);
   });
 
+  it("holds request answers for unknown emails to the floor", async () => {
+    const { store } = makeStore();
+    const service = new IdentityService<TestUser>({
+      users: store,
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
+      otp: { store: new MemoryOtpStore() },
+      delivery: { sendSignInLink: () => {}, sendSignInCode: () => {} },
+      baseUrl: "https://app.example",
+      failedSignInFloorMs: 40,
+    });
+    for (const request of [
+      () => service.requestPasswordReset("nobody@b.co"),
+      () => service.requestSignInLink("nobody@b.co"),
+      () => service.requestSignInCode("nobody@b.co"),
+    ]) {
+      const started = performance.now();
+      await request();
+      expect(performance.now() - started).toBeGreaterThanOrEqual(35);
+    }
+  });
+
+  it("refuses the 11th sign-in code check in the window, requests included, when no limiter is given", async () => {
+    const { service, signUp } = makePasswordlessService();
+    await signUp();
+
+    const operations = Array.from({ length: 11 }, (_, index) =>
+      index === 0 || index === 5
+        ? () => service.requestSignInCode("a@b.co")
+        : () => service.verifySignInCode({ email: "a@b.co", code: "000000" }),
+    );
+    for (const operation of operations.slice(0, 10)) await operation();
+    const error = await rejection(operations[10], IdentityError);
+    expect(error.code).toStrictEqual("rate_limited");
+  });
+
   it("requestSignInCode delivers a code that verifySignInCode redeems once", async () => {
     const { service, codes, events, signUp } = makePasswordlessService();
     const user = await signUp();
