@@ -1,0 +1,341 @@
+{
+  "description": "Whether an outbound request may connect to an address when private networks are refused. `url` is parsed as a WHATWG URL; `address` is the IP address its host normalises to, which is the address the request dials; `public: false` means the request is refused before connecting. A name (not an IP literal) is judged on every address it resolves to by the same rule. An IPv4-mapped or NAT64 (64:ff9b::/96) IPv6 address is judged by the IPv4 address it carries; 6to4 (2002::/16) is refused whatever it carries.",
+  "cases": [
+    {
+      "name": "loopback",
+      "url": "http://127.0.0.1/",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "loopback, decimal form",
+      "url": "http://2130706433/",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "loopback, hex form",
+      "url": "http://0x7f000001/",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "loopback, hex first part",
+      "url": "http://0x7f.0.0.1/",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "loopback, octal form",
+      "url": "http://017700000001/",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "loopback, octal first part",
+      "url": "http://0177.0.0.1/",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "loopback, two parts",
+      "url": "http://127.1/",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "loopback, three parts",
+      "url": "http://127.0.1/",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "loopback, trailing dot",
+      "url": "http://127.0.0.1./",
+      "address": "127.0.0.1",
+      "public": false
+    },
+    {
+      "name": "metadata address, decimal form",
+      "url": "http://2852039166/",
+      "address": "169.254.169.254",
+      "public": false
+    },
+    {
+      "name": "unspecified",
+      "url": "http://0.0.0.0/",
+      "address": "0.0.0.0",
+      "public": false
+    },
+    {
+      "name": "this network",
+      "url": "http://0.1.2.3/",
+      "address": "0.1.2.3",
+      "public": false
+    },
+    {
+      "name": "private 10/8",
+      "url": "http://10.1.2.3/",
+      "address": "10.1.2.3",
+      "public": false
+    },
+    {
+      "name": "shared 100.64/10",
+      "url": "http://100.64.0.1/",
+      "address": "100.64.0.1",
+      "public": false
+    },
+    {
+      "name": "link-local",
+      "url": "http://169.254.169.254/",
+      "address": "169.254.169.254",
+      "public": false
+    },
+    {
+      "name": "private 172.16/12",
+      "url": "http://172.16.0.1/",
+      "address": "172.16.0.1",
+      "public": false
+    },
+    {
+      "name": "IETF protocol assignments",
+      "url": "http://192.0.0.8/",
+      "address": "192.0.0.8",
+      "public": false
+    },
+    {
+      "name": "documentation 192.0.2/24",
+      "url": "http://192.0.2.1/",
+      "address": "192.0.2.1",
+      "public": false
+    },
+    {
+      "name": "6to4 relay anycast",
+      "url": "http://192.88.99.1/",
+      "address": "192.88.99.1",
+      "public": false
+    },
+    {
+      "name": "private 192.168/16",
+      "url": "http://192.168.1.1/",
+      "address": "192.168.1.1",
+      "public": false
+    },
+    {
+      "name": "benchmarking",
+      "url": "http://198.18.0.1/",
+      "address": "198.18.0.1",
+      "public": false
+    },
+    {
+      "name": "documentation 198.51.100/24",
+      "url": "http://198.51.100.7/",
+      "address": "198.51.100.7",
+      "public": false
+    },
+    {
+      "name": "documentation 203.0.113/24",
+      "url": "http://203.0.113.9/",
+      "address": "203.0.113.9",
+      "public": false
+    },
+    {
+      "name": "multicast",
+      "url": "http://224.0.0.1/",
+      "address": "224.0.0.1",
+      "public": false
+    },
+    {
+      "name": "reserved 240/4",
+      "url": "http://240.0.0.1/",
+      "address": "240.0.0.1",
+      "public": false
+    },
+    {
+      "name": "broadcast",
+      "url": "http://255.255.255.255/",
+      "address": "255.255.255.255",
+      "public": false
+    },
+    {
+      "name": "public",
+      "url": "http://8.8.8.8/",
+      "address": "8.8.8.8",
+      "public": true
+    },
+    {
+      "name": "public beside 100.64/10",
+      "url": "http://100.128.0.1/",
+      "address": "100.128.0.1",
+      "public": true
+    },
+    {
+      "name": "public beside 172.16/12",
+      "url": "http://172.32.0.1/",
+      "address": "172.32.0.1",
+      "public": true
+    },
+    {
+      "name": "public beside 192.168/16",
+      "url": "http://192.169.0.1/",
+      "address": "192.169.0.1",
+      "public": true
+    },
+    {
+      "name": "public beside 198.18/15",
+      "url": "http://198.20.0.1/",
+      "address": "198.20.0.1",
+      "public": true
+    },
+    {
+      "name": "public, decimal form",
+      "url": "http://134744072/",
+      "address": "8.8.8.8",
+      "public": true
+    },
+    {
+      "name": "IPv6 loopback",
+      "url": "http://[::1]/",
+      "address": "::1",
+      "public": false
+    },
+    {
+      "name": "IPv6 loopback, long form",
+      "url": "http://[0:0:0:0:0:0:0:1]/",
+      "address": "::1",
+      "public": false
+    },
+    {
+      "name": "IPv6 unspecified",
+      "url": "http://[::]/",
+      "address": "::",
+      "public": false
+    },
+    {
+      "name": "IPv4-compatible loopback",
+      "url": "http://[::127.0.0.1]/",
+      "address": "::7f00:1",
+      "public": false
+    },
+    {
+      "name": "IPv4-mapped loopback",
+      "url": "http://[::ffff:127.0.0.1]/",
+      "address": "::ffff:7f00:1",
+      "public": false
+    },
+    {
+      "name": "IPv4-mapped loopback, hex",
+      "url": "http://[::ffff:7f00:1]/",
+      "address": "::ffff:7f00:1",
+      "public": false
+    },
+    {
+      "name": "IPv4-mapped public",
+      "url": "http://[::ffff:8.8.8.8]/",
+      "address": "::ffff:808:808",
+      "public": true
+    },
+    {
+      "name": "NAT64 link-local",
+      "url": "http://[64:ff9b::a9fe:a9fe]/",
+      "address": "64:ff9b::a9fe:a9fe",
+      "public": false
+    },
+    {
+      "name": "NAT64 public",
+      "url": "http://[64:ff9b::808:808]/",
+      "address": "64:ff9b::808:808",
+      "public": true
+    },
+    {
+      "name": "local-use NAT64",
+      "url": "http://[64:ff9b:1::808:808]/",
+      "address": "64:ff9b:1::808:808",
+      "public": false
+    },
+    {
+      "name": "discard-only",
+      "url": "http://[100::1]/",
+      "address": "100::1",
+      "public": false
+    },
+    {
+      "name": "TEREDO and other 2001::/23",
+      "url": "http://[2001::1]/",
+      "address": "2001::1",
+      "public": false
+    },
+    {
+      "name": "2001::/23 upper edge",
+      "url": "http://[2001:1ff::1]/",
+      "address": "2001:1ff::1",
+      "public": false
+    },
+    {
+      "name": "public beside 2001::/23",
+      "url": "http://[2001:200::1]/",
+      "address": "2001:200::1",
+      "public": true
+    },
+    {
+      "name": "documentation 2001:db8::/32",
+      "url": "http://[2001:db8::1]/",
+      "address": "2001:db8::1",
+      "public": false
+    },
+    {
+      "name": "6to4 with private IPv4",
+      "url": "http://[2002:c0a8:101::1]/",
+      "address": "2002:c0a8:101::1",
+      "public": false
+    },
+    {
+      "name": "6to4 with public IPv4",
+      "url": "http://[2002:808:808::1]/",
+      "address": "2002:808:808::1",
+      "public": false
+    },
+    {
+      "name": "documentation 3fff::/20",
+      "url": "http://[3fff::1]/",
+      "address": "3fff::1",
+      "public": false
+    },
+    {
+      "name": "public beside 3fff::/20",
+      "url": "http://[3fff:1000::1]/",
+      "address": "3fff:1000::1",
+      "public": true
+    },
+    {
+      "name": "unique local",
+      "url": "http://[fd12:3456::1]/",
+      "address": "fd12:3456::1",
+      "public": false
+    },
+    {
+      "name": "link-local IPv6",
+      "url": "http://[fe80::1]/",
+      "address": "fe80::1",
+      "public": false
+    },
+    {
+      "name": "site-local IPv6",
+      "url": "http://[fec0::1]/",
+      "address": "fec0::1",
+      "public": false
+    },
+    {
+      "name": "multicast IPv6",
+      "url": "http://[ff02::1]/",
+      "address": "ff02::1",
+      "public": false
+    },
+    {
+      "name": "public IPv6",
+      "url": "http://[2606:4700:4700::1111]/",
+      "address": "2606:4700:4700::1111",
+      "public": true
+    }
+  ]
+}

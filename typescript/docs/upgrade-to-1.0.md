@@ -153,3 +153,16 @@ Nothing changes at runtime.
 use it as a value (`new RateLimiter(...)`) or import the `Like` interface
 beside it; a type-only `RateLimiter` reads the same on 1.0, because the class
 implements the interface.
+
+## Discovery follows redirects only within the issuer's origin
+
+`DirectClient.discover()` used to follow any redirect when `allowPrivateNetwork`
+was left on, and refuse every redirect when it was off. It now follows up to
+10 redirects that stay on the issuer's origin (same scheme, host and port) in
+both modes, and refuses one that goes anywhere else, including from `https:`
+to `http:`. With `allowPrivateNetwork: false`, `6to4` addresses
+(`2002::/16`), `192.88.99.0/24` and `3fff::/20` are now refused too.
+
+**What to do:** nothing, unless your issuer's well-known path redirects to
+another host. Then configure the issuer the redirect points to, or give the
+endpoints directly.

@@ -3,9 +3,10 @@
  * decimal and IPv6 is bracketed hex) is on a private network: `localhost`, a `*.localhost`
  * name, or an IP literal that is not publicly routable (loopback, private,
  * shared, link-local, unique-local, multicast, unspecified, documentation,
- * benchmarking and other special-purpose ranges). An IPv6 address that embeds
- * an IPv4 one (mapped, NAT64 or 6to4) is judged by the IPv4 address. Other
- * names are not resolved, so they always count as public.
+ * benchmarking, 6to4 and other special-purpose ranges, as
+ * `conformance/vectors/private-address.json` lists). An IPv4-mapped or NAT64
+ * (`64:ff9b::/96`) IPv6 address is judged by the IPv4 address it carries.
+ * Other names are not resolved, so they always count as public.
  */
 export function isPrivateNetworkHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, "");
@@ -36,6 +37,7 @@ function isPublicIpv4([a, b, c]: number[]): boolean {
     (a === 172 && b! >= 16 && b! < 32) ||
     (a === 192 && b === 0 && c === 0) ||
     (a === 192 && b === 0 && c === 2) ||
+    (a === 192 && b === 88 && c === 99) ||
     (a === 192 && b === 168) ||
     (a === 198 && (b === 18 || b === 19)) ||
     (a === 198 && b === 51 && c === 100) ||
@@ -100,7 +102,11 @@ function isPublicIpv6(segments: number[]): boolean {
   ) {
     return isPublicIpv4(embedded(s6, s7));
   }
-  if (s0 === 0x2002) return isPublicIpv4(embedded(s1, s2));
   const globalUnicast = (s0 & 0xe000) === 0x2000;
-  return globalUnicast && !(s0 === 0x2001 && (s1 < 0x0200 || s1 === 0x0db8));
+  return (
+    globalUnicast &&
+    s0 !== 0x2002 &&
+    !(s0 === 0x2001 && (s1 < 0x0200 || s1 === 0x0db8)) &&
+    !(s0 === 0x3fff && s1 < 0x1000)
+  );
 }
