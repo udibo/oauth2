@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
@@ -25,20 +26,30 @@ use udibo_oauth2_testing::{MemoryContext, MemoryTokenStore};
 
 use super::build::App;
 
-const FAULT_POINTS: [&str; 5] = [
+const FAULT_POINTS: [&str; 6] = [
     "client_lookup",
     "token_lookup",
     "can_introspect",
     "introspection_claims",
     "token_policy",
+    "user_claims",
 ];
 
 type Client = <App as udibo_oauth2::OAuth2Types>::Client;
 type User = <App as udibo_oauth2::OAuth2Types>::User;
 
-/// How a fault point fails.
+/// How a fault point fails, and on which calls: `after` calls succeed, then
+/// `times` calls fail (every later call when `times` is absent).
 #[derive(Clone, Debug)]
-pub(crate) enum Fault {
+pub(crate) struct Fault {
+    kind: FaultKind,
+    after: usize,
+    times: Option<usize>,
+    calls: Arc<AtomicUsize>,
+}
+
+#[derive(Clone, Debug)]
+enum FaultKind {
     /// A local OAuth error the application built, with headers on it.
     OAuth {
         code: ErrorCode,
@@ -61,6 +72,45 @@ impl fmt::Display for PlainFault {
 impl std::error::Error for PlainFault {}
 
 impl Fault {
+    fn parse(value: &Value) -> Result<Self, String> {
+        let count = |name: &str| -> Result<Option<usize>, String> {
+            value
+                .get(name)
+                .map(|count| {
+                    count
+                        .as_u64()
+                        .and_then(|count| usize::try_from(count).ok())
+                        .ok_or_else(|| format!("fault {name} must be a whole number"))
+                })
+                .transpose()
+        };
+        Ok(Self {
+            kind: FaultKind::parse(value)?,
+            after: count("after")?.unwrap_or(0),
+            times: count("times")?,
+            calls: Arc::new(AtomicUsize::new(0)),
+        })
+    }
+
+    /// Counts a call, and says whether it fails.
+    pub(crate) fn strikes(&self) -> bool {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        call >= self.after && self.times.is_none_or(|times| call < self.after + times)
+    }
+
+    pub(crate) fn error(&self) -> ServiceError {
+        self.kind.error()
+    }
+
+    pub(crate) fn fail(fault: Option<&Self>) -> Result<(), ServiceError> {
+        match fault {
+            Some(fault) if fault.strikes() => Err(fault.error()),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl FaultKind {
     fn parse(value: &Value) -> Result<Self, String> {
         if value.get("plain") == Some(&Value::Bool(true)) {
             return Ok(Self::Plain);
@@ -110,10 +160,6 @@ impl Fault {
             }
         }
     }
-
-    fn fail(fault: Option<&Self>) -> Result<(), ServiceError> {
-        fault.map_or(Ok(()), |fault| Err(fault.error()))
-    }
 }
 
 /// The faults a seed names, by fault point.
@@ -124,6 +170,7 @@ pub(crate) struct Faults {
     pub(crate) can_introspect: Option<Fault>,
     pub(crate) introspection_claims: Option<Fault>,
     token_policy: Option<Fault>,
+    pub(crate) user_claims: Option<Fault>,
 }
 
 impl Faults {
@@ -143,7 +190,8 @@ impl Faults {
                 "token_lookup" => faults.token_lookup = fault,
                 "can_introspect" => faults.can_introspect = fault,
                 "introspection_claims" => faults.introspection_claims = fault,
-                _ => faults.token_policy = fault,
+                "token_policy" => faults.token_policy = fault,
+                _ => faults.user_claims = fault,
             }
         }
         Ok(faults)
@@ -162,7 +210,8 @@ impl<C: Sync> udibo_oauth2::authorization::CanIntrospect<App, C> for FailingCanI
         _token_type: TokenTypeHint,
         _context: &C,
     ) -> Result<bool, ServiceError> {
-        Err(self.0.error())
+        Fault::fail(Some(&self.0))?;
+        Ok(true)
     }
 }
 
@@ -178,7 +227,8 @@ impl<C: Sync> udibo_oauth2::authorization::IntrospectionClaims<App, C>
         _token: &Token<App>,
         _context: &C,
     ) -> Result<Map<String, Value>, ServiceError> {
-        Err(self.0.error())
+        Fault::fail(Some(&self.0))?;
+        Ok(Map::new())
     }
 }
 

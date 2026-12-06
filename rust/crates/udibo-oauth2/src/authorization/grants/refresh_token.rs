@@ -355,6 +355,7 @@ where
             cap_refresh_token(&mut next, family_expires_at);
         }
 
+        request.prepare_response(&next.token).await?;
         let rotated = store
             .rotate(&current, next)
             .await?

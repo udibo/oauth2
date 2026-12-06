@@ -103,7 +103,7 @@ class PasswordGrantClass<
    * @throws {InvalidScopeError} If the requested scope is rejected.
    */
   async token(
-    { body }: TokenRequest,
+    { body, prepareResponse }: TokenRequest,
     services: PasswordGrantServices<App>,
     { client }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
@@ -143,6 +143,7 @@ class PasswordGrantClass<
       scope,
       extensions: bindingExtensions(binding),
     });
+    await prepareResponse?.(token);
     return await saveIssuedToken(tokenService, token);
   }
 

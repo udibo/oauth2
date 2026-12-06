@@ -236,7 +236,7 @@ class RefreshTokenGrantClass<
    * resource.
    */
   async token(
-    { body }: TokenRequest,
+    { body, prepareResponse }: TokenRequest,
     services: RefreshTokenGrantServices<App>,
     { client, method }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
@@ -365,6 +365,7 @@ class RefreshTokenGrantClass<
       capAtFamilyExpiry(nextRefreshToken, familyExpiresAt);
     }
 
+    await prepareResponse?.(nextRefreshToken);
     const rotated = await tokenService.rotate(currentToken, nextRefreshToken);
     if (!rotated) {
       throw new InvalidGrantError("refresh_token was already consumed");

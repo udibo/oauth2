@@ -266,6 +266,9 @@
             },
             "token_policy": {
               "$ref": "#/$defs/fault"
+            },
+            "user_claims": {
+              "$ref": "#/$defs/fault"
             }
           }
         }
@@ -341,6 +344,14 @@
               "additionalProperties": {
                 "type": "string"
               }
+            },
+            "after": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "times": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         },
@@ -353,6 +364,14 @@
           "properties": {
             "plain": {
               "const": true
+            },
+            "after": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "times": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         }

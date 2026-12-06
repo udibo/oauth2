@@ -172,6 +172,7 @@ impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for ClientCredentialsGrant
             None,
         )
         .await?;
+        request.prepare_response(issued.token()).await?;
         let saved = save_issued_token(context.token_store(), issued).await?;
         if self.resource_policy.is_some() && saved.token().resource != resource {
             return Err(OAuth2Error::new(

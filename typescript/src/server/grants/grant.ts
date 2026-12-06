@@ -82,6 +82,16 @@ export interface TokenRequest {
   readonly request: Request;
   /** The request's form body. */
   readonly body: FormData;
+  /**
+   * Does the part of the token response that can still fail, such as signing
+   * the ID token, for the token the grant is about to save. A grant calls it
+   * with that token after building it and before the store call that saves
+   * it, so a failure saves nothing: an authorization or device code stays
+   * claimable and a presented refresh token stays usable. The token endpoint
+   * always passes it; a grant built for a test may go without. If a grant
+   * never calls it, the endpoint does that work after the save.
+   */
+  readonly prepareResponse?: (token: Token<OAuth2Types>) => Promise<void>;
 }
 
 /**

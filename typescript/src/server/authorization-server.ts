@@ -1519,15 +1519,32 @@ class AuthorizationServerClass<
       "grantType" | "issuesIdToken" | "issuedTokenType"
     >,
   ): Promise<Response> {
+    return this.#tokenResponse(
+      token,
+      grant,
+      await this.#responseIdToken(token, context, grant),
+    );
+  }
+
+  async #responseIdToken(
+    token: Token<App>,
+    context: AuthorizationServerContext<App>,
+    grant?: Pick<Grant<App, Services>, "grantType" | "issuesIdToken">,
+  ): Promise<string | undefined> {
+    if (grant?.issuesIdToken === false) return undefined;
+    return grant?.grantType === "refresh_token"
+      ? await this.#refreshedIdToken(token, context)
+      : await this.mintIdToken(token, context);
+  }
+
+  #tokenResponse(
+    token: Token<App>,
+    grant: Pick<Grant<App, Services>, "issuedTokenType"> | undefined,
+    idToken: string | undefined,
+  ): Response {
     const body = this.bearerToken(token);
     if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
-    if (grant?.issuesIdToken !== false) {
-      const idToken =
-        grant?.grantType === "refresh_token"
-          ? await this.#refreshedIdToken(token, context)
-          : await this.mintIdToken(token, context);
-      if (idToken) body.id_token = idToken;
-    }
+    if (idToken) body.id_token = idToken;
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: {
@@ -1715,15 +1732,31 @@ class AuthorizationServerClass<
         client.client,
         context,
       );
+      let prepared: { idToken: string | undefined } | undefined;
+      const prepareResponse = async (issued: Token<OAuth2Types>) => {
+        prepared = {
+          idToken: await this.#responseIdToken(
+            issued as Token<App>,
+            context,
+            grant,
+          ),
+        };
+      };
       const token = await grant.token(
-        { request, body },
+        { request, body, prepareResponse },
         context.services,
         client,
         binding,
       );
       await this.#assertBound(token, client.client, binding, context);
 
-      return await this.createTokenResponse(token, context, grant);
+      return this.#tokenResponse(
+        token,
+        grant,
+        prepared
+          ? prepared.idToken
+          : await this.#responseIdToken(token, context, grant),
+      );
     } catch (error) {
       return this.#handleEndpointError(
         error,

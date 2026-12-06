@@ -19,7 +19,8 @@ use super::context::{
 };
 use super::grants::{
     AuthorizationCodeGrant, ClientCredentialsGrant, DeviceAuthorizationGrant, Grant, IssuedToken,
-    PasswordGrant, RefreshTokenGrant, TokenBinding, TokenExchangeGrant, TokenRequest,
+    PasswordGrant, PrepareResponse, RefreshTokenGrant, TokenBinding, TokenExchangeGrant,
+    TokenRequest,
 };
 use super::redirect_uri::IsPublicSuffix;
 use super::signing_keys::{
@@ -812,7 +813,15 @@ where
         let grant = grant.ok_or_else(|| {
             OAuth2Error::new(ErrorCode::UnsupportedGrantType, "invalid grant_type")
         })?;
-        let token_request = TokenRequest::new(request, &form);
+        let refresh = *grant.grant_type() == GrantType::RefreshToken;
+        let step = ResponseStep {
+            server: self,
+            context: &context,
+            refresh,
+            issues_id_token: grant.issues_id_token(),
+            id_token: std::sync::Mutex::new(None),
+        };
+        let token_request = TokenRequest::new(request, &form).with_prepare(&step);
         let client = grant.authenticate_client(&token_request, &context).await?;
         assert_grant_authorized(&client.client, grant.grant_type())?;
         let binding = self
@@ -827,13 +836,15 @@ where
             .issued_token_type()
             .filter(|issued| !issued.is_empty())
             .map(str::to_owned);
-        if grant.issues_id_token() {
-            body.id_token = if *grant.grant_type() == GrantType::RefreshToken {
-                self.refreshed_id_token(issued.token(), &context).await?
-            } else {
-                self.id_token(issued.token(), &context).await?
-            };
-        }
+        let prepared = step
+            .id_token
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        body.id_token = match prepared {
+            Some(id_token) => id_token,
+            None => step.build(issued.token()).await?,
+        };
         Ok(no_store(json_response(StatusCode::OK, &body)?))
     }
 
@@ -1811,6 +1822,54 @@ mod device_authorization;
 mod end_session;
 
 pub use end_session::{EndSession, EndSessionRequest, EndSessionResult};
+
+struct ResponseStep<'a, T: OAuth2Types, R: Resolver<T>>
+where
+    R::Context: ServerContext<T>,
+{
+    server: &'a AuthorizationServer<T, R>,
+    context: &'a R::Context,
+    refresh: bool,
+    issues_id_token: bool,
+    id_token: std::sync::Mutex<Option<Option<String>>>,
+}
+
+impl<T: OAuth2Types, R: Resolver<T>> ResponseStep<'_, T, R>
+where
+    R::Context: ServerContext<T>,
+{
+    async fn build(&self, token: &Token<T>) -> Result<Option<String>, OAuth2Error> {
+        if !self.issues_id_token {
+            return Ok(None);
+        }
+        if self.refresh {
+            self.server.refreshed_id_token(token, self.context).await
+        } else {
+            self.server.id_token(token, self.context).await
+        }
+    }
+}
+
+#[async_trait]
+impl<T: OAuth2Types, R: Resolver<T>> PrepareResponse for ResponseStep<'_, T, R>
+where
+    R::Context: ServerContext<T>,
+{
+    async fn prepare(&self, token: &(dyn std::any::Any + Send + Sync)) -> Result<(), OAuth2Error> {
+        let Some(token) = token.downcast_ref::<Token<T>>() else {
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "prepare_response was given a token of another type",
+            ));
+        };
+        let id_token = self.build(token).await?;
+        *self
+            .id_token
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(id_token);
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod tests;

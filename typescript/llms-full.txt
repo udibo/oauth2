@@ -11967,6 +11967,20 @@ other error, `temporarily_unavailable` included, is `server_error`.
 store's own error code reaching the client at these endpoints. To refuse a
 token at introspection, return `false` from `canIntrospectToken`.
 
+## The token endpoint builds the ID token before it saves the token
+
+The token endpoint used to build the ID token after the grant saved the
+token, so a `userClaims` hook or signing key that failed left the code spent
+or the refresh token rotated with no response. Grants now call the new
+`TokenRequest.prepareResponse(token)` after they build the token and before
+the store call that commits it, and the server builds the ID token there. A
+failure saves nothing: the client can retry with the same code or refresh
+token.
+
+**What to do:** nothing for the built-in grants. A custom grant should call
+`await request.prepareResponse?.(token)` just before it saves; one that does
+not keeps the old order and gets its ID token built after the save.
+
 ---
 
 <!-- llms-full:source=docs/triage.md -->
