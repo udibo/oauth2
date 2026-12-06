@@ -397,7 +397,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `supportsSessionListing` | Go type assertion to identity.ListableSessions | Available |
 | `ConsumeSignInLinkOptions` | identity.ConsumeSignInLinkOptions | Available |
 | `ConsumeSignInLinkResult` | identity.LinkResult | Available |
-| `IdentityRateLimiters` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityRateLimiters` | identity.ServiceOptions.SignInLimiter and the five identity.MailOptions limiters | Available |
 | `IdentityService` | identity.Service | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityServiceOptions` | identity.ServiceOptions | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityUser` | User | Available |
@@ -405,7 +405,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ReplaceCredentialBinding` | imported argument of identity.UserStore.ReplaceCredential | Available |
 | `UnlockAccountResult` | identity.LinkResult | Available |
 | `VerifyEmailInput` | identity.Service.VerifyEmail arguments | Available |
-| `VerifyEmailResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `VerifyEmailResult` | identity.VerifiedEmail and identity.AccountError | Available |
 | `VerifySignInCodeResult` | user ID returned by identity.Service.VerifySignInCode | Available |
 | `EmailOtpService` | identity.EmailOTP | Available |
 | `EmailOtpServiceOptions` | identity.EmailOTPOptions | Available |
@@ -417,7 +417,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify | Available |
 | `VerifyOtpResult` | identity.OTPStatus | Available |
 | `AccountLockout` | identity.AccountLockout | Available |
-| `AccountLockoutLike` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `AccountLockoutLike` | identity.AccountLockoutPolicy | Available |
 | `AccountLockoutOptions` | identity.AccountLockout | Available |
 | `LockoutFailureResult` | identity.LockoutStatus | Available |
 | `LockoutRecord` | identity.LockoutRecord | Available |
@@ -425,10 +425,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `LockoutStore` | identity.LockoutStore | Available |
 | `MemoryLockoutStore` | identity.MemoryLockoutStore | Available |
 | `MemoryLockoutStoreOptions` | identity.MemoryLockoutOptions | Available |
-| `IdentityEvent` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityEventHook` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `SignInCodeFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `SignInFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityEvent` | identity.IdentityEvent, identity.MFAEvent and passkey.Event | Available |
+| `IdentityEventHook` | identity.IdentityEventHook and the service-specific OnEvent hooks | Available |
+| `SignInCodeFailureReason` | identity.FailureReason | Available |
+| `SignInFailureReason` | identity.FailureReason | Available |
 | `IdentityError` | identity.AccountError | Available |
 | `IdentityErrorCode` | identity.AccountError.Code | Available |
 | `IdentityErrorOptions` | identity.AccountError fields and Unwrap | Available |

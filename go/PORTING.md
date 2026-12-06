@@ -295,6 +295,13 @@ JSON reports for each supported toolchain. The scenario check reconciles the pas
 
 ## Identity credentials
 
+Account hosts receive server-side `identity.IdentityEvent` values through
+`ServiceOptions.OnEvent`. Sign-in refusal reasons, throttled flows, delivery
+cleanup and post-reset revocation outcomes are visible to the host. Public
+responses preserve the flow's privacy behavior. The event excludes secrets
+and raw provider error messages. Code uses distinct account, MFA and passkey
+event types. Observer panics leave committed operations intact.
+
 The `identity` package reads the TypeScript password credential shape,
 including the legacy PBKDF2 iteration count. The hasher accepts a configurable
 upper work factor for imported credentials and reports when a verified password

@@ -45,7 +45,10 @@ func VerifyLegacyPassword(ctx context.Context, verifiers []LegacyPasswordVerifie
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	v := FindLegacyVerifier(verifiers, encoded)
+	return verifySelectedLegacy(ctx, FindLegacyVerifier(verifiers, encoded), password, encoded)
+}
+
+func verifySelectedLegacy(ctx context.Context, v LegacyPasswordVerifier, password, encoded string) (bool, error) {
 	if v == nil {
 		return false, nil
 	}
