@@ -9687,7 +9687,9 @@ What the server enforces rather than leaving to your discipline:
   `Host` is not the issuer's host or `localhost`, `127.0.0.1` or `[::1]` on the
   bound port gets `421`, so a web page that points its own domain at
   `127.0.0.1` (DNS rebinding) cannot read the server or use its token
-  endpoint. A non-loopback bind skips this check.
+  endpoint. Bound to a specific address beyond loopback, it answers only that
+  address and the issuer's host; a wildcard bind such as `0.0.0.0` answers any
+  host.
 - **The issuer is fixed at startup**, never read from a request's `Host` header,
   so a forged `Host` cannot change what your tokens claim.
 - **The sign-in and consent forms carry single-use tokens**, so another site
