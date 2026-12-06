@@ -849,11 +849,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `FakeTenantTokenRequest` | tenant.TokenRequest | Available |
 | `FakeTenantUser` | tenant.User | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
 | `TestPasskeyAlgorithm` | passkey.Algorithm | Available |
-| `TestPasskeyAuthenticateOptions` | credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `TestPasskeyAuthenticateOptions` | oauthtest.AssertionOptions | Available |
 | `TestPasskeyAuthenticator` | oauthtest.PasskeyAuthenticator | Available |
 | `TestPasskeyAuthenticatorOptions` | oauthtest.PasskeyAuthenticatorOptions | Available |
 | `TestPasskeyCredential` | oauthtest.TestCredential | Available |
-| `TestPasskeyRegisterOptions` | new authenticator profile or a passkey.RegistrationResponse for a verifier test | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `TestPasskeyRegisterOptions` | oauthtest.RegistrationOptions and passkey.RegistrationResponse for malformed registration inputs | Available |
 
 ## `@udibo/oauth2/testing/contract`
 

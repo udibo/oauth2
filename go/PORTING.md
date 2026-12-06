@@ -164,6 +164,12 @@ the requested permissions. A missing or non-boolean decision, a mismatched
 resource, or a malformed response fails the check before it returns any grants.
 
 
+The test authenticator accepts per-ceremony registration and assertion options,
+including an offered algorithm, a same-RP origin, UV and backup flags, and
+a reported counter. Its stored key always has the matching COSE algorithm.
+Verifier tests that need malformed registration data supply a
+`passkey.RegistrationResponse` directly. The fixture never uses real user keys.
+
 For a standalone signed claims object, use `SigningKeys.SignJWT` and
 `VerifyJWT` with a trusted public JWK and an injected clock. The signing key
 determines the protected algorithm and key ID. The caller can set the token
