@@ -251,4 +251,70 @@ describe("migrate-to-standard", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("keeps an application's own User passed as a type argument (#538)", () => {
+    const src =
+      'import type { Token } from "@udibo/oauth2/server";\n' +
+      "import {\n" +
+      "  foo,\n" +
+      "  bar,\n" +
+      '} from "@udibo/oauth2/testing/contract";\n' +
+      'import type { User } from "./user.ts";\n' +
+      'import type { Application } from "./app.ts";\n' +
+      "export type T = Token<Application, User>;\n";
+    expect(run(src)).toBe(
+      src.replace(
+        "Token<Application, User>",
+        "Token<{ client: Application; user: User }>",
+      ),
+    );
+  });
+
+  it("keeps an application-declared type that shares a library name", () => {
+    const src =
+      'import type { Token } from "@udibo/oauth2/server";\n' +
+      "interface User { id: string; plan: string }\n" +
+      "interface Client { id: string }\n" +
+      "let token: Token<Client, User>;\n";
+    expect(run(src)).toBe(
+      src.replace(
+        "Token<Client, User>",
+        "Token<{ client: Client; user: User }>",
+      ),
+    );
+  });
+
+  it("adds an import after a multi-line import, never inside it (#538)", () => {
+    expect(
+      run(
+        "import {\n" +
+          "  type AuthenticateUserFn,\n" +
+          "  AuthorizationServer,\n" +
+          '} from "@udibo/oauth2/server/authorization";\n' +
+          "let f: AuthenticateUserFn<AppUser>;\n",
+      ),
+    ).toBe(
+      "import {\n" +
+        "  type AuthenticateUserFn,\n" +
+        "  AuthorizationServer,\n" +
+        '} from "@udibo/oauth2/server/authorization";\n' +
+        'import type { Client } from "@udibo/oauth2/server";\n' +
+        "let f: AuthenticateUserFn<{ client: Client; user: AppUser }>;\n",
+    );
+  });
+
+  it("adds an import where a dropped last import was", () => {
+    const src = readFileSync(
+      new URL("./fixtures/dropped-last-import.ts.txt", import.meta.url),
+      "utf8",
+    );
+    expect(run(src)).toBe(
+      'import type { AuthenticateUserFn } from "@udibo/oauth2/server/authorization";\n' +
+        'import { Scope } from "@udibo/oauth2/server";\n' +
+        'import type { Client } from "@udibo/oauth2/server";\n' +
+        'import type { Other } from "./other.ts";\n' +
+        "let f: AuthenticateUserFn<{ client: Client; user: AppUser }>;\n" +
+        'let s: Scope = new Scope("a");\n',
+    );
+  });
 });

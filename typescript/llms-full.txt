@@ -11728,9 +11728,20 @@ The codemod does the following:
     which keeps its meaning for a value with several tokens.
 - **Keeps object keys.** `{ BasicScope: 1 }` keeps its key, and a shorthand
   `{ BasicScope }` becomes `{ BasicScope: Scope }`.
-- **Aliases a name it adds.** Where it fills in a default `Client` or `User`
-  type and the file already uses that name for something else, it imports the
-  library's type as `OAuth2AppClient` or `OAuth2AppUser`.
+- **Keeps your types.** A type argument you wrote stays exactly as written,
+  even when it is your own `User` or `Client` with the same name as the
+  library's. The codemod adds the library's `Client` or `User` only where it
+  fills in a type argument you had left to its default. If that name is
+  already taken in the file, it imports the library's type as
+  `OAuth2AppClient` or `OAuth2AppUser`.
+
+Use the codemod from 0.104.1 or later. The copy in 0.104.0 replaced an
+application's own `User` or `Client` type argument with the library's type,
+and when a file's last `@udibo/oauth2` import spanned several lines it added
+an import line inside that import. If you ran 0.104.0, search for
+`OAuth2AppUser` and `OAuth2AppClient`: put your own type back wherever you
+had passed one, and move any `import type` line that landed inside another
+import.
 
 It does not rewrite:
 
