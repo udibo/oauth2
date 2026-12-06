@@ -802,7 +802,7 @@ process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
 
-Go requires PKCE for both public and confidential authorization-code clients. A confidential registration also authenticates at the token endpoint. The legacy TypeScript options that relax these checks are tracked in [#613](https://github.com/udibo/oauth2/issues/613).
+Go requires PKCE for both public and confidential authorization-code clients. A confidential registration also authenticates at the token endpoint. This is the approved v0.1.0 profile. Applications migrating from either TypeScript opt-out must send a PKCE challenge and verifier and supply the registered credentials for confidential clients. [Release decision](https://github.com/udibo/oauth2/issues/613)
 
 For configurable authorization-code generation, pass an
 `AuthorizationCodeIssuer` to the grant. The default generates an opaque,
