@@ -28,9 +28,8 @@ submission to the Foundation, and this package has not been submitted.
   `server_metadata=discovery` and `client_registration=static_client`. The
   Basic plan runs with the `code` response type, with `client_secret_basic`
   and, for one module, `client_secret_post`.
-- **Provider:** `idp dev`, in two languages held to the same expected
-  files: the TypeScript package from this checkout's `dist/`, and the Rust
-  binary from `rust/target/release` (run in a Debian container). Both run with `state` required
+- **Provider:** `idp dev`, in TypeScript, Rust and Go. Each provider uses the shared expected
+  files for the profiles it supports. The compiled Rust and Go providers run in a Debian container. All run with `state` required
   and consent granted automatically. It holds an ES256 and an RS256 signing
   key. Two confidential clients are registered by hand, since the provider has
   no dynamic client registration: `conformance-client` gets RS256 ID tokens
@@ -44,7 +43,7 @@ submission to the Foundation, and this package has not been submitted.
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
 
-`.github/workflows/oidc-conformance.yml` runs both profiles for both languages
+`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript and Rust, and the default profile for Go
 every Tuesday and on demand. It uploads each run's exported logs as the
 `oidc-conformance-results-<language>-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
 "OIDC conformance run failed" when a run fails on `main`.
@@ -61,9 +60,13 @@ conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional
 (cd rust && cargo build --release -p udibo-oauth2-cli)
 conformance/oidf/run.sh /tmp/oauth2-conformance default rust
 conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional rust
+
+(cd go && go build -mod=readonly -o bin/udibo-oauth2 ./cmd/udibo-oauth2)
+conformance/oidf/run.sh /tmp/oauth2-conformance default go
 ```
 
-The third argument picks the provider: `typescript` (the default) or `rust`.
+The third argument selects `typescript` (the default), `rust` or `go`.
+The Go provider requires PKCE. Set `GO_BIN_DIR` to use a different directory holding the Go binary.
 `RUST_BIN_DIR` points at another directory holding the `udibo-oauth2` binary;
 it must run on Debian trixie's glibc.
 

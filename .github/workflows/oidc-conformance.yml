@@ -23,8 +23,11 @@ jobs:
         # default: idp dev as shipped. pkce-optional: requirePKCE false, so the
         # flows the suite cannot reach past the PKCE requirement are tested too.
         profile: [default, pkce-optional]
-        # Both providers are held to the same expected-results files.
+        # All providers use the shared results for their supported profiles.
         language: [typescript, rust]
+        include:
+          - language: go
+            profile: default
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -57,6 +60,16 @@ jobs:
         if: matrix.language == 'rust'
         working-directory: rust
         run: cargo build --locked --release -p udibo-oauth2-cli
+      - name: Setup Go
+        if: matrix.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build the Go CLI
+        if: matrix.language == 'go'
+        working-directory: go
+        run: go build -mod=readonly -o bin/udibo-oauth2 ./cmd/udibo-oauth2
       - name: Run the conformance suite
         run: conformance/oidf/run.sh "$RUNNER_TEMP/conformance" "${{ matrix.profile }}" "${{ matrix.language }}"
       - name: Upload the suite results
