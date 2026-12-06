@@ -32,9 +32,23 @@ type ServerServices struct {
 // ServerGrant handles already authenticated requests for registered clients.
 // The handler owns any grant-specific validation and atomic store operation.
 type GrantRequest struct {
-	parsedScope  *Scope
-	Form         url.Values
-	Confirmation *Confirmation
+	parsedScope    *Scope
+	prepareIDToken func(*Token) error
+	Form           url.Values
+	Confirmation   *Confirmation
+}
+
+// PrepareResponse signs and checks the response ID token before an atomic save.
+// Built-in grants call this after setting the nonce and authentication context.
+// Custom grants can call it before committing credentials.
+func (r GrantRequest) PrepareResponse(t *Token) error {
+	if t == nil {
+		return errors.New("missing grant token")
+	}
+	if r.prepareIDToken == nil || t.User == nil || !t.Scope.Has("openid") {
+		return nil
+	}
+	return r.prepareIDToken(t)
 }
 
 // RequestedScope returns the validated token request scope. A direct grant
@@ -90,6 +104,9 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 		return nil, errors.New("empty access token")
 	}
 	tok := &Token{AccessTokenRequest: req, AccessToken: value}
+	if err = request.PrepareResponse(tok); err != nil {
+		return nil, err
+	}
 	if err = s.Tokens.Save(ctx, *tok); err != nil {
 		return nil, err
 	}
@@ -103,6 +120,7 @@ type AuthorizationServerOptions struct {
 	// IsPublicSuffix enables wildcard redirect registrations when configured.
 	IsPublicSuffix func(string) bool
 	SigningKeys    *SigningKeys
+	TokenBudgets   TokenBudgets
 	UserInfoClaims UserInfoClaims
 	EndSession     EndSession
 	// CanIntrospect authorizes a client to inspect a live token. By default a
@@ -146,6 +164,11 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	if o.Nonce != nil && o.Replay == nil {
 		return nil, errors.New("nonce policy requires a replay store")
 	}
+	budgets, err := o.TokenBudgets.resolve()
+	if err != nil {
+		return nil, err
+	}
+	o.TokenBudgets = budgets
 	s := o.Services
 	if s.Clock == nil || s.Clients == nil || s.Tokens == nil {
 		return nil, errors.New("missing authorization server service")
@@ -157,7 +180,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		return nil, errors.New("empty issuer keys")
 	}
 	if s.Generator == nil {
-		s.Generator = issuerTokenGenerator{keys: o.SigningKeys, issuer: o.Issuer, clock: s.Clock, clients: s.Clients}
+		s.Generator = issuerTokenGenerator{keys: o.SigningKeys, issuer: o.Issuer, clock: s.Clock, clients: s.Clients, maxBytes: budgets.AccessTokenBytes}
 	}
 	if o.RefreshToken == nil {
 		s.RefreshTokens = nil
@@ -440,6 +463,24 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		} else if client.Registration.RequireDPoP {
 			return nil, oauthFailure("invalid_dpop_proof")
 		}
+		var preparedID, preparedSubject string
+		if typ != TokenExchangeGrantType && s.options.SigningKeys != nil {
+			req.prepareIDToken = func(t *Token) error {
+				if t.Client == nil || t.Client.ClientID() != client.Registration.Client.ClientID() {
+					return errors.New("grant changed authenticated client")
+				}
+				sub, err := t.Subject()
+				if err != nil {
+					return err
+				}
+				id, err := s.idToken(t, client.Registration)
+				if err != nil {
+					return err
+				}
+				preparedID, preparedSubject = id, sub
+				return nil
+			}
+		}
 		tok, err := grant.Exchange(ctx, services, client, req)
 		if err != nil {
 			return nil, err
@@ -467,11 +508,15 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 			result["refresh_token"] = tok.Refresh.Value
 		}
 		if typ != TokenExchangeGrantType && s.options.SigningKeys != nil && tok.User != nil && tok.Scope.Has("openid") {
-			id, err := s.idToken(tok, client.Registration)
-			if err != nil {
-				return nil, err
+			if preparedID == "" {
+				if err := req.PrepareResponse(tok); err != nil {
+					return nil, err
+				}
 			}
-			result["id_token"] = id
+			if tok.User.UserID() != preparedSubject || tok.Client == nil || tok.Client.ClientID() != client.Registration.Client.ClientID() {
+				return nil, errors.New("stored grant changed the signed identity")
+			}
+			result["id_token"] = preparedID
 		}
 		return result, nil
 	}

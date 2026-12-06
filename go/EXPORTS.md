@@ -149,13 +149,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
 | `ClientCredentialsGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `ClientCredentialsGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `checkClientTokenSizes` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `CheckClientTokenSizesOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `ClientTokenSizes` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `checkClientTokenSizes` | CheckClientTokenSizes | Available |
+| `CheckClientTokenSizesOptions` | TokenSizeOptions | Available |
+| `ClientTokenSizes` | ClientTokenSizes | Available |
 | `jwtTokenGenerator` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `JwtTokenGeneratorOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | DefaultMaxAccessTokenBytes | Available |
+| `DEFAULT_MAX_ID_TOKEN_BYTES` | DefaultMaxIDTokenBytes | Available |
 | `exportSigningKeyJwk` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `GenerateSigningKeyOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `generateSigningKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
@@ -169,7 +169,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `signJwt` | oauthcrypto.SignRS256 | Partial · [#421](https://github.com/udibo/oauth2/issues/421) |
 | `StaticSigningKeyProvider` | NewSigningKeys | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `JwtAccessTokenClient` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `TokenSize` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `TokenSize` | TokenSize | Available |
 | `verifyJwt` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `VerifyJwtOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RefreshTokenGrant` | RefreshTokenGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |

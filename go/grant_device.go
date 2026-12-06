@@ -100,6 +100,9 @@ func (DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *Authen
 	if err != nil {
 		return nil, err
 	}
+	if err := r.PrepareResponse(t); err != nil {
+		return nil, err
+	}
 	result, err := SettleCodeExchange(store.ExchangeDeviceCode(ctx, presented, *d, *t))
 	if err != nil {
 		return nil, err

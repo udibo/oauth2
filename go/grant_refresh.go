@@ -60,6 +60,9 @@ func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 	if next.Refresh.Value == value {
 		return nil, errors.New("refresh generator reused a credential")
 	}
+	if err := r.PrepareResponse(next); err != nil {
+		return nil, err
+	}
 	ok, err := store.Rotate(ctx, value, *next)
 	if err != nil {
 		return nil, err

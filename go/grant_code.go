@@ -355,11 +355,18 @@ func (AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c 
 	}
 	t, err := mintUserToken(ctx, s, AccessTokenRequest{GrantSubject: code.GrantSubject, Resource: code.Resource, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, nil, s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token"))
 	if err != nil {
+		var overBudget *TokenSizeError
+		if errors.As(err, &overBudget) {
+			return nil, err
+		}
 		return refused(err)
 	}
 	t.Code = value
 	t.CodeVerifierHash = digest(verifier)
 	t.Nonce = code.Nonce
+	if err := r.PrepareResponse(t); err != nil {
+		return nil, err
+	}
 	outcome, err := SettleCodeExchange(store.ExchangeCode(ctx, value, *code, *t))
 	if err != nil {
 		return nil, err
