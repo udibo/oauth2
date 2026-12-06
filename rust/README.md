@@ -1,24 +1,83 @@
 # Udibo OAuth2 for Rust
 
-The Rust port of [`@udibo/oauth2`](../typescript/README.md): OAuth 2.0 and
-OpenID Connect crates with the same protocol behavior as the TypeScript package,
-proven by the shared [conformance suite](../conformance/). It is in progress
-and not released yet.
+OAuth 2.0 and OpenID Connect for Rust applications: protect an API with
+access tokens, sign users in to a browser app through a backend-for-frontend,
+or host your own authorization server, with axum adapters and test helpers.
+It is the Rust port of [`@udibo/oauth2`](../typescript/README.md), with the
+same protocol behavior, proven by the shared
+[conformance suite](../conformance/).
 
-| Crate | Holds |
-| --- | --- |
-| [`udibo-oauth2`](crates/udibo-oauth2/) | Resource server, authorization server, client and backend-for-frontend, one feature per role |
-| [`udibo-oauth2-identity`](crates/udibo-oauth2-identity/) | Sign-in, MFA, passkeys, external identity providers and account migration |
-| [`udibo-oauth2-axum`](crates/udibo-oauth2-axum/) | axum adapters |
-| [`udibo-oauth2-testing`](crates/udibo-oauth2-testing/) | Test helpers for applications |
-| [`udibo-oauth2-cli`](crates/udibo-oauth2-cli/) | The `udibo-oauth2` command line |
+The crates also connect your app to Udibo's managed identity service, which
+runs sign-in for you and requires a Udibo account; see
+[udibo.com](https://www.udibo.com/). Everything else, including the examples,
+runs without one.
 
-## Crypto backends
+The crates are not on crates.io yet. Until they are, depend on them from this
+repository (`git = "https://github.com/udibo/oauth2"`).
 
-| Feature | Backend | For |
-| --- | --- | --- |
-| `aws-lc-rs` (default) | [aws-lc-rs](https://github.com/aws/aws-lc-rs) | Servers. Add `fips` for its FIPS 140-3 validated module. |
-| `rust-crypto` | [RustCrypto](https://github.com/RustCrypto) | `wasm32-unknown-unknown` (for example Cloudflare Workers) and other targets aws-lc-rs cannot build for. RSA keys verify but do not sign. |
+## Choose your path
+
+| Your application needs                      | Start here                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| An API that accepts access tokens           | [Protect an API](docs/guides/protect-an-api.md)                                       |
+| Users signing in to a browser app           | [Sign users in with a backend-for-frontend](docs/guides/add-sign-in.md)               |
+| Udibo to handle sign-in                     | [Use Udibo's identity service](docs/guides/use-udibo.md), requires a Udibo account    |
+| Its own login and authorization server      | [Host an authorization server](docs/guides/host-an-authorization-server.md)           |
+| Tests for any of the above                  | [Test your integration](docs/guides/testing.md)                                       |
+
+[Documentation index](docs/index.md) · [Examples](#examples) ·
+[TypeScript to Rust map](EXPORTS.md)
+
+## Protect an API
+
+This axum route accepts JWT access tokens from your issuer and requires the
+`profile` scope. `Claims` maps the token's claims to your client and user
+types, and `Tokens` hands the server its token reader; the
+[guide](docs/guides/protect-an-api.md) has the whole program, introspection,
+and per-route scopes.
+
+```rust,ignore
+let reader = JwksTokenReader::new(
+    "https://auth.example.com",
+    ["https://api.example.com"],
+    Claims,
+    ReqwestHttpClient::new()?,
+)?;
+let server = Arc::new(ResourceServer::new(StaticResolver::new(Tokens(Arc::new(reader)))));
+let app = Router::new()
+    .route("/api/me", get(|Protected(token): Protected<Api>| async move {
+        Json(json!({ "client": token.client().id }))
+    }))
+    .layer(Protect::new(server).with_scope("profile".parse()?));
+```
+
+## Crates
+
+| Crate                                                    | Holds                                                                                          |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [`udibo-oauth2`](crates/udibo-oauth2/)                   | Resource server, authorization server, client and backend-for-frontend, one feature per role  |
+| [`udibo-oauth2-axum`](crates/udibo-oauth2-axum/)         | axum layers, extractors and routes for each role                                               |
+| [`udibo-oauth2-identity`](crates/udibo-oauth2-identity/) | Sign-in for apps that host it: passwords, MFA, passkeys, sign-in links, external providers and account migration |
+| [`udibo-oauth2-testing`](crates/udibo-oauth2-testing/)   | In-memory stores, an in-process authorization server, a manual clock, BFF fixtures and store contract suites |
+| [`udibo-oauth2-cli`](crates/udibo-oauth2-cli/)           | The `udibo-oauth2` command: signing keys and a local identity provider                         |
+
+`udibo-oauth2` features:
+
+| Feature         | Adds                                                                  |
+| --------------- | --------------------------------------------------------------------- |
+| `resource`      | `ResourceServer`, JWKS and introspection token readers, DPoP checks   |
+| `authorization` | `AuthorizationServer`, grants, signing keys, ID tokens                |
+| `client`        | `DirectClient`, token storage, discovery, the permission check client |
+| `bff`           | `Bff`: server-held sessions over the client                           |
+| `reqwest`       | `ReqwestHttpClient`, an HTTP client for the readers and the client    |
+| `public-suffix` | Public Suffix List checks for wildcard redirect registration          |
+
+### Crypto backends
+
+| Feature               | Backend                                       | For                                                                                                                                      |
+| --------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `aws-lc-rs` (default) | [aws-lc-rs](https://github.com/aws/aws-lc-rs) | Servers. Add `fips` for its FIPS 140-3 validated module.                                                                                 |
+| `rust-crypto`         | [RustCrypto](https://github.com/RustCrypto)   | `wasm32-unknown-unknown` (for example Cloudflare Workers) and other targets aws-lc-rs cannot build for. RSA keys verify but do not sign. |
 
 ```toml
 # A server
@@ -28,5 +87,48 @@ udibo-oauth2 = { version = "0.1", features = ["authorization", "resource"] }
 udibo-oauth2 = { version = "0.1", default-features = false, features = ["rust-crypto", "resource"] }
 ```
 
-The minimum supported Rust version is 1.88. Licensed under the
-[MIT license](../LICENSE).
+## Standards
+
+The crates implement the same specifications as the TypeScript package, with
+the same limits (see its [standards list](../typescript/README.md#standards)):
+OAuth 2.0 (RFC 6749) with PKCE (RFC 7636), bearer tokens (RFC 6750),
+revocation (RFC 7009), introspection (RFC 7662), server metadata (RFC 8414),
+device authorization (RFC 8628), token exchange (RFC 8693), `iss` in
+authorization responses (RFC 9207), JWT access tokens (RFC 9068), DPoP
+(RFC 9449), and OpenID Connect Core, Discovery, RP-Initiated Logout and
+Back-Channel Logout (as a receiver in the BFF).
+
+## Examples
+
+From `rust/` in a checkout of this repository:
+
+```sh
+cargo run -p example-app-with-own-auth
+```
+
+Open <http://localhost:8001/> and sign in as `user` or `admin`, password
+`password`. Each example's README says what to try.
+
+| Example                                                    | Demonstrates                                                            |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [App with own auth](examples/app-with-own-auth/)           | App sign-in, authorization server, BFF and protected API in one process |
+| [App with external auth](examples/app-with-external-auth/) | Sign-in at an external provider, token introspection, and a BFF proxy   |
+| [Standalone API](examples/api-service/)                    | Bearer-token checks without a frontend                                  |
+
+Run all three together and the external-auth app signs in at the own-auth app
+and forwards calls to the API service.
+
+## Before deploying
+
+Read the TypeScript package's
+[deployment guide](../typescript/docs/guides/production-deployment.md),
+[deployment checklist](../typescript/docs/guides/hardening-checklist.md) and
+[known limitations](../typescript/docs/known-limitations.md); the behavior they
+describe is shared. Keep PKCE, state, confidential-client authentication and
+the BFF's CSRF check on, replace in-memory stores with shared ones, and run the
+contract suites against your stores.
+
+## Support
+
+The minimum supported Rust version is 1.88. Every public type and function is
+documented in rustdoc. Licensed under the [MIT license](../LICENSE).

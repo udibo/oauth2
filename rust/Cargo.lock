@@ -2454,6 +2454,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "udibo-oauth2-docs"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "http",
+ "serde_json",
+ "tokio",
+ "tower",
+ "udibo-oauth2",
+ "udibo-oauth2-axum",
+ "udibo-oauth2-testing",
+ "url",
+]
+
+[[package]]
 name = "udibo-oauth2-identity"
 version = "0.1.0"
 dependencies = [

@@ -15,3 +15,8 @@ protect_breaking_commits = true
 [[package]]
 name = "udibo-oauth2-conformance"
 release = false
+
+# The guides' doc tests: never versioned or tagged.
+[[package]]
+name = "udibo-oauth2-docs"
+release = false

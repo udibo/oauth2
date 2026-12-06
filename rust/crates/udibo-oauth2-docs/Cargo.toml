@@ -1,0 +1,31 @@
+[package]
+name = "udibo-oauth2-docs"
+description = "Compiles and runs the code in rust/docs as doc tests. Not published."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dev-dependencies]
+axum = { workspace = true, features = ["http1", "json", "tokio"] }
+bytes.workspace = true
+http.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+tower = { workspace = true, features = ["util"] }
+udibo-oauth2 = { workspace = true, features = ["aws-lc-rs", "authorization", "bff", "client", "resource", "reqwest"] }
+udibo-oauth2-axum = { path = "../udibo-oauth2-axum", features = ["authorization", "bff", "resource", "reqwest"] }
+udibo-oauth2-testing = { path = "../udibo-oauth2-testing", features = ["bff", "client", "tenant"] }
+url.workspace = true
+
+[features]
+default = ["aws-lc-rs"]
+# The guides use the default backend; the rust-crypto test run leaves them out.
+aws-lc-rs = []
+rust-crypto = []
+
+[lints]
+workspace = true
