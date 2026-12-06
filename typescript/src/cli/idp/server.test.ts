@@ -2347,6 +2347,49 @@ function varies(response: Response): string[] {
     .filter((name) => name.length > 0);
 }
 
+describe("dev identity provider password grant", () => {
+  for (const refreshToken of [true, false]) {
+    it(`issues a refresh token only with the refresh grant (${refreshToken})`, async () => {
+      const config = defaultDevIdpConfig();
+      await withIdp(
+        {
+          config: {
+            grants: {
+              ...config.grants,
+              password: true,
+              refresh_token: refreshToken,
+            },
+            clients: config.clients.map((client) =>
+              client.id === "dev-client"
+                ? { ...client, grants: [...client.grants, "password"] }
+                : client,
+            ),
+          },
+        },
+        async (idp) => {
+          const response = await fetch(`${idp.url}/token`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              grant_type: "password",
+              username: USERNAME,
+              password: PASSWORD,
+              client_id: "dev-client",
+              client_secret: "dev-secret",
+              scope: "openid",
+            }),
+          });
+          expect(response.status).toStrictEqual(200);
+          const body = await response.json();
+          expect(typeof body.refresh_token === "string").toStrictEqual(
+            refreshToken,
+          );
+        },
+      );
+    });
+  }
+});
+
 describe("dev identity provider CORS", () => {
   it("allows a configured client's redirect URI origin on each endpoint a browser calls", async () => {
     await withIdp({}, async (idp) => {
