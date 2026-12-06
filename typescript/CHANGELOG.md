@@ -1,3 +1,13 @@
+## [0.105.0](https://github.com/udibo/oauth2/compare/0.104.3...0.105.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+* **errors:** send only the error headers spec/errors.yaml allows (#633)
+
+### Bug Fixes
+
+* **errors:** send only the error headers spec/errors.yaml allows ([#633](https://github.com/udibo/oauth2/issues/633)) ([ec556cc](https://github.com/udibo/oauth2/commit/ec556cc3e4e674e5077750a7f476ae8e2f3f86e6)), closes [#490](https://github.com/udibo/oauth2/issues/490)
+
 ## [0.104.3](https://github.com/udibo/oauth2/compare/0.104.2...0.104.3) (2026-12-06)
 
 ### Bug Fixes
