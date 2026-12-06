@@ -122,6 +122,12 @@ against Apple's fixed JWKS and refreshes once for an unknown key ID. It
 accepts Apple's boolean and string forms of the verified email claim. The
 callback handler can capture the first-login name from Apple's form.
 
+`CheckPermissions` asks a trusted HTTPS endpoint for a fresh decision. Pass
+one or more permission names in a slice. The Go result contains booleans for
+the requested permissions. A missing or non-boolean decision, a mismatched
+resource, or a malformed response fails the check before it returns any grants.
+
+
 For a standalone signed claims object, use `SigningKeys.SignJWT` and
 `VerifyJWT` with a trusted public JWK and an injected clock. The signing key
 determines the protected algorithm and key ID. The caller can set the token

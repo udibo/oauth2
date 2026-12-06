@@ -89,6 +89,7 @@ const implemented: Record<string, string> = {
   ExternalProfile: "external.Profile", ExternalProfileInput: "external.ProfileInput", ExternalProvider: "external.Provider",
   DEFAULT_MAX_TRANSIENT_AGE_MS: "external.DefaultMaxTransientAge", ExternalAuthFinishInput: "external.Flow.Finish arguments",
   ExternalAuthFlow: "external.Flow", ExternalAuthFlowOptions: "external.Options", ExternalAuthStartInput: "external.StartOptions", ExternalAuthStartResult: "external.StartResult",
+  checkPermissions:"CheckPermissions", CheckPermissionsOptions:"PermissionCheck", CheckPermissionsResult:"PermissionCheckResult", CheckResource:"CheckResource",
   Authorization: "Authorization", authorizationFromClaims: "AuthorizationFromClaims", AuthorizationInit: "Authorization fields",
   AuthorizationFailure: "AuthorizationFailure", OrganizationContext: "OrganizationContext", OrganizationMatch: "OrganizationID and OrganizationSlug",
   OrganizationRequirement: "OrganizationRequirement", RequireConditions: "RequireConditions",
