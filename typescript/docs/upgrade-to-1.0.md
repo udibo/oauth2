@@ -32,3 +32,13 @@ other error, `temporarily_unavailable` included, is `server_error`.
 **What to do:** nothing, unless you relied on a client service's or token
 store's own error code reaching the client at these endpoints. To refuse a
 token at introspection, return `false` from `canIntrospectToken`.
+
+## The authorization endpoint answers POST
+
+`ENDPOINT_METHODS.authorization` is now `["GET", "POST"]`, as OpenID Connect
+Core section 3.1.2.1 requires, so `routes()` in the Hono and Express adapters
+mounts `POST /authorize` too. A form-encoded POST is handled like the
+equivalent GET.
+
+**What to do:** nothing, unless you mount routes from `ENDPOINT_METHODS` and
+something else already answers `POST /authorize` in your app.

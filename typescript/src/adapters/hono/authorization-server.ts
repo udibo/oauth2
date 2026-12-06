@@ -260,7 +260,7 @@ class HonoAuthorizationServerClass<
 
   /**
    * Handler for the authorization endpoint (RFC 6749 Section 3.1).
-   * Mount at `GET /authorize`. Callbacks receive the Hono {@link Context}.
+   * Mount at `GET` and `POST /authorize`. Callbacks receive the Hono {@link Context}.
    */
   authorizeHandler(options: HonoAuthorizeHandlerOptions<App>): Handler {
     const { authenticateUser, handleConsent } = options;
@@ -351,7 +351,7 @@ class HonoAuthorizationServerClass<
    * under.
    *
    * - `POST /token`
-   * - `GET /authorize`
+   * - `GET /authorize`, `POST /authorize`
    * - `POST /revoke`
    * - `POST /introspect`
    * - `POST /device_authorization`

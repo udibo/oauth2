@@ -260,7 +260,7 @@ class ExpressAuthorizationServerClass<
 
   /**
    * Handler for the authorization endpoint (RFC 6749 Section 3.1).
-   * Mount at `GET /authorize`. Callbacks receive the Express request and
+   * Mount at `GET` and `POST /authorize`. Callbacks receive the Express request and
    * response; annotate their `req` parameter to type it as your app's
    * request.
    */
@@ -364,7 +364,7 @@ class ExpressAuthorizationServerClass<
    * conventional paths, relative to wherever it is mounted:
    *
    * - `POST /token`
-   * - `GET /authorize`
+   * - `GET /authorize`, `POST /authorize`
    * - `POST /revoke`
    * - `POST /introspect`
    * - `POST /device_authorization`

@@ -6,7 +6,7 @@
 endpoints:
   - key: authorization
     path: /authorize
-    methods: [GET]
+    methods: [GET, POST]
     metadata_field: authorization_endpoint
   - key: token
     path: /token
