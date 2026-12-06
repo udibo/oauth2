@@ -601,7 +601,7 @@ fn refuses_client_credentials_to_a_public_client_as_failed_authentication() {
 }
 
 #[test]
-fn answers_a_public_client_introspecting_its_own_token_as_inactive() {
+fn refuses_a_public_client_introspecting_even_its_own_token() {
     block_on(async {
         let harness = seeded();
         harness
@@ -623,8 +623,8 @@ fn answers_a_public_client_introspecting_its_own_token_as_inactive() {
                 &[("client_id", "public-app"), ("token", &token)],
             )
             .await;
-        assert_eq!(reply.status, StatusCode::OK);
-        assert_eq!(reply.body, json!({ "active": false }));
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(reply.body["error"], "invalid_client");
     });
 }
 
