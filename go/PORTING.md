@@ -571,3 +571,9 @@ does not grant access to the email endpoint.
 construction and shares one signed assertion across concurrent exchanges.
 Lifetimes and renewal windows use whole-second Go durations. An injected
 clock governs renewal and prevents reuse of a future-dated cached assertion.
+
+Use `bff.SafeReturnTo` for an application-controlled fallback and
+`bff.LoginContinuation` to resume an in-flight authorization request with
+its original state. The default limit is 2048 UTF-16 code units. The BFF
+also rejects fragments, encoded path separators that could produce a leading
+double slash, and decoded controls in the return path it persists.

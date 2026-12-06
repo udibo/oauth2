@@ -963,8 +963,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `DEFAULT_MAX_RETURN_TO_LENGTH` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `SafeReturnToOptions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `safeReturnTo` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `LoginContinuationOptions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `loginContinuation` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `DEFAULT_MAX_RETURN_TO_LENGTH` | bff.DefaultMaxReturnToLength | Available |
+| `SafeReturnToOptions` | bff.ReturnToOptions | Available |
+| `safeReturnTo` | bff.SafeReturnTo | Available |
+| `LoginContinuationOptions` | bff.LoginContinuationOptions | Available |
+| `loginContinuation` | bff.LoginContinuation | Available |

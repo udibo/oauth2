@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
 const implemented: Record<string, string> = {
+  DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
+  safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
   SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
   generateSigningKey: "GenerateSigningKey", GenerateSigningKeyOptions: "algorithm argument to GenerateSigningKey",
   exportSigningKeyJwk: "json.Marshal on the private jose.JSONWebKey", importSigningKeyJwk: "ImportSigningKey",
