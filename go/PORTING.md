@@ -811,3 +811,9 @@ to the reference implementation's `typescript/` directory. Install its locked
 Node dependencies first. The kit serves the Go handler on a test-only loopback
 listener and runs the original assertions in Vitest. It includes the adapter
 in the Go module and rejects failed or skipped cases.
+
+Introspection and JWKS readers accept a `ClaimProjection` when application
+models need verified extension fields. The reader checks each model ID against
+the original claim. Each callback gets its own copy. The introspection reader
+bounds the HTTP call to five seconds and 64 KiB by default. Configure its
+`Timeout` or `MaxResponseBytes` to use another positive bound.

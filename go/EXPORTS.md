@@ -262,7 +262,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `CombinedTokenReader` | CombinedTokenReader | Available |
 | `CombinedTokenReaderOptions` | CombinedTokenReaderOptions | Available |
 | `IntrospectionTokenReader` | IntrospectionTokenReader | Available |
-| `IntrospectionTokenReaderOptions` | IntrospectionTokenReader fields and DirectClientOptions | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
+| `IntrospectionTokenReaderOptions` | IntrospectionTokenReader, ClaimProjection and DirectClientOptions | Available |
 | `JwksTokenReader` | JWKSTokenReader | Available |
 | `JwksTokenReaderOptions` | JWKSOptions | Available |
 | `JwtAccessTokenClaims` | Token.Claims (map[string]json.RawMessage) | Available |

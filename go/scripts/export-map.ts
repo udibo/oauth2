@@ -213,6 +213,7 @@ const implemented: Record<string, string> = {
   OAuth2ClientEvent: "ClientEvent", OAuth2ClientEventListener: "ClientSession.Subscribe callback",
   TokenBundle: "ClientToken and ClientEvent.Tokens",
   Client: "Client", User: "User", Token: "Token",
+  IntrospectionTokenReaderOptions: "IntrospectionTokenReader, ClaimProjection and DirectClientOptions",
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
   createFakeTenant: "tenant.New", FakeTenant: "tenant.Tenant", FakeTenantOptions: "tenant.Options",
   FakeTenantClient: "tenant.Client", FakeTenantUser: "tenant.User",
@@ -332,7 +333,7 @@ const partial: Record<string, [string, number]> = {
   AuthorizationCodeGrant: ["AuthorizationCodeGrant", 428],
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
 
-  IntrospectionTokenReaderOptions: ["IntrospectionTokenReader fields and DirectClientOptions", 425],
+
   MemoryDiscoveryCacheOptions: ["NewMemoryDiscoveryCache parameters", 423],
 
   AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],

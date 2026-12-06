@@ -484,6 +484,10 @@ func (c *DirectClient) parseIssuedToken(fields map[string]json.RawMessage) (*Cli
 // Introspect requests an RFC 7662 response. Callers making authorization
 // decisions must check active, token type, time, resource and sender binding.
 func (c *DirectClient) Introspect(ctx context.Context, token string) (result map[string]json.RawMessage, failure error) {
+	return c.introspect(ctx, token, 65536)
+}
+
+func (c *DirectClient) introspect(ctx context.Context, token string, limit int64) (result map[string]json.RawMessage, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if c.options.ClientSecret == "" {
 		return nil, upstreamError("invalid_client", "introspection requires client authentication", nil)
@@ -492,5 +496,5 @@ func (c *DirectClient) Introspect(ctx context.Context, token string) (result map
 	if err != nil {
 		return nil, err
 	}
-	return c.request(ctx, target, url.Values{"token": {token}}, 65536)
+	return c.request(ctx, target, url.Values{"token": {token}}, limit)
 }

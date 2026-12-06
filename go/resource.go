@@ -15,9 +15,41 @@ import (
 // IntrospectionTokenReader verifies opaque credentials against a trusted
 // RFC 7662 endpoint. Configure Issuer and Audience to require those claims.
 type IntrospectionTokenReader struct {
-	Client           *DirectClient
-	Lookup           ModelLookup
+	Client *DirectClient
+	Lookup ModelLookup
+	// Project receives verified introspection claims and can resolve application
+	// models using extension fields. Each callback takes precedence over its
+	// corresponding ID lookup. A projected identity must match its claim.
+	Project ClaimProjection
+	// Timeout defaults to five seconds. MaxResponseBytes defaults to 64 KiB.
+	Timeout          time.Duration
+	MaxResponseBytes int64
 	Issuer, Audience string
+}
+
+// ClaimProjection constructs application models from a verified claim set.
+type ClaimProjection struct {
+	Client func(context.Context, map[string]json.RawMessage) (Client, error)
+	User   func(context.Context, map[string]json.RawMessage) (User, error)
+}
+
+func (p ClaimProjection) lookup(fallback ModelLookup, data map[string]json.RawMessage) ModelLookup {
+	// Application callbacks get independent snapshots so an extension decoder
+	// cannot overwrite protocol evidence or another callback's inputs.
+	snapshot := func() map[string]json.RawMessage {
+		out := make(map[string]json.RawMessage, len(data))
+		for k, v := range data {
+			out[k] = bytes.Clone(v)
+		}
+		return out
+	}
+	if p.Client != nil {
+		fallback.Client = func(ctx context.Context, _ string) (Client, error) { return p.Client(ctx, snapshot()) }
+	}
+	if p.User != nil {
+		fallback.User = func(ctx context.Context, _ string) (User, error) { return p.User(ctx, snapshot()) }
+	}
+	return fallback
 }
 
 func hasAudience(raw json.RawMessage, expected string) bool {
@@ -70,10 +102,23 @@ func actorClaim(raw json.RawMessage, depth int) (*Actor, bool) {
 // GetToken returns nil for an inactive token or one with malformed claims.
 // Introspection or model lookup failures take the ordinary error channel.
 func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) (*Token, error) {
-	if r.Client == nil || r.Lookup.Client == nil {
+	if r.Client == nil || (r.Lookup.Client == nil && r.Project.Client == nil) {
 		return nil, errors.New("introspection reader requires client and model lookup")
 	}
-	data, err := r.Client.Introspect(ctx, access)
+	if r.Timeout < 0 || r.MaxResponseBytes < 0 || r.MaxResponseBytes == math.MaxInt64 {
+		return nil, errors.New("invalid introspection request limits")
+	}
+	timeout := r.Timeout
+	if timeout == 0 {
+		timeout = 5 * time.Second
+	}
+	limit := r.MaxResponseBytes
+	if limit == 0 {
+		limit = 65536
+	}
+	requestCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	data, err := r.Client.introspect(requestCtx, access, limit)
 	if err != nil {
 		e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
 		return nil, e
@@ -106,7 +151,7 @@ func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) 
 			return nil, nil
 		}
 	}
-	return tokenFromClaims(ctx, t, r.Lookup, typ)
+	return tokenFromClaims(ctx, t, r.Project.lookup(r.Lookup, data), typ)
 }
 
 func tokenFromClaims(ctx context.Context, t *Token, lookup ModelLookup, typ string) (*Token, error) {
