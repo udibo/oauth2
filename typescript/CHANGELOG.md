@@ -1,3 +1,9 @@
+## [0.113.2](https://github.com/udibo/oauth2/compare/0.113.1...0.113.2) (2026-12-06)
+
+### Bug Fixes
+
+* **identity:** throttle code guessing by default and hold request flows to the floor ([#652](https://github.com/udibo/oauth2/issues/652)) ([7822d08](https://github.com/udibo/oauth2/commit/7822d08de778882d53f56e945ca9ccbb2d3d1706)), closes [#319](https://github.com/udibo/oauth2/issues/319)
+
 ## [0.113.1](https://github.com/udibo/oauth2/compare/0.113.0...0.113.1) (2026-12-06)
 
 ### Bug Fixes
