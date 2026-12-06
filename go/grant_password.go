@@ -52,6 +52,9 @@ func (g PasswordGrant) Exchange(ctx context.Context, s ServerServices, c *Authen
 	if err != nil {
 		return nil, err
 	}
+	if err := r.PrepareResponse(t); err != nil {
+		return nil, err
+	}
 	if err := s.Tokens.Save(ctx, *t); err != nil {
 		return nil, err
 	}

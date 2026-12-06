@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
 const implemented: Record<string, string> = {
+  DEFAULT_MAX_ID_TOKEN_BYTES: "DefaultMaxIDTokenBytes", DEFAULT_MAX_ACCESS_TOKEN_BYTES: "DefaultMaxAccessTokenBytes",
+  checkClientTokenSizes: "CheckClientTokenSizes", CheckClientTokenSizesOptions: "TokenSizeOptions", ClientTokenSizes: "ClientTokenSizes", TokenSize: "TokenSize",
   RotatingSigningKeyProviderOptions: "current and previous arguments to NewRotatingSigningKeys",
   githubProvider: "external.NewGitHubProvider", GithubProviderOptions: "external.GitHubOptions",
   APPLE_AUDIENCE: "external.AppleAudience", APPLE_CLIENT_SECRET_MAX_TTL_SECONDS: "external.MaxAppleClientSecretLifetime", DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS: "external.DefaultAppleClientSecretLifetime",
