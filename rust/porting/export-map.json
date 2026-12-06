@@ -1541,6 +1541,12 @@
     "errors.ts#isLocalOAuth2Error": {
       "name": "OAuth2Error::is_upstream",
       "note": "Local is `!error.is_upstream()`."
+    },
+    "server/authorization-server.ts#isGrantType": {
+      "name": "GrantType",
+      "module": "models",
+      "feature": "",
+      "note": "Parsing (`FromStr`) refuses a malformed name with `InvalidGrantType`."
     }
   }
 }

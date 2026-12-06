@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 822 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
+This inventory covers 823 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -116,6 +116,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ResolvedEndpoints` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `EndpointKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `BUILT_IN_GRANT_TYPES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `isGrantType` | ParseGrantType | Available |
 | `ENDPOINT_PATHS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `ENDPOINT_METHODS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServerConstructor` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |

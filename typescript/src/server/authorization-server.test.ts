@@ -292,6 +292,19 @@ describe("AuthorizationServer", () => {
       );
     });
 
+    it("throws when an extra grant's grant type is not visible ASCII", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services, issuer: "https://auth.example.com" }),
+            grants: { extra: [new TokenOnlyGrant("urn:example:my grant")] },
+          }),
+        Error,
+        'the extra grant\'s grant type "urn:example:my grant" is not a non-empty string of visible ASCII',
+      );
+    });
+
     it("throws when an extra grant uses a built-in grant type", () => {
       const services = grantServerServices();
       thrown(

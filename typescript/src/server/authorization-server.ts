@@ -965,6 +965,25 @@ export const BUILT_IN_GRANT_TYPES: readonly string[] = [
   TOKEN_EXCHANGE_GRANT_TYPE,
 ];
 
+/**
+ * Whether `value` is a well-formed `grant_type`: a non-empty string of
+ * visible ASCII (RFC 6749 appendix A.10). Grant types compare by exact
+ * string, so a known name in another case (`Password`) is an extension grant
+ * type, not the known one. The token endpoint answers a malformed value with
+ * `unsupported_grant_type`, and an extra grant must use a well-formed one.
+ *
+ * @example
+ * ```ts
+ * import { isGrantType } from "@udibo/oauth2/server/authorization";
+ *
+ * isGrantType("urn:ietf:params:oauth:grant-type:jwt-bearer"); // true
+ * isGrantType("client credentials"); // false
+ * ```
+ */
+export function isGrantType(value: unknown): value is string {
+  return typeof value === "string" && /^[\x21-\x7e]+$/.test(value);
+}
+
 const SLOT_GRANT_TYPES: Readonly<Record<string, string>> = {
   authorizationCode: "authorization_code",
   deviceCode: DEVICE_AUTHORIZATION_GRANT_TYPE,
@@ -1098,6 +1117,12 @@ function grantsByType<App extends OAuth2Types<User>, Services>(
     register(grant as Grant<App, Services>);
   }
   for (const grant of extra) {
+    if (!isGrantType(grant.grantType)) {
+      throw new Error(
+        `the extra grant's grant type ${JSON.stringify(grant.grantType)} ` +
+          "is not a non-empty string of visible ASCII",
+      );
+    }
     if (BUILT_IN_GRANT_TYPES.includes(grant.grantType)) {
       throw new Error(
         `the extra grant "${grant.grantType}" uses a built-in grant type; ` +
@@ -1446,7 +1471,9 @@ class AuthorizationServerClass<
     if (typeof grantType !== "string") {
       throw new InvalidRequestError("grant_type parameter required");
     }
-    const grant = this.#grantsByType.get(grantType);
+    const grant = isGrantType(grantType)
+      ? this.#grantsByType.get(grantType)
+      : undefined;
     if (!grant) {
       throw new UnsupportedGrantTypeError("invalid grant_type");
     }

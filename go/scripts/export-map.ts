@@ -35,7 +35,7 @@ const implemented: Record<string, string> = {
   AccessTokenRequest: "AccessTokenRequest", AuthenticationContext: "AuthenticationContext",
   OAuth2Error: "Error, NewError", OAuth2ErrorOptions: "ErrorOptions",
   toOAuth2Error: "ProtocolError", isOAuth2Error: "errors.As with *Error",
-  isUpstreamOAuth2Error: "Error.IsUpstream", isLocalOAuth2Error: "!Error.IsUpstream",
+  isGrantType: "ParseGrantType", isUpstreamOAuth2Error: "Error.IsUpstream", isLocalOAuth2Error: "!Error.IsUpstream",
   Clock: "Clock", systemClock: "time.Now supplied by the application", epochSeconds: "time.Time.Unix",
   encodeBasicAuth: "BasicAuth", parseBasicAuth: "ParseBasicAuth", tryParseBasicAuth: "ParseBasicAuth",
   generateCodeVerifier: "NewVerifier", validateCodeVerifier: "ValidVerifier",

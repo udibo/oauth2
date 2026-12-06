@@ -104,6 +104,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ResolvedEndpoints` | `udibo_oauth2::authorization::ResolvedEndpoints` | authorization |  |
 | `EndpointKey` | `udibo_oauth2::authorization::EndpointKey` | authorization |  |
 | `BUILT_IN_GRANT_TYPES` | `udibo_oauth2::models::GrantType::KNOWN` |  | Grant types are the `GrantType` enum (PORTING.md rule 11); `KNOWN` lists the named variants in `grant_types_supported` order, and an extra grant must be a `GrantType::Extension`. |
+| `isGrantType` | `udibo_oauth2::models::GrantType` |  | Parsing (`FromStr`) refuses a malformed name with `InvalidGrantType`. |
 | `ENDPOINT_PATHS` | `udibo_oauth2::authorization::ENDPOINT_PATHS` | authorization |  |
 | `ENDPOINT_METHODS` | `udibo_oauth2::authorization::ENDPOINT_METHODS` | authorization |  |
 | `AuthorizationServerConstructor` | `udibo_oauth2::authorization::AuthorizationServerConstructor` | authorization |  |

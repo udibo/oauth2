@@ -20,6 +20,10 @@ import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
 import { hashPassword, verifyPassword } from "./identity/password.ts";
 import { Scope, ScopeSyntaxError } from "./models/scope.ts";
 import { JwksTokenReader } from "./server/jwks-token-reader.ts";
+import {
+  BUILT_IN_GRANT_TYPES,
+  isGrantType,
+} from "./server/authorization-server.ts";
 import { isPublicSuffix } from "./server/public-suffix/mod.ts";
 import { matchRedirectUri } from "./server/redirect-uri.ts";
 import { resourceIndicatorOf } from "./server/_resource-indicator.ts";
@@ -51,6 +55,24 @@ function vectors<T>(name: string): T {
 const fromHex = (hex: string): Uint8Array =>
   new Uint8Array(Buffer.from(hex, "hex"));
 const utf8 = new TextEncoder();
+
+describe("grant-type.json", () => {
+  const file = vectors<{
+    cases: { name: string; value: string; valid: boolean; known: boolean }[];
+  }>("grant-type.json");
+
+  for (const c of file.cases) {
+    it(`${c.valid ? "accepts" : "refuses"} ${c.name}${c.known ? " as a known grant type" : ""}`, () => {
+      expect(isGrantType(c.value)).toBe(c.valid);
+      expect(BUILT_IN_GRANT_TYPES.includes(c.value)).toBe(c.known);
+    });
+  }
+
+  it("lists every known grant type", () => {
+    const known = file.cases.filter((c) => c.known).map((c) => c.value);
+    expect(known.toSorted()).toStrictEqual(BUILT_IN_GRANT_TYPES.toSorted());
+  });
+});
 
 describe("resource-indicator.json", () => {
   const file = vectors<{

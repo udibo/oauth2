@@ -225,3 +225,24 @@ func TestRedirectURI(t *testing.T) {
 		t.Error("accepted wildcard over a public suffix rule")
 	}
 }
+
+func TestGrantTypeVectors(t *testing.T) {
+	var vectors struct {
+		Cases []struct {
+			Name, Value  string
+			Valid, Known bool
+		}
+	}
+	fixture(t, "grant-type", &vectors)
+	for _, tc := range vectors.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			got, err := oauth2.ParseGrantType(tc.Value)
+			if (err == nil) != tc.Valid {
+				t.Fatalf("value %q: err %v, want valid=%v", tc.Value, err, tc.Valid)
+			}
+			if err == nil && (string(got) != tc.Value || got.IsExtension() == tc.Known) {
+				t.Fatalf("value %q parsed to %q, extension=%v, want known=%v", tc.Value, got, got.IsExtension(), tc.Known)
+			}
+		})
+	}
+}
