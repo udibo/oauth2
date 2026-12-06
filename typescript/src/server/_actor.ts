@@ -19,6 +19,28 @@ function actorOf(value: unknown, depth: number): ActorClaim | null {
   return actor;
 }
 
+/** Whether two `act` chains name the same actors at every level. */
+export function sameActor(
+  left: ActorClaim | undefined,
+  right: ActorClaim | undefined,
+): boolean {
+  if (left == null || right == null) return left == null && right == null;
+  return (
+    left.sub === right.sub &&
+    left.client_id === right.client_id &&
+    sameActor(left.act, right.act)
+  );
+}
+
+/**
+ * A copy of an app-supplied `act` chain holding only `sub`, `client_id` and
+ * `act`, or `null` when a level lacks a non-empty string `sub` or
+ * `client_id` or the chain is deeper than 8 levels.
+ */
+export function copyActor(actor: unknown): ActorClaim | null {
+  return actorOf(actor, 1);
+}
+
 /**
  * The `act` chain in verified claims: `undefined` when there is none, `null`
  * when one is present but malformed (a level without a string `sub` and

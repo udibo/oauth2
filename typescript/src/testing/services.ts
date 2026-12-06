@@ -876,6 +876,7 @@ interface StoredAuthorizationCode {
   challengeMethod?: string;
   nonce?: string;
   resource?: string;
+  actor?: ActorClaim;
 }
 
 let claimStoredCode: <C extends Client, U extends MemoryUserShape>(
@@ -955,12 +956,13 @@ class MemoryAuthorizationCodeServiceClass<
     if (stored.resource !== undefined) {
       authorizationCode.resource = stored.resource;
     }
+    if (stored.actor) authorizationCode.actor = structuredClone(stored.actor);
     return authorizationCode;
   }
 
   /**
    * Persists an authorization code indexed by its hash, including the PKCE
-   * challenge, redirect URI and resource. Returns the input unchanged.
+   * challenge, redirect URI, resource and actor. Returns the input unchanged.
    */
   async save(
     authorizationCode: AuthorizationCode<App>,
@@ -981,6 +983,9 @@ class MemoryAuthorizationCodeServiceClass<
       ),
       ...(authorizationCode.resource !== undefined
         ? { resource: authorizationCode.resource }
+        : {}),
+      ...(authorizationCode.actor
+        ? { actor: structuredClone(authorizationCode.actor) }
         : {}),
     });
     return authorizationCode;

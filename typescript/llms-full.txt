@@ -2742,6 +2742,26 @@ authentication. Your code store must persist and restore
 `Token.authenticationContext`, including refresh records. Leave legacy records
 without context rather than backfilling timestamps.
 
+### Sign in as someone else
+
+When a person acts as a user, such as a support person signed in to a
+customer's account, return `actor` (an RFC 8693 `act` claim) beside `user`
+from `authenticateUser`:
+
+```ts
+import type { ActorClaim } from "@udibo/oauth2/server";
+
+const actor: ActorClaim = { sub: "support-7", client_id: "support-console" };
+```
+
+`sub` names the person acting, and `client_id` names the client they signed
+in through. The code records the actor, the access token names it in `act`
+(introspection and the token readers report it), and no refresh token is
+issued, so the session ends when that access token expires. Your code store
+must persist and restore `AuthorizationCode.actor` (run the contract suite
+with `supportsActor: true`), and your token store must keep `Token.actor`; the
+grant refuses a code or token whose store dropped it.
+
 Claims are opt-in through the existing hooks. Use the credential's context in
 each response, rather than looking up the current session:
 

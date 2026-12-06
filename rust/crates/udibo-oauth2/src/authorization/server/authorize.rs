@@ -241,6 +241,7 @@ where
         options.nonce = params.nonce.as_deref();
         options.resource = resource.as_deref();
         options.authentication_context = authenticated.authentication_context.as_ref();
+        options.actor = authenticated.actor.as_ref();
         let code = grant.generate_authorization_code(options, &context).await?;
         set_query_parameter(&mut target.url, "code", code.code.expose_secret());
         Ok(redirect_to(&mut target.url, issuer.as_deref()))

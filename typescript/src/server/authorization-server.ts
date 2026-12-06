@@ -34,6 +34,7 @@ import { snapshotAuthenticationContext } from "../utils/authentication-context.t
 import type { Client } from "../models/client.ts";
 import type { User } from "../models/user.ts";
 import type {
+  ActorClaim,
   IntrospectionResponse,
   RefreshToken,
   Token,
@@ -779,7 +780,10 @@ export interface AuthorizeAuthenticationRequest<
  *   Supply only verified event claims in `authenticationContext`; the code,
  *   token and refresh descendants retain a snapshot. Omit unknown claims.
  *   Set `reauthenticated: true` only when the user actively authenticated in
- *   response to this authorization request.
+ *   response to this authorization request. Set `actor` (RFC 8693) when
+ *   someone else acts as the user, such as a support person: the code
+ *   records it, the access token names it in `act`, and no refresh token is
+ *   issued. Its `client_id` names the client the actor signed in through.
  * - `null` — explicit denial. The framework redirects the browser to
  *   `redirect_uri` with `error=access_denied`. Use this for "the user said
  *   no", not for "the user isn't signed in yet."
@@ -809,6 +813,7 @@ export type AuthenticateUserFn<App extends OAuth2Types = OAuth2Types> = (
       authorizedScope?: Scope;
       authenticationContext?: AuthenticationContext;
       reauthenticated?: boolean;
+      actor?: ActorClaim;
     }
   | Response
   | null
@@ -2523,6 +2528,7 @@ class AuthorizationServerClass<
         nonce: params.nonce ?? null,
         resource: resource ?? null,
         authenticationContext,
+        actor: authResult.actor ?? null,
       },
       services as unknown as AuthorizationCodeGrantServices<App>,
     );

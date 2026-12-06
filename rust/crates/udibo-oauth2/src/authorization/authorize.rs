@@ -7,7 +7,9 @@ use async_trait::async_trait;
 
 use super::Form;
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
-use crate::models::{AuthenticationContext, AuthenticationRequest, AuthorizeParameters};
+use crate::models::{
+    ActorClaim, AuthenticationContext, AuthenticationRequest, AuthorizeParameters,
+};
 use crate::scope::Scope;
 use crate::{OAuth2Types, Request, Response};
 
@@ -118,6 +120,11 @@ pub struct Authenticated<T: OAuth2Types> {
     /// `true` only when the user actively authenticated in response to this
     /// request, which `prompt=login` and `max_age=0` need.
     pub reauthenticated: bool,
+    /// The RFC 8693 actor acting for the user, such as a support person: the
+    /// code records it, the access token names it in `act`, and no refresh
+    /// token is issued. Its `client_id` names the client the actor signed in
+    /// through.
+    pub actor: Option<ActorClaim>,
 }
 
 impl<T: OAuth2Types> Authenticated<T> {
@@ -129,6 +136,7 @@ impl<T: OAuth2Types> Authenticated<T> {
             authorized_scope: None,
             authentication_context: None,
             reauthenticated: false,
+            actor: None,
         }
     }
 }

@@ -200,7 +200,11 @@ impl<C: Send + Sync> AuthenticateUser<App, C> for SignIn {
 `AuthorizeAuthentication` carries what the request asks of the sign-in, such
 as `prompt=login` and `max_age`. Set `reauthenticated` and
 `authentication_context` on `Authenticated` when the user signed in for this
-request; the server checks them before it issues a code. The
+request; the server checks them before it issues a code. Set `actor` (an
+RFC 8693 `ActorClaim`) when someone acts as the user, such as a support
+person: the access token names it in `act` and no refresh token is issued.
+Your code store must keep `AuthorizationCode::actor`, and the contract
+fixture's `supports_actor` checks it. The
 `udibo-oauth2-identity` crate supplies the sign-in itself: passwords, MFA,
 passkeys, sign-in links and external providers, behind one `IdentityService`.
 
