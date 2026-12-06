@@ -687,3 +687,11 @@ policy. A supplied issuer must always match the saved request. `UserInfo`
 requires a subject and compares it with the verified ID token when present.
 Protected requests can answer one DPoP nonce challenge with a fresh proof when
 their body is replayable.
+
+Custom grants receive `ServerServices`. `ResolveGrantScope` applies the
+application's scope policy. `GenerateToken` uses the configured policy and
+generator, caps both credentials before signing and returns them unsaved.
+Use `GrantRequest.PrepareResponse` before committing the complete token in
+the appropriate atomic store operation. `NewJWTTokenGenerator` supports
+resource-specific audiences, per-client signing algorithms, recorded
+authentication evidence, application claims, lifetime and size limits.
