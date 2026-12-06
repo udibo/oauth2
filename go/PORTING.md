@@ -611,3 +611,8 @@ pipeline. Writers serialize with an exclusive adjacent `.lock` file. If a
 process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
+
+For request-specific issuers or services, mount an `AuthorizationServerResolver`
+as an HTTP handler. It selects one configured server for the whole request.
+The application supplies the trusted tenant lookup and can reuse servers.
+Resolving an unknown tenant to a nil server fails closed.
