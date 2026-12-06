@@ -1,3 +1,9 @@
+## [0.104.3](https://github.com/udibo/oauth2/compare/0.104.2...0.104.3) (2026-12-06)
+
+### Bug Fixes
+
+* **client:** validate the check endpoint's answer in checkPermissions ([#625](https://github.com/udibo/oauth2/issues/625)) ([7a2f2f5](https://github.com/udibo/oauth2/commit/7a2f2f5d5fc39b11925a57fe51623cd00ffea3b6)), closes [#628](https://github.com/udibo/oauth2/issues/628)
+
 ## [0.104.2](https://github.com/udibo/oauth2/compare/0.104.1...0.104.2) (2026-12-06)
 
 ### Bug Fixes
