@@ -501,3 +501,8 @@ mapper. Provider requests refuse redirects and bound response time and size.
 Without a userinfo endpoint the mapper receives the token response directly.
 It explicitly chooses any fields to retain in the public profile. The Discord
 preset supplies its registered endpoints, default scopes and profile mapper.
+
+`external.NewAppleClientSecretFactory` validates the PKCS#8 developer key at
+construction and shares one signed assertion across concurrent exchanges.
+Lifetimes and renewal windows use whole-second Go durations. An injected
+clock governs renewal and prevents reuse of a future-dated cached assertion.
