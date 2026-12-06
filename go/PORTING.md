@@ -501,3 +501,8 @@ mapper. Provider requests refuse redirects and bound response time and size.
 Without a userinfo endpoint the mapper receives the token response directly.
 It explicitly chooses any fields to retain in the public profile. The Discord
 preset supplies its registered endpoints, default scopes and profile mapper.
+
+The GitHub preset requires S256 and retains the numeric user ID as an exact
+decimal string. It chooses a primary email, then a verified email, then the
+first listed address. A public profile email remains unverified when GitHub
+does not grant access to the email endpoint.

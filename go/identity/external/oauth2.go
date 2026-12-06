@@ -37,6 +37,10 @@ type OAuth2Options struct {
 	Transport                                              http.RoundTripper
 }
 
+func providerHTTP(transport http.RoundTripper) *http.Client {
+	return &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
 type oauthProvider struct {
 	o    OAuth2Options
 	http *http.Client
@@ -63,7 +67,7 @@ func NewOAuth2Provider(o OAuth2Options) (Provider, error) {
 	}
 	o.AuthorizationParams = maps.Clone(o.AuthorizationParams)
 	o.DefaultScopes = slices.Clone(o.DefaultScopes)
-	return &oauthProvider{o: o, http: &http.Client{Transport: o.Transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &oauthProvider{o: o, http: providerHTTP(o.Transport)}, nil
 }
 func (p *oauthProvider) Info() ProviderInfo {
 	return ProviderInfo{ID: p.o.ID, DisplayName: p.o.DisplayName, DefaultScopes: slices.Clone(p.o.DefaultScopes), UsesPKCE: p.o.UsesPKCE}
@@ -96,26 +100,34 @@ func (p *oauthProvider) AuthorizationURL(ctx context.Context, in AuthorizationIn
 	return u.String(), nil
 }
 
-func (p *oauthProvider) request(ctx context.Context, req *http.Request) (map[string]json.RawMessage, error) {
+func readProviderResponse(ctx context.Context, client *http.Client, provider string, req *http.Request) ([]byte, int, error) {
 	req.Header.Set("Accept", "application/json")
-	res, err := p.http.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, 0, ctx.Err()
 		}
-		return nil, &Error{p.o.ID, ProviderError, "provider request failed"}
+		return nil, 0, &Error{provider, ProviderError, "provider request failed"}
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, &Error{p.o.ID, ProviderError, fmt.Sprintf("provider returned HTTP %d", res.StatusCode)}
+		return nil, res.StatusCode, &Error{provider, ProviderError, fmt.Sprintf("provider returned HTTP %d", res.StatusCode)}
 	}
 	const limit = 64 * 1024
 	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil || len(data) > limit {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, 0, ctx.Err()
 		}
-		return nil, &Error{p.o.ID, ProviderError, "provider response was incomplete or exceeded 64 KiB"}
+		return nil, res.StatusCode, &Error{provider, ProviderError, "provider response was incomplete or exceeded 64 KiB"}
+	}
+	return data, res.StatusCode, nil
+}
+
+func (p *oauthProvider) request(ctx context.Context, req *http.Request) (map[string]json.RawMessage, error) {
+	data, _, err := readProviderResponse(ctx, p.http, p.o.ID, req)
+	if err != nil {
+		return nil, err
 	}
 	fields, err := jsonobject.Decode(data)
 	if err != nil || fields["error"] != nil {

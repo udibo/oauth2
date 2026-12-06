@@ -6,6 +6,7 @@ import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_expo
 
 const implemented: Record<string, string> = {
   RotatingSigningKeyProviderOptions: "current and previous arguments to NewRotatingSigningKeys",
+  githubProvider: "external.NewGitHubProvider", GithubProviderOptions: "external.GitHubOptions",
   oauth2Provider: "external.NewOAuth2Provider", OAuth2ProviderOptions: "external.OAuth2Options", OAuth2ProfileMapper: "external.ProfileMapper",
   OAuth2ProfileMapping: "external.Profile", OAuth2TokenResult: "external.TokenResult", discordProvider: "external.NewDiscordProvider", DiscordProviderOptions: "external.DiscordOptions",
   ExternalAuthError: "external.Error", ExternalAuthErrorCode: "external.ErrorCode", isExternalAuthError: "errors.As with *external.Error",
