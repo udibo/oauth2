@@ -157,6 +157,9 @@ pub struct TestPasskeyRegisterOptions {
     /// Send this attestation format and statement instead of `none`, as an
     /// authenticator that volunteers one would.
     pub attestation: Option<(String, TestCbor)>,
+    /// Report a cross-origin ceremony (`crossOrigin` true) run in an iframe
+    /// under this top-level origin.
+    pub top_origin: Option<String>,
 }
 
 /// Per-call overrides for [`TestPasskeyAuthenticator::authenticate`].
@@ -176,6 +179,9 @@ pub struct TestPasskeyAuthenticateOptions {
     /// Report only the backed-up flag (BS) this way, keeping backup
     /// eligibility, as a passkey whose backup lapsed or completed would.
     pub backed_up: Option<bool>,
+    /// Report a cross-origin ceremony (`crossOrigin` true) run in an iframe
+    /// under this top-level origin.
+    pub top_origin: Option<String>,
 }
 
 /// A credential a [`TestPasskeyAuthenticator`] holds.
@@ -338,6 +344,7 @@ impl TestPasskeyAuthenticator {
             "webauthn.create",
             &options.challenge,
             overrides.origin.as_deref().unwrap_or(&self.origin),
+            overrides.top_origin.as_deref(),
         );
         let (format, statement) = overrides
             .attestation
@@ -421,6 +428,7 @@ impl TestPasskeyAuthenticator {
             "webauthn.get",
             &options.challenge,
             overrides.origin.as_deref().unwrap_or(&self.origin),
+            overrides.top_origin.as_deref(),
         );
         let mut signed = auth_data.clone();
         signed.extend_from_slice(&digest(HashAlgorithm::Sha256, &client_data));
@@ -534,10 +542,21 @@ fn authenticator_data(
     out
 }
 
-fn client_data(kind: &str, challenge: &str, origin: &str) -> Vec<u8> {
-    json!({ "type": kind, "challenge": challenge, "origin": origin, "crossOrigin": false })
-        .to_string()
-        .into_bytes()
+fn client_data(kind: &str, challenge: &str, origin: &str, top_origin: Option<&str>) -> Vec<u8> {
+    match top_origin {
+        None => {
+            json!({ "type": kind, "challenge": challenge, "origin": origin, "crossOrigin": false })
+        }
+        Some(top_origin) => json!({
+            "type": kind,
+            "challenge": challenge,
+            "origin": origin,
+            "crossOrigin": true,
+            "topOrigin": top_origin,
+        }),
+    }
+    .to_string()
+    .into_bytes()
 }
 
 fn der_integer(bytes: &[u8]) -> Vec<u8> {

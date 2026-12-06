@@ -146,6 +146,7 @@ pub struct PasskeyRelyingParty {
     id: String,
     name: String,
     origins: Vec<String>,
+    top_origins: Vec<String>,
 }
 
 impl PasskeyRelyingParty {
@@ -171,7 +172,22 @@ impl PasskeyRelyingParty {
             id,
             name: name.into(),
             origins,
+            top_origins: Vec::new(),
         })
+    }
+
+    /// The top-level origins a cross-origin ceremony may run under: a
+    /// response from an iframe (`crossOrigin` true) is accepted only when its
+    /// `topOrigin` is one of these. None by default, so a ceremony embedded
+    /// in another site's page is refused. A browser that does not report
+    /// `topOrigin` cannot complete a cross-origin ceremony at all.
+    #[must_use]
+    pub fn with_top_origins(
+        mut self,
+        top_origins: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.top_origins = top_origins.into_iter().map(Into::into).collect();
+        self
     }
 
     /// The RP ID.
@@ -189,10 +205,16 @@ impl PasskeyRelyingParty {
         &self.origins
     }
 
+    /// The top-level origins a cross-origin ceremony may run under.
+    pub fn top_origins(&self) -> &[String] {
+        &self.top_origins
+    }
+
     fn expect<'a>(&'a self, challenge: &'a str) -> Expected<'a> {
         Expected {
             challenge,
             origins: &self.origins,
+            top_origins: &self.top_origins,
             rp_id: &self.id,
         }
     }
@@ -316,7 +338,8 @@ impl<'a> FinishPasskeyAuthentication<'a> {
 
 /// Passkey registration, sign-in and management over application-owned
 /// stores. Every passkey is discoverable, attestation is never requested,
-/// and user verification is preferred and reported rather than required, so
+/// and user verification is preferred and reported rather than required
+/// (unless [`PasskeyService::with_user_verification`] says otherwise), so
 /// security keys without a PIN still work as a second factor. Deciding what
 /// a verified passkey is worth, and minting the session, are the
 /// application's job.
@@ -330,6 +353,31 @@ pub struct PasskeyService {
     enforce: bool,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
     clock: Arc<dyn Clock>,
+    user_verification: UserVerification,
+}
+
+/// Whether a ceremony must verify the user (a PIN, biometric or device
+/// unlock), not just their presence.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum UserVerification {
+    /// Ask for user verification, accept a passkey without it, and report
+    /// whether it happened. Security keys without a PIN still work.
+    #[default]
+    Preferred,
+    /// Ask for user verification and refuse a registration or sign-in whose
+    /// authenticator did not verify the user. Use it when a passkey is the
+    /// only sign-in factor.
+    Required,
+}
+
+impl UserVerification {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Preferred => "preferred",
+            Self::Required => "required",
+        }
+    }
 }
 
 impl fmt::Debug for PasskeyService {
@@ -340,6 +388,7 @@ impl fmt::Debug for PasskeyService {
             .field("algorithms", &self.algorithms)
             .field("rate_limiter", &self.rate_limiter.is_some())
             .field("enforce", &self.enforce)
+            .field("user_verification", &self.user_verification)
             .finish_non_exhaustive()
     }
 }
@@ -358,6 +407,7 @@ impl PasskeyService {
             enforce: true,
             event_hook: None,
             clock: Arc::new(SystemClock),
+            user_verification: UserVerification::Preferred,
         }
     }
 
@@ -437,6 +487,14 @@ impl PasskeyService {
         self
     }
 
+    /// Whether registration and sign-in require user verification.
+    /// [`UserVerification::Preferred`] by default.
+    #[must_use]
+    pub fn with_user_verification(mut self, user_verification: UserVerification) -> Self {
+        self.user_verification = user_verification;
+        self
+    }
+
     /// The most passkeys one user may register.
     pub fn max_passkeys_per_user(&self) -> u32 {
         self.max_passkeys
@@ -499,7 +557,7 @@ impl PasskeyService {
             authenticator_selection: AuthenticatorSelectionCriteria {
                 resident_key: "required".to_owned(),
                 require_resident_key: true,
-                user_verification: "preferred".to_owned(),
+                user_verification: self.user_verification.as_str().to_owned(),
             },
             extensions,
             hints: Vec::new(),
@@ -565,6 +623,11 @@ impl PasskeyService {
                 .registration_failed(user_id, PasskeyRegistrationFailureReason::Invalid)
                 .await;
         };
+        if self.user_verification == UserVerification::Required && !verified.user_verified {
+            return self
+                .registration_failed(user_id, PasskeyRegistrationFailureReason::Invalid)
+                .await;
+        }
         let passkey = Passkey {
             credential_id: verified.credential_id,
             user_id: user_id.to_owned(),
@@ -635,7 +698,7 @@ impl PasskeyService {
             challenge: challenge.clone(),
             allow_credentials,
             timeout: self.timeout_ms(),
-            user_verification: "preferred".to_owned(),
+            user_verification: self.user_verification.as_str().to_owned(),
         };
         let ceremony_id = self
             .put_challenge(
@@ -742,6 +805,9 @@ impl PasskeyService {
         ) else {
             return Ok(failed(PasskeyVerifyFailureReason::Invalid).await);
         };
+        if self.user_verification == UserVerification::Required && !verified.user_verified {
+            return Ok(failed(PasskeyVerifyFailureReason::Invalid).await);
+        }
         if verified.multi_device != passkey.multi_device {
             return Ok(failed(PasskeyVerifyFailureReason::Invalid).await);
         }

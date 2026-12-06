@@ -59,6 +59,11 @@ export interface TestPasskeyAuthenticateOptions {
   origin?: string;
   /** Override the UV flag for this assertion. */
   userVerified?: boolean;
+  /**
+   * Report a cross-origin ceremony (`crossOrigin` true) run in an iframe
+   * under this top-level origin.
+   */
+  topOrigin?: string;
   /** Report this sign count instead of the next one. */
   signCount?: number;
   /**
@@ -103,6 +108,11 @@ export interface TestPasskeyRegisterOptions {
    * that volunteers one the relying party did not request would.
    */
   attestation?: { format: string; statement: Map<string, unknown> };
+  /**
+   * Report a cross-origin ceremony (`crossOrigin` true) run in an iframe
+   * under this top-level origin.
+   */
+  topOrigin?: string;
 }
 
 interface HeldCredential extends TestPasskeyCredential {
@@ -210,6 +220,7 @@ export class TestPasskeyAuthenticator {
       "webauthn.create",
       options.challenge,
       overrides.origin ?? this.#origin,
+      overrides.topOrigin,
     );
     const attestationObject = encodeCbor(
       new Map<string, unknown>([
@@ -273,6 +284,7 @@ export class TestPasskeyAuthenticator {
       "webauthn.get",
       options.challenge,
       overrides.origin ?? this.#origin,
+      overrides.topOrigin,
     );
     const signed = concat(
       authenticatorData,
@@ -427,9 +439,14 @@ function clientData(
   type: string,
   challenge: string,
   origin: string,
+  topOrigin: string | undefined,
 ): Uint8Array {
   return new TextEncoder().encode(
-    JSON.stringify({ type, challenge, origin, crossOrigin: false }),
+    JSON.stringify(
+      topOrigin === undefined
+        ? { type, challenge, origin, crossOrigin: false }
+        : { type, challenge, origin, crossOrigin: true, topOrigin },
+    ),
   );
 }
 

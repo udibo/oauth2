@@ -1328,7 +1328,10 @@
       "skip": "`start_authentication(&relying_party, user_id)` takes the fields as arguments."
     },
     "identity/passkeys/service.ts#PasskeyServiceOptions": {
-      "skip": "`PasskeyService::new(store, challenges)` with `with_max_passkeys_per_user`, `with_challenge_ttl`, `with_algorithms`, `with_rate_limiter`, `with_protection_mode`, `with_event_hook` and `with_clock`."
+      "skip": "`PasskeyService::new(store, challenges)` with `with_max_passkeys_per_user`, `with_challenge_ttl`, `with_algorithms`, `with_rate_limiter`, `with_protection_mode`, `with_event_hook`, `with_clock` and `with_user_verification`."
+    },
+    "identity/passkeys/service.ts#PasskeyUserVerification": {
+      "name": "UserVerification"
     },
     "identity/passkeys/service.ts#PasskeyRegistrationFailureReason": {
       "module": "events"

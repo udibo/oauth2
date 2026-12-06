@@ -60,3 +60,18 @@ equivalent GET.
 
 **What to do:** nothing, unless you mount routes from `ENDPOINT_METHODS` and
 something else already answers `POST /authorize` in your app.
+
+## Passkey ceremonies refuse cross-origin iframes and small RSA keys
+
+`PasskeyService` now refuses a registration or sign-in whose
+`clientDataJSON` says it ran in a cross-origin iframe (`crossOrigin` true, or
+a `topOrigin`), unless the top-level origin is listed in the relying party's
+new `topOrigins`. A cross-origin response without `topOrigin`, which some
+browsers send, is refused too. It also refuses a new RS256 passkey whose
+modulus is under 2048 or over 8192 bits; passkeys already stored keep signing
+in. A new `userVerification: "required"` option makes registration and
+sign-in ask for user verification and refuse a response without it.
+
+**What to do:** nothing if your sign-in page is never embedded in another
+site's page. If you embed it in a page you own on another origin, list that
+page's origin in `topOrigins`.

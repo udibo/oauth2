@@ -32,7 +32,7 @@ use udibo_oauth2_identity::passkeys::{
     MemoryPasskeyStore, PASSKEY_AMR, Passkey, PasskeyAddResult, PasskeyAlgorithm,
     PasskeyAuthenticationOptions, PasskeyConfigError, PasskeyRegistration, PasskeyRelyingParty,
     PasskeyService, PasskeyStore, PasskeyUse, PasskeyUser, PasskeyVerification,
-    PublicKeyCredentialParameters, UserHandle,
+    PublicKeyCredentialParameters, UserHandle, UserVerification,
 };
 use udibo_oauth2_identity::rate_limit::{
     DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter,
@@ -2344,6 +2344,62 @@ mod spec {
         assert_eq!(rust_defaults(&spec), spec.defaults);
     }
 
+    /// Registers a passkey whose credential key is an RS256 key with this
+    /// modulus, by rewriting an EdDSA registration's attested key; a `none`
+    /// attestation signs nothing, so the response stays valid otherwise.
+    fn register_rsa_key(modulus: Vec<u8>) -> PasskeyRegistration {
+        let setup = setup();
+        block_on(async {
+            let ceremony = setup
+                .passkeys
+                .start_registration(&rp(), &ada())
+                .await
+                .unwrap();
+            let mut response = authenticator()
+                .register(&ceremony.options, TestPasskeyRegisterOptions::default())
+                .unwrap();
+            let attestation = base64url_decode(&response.response.attestation_object).unwrap();
+            let marker = b"authData";
+            let at = attestation
+                .windows(marker.len())
+                .position(|window| window == marker)
+                .unwrap()
+                + marker.len();
+            let auth_data = match attestation[at] {
+                0x58 => &attestation[at + 2..],
+                0x59 => &attestation[at + 3..],
+                other => panic!("unexpected authData header {other:#x}"),
+            };
+            let key_start = 55 + usize::from(u16::from_be_bytes([auth_data[53], auth_data[54]]));
+            let mut rewritten = auth_data[..key_start].to_vec();
+            rewritten.extend(
+                TestCbor::Map(vec![
+                    (TestCbor::Int(1), TestCbor::Int(3)),
+                    (TestCbor::Int(3), TestCbor::Int(-257)),
+                    (TestCbor::Int(-1), TestCbor::Bytes(modulus)),
+                    (TestCbor::Int(-2), TestCbor::Bytes(vec![1, 0, 1])),
+                ])
+                .encode(),
+            );
+            response.response.attestation_object = base64url_encode(
+                &TestCbor::Map(vec![
+                    (TestCbor::Text("fmt".into()), TestCbor::Text("none".into())),
+                    (TestCbor::Text("attStmt".into()), TestCbor::Map(Vec::new())),
+                    (
+                        TestCbor::Text("authData".into()),
+                        TestCbor::Bytes(rewritten),
+                    ),
+                ])
+                .encode(),
+            );
+            setup
+                .passkeys
+                .finish_registration(&rp(), &ceremony.ceremony_id, ADA, &response, None)
+                .await
+                .unwrap()
+        })
+    }
+
     fn follows(rule: &str) {
         match rule {
             "backup-eligibility-unchanged" => {
@@ -2401,6 +2457,160 @@ mod spec {
                     not_registered(PasskeyRegistrationFailureReason::Invalid)
                 );
             }
+            "rsa-key-size" => {
+                let modulus = |bytes: usize, leading_zeros: usize| {
+                    let mut out = vec![0; leading_zeros];
+                    out.extend(std::iter::repeat_n(0xc5, bytes));
+                    out
+                };
+                let registered = |modulus| {
+                    matches!(
+                        register_rsa_key(modulus),
+                        PasskeyRegistration::Registered { .. }
+                    )
+                };
+                assert!(registered(modulus(256, 0)));
+                assert!(registered(modulus(1024, 0)));
+                assert!(registered(modulus(256, 1)));
+                for too_small_or_large in [modulus(128, 0), modulus(255, 1), modulus(1025, 0)] {
+                    assert_eq!(
+                        register_rsa_key(too_small_or_large),
+                        not_registered(PasskeyRegistrationFailureReason::Invalid)
+                    );
+                }
+            }
+            "cross-origin-refused" => {
+                let portal = "https://portal.example.net";
+                for top_origins in [None, Some(vec![portal])] {
+                    let party = match &top_origins {
+                        None => rp(),
+                        Some(top_origins) => rp().with_top_origins(top_origins.clone()),
+                    };
+                    let setup = setup();
+                    let key = authenticator();
+                    let registered = block_on(async {
+                        let ceremony = setup
+                            .passkeys
+                            .start_registration(&party, &ada())
+                            .await
+                            .unwrap();
+                        let response = key
+                            .register(
+                                &ceremony.options,
+                                TestPasskeyRegisterOptions {
+                                    top_origin: Some(portal.to_owned()),
+                                    ..Default::default()
+                                },
+                            )
+                            .unwrap();
+                        setup
+                            .passkeys
+                            .finish_registration(
+                                &party,
+                                &ceremony.ceremony_id,
+                                ADA,
+                                &response,
+                                None,
+                            )
+                            .await
+                            .unwrap()
+                    });
+                    if top_origins.is_none() {
+                        assert_eq!(
+                            registered,
+                            not_registered(PasskeyRegistrationFailureReason::Invalid)
+                        );
+                        continue;
+                    }
+                    assert!(matches!(registered, PasskeyRegistration::Registered { .. }));
+                    let sign_in_under = |top_origin: &str| {
+                        block_on(async {
+                            let ceremony = setup
+                                .passkeys
+                                .start_authentication(&party, None)
+                                .await
+                                .unwrap();
+                            let response = key
+                                .authenticate(
+                                    &ceremony.options,
+                                    TestPasskeyAuthenticateOptions {
+                                        top_origin: Some(top_origin.to_owned()),
+                                        ..Default::default()
+                                    },
+                                )
+                                .unwrap();
+                            setup
+                                .passkeys
+                                .finish_authentication(
+                                    &party,
+                                    &ceremony.ceremony_id,
+                                    &response,
+                                    FinishPasskeyAuthentication::default(),
+                                )
+                                .await
+                                .unwrap()
+                        })
+                    };
+                    assert!(verified(&sign_in_under(portal)));
+                    assert_eq!(
+                        sign_in_under("https://evil.example"),
+                        refused(PasskeyVerifyFailureReason::Invalid)
+                    );
+                }
+            }
+            "user-verification-required" => {
+                let setup = setup_with(|service| {
+                    service.with_user_verification(UserVerification::Required)
+                });
+                block_on(async {
+                    let ceremony = setup
+                        .passkeys
+                        .start_registration(&rp(), &ada())
+                        .await
+                        .unwrap();
+                    assert_eq!(
+                        ceremony
+                            .options
+                            .authenticator_selection
+                            .user_verification
+                            .as_str(),
+                        "required"
+                    );
+                    let response = authenticator()
+                        .with_user_verified(false)
+                        .register(&ceremony.options, TestPasskeyRegisterOptions::default())
+                        .unwrap();
+                    assert_eq!(
+                        setup
+                            .passkeys
+                            .finish_registration(&rp(), &ceremony.ceremony_id, ADA, &response, None)
+                            .await
+                            .unwrap(),
+                        not_registered(PasskeyRegistrationFailureReason::Invalid)
+                    );
+                    let ceremony = setup
+                        .passkeys
+                        .start_authentication(&rp(), None)
+                        .await
+                        .unwrap();
+                    assert_eq!(ceremony.options.user_verification.as_str(), "required");
+                });
+                let key = authenticator();
+                register(&setup.passkeys, &key);
+                assert_eq!(
+                    sign_in_with(
+                        &setup.passkeys,
+                        &key,
+                        TestPasskeyAuthenticateOptions {
+                            user_verified: Some(false),
+                            ..Default::default()
+                        },
+                        None,
+                    )
+                    .unwrap(),
+                    refused(PasskeyVerifyFailureReason::Invalid)
+                );
+            }
             other => panic!("no probe for the passkey rule {other}"),
         }
     }
@@ -2408,7 +2618,7 @@ mod spec {
     #[test]
     fn follows_every_rule_the_spec_declares() {
         let spec = passkeys_spec();
-        assert_eq!(spec.rules.len(), 2);
+        assert_eq!(spec.rules.len(), 5);
         for rule in &spec.rules {
             follows(rule);
         }

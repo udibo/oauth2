@@ -485,6 +485,14 @@ mod client_data {
     use super::*;
 
     fn check(json: &[u8], ceremony: Ceremony) -> Result<Vec<u8>, Invalid> {
+        check_with_top_origins(json, ceremony, &[])
+    }
+
+    fn check_with_top_origins(
+        json: &[u8],
+        ceremony: Ceremony,
+        top_origins: &[String],
+    ) -> Result<Vec<u8>, Invalid> {
         let origins = origins();
         check_client_data(
             &base64url_encode(json),
@@ -492,9 +500,17 @@ mod client_data {
             &Expected {
                 challenge: CHALLENGE,
                 origins: &origins,
+                top_origins,
                 rp_id: RP_ID,
             },
         )
+    }
+
+    fn create(extra: &str) -> Vec<u8> {
+        format!(
+            r#"{{"type":"webauthn.create","challenge":"{CHALLENGE}","origin":"{ORIGIN}"{extra}}}"#
+        )
+        .into_bytes()
     }
 
     fn get(extra: &str) -> Vec<u8> {
@@ -541,18 +557,59 @@ mod client_data {
     }
 
     #[test]
-    fn refuses_any_top_origin_on_sign_in() {
-        assert_eq!(
-            check(&get(r#","topOrigin":"https://a.test""#), Ceremony::Get),
-            Err(Invalid)
-        );
-        assert_eq!(
-            check(&get(r#","topOrigin":{}"#), Ceremony::Get),
-            Err(Invalid)
-        );
-        assert!(check(&get(r#","topOrigin":"""#), Ceremony::Get).is_ok());
-        assert!(check(&get(r#","topOrigin":null"#), Ceremony::Get).is_ok());
-        assert!(check(&get(r#","topOrigin":0"#), Ceremony::Get).is_ok());
+    fn refuses_a_cross_origin_ceremony_by_default() {
+        for ceremony in [Ceremony::Create, Ceremony::Get] {
+            let json = |extra: &str| match ceremony {
+                Ceremony::Create => create(extra),
+                Ceremony::Get => get(extra),
+            };
+            for extra in [
+                r#","crossOrigin":true"#,
+                r#","crossOrigin":true,"topOrigin":"https://a.test""#,
+                r#","crossOrigin":1"#,
+                r#","topOrigin":"https://a.test""#,
+                r#","crossOrigin":false,"topOrigin":"https://a.test""#,
+                r#","topOrigin":{}"#,
+            ] {
+                assert_eq!(check(&json(extra), ceremony), Err(Invalid), "{extra}");
+            }
+            for extra in [
+                r#","crossOrigin":false"#,
+                r#","crossOrigin":null"#,
+                r#","topOrigin":"""#,
+                r#","topOrigin":null"#,
+                r#","topOrigin":0"#,
+            ] {
+                assert!(check(&json(extra), ceremony).is_ok(), "{extra}");
+            }
+        }
+    }
+
+    #[test]
+    fn accepts_a_cross_origin_ceremony_only_under_an_allowed_top_origin() {
+        let allowed = vec!["https://portal.test".to_owned()];
+        for ceremony in [Ceremony::Create, Ceremony::Get] {
+            let json = |extra: &str| match ceremony {
+                Ceremony::Create => create(extra),
+                Ceremony::Get => get(extra),
+            };
+            let accepted = |extra: &str| check_with_top_origins(&json(extra), ceremony, &allowed);
+            assert!(accepted(r#","crossOrigin":true,"topOrigin":"https://portal.test""#).is_ok());
+            assert_eq!(
+                accepted(r#","crossOrigin":true,"topOrigin":"https://evil.test""#),
+                Err(Invalid)
+            );
+            assert_eq!(accepted(r#","crossOrigin":true"#), Err(Invalid));
+            assert_eq!(
+                accepted(r#","crossOrigin":true,"topOrigin":["https://portal.test"]"#),
+                Err(Invalid)
+            );
+            assert_eq!(
+                accepted(r#","crossOrigin":false,"topOrigin":"https://portal.test""#),
+                Err(Invalid)
+            );
+            assert!(accepted("").is_ok());
+        }
     }
 
     #[test]
@@ -620,6 +677,7 @@ mod ceremonies {
             &Expected {
                 challenge: CHALLENGE,
                 origins: &origins,
+                top_origins: &[],
                 rp_id: RP_ID,
             },
             &[PasskeyAlgorithm::EdDsa],
@@ -688,6 +746,7 @@ mod ceremonies {
             &Expected {
                 challenge: CHALLENGE,
                 origins: &origins,
+                top_origins: &[],
                 rp_id: RP_ID,
             },
             cose,

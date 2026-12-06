@@ -1357,7 +1357,68 @@ describe("PasskeyService management", () => {
       () => new PasskeyService({ ...base, challengeTtlMs: 1.5 }),
       TypeError,
     );
+    thrown(
+      () =>
+        new PasskeyService({
+          ...base,
+          userVerification: "discouraged" as "preferred",
+        }),
+      TypeError,
+    );
     expect(new PasskeyService(base).maxPasskeysPerUser).toBe(25);
+  });
+
+  it("refuses a cross-origin registration whose browser reports no top origin", async () => {
+    const { passkeys } = setup();
+    const relyingParty = { ...RP, topOrigins: ["https://portal.example.net"] };
+    const register = async (extra: Record<string, unknown>) => {
+      const { ceremonyId, options } = await passkeys.startRegistration({
+        relyingParty,
+        user: ADA,
+      });
+      const response = await new TestPasskeyAuthenticator({
+        origin: ORIGIN,
+      }).register(options);
+      const clientData = JSON.parse(
+        new TextDecoder().decode(
+          base64urlDecode(response.response.clientDataJSON),
+        ),
+      );
+      return await passkeys.finishRegistration({
+        relyingParty,
+        ceremonyId,
+        userId: ADA.id,
+        response: {
+          ...response,
+          response: {
+            ...response.response,
+            clientDataJSON: base64urlEncode(
+              new TextEncoder().encode(
+                JSON.stringify({ ...clientData, ...extra }),
+              ),
+            ),
+          },
+        },
+      });
+    };
+    expect(await register({ crossOrigin: true })).toEqual({
+      registered: false,
+      reason: "invalid",
+    });
+    expect(
+      await register({
+        crossOrigin: false,
+        topOrigin: relyingParty.topOrigins[0],
+      }),
+    ).toEqual({ registered: false, reason: "invalid" });
+    expect(
+      (
+        await register({
+          crossOrigin: true,
+          topOrigin: relyingParty.topOrigins[0],
+        })
+      ).registered,
+    ).toBe(true);
   });
 
   it("names the passkey amr value", () => {

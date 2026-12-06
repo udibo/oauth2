@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { assert, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,7 @@ import {
   type PasskeyAlgorithm,
   type PasskeyRelyingParty,
   PasskeyService,
+  type PasskeyServiceOptions,
 } from "./identity/passkeys/service.ts";
 import { isJwtExpired, isPast } from "./utils/_expiry.ts";
 import {
@@ -981,10 +983,55 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
     return value;
   }
 
-  function createPasskeys(): PasskeyService {
+  function createPasskeys(
+    options: Partial<PasskeyServiceOptions> = {},
+  ): PasskeyService {
     return new PasskeyService({
       store: new MemoryPasskeyStore(),
       challenges: new MemoryPasskeyChallengeStore(),
+      ...options,
+    });
+  }
+
+  async function registerRsaKey(modulus: Uint8Array) {
+    const passkeys = createPasskeys();
+    const { ceremonyId, options } = await passkeys.startRegistration({
+      relyingParty,
+      user,
+    });
+    const response = await new TestPasskeyAuthenticator({ origin }).register(
+      options,
+    );
+    const attestation = isoCBOR.decodeFirst<Map<string, unknown>>(
+      isoBase64URL.toBuffer(response.response.attestationObject),
+    );
+    const authData = attestation.get("authData") as Uint8Array;
+    const keyStart = 55 + ((authData[53]! << 8) | authData[54]!);
+    const rsaKey = isoCBOR.encode(
+      new Map<number, unknown>([
+        [1, 3],
+        [3, -257],
+        [-1, modulus],
+        [-2, new Uint8Array([1, 0, 1])],
+      ]) as never,
+    );
+    const rewritten = new Uint8Array(keyStart + rsaKey.length);
+    rewritten.set(authData.subarray(0, keyStart));
+    rewritten.set(rsaKey, keyStart);
+    attestation.set("authData", rewritten);
+    return await passkeys.finishRegistration({
+      relyingParty,
+      ceremonyId,
+      userId: user.id,
+      response: {
+        ...response,
+        response: {
+          ...response.response,
+          attestationObject: isoBase64URL.fromBuffer(
+            isoCBOR.encode(attestation as never),
+          ),
+        },
+      },
     });
   }
 
@@ -1151,6 +1198,105 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
         },
       );
       expect(malformed).toEqual({ registered: false, reason: "invalid" });
+    },
+    "rsa-key-size": async () => {
+      const modulus = (bytes: number, leadingZeros = 0) => {
+        const out = new Uint8Array(leadingZeros + bytes).fill(0xc5);
+        out.fill(0, 0, leadingZeros);
+        return out;
+      };
+      expect((await registerRsaKey(modulus(256))).registered).toBe(true);
+      expect((await registerRsaKey(modulus(1024))).registered).toBe(true);
+      expect((await registerRsaKey(modulus(256, 1))).registered).toBe(true);
+      for (const tooSmallOrLarge of [
+        modulus(128),
+        modulus(255, 1),
+        modulus(1025),
+      ]) {
+        expect(await registerRsaKey(tooSmallOrLarge)).toEqual({
+          registered: false,
+          reason: "invalid",
+        });
+      }
+    },
+    "cross-origin-refused": async () => {
+      const portal = "https://portal.example.net";
+      for (const topOrigins of [undefined, [portal]]) {
+        const party = {
+          ...relyingParty,
+          ...(topOrigins ? { topOrigins } : {}),
+        };
+        const passkeys = createPasskeys();
+        const authenticator = new TestPasskeyAuthenticator({ origin });
+        const registration = await passkeys.startRegistration({
+          relyingParty: party,
+          user,
+        });
+        const registered = await passkeys.finishRegistration({
+          relyingParty: party,
+          ceremonyId: registration.ceremonyId,
+          userId: user.id,
+          response: await authenticator.register(registration.options, {
+            topOrigin: portal,
+          }),
+        });
+        expect(registered.registered).toBe(topOrigins !== undefined);
+        if (!registered.registered) {
+          expect(registered).toEqual({ registered: false, reason: "invalid" });
+          continue;
+        }
+        const signIn = async (topOrigin: string) => {
+          const { ceremonyId, options } = await passkeys.startAuthentication({
+            relyingParty: party,
+          });
+          return await passkeys.finishAuthentication({
+            relyingParty: party,
+            ceremonyId,
+            response: await authenticator.authenticate(options, { topOrigin }),
+          });
+        };
+        expect((await signIn(portal)).valid).toBe(true);
+        expect(await signIn("https://evil.example")).toEqual({
+          valid: false,
+          reason: "invalid",
+        });
+      }
+    },
+    "user-verification-required": async () => {
+      const passkeys = createPasskeys({ userVerification: "required" });
+      const registration = await passkeys.startRegistration({
+        relyingParty,
+        user,
+      });
+      expect(
+        registration.options.authenticatorSelection?.userVerification,
+      ).toBe("required");
+      expect(
+        await passkeys.finishRegistration({
+          relyingParty,
+          ceremonyId: registration.ceremonyId,
+          userId: user.id,
+          response: await new TestPasskeyAuthenticator({
+            origin,
+            userVerified: false,
+          }).register(registration.options),
+        }),
+      ).toEqual({ registered: false, reason: "invalid" });
+      const authenticator = new TestPasskeyAuthenticator({ origin });
+      expect((await register(passkeys, authenticator)).registered).toBe(true);
+      const { ceremonyId, options } = await passkeys.startAuthentication({
+        relyingParty,
+      });
+      expect(options.userVerification).toBe("required");
+      expect(
+        await passkeys.finishAuthentication({
+          relyingParty,
+          ceremonyId,
+          response: await authenticator.authenticate(options, {
+            userVerified: false,
+          }),
+        }),
+      ).toEqual({ valid: false, reason: "invalid" });
     },
   };
 

@@ -47,6 +47,7 @@ const FLAG_ED: u8 = 1 << 7;
 pub(crate) struct Expected<'a> {
     pub(crate) challenge: &'a str,
     pub(crate) origins: &'a [String],
+    pub(crate) top_origins: &'a [String],
     pub(crate) rp_id: &'a str,
 }
 
@@ -188,6 +189,8 @@ struct ClientData {
     origin: Option<Value>,
     #[serde(rename = "tokenBinding")]
     token_binding: Option<Value>,
+    #[serde(rename = "crossOrigin")]
+    cross_origin: Option<Value>,
     #[serde(rename = "topOrigin")]
     top_origin: Option<Value>,
 }
@@ -227,11 +230,10 @@ fn check_client_data(
     {
         return Err(Invalid);
     }
-    if let Ceremony::Get = ceremony
-        && truthy(data.top_origin.as_ref())
+    if (truthy(data.cross_origin.as_ref()) || truthy(data.top_origin.as_ref()))
+        && !(truthy(data.cross_origin.as_ref())
+            && matches!(&data.top_origin, Some(Value::String(top)) if expected.top_origins.iter().any(|allowed| allowed == top)))
     {
-        // SimpleWebAuthn refuses any top origin when no `expectedTopOrigin`
-        // is passed, as the service never does, whatever `crossOrigin` says.
         return Err(Invalid);
     }
     let origin_allowed = match &data.origin {

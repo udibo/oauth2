@@ -72,7 +72,25 @@ export interface PasskeyRelyingParty {
    * refused — this check is what makes a passkey phishing-resistant.
    */
   origins: readonly string[];
+  /**
+   * The top-level origins a cross-origin ceremony may run under. A response
+   * from an iframe (`crossOrigin` true) is accepted only when its
+   * `topOrigin` is one of these. Empty by default, so a ceremony embedded in
+   * another site's page is refused. A browser that does not report
+   * `topOrigin` cannot complete a cross-origin ceremony at all.
+   */
+  topOrigins?: readonly string[];
 }
+
+/**
+ * Whether a ceremony must verify the user (a PIN, biometric or device
+ * unlock), not just their presence. `"preferred"` asks for it, accepts a
+ * passkey without it and reports whether it happened, so security keys
+ * without a PIN still work. `"required"` refuses a registration or sign-in
+ * whose authenticator did not verify the user; use it when a passkey is the
+ * only sign-in factor.
+ */
+export type PasskeyUserVerification = "preferred" | "required";
 
 /** The account a new passkey is created for. */
 export interface PasskeyUser {
@@ -276,6 +294,11 @@ export interface PasskeyServiceOptions {
   onEvent?: IdentityEventHook;
   /** Time source for ceremony expiry and passkey timestamps. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
+  /**
+   * Whether registration and sign-in require user verification. Defaults to
+   * `"preferred"`.
+   */
+  userVerification?: PasskeyUserVerification;
 }
 
 /** A started ceremony: send `options` to the browser and keep `ceremonyId`. */
@@ -496,6 +519,7 @@ export class PasskeyService {
   readonly #maxPasskeys: number;
   readonly #challengeTtlMs: number;
   readonly #clock: Clock;
+  readonly #userVerification: PasskeyUserVerification;
   readonly #algorithms: readonly PasskeyAlgorithm[];
   readonly #algorithmIds: number[];
   #runtimeSupport?: Promise<PasskeyAlgorithm | undefined>;
@@ -507,8 +531,9 @@ export class PasskeyService {
    * Builds the service around app-owned stores.
    *
    * @throws {TypeError} when `maxPasskeysPerUser` or `challengeTtlMs` is not a
-   * positive integer, or `algorithms` is empty, repeats an algorithm, or names
-   * one this service does not support, so a miswired deploy fails at startup.
+   * positive integer, `algorithms` is empty, repeats an algorithm, or names
+   * one this service does not support, or `userVerification` is neither
+   * `"preferred"` nor `"required"`, so a miswired deploy fails at startup.
    */
   constructor(options: PasskeyServiceOptions) {
     const max = options.maxPasskeysPerUser ?? DEFAULT_MAX_PASSKEYS;
@@ -519,11 +544,16 @@ export class PasskeyService {
     if (!Number.isInteger(ttl) || ttl <= 0) {
       throw new TypeError("challengeTtlMs must be a positive integer");
     }
+    const userVerification = options.userVerification ?? "preferred";
+    if (userVerification !== "preferred" && userVerification !== "required") {
+      throw new TypeError('userVerification must be "preferred" or "required"');
+    }
     this.#store = options.store;
     this.#challenges = options.challenges;
     this.#maxPasskeys = max;
     this.#challengeTtlMs = ttl;
     this.#clock = options.clock ?? systemClock;
+    this.#userVerification = userVerification;
     this.#algorithms = validateAlgorithms(
       options.algorithms ?? DEFAULT_PASSKEY_ALGORITHMS,
     );
@@ -590,7 +620,7 @@ export class PasskeyService {
       authenticatorSelection: {
         residentKey: "required",
         requireResidentKey: true,
-        userVerification: "preferred",
+        userVerification: this.#userVerification,
       },
       supportedAlgorithmIDs: this.#algorithmIds,
     });
@@ -629,6 +659,9 @@ export class PasskeyService {
     ) {
       return await this.#registrationFailed(userId, "invalid");
     }
+    if (!crossOriginAllowed(options.response, relyingParty)) {
+      return await this.#registrationFailed(userId, "invalid");
+    }
     let verified;
     try {
       verified = await verifyRegistrationResponse({
@@ -637,7 +670,7 @@ export class PasskeyService {
         expectedOrigin: [...relyingParty.origins],
         expectedRPID: relyingParty.id,
         requireUserPresence: true,
-        requireUserVerification: false,
+        requireUserVerification: this.#userVerification === "required",
         supportedAlgorithmIDs: this.#algorithmIds,
       });
     } catch {
@@ -708,7 +741,7 @@ export class PasskeyService {
       rpID: relyingParty.id,
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       timeout: this.#challengeTtlMs,
-      userVerification: "preferred",
+      userVerification: this.#userVerification,
       ...(allowCredentials ? { allowCredentials } : {}),
     });
     const ceremonyId = await this.#putChallenge({
@@ -781,12 +814,18 @@ export class PasskeyService {
         boundUserId ?? passkey.userId,
       );
     }
+    if (!crossOriginAllowed(response, relyingParty)) {
+      return await this.#verifyFailed("invalid", credentialId, passkey.userId);
+    }
     let verified;
     try {
       verified = await verifyAuthenticationResponse({
         response,
         expectedChallenge: challenge.challenge,
         expectedOrigin: [...relyingParty.origins],
+        ...(relyingParty.topOrigins?.length
+          ? { expectedTopOrigin: [...relyingParty.topOrigins] }
+          : {}),
         expectedRPID: relyingParty.id,
         credential: {
           id: passkey.credentialId,
@@ -794,7 +833,7 @@ export class PasskeyService {
           counter: 0,
           transports: passkey.transports,
         },
-        requireUserVerification: false,
+        requireUserVerification: this.#userVerification === "required",
       });
     } catch {
       return await this.#verifyFailed("invalid", credentialId, passkey.userId);
@@ -1038,7 +1077,12 @@ function keyMatchesItsAlgorithm(
     case "ES256":
       return keyType === 2 && curveOrPublic === 1;
     case "RS256":
-      return keyType === 3;
+      return (
+        keyType === 3 &&
+        curveOrPublic instanceof Uint8Array &&
+        bitLength(curveOrPublic) >= RSA_MIN_BITS &&
+        bitLength(curveOrPublic) <= RSA_MAX_BITS
+      );
     case "ML-DSA-44":
     case "ML-DSA-65":
     case "ML-DSA-87":
@@ -1048,6 +1092,42 @@ function keyMatchesItsAlgorithm(
         curveOrPublic.byteLength === ML_DSA_PUBLIC_KEY_BYTES[algorithm]
       );
   }
+}
+
+const RSA_MIN_BITS = 2048;
+const RSA_MAX_BITS = 8192;
+
+function bitLength(bytes: Uint8Array): number {
+  const start = bytes.findIndex((byte) => byte !== 0);
+  if (start === -1) return 0;
+  return (bytes.length - start - 1) * 8 + (32 - Math.clz32(bytes[start]!));
+}
+
+function crossOriginAllowed(
+  response: { response?: { clientDataJSON?: unknown } },
+  relyingParty: PasskeyRelyingParty,
+): boolean {
+  const encoded = response?.response?.clientDataJSON;
+  if (typeof encoded !== "string") return true;
+  let clientData: unknown;
+  try {
+    clientData = JSON.parse(
+      new TextDecoder().decode(isoBase64URL.toBuffer(encoded)),
+    );
+  } catch {
+    return true;
+  }
+  if (typeof clientData !== "object" || clientData === null) return true;
+  const { crossOrigin, topOrigin } = clientData as {
+    crossOrigin?: unknown;
+    topOrigin?: unknown;
+  };
+  if (!crossOrigin && !topOrigin) return true;
+  return (
+    Boolean(crossOrigin) &&
+    typeof topOrigin === "string" &&
+    (relyingParty.topOrigins ?? []).includes(topOrigin)
+  );
 }
 
 function validateAlgorithms(

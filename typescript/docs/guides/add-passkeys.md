@@ -31,7 +31,16 @@ forms (`@udibo/oauth2/react/components`) and the test authenticator
   identifier.
 - **User verification is preferred and reported.** A passkey unlocked with a
   PIN or biometric reports `userVerified: true`; a security key without a PIN
-  still works and reports `false`. You decide what each is worth.
+  still works and reports `false`. You decide what each is worth. When a
+  passkey is the only sign-in factor, pass `userVerification: "required"` to
+  the service: the options then ask for it, and a registration or sign-in
+  without it fails as `invalid`.
+- **No ceremonies inside another site's page.** A response from a cross-origin
+  iframe fails as `invalid` unless its top-level origin is listed in the
+  relying party's `topOrigins`. A browser that does not report the top-level
+  origin cannot run a cross-origin ceremony at all.
+- **RSA keys are 2048 to 8192 bits.** A registration with a smaller or larger
+  RS256 key fails as `invalid`.
 - **Nothing reveals which accounts exist.** Sign-in without a known user sends
   no credential list.
 - **Single-use challenges** that expire after five minutes, a cap of 25 passkeys
@@ -69,6 +78,20 @@ cover `app.example.com`), and a passkey works only on hosts under it. Pick the
 narrowest host that serves your sign-in page: moving sign-in to a different
 domain later means people add new passkeys there. Development hosts such as
 `localhost` are a separate set of passkeys from production.
+
+If your sign-in form is embedded in an iframe on a page you own on another
+origin, list that page's origin in `topOrigins`:
+
+```ts
+import type { PasskeyRelyingParty } from "@udibo/oauth2/identity/passkeys";
+
+const embedded: PasskeyRelyingParty = {
+  id: "login.example.com",
+  name: "Example",
+  origins: ["https://login.example.com"],
+  topOrigins: ["https://app.example.net"],
+};
+```
 
 ## Implement the stores
 
