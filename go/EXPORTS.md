@@ -352,7 +352,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `DEFAULT_PBKDF2_ITERATIONS` | identity.DefaultPasswordIterations | Available |
-| `generateSalt` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `generateSalt` | identity.NewPasswordSalt | Available |
 | `hashPassword` | oauthcrypto.PasswordHash (raw digest) | Available |
 | `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
 | `PasswordCredential` | identity.PasswordCredential | Available |
@@ -413,8 +413,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OtpRecord` | identity.OTPRecord | Available |
 | `OtpStore` | identity.OTPStore | Available |
 | `RequestedOtp` | identity.IssuedOTP | Available |
-| `RequestOtpOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `VerifyOtpOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `RequestOtpOptions` | arguments to identity.EmailOTP.Request | Available |
+| `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify | Available |
 | `VerifyOtpResult` | identity.OTPStatus | Available |
 | `AccountLockout` | identity.AccountLockout | Available |
 | `AccountLockoutLike` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -429,12 +429,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IdentityEventHook` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `SignInCodeFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `SignInFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityErrorCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityErrorOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityErrorStatus` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `identityErrorStatus` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `isIdentityError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityError` | identity.AccountError | Available |
+| `IdentityErrorCode` | identity.AccountError.Code | Available |
+| `IdentityErrorOptions` | identity.AccountError fields and Unwrap | Available |
+| `IdentityErrorStatus` | HTTP status returned by identity.AccountError.HTTPStatus | Available |
+| `identityErrorStatus` | identity.AccountError.HTTPStatus | Available |
+| `isIdentityError` | errors.As with *identity.AccountError | Available |
 | `MemoryRateLimitStore` | identity.MemoryRateLimitStore | Available |
 | `RateLimiter` | identity.RateLimiter | Available |
 | `RateLimiterLike` | identity.AttemptLimiter | Available |
