@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -32,6 +33,7 @@ type pendingAuthorization struct {
 	client                            *DirectClient
 	state, verifier, redirect, issuer string
 	requireIssuer                     bool
+	maxAge                            RecordedMaxAge
 	expires                           time.Time
 	used                              atomic.Bool
 }
@@ -43,7 +45,11 @@ func (c *DirectClient) Authorize(ctx context.Context, redirectURI string, scope 
 }
 
 // AuthorizeWithParams adds non-reserved provider parameters to the request.
-func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI string, scope Scope, extra map[string]string) (result *AuthorizationRequest, failure error) {
+func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI string, scope Scope, extra map[string]string) (*AuthorizationRequest, error) {
+	return c.authorize(ctx, redirectURI, scope, extra, RecordedMaxAge{})
+}
+
+func (c *DirectClient) authorize(ctx context.Context, redirectURI string, scope Scope, extra map[string]string, maxAge RecordedMaxAge) (result *AuthorizationRequest, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if err := safeRedirectURI(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return nil, err
@@ -97,6 +103,23 @@ func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI stri
 	} else {
 		query.Del("scope")
 	}
+	if !maxAge.Recorded() && query.Has("max_age") {
+		v, err := strconv.ParseUint(query.Get("max_age"), 10, 53)
+		if err != nil || len(query["max_age"]) != 1 {
+			return nil, errors.New("invalid endpoint max_age")
+		}
+		maxAge = MaxAgeSeconds(v)
+	}
+	p.maxAge = NoMaxAgeRequested()
+	if v, ok := maxAge.Seconds(); ok {
+		if v > 1<<53-1 || !scope.Has("openid") {
+			return nil, errors.New("max_age requires openid scope and a safe integer")
+		}
+		query.Set("max_age", strconv.FormatUint(v, 10))
+		p.maxAge = maxAge
+	} else {
+		query.Del("max_age")
+	}
 	u.RawQuery = query.Encode()
 	return &AuthorizationRequest{URL: u.String(), pending: p}, nil
 }
@@ -139,10 +162,10 @@ func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (result
 	if err != nil {
 		return nil, err
 	}
-	return p.exchangeCallback(ctx, query)
+	return tokenOnly(p.exchangeCallback(ctx, query))
 }
 
-func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.Values) (*ClientToken, error) {
+func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.Values) (*ClientExchange, error) {
 	if subtle.ConstantTimeCompare([]byte(p.state), []byte(query.Get("state"))) != 1 {
 		return nil, errors.New("callback state mismatch")
 	}
@@ -167,13 +190,37 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 	if code == "" {
 		return nil, errors.New("missing code")
 	}
-	return p.client.ExchangeAuthorizationCode(ctx, code, p.redirect, p.verifier)
+	result, err := p.client.ExchangeAuthorizationCodeResult(ctx, code, p.redirect, p.verifier)
+	if err != nil {
+		return nil, err
+	}
+	result.MaxAge = p.maxAge
+	if limit, ok := p.maxAge.Seconds(); ok {
+		claims, err := p.client.VerifyIDToken(ctx, result.Token, "")
+		if err != nil {
+			return nil, err
+		}
+		at, ok := numericDate(claims["auth_time"])
+		if !ok {
+			return nil, ErrInvalidIDToken
+		}
+		age := float64(p.client.options.Clock().Unix()) - (float64(at.Unix()) + float64(at.Nanosecond())/1e9)
+		if age < -60 || limit > 0 && age > float64(limit)+60 {
+			return nil, ErrInvalidIDToken
+		}
+	}
+	return result, nil
 }
 
 // ExchangeAuthorizationCode redeems an authorization code using a private
 // verifier. A caller managing its own browser flow must validate callback
 // state, issuer, lifetime and browser binding before calling this method.
-func (c *DirectClient) ExchangeAuthorizationCode(ctx context.Context, code, redirectURI, verifier string) (result *ClientToken, failure error) {
+func (c *DirectClient) ExchangeAuthorizationCode(ctx context.Context, code, redirectURI, verifier string) (*ClientToken, error) {
+	return tokenOnly(c.ExchangeAuthorizationCodeResult(ctx, code, redirectURI, verifier))
+}
+
+// ExchangeAuthorizationCodeResult also returns validated token response members.
+func (c *DirectClient) ExchangeAuthorizationCodeResult(ctx context.Context, code, redirectURI, verifier string) (result *ClientExchange, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if code == "" || !ValidVerifier(verifier) || safeRedirectURI(redirectURI, c.options.AllowLoopbackHTTP) != nil {
 		return nil, errors.New("invalid authorization code, proof key or redirect URI")
@@ -182,7 +229,7 @@ func (c *DirectClient) ExchangeAuthorizationCode(ctx context.Context, code, redi
 	if err != nil {
 		return nil, err
 	}
-	return c.exchange(ctx, target, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}})
+	return c.exchangeResult(ctx, target, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}})
 }
 
 // Refresh exchanges a refresh token, retaining it if the endpoint does not
@@ -192,7 +239,13 @@ func (c *DirectClient) Refresh(ctx context.Context, refresh string) (*ClientToke
 }
 
 // RefreshWithScope requests narrowed access on a refresh exchange.
-func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh string, scope Scope) (result *ClientToken, failure error) {
+func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh string, scope Scope) (*ClientToken, error) {
+	return tokenOnly(c.RefreshResult(ctx, refresh, scope))
+}
+
+// RefreshResult preserves the original response even when the existing refresh
+// credential must be retained in the local token bundle.
+func (c *DirectClient) RefreshResult(ctx context.Context, refresh string, scope Scope) (result *ClientExchange, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if refresh == "" {
 		return nil, errors.New("missing refresh token")
@@ -205,12 +258,12 @@ func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh string, sco
 	if scope.Present() {
 		form.Set("scope", scope.String())
 	}
-	t, err := c.exchange(ctx, target, form)
+	t, err := c.exchangeResult(ctx, target, form)
 	if err != nil {
 		return nil, err
 	}
-	if t.RefreshToken == "" {
-		t.RefreshToken = refresh
+	if t.Token.RefreshToken == "" {
+		t.Token.RefreshToken = refresh
 	}
 	return t, nil
 }

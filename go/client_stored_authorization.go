@@ -23,15 +23,30 @@ func (c *DirectClient) authRequestKey(browserBinding, redirect, state string) st
 	return hex.EncodeToString(hash[:])
 }
 
+// StoredAuthorizationOptions records callback controls at sign-in. ReturnTo and
+// ReplacesSession are host-supplied application values. Never trust them from
+// the inbound callback URL.
+type StoredAuthorizationOptions struct {
+	Scope                     Scope
+	Extra                     map[string]string
+	ReturnTo, ReplacesSession string
+	MaxAge                    RecordedMaxAge
+	ScopeForwarded            *bool
+}
+
 // AuthorizeStored persists the verifier before returning the authorization URL.
 // The caller supplies a high-entropy binding from the initiating browser and
 // supplies the same binding on callback. Keep it out of URLs and logs.
-func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI string, scope Scope) (result string, failure error) {
+func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI string, scope Scope) (string, error) {
+	return c.AuthorizeStoredWithOptions(ctx, store, browserBinding, redirectURI, StoredAuthorizationOptions{Scope: scope})
+}
+
+func (c *DirectClient) AuthorizeStoredWithOptions(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI string, o StoredAuthorizationOptions) (result string, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if store == nil || browserBinding == "" {
 		return "", errors.New("authorization storage and browser binding required")
 	}
-	r, err := c.Authorize(ctx, redirectURI, scope)
+	r, err := c.authorize(ctx, redirectURI, o.Scope, o.Extra, o.MaxAge)
 	if err != nil {
 		return "", err
 	}
@@ -39,8 +54,12 @@ func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestSto
 	key := c.authRequestKey(browserBinding, redirectURI, p.state)
 	row := AuthRequestRecord{
 		Binding: key, Issuer: p.issuer, RequireIssuer: new(p.requireIssuer),
-		CodeVerifier: p.verifier, Scope: scope.String(), MaxAge: NoMaxAgeRequested(),
+		CodeVerifier: p.verifier, Scope: o.Scope.String(), MaxAge: p.maxAge, ReturnTo: o.ReturnTo, ReplacesSession: o.ReplacesSession,
 		CreatedAt: p.expires.Add(-authRequestLifetime).UnixMilli(),
+	}
+	if o.ScopeForwarded != nil {
+		row.ScopeForwardedSet = true
+		row.ScopeForwarded = *o.ScopeForwarded
 	}
 	if err = store.Set(ctx, key, row); err != nil {
 		return "", err
@@ -50,7 +69,13 @@ func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestSto
 
 // CallbackStored redeems the initiating browser's request at most once,
 // including when different client instances serve login and callback.
-func (c *DirectClient) CallbackStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI, raw string) (result *ClientToken, failure error) {
+func (c *DirectClient) CallbackStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI, raw string) (*ClientToken, error) {
+	return tokenOnly(c.CallbackStoredResult(ctx, store, browserBinding, redirectURI, raw))
+}
+
+// CallbackStoredResult returns the consumed request controls alongside the
+// token response. The private PKCE verifier remains in the store boundary.
+func (c *DirectClient) CallbackStoredResult(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI, raw string) (result *ClientExchange, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if store == nil || browserBinding == "" {
 		return nil, errors.New("authorization storage and browser binding required")
@@ -68,6 +93,14 @@ func (c *DirectClient) CallbackStored(ctx context.Context, store AuthRequestStor
 	if row == nil || row.Binding != key || row.Issuer == "" || strings.TrimSuffix(row.Issuer, "/") != strings.TrimSuffix(c.options.Issuer, "/") || row.RequireIssuer == nil || !ValidVerifier(row.CodeVerifier) || !row.live(c.options.Clock()) {
 		return nil, errors.New("invalid or expired authorization request")
 	}
-	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, requireIssuer: *row.RequireIssuer, expires: time.UnixMilli(row.CreatedAt).Add(authRequestLifetime)}
-	return p.exchangeCallback(ctx, q)
+	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: time.UnixMilli(row.CreatedAt).Add(authRequestLifetime)}
+	result, err = p.exchangeCallback(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	result.ReturnTo, result.ReplacesSession = row.ReturnTo, row.ReplacesSession
+	if row.ScopeForwardedSet || row.ScopeForwarded {
+		result.ScopeForwarded = new(row.ScopeForwarded)
+	}
+	return result, nil
 }

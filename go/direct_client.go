@@ -132,7 +132,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	}
 	cache := o.DiscoveryCache
 	if cache == nil {
-		cache = NewMemoryDiscoveryCache(o.Clock, time.Hour, 100)
+		cache = NewMemoryDiscoveryCache(o.Clock, DefaultDiscoveryTTL, DefaultDiscoveryCacheMaxEntries)
 	}
 	client := protocolHTTPClient(o.HTTPClient)
 	if o.DisallowPrivateNetwork {
@@ -383,11 +383,41 @@ func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope Scope) 
 	return c.exchange(ctx, target, form)
 }
 
+// ClientExchange carries validated tokens and the original response members.
+// Raw contains credentials and should be treated as a secret.
+type ClientExchange struct {
+	Token                     *ClientToken
+	Raw                       map[string]json.RawMessage
+	ReturnTo, ReplacesSession string
+	MaxAge                    RecordedMaxAge
+	ScopeForwarded            *bool
+}
+
+func tokenOnly(result *ClientExchange, err error) (*ClientToken, error) {
+	if err != nil {
+		return nil, err
+	}
+	return result.Token, nil
+}
+
 func (c *DirectClient) exchange(ctx context.Context, target string, form url.Values) (*ClientToken, error) {
+	return tokenOnly(c.exchangeResult(ctx, target, form))
+}
+
+func (c *DirectClient) exchangeResult(ctx context.Context, target string, form url.Values) (*ClientExchange, error) {
 	fields, err := c.request(ctx, target, form, 65536)
 	if err != nil {
 		return nil, err
 	}
+	t, err := c.parseIssuedToken(fields)
+	if err != nil {
+		return nil, err
+	}
+	return &ClientExchange{Token: t, Raw: fields}, nil
+}
+
+func (c *DirectClient) parseIssuedToken(fields map[string]json.RawMessage) (*ClientToken, error) {
+	var err error
 	if _, ok := fields["error"]; ok {
 		return nil, errors.New("error member in successful token response")
 	}

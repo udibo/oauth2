@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+// DefaultDiscoveryTTL bounds the lifetime of the direct client’s cached metadata.
+const DefaultDiscoveryTTL = time.Hour
+const DefaultDiscoveryCacheMaxEntries = 100
+
 // DiscoveryEntry holds the issuer metadata document and its cache deadline.
 type DiscoveryEntry struct {
 	Metadata  json.RawMessage
