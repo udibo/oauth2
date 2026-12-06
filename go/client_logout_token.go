@@ -21,7 +21,8 @@ var ErrInvalidLogoutToken = errors.New("invalid logout token")
 // VerifyLogoutToken checks an issuer-signed OIDC Back-Channel Logout token for
 // this client. Applications requiring replay detection can record the token
 // after successful verification and before accepting a second delivery.
-func (c *DirectClient) VerifyLogoutToken(ctx context.Context, compact string) (LogoutSubject, error) {
+func (c *DirectClient) VerifyLogoutToken(ctx context.Context, compact string) (result LogoutSubject, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if c.Issuer() == "" || compact == "" {
 		return LogoutSubject{}, ErrInvalidLogoutToken
 	}
