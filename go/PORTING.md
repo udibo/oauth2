@@ -802,6 +802,10 @@ process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
 
+An application can set `Actor` on `AuthenticationResult`, `AuthorizationApproval`, or a directly issued `AuthorizationCode` to identify a delegate acting for the user. Each of up to eight levels needs a subject and client ID. The issuer snapshots the chain, removes `offline_access` before saving the code, and checks that storage preserves the actor before returning a code or token. Delegated sign-in cannot issue a refresh token. The access token, ID token, introspection response and UserInfo response carry the verified actor.
+
+Database adapter authors can run `contracttest.IndependentCodeExchange`, `IndependentDeviceCodeExchange` and `IndependentRefreshRotation` with an opener for their backend. Each suite closes the connection that wrote the parent before testing another worker's claim, then races eight separate connections. Go's CI exercises these contracts against a SQLite test fixture.
+
 Go requires PKCE for both public and confidential authorization-code clients. A confidential registration also authenticates at the token endpoint. This is the approved v0.1.0 profile. Applications migrating from either TypeScript opt-out must send a PKCE challenge and verifier and supply the registered credentials for confidential clients. [Release decision](https://github.com/udibo/oauth2/issues/613)
 
 For configurable authorization-code generation, pass an

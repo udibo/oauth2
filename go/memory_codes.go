@@ -58,6 +58,10 @@ func (s *MemoryTokenStore) SaveAuthorizationCode(ctx context.Context, code Autho
 	if err != nil {
 		return err
 	}
+	code.Actor, err = copyActor(code.Actor)
+	if err != nil {
+		return err
+	}
 	code.Code = ""
 	code.GrantSubject = sub
 	code.Authentication = copyAuth(code.Authentication)
@@ -84,6 +88,10 @@ func (s *MemoryTokenStore) GetAuthorizationCode(ctx context.Context, value strin
 	}
 	sub, ok, err := s.hydrateCodeSubject(ctx, c.GrantSubject)
 	if err != nil || !ok {
+		return nil, err
+	}
+	c.Actor, err = copyActor(c.Actor)
+	if err != nil {
 		return nil, err
 	}
 	c.Code = value

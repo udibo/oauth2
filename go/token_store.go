@@ -49,6 +49,7 @@ type TokenStore interface {
 
 type AuthorizationCode struct {
 	GrantSubject
+	Actor *Actor
 	// RedirectURIOmitted records that the server selected the sole registered
 	// literal RedirectURI. Exchange must preserve the original omission.
 	RedirectURIOmitted                                             bool
