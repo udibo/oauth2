@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 824 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
+This inventory covers 825 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 

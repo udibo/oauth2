@@ -1,5 +1,35 @@
 [
   {
+    "id": "code-actor.actor.malformed-refused",
+    "reason": "The Go port does not carry an actor from sign-in onto the authorization code yet (oauth2 issue 446), and its harness has no login actor or options.drop_actor (HARNESS.md).",
+    "issue": "https://github.com/udibo/oauth2/issues/446"
+  },
+  {
+    "id": "code-actor.actor.nested",
+    "reason": "The Go port does not carry an actor from sign-in onto the authorization code yet (oauth2 issue 446), and its harness has no login actor or options.drop_actor (HARNESS.md).",
+    "issue": "https://github.com/udibo/oauth2/issues/446"
+  },
+  {
+    "id": "code-actor.refresh.none-even-with-offline-access",
+    "reason": "The Go port does not carry an actor from sign-in onto the authorization code yet (oauth2 issue 446), and its harness has no login actor or options.drop_actor (HARNESS.md).",
+    "issue": "https://github.com/udibo/oauth2/issues/446"
+  },
+  {
+    "id": "code-actor.store.code-drops-actor",
+    "reason": "The Go port does not carry an actor from sign-in onto the authorization code yet (oauth2 issue 446), and its harness has no login actor or options.drop_actor (HARNESS.md).",
+    "issue": "https://github.com/udibo/oauth2/issues/446"
+  },
+  {
+    "id": "code-actor.store.token-drops-actor",
+    "reason": "The Go port does not carry an actor from sign-in onto the authorization code yet (oauth2 issue 446), and its harness has no login actor or options.drop_actor (HARNESS.md).",
+    "issue": "https://github.com/udibo/oauth2/issues/446"
+  },
+  {
+    "id": "code-actor.tokens.act-everywhere",
+    "reason": "The Go port does not carry an actor from sign-in onto the authorization code yet (oauth2 issue 446), and its harness has no login actor or options.drop_actor (HARNESS.md).",
+    "issue": "https://github.com/udibo/oauth2/issues/446"
+  },
+  {
     "id": "errors.headers.application-error-filtered",
     "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
     "issue": "https://github.com/udibo/oauth2/issues/490"
