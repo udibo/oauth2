@@ -680,6 +680,14 @@ as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
 
+Direct clients can pin each protocol endpoint separately. A fixed authorization
+endpoint requires the configured issuer in the callback by default. A host that
+knows the provider omits the RFC 9207 parameter may explicitly configure that
+policy. A supplied issuer must always match the saved request. `UserInfo`
+requires a subject and compares it with the verified ID token when present.
+Protected requests can answer one DPoP nonce challenge with a fresh proof when
+their body is replayable.
+
 Custom grants receive `ServerServices`. `ResolveGrantScope` applies the
 application's scope policy. `GenerateToken` uses the configured policy and
 generator, caps both credentials before signing and returns them unsaved.

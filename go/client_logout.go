@@ -14,15 +14,18 @@ func (c *DirectClient) EndSessionURL(ctx context.Context, redirectURI, idTokenHi
 	if err := safeRedirectURI(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return "", err
 	}
-	doc, err := c.Discover(ctx)
-	if err != nil {
-		return "", err
+	target := c.options.EndSessionEndpoint
+	if target == "" {
+		doc, err := c.Discover(ctx)
+		if err != nil {
+			return "", err
+		}
+		target = memberString(doc, "end_session_endpoint")
 	}
-	target := memberString(doc, "end_session_endpoint")
 	if target == "" {
 		return redirectURI, nil
 	}
-	if err = safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
+	if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
 		return "", err
 	}
 	issuer, err := url.Parse(c.options.Issuer)
@@ -33,7 +36,7 @@ func (c *DirectClient) EndSessionURL(ctx context.Context, redirectURI, idTokenHi
 	if err != nil {
 		return "", err
 	}
-	if endpoint.Scheme != issuer.Scheme || endpoint.Host != issuer.Host {
+	if c.options.EndSessionEndpoint == "" && (endpoint.Scheme != issuer.Scheme || endpoint.Host != issuer.Host) {
 		return "", errors.New("end-session endpoint must use the issuer origin")
 	}
 	query, err := url.ParseQuery(endpoint.RawQuery)
