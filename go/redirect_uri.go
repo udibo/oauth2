@@ -90,7 +90,7 @@ func CheckRedirectURIPattern(raw string, isPublicSuffix func(string) bool) error
 // suffix predicate disables wildcard registrations. Wildcard host matching uses
 // ASCII DNS labels. All callbacks must be free of fragments and userinfo.
 func MatchRedirectURI(registered []string, requested string, isPublicSuffix func(string) bool) (string, bool) {
-	if IsRedirectURIPattern(requested) || safeEndpoint(requested, true) != nil {
+	if IsRedirectURIPattern(requested) || safeRedirectURI(requested, true) != nil {
 		return "", false
 	}
 	u, _ := url.Parse(requested)

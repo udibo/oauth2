@@ -1,26 +1,30 @@
-// Command udibo-oauth2 manages OIDC issuer signing keys.
+// Command udibo-oauth2 runs a development identity provider and manages signing keys.
 package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/devidp"
 	"github.com/udibo/oauth2/go/internal/jsonobject"
 )
 
-const usage = `udibo-oauth2 oidc keygen [--alg algorithm]
+const usage = devidp.Usage + "\n" + `udibo-oauth2 oidc keygen [--alg algorithm]
 udibo-oauth2 oidc rotate --keys file --token-lifetime seconds [--alg algorithm] [--out file] [--stdout]`
 
 func main() {
@@ -33,6 +37,11 @@ func run(args []string, out, info io.Writer, now oauth2.Clock) error {
 	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
 		_, err := fmt.Fprintln(out, usage)
 		return err
+	}
+	if len(args) >= 2 && args[0] == "idp" && args[1] == "dev" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return devidp.Run(ctx, args[2:], out, info, now)
 	}
 	if len(args) < 2 || args[0] != "oidc" {
 		return errors.New(usage)

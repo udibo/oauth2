@@ -752,6 +752,14 @@ its original state. The default limit is 2048 UTF-16 code units. The BFF
 also rejects fragments, encoded path separators that could produce a leading
 double slash, and decoded controls in the return path it persists.
 
+Run `udibo-oauth2 idp dev --port 0` to start a development issuer on a free
+loopback port. It prints its address and accepts the reference JSON seed format.
+Use `IDP_ADMIN_TOKEN` for the admin API and `OIDC_SIGNING_KEY` to retain the
+same signing keys across restarts. The browser login requires the seeded
+password. A test runner can create sessions or mint tokens with its admin
+credential. Reset discards outstanding credentials while retaining the keys.
+Browser callbacks registered on localhost are exact, including their port.
+
 Build the Go operator CLI with `go build ./cmd/udibo-oauth2` from the module.
 `oidc keygen` emits one private JWK on standard output. `oidc rotate`
 accepts a single private JWK, a list of current keys, or a set with current
