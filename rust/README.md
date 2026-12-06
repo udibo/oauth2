@@ -129,6 +129,13 @@ recovering from failed writes. Keep PKCE, state, confidential-client authenticat
 the BFF's CSRF check on, replace in-memory stores with shared ones, and run the
 contract suites against your stores.
 
+## Coding agents
+
+The `udibo-oauth2` crate ships an agent skill at
+[`skills/udibo-oauth2-rust/SKILL.md`](crates/udibo-oauth2/skills/udibo-oauth2-rust/SKILL.md)
+that walks a coding agent through choosing a path, adding the crates and
+checking the result. [`llms.txt`](llms.txt) indexes these docs for agents.
+
 ## Support
 
 The minimum supported Rust version is 1.88; [versions and compatibility](docs/stability.md) says how it and the API change. Every public type and function is
