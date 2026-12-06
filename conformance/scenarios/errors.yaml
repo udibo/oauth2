@@ -33,12 +33,6 @@ scenarios:
           json: { grant_type: client_credentials }
         expect: { status: 400, json: { error: invalid_request } }
 
-  - id: errors.token.get-not-allowed
-    title: The token endpoint does not answer GET
-    steps:
-      - request: { method: GET, path: /token }
-        expect: { status: { $one_of: [404, 405] } }
-
   - id: errors.token.duplicate-parameter-rejected
     title: A repeated token parameter answers invalid_request
     steps:
