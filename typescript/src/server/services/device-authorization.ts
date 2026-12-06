@@ -97,10 +97,10 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * The device code is a long, high-entropy string used by the client
    * to poll for authorization status.
    */
-  generateDeviceCode(
+  generateDeviceCode: (
     client: App["client"],
     scope?: Scope | null,
-  ): Promise<string>;
+  ) => Promise<string>;
 
   /**
    * Generates a user code.
@@ -108,40 +108,40 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * The user code should be short and easy for users to type.
    * Common formats include: ABCD-1234, WDJB-MJHT, 12345678
    */
-  generateUserCode(
+  generateUserCode: (
     client: App["client"],
     scope?: Scope | null,
-  ): Promise<string>;
+  ) => Promise<string>;
 
   /**
    * Returns when the codes should expire.
    */
-  expiresAt(client: App["client"], scope?: Scope | null): Promise<Date>;
+  expiresAt: (client: App["client"], scope?: Scope | null) => Promise<Date>;
 
   /**
    * Saves a device authorization request.
    */
-  save(
+  save: (
     authorization: DeviceAuthorization<App>,
-  ): Promise<DeviceAuthorization<App>>;
+  ) => Promise<DeviceAuthorization<App>>;
 
   /**
    * Gets a device authorization by device code.
    *
    * Used by the client when polling for authorization status.
    */
-  getByDeviceCode(
+  getByDeviceCode: (
     deviceCode: string,
-  ): Promise<DeviceAuthorization<App> | undefined>;
+  ) => Promise<DeviceAuthorization<App> | undefined>;
 
   /**
    * Gets a device authorization by user code.
    *
    * Used during user authorization to look up the pending request.
    */
-  getByUserCode(
+  getByUserCode: (
     userCode: string,
-  ): Promise<DeviceAuthorization<App> | undefined>;
+  ) => Promise<DeviceAuthorization<App> | undefined>;
 
   /**
    * Marks a device authorization as authorized by the user.
@@ -164,11 +164,11 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * `TokenStore.acceptedScope` for this user when the device
    * redeems the code.
    */
-  approve(
+  approve: (
     key: DeviceAuthorizationKey,
     user: App["user"],
     scope?: Scope | null,
-  ): Promise<DeviceAuthorization<App>>;
+  ) => Promise<DeviceAuthorization<App>>;
 
   /**
    * Marks a device authorization as denied by the user.
@@ -178,7 +178,7 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * a stored, unexpired authorization that is neither approved nor denied, in
    * one conditional write, and reject otherwise without re-creating it.
    */
-  deny(key: DeviceAuthorizationKey): Promise<DeviceAuthorization<App>>;
+  deny: (key: DeviceAuthorizationKey) => Promise<DeviceAuthorization<App>>;
 
   /**
    * Records that the device polled now, storing its current polling
@@ -198,10 +198,10 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * authorization will tell a legitimate device its code was already used,
    * which RFC 8628 §3.5 makes terminal.
    */
-  updateLastPolled(
+  updateLastPolled: (
     key: DeviceAuthorizationKey,
     interval: number,
-  ): Promise<DeviceAuthorization<App>>;
+  ) => Promise<DeviceAuthorization<App>>;
 
   /**
    * Revokes a device authorization, named by either of its codes.
@@ -219,5 +219,5 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * leaves the device-code entry behind, the device's next poll still redeems
    * the cancelled — possibly already approved — authorization for a token.
    */
-  revoke(key: DeviceAuthorizationKey): Promise<boolean>;
+  revoke: (key: DeviceAuthorizationKey) => Promise<boolean>;
 }

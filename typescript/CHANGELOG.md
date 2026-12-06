@@ -1,3 +1,17 @@
+## [0.112.0](https://github.com/udibo/oauth2/compare/0.111.0...0.112.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** catch services typed for another client or user at compile time (#645)
+
+### Features
+
+* **testing:** run code exchange, device code exchange and rotation contracts across independent handles ([#641](https://github.com/udibo/oauth2/issues/641)) ([3e0045e](https://github.com/udibo/oauth2/commit/3e0045eb69cdde6bbc81f721c5cc1531ad8d33c3)), closes [#436](https://github.com/udibo/oauth2/issues/436)
+
+### Bug Fixes
+
+* **server:** catch services typed for another client or user at compile time ([#645](https://github.com/udibo/oauth2/issues/645)) ([2bed60c](https://github.com/udibo/oauth2/commit/2bed60c270b0fedb8aa771f8467c8ee77a2ec071))
+
 ## [0.111.0](https://github.com/udibo/oauth2/compare/0.110.0...0.111.0) (2026-12-06)
 
 ### Features
