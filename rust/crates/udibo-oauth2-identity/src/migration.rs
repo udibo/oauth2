@@ -253,17 +253,15 @@ impl VerifySlots {
 
     fn take(&self, id: &str) -> Result<VerifySlot, PasswordNotCheckedError> {
         use std::sync::atomic::Ordering;
-        self.taken
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
-                (taken < self.limit).then_some(taken + 1)
-            })
-            .map(|_| VerifySlot(Arc::clone(&self.taken)))
-            .map_err(|_| {
-                PasswordNotCheckedError::new(format!(
-                    "{id} verifier is at its limit of {} concurrent checks",
-                    self.limit
-                ))
-            })
+        let slot = VerifySlot(Arc::clone(&self.taken));
+        if self.taken.fetch_add(1, Ordering::AcqRel) < self.limit {
+            Ok(slot)
+        } else {
+            Err(PasswordNotCheckedError::new(format!(
+                "{id} verifier is at its limit of {} concurrent checks",
+                self.limit
+            )))
+        }
     }
 }
 
