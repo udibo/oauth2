@@ -844,7 +844,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `FakeTenantOptions` | tenant.Options | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenantOrganization` | tenant.Organization | Available |
 | `FakeTenantOrganizationRole` | tenant.OrganizationRole | Available |
-| `FakeTenantSignIn` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantSignIn` | tenant.SignIn and Tenant.SignInAs | Available |
 | `FakeTenantSubject` | tenant.Subject | Available |
 | `FakeTenantTokenRequest` | tenant.TokenRequest | Available |
 | `FakeTenantUser` | tenant.User | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |

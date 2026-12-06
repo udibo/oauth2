@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"sync"
 
@@ -29,6 +30,7 @@ type User struct {
 func (u User) UserID() string { return u.ID }
 
 type Client struct {
+	ThirdParty                                                       bool
 	ID, Secret, AccessTokenFormat, Audience                          string
 	RedirectURIs, PostLogoutRedirectURIs, Scopes, MachinePermissions []string
 	Grants                                                           []oauth2.GrantType
@@ -52,6 +54,8 @@ type TokenRequest struct {
 }
 
 type Tenant struct {
+	chosen         chosenUser
+	sessions       *browserStore
 	issuer         string
 	directory      *oauthtest.Directory
 	services       oauth2.ServerServices
@@ -72,6 +76,10 @@ type Tenant struct {
 func New(ctx context.Context, o Options) (*Tenant, error) {
 	if o.Clock == nil {
 		return nil, errors.New("tenant requires a clock")
+	}
+	u, err := url.Parse(o.Issuer)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || o.Issuer != u.Scheme+"://"+u.Host {
+		return nil, errors.New("tenant requires a public HTTPS origin")
 	}
 	d, err := oauthtest.NewDirectory(ctx, nil, nil, identity.PasswordHasher{})
 	if err != nil {
@@ -97,18 +105,19 @@ func New(ctx context.Context, o Options) (*Tenant, error) {
 	if err != nil {
 		return nil, err
 	}
-	g, err := oauth2.NewJWTTokenGenerator(oauth2.JWTTokenGeneratorOptions{Issuer: o.Issuer, Clock: o.Clock, Clients: d, SigningKeys: keys, UserClaims: t.issuedClaims})
+	g, err := oauth2.NewJWTTokenGenerator(oauth2.JWTTokenGeneratorOptions{Issuer: o.Issuer, Clock: o.Clock, Clients: d, SigningKeys: keys, UserClaims: t.accessClaims})
 	if err != nil {
 		return nil, err
 	}
-	t.services = oauth2.ServerServices{Clients: d, Tokens: store, Clock: o.Clock, Policy: tenantPolicy{policy, t}, Generator: tenantGenerator{g, t}}
-	t.server, err = oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: o.Issuer, SigningKeys: keys, Services: t.services, ClientCredentials: &oauth2.ClientCredentialsGrant{},
+	t.sessions = newBrowserStore(store, o.Clock)
+	t.services = oauth2.ServerServices{Clients: d, Tokens: t.sessions, AuthorizationCodes: t.sessions, RefreshTokens: t.sessions, Clock: o.Clock, Policy: tenantPolicy{policy, t}, Generator: tenantGenerator{g, t}}
+	t.server, err = oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: o.Issuer, SigningKeys: keys, Services: t.services, AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: t.approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, IsPublicSuffix: oauth2.IsPublicSuffix, Scopes: []string{"openid", "profile", "email", "offline_access", "identity:organizations:read", "identity:organizations:write"}, UserClaims: t.issuedClaims, IntrospectionClaims: t.introspect, ClientCredentials: &oauth2.ClientCredentialsGrant{},
 		Endpoints:      map[oauth2.ServerEndpoint]string{oauth2.EndpointAuthorization: "/api/oauth2/authorize", oauth2.EndpointToken: "/api/oauth2/token", oauth2.EndpointRevocation: "/api/oauth2/revoke", oauth2.EndpointIntrospection: "/api/oauth2/introspect", oauth2.EndpointUserInfo: "/api/oauth2/userinfo", oauth2.EndpointJWKS: "/api/oauth2/jwks"},
 		UserInfoClaims: t.userInfo})
 	if err != nil {
 		return nil, err
 	}
-	t.api = oauth2.BearerHandler(store, o.Clock, nil, http.HandlerFunc(t.resource))
+	t.api = oauth2.BearerHandler(t.sessions, o.Clock, nil, http.HandlerFunc(t.resource))
 	return t, nil
 }
 
@@ -290,15 +299,7 @@ func (t *Tenant) IssueAccessToken(ctx context.Context, r TokenRequest) (string, 
 			return "", errors.New("user is not a member of requested organization")
 		}
 	} else {
-		for id, m := range t.members {
-			if _, ok := m[r.UserID]; ok {
-				if org != "" {
-					org = ""
-					break
-				}
-				org = id
-			}
-		}
+		org = t.soleOrganization(r.UserID)
 	}
 	t.mu.RUnlock()
 	if !uok || !cok {
@@ -321,11 +322,41 @@ func (t *Tenant) IssueAccessToken(ctx context.Context, r TokenRequest) (string, 
 	}
 	return token.AccessToken, nil
 }
-func (t *Tenant) issuedClaims(ctx context.Context, s oauth2.GrantSubject, _ *oauth2.AuthenticationContext) (map[string]any, error) {
+func orgFromContext(ctx context.Context) string {
+	if state := loginContext(ctx); state != nil {
+		return state.org
+	}
 	org, _ := ctx.Value(issueOrg{}).(string)
+	return org
+}
+func (t *Tenant) accessClaims(ctx context.Context, s oauth2.GrantSubject, _ *oauth2.AuthenticationContext) (map[string]any, error) {
+	if s.User == nil {
+		return nil, nil
+	}
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	return t.claims(s.User.UserID(), org), nil
+	return t.claims(s.User.UserID(), orgFromContext(ctx)), nil
+}
+func (t *Tenant) issuedClaims(ctx context.Context, s oauth2.GrantSubject, _ *oauth2.AuthenticationContext) (map[string]any, error) {
+	if s.User == nil {
+		return nil, nil
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	u := t.users[s.User.UserID()]
+	out := t.claims(u.ID, orgFromContext(ctx))
+	delete(out, "permissions")
+	if s.Scope.Has("profile") {
+		out["preferred_username"] = u.Username
+		if u.Name != "" {
+			out["name"] = u.Name
+		}
+	}
+	if s.Scope.Has("email") && u.Email != "" {
+		out["email"] = u.Email
+		out["email_verified"] = u.EmailVerified == nil || *u.EmailVerified
+	}
+	return out, nil
 }
 func tokenOrg(t *oauth2.Token) string {
 	var org string
@@ -404,4 +435,13 @@ func (g tenantGenerator) GenerateAccessToken(ctx context.Context, r oauth2.Acces
 		g.t.mu.RUnlock()
 	}
 	return g.TokenGenerator.GenerateAccessToken(ctx, r)
+}
+
+func (t *Tenant) introspect(_ context.Context, token *oauth2.Token) (map[string]any, error) {
+	if token.User == nil {
+		return nil, nil
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.claims(token.User.UserID(), tokenOrg(token)), nil
 }
