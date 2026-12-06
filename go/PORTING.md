@@ -155,6 +155,13 @@ configured grace period still fails. A live family survives only when the
 store confirms both the grace window and a live successor. An observer
 panic leaves the protocol outcome intact.
 
+Use `oauthtest.NewPasskeyAuthenticator` for WebAuthn application tests.
+The fixture chooses a relying-party-offered algorithm, retains private keys
+and produces registration and assertion responses for the Go service. Its
+public credentials list contains only IDs, handles, counters and algorithms.
+The configured HTTPS origin bounds the relying parties it can exercise.
+Go 1.27 adds the three ML-DSA algorithms alongside ES256 and Ed25519.
+
 For an in-process issuer, use `oauthtest.NewServer`. Seed users and client
 registrations at construction or through its concurrency-safe directory.
 Pass the fixture's HTTP client to a real `DirectClient` and hand browser

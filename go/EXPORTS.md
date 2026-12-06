@@ -848,12 +848,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `FakeTenantSubject` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenantTokenRequest` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenantUser` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `TestPasskeyAlgorithm` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `TestPasskeyAuthenticateOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `TestPasskeyAuthenticator` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `TestPasskeyAuthenticatorOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `TestPasskeyCredential` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `TestPasskeyRegisterOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `TestPasskeyAlgorithm` | passkey.Algorithm | Available |
+| `TestPasskeyAuthenticateOptions` | credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `TestPasskeyAuthenticator` | oauthtest.PasskeyAuthenticator | Available |
+| `TestPasskeyAuthenticatorOptions` | oauthtest.PasskeyAuthenticatorOptions | Available |
+| `TestPasskeyCredential` | oauthtest.TestCredential | Available |
+| `TestPasskeyRegisterOptions` | new authenticator profile or a passkey.RegistrationResponse for a verifier test | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
 
 ## `@udibo/oauth2/testing/contract`
 
