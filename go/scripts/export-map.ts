@@ -47,6 +47,8 @@ const contractInputs: Record<string, string> = {
 };
 
 const implemented: Record<string, string> = {
+  DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
+  safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
   ...contractInputs,
   ManualClock: "oauthtest.ManualClock",
   SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
