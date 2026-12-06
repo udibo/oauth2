@@ -483,8 +483,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache parameters | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `googleProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `GoogleProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `githubProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `GithubProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `githubProvider` | external.NewGitHubProvider | Available |
+| `GithubProviderOptions` | external.GitHubOptions | Available |
 | `OAuth2ProfileMapper` | external.ProfileMapper | Available |
 | `OAuth2ProfileMapping` | external.Profile | Available |
 | `oauth2Provider` | external.NewOAuth2Provider | Available |
