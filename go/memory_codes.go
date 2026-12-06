@@ -252,11 +252,19 @@ func refusedGrant() CodeExchange {
 // the record supplied by a grant carries a different copy of that field.
 func (s *MemoryTokenStore) ExchangeCode(ctx context.Context, value string, _ AuthorizationCode, t Token) (CodeExchange, error) {
 	t.Code = value
+	if err := ctx.Err(); err != nil {
+		return CodeExchange{}, err
+	}
+	key := digest(value)
+	release, ok := s.reserve(AuthorizationCodeGrantType, key)
+	if !ok {
+		return CodeExchange{Kind: Claimed}, nil
+	}
+	defer release()
 	r, err := prepareToken(t)
 	if err != nil {
 		return CodeExchange{}, err
 	}
-	key := digest(value)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -277,6 +285,15 @@ func (s *MemoryTokenStore) ExchangeCode(ctx context.Context, value string, _ Aut
 	return CodeExchange{Kind: Exchanged, Token: &t}, nil
 }
 func (s *MemoryTokenStore) ExchangeDeviceCode(ctx context.Context, value string, _ DeviceAuthorization, t Token) (CodeExchange, error) {
+	if err := ctx.Err(); err != nil {
+		return CodeExchange{}, err
+	}
+	key := digest(value)
+	release, ok := s.reserve(DeviceCodeGrantType, key)
+	if !ok {
+		return CodeExchange{Kind: Claimed}, nil
+	}
+	defer release()
 	r, err := prepareToken(t)
 	if err != nil {
 		return CodeExchange{}, err
@@ -286,7 +303,7 @@ func (s *MemoryTokenStore) ExchangeDeviceCode(ctx context.Context, value string,
 	if err := ctx.Err(); err != nil {
 		return CodeExchange{}, err
 	}
-	d, ok := s.device(ByDeviceCode(value))
+	d, ok := s.devices[key]
 	if !ok {
 		return CodeExchange{Kind: Claimed}, nil
 	}
