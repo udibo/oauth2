@@ -290,26 +290,26 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `BffClient` | bff.Client | Available |
 | `BffClientOptions` | bff.ClientOptions | Available |
 | `BffEndpoints` | bff.Paths and ClientOptions.Origin | Available |
-| `AuthorizationCallbackResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `AuthorizationCallbackResult` | ClientExchange from DirectClient.CallbackStoredResult | Available |
 | `AuthorizationRedirect` | AuthorizationRequest | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
-| `AuthorizedRequest` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `AuthorizedRequest` | *http.Request | Available |
 | `AuthorizationServerEndpoints` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `DeviceAuthorizationOptions` | Scope argument to DirectClient.StartDeviceAuthorization | Available |
 | `DirectClient` | DirectClient | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `DirectClientOptions` | DirectClientOptions | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
-| `ExchangeOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `RefreshExchangeOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `ExchangeResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `IntrospectionResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `ExchangeOptions` | storage, browser binding and redirect parameters to DirectClient.CallbackStoredResult | Available |
+| `RefreshExchangeOptions` | scope and refresh credential passed to DirectClient.RefreshResult | Available |
+| `ExchangeResult` | ClientExchange | Available |
+| `IntrospectionResult` | map[string]json.RawMessage from DirectClient.Introspect | Available |
 | `LoginOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `PollDeviceTokenOptions` | PollDeviceTokenOptions | Available |
 | `VerifyIssuerOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `createDpopProof` | DPoPKey.Proof | Available |
 | `DpopKey` | DPoPKey | Available |
-| `DpopProofClaims` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `DpopProofClaims` | method, target, access and nonce passed to DPoPKey.Proof | Available |
 | `generateDpopKey` | NewDPoPKey | Available |
-| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `DEFAULT_DISCOVERY_TTL_MS` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | DefaultDiscoveryCacheMaxEntries | Available |
+| `DEFAULT_DISCOVERY_TTL_MS` | DefaultDiscoveryTTL | Available |
 | `DiscoveryCache` | DiscoveryCache | Available |
 | `DiscoveryCacheEntry` | DiscoveryEntry | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
@@ -475,8 +475,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `oidcProvider` | external.NewOIDCProvider | Available |
 | `OidcProviderOptions` | external.OIDCOptions | Available |
 | `AzpPolicy` | external.OIDCOptions.AllowCrossClientIdentity | Available |
-| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `DEFAULT_DISCOVERY_TTL_MS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | DefaultDiscoveryCacheMaxEntries | Available |
+| `DEFAULT_DISCOVERY_TTL_MS` | DefaultDiscoveryTTL | Available |
 | `DiscoveryCache` | DiscoveryCache | Available |
 | `DiscoveryCacheEntry` | DiscoveryEntry | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |

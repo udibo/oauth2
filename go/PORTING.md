@@ -86,6 +86,13 @@ tokens. They also use a fresh machine token at both implementations. Install
 the locked dependencies in `typescript/` and `conformance/runner/`, then run
 `go test -count=1 -race -tags=interop ./interop` from this directory.
 
+Use `DirectClient.CallbackStoredResult` to recover the original token
+response and the initiating request’s return path, max_age and session
+replacement controls. Explicit false is preserved. An explicit max_age
+requires OpenID scope, a signed ID token and a valid auth_time on callback.
+`RefreshResult` keeps an unrotated credential in the token bundle while
+preserving its omission in the raw response.
+
 For the authorization-code grant, keep the `AuthorizationRequest` returned by
 `DirectClient.Authorize` with the initiating user's session. Its callback
 checks redirect URI, state, issuer and the ten-minute lifetime, then atomically
