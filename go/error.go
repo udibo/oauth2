@@ -139,6 +139,9 @@ func fixedServiceError(ctx context.Context, err error, refusal string) error {
 	if stopped := ctx.Err(); stopped != nil {
 		return stopped
 	}
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
 	if e, ok := err.(*Error); ok && e != nil && !e.upstream && e.StatusCode() < 500 {
 		if refusal == "" {
 			return nil

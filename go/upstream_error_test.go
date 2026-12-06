@@ -327,3 +327,10 @@ func TestFixedIssuerServiceRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestCanceledAuthenticationRemainsCanceled(t *testing.T) {
+	reg := refusalClients{refusal: context.Canceled, failLookup: true}
+	if _, err := oauth2.AuthenticateClient(t.Context(), reg, nil, url.Values{"client_id": {"web"}}); err != context.Canceled {
+		t.Fatalf("client authentication returned %v", err)
+	}
+}

@@ -426,7 +426,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	}
 	result, err := s.handle(w, r, endpoint)
 	if err != nil {
-		if r.Context().Err() != nil {
+		if r.Context().Err() != nil || errors.Is(err, context.Canceled) {
 			return
 		}
 		e := ProtocolError(err)

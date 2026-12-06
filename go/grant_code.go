@@ -213,7 +213,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 	}
 	reg, err := lookupRegistration(r.Context(), s.options.Services.Clients, q.Get("client_id"))
 	if err != nil {
-		if r.Context().Err() != nil {
+		if r.Context().Err() != nil || errors.Is(err, context.Canceled) {
 			return
 		}
 		_ = ProtocolError(fixedServiceError(r.Context(), err, "invalid_request")).Write(w, s.options.ErrorFormat)
