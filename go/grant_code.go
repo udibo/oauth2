@@ -222,7 +222,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if _, ok := MatchRedirectURI(reg.RedirectURIs, redirect, s.options.IsPublicSuffix); !ok {
-		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+		_ = authorizationError("unauthorized_client", "redirect_uri not authorized").Write(w, s.options.ErrorFormat)
 		return
 	}
 	location, _ := url.Parse(redirect)
@@ -240,7 +240,14 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 	}
 	result, err := s.issueCode(r, reg, q)
 	if err != nil {
-		fixed.Set("error", ProtocolError(err).Code())
+		failure := ProtocolError(err)
+		fixed.Set("error", failure.Code())
+		if detail := failure.problem.Detail(); detail != "" {
+			fixed.Set("error_description", detail)
+		}
+		if failure.uri != "" {
+			fixed.Set("error_uri", failure.uri)
+		}
 	} else {
 		if result.interaction != nil {
 			result.interaction.ServeHTTP(w, r)
@@ -248,13 +255,18 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		}
 		fixed.Set("code", result.code)
 	}
-	if q.Has("state") {
+	if q.Get("state") != "" {
 		fixed.Set("state", q.Get("state"))
 	}
 	fixed.Set("iss", s.options.Issuer)
 	location.RawQuery = fixed.Encode()
 	w.Header().Set("Location", location.String())
 	w.WriteHeader(http.StatusFound)
+}
+
+func authorizationError(code, message string) *Error {
+	failure, _ := NewError(ErrorOptions{Code: code, Message: message})
+	return failure
 }
 
 type authorizationResult struct {
@@ -285,14 +297,20 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if !slices.Contains(reg.GrantTypes, "authorization_code") {
 		return authorizationResult{}, oauthFailure("unauthorized_client")
 	}
-	if q.Get("response_type") != "code" {
-		return authorizationResult{}, oauthFailure("unsupported_response_type")
-	}
 	if q.Has("request") {
 		return authorizationResult{}, oauthFailure("request_not_supported")
 	}
 	if q.Has("request_uri") {
 		return authorizationResult{}, oauthFailure("request_uri_not_supported")
+	}
+	if q.Get("state") == "" {
+		return authorizationResult{}, authorizationError("invalid_request", "state required")
+	}
+	if q.Get("response_type") == "" {
+		return authorizationResult{}, authorizationError("invalid_request", "response_type required")
+	}
+	if q.Get("response_type") != "code" {
+		return authorizationResult{}, oauthFailure("unsupported_response_type")
 	}
 	for _, name := range []string{"dpop_jkt", "claims", "authorization_details", "id_token_hint"} {
 		if q.Has(name) {
@@ -303,6 +321,9 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 		return authorizationResult{}, oauthFailure("invalid_request")
 	}
 	challenge := q.Get("code_challenge")
+	if challenge == "" {
+		return authorizationResult{}, authorizationError("invalid_request", "code_challenge required (PKCE is required for this grant)")
+	}
 	method := q.Get("code_challenge_method")
 	if !q.Has("code_challenge_method") {
 		method = "S256"

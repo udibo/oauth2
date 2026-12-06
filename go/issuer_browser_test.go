@@ -73,7 +73,7 @@ func TestBrowserIssuer(t *testing.T) {
 	}
 	issue := func(t *testing.T) string {
 		t.Helper()
-		q := url.Values{"client_id": {"app"}, "redirect_uri": {"https://preview-one.example.org/cb"}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}}
+		q := url.Values{"state": {"test-state"}, "client_id": {"app"}, "redirect_uri": {"https://preview-one.example.org/cb"}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}}
 		w := send("GET", "/authorize?"+q.Encode(), "")
 		u, err := url.Parse(w.Header().Get("Location"))
 		if err != nil || w.Code != 302 || u.Host != "preview-one.example.org" || u.Query().Get("code") == "" {

@@ -57,7 +57,7 @@ func TestAuthorizationCodeIssuance(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		params := url.Values{"response_type": {"code"}, "client_id": {"app"}, "redirect_uri": {"https://preview-one.example.org/cb"}, "code_challenge_method": {"S256"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}}
+		params := url.Values{"state": {"test-state"}, "response_type": {"code"}, "client_id": {"app"}, "redirect_uri": {"https://preview-one.example.org/cb"}, "code_challenge_method": {"S256"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}}
 		r := httptest.NewRequest("GET", "/authorize?"+params.Encode(), nil)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
