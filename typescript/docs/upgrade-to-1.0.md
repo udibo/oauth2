@@ -73,3 +73,13 @@ authorization endpoint and the token endpoint, before `acceptedScope` runs.
 `offline_access` included, in `scopesSupported`. If you cannot, leave it
 unset: the server then accepts any scope your token policy accepts, but
 metadata advertises no `scopes_supported`.
+
+## `act` in ID tokens and UserInfo comes only from the token's actor
+
+The server now sets `act` in ID tokens and UserInfo answers itself: the
+token's actor when it has one (an actor `authenticateUser` returned, or one
+token exchange recorded), and no `act` otherwise. An `act` member returned by
+`userClaims` is dropped.
+
+**What to do:** nothing, unless your `userClaims` returned `act`. Return
+`actor` from `authenticateUser` instead.
