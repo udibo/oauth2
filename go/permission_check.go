@@ -80,11 +80,11 @@ func CheckPermissions(ctx context.Context, o PermissionCheck) (result *Permissio
 		return nil, err
 	}
 	subject := memberString(doc, "subject")
-	if subject == "" || doc["resource"] == nil {
+	if subject == "" || o.Resource != nil && doc["resource"] == nil {
 		return nil, errors.New("missing permission check subject or resource")
 	}
 	var resource *CheckResource
-	if !bytes.Equal(bytes.TrimSpace(doc["resource"]), []byte("null")) {
+	if doc["resource"] != nil && !bytes.Equal(bytes.TrimSpace(doc["resource"]), []byte("null")) {
 		obj, err := readMembers(doc["resource"])
 		if err != nil {
 			return nil, err

@@ -1,10 +1,12 @@
 package oauth2_test
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -87,5 +89,39 @@ func TestPermissionCheckRequiresBoundAndCompleteReply(t *testing.T) {
 		if r, err := oauth2.CheckPermissions(t.Context(), o); err == nil || r != nil {
 			t.Error("accepted unavailable endpoint")
 		}
+	}
+}
+
+func TestPermissionCheckAnswerVectors(t *testing.T) {
+	var v struct {
+		Cases []struct {
+			Name        string
+			Permissions []string
+			Resource    *oauth2.CheckResource
+			Answer      json.RawMessage
+			Accepted    bool
+			Result      *oauth2.PermissionCheckResult
+		}
+	}
+	fixture(t, "check-answer", &v)
+	for _, c := range v.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(c.Answer)
+			}))
+			defer server.Close()
+			r, err := oauth2.CheckPermissions(t.Context(), oauth2.PermissionCheck{Endpoint: server.URL, HTTPClient: server.Client(), AccessToken: "token", Permissions: c.Permissions, Resource: c.Resource})
+			if !c.Accepted {
+				var e *oauth2.Error
+				if r != nil || !errors.As(err, &e) || e.Code() != "server_error" || !e.IsUpstream() {
+					t.Fatal(r, err)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(r, c.Result) {
+				t.Fatalf("got %+v, %v; want %+v", r, err, c.Result)
+			}
+		})
 	}
 }
