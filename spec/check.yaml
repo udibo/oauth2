@@ -1,0 +1,26 @@
+# What a permission-check client accepts from a check endpoint's 2xx answer.
+# Every implementation of checkPermissions applies these rules before it
+# returns, and replays conformance/vectors/check-answer.json through them.
+# A refused answer is a server_error marked as coming from upstream.
+rules:
+  - id: answer-is-object
+    rule: >-
+      The answer is a JSON object. Any other JSON value is refused.
+  - id: subject-is-named
+    rule: >-
+      subject is a non-empty string. A missing, empty or non-string subject
+      is refused.
+  - id: resource-is-echoed
+    rule: >-
+      resource names the resource the request asked about: an object whose
+      type and id are strings equal to the request's, when one was asked;
+      absent or null when none was. Members beside type and id are ignored.
+      Any other resource is refused, so an answer about another resource is
+      never read as this one's.
+  - id: every-permission-is-answered
+    rule: >-
+      results is an object holding true or false for every permission the
+      request asked about. A missing answer or one that is not a boolean is
+      refused. Answers about permissions the request did not ask about are
+      dropped from the result, and a permission is allowed only when its
+      answer is true.

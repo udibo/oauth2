@@ -30,7 +30,7 @@ import { markUpstream } from "../_upstream.ts";
 
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import { defaultFetch } from "../utils/_default-fetch.ts";
-import { receiveJson, sendGuarded } from "./_http.ts";
+import { isJsonObject, receiveJson, sendGuarded } from "./_http.ts";
 
 const CHECK_ENDPOINT = "check endpoint";
 
@@ -84,7 +84,10 @@ export interface CheckPermissionsResult {
   subject: string;
   /** The resource the answer was scoped to, `null` for the default scope. */
   resource: CheckResource | null;
-  /** Each asked permission mapped to whether the caller holds it. */
+  /**
+   * Each asked permission mapped to whether the caller holds it. Answers
+   * about permissions the request did not ask about are dropped.
+   */
   results: Record<string, boolean>;
 }
 
@@ -111,8 +114,11 @@ export interface CheckPermissionsResult {
  * JSON object or exceeds the response-size cap, also throws
  * {@linkcode ServerError}. A response that does not arrive in full before the
  * deadline — whether its headers or its body stall — or whose connection
- * drops mid-body throws {@linkcode TemporarilyUnavailableError}. The body's
- * shape is not validated beyond being a JSON object.
+ * drops mid-body throws {@linkcode TemporarilyUnavailableError}. A JSON
+ * object that names no subject, names another resource than the one asked
+ * about, or lacks a `true` or `false` answer for an asked permission also
+ * throws {@linkcode ServerError}, so a malformed answer is never read as a
+ * decision.
  *
  * @example
  * ```ts
@@ -165,8 +171,51 @@ export async function checkPermissions(
       new ServerError(`check request refused: ${response.status}`),
     );
   }
-  return (await receiveJson(
-    response,
-    CHECK_ENDPOINT,
-  )) as unknown as CheckPermissionsResult;
+  return readAnswer(await receiveJson(response, CHECK_ENDPOINT), options);
+}
+
+function readAnswer(
+  answer: Record<string, unknown>,
+  options: CheckPermissionsOptions,
+): CheckPermissionsResult {
+  const malformed = (message: string) =>
+    markUpstream(new ServerError(`the check endpoint's answer ${message}`));
+  const { subject } = answer;
+  if (typeof subject !== "string" || subject === "") {
+    throw malformed("has no subject");
+  }
+  const asked = options.resource ?? null;
+  const answered = answer.resource ?? null;
+  if (
+    asked === null
+      ? answered !== null
+      : !isJsonObject(answered) ||
+        answered.type !== asked.type ||
+        answered.id !== asked.id
+  ) {
+    throw malformed("covers a different resource than the one asked about");
+  }
+  if (!isJsonObject(answer.results)) {
+    throw malformed("has no results object");
+  }
+  const answers = answer.results;
+  const permissions =
+    typeof options.permissions === "string"
+      ? [options.permissions]
+      : options.permissions;
+  const results: Record<string, boolean> = {};
+  for (const permission of permissions) {
+    const held = Object.hasOwn(answers, permission)
+      ? answers[permission]
+      : undefined;
+    if (typeof held !== "boolean") {
+      throw malformed("has no true or false result for an asked permission");
+    }
+    results[permission] = held;
+  }
+  return {
+    subject,
+    resource: asked === null ? null : { type: asked.type, id: asked.id },
+    results,
+  };
 }

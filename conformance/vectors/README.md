@@ -27,6 +27,7 @@ no loader.
 | `error-responses.json` | Error bodies in the RFC 6749 and RFC 9457 problem details formats. |
 | `grant-type.json` | `grant_type` syntax and which values are the library's known grant types, compared by exact string. |
 | `resource-indicator.json` | Resource indicator syntax: which single `resource` values are accepted and kept exactly, including IPv6, IPvFuture and zone-identifier hosts. |
+| `check-answer.json` | Which check endpoint answers `checkPermissions` accepts and what it returns, per the rules in `spec/check.yaml`: a missing subject, another resource, or an asked permission without a `true` or `false` answer is refused. |
 
 Each file has a `description` that states the rules a loader needs. The keys
 in `jws.json` are test keys; never use them anywhere else.

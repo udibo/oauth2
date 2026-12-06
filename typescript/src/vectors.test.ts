@@ -1,9 +1,23 @@
 import { scryptSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import * as errors from "./errors.ts";
+import { hasUpstreamMark } from "./_upstream.ts";
+import {
+  checkPermissions,
+  type CheckPermissionsResult,
+  type CheckResource,
+} from "./client/check.ts";
 import { parsePhc } from "./identity/migration.ts";
 import {
   hashRecoveryCode,
@@ -627,6 +641,43 @@ describe("error-responses.json", () => {
         expect(await response.json()).toEqual(expected.body);
       });
     }
+  }
+});
+
+describe("check-answer.json", () => {
+  const file = vectors<{
+    cases: {
+      name: string;
+      rule: string;
+      permissions: string[];
+      resource: CheckResource | null;
+      answer: unknown;
+      accepted: boolean;
+      result?: CheckPermissionsResult;
+    }[];
+  }>("check-answer.json");
+  for (const c of file.cases) {
+    it(c.name, async () => {
+      const answering = (() =>
+        Promise.resolve(Response.json(c.answer))) as unknown as typeof fetch;
+      const check = checkPermissions({
+        endpoint: "https://tenant.example.com/api/check",
+        accessToken: "token-1",
+        permissions: c.permissions,
+        ...(c.resource ? { resource: c.resource } : {}),
+        fetch: answering,
+      });
+      if (c.accepted) {
+        expect(await check).toStrictEqual(c.result);
+      } else {
+        const error = await check.then(
+          () => undefined,
+          (thrown: unknown) => thrown,
+        );
+        assert(error instanceof errors.ServerError, `${c.name} was accepted`);
+        assert(hasUpstreamMark(error), `${c.name} is not marked upstream`);
+      }
+    });
   }
 });
 

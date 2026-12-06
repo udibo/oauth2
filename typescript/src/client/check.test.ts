@@ -23,6 +23,7 @@ describe("checkPermissions", () => {
     resource: { type: "organization", id: "org-2" },
     results: { "posts:write": true, "posts:delete": false },
   };
+  const OWN_SCOPE_RESULT = { ...RESULT, resource: null };
 
   it("posts the caller's question with their bearer token", async () => {
     let seen: Request | undefined;
@@ -139,7 +140,7 @@ describe("checkPermissions", () => {
       permissions: "posts:write",
       fetch: ((_input: RequestInfo | URL, init?: RequestInit) => {
         signal = init?.signal;
-        return Promise.resolve(Response.json(RESULT));
+        return Promise.resolve(Response.json(OWN_SCOPE_RESULT));
       }) as typeof fetch,
     });
     assert(signal instanceof AbortSignal, "the check call needs a deadline");
@@ -299,7 +300,7 @@ describe("checkPermissions", () => {
     using runtime = stubDenoRuntime((_input, init) =>
       runtime.requests.length === 2
         ? hangUntilAborted(init?.signal)
-        : Promise.resolve(Response.json(RESULT)),
+        : Promise.resolve(Response.json(OWN_SCOPE_RESULT)),
     );
     using timeouts = controlTimeouts();
 

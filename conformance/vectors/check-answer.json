@@ -1,0 +1,582 @@
+{
+  "description": "What checkPermissions accepts from a check endpoint's 2xx JSON answer, per spec/check.yaml. Each case asks about `permissions` on `resource` (null: the credential's own scope) and receives `answer`. When `accepted` is true the call returns `result`: the subject, the asked resource (null when none was asked) and a result for each asked permission only. When false it fails with server_error marked as from upstream. `rule` names the spec/check.yaml rule the case exercises.",
+  "cases": [
+    {
+      "name": "a full answer about the asked resource",
+      "rule": "every-permission-is-answered",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": true,
+      "result": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      }
+    },
+    {
+      "name": "an array",
+      "rule": "answer-is-object",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": [
+        {
+          "subject": "user-1",
+          "resource": {
+            "type": "organization",
+            "id": "org-2"
+          },
+          "results": {
+            "posts:write": true,
+            "posts:delete": false
+          }
+        }
+      ],
+      "accepted": false
+    },
+    {
+      "name": "null",
+      "rule": "answer-is-object",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": null,
+      "accepted": false
+    },
+    {
+      "name": "a string",
+      "rule": "answer-is-object",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": "allowed",
+      "accepted": false
+    },
+    {
+      "name": "no subject",
+      "rule": "subject-is-named",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "an empty subject",
+      "rule": "subject-is-named",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "a numeric subject",
+      "rule": "subject-is-named",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": 1,
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "no resource when one was asked",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "a null resource when one was asked",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": null,
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "another resource id",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-3"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "another resource type",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "project",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "a resource id that is a number",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": 2
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "a resource that is a string",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": "organization:org-2",
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "a resource with an extra member",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2",
+          "name": "Org 2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": true,
+      "result": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      }
+    },
+    {
+      "name": "a null resource when none was asked",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": null,
+      "answer": {
+        "subject": "user-1",
+        "resource": null,
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": true,
+      "result": {
+        "subject": "user-1",
+        "resource": null,
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      }
+    },
+    {
+      "name": "no resource when none was asked",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": null,
+      "answer": {
+        "subject": "user-1",
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": true,
+      "result": {
+        "subject": "user-1",
+        "resource": null,
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      }
+    },
+    {
+      "name": "a resource when none was asked",
+      "rule": "resource-is-echoed",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": null,
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "no results",
+      "rule": "every-permission-is-answered",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "results that are an array",
+      "rule": "every-permission-is-answered",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": [
+          true,
+          false
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "an asked permission left out",
+      "rule": "every-permission-is-answered",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "a string answer",
+      "rule": "every-permission-is-answered",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": "true",
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "a numeric answer",
+      "rule": "every-permission-is-answered",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": 1,
+          "posts:delete": false
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "a null answer",
+      "rule": "every-permission-is-answered",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": null
+        }
+      },
+      "accepted": false
+    },
+    {
+      "name": "an answer about a permission nobody asked about",
+      "rule": "every-permission-is-answered",
+      "permissions": [
+        "posts:write",
+        "posts:delete"
+      ],
+      "resource": {
+        "type": "organization",
+        "id": "org-2"
+      },
+      "answer": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false,
+          "posts:admin": true
+        }
+      },
+      "accepted": true,
+      "result": {
+        "subject": "user-1",
+        "resource": {
+          "type": "organization",
+          "id": "org-2"
+        },
+        "results": {
+          "posts:write": true,
+          "posts:delete": false
+        }
+      }
+    }
+  ]
+}
