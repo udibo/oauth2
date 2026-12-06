@@ -27,10 +27,15 @@ func TestIssuerClaimHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	sub.Scope = testScope(t, "openid")
-	reg := &claimHookRegistry{budgetClients{reg: oauth2.RegisteredClient{Client: sub.Client, Owner: sub.User, GrantTypes: []oauth2.GrantType{oauth2.ClientCredentialsGrantType}}}}
+	reg := &claimHookRegistry{budgetClients{reg: oauth2.RegisteredClient{Client: sub.Client, Owner: sub.User, GrantTypes: []oauth2.GrantType{oauth2.ClientCredentialsGrantType, oauth2.PasswordGrantType}}}}
 	errorOnIssue := false
 	claimsCalls := 0
-	opts := oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", SigningKeys: keys, ClientCredentials: &oauth2.ClientCredentialsGrant{}, Services: oauth2.ServerServices{Clock: clock, Clients: reg, Tokens: store},
+	opts := oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", SigningKeys: keys, ClientCredentials: &oauth2.ClientCredentialsGrant{}, Password: &oauth2.PasswordGrant{Authenticate: func(_ context.Context, _ oauth2.Client, username, password string) (oauth2.User, error) {
+		if username == "owner" && password == "pw" {
+			return sub.User, nil
+		}
+		return nil, nil
+	}}, Services: oauth2.ServerServices{Clock: clock, Clients: reg, Tokens: store},
 		UserClaims: func(_ context.Context, s oauth2.GrantSubject, a *oauth2.AuthenticationContext) (map[string]any, error) {
 			if errorOnIssue {
 				return nil, errors.New("profile unavailable")
@@ -66,6 +71,14 @@ func TestIssuerClaimHooks(t *testing.T) {
 	status, body := send("POST", "/token", form, auth)
 	if status != 200 {
 		t.Fatal(status, string(body["error"]))
+	}
+	if body["id_token"] != nil {
+		t.Fatal("client owner was reported as a user sign-in")
+	}
+	form = url.Values{"grant_type": {"password"}, "scope": {"openid"}, "username": {"owner"}, "password": {"pw"}}
+	status, body = send("POST", "/token", form, auth)
+	if status != 200 {
+		t.Fatal(status, body)
 	}
 	var id, access string
 	_ = json.Unmarshal(body["id_token"], &id)

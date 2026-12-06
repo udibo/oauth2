@@ -33,6 +33,9 @@ type ServerServices struct {
 // ServerGrant handles already authenticated requests for registered clients.
 // The handler owns any grant-specific validation and atomic store operation.
 type GrantRequest struct {
+	// Request is the original HTTP request. Form contains the bounded,
+	// validated token parameters. Direct grant callers may omit Request.
+	Request        *http.Request
 	parsedScope    *Scope
 	prepareIDToken func(*Token) error
 	Form           url.Values
@@ -67,10 +70,10 @@ type ServerGrant interface {
 }
 
 // ClientCredentialsGrant issues access tokens to confidential clients.
-type ClientCredentialsGrant struct{}
+type ClientCredentialsGrant struct{ ResourcePolicy ResourcePolicy }
 
 func (ClientCredentialsGrant) GrantType() GrantType { return ClientCredentialsGrantType }
-func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, client *AuthenticatedClient, request GrantRequest) (*Token, error) {
+func (g ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, client *AuthenticatedClient, request GrantRequest) (*Token, error) {
 	if client.Method == AuthNone {
 		return nil, oauthFailure("invalid_client")
 	}
@@ -88,7 +91,7 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 	if err != nil {
 		return nil, err
 	}
-	resource, err := acceptedResource(ctx, s.ResourcePolicy, subject, "client_credentials", request.Form)
+	resource, err := acceptedResource(ctx, grantResourcePolicy(g.ResourcePolicy, s.ResourcePolicy), subject, "client_credentials", request.Form)
 	if err != nil {
 		return nil, err
 	}
@@ -129,23 +132,24 @@ type AuthorizationServerOptions struct {
 	// client may inspect only its own tokens.
 	CanIntrospect func(context.Context, *AuthenticatedClient, *Token, TokenHint) (bool, error)
 
-	ProofPolicy       DPoPProofPolicy
-	Replay            DPoPReplayStore
-	Nonce             DPoPNoncePolicy
-	Issuer            string
-	Services          ServerServices
-	AuthorizationCode *AuthorizationCodeGrant
-	DeviceCode        *DeviceCodeGrant
-	RefreshToken      *RefreshTokenGrant
-	ClientCredentials *ClientCredentialsGrant
-	Password          *PasswordGrant
-	TokenExchange     *TokenExchangeGrant
-	Extras            []ServerGrant
-	Scopes            []string
-	ClaimsSupported   []string
-	ACRValues         []string
-	ErrorFormat       ErrorFormat
-	AllowLoopbackHTTP bool
+	ProofPolicy         DPoPProofPolicy
+	Replay              DPoPReplayStore
+	Nonce               DPoPNoncePolicy
+	Issuer              string
+	Services            ServerServices
+	AuthorizationCode   *AuthorizationCodeGrant
+	DeviceCode          *DeviceCodeGrant
+	RefreshToken        *RefreshTokenGrant
+	ClientCredentials   *ClientCredentialsGrant
+	Password            *PasswordGrant
+	TokenExchange       *TokenExchangeGrant
+	Extras              []ServerGrant
+	ExtraGrantResponses map[GrantType]GrantResponseOptions
+	Scopes              []string
+	ClaimsSupported     []string
+	ACRValues           []string
+	ErrorFormat         ErrorFormat
+	AllowLoopbackHTTP   bool
 }
 
 type AuthorizationServer struct {
@@ -259,7 +263,9 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		if s.RefreshTokens == nil {
 			return nil, errors.New("refresh grant requires an atomic rotation store")
 		}
-		server.grants[g.GrantType()] = *g
+		v := *g
+		v.ResourceIndicators = copyPtr(g.ResourceIndicators)
+		server.grants[g.GrantType()] = v
 		server.order = append(server.order, g.GrantType())
 	}
 	if o.ClientCredentials != nil {
@@ -296,6 +302,23 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		}
 		server.grants[typ] = g
 		server.order = append(server.order, typ)
+	}
+	server.options.ExtraGrantResponses = maps.Clone(o.ExtraGrantResponses)
+	for typ, opts := range server.options.ExtraGrantResponses {
+		if !typ.IsExtension() || server.grants[typ] == nil {
+			return nil, errors.New("response options require a registered extension grant")
+		}
+		if opts.IssuedTokenType != "" {
+			u, err := url.Parse(opts.IssuedTokenType)
+			if err != nil || !u.IsAbs() || strings.ContainsAny(opts.IssuedTokenType, " \t\r\n") {
+				return nil, errors.New("issued token type must be an absolute URI")
+			}
+		}
+		if opts.ValidateServices != nil {
+			if err := opts.ValidateServices(s); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if o.SigningKeys != nil {
 		next := http.HandlerFunc(server.userInfo)
@@ -472,7 +495,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 			return nil, oauthFailure("invalid_request")
 		}
 		proofs := r.Header.Values("DPoP")
-		req := GrantRequest{Form: form, parsedScope: &requested}
+		req := GrantRequest{Request: r, Form: form, parsedScope: &requested}
 		if len(proofs) > 0 {
 			if len(proofs) != 1 || s.options.Replay == nil {
 				return nil, oauthFailure("invalid_dpop_proof")
@@ -487,7 +510,8 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 			return nil, oauthFailure("invalid_dpop_proof")
 		}
 		var preparedID, preparedSubject string
-		if typ != TokenExchangeGrantType && s.options.SigningKeys != nil {
+		issueID := typ == AuthorizationCodeGrantType || typ == DeviceCodeGrantType || typ == RefreshTokenGrantType || typ == PasswordGrantType || s.options.ExtraGrantResponses[typ].IssueIDToken
+		if issueID && s.options.SigningKeys != nil {
 			req.prepareIDToken = func(t *Token) error {
 				if t.Client == nil || t.Client.ClientID() != client.Registration.Client.ClientID() {
 					return errors.New("grant changed authenticated client")
@@ -517,6 +541,8 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		result := map[string]any{"access_token": tok.AccessToken, "token_type": "Bearer"}
 		if typ == TokenExchangeGrantType {
 			result["issued_token_type"] = AccessTokenType
+		} else if issued := s.options.ExtraGrantResponses[typ].IssuedTokenType; issued != "" {
+			result["issued_token_type"] = issued
 		}
 		if tok.Confirmation != nil {
 			result["token_type"] = "DPoP"
@@ -530,7 +556,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		if tok.Refresh != nil {
 			result["refresh_token"] = tok.Refresh.Value
 		}
-		if typ != TokenExchangeGrantType && s.options.SigningKeys != nil && tok.User != nil && tok.Scope.Has("openid") {
+		if req.prepareIDToken != nil && tok.User != nil && tok.Scope.Has("openid") {
 			if preparedID == "" {
 				if err := req.PrepareResponse(tok); err != nil {
 					return nil, err

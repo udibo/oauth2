@@ -249,7 +249,17 @@ handler. Consent can narrow the policy-approved scope. Without a consent
 callback the host must identify the already authorized scope, and a forced
 consent request receives `consent_required`.
 
-Extra grants have their own registration list. Client authentication reports
+User grants can disable refresh issuance individually. Code and client
+credentials grants can choose a resource policy per grant, and refresh can
+explicitly enable or disable preserving an existing resource binding.
+`GenerateAuthorizationCode` accepts an approved user grant from a trusted
+application and applies the registered redirect, PKCE, scope and resource
+checks before storing it.
+
+Extra grants have their own registration list. `ExtraGrantResponses` lets a
+grant declare an issued token type, opt into user ID tokens, and validate
+its service dependencies before accepting requests. Client credentials never
+represents a user sign-in, even when the client has an owner. Client authentication reports
 the check performed. A public client may omit its secret or send an empty
 secret and resolves with method `none`. A nonempty secret for a public client
 is refused before the secret verifier runs. Introspection and revocation default to credentials

@@ -9,6 +9,9 @@ import (
 // RefreshTokenGrant rotates each refresh token atomically. Authenticated reuse
 // of a spent token revokes its family.
 type RefreshTokenGrant struct {
+	// ResourceIndicators permits refresh of a bound token without repeating
+	// the resource policy. Nil inherits the server's resource configuration.
+	ResourceIndicators *bool
 	// ReplayGrace allows an already-rotated token to be refused without
 	// revoking a still-live family during the configured retry window.
 	ReplayGrace time.Duration
@@ -64,7 +67,11 @@ func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Au
 		}
 		sub.Scope = subset
 	}
-	if err := checkBoundResource(s.ResourcePolicy, r.Form, old.Resource); err != nil {
+	enabled := s.ResourcePolicy != nil
+	if g.ResourceIndicators != nil {
+		enabled = *g.ResourceIndicators
+	}
+	if err := checkBoundResource(enabled, r.Form, old.Resource); err != nil {
 		return nil, err
 	}
 	req := AccessTokenRequest{GrantSubject: sub, Resource: old.Resource, Authentication: copyAuth(old.Authentication), Actor: old.Actor, Confirmation: r.Confirmation}

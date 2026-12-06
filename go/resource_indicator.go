@@ -93,9 +93,9 @@ func acceptedResource(ctx context.Context, policy ResourcePolicy, sub GrantSubje
 	}
 	return raw, nil
 }
-func checkBoundResource(policy ResourcePolicy, form url.Values, bound string) error {
+func checkBoundResource(enabled bool, form url.Values, bound string) error {
 	raw, err := ResourceIndicator(form)
-	if err != nil || raw != "" && raw != bound || bound != "" && policy == nil {
+	if err != nil || raw != "" && raw != bound || bound != "" && !enabled {
 		return oauthFailure("invalid_target")
 	}
 	return nil
