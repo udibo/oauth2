@@ -637,6 +637,12 @@ process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
 
+For configurable authorization-code generation, pass an
+`AuthorizationCodeIssuer` to the grant. The default generates an opaque,
+random credential using the server clock and a ten-minute lifetime. Issuing
+the value and storing the approved record are separate operations. An
+expired or empty result fails before the store commits.
+
 `NewResourceHandler` accepts a fixed token reader or a per-request resolver.
 Set the DPoP origin from trusted application configuration. A form-encoded
 POST may carry a bearer token within the configured byte limit. The route

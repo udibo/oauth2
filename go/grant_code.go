@@ -41,8 +41,31 @@ type AuthorizationApproval struct {
 	Authentication  *AuthenticationContext
 }
 
+// AuthorizationCodeIssuer prepares a code and deadline for an approved grant.
+// The grant commits the resulting record through AuthorizationCodeStore.
+type AuthorizationCodeIssuer func(context.Context, GrantSubject) (string, time.Time, error)
+
+// NewAuthorizationCodeIssuer generates opaque codes with an injected clock.
+// A zero lifetime selects the ten-minute protocol default.
+func NewAuthorizationCodeIssuer(clock Clock, lifetime time.Duration) (AuthorizationCodeIssuer, error) {
+	if clock == nil || lifetime < 0 || lifetime > 0 && lifetime < time.Millisecond {
+		return nil, errors.New("authorization codes require a clock and a lifetime of at least a millisecond")
+	}
+	if lifetime == 0 {
+		lifetime = 10 * time.Minute
+	}
+	return func(ctx context.Context, _ GrantSubject) (string, time.Time, error) {
+		if err := ctx.Err(); err != nil {
+			return "", time.Time{}, err
+		}
+		return randomCredential(), clock().Add(lifetime), nil
+	}, nil
+}
+
 type AuthorizationCodeGrant struct {
-	OnReuse func(context.Context, CodeReuseEvent)
+	// IssueCode defaults to NewAuthorizationCodeIssuer with the server clock.
+	IssueCode AuthorizationCodeIssuer
+	OnReuse   func(context.Context, CodeReuseEvent)
 	// ExtraChallengeMethods extends the default S256-only PKCE configuration.
 	ExtraChallengeMethods ChallengeMethods
 	// Approve authenticates the resource owner and obtains their consent using
@@ -288,7 +311,14 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if method == "S256" && len(challenge) != 43 {
 		return "", oauthFailure("invalid_request")
 	}
-	code := AuthorizationCode{Resource: resource, GrantSubject: sub, Code: randomCredential(), RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: s.options.Services.Clock().Add(10 * time.Minute)}
+	value, expiry, err := s.options.AuthorizationCode.IssueCode(r.Context(), sub)
+	if err != nil {
+		return "", err
+	}
+	if value == "" || StoredExpired(s.options.Services.Clock(), &expiry, 0) {
+		return "", errors.New("authorization code issuer returned an empty or expired code")
+	}
+	code := AuthorizationCode{Resource: resource, GrantSubject: sub, Code: value, RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: expiry}
 	if err = s.options.Services.AuthorizationCodes.SaveAuthorizationCode(r.Context(), code); err != nil {
 		return "", err
 	}

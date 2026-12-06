@@ -210,6 +210,9 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 			return nil, errors.New("authorization code grant requires an atomic code store and approval handler")
 		}
 		copied := *g
+		if copied.IssueCode == nil {
+			copied.IssueCode, _ = NewAuthorizationCodeIssuer(s.Clock, 0)
+		}
 		copied.ExtraChallengeMethods = maps.Clone(g.ExtraChallengeMethods)
 		for name, transform := range copied.ExtraChallengeMethods {
 			if name == "S256" || name == "" || transform == nil || strings.IndexFunc(name, func(r rune) bool { return r <= 0x20 || r >= 0x7f }) >= 0 {

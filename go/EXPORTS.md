@@ -28,7 +28,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthenticationRequest` | AuthorizationPrompt | Available |
 | `ActorClaim` | Actor | Available |
 | `IntrospectionResponse` | map[string]json.RawMessage returned by DirectClient.Introspect | Available |
-| `RefreshToken` | RefreshCredential | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
+| `RefreshToken` | Token with RefreshCredential | Available |
 | `Token` | Token | Available |
 | `TokenConfirmation` | Confirmation | Available |
 | `TokenResponse` | ClientToken | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
@@ -187,7 +187,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TokenExchangeEvent` | TokenExchangeEvent | Available |
 | `TokenExchangeGrantOptions` | TokenExchangeGrant.MayAct and ServerServices.ResourcePolicy | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenExchangeGrantServices` | ServerServices | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `AccessTokenExtensions` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `AccessTokenExtensions` | AccessTokenRequest.Actor and Confirmation | Available |
 | `AccessTokenRequest` | AccessTokenRequest | Available |
 | `AuthorizationCodeTokenStore` | AuthorizationCodeTokenStore | Available |
 | `CodeExchange` | CodeExchange, SettleCodeExchange | Available |
@@ -195,7 +195,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DefaultTokenPolicyOptions` | TokenPolicyOptions | Available |
 | `DeviceCodeTokenStore` | DeviceCodeTokenStore | Available |
 | `opaqueTokenGenerator` | OpaqueTokenGenerator | Available |
-| `RefreshTokenRequest` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `RefreshTokenRequest` | GrantSubject | Available |
 | `RefreshTokenStore` | RefreshTokenStore | Available |
 | `ResourcePolicy` | ResourcePolicy | Available |
 | `ResourcePolicyContext` | grant type argument of ResourcePolicy | Available |
@@ -205,12 +205,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TokenStore` | TokenStore | Available |
 | `TokenTypeHint` | TokenHint | Available |
 | `ClientService` | ServerClients and RegisteredClient.Owner | Available |
-| `AuthorizationCodeServiceDefaults` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
-| `authorizationCodeServiceDefaults` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
-| `AuthorizationCodeServiceDefaultsOptions` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
-| `AuthorizationCodeService` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `AuthorizationCodeServiceDefaults` | AuthorizationCodeIssuer | Available |
+| `authorizationCodeServiceDefaults` | NewAuthorizationCodeIssuer | Available |
+| `AuthorizationCodeServiceDefaultsOptions` | clock and lifetime passed to NewAuthorizationCodeIssuer | Available |
+| `AuthorizationCodeService` | AuthorizationCodeStore and AuthorizationCodeGrant.IssueCode | Available |
 | `DeviceAuthorizationKey` | DeviceKey | Available |
-| `DeviceAuthorizationService` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `DeviceAuthorizationService` | DeviceAuthorizationStore and DeviceCodeGrant | Available |
 | `deviceAuthorizationKey` | ByDeviceCode, ByUserCode | Available |
 | `UserService` | UserService | Available |
 | `AuthorizationCode` | AuthorizationCode | Available |
@@ -817,13 +817,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `ManualClock` | oauthtest.ManualClock | Available |
-| `MemoryAuthorizationCodeService` | MemoryTokenStore code operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
+| `MemoryAuthorizationCodeService` | MemoryTokenStore and AuthorizationCodeGrant.IssueCode | Available |
 | `MemoryAuthorizationCodeServiceOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
 | `MemoryClientService` | oauthtest.Directory | Available |
 | `MemoryClientServiceOptions` | oauthtest.ClientFixture and NewDirectory parameters | Available |
-| `MemoryDeviceAuthorizationService` | MemoryTokenStore device operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
+| `MemoryDeviceAuthorizationService` | MemoryTokenStore and DeviceCodeGrant | Available |
 | `MemoryDeviceAuthorizationServiceOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
-| `MemoryTokenStore` | MemoryTokenStore | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
+| `MemoryTokenStore` | MemoryTokenStore | Available |
 | `MemoryTokenStoreOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
 | `MemoryUserService` | oauthtest.Directory | Available |
 | `MemoryUserServiceOptions` | oauthtest.UserFixture and NewDirectory parameters | Available |
@@ -864,7 +864,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ClientServiceContractOptions` | arguments to contracttest.ClientAuthentication and ClientOwners | Available |
 | `runClientServiceContractTests` | contracttest.ClientAuthentication and contracttest.ClientOwners | Available |
 | `ContractTokenStore` | contracttest.FamilyStore | Available |
-| `runTokenStoreContractTests` | contracttest.TokenPersistence (bound client and verifier) | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
+| `runTokenStoreContractTests` | contracttest.TokenPersistence (bound client and verifier) | Available |
 | `TokenStoreContractOptions` | fixture factory passed to contracttest.TokenPersistence | Available |
 | `runTokenGeneratorContractTests` | contracttest.TokenGenerator | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenPolicyContractTests` | contracttest.TokenPolicy | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
@@ -877,7 +877,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `runDpopReplayStoreContractTests` | contracttest.DPoPReplayStore | Available |
 | `runDpopTokenStorageContractTests` | contracttest.DPoPTokenStorage | Available |
 | `RotationTokenStore` | RefreshTokenStore | Available |
-| `runTokenRotationContractTests` | contracttest.TokenPersistence and RefreshRotation | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
+| `runTokenRotationContractTests` | contracttest.TokenPersistence, RefreshRotation and HeldClaims | Available |
 | `TokenRotationBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
 | `TokenRotationContractOptions` | fixture factories passed to contracttest.RefreshRotation, TokenPersistence and HeldClaims | Available |
 | `TokenRotationContractServices` | contracttest.HeldClaimFixture and RefreshTokenStore | Available |
