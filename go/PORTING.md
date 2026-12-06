@@ -122,6 +122,11 @@ against Apple's fixed JWKS and refreshes once for an unknown key ID. It
 accepts Apple's boolean and string forms of the verified email claim. The
 callback handler can capture the first-login name from Apple's form.
 
+`CheckPermissions` asks a trusted HTTPS endpoint for a fresh decision. Pass
+one or more permission names in a slice. The Go result contains booleans for
+the requested permissions. A missing or non-boolean decision, a mismatched
+resource, or a malformed response fails the check before it returns any grants.
+
 A `DirectClient` can serve many users. Call `NewSession` for one user's
 in-memory credentials, pending login and subscriptions. `Subscribe` returns
 an idempotent stop function. Events follow commit order. Listeners may read

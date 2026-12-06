@@ -329,10 +329,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `TokenBundle` | ClientToken and ClientEvent.Tokens | Available |
 | `TokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `checkPermissions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `CheckPermissionsOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `CheckPermissionsResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `CheckResource` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `checkPermissions` | CheckPermissions | Available |
+| `CheckPermissionsOptions` | PermissionCheck | Available |
+| `CheckPermissionsResult` | PermissionCheckResult | Available |
+| `CheckResource` | CheckResource | Available |
 | `Authorization` | Authorization | Available |
 | `authorizationFromClaims` | AuthorizationFromClaims | Available |
 | `OrganizationContext` | OrganizationContext | Available |
