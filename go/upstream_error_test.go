@@ -220,3 +220,117 @@ func TestPasswordHookCannotRelayUpstreamError(t *testing.T) {
 		}
 	}
 }
+
+type refusalClients struct {
+	authRegistry
+	refusal    error
+	failLookup bool
+}
+
+func (c refusalClients) LookupClient(ctx context.Context, id string) (*oauth2.RegisteredClient, error) {
+	if c.failLookup {
+		return nil, c.refusal
+	}
+	return c.authRegistry.LookupClient(ctx, id)
+}
+func (c refusalClients) VerifyClientSecret(context.Context, oauth2.Client, string) (bool, error) {
+	return false, c.refusal
+}
+
+type refusalTokens struct {
+	oauth2.TokenStore
+	failure error
+}
+
+func (t refusalTokens) GetToken(context.Context, string) (*oauth2.Token, error) {
+	return nil, t.failure
+}
+
+func TestFixedIssuerServiceRefusals(t *testing.T) {
+	local, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "access_denied", Message: "service-marker", URI: "https://service-marker.example", Headers: http.Header{"X-Service-Marker": {"service-marker"}, "Location": {"https://service-marker.example"}}})
+	internal, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "temporarily_unavailable", Headers: http.Header{"Retry-After": {"service-marker"}}})
+	for _, failure := range []struct {
+		name  string
+		err   error
+		fixed bool
+	}{
+		{"local refusal", local, true}, {"wrapped local", fmt.Errorf("wrapped: %w", local), false}, {"local operational", internal, false}, {"plain", errors.New("service-marker"), false},
+	} {
+		for _, endpoint := range []string{"client lookup", "secret check", "authorize", "introspect", "revoke"} {
+			t.Run(failure.name+"/"+endpoint, func(t *testing.T) {
+				store, _, clock := memoryFixture(t)
+				var clients oauth2.ServerClients = &authRegistry{}
+				var tokens oauth2.TokenStore = store
+				switch endpoint {
+				case "client lookup", "authorize":
+					clients = refusalClients{refusal: failure.err, failLookup: true}
+				case "secret check":
+					clients = refusalClients{refusal: failure.err}
+				default:
+					tokens = refusalTokens{store, failure.err}
+				}
+				server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", Services: oauth2.ServerServices{Clients: clients, Tokens: tokens, AuthorizationCodes: store, Clock: clock}, AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+					t.Fatal("unexpected approval")
+					return oauth2.AuthorizationApproval{}, nil
+				}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var req *http.Request
+				if endpoint == "authorize" {
+					req = httptest.NewRequest("GET", "/authorize?client_id=web&redirect_uri=https%3A%2F%2Frp.example%2Fcb&response_type=code&state=state", nil)
+				} else {
+					path := "/" + endpoint
+					if endpoint == "client lookup" || endpoint == "secret check" {
+						path = "/token"
+					}
+					req = httptest.NewRequest("POST", path, strings.NewReader("token=sample&grant_type=client_credentials"))
+					req.SetBasicAuth("web", "secret")
+					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				}
+				w := httptest.NewRecorder()
+				server.ServeHTTP(w, req)
+				if strings.Contains(w.Body.String()+fmt.Sprint(w.Header()), "service-marker") || w.Header().Get("Location") != "" {
+					t.Fatal("service data escaped fixed response")
+				}
+				want, code := 500, "server_error"
+				if failure.fixed {
+					switch endpoint {
+					case "client lookup", "secret check":
+						want, code = 401, "invalid_client"
+					case "authorize":
+						want, code = 400, "invalid_request"
+					case "introspect":
+						want, code = 200, ""
+						if strings.TrimSpace(w.Body.String()) != `{"active":false}` {
+							t.Fatal(w.Body.String())
+						}
+					case "revoke":
+						want, code = 200, ""
+						if w.Body.Len() != 0 {
+							t.Fatal(w.Body.String())
+						}
+					}
+				}
+				var result struct {
+					Error string `json:"error"`
+				}
+				if code != "" {
+					if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if w.Code != want || result.Error != code {
+					t.Fatal(w.Code, result.Error, w.Body.String())
+				}
+			})
+		}
+	}
+}
+
+func TestCanceledAuthenticationRemainsCanceled(t *testing.T) {
+	reg := refusalClients{refusal: context.Canceled, failLookup: true}
+	if _, err := oauth2.AuthenticateClient(t.Context(), reg, nil, url.Values{"client_id": {"web"}}); err != context.Canceled {
+		t.Fatalf("client authentication returned %v", err)
+	}
+}

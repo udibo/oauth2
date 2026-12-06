@@ -97,7 +97,7 @@ func AuthenticateClient(ctx context.Context, clients ServerClients, header http.
 	}
 	reg, err := lookupRegistration(ctx, clients, id)
 	if err != nil {
-		return nil, err
+		return nil, fixedServiceError(ctx, err, "invalid_client")
 	}
 	if reg == nil {
 		return nil, oauthFailure("invalid_client")
@@ -116,7 +116,7 @@ func AuthenticateClient(ctx context.Context, clients ServerClients, header http.
 	}
 	valid, err := clients.VerifyClientSecret(ctx, reg.Client, secret)
 	if err != nil {
-		return nil, err
+		return nil, fixedServiceError(ctx, err, "invalid_client")
 	}
 	if !valid {
 		return nil, oauthFailure("invalid_client")

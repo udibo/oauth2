@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -75,6 +76,7 @@ func TestPermissionCheckRequiresBoundAndCompleteReply(t *testing.T) {
 		valid bool
 	}{
 		{`{"subject":"me","resource":null,"results":{"read":true}}`, true},
+		{`{"subject":"me","results":{"read":true}}`, true},
 		{`{}`, false}, {`[]`, false}, {`{"subject":"me","resource":[]}`, false},
 		{`{"subject":"me","resource":null,"results":[]}`, false},
 		{`{"subject":"me","resource":{"type":"project","id":"p"},"results":{"read":true}}`, false},
@@ -92,36 +94,47 @@ func TestPermissionCheckRequiresBoundAndCompleteReply(t *testing.T) {
 	}
 }
 
-func TestPermissionCheckAnswerVectors(t *testing.T) {
-	var v struct {
-		Cases []struct {
-			Name        string
-			Permissions []string
-			Resource    *oauth2.CheckResource
-			Answer      json.RawMessage
-			Accepted    bool
-			Result      *oauth2.PermissionCheckResult
-		}
+// Discover permission-check fixtures in the shared catalog. The coverage job
+// verifies that every file present in that catalog was replayed.
+func TestPermissionCheckVectors(t *testing.T) {
+	files, err := filepath.Glob("../conformance/vectors/check-answer*.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	fixture(t, "check-answer", &v)
-	for _, c := range v.Cases {
-		t.Run(c.Name, func(t *testing.T) {
-			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write(c.Answer)
-			}))
-			defer server.Close()
-			r, err := oauth2.CheckPermissions(t.Context(), oauth2.PermissionCheck{Endpoint: server.URL, HTTPClient: server.Client(), AccessToken: "token", Permissions: c.Permissions, Resource: c.Resource})
-			if !c.Accepted {
-				var e *oauth2.Error
-				if r != nil || !errors.As(err, &e) || e.Code() != "server_error" || !e.IsUpstream() {
-					t.Fatal(r, err)
+	for _, file := range files {
+		var vectors struct {
+			Cases []struct {
+				Name        string
+				Permissions []string
+				Resource    *oauth2.CheckResource
+				Answer      json.RawMessage
+				Accepted    bool
+				Result      *oauth2.PermissionCheckResult
+			}
+		}
+		fixture(t, strings.TrimSuffix(filepath.Base(file), ".json"), &vectors)
+		if len(vectors.Cases) == 0 {
+			t.Fatal("empty permission check fixture")
+		}
+		for _, tc := range vectors.Cases {
+			t.Run(tc.Name, func(t *testing.T) {
+				h := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write(tc.Answer)
+				}))
+				defer h.Close()
+				got, err := oauth2.CheckPermissions(t.Context(), oauth2.PermissionCheck{Endpoint: h.URL, AccessToken: "credential", HTTPClient: h.Client(), Permissions: tc.Permissions, Resource: tc.Resource})
+				if tc.Accepted {
+					if err != nil || got == nil || !reflect.DeepEqual(got, tc.Result) {
+						t.Fatal("unexpected permission result", got, err)
+					}
+					return
 				}
-				return
-			}
-			if err != nil || !reflect.DeepEqual(r, c.Result) {
-				t.Fatalf("got %+v, %v; want %+v", r, err, c.Result)
-			}
-		})
+				var problem *oauth2.Error
+				if got != nil || !errors.As(err, &problem) || !problem.IsUpstream() || problem.Code() != "server_error" {
+					t.Fatal("expected upstream server_error", err)
+				}
+			})
+		}
 	}
 }
