@@ -387,7 +387,7 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 			}
 		}
 	}
-	if _, err = t.Subject(); err != nil {
+	if _, err = t.Subject(); err != nil || settings.requireUser && t.User == nil {
 		return nil, failure("invalid_token", false)
 	}
 	if !allows(t.Scope) {

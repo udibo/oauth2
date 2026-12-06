@@ -834,20 +834,20 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `MemoryAuthorizationServerGrants` | oauthtest.ServerOptions.Grants | Available |
 | `MemoryAuthorizationServerHarness` | oauthtest.Server | Available |
 | `MemoryAuthorizationServerUserSeed` | oauthtest.UserFixture | Available |
-| `createFakeTenant` | tenant.New | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenant` | tenant.Tenant | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantClient` | tenant.Client | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `createFakeTenant` | tenant.New | Available |
+| `FakeTenant` | tenant.Tenant | Available |
+| `FakeTenantClient` | tenant.Client | Available |
 | `FakeTenantGrant` | tenant.Grant | Available |
 | `FakeTenantLinkedAccount` | tenant.LinkedAccount and Tenant.LinkAccount | Available |
 | `FakeTenantMachinePermission` | tenant.Client.MachinePermissions | Available |
 | `FakeTenantMembership` | tenant.Membership | Available |
-| `FakeTenantOptions` | tenant.Options | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantOptions` | tenant.Options | Available |
 | `FakeTenantOrganization` | tenant.Organization | Available |
 | `FakeTenantOrganizationRole` | tenant.OrganizationRole | Available |
 | `FakeTenantSignIn` | tenant.SignIn and Tenant.SignInAs | Available |
 | `FakeTenantSubject` | tenant.Subject | Available |
 | `FakeTenantTokenRequest` | tenant.TokenRequest | Available |
-| `FakeTenantUser` | tenant.User | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantUser` | tenant.User | Available |
 | `TestPasskeyAlgorithm` | passkey.Algorithm | Available |
 | `TestPasskeyAuthenticateOptions` | oauthtest.AssertionOptions | Available |
 | `TestPasskeyAuthenticator` | oauthtest.PasskeyAuthenticator | Available |
@@ -914,15 +914,15 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `runAuthRequestStorageContractTests` | contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests | Available |
 | `DiscoveryCacheContractOptions` | fixture factory passed to contracttest.DiscoveryCache | Available |
 | `runDiscoveryCacheContractTests` | contracttest.DiscoveryCache | Available |
-| `runTenantContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TenantContractClient` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TenantContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TenantContractMachineClientOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TenantContractMachinePermission` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TenantContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TenantContractProfile` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TenantContractSignInOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TenantContractTokens` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runTenantContractTests` | contracttest.Tenant | Available |
+| `TenantContractClient` | tenant.Client | Available |
+| `TenantContractFixture` | contracttest.TenantFixture | Available |
+| `TenantContractMachineClientOptions` | tenant.Client.Scopes, MachinePermissions and Secret | Available |
+| `TenantContractMachinePermission` | tenant.Client.MachinePermissions | Available |
+| `TenantContractOptions` | contracttest.TenantOptions | Available |
+| `TenantContractProfile` | tenant.User | Available |
+| `TenantContractSignInOptions` | tenant.SignIn and the contract browser cookie | Available |
+| `TenantContractTokens` | ClientToken returned through the tenant token endpoint | Available |
 | `IdentityUserContractProfile` | contracttest.IdentityProfile | Available |
 | `IdentityUserStoreContractFixture` | contracttest.IdentityUserFixture | Available |
 | `IdentityUserStoreContractOptions` | contracttest.IdentityUsers parameters | Available |

@@ -227,6 +227,14 @@ const implemented: Record<string, string> = {
   Client: "Client", User: "User", Token: "Token",
   IntrospectionTokenReaderOptions: "IntrospectionTokenReader, ClaimProjection and DirectClientOptions",
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
+  createFakeTenant: "tenant.New", FakeTenant: "tenant.Tenant", FakeTenantOptions: "tenant.Options",
+  FakeTenantClient: "tenant.Client", FakeTenantUser: "tenant.User",
+  runTenantContractTests: "contracttest.Tenant", TenantContractFixture: "contracttest.TenantFixture",
+  TenantContractOptions: "contracttest.TenantOptions", TenantContractClient: "tenant.Client",
+  TenantContractMachineClientOptions: "tenant.Client.Scopes, MachinePermissions and Secret",
+  TenantContractMachinePermission: "tenant.Client.MachinePermissions",
+  TenantContractProfile: "tenant.User", TenantContractSignInOptions: "tenant.SignIn and the contract browser cookie",
+  TenantContractTokens: "ClientToken returned through the tenant token endpoint",
   FakeTenantOrganization: "tenant.Organization", FakeTenantMembership: "tenant.Membership",
   FakeTenantSignIn: "tenant.SignIn and Tenant.SignInAs",
   FakeTenantLinkedAccount: "tenant.LinkedAccount and Tenant.LinkAccount",
@@ -333,9 +341,6 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
-  createFakeTenant: ["tenant.New", 434], FakeTenant: ["tenant.Tenant", 434], FakeTenantOptions: ["tenant.Options",434],
-  FakeTenantUser: ["tenant.User",434], FakeTenantClient: ["tenant.Client",434],
-
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],
 

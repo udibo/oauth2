@@ -321,12 +321,11 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		}
 	}
 	if o.SigningKeys != nil {
-		next := http.HandlerFunc(server.userInfo)
-		if o.Replay == nil {
-			server.userInfoHandler = BearerHandler(s.Tokens, s.Clock, []string{"openid"}, next)
-		} else {
-			server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, next, "", &DPoPVerifier{Clock: s.Clock, Replay: o.Replay, Nonce: o.Nonce, Policy: policy}, resourceProtection{realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo)})
+		var verifier *DPoPVerifier
+		if o.Replay != nil {
+			verifier = &DPoPVerifier{Clock: s.Clock, Replay: o.Replay, Nonce: o.Nonce, Policy: policy}
 		}
+		server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, http.HandlerFunc(server.userInfo), "", verifier, resourceProtection{requireUser: true, realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo), format: o.ErrorFormat})
 	} else if o.endSessionEnabled() || o.UserInfoClaims != nil {
 		return nil, errors.New("OpenID endpoints require signing keys")
 	}
