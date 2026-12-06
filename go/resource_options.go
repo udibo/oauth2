@@ -152,6 +152,7 @@ func NewResourceServer(o ResourceServerOptions) (*ResourceServer, error) {
 }
 
 type resourceProtection struct {
+	requireUser   bool
 	resolveTarget func(context.Context, *http.Request) (string, error)
 	proofTarget   string
 	realm         string

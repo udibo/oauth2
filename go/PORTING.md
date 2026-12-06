@@ -770,6 +770,8 @@ process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
 
+Go requires PKCE for both public and confidential authorization-code clients. A confidential registration also authenticates at the token endpoint. The legacy TypeScript options that relax these checks are tracked in [#613](https://github.com/udibo/oauth2/issues/613).
+
 For configurable authorization-code generation, pass an
 `AuthorizationCodeIssuer` to the grant. The default generates an opaque,
 random credential using the server clock and a ten-minute lifetime. Issuing
@@ -825,6 +827,20 @@ can select a member organization by ID or slug. A first-party credential
 belongs to a login session. A third-party credential records its origin and
 survives the session ending. The account session routes list, revoke and
 protect the current session using the presented credential.
+
+The tenant's organization and account management routes use credentials from
+the same issuer as the application under test. Organization membership and
+application roles are separate. An addressed invitation requires a verified
+email match, and an outstanding offer grants no permission. The tenant
+interoperability test runs the reference application's complete tenant contract
+over HTTP, including refusal, revocation and session cases.
+
+To run the same tenant suite against a Go adapter, call
+`contracttest.Tenant(t, fixture, options)` with a registered client and the path
+to the reference implementation's `typescript/` directory. Install its locked
+Node dependencies first. The kit serves the Go handler on a test-only loopback
+listener and runs the original assertions in Vitest. It includes the adapter
+in the Go module and rejects failed or skipped cases.
 
 A `SigningKeyProvider` returns an immutable `SigningKeys` snapshot. Use
 `NewKeyedAuthorizationServer` to bind the snapshot to one complete HTTP
