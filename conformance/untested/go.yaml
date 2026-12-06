@@ -6,18 +6,8 @@ ids:
   - auth-request-storage/independent-handles-not-covered
   # This optional profile ignores PKCE on replay. Go requires the bound verifier. See #422.
   - code-exchange/revokecode-ignores-presented-verifier-replay
-  # The memory adapter has no pausable claim-to-insert interval. See #422.
-  - code-exchange/refuses-second-exchange-starts-first
-  - code-exchange/rolls-claim-back-insert-fails
-  # Go commits the claim and insert in one critical section. These barrier cases require an adapter with a pausable transaction. See #422.
-  - device-code-exchange/refuses-second-exchange-starts-first
-  - device-code-exchange/rolls-claim-back-insert-fails
-  # The Go kit currently exercises the coalescing cache profile. The independent-load adapter profile is pending. See #423.
+  # Go coalesces loads, including failures. This alternate cache profile allows overlapping callers to receive different results. See #423.
   - discovery-cache/loads-not-coalesced-overlapping-callers
-  # Go commits the claim and insert in one critical section. These barrier cases require an adapter with a pausable transaction. See #422.
-  - token-rotation/refuses-second-rotation-starts-first
-  - token-rotation/answers-replay-arrives-rotation-held
-  - token-rotation/rolls-claim-back-insert-fails
   # These alternative replay profiles omit client or PKCE binding. The Go adapter enforces both. See #422.
   - token-store/revokecode/revokecode-ignores-presenting-client-any
   - token-store/revokecode/revokecode-ignores-presented-verifier-replay

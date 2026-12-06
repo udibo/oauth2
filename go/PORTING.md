@@ -17,6 +17,16 @@ The module contains the direct client, resource verification and authorization s
 
 The `oauthcrypto` package uses Go’s standard library for HKDF, AES-GCM, PBKDF2 and SHA-256. `cipher.NewGCMWithRandomNonce` generates the 12-byte nonce and places it at the start of each sealed value, matching the shared wire format. JWK thumbprints use only the public members required for the key type.
 
+
+The memory token store reserves the presented credential by grant type and
+digest before snapshotting the candidate's application models. Competing
+exchanges can return `Claimed`, or a lost rotation, while the winner is
+preparing its token. A reservation changes no persistent indexes. The store
+rechecks the source record and candidate under its commit lock, and releases
+the reservation on every exit. A failed insertion therefore permits a retry.
+`contracttest.HeldClaims` lets adapters exercise the split between claim and
+insert, including rollback and an overlapping refresh through the grant.
+
 ## Verification
 
 Run these commands from `go/` with shell pipeline failure propagation enabled.
