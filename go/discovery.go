@@ -102,6 +102,20 @@ func (c *MemoryDiscoveryCache) Resolve(ctx context.Context, issuer string, load 
 	}
 }
 
+// forget removes only the observed document so a concurrent refresh is retained.
+func (c *MemoryDiscoveryCache) forget(issuer string, observed DiscoveryEntry) {
+	key := strings.TrimRight(issuer, "/")
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el := c.cached[key]; el != nil {
+		item := el.Value.(cachedIssuer)
+		if item.entry.ExpiresAt.Equal(observed.ExpiresAt) && bytes.Equal(item.entry.Metadata, observed.Metadata) {
+			c.recent.Remove(el)
+			delete(c.cached, key)
+		}
+	}
+}
+
 func (c *MemoryDiscoveryCache) fetch(ctx context.Context, key string, f *discoveryLoad, load DiscoveryLoader) {
 	defer f.cancel()
 	doc, err := load(ctx)

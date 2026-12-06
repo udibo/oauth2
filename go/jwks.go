@@ -30,9 +30,10 @@ type JWKSOptions struct {
 }
 
 type JWKSTokenReader struct {
-	options JWKSOptions
-	http    *DirectClient
-	keys    *MemoryDiscoveryCache
+	options                         JWKSOptions
+	http                            *DirectClient
+	keys                            *MemoryDiscoveryCache
+	requireKeyID, refreshUnknownKey bool
 }
 
 func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
@@ -161,22 +162,34 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 		return nil, nil
 	}
 	kid := memberString(fields, "kid")
-	if fields["kid"] != nil && kid == "" {
+	if (r.requireKeyID || fields["kid"] != nil) && kid == "" {
 		return nil, nil
 	}
 	jws, err := jose.ParseSignedCompact(compact, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
 	if err != nil {
 		return nil, nil
 	}
-	entry, err := r.keys.Resolve(ctx, r.options.Issuer, r.load)
-	if err != nil {
-		e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
-		return nil, e
+	for attempt := 0; attempt < 2; attempt++ {
+		entry, err := r.keys.Resolve(ctx, r.options.Issuer, r.load)
+		if err != nil {
+			e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
+			return nil, e
+		}
+		var keys []json.RawMessage
+		if err := json.Unmarshal(entry.Metadata, &keys); err != nil {
+			return nil, err
+		}
+		payload, found := verifyWithKeys(keys, jws, kid, alg)
+		if found || !r.refreshUnknownKey || kid == "" || attempt == 1 {
+			return payload, nil
+		}
+		r.keys.forget(r.options.Issuer, entry)
 	}
-	var keys []json.RawMessage
-	if err = json.Unmarshal(entry.Metadata, &keys); err != nil {
-		return nil, err
-	}
+	return nil, nil
+}
+
+func verifyWithKeys(keys []json.RawMessage, jws *jose.JSONWebSignature, kid, alg string) ([]byte, bool) {
+	found := false
 	for _, rawKey := range keys {
 		members, err := readMembers(rawKey)
 		if err != nil {
@@ -185,6 +198,7 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 		if kid != "" && memberString(members, "kid") != kid {
 			continue
 		}
+		found = true
 		if ops := members["key_ops"]; ops != nil {
 			var values []string
 			if json.Unmarshal(ops, &values) != nil || !slices.Contains(values, "verify") {
@@ -199,9 +213,9 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 		if err != nil {
 			continue
 		}
-		return payload, nil
+		return payload, true
 	}
-	return nil, nil
+	return nil, found
 }
 
 func (r *JWKSTokenReader) token(ctx context.Context, compact string, payload []byte) (*Token, error) {

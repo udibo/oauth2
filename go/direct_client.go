@@ -17,12 +17,25 @@ import (
 	"github.com/udibo/oauth2/go/internal/jsonobject"
 )
 
+// IDTokenKeySet configures a trusted issuer's fixed verification endpoint.
+type IDTokenKeySet struct {
+	URL string
+	// TTL defaults to 30 seconds.
+	TTL time.Duration
+	// RequireKeyID refuses tokens without a protected kid.
+	RequireKeyID bool
+	// RefreshUnknownKey reloads the set once when a named key is absent.
+	RefreshUnknownKey bool
+}
+
 // DirectClientOptions configures a confidential or public client for a trusted
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
 	// IDTokenAlgorithms limits signature algorithms for ID and logout tokens.
 	// Nil selects ES256 and RS256. ML-DSA is opt-in on Go 1.27 and later.
 	IDTokenAlgorithms []string
+	// IDTokenKeys bypasses discovery for ID and logout token verification.
+	IDTokenKeys *IDTokenKeySet
 	// DPoPKey binds token and resource requests to an ES256 key.
 	DPoPKey                                                           *DPoPKey
 	Issuer, ClientID, ClientSecret                                    string
@@ -74,6 +87,17 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 			return nil, errors.New("unsupported ID token signing algorithm")
 		}
 	}
+	keyTTL := 30 * time.Second
+	if o.IDTokenKeys != nil {
+		fixed := *o.IDTokenKeys
+		if o.Issuer == "" || fixed.TTL < 0 || safeEndpoint(fixed.URL, o.AllowLoopbackHTTP) != nil {
+			return nil, errors.New("fixed ID token keys require an issuer, a safe JWKS URL and a nonnegative cache lifetime")
+		}
+		if fixed.TTL != 0 {
+			keyTTL = fixed.TTL
+		}
+		o.IDTokenKeys = &fixed
+	}
 	if o.TokenEndpointAuthMethod == "" {
 		if o.ClientSecret == "" {
 			o.TokenEndpointAuthMethod = AuthNone
@@ -117,7 +141,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 		}
 		client.Transport = publicTransport()
 	}
-	return &DirectClient{options: o, http: client, cache: cache, idKeys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
+	return &DirectClient{options: o, http: client, cache: cache, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1)}, nil
 }
 
 func protocolHTTPClient(source *http.Client) *http.Client {
