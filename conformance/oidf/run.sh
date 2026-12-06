@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
-#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust]
+#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go]
 # `default` runs idp.json as written; `pkce-optional` runs it with
 # "requirePKCE": false, checked against expected-failures-pkce-optional.json.
 # `typescript` (the default) runs the package's `idp dev`; `rust` runs the
 # Rust binary from rust/target/release (`cargo build --release -p
-# udibo-oauth2-cli`). Both are held to the same expected files.
+# udibo-oauth2-cli`). Go runs the default profile using GO_BIN_DIR/udibo-oauth2.
 # Needs Docker with Compose, python3, openssl, git and a built provider.
 # Exits non-zero when a result differs from expected-failures.json or
 # expected-skips.json.
@@ -38,6 +38,10 @@ case "$LANGUAGE" in
   rust)
     test -x "${RUST_BIN_DIR:-$HERE/../../rust/target/release}/udibo-oauth2" ||
       { echo "Run cargo build --release -p udibo-oauth2-cli first" >&2; exit 2; } ;;
+  go)
+    [[ "$PROFILE" == default ]] || { echo "The Go provider requires PKCE" >&2; exit 2; }
+    test -x "${GO_BIN_DIR:-$HERE/../../go/bin}/udibo-oauth2" ||
+      { echo "Build the Go CLI first (see conformance/oidf/README.md)" >&2; exit 2; } ;;
   *) echo "Unknown language: $LANGUAGE" >&2; exit 2 ;;
 esac
 

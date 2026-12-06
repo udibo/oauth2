@@ -25,7 +25,7 @@ type view struct {
 }
 
 var pages = template.Must(template.New("pages").Parse(`
-{{define "login"}}<!doctype html><title>Sign in</title><h1>Sign in</h1><form action="/login" method="post"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="return_to" value="{{.Return}}"><label>Username <input name="username" autocomplete="username" required></label><label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Sign in</button></form>{{end}}
+{{define "login"}}<!doctype html><title>Sign in</title><h1>Sign in</h1><form action="/login" method="post"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="return_to" value="{{.Return}}"><label>Username <input id="username" name="username" autocomplete="username" required></label><label>Password <input id="password" type="password" name="password" autocomplete="current-password" required></label><button id="sign-in">Sign in</button></form>{{end}}
 {{define "consent"}}<!doctype html><title>Consent</title><h1>Authorize {{.Client}}</h1><p>Signed in as {{.User}}. Requested permissions: {{.Scope}}</p><form action="/consent" method="post"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="return_to" value="{{.Return}}"><button name="decision" value="approve">Allow</button><button name="decision" value="deny">Deny</button></form>{{end}}
 {{define "status"}}<!doctype html><title>Development identity provider</title><h1>Development identity provider</h1><p>{{.Issuer}}</p><a href="/.well-known/openid-configuration">Discovery</a><h2>Users</h2><ul>{{range .Users}}<li>{{.}}</li>{{end}}</ul><h2>Clients</h2><ul>{{range .Clients}}<li>{{.}}</li>{{end}}</ul>{{end}}`))
 
