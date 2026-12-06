@@ -456,3 +456,14 @@ Adapters must preserve this field so a reassigned address cannot transfer an
 outstanding code to a different account. The standalone email/purpose OTP
 operations use an empty subject. The application establishes its session and
 applies MFA after successful redemption.
+
+### Optional identity checks
+
+`IdentifierLookups.Resolve` performs one lookup on the trimmed input.
+`RecentlyAuthenticated` uses the supplied current time and rejects future
+timestamps. `VerifyCaptcha` and `NewBreachedPasswordValidator` default to
+refusal when a configured provider is unavailable. TypeScript defaults to
+allowing degraded checks. Set `AllowOnOutage` to select that behavior in Go.
+A rejected challenge always fails. The password range lookup uses HTTPS,
+disables redirects, requests padding and sends only the five-character hash
+prefix. Its outage observer receives no password or digest.

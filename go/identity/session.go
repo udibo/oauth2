@@ -18,3 +18,9 @@ type RevocableSessions interface {
 type ListableSessions interface {
 	ListSessions(ctx context.Context, user string) ([]SessionSummary, error)
 }
+
+// RecentlyAuthenticated checks the inclusive freshness window. Unknown and
+// future authentication times cannot prove recent authentication.
+func RecentlyAuthenticated(authenticatedAt time.Time, maxAge time.Duration, now time.Time) bool {
+	return authenticatedAt.After(time.Unix(0, 0)) && !authenticatedAt.After(now) && now.Sub(authenticatedAt) <= maxAge
+}

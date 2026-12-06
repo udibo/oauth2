@@ -111,11 +111,9 @@ func (s *Service[P, U]) SignUp(ctx context.Context, password string, profile P) 
 }
 
 func (s *Service[P, U]) canonical(identifier string) string {
-	// ECMAScript trim excludes U+0085 and includes U+FEFF.
-	const spaces = "\x09\x0a\x0b\x0c\x0d \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-	identifier = strings.Trim(identifier, spaces)
+	identifier = strings.Trim(identifier, identifierSpaces)
 	if s.o.NormalizeIdentifier != nil {
-		return strings.Trim(s.o.NormalizeIdentifier(identifier), spaces)
+		return strings.Trim(s.o.NormalizeIdentifier(identifier), identifierSpaces)
 	}
 	return identifier
 }
