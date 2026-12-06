@@ -317,10 +317,10 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `RefreshTokenStorage` | `udibo_oauth2::client::RefreshTokenStorage` | client |  |
 | `TokenBundle` | `udibo_oauth2::client::TokenBundle` | client |  |
 | `TokenStorage` | `udibo_oauth2::client::TokenStorage` | client |  |
-| `checkPermissions` | `udibo_oauth2::client::check_permissions` | client | Planned: Not ported yet: tracked by the parity audit. |
-| `CheckPermissionsOptions` | `udibo_oauth2::client::CheckPermissionsOptions` | client | Planned: Not ported yet: tracked by the parity audit. |
-| `CheckPermissionsResult` | `udibo_oauth2::client::CheckPermissionsResult` | client | Planned: Not ported yet: tracked by the parity audit. |
-| `CheckResource` | `udibo_oauth2::client::CheckResource` | client | Planned: Not ported yet: tracked by the parity audit. |
+| `checkPermissions` | `udibo_oauth2::client::check_permissions` | client | Validates the answer: `subject`, the asked `resource` echoed, a boolean for each asked permission. |
+| `CheckPermissionsOptions` | `udibo_oauth2::client::CheckPermissionsOptions` | client | Validates the answer: `subject`, the asked `resource` echoed, a boolean for each asked permission. |
+| `CheckPermissionsResult` | `udibo_oauth2::client::CheckPermissionsResult` | client | Validates the answer: `subject`, the asked `resource` echoed, a boolean for each asked permission. |
+| `CheckResource` | `udibo_oauth2::client::CheckResource` | client | Validates the answer: `subject`, the asked `resource` echoed, a boolean for each asked permission. |
 | `Authorization` | `udibo_oauth2::models::Authorization` |  |  |
 | `authorizationFromClaims` | `udibo_oauth2::models::authorization_from_claims` |  |  |
 | `OrganizationContext` | `udibo_oauth2::models::OrganizationContext` |  |  |

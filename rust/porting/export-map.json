@@ -185,7 +185,7 @@
       "crate": "udibo-oauth2",
       "module": "client",
       "feature": "client",
-      "planned": "Not ported yet: tracked by the parity audit."
+      "note": "Validates the answer: `subject`, the asked `resource` echoed, a boolean for each asked permission."
     },
     "client/bff-client.ts": {
       "skip": "Browser-side client for a BFF; the Rust port skips browser code."

@@ -2577,7 +2577,7 @@ fn is_loopback_host(url: &Url) -> bool {
     }
 }
 
-fn unsafe_endpoint_reason(value: &str, allow_insecure: bool) -> Option<&'static str> {
+pub(super) fn unsafe_endpoint_reason(value: &str, allow_insecure: bool) -> Option<&'static str> {
     let Ok(url) = Url::parse(value) else {
         return Some("is not an absolute URL");
     };
