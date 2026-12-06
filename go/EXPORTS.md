@@ -356,10 +356,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `hashPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
 | `PasswordCredential` | identity.PasswordCredential | Available |
-| `PasswordHasherLike` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `PasswordHasherLike` | identity.CredentialHasher | Available |
 | `PasswordHashParams` | identity.PasswordParams | Available |
 | `PasswordIdentityService` | identity.PasswordHasher | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PasswordIdentityServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `PasswordIdentityServiceOptions` | identity.PasswordHasher fields | Available |
 | `PBKDF2_SHA256` | identity.PBKDF2SHA256 | Available |
 | `verifyPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `classifyIdentifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -385,7 +385,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `CodeDeliveryMessage` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `DeliveryHook` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `DeliveryHooks` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `DeliveryMessage` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `DeliveryMessage` | identity.DeliveryMessage | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `createSignInLinkBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `SIGN_IN_LINK_BINDING_PARAM` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `SignInLinkBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -398,8 +398,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ConsumeSignInLinkOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `ConsumeSignInLinkResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityRateLimiters` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityService` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityService` | identity.Service | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityServiceOptions` | identity.ServiceOptions | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityUser` | User | Available |
 | `IdentityUserStore` | identity.UserStore and identity.ImportedCredentials | Available |
 | `ReplaceCredentialBinding` | imported argument of identity.UserStore.ReplaceCredential | Available |
@@ -447,10 +447,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `CaptchaVerifyResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `verifyCaptcha` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `VerifyCaptchaOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `assertPasswordPolicy` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `checkPasswordPolicy` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PasswordPolicy` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PasswordPolicyResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `assertPasswordPolicy` | identity.PasswordPolicy.Require | Available |
+| `checkPasswordPolicy` | identity.PasswordPolicy.Check | Available |
+| `PasswordPolicy` | identity.PasswordPolicy | Available |
+| `PasswordPolicyResult` | issue strings returned by identity.PasswordPolicy.Check | Available |
 | `BreachedPasswordOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `breachedPasswordValidator` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 

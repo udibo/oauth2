@@ -309,8 +309,18 @@ that own a different storage lifecycle.
 ### Browser password routes and imported credentials
 
 `identity.NewHandler` mounts the password routes on a Go mux. Applications
-supply `PasswordAccounts` for account persistence, delivery and atomic reset
-and email-verification transactions. The host establishes its own browser session
+can use `identity.NewService` with their own user store or implement
+`PasswordAccounts` directly. The built-in service handles native password
+checks, imported hash upgrades, sign-in throttling, lockout, address-bound
+password reset and session-bound email verification. Its profile type for
+these HTTP routes is `map[string]json.RawMessage`. Other service consumers
+can choose a typed profile. A missing credential and a locked account perform
+dummy hash work. Rejections share a configurable 250 ms minimum measured with
+the injected clock. A resolver for an unknown identifier must provision a
+native credential that the service verifies on the locally resolved user.
+The store compares both the old native credential and any imported hash on
+upgrade. Losing a concurrent replacement requires verifying the winning
+credential. A write error with an unknown commit outcome fails sign-in. The host establishes its own browser session
 after signup or signin. The verification route takes the account ID from the
 host session. An explicit public origin supports TLS-terminating proxies.
 The handler accepts JSON and URL-encoded forms up to 64 KiB by default and
