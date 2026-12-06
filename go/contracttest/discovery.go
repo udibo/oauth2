@@ -15,6 +15,7 @@ import (
 // DiscoveryCache checks the coalescing in-memory cache profile. The factory
 // must use the supplied clock, a positive TTL and capacity of at least one.
 func DiscoveryCache(t *testing.T, fresh func(oauth2.Clock) oauth2.DiscoveryCache) {
+	t.Run("[contract:discovery-cache/loads-not-coalesced-overlapping-callers]", func(t *testing.T) { t.Skip("this fixture requires coalesced loads") })
 	t.Helper()
 	document := json.RawMessage(`{"issuer":"https://example.test"}`)
 	bad := errors.New("issuer unavailable")

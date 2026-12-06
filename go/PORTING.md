@@ -57,6 +57,11 @@ go test -race -json ./... | go run ./internal/contractcoverage
 go mod verify
 ```
 
+For a mutually exclusive store profile, the kit emits a named skip. The
+coverage check requires each positive counterpart declared in the Go ledger
+to pass in the same fixture. It counts these profiles separately from
+passing tests and missing coverage. An undeclared skip fails CI.
+
 The parity inventory uses the shared scenario ledger in `conformance/expected-failures/go.json`, the Go contract ledger and the [vector inventory](VECTORS.md). The [Go tracker](https://github.com/udibo/oauth2/issues/419) records the work for each gap.
 
 ## Direct client and protected resources

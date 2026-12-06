@@ -12,6 +12,7 @@ import (
 // AuthRequests verifies atomic take and scoped clear on a multi-user store.
 // A factory returns a clean store using the supplied clock.
 func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.AuthRequestStorage) {
+	t.Run("[contract:auth-request-storage/take-not-implemented-two-callbacks]", func(t *testing.T) { t.Skip("this fixture requires atomic take") })
 	at := time.UnixMilli(1800000000000)
 	row := oauth2.AuthRequestRecord{CodeVerifier: "verifier", ReturnTo: "/me", Scope: "openid profile", MaxAge: oauth2.MaxAgeSeconds(300), ScopeForwarded: true, ScopeForwardedSet: true, ReplacesSession: "previous", CreatedAt: at.UnixMilli(), Binding: "pinned", Issuer: "https://issuer.test", RequireIssuer: new(true)}
 	run := func(id string, test func(*testing.T, oauth2.AuthRequestStorage)) {
@@ -144,6 +145,7 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 // same backing store. Each call to open must return a new handle and its
 // close function. Use an isolated database per test run.
 func IndependentAuthRequests(t *testing.T, open func(*testing.T, oauth2.Clock) (oauth2.AuthRequestStorage, func())) {
+	t.Run("[contract:auth-request-storage/independent-handles-not-covered]", func(t *testing.T) { t.Skip("this fixture tests independent handles") })
 	now := func() time.Time { return time.UnixMilli(1800000000000) }
 	row := oauth2.AuthRequestRecord{CodeVerifier: "shared verifier", CreatedAt: now().UnixMilli(), MaxAge: oauth2.NoMaxAgeRequested(), RequireIssuer: new(true)}
 	const prefix = "[contract:auth-request-storage/independent-handles/"

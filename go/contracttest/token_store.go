@@ -129,6 +129,8 @@ type tokenTest func(string, func(*tokenCase))
 // profile. Each factory invocation must create an isolated store using the supplied
 // clock, and return a registered client, a user, and a distinct second user.
 func TokenPersistence(t *testing.T, fresh func(*testing.T, oauth2.Clock) (FamilyStore, oauth2.GrantSubject, oauth2.User)) {
+	t.Run("[contract:token-store/revokecode/revokecode-ignores-presented-verifier-replay]", func(t *testing.T) { t.Skip("this fixture requires verifier-bound revocation") })
+	t.Run("[contract:token-store/revokecode/revokecode-ignores-presenting-client-any]", func(t *testing.T) { t.Skip("this fixture requires client-bound revocation") })
 	t.Helper()
 	run := func(suite string) tokenTest {
 		return func(id string, test func(*tokenCase)) {

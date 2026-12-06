@@ -39,6 +39,7 @@ func (f exchangeFixture) exchange(ctx context.Context, device bool, token oauth2
 // CodeExchange runs behavior and race cases common to the code and device
 // contracts. The factory supplies a fresh store and a known client/user pair.
 func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.GrantSubject, oauth2.Clock)) {
+	t.Run("[contract:code-exchange/revokecode-ignores-presented-verifier-replay]", func(t *testing.T) { t.Skip("this fixture requires verifier-bound revocation") })
 	t.Helper()
 	setup := func(t *testing.T) exchangeFixture {
 		s, sub, now := fresh(t)
