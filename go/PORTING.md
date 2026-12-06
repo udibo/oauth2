@@ -611,3 +611,8 @@ pipeline. Writers serialize with an exclusive adjacent `.lock` file. If a
 process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
+
+Use `bff.TestSessions{Handler: h}` to seed browser tests with the same
+session store and clock as the live handler. Its methods take and return
+`*http.Cookie` for use with `Request.AddCookie`. After forcing expiry,
+use the returned cookie because a sealed session rotates on update.

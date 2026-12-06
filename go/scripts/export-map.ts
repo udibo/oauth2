@@ -49,6 +49,9 @@ const contractInputs: Record<string, string> = {
 const implemented: Record<string, string> = {
   DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
   safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
+  CreateTestSessionOptions: "bff.Session", createTestSession: "bff.TestSessions.Create",
+  CreateAuthenticatedTestSessionOptions: "bff.AuthenticatedSessionOptions", createAuthenticatedTestSession: "bff.TestSessions.CreateAuthenticated",
+  forceTokenExpiry: "bff.TestSessions.ForceTokenExpiry", readTestSession: "bff.TestSessions.Read",
   ...contractInputs,
   ManualClock: "oauthtest.ManualClock",
   signJwt:"SigningKeys.SignJWT", verifyJwt:"VerifyJWT", VerifyJwtOptions:"JWTVerificationOptions; AuthorizationServer end-session handler for expired logout hints",
