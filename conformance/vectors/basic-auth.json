@@ -1,5 +1,5 @@
 {
-  "description": "HTTP Basic client credentials (RFC 6749 section 2.3.1): the client id and secret are each form-url-encoded (application/x-www-form-urlencoded, space as +, and !'()~ percent-encoded), joined by a colon and base64-encoded. Parsing splits at the first colon and form-url-decodes each part; a part with an invalid percent sequence is kept undecoded. `credentials: null` means the header is refused with invalid_client.",
+  "description": "HTTP Basic client credentials (RFC 6749 section 2.3.1): the client id and secret are each form-url-encoded (application/x-www-form-urlencoded, space as +, and !'()~ percent-encoded), joined by a colon and base64-encoded. Parsing splits at the first colon and form-url-decodes each part; a part with an invalid percent sequence is kept undecoded. `credentials: null` means the header is refused with invalid_client. The base64 is decoded as the web platform's forgiving-base64 does (padding optional, leftover bits ignored, standard alphabet only) and each decoded byte is the character with that code point (U+0000 to U+00FF). The secret may not contain a line feed or carriage return.",
   "parse": [
     {
       "name": "simple",
@@ -81,6 +81,92 @@
       "name": "missing credentials",
       "header": "Basic",
       "credentials": null
+    },
+    {
+      "name": "padding is optional",
+      "header": "Basic aWQ6cHc",
+      "credentials": {
+        "name": "id",
+        "pass": "pw"
+      }
+    },
+    {
+      "name": "leftover bits are ignored",
+      "header": "Basic aWQ6cHd=",
+      "credentials": {
+        "name": "id",
+        "pass": "pw"
+      }
+    },
+    {
+      "name": "too much padding",
+      "header": "Basic aWQ6cHc==",
+      "credentials": null
+    },
+    {
+      "name": "a lone base64 character",
+      "header": "Basic a",
+      "credentials": null
+    },
+    {
+      "name": "URL-safe alphabet is not base64",
+      "header": "Basic aWQ6-HC",
+      "credentials": null
+    },
+    {
+      "name": "extra spaces around the scheme and token",
+      "header": "  Basic   Y2xpZW50OnNlY3JldA==  ",
+      "credentials": {
+        "name": "client",
+        "pass": "secret"
+      }
+    },
+    {
+      "name": "tab is not a separator",
+      "header": "Basic\tY2xpZW50OnNlY3JldA==",
+      "credentials": null
+    },
+    {
+      "name": "decoded bytes are Latin-1 characters",
+      "header": "Basic Y2zpOnPDqQ==",
+      "credentials": {
+        "name": "clé",
+        "pass": "sÃ©"
+      }
+    },
+    {
+      "name": "line feed in the secret",
+      "header": "Basic aWQ6bGluZQpicmVhaw==",
+      "credentials": null
+    },
+    {
+      "name": "carriage return in the secret",
+      "header": "Basic aWQ6Y2FyDXJpYWdl",
+      "credentials": null
+    },
+    {
+      "name": "line feed in the client id is kept",
+      "header": "Basic aQpkOnB3",
+      "credentials": {
+        "name": "i\nd",
+        "pass": "pw"
+      }
+    },
+    {
+      "name": "a part with an invalid percent sequence is kept whole, plus included",
+      "header": "Basic MTAwJTphK2Ileno=",
+      "credentials": {
+        "name": "100%",
+        "pass": "a+b%zz"
+      }
+    },
+    {
+      "name": "percent-encoded bytes that are not UTF-8 are kept whole",
+      "header": "Basic JUMzOnB3",
+      "credentials": {
+        "name": "%C3",
+        "pass": "pw"
+      }
     }
   ],
   "encode": [

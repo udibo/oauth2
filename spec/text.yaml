@@ -45,3 +45,23 @@ rules:
       digits 0-9 with no sign, whitespace, decimal point or exponent, and a
       value of at most 2^53-1 (9007199254740991). Leading zeros are allowed.
       Anything else is refused.
+  - id: basic-credentials
+    vector: basic-auth.json
+    rule: >-
+      HTTP Basic client credentials are read as "Basic" in any case, one or
+      more spaces, and a token of standard-alphabet base64 characters, with
+      spaces allowed before and after. The token is decoded as forgiving
+      base64 (padding optional, leftover bits ignored, too much padding
+      refused) and each decoded byte becomes the character with that code
+      point (U+0000 to U+00FF). The text splits at its first ":" into a
+      non-empty client id and a secret without line feeds or carriage
+      returns. Each part is then form-url-decoded as a whole: "+" is a
+      space and percent sequences are UTF-8, and a part with any invalid
+      percent sequence or invalid UTF-8 is kept exactly as received.
+  - id: length-units
+    rule: >-
+      A length limit names its unit. A DPoP proof's jti is at most 256
+      UTF-16 code units and the session id a BFF records is at most 512
+      UTF-16 code units, as the TypeScript string length counts them; a
+      passkey name is cut at 64 code points (spec/passkeys.yaml). A port
+      counts the named unit, never its own string length.
