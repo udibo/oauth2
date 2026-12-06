@@ -96,6 +96,7 @@ func NewResourceHandler(o ResourceServerOptions, next http.Handler) (http.Handle
 }
 
 type resourceProtection struct {
+	requireUser bool
 	proofTarget string
 	realm       string
 	format      ErrorFormat

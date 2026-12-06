@@ -121,7 +121,10 @@ func bodyObject(w http.ResponseWriter, r *http.Request) (map[string]json.RawMess
 	return jsonobject.Decode(raw)
 }
 func badField(w http.ResponseWriter, field string, err error) {
-	problem(w, 400, err.Error(), map[string]any{"fieldErrors": map[string]string{field: err.Error()}})
+	fieldProblem(w, field, err.Error())
+}
+func fieldProblem(w http.ResponseWriter, field, message string) {
+	problem(w, 400, message, map[string]any{"fieldErrors": map[string]string{field: message}})
 }
 
 func (t *Tenant) account(w http.ResponseWriter, r *http.Request, user string) {

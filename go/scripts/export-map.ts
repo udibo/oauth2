@@ -214,6 +214,14 @@ const implemented: Record<string, string> = {
   TokenBundle: "ClientToken and ClientEvent.Tokens",
   Client: "Client", User: "User", Token: "Token",
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
+  createFakeTenant: "tenant.New", FakeTenant: "tenant.Tenant", FakeTenantOptions: "tenant.Options",
+  FakeTenantClient: "tenant.Client", FakeTenantUser: "tenant.User",
+  runTenantContractTests: "contracttest.Tenant", TenantContractFixture: "contracttest.TenantFixture",
+  TenantContractOptions: "contracttest.TenantOptions", TenantContractClient: "tenant.Client",
+  TenantContractMachineClientOptions: "tenant.Client.Scopes, MachinePermissions and Secret",
+  TenantContractMachinePermission: "tenant.Client.MachinePermissions",
+  TenantContractProfile: "tenant.User", TenantContractSignInOptions: "tenant.SignIn and the contract browser cookie",
+  TenantContractTokens: "ClientToken returned through the tenant token endpoint",
   FakeTenantOrganization: "tenant.Organization", FakeTenantMembership: "tenant.Membership",
   FakeTenantSignIn: "tenant.SignIn and Tenant.SignInAs",
   FakeTenantLinkedAccount: "tenant.LinkedAccount and Tenant.LinkAccount",
@@ -314,9 +322,6 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
-  createFakeTenant: ["tenant.New", 434], FakeTenant: ["tenant.Tenant", 434], FakeTenantOptions: ["tenant.Options",434],
-  FakeTenantUser: ["tenant.User",434], FakeTenantClient: ["tenant.Client",434],
-
   TestPasskeyAuthenticateOptions: ["credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate",434],
   TestPasskeyRegisterOptions: ["new authenticator profile or a passkey.RegistrationResponse for a verifier test",434],
   IdentityService: ["identity.Service",430], IdentityServiceOptions: ["identity.ServiceOptions",430],

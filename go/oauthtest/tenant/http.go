@@ -1,12 +1,14 @@
 package tenant
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -41,7 +43,21 @@ func (tr tenantTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 func (t *Tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.URL.EscapedPath() == "/api/account" || strings.HasPrefix(r.URL.EscapedPath(), "/api/account/") {
+	if r.URL.EscapedPath() == "/api/oauth2/token" && r.Method == "POST" {
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+		if err != nil {
+			jsonReply(w, 400, map[string]string{"error": "invalid_request"})
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		form, err := url.ParseQuery(string(raw))
+		if err == nil && form.Get("organization_id") != "" && form.Get("grant_type") != "refresh_token" {
+			w.Header().Set("Pragma", "no-cache")
+			jsonReply(w, 400, map[string]string{"error": "invalid_request", "error_description": "organization_id is only accepted on the refresh_token grant"})
+			return
+		}
+	}
+	if r.URL.EscapedPath() == "/api/organizations" || strings.HasPrefix(r.URL.EscapedPath(), "/api/organizations/") || r.URL.EscapedPath() == "/api/account" || strings.HasPrefix(r.URL.EscapedPath(), "/api/account/") {
 		t.api.ServeHTTP(w, r)
 		return
 	}
@@ -79,6 +95,10 @@ func (t *Tenant) resource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := tok.User.UserID()
+	if r.URL.EscapedPath() == "/api/organizations" || strings.HasPrefix(r.URL.EscapedPath(), "/api/organizations/") {
+		t.organizationsAPI(w, r, user)
+		return
+	}
 	if strings.HasPrefix(r.URL.EscapedPath(), "/api/account/sessions") {
 		t.sessions.handle(w, r, tok)
 		return

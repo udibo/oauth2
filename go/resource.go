@@ -318,7 +318,7 @@ func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, 
 				return
 			}
 		}
-		if _, err = t.Subject(); err != nil {
+		if _, err = t.Subject(); err != nil || settings.requireUser && t.User == nil {
 			fail("invalid_token", false)
 			return
 		}
