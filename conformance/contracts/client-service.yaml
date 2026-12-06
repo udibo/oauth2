@@ -1,5 +1,5 @@
 suite: client-service
-trait: ClientServiceInterface
+trait: ClientService
 runner: runClientServiceContractTests
 source: typescript/src/testing/contract/client.ts
 cases:

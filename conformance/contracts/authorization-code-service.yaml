@@ -1,5 +1,5 @@
 suite: authorization-code-service
-trait: AuthorizationCodeServiceInterface
+trait: AuthorizationCodeService
 runner: runAuthorizationCodeServiceContractTests
 source: typescript/src/testing/contract/authorization-code.ts
 cases:
