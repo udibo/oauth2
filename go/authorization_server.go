@@ -426,6 +426,9 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	}
 	result, err := s.handle(w, r, endpoint)
 	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
 		e := ProtocolError(err)
 		if e.Code() == "invalid_client" {
 			w.Header().Set("WWW-Authenticate", `Basic realm="oauth2"`)
@@ -575,6 +578,21 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 	if value == "" {
 		return nil, oauthFailure("invalid_request")
 	}
+	result, err := s.tokenStatus(ctx, client, value, endpoint)
+	if err == nil {
+		return result, nil
+	}
+	if failure := fixedServiceError(ctx, err, ""); failure != nil {
+		return nil, failure
+	}
+	if endpoint == EndpointRevocation {
+		return nil, nil
+	}
+	return map[string]any{"active": false}, nil
+}
+
+func (s *AuthorizationServer) tokenStatus(ctx context.Context, client *AuthenticatedClient, value string, endpoint ServerEndpoint) (map[string]any, error) {
+	services := s.options.Services
 	tok, err := services.Tokens.GetToken(ctx, value)
 	if err != nil {
 		return nil, err

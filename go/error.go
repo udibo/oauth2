@@ -125,8 +125,27 @@ func ProtocolError(err error) *Error {
 	if e, ok := err.(*Error); ok && e != nil && !e.upstream {
 		return e
 	}
+	return privateServerError(err)
+}
+
+func privateServerError(err error) *Error {
 	e, _ := NewError(ErrorOptions{Code: "server_error", Message: "unexpected error", Cause: err})
 	return e
+}
+
+// At fixed-answer endpoints an application's direct local 4xx refusal selects
+// only the endpoint's public outcome. All application details remain private.
+func fixedServiceError(ctx context.Context, err error, refusal string) error {
+	if stopped := ctx.Err(); stopped != nil {
+		return stopped
+	}
+	if e, ok := err.(*Error); ok && e != nil && !e.upstream && e.StatusCode() < 500 {
+		if refusal == "" {
+			return nil
+		}
+		return oauthFailure(refusal)
+	}
+	return privateServerError(err)
 }
 
 func (e *Error) Error() string { return e.problem.Error() }
