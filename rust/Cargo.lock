@@ -2419,6 +2419,9 @@ dependencies = [
 name = "udibo-oauth2-cli"
 version = "0.1.0"
 dependencies = [
+ "futures-executor",
+ "serde",
+ "serde_json",
  "udibo-oauth2",
 ]
 
