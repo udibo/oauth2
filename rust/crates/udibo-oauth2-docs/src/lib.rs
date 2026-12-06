@@ -51,6 +51,22 @@ struct SocialSignIn;
 struct MigratePasswords;
 
 #[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/guides/adopt-with-your-current-provider.md")]
+struct AdoptWithYourCurrentProvider;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/quickstart.md")]
+struct Quickstart;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/extension-points.md")]
+struct ExtensionPoints;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/stability.md")]
+struct Stability;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
 #[doc = include_str!("../../../../docs/production-deployment.md")]
 struct SharedProductionDeployment;
 
