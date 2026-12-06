@@ -95,7 +95,7 @@ fn refuses_a_command_before_configure_and_an_unknown_one_after() {
 fn refuses_a_configuration_it_cannot_honour() {
     let app = harness();
     for configure in [
-        json!({ "issuer": "http://127.0.0.1:9", "client_id": "rp", "client_secret": "s", "token_endpoint_auth_method": "client_secret_post" }),
+        json!({ "issuer": "http://127.0.0.1:9", "client_id": "rp", "client_secret": "s", "token_endpoint_auth_method": "private_key_jwt" }),
         json!({ "client_id": "rp" }),
     ] {
         let (status, body) = post(&app, "/__conformance/client/configure", &configure);

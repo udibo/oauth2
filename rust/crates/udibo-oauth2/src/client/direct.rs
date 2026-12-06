@@ -219,17 +219,43 @@ impl Endpoint {
     }
 }
 
+/// How a confidential [`DirectClient`] sends its secret to the token,
+/// revocation, introspection and device authorization endpoints (RFC 6749
+/// section 2.3.1). Match the method the client is registered for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TokenEndpointAuthMethod {
+    /// HTTP Basic (`client_secret_basic`).
+    #[default]
+    ClientSecretBasic,
+    /// `client_id` and `client_secret` in the form body
+    /// (`client_secret_post`).
+    ClientSecretPost,
+}
+
+impl TokenEndpointAuthMethod {
+    /// The RFC 7591 name: `client_secret_basic` or `client_secret_post`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ClientSecretBasic => "client_secret_basic",
+            Self::ClientSecretPost => "client_secret_post",
+        }
+    }
+}
+
 /// How to build a [`DirectClient`].
 ///
 /// Give it an `issuer`, whose discovery document names the endpoints, or
 /// explicit `endpoints`; not both. With a `client_secret` it is a
-/// confidential client that authenticates with HTTP Basic; without one it is
-/// a public client that sends `client_id` in the body.
+/// confidential client that authenticates with HTTP Basic, or with the
+/// secret in the body under [`TokenEndpointAuthMethod::ClientSecretPost`];
+/// without one it is a public client that sends `client_id` in the body.
 #[must_use]
 pub struct DirectClientOptions {
     client_id: String,
     http: Arc<dyn HttpClient>,
     client_secret: Option<SecretString>,
+    token_endpoint_auth_method: Option<TokenEndpointAuthMethod>,
     redirect_uri: Option<String>,
     scope: Option<String>,
     authorization_params: IndexMap<String, String>,
@@ -253,6 +279,7 @@ impl DirectClientOptions {
             client_id: client_id.into(),
             http,
             client_secret: None,
+            token_endpoint_auth_method: None,
             redirect_uri: None,
             scope: None,
             authorization_params: IndexMap::new(),
@@ -273,6 +300,14 @@ impl DirectClientOptions {
     /// `client_secret`. An empty secret is refused by [`DirectClient::new`].
     pub fn with_client_secret(mut self, client_secret: impl Into<SecretString>) -> Self {
         self.client_secret = Some(client_secret.into());
+        self
+    }
+
+    /// How the client sends its secret; HTTP Basic unless set. Needs a
+    /// [`client_secret`](Self::with_client_secret): [`DirectClient::new`]
+    /// refuses it for a public client, which sends only its `client_id`.
+    pub fn with_token_endpoint_auth_method(mut self, method: TokenEndpointAuthMethod) -> Self {
+        self.token_endpoint_auth_method = Some(method);
         self
     }
 
@@ -784,6 +819,7 @@ pub struct DirectClient {
     clock: Arc<dyn Clock>,
     client_id: String,
     client_secret: Option<SecretString>,
+    token_endpoint_auth_method: TokenEndpointAuthMethod,
     redirect_uri: Option<String>,
     scope: Option<String>,
     authorization_params: IndexMap<String, String>,
@@ -831,6 +867,13 @@ impl DirectClient {
                     .to_owned(),
             ));
         }
+        if options.client_secret.is_none() && options.token_endpoint_auth_method.is_some() {
+            return Err(misconfigured(
+                "token_endpoint_auth_method needs a client secret; a public client sends only \
+                 its client_id"
+                    .to_owned(),
+            ));
+        }
         assert_no_client_owned_params(&options.authorization_params, "authorization_params")?;
         let allow_insecure = options.allow_insecure_endpoints;
         if let Some(issuer) = &options.issuer
@@ -860,6 +903,7 @@ impl DirectClient {
             clock: options.clock,
             client_id: options.client_id,
             client_secret: options.client_secret,
+            token_endpoint_auth_method: options.token_endpoint_auth_method.unwrap_or_default(),
             redirect_uri: options.redirect_uri,
             scope: options.scope,
             authorization_params: options.authorization_params,
@@ -895,7 +939,8 @@ impl DirectClient {
         self.events.subscribe(listener)
     }
 
-    /// Whether the client has a secret and authenticates with HTTP Basic.
+    /// Whether the client has a secret, which it sends as its
+    /// [`TokenEndpointAuthMethod`] says.
     pub fn is_confidential(&self) -> bool {
         self.client_secret.is_some()
     }
@@ -2279,6 +2324,13 @@ impl DirectClient {
         headers.insert(CONTENT_TYPE, FORM);
         headers.insert(ACCEPT, JSON);
         match &self.client_secret {
+            Some(secret)
+                if self.token_endpoint_auth_method == TokenEndpointAuthMethod::ClientSecretPost =>
+            {
+                body.retain(|(name, _)| *name != "client_id" && *name != "client_secret");
+                body.push(("client_id", self.client_id.clone()));
+                body.push(("client_secret", secret.expose_secret().to_owned()));
+            }
             Some(secret) => {
                 body.retain(|(name, _)| *name != "client_id");
                 headers.insert(

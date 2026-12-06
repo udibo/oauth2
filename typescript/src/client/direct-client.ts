@@ -79,6 +79,8 @@ import {
 } from "./discovery-cache.ts";
 import { withTake } from "./_auth-request-storage.ts";
 import { assertIdTokenClaims } from "./_id-token.ts";
+import { isPrivateNetworkHost } from "./_network.ts";
+import { packageDeadlineSignal } from "../utils/_default-fetch.ts";
 import {
   type AuthRequestStorage,
   MemoryAuthRequestStorage,
@@ -131,6 +133,58 @@ const ENDPOINT_METADATA_FIELDS = {
   keyof AuthorizationServerEndpoints,
   keyof AuthorizationServerMetadata
 >;
+
+/**
+ * Thrown by a {@link DirectClient} built with `allowPrivateNetwork: false`
+ * for a request it refuses to send: one to a host on a private network, or
+ * to a URL whose host it cannot read. Nothing was sent.
+ *
+ * @example
+ * ```ts
+ * import { DirectClient, PrivateNetworkRefusedError } from "@udibo/oauth2/client";
+ *
+ * const client = new DirectClient({
+ *   clientId: "app",
+ *   issuer: "https://auth.example.com",
+ *   allowPrivateNetwork: false,
+ * });
+ * try {
+ *   await client.fetch("http://169.254.169.254/latest/meta-data");
+ * } catch (error) {
+ *   if (error instanceof PrivateNetworkRefusedError) console.warn(error.message);
+ * }
+ * ```
+ */
+export class PrivateNetworkRefusedError extends Error {
+  /** Always `"PrivateNetworkRefusedError"`, so instances are recognizable across realms. */
+  override readonly name = "PrivateNetworkRefusedError";
+}
+
+function clientSecretPosted(options: DirectClientOptions): boolean {
+  const method = options.tokenEndpointAuthMethod;
+  if (method === undefined) return false;
+  if (method !== "client_secret_basic" && method !== "client_secret_post") {
+    throw new TypeError(
+      `tokenEndpointAuthMethod must be "client_secret_basic" or ` +
+        `"client_secret_post", not ${JSON.stringify(method)}`,
+    );
+  }
+  if (options.clientSecret === undefined) {
+    throw new TypeError(
+      "tokenEndpointAuthMethod needs a `clientSecret`: a public client " +
+        "sends only its client_id",
+    );
+  }
+  return method === "client_secret_post";
+}
+
+function usableTimeout(timeoutMs: number | undefined): number | undefined {
+  if (timeoutMs === undefined) return undefined;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new TypeError("timeoutMs must be a positive number of milliseconds");
+  }
+  return timeoutMs;
+}
 
 function isLoopbackHost(hostname: string): boolean {
   return (
@@ -269,6 +323,46 @@ export interface DirectClientOptions extends BaseOptions {
    * source if the deployment must be confidential.
    */
   clientSecret?: string;
+  /**
+   * How a confidential client sends its secret to the token, revocation,
+   * introspection and device authorization endpoints (RFC 6749 §2.3.1):
+   * `client_secret_basic` (HTTP Basic, the default) or `client_secret_post`
+   * (`client_id` and `client_secret` in the form body). Match the method the
+   * client is registered for. Needs a `clientSecret`; a public client sends
+   * only its `client_id`.
+   *
+   * @default "client_secret_basic"
+   */
+  tokenEndpointAuthMethod?: "client_secret_basic" | "client_secret_post";
+  /**
+   * How long each request may take, in milliseconds. A request to the
+   * authorization server (discovery, token, revocation, introspection,
+   * device authorization, UserInfo) that passes it fails with a
+   * {@link TemporarilyUnavailableError} whose `cause` is the timeout; without
+   * the option they wait 10 seconds. A resource request
+   * {@link DirectClient.fetch} sends rejects with the `fetch`
+   * implementation's `TimeoutError`; without the option it waits as long as
+   * that implementation does. The deadline covers reading the body too, so
+   * a long download or stream through `fetch` is cut off when it passes.
+   */
+  timeoutMs?: number;
+  /**
+   * Set `false` when the issuer or endpoints can come from untrusted input,
+   * such as dynamic discovery: the client then refuses, with a
+   * {@link PrivateNetworkRefusedError} and before sending anything, a request
+   * to `localhost`, a `*.localhost` name, an IP literal that is not publicly
+   * routable, or a URL whose host it cannot read, for the issuer, every
+   * configured or discovered endpoint and {@link DirectClient.fetch} targets.
+   * No redirect is followed: discovery refuses one like every other
+   * authorization-server request, and `fetch` sends with
+   * `redirect: "manual"`, whatever the caller asked, and hands the redirect
+   * back unfollowed. Other host names are not resolved, so a name that
+   * resolves to a private address is not caught; where that matters, also
+   * pass a `fetch` whose connections are limited to public addresses.
+   *
+   * @default true
+   */
+  allowPrivateNetwork?: boolean;
   /** Registered redirect URI; required for the auth-code flow. */
   redirectUri?: string;
   /** Default scope string to request when none is passed explicitly. */
@@ -614,6 +708,9 @@ export class DirectClient implements OAuth2Client {
   readonly #authRequestStorage?: AuthRequestStorage;
   readonly #authRequestTtlMs: number;
   readonly #allowInsecureEndpoints: boolean;
+  readonly #postsClientSecret: boolean;
+  readonly #timeoutMs?: number;
+  readonly #allowPrivateNetwork: boolean;
   readonly #dpop: boolean;
   #dpopKey?: Promise<DpopKey>;
   readonly #dpopNonces = new Map<string, string>();
@@ -651,6 +748,9 @@ export class DirectClient implements OAuth2Client {
       throw new TypeError("pass either `endpoints` or `issuer`, not both");
     }
     assertUsableSecret(options.clientSecret);
+    this.#postsClientSecret = clientSecretPosted(options);
+    this.#timeoutMs = usableTimeout(options.timeoutMs);
+    this.#allowPrivateNetwork = options.allowPrivateNetwork !== false;
     assertNoClientOwnedAuthorizeParams(
       options.authorizationParams,
       "authorizationParams",
@@ -811,6 +911,7 @@ export class DirectClient implements OAuth2Client {
   }
 
   async #fetchMetadata(issuer: string): Promise<AuthorizationServerMetadata> {
+    this.#assertNetworkAllowed(issuer);
     const issuerBase = issuer.endsWith("/") ? issuer : `${issuer}/`;
     const wellKnownPaths = [
       ".well-known/oauth-authorization-server",
@@ -826,7 +927,10 @@ export class DirectClient implements OAuth2Client {
           url,
           { headers: { Accept: "application/json" } },
           "discovery endpoint",
-          { redirect: "follow" },
+          {
+            redirect: this.#allowPrivateNetwork ? "follow" : "refuse",
+            timeoutMs: this.#timeoutMs,
+          },
         );
         const meta = await receiveJson(res, "discovery endpoint");
         assertIssuer(meta, issuer);
@@ -902,7 +1006,32 @@ export class DirectClient implements OAuth2Client {
     key: K,
   ): Promise<AuthorizationServerEndpoints[K]> {
     if (this.#issuer && !this.#hasFreshMetadata()) await this.discover();
-    return this.#endpoints[key];
+    const value = this.#endpoints[key];
+    if (typeof value === "string") this.#assertNetworkAllowed(value);
+    return value;
+  }
+
+  #assertNetworkAllowed(url: string | URL): void {
+    if (this.#allowPrivateNetwork) return;
+    const base = (globalThis as { location?: { href?: unknown } }).location
+      ?.href;
+    let hostname: string;
+    try {
+      hostname = new URL(url, typeof base === "string" ? base : undefined)
+        .hostname;
+    } catch {
+      throw new PrivateNetworkRefusedError(
+        `refusing a request to ${String(url)}: it is not an absolute URL, ` +
+          "so its host cannot be checked, and the client was built with " +
+          "`allowPrivateNetwork: false`",
+      );
+    }
+    if (isPrivateNetworkHost(hostname)) {
+      throw new PrivateNetworkRefusedError(
+        `refusing a request to ${hostname}: it is on a private network and ` +
+          "the client was built with `allowPrivateNetwork: false`",
+      );
+    }
   }
 
   async #requireEndpoint<K extends keyof AuthorizationServerEndpoints>(
@@ -1635,12 +1764,13 @@ export class DirectClient implements OAuth2Client {
     if (options.tokenTypeHint) {
       body.set("token_type_hint", options.tokenTypeHint);
     }
+    const headers: Record<string, string> = {
+      "Content-Type": "application/x-www-form-urlencoded",
+    };
+    this.#applyClientAuth(headers, body);
     const result = await this.#postForm(
       endpoint,
-      {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Authorization: this.#basicAuth(),
-      },
+      headers,
       body,
       "introspection endpoint",
     );
@@ -1678,6 +1808,7 @@ export class DirectClient implements OAuth2Client {
       endpoint,
       { method: "POST", headers, body },
       "revocation endpoint",
+      { timeoutMs: this.#timeoutMs },
     );
     if (!res.ok) throw await errorFromResponse(res, "revocation endpoint");
     await res.body?.cancel();
@@ -1714,6 +1845,7 @@ export class DirectClient implements OAuth2Client {
           },
         },
         "userinfo endpoint",
+        { timeoutMs: this.#timeoutMs },
       );
       this.#recordDpopNonce(endpoint, res);
       return res;
@@ -1817,6 +1949,17 @@ export class DirectClient implements OAuth2Client {
     init: RequestInit,
     tokens: TokenBundle | null,
   ): Promise<Response> {
+    this.#assertNetworkAllowed(input instanceof Request ? input.url : input);
+    if (!this.#allowPrivateNetwork) init = { ...init, redirect: "manual" };
+    if (this.#timeoutMs !== undefined) {
+      init = {
+        ...init,
+        signal: packageDeadlineSignal(
+          AbortSignal.timeout(this.#timeoutMs),
+          init.signal ?? (input instanceof Request ? input.signal : undefined),
+        ),
+      };
+    }
     const headers = mergedHeaders(input, init);
     if (!tokens || headers.has("Authorization")) {
       return await this.fetchImpl(input, { ...init, headers });
@@ -2175,7 +2318,10 @@ export class DirectClient implements OAuth2Client {
     headers: Record<string, string>,
     body: URLSearchParams,
   ): void {
-    if (this.isConfidential) {
+    if (this.isConfidential && this.#postsClientSecret) {
+      body.set("client_id", this.#clientId);
+      body.set("client_secret", this.#clientSecret!);
+    } else if (this.isConfidential) {
       headers.Authorization = this.#basicAuth();
       body.delete("client_id");
     } else if (!body.has("client_id")) {
@@ -2234,6 +2380,7 @@ export class DirectClient implements OAuth2Client {
         body,
       },
       what,
+      { timeoutMs: this.#timeoutMs },
     );
     this.#recordDpopNonce(endpoint, res);
     return await receiveJson(res, what);

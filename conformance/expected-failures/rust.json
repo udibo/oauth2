@@ -1,7 +1,1 @@
-[
-  {
-    "id": "client.code-flow.exchange-post",
-    "reason": "DirectClient authenticates with HTTP Basic only, as in TypeScript; it has no client_secret_post option, so the harness refuses that configure.",
-    "issue": "https://github.com/udibo/oauth2/issues/346"
-  }
-]
+[]

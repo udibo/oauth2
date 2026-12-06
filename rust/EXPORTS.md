@@ -291,6 +291,7 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `IntrospectionResult` | `udibo_oauth2::client::IntrospectionResult` | client |  |
 | `LoginOptions` | `udibo_oauth2::client::LoginOptions` | client |  |
 | `PollDeviceTokenOptions` | `udibo_oauth2::client::PollDeviceTokenOptions` | client |  |
+| `PrivateNetworkRefusedError` | `udibo_oauth2::transport::HttpError::Refused` | client | Variant of the transport error; a Rust HttpClient that refuses private networks checks each address it connects to. |
 | `VerifyIssuerOptions` | `udibo_oauth2::client::VerifyIssuerOptions` | client |  |
 | `createDpopProof` | `udibo_oauth2::client::dpop::create_dpop_proof` | client |  |
 | `DpopKey` | `udibo_oauth2::client::dpop::DpopKey` | client |  |

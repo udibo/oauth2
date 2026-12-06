@@ -219,35 +219,35 @@ describe("the client harness", () => {
           timeout_ms: 5,
         })
       ).status,
-    ).toBe(400);
+    ).toBe(200);
   });
 
   it("refuses a configuration DirectClient cannot honour instead of ignoring it", async () => {
     const response = await command("configure", {
       issuer: issuerUrl,
       client_id: "rp",
-      token_endpoint_auth_method: "client_secret_post",
+      client_secret: "s",
+      token_endpoint_auth_method: "private_key_jwt",
     });
     expect(response.status).toBe(400);
-    expect(response.json.error_description).toMatch(/client_secret_post/);
+    expect(response.json.error_description).toMatch(/private_key_jwt/);
   });
 
-  it("refuses to disallow private networks, since DirectClient cannot", async () => {
-    const response = await command("configure", {
-      issuer: issuerUrl,
-      client_id: "rp",
-      allow_private_network: false,
-    });
-    expect(response.status).toBe(400);
-    expect(response.json.error_description).toMatch(/allow_private_network/);
-    expect(
-      (
-        await command("configure", {
-          issuer: issuerUrl,
-          client_id: "rp",
-          allow_private_network: true,
-        })
-      ).status,
-    ).toBe(200);
+  it("passes client_secret_post and allow_private_network through", async () => {
+    for (const body of [
+      { token_endpoint_auth_method: "client_secret_post", client_secret: "s" },
+      { allow_private_network: false },
+      { allow_private_network: true },
+    ]) {
+      expect(
+        (
+          await command("configure", {
+            issuer: issuerUrl,
+            client_id: "rp",
+            ...body,
+          })
+        ).status,
+      ).toBe(200);
+    }
   });
 });

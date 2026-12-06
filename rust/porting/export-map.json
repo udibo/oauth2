@@ -1035,6 +1035,11 @@
       "feature": "client",
       "note": "A constructor returning the signed-out state."
     },
+    "client/direct-client.ts#PrivateNetworkRefusedError": {
+      "name": "HttpError::Refused",
+      "module": "transport",
+      "note": "Variant of the transport error; a Rust HttpClient that refuses private networks checks each address it connects to."
+    },
     "client/direct-client.ts#DeviceAuthorizationOptions": {
       "skip": "`DirectClient::start_device_authorization` takes the scope as an `Option<&str>`."
     },

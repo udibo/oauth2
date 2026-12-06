@@ -56,6 +56,7 @@ export {
   type IntrospectionResult,
   type LoginOptions,
   type PollDeviceTokenOptions,
+  PrivateNetworkRefusedError,
   type VerifyIssuerOptions,
 } from "./direct-client.ts";
 export {

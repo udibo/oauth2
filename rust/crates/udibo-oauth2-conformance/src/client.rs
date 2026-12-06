@@ -17,8 +17,8 @@ use serde_json::{Map, Value, json};
 use udibo_oauth2::client::dpop::DpopKey;
 use udibo_oauth2::client::{
     DirectClient, DirectClientOptions, LoginOptions, MemoryAuthRequestStorage,
-    MemoryRefreshTokenStorage, MemoryTokenStorage, RefreshTokenStorage as _, TokenStorage as _,
-    VerifyIssuerOptions,
+    MemoryRefreshTokenStorage, MemoryTokenStorage, RefreshTokenStorage as _,
+    TokenEndpointAuthMethod, TokenStorage as _, VerifyIssuerOptions,
 };
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::TokenType;
@@ -251,7 +251,7 @@ async fn run(harness: &Harness, command: &str, body: &Value) -> Result<Value, Fa
 
 fn configure(configuration: Configuration, clock: HarnessClock) -> Result<Session, Failure> {
     match configuration.token_endpoint_auth_method.as_deref() {
-        None | Some("client_secret_basic" | "none") => {}
+        None | Some("client_secret_basic" | "client_secret_post" | "none") => {}
         Some(method) => {
             return Err(Failure::Local(format!(
                 "token_endpoint_auth_method {method} is not supported by DirectClient"
@@ -280,6 +280,10 @@ fn configure(configuration: Configuration, clock: HarnessClock) -> Result<Sessio
         .filter(|secret| !secret.is_empty())
     {
         options = options.with_client_secret(secret);
+        if configuration.token_endpoint_auth_method.as_deref() == Some("client_secret_post") {
+            options =
+                options.with_token_endpoint_auth_method(TokenEndpointAuthMethod::ClientSecretPost);
+        }
     }
     if let Some(redirect_uri) = configuration.redirect_uri {
         options = options.with_redirect_uri(redirect_uri);
