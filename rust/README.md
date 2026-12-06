@@ -22,7 +22,8 @@ repository (`git = "https://github.com/udibo/oauth2"`).
 | An API that accepts access tokens           | [Protect an API](docs/guides/protect-an-api.md)                                       |
 | Users signing in to a browser app           | [Sign users in with a backend-for-frontend](docs/guides/add-sign-in.md)               |
 | Udibo to handle sign-in                     | [Use Udibo's identity service](docs/guides/use-udibo.md), requires a Udibo account    |
-| Its own login and authorization server      | [Host an authorization server](docs/guides/host-an-authorization-server.md)           |
+| Its own login and authorization server      | [Host an authorization server](docs/guides/host-an-authorization-server.md), then [add login](docs/guides/add-login.md) |
+| MFA, passkeys, passwordless or external sign-in for that server | [MFA](docs/guides/add-mfa.md), [passkeys](docs/guides/add-passkeys.md), [passwordless](docs/guides/passwordless.md), [external sign-in](docs/guides/social-sign-in.md), [password migration](docs/guides/migrate-passwords.md) |
 | Tests for any of the above                  | [Test your integration](docs/guides/testing.md)                                       |
 
 [Documentation index](docs/index.md) · [Examples](#examples) ·
