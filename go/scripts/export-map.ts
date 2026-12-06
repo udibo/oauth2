@@ -72,6 +72,8 @@ const implemented: Record<string, string> = {
   CreateAuthenticatedTestSessionOptions: "bff.AuthenticatedSessionOptions", createAuthenticatedTestSession: "bff.TestSessions.CreateAuthenticated",
   forceTokenExpiry: "bff.TestSessions.ForceTokenExpiry", readTestSession: "bff.TestSessions.Read",
   TestPasskeyAlgorithm: "passkey.Algorithm", TestPasskeyAuthenticator: "oauthtest.PasskeyAuthenticator",
+  TestPasskeyAuthenticateOptions: "oauthtest.AssertionOptions",
+  TestPasskeyRegisterOptions: "oauthtest.RegistrationOptions and passkey.RegistrationResponse for malformed registration inputs",
   TestPasskeyAuthenticatorOptions: "oauthtest.PasskeyAuthenticatorOptions", TestPasskeyCredential: "oauthtest.TestCredential",
   ...contractInputs,
   AuthorizationServerGrants: "typed grant fields and Extras on AuthorizationServerOptions",
@@ -330,8 +332,6 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
-  TestPasskeyAuthenticateOptions: ["credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate",434],
-  TestPasskeyRegisterOptions: ["new authenticator profile or a passkey.RegistrationResponse for a verifier test",434],
   IdentityService: ["identity.Service",430], IdentityServiceOptions: ["identity.ServiceOptions",430],
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],
