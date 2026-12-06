@@ -15,7 +15,7 @@ import {
   type IdentityEvent,
   type IdentityEventHook,
 } from "../events.ts";
-import { enforceRateLimit, type RateLimiterLike } from "../rate-limit.ts";
+import { enforceRateLimit, type RateLimiter } from "../rate-limit.ts";
 import {
   generateRecoveryCodes,
   hashRecoveryCode,
@@ -145,7 +145,7 @@ export interface MfaServiceOptions {
    * verification resets the user's window, so legitimate sign-ins never
    * accumulate toward a lockout.
    */
-  rateLimiter?: RateLimiterLike;
+  rateLimiter?: RateLimiter;
   /**
    * `"enforce"` (default) applies the rate limit; `"log-only"` emits the
    * event but lets the attempt through, for observing limits before turning
@@ -276,7 +276,7 @@ export class MfaService {
   readonly #store: MfaStore;
   readonly #totp: MfaTotpOptions;
   readonly #recoveryCodeCount?: number;
-  readonly #rateLimiter?: RateLimiterLike;
+  readonly #rateLimiter?: RateLimiter;
   readonly #enforce: boolean;
   readonly #onEvent?: IdentityEventHook;
 

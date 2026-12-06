@@ -249,8 +249,15 @@ function splitTop(tokens, open, close) {
   return pieces.filter(([a, b]) => significant(tokens, a, b).length > 0);
 }
 
-/** Rewrites one file's source; returns { text, notes }. */
-export function migrate(src) {
+/**
+ * Rewrites one file's source; returns { text, notes }. `options.renames` and
+ * `options.removed` replace this release's tables; `options.renameUnimported`
+ * false renames only names the file imports from the package.
+ */
+export function migrate(src, options = {}) {
+  const renames = options.renames ?? RENAMES;
+  const removed = options.removed ?? REMOVED;
+  const renameUnimported = options.renameUnimported ?? true;
   const tokens = tokenize(src);
   const imports = oauth2Imports(tokens);
   const notes = [];
@@ -281,11 +288,11 @@ export function migrate(src) {
   const takenScope = new Map();
   for (const declaration of named) {
     for (const spec of declaration.specifiers) {
-      if (REMOVED[spec.imported]) {
-        notes.push(`${spec.imported} was removed: ${REMOVED[spec.imported]}`);
+      if (removed[spec.imported]) {
+        notes.push(`${spec.imported} was removed: ${removed[spec.imported]}`);
         continue;
       }
-      const target = RENAMES[spec.imported];
+      const target = renames[spec.imported];
       if (!target) continue;
       const key = `${declaration.module}\0${target}`;
       if (takenScope.has(key)) {
@@ -295,9 +302,10 @@ export function migrate(src) {
       }
       let local = spec.local;
       if (spec.local === spec.imported) {
-        const collides =
-          mentioned.has(target) &&
-          !(importedLocals.has(target) && exportOf.get(target) === target);
+        const freed =
+          importedLocals.has(target) &&
+          (exportOf.get(target) === target || renames[exportOf.get(target)]);
+        const collides = mentioned.has(target) && !freed;
         local = collides ? spec.local : target;
       }
       takenScope.set(key, local);
@@ -315,7 +323,9 @@ export function migrate(src) {
   const rename = (text) =>
     text.replace(/\b\w+\b/g, (word) => {
       if (localRename.has(word)) return localRename.get(word);
-      if (RENAMES[word] && !exportOf.has(word)) return RENAMES[word];
+      if (renameUnimported && renames[word] && !exportOf.has(word)) {
+        return renames[word];
+      }
       return word;
     });
 

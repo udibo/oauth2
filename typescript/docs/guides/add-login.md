@@ -252,16 +252,16 @@ lost to a reset or a change to a different password is rejected.
 Measure hashing and verification on your deployment hardware and choose a work
 factor consistent with your security and latency requirements.
 
-**Bring your own hasher.** `passwords` is typed as `PasswordHasherLike`, not as
+**Bring your own hasher.** `passwords` is typed as `PasswordHasher`, not as
 the concrete class, so argon2id or scrypt from your own dependency drops in:
 
 ```ts ignore
 import type {
   PasswordCredential,
-  PasswordHasherLike,
+  PasswordHasher,
 } from "@udibo/oauth2/identity";
 
-const argon2: PasswordHasherLike = {
+const argon2: PasswordHasher = {
   hash: (password) => argon2id.hash(password),
   verify: (password, credential) => argon2id.verify(password, credential),
   needsRehash: (credential: PasswordCredential) => isBelowPolicy(credential),
@@ -652,7 +652,7 @@ store as a `password_policy.check_unavailable` event instead of a `console.warn`
 
 Two distinct protections, both consulted by `signIn`:
 
-- **`RateLimiter`** throttles attempts per fixed window, keyed by identifier.
+- **`DefaultRateLimiter`** throttles attempts per fixed window, keyed by identifier.
   Defaults: 10 attempts per 15 minutes. Unknown and known identifiers throttle
   identically, so the `429` can't be used to enumerate accounts. The sign-in
   window is keyed on the trimmed identifier's `toLowerCase()` form, or on its
@@ -661,7 +661,7 @@ Two distinct protections, both consulted by `signIn`:
   it throws `IdentityError("rate_limited", …, { retryAfterMs })`, which the Hono
   routes map to `429` with a `Retry-After` header. A successful sign-in resets
   the window.
-- **`AccountLockout`** counts _consecutive failures per account_ and locks the
+- **`DefaultAccountLockout`** counts _consecutive failures per account_ and locks the
   account once a threshold is crossed. Defaults: 10 failures → 15-minute lock.
   Each attempt is counted before its password is checked, so concurrent guesses
   get no more than the threshold between them; a success clears the count. A
@@ -690,17 +690,17 @@ back an attempt whose password was never checked
 
 ```ts
 import {
-  AccountLockout,
+  DefaultAccountLockout,
   type LockoutStore,
-  RateLimiter,
+  DefaultRateLimiter,
   type RateLimitStore,
 } from "@udibo/oauth2/identity";
 
 declare const rateLimitStore: RateLimitStore;
 declare const lockoutStore: LockoutStore;
 
-const rateLimiter = new RateLimiter({ store: rateLimitStore });
-const lockout = new AccountLockout({ store: lockoutStore });
+const rateLimiter = new DefaultRateLimiter({ store: rateLimitStore });
+const lockout = new DefaultAccountLockout({ store: lockoutStore });
 ```
 
 For a single process, tests and local development, pass the in-memory stores
@@ -710,14 +710,14 @@ attempts and a lock on one does not stop sign-in on another.
 
 ```ts
 import {
-  AccountLockout,
+  DefaultAccountLockout,
   MemoryLockoutStore,
   MemoryRateLimitStore,
-  RateLimiter,
+  DefaultRateLimiter,
 } from "@udibo/oauth2/identity";
 
-const rateLimiter = new RateLimiter({ store: new MemoryRateLimitStore() });
-const lockout = new AccountLockout({ store: new MemoryLockoutStore() });
+const rateLimiter = new DefaultRateLimiter({ store: new MemoryRateLimitStore() });
+const lockout = new DefaultAccountLockout({ store: new MemoryLockoutStore() });
 ```
 
 `MemoryRateLimitStore` holds at most 10,000 buckets. `MemoryLockoutStore` holds
@@ -726,7 +726,7 @@ hours after the last one (`ttlMs`), never while its lock is active.
 
 If you want a different _algorithm_ rather than different storage, the
 `rateLimiter` and `lockout` options are typed against structural interfaces —
-`RateLimiterLike` (`check` / `reset`) and `AccountLockoutLike` (`status` /
+`RateLimiter` (`check` / `reset`) and `AccountLockout` (`status` /
 `recordFailure` / `reset`). Pass a plain object implementing either and the
 built-in classes step aside entirely; that is the seam for a sliding window, a
 token bucket, or a limiter you already operate.
@@ -901,10 +901,10 @@ every response in this layer is designed not to be.
 
 ```ts
 import {
-  AccountLockout,
+  DefaultAccountLockout,
   breachedPasswordValidator,
   IdentityService,
-  RateLimiter,
+  DefaultRateLimiter,
   TokenFlowService,
 } from "@udibo/oauth2/identity";
 import type {
@@ -940,8 +940,8 @@ const identity = new IdentityService<AppUser>({
     validators: [breachedPasswordValidator()],
   },
   normalizeIdentifier: (identifier) => identifier.toLowerCase(),
-  rateLimiter: new RateLimiter({ store: rateLimitStore }),
-  lockout: new AccountLockout({ store: lockoutStore }),
+  rateLimiter: new DefaultRateLimiter({ store: rateLimitStore }),
+  lockout: new DefaultAccountLockout({ store: lockoutStore }),
   protectionMode: "enforce",
   onEvent: (event) => auditLog.record(event),
 });

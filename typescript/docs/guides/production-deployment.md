@@ -374,7 +374,7 @@ app-owned route using the
 [CAPTCHA example](add-login.md#captcha-at-the-route-boundary); `IdentityService`
 does not apply them implicitly.
 
-`RateLimiter` and `AccountLockout` require a `store`; neither has a default.
+`DefaultRateLimiter` and `DefaultAccountLockout` require a `store`; neither has a default.
 Give each a store over Redis or a database every instance shares, with an
 atomic `increment`, so a limit or a lock applies however requests are
 balanced. `MemoryRateLimitStore` and `MemoryLockoutStore` are bounded but

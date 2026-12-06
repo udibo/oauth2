@@ -3224,16 +3224,16 @@ lost to a reset or a change to a different password is rejected.
 Measure hashing and verification on your deployment hardware and choose a work
 factor consistent with your security and latency requirements.
 
-**Bring your own hasher.** `passwords` is typed as `PasswordHasherLike`, not as
+**Bring your own hasher.** `passwords` is typed as `PasswordHasher`, not as
 the concrete class, so argon2id or scrypt from your own dependency drops in:
 
 ```ts ignore
 import type {
   PasswordCredential,
-  PasswordHasherLike,
+  PasswordHasher,
 } from "@udibo/oauth2/identity";
 
-const argon2: PasswordHasherLike = {
+const argon2: PasswordHasher = {
   hash: (password) => argon2id.hash(password),
   verify: (password, credential) => argon2id.verify(password, credential),
   needsRehash: (credential: PasswordCredential) => isBelowPolicy(credential),
@@ -3624,7 +3624,7 @@ store as a `password_policy.check_unavailable` event instead of a `console.warn`
 
 Two distinct protections, both consulted by `signIn`:
 
-- **`RateLimiter`** throttles attempts per fixed window, keyed by identifier.
+- **`DefaultRateLimiter`** throttles attempts per fixed window, keyed by identifier.
   Defaults: 10 attempts per 15 minutes. Unknown and known identifiers throttle
   identically, so the `429` can't be used to enumerate accounts. The sign-in
   window is keyed on the trimmed identifier's `toLowerCase()` form, or on its
@@ -3633,7 +3633,7 @@ Two distinct protections, both consulted by `signIn`:
   it throws `IdentityError("rate_limited", …, { retryAfterMs })`, which the Hono
   routes map to `429` with a `Retry-After` header. A successful sign-in resets
   the window.
-- **`AccountLockout`** counts _consecutive failures per account_ and locks the
+- **`DefaultAccountLockout`** counts _consecutive failures per account_ and locks the
   account once a threshold is crossed. Defaults: 10 failures → 15-minute lock.
   Each attempt is counted before its password is checked, so concurrent guesses
   get no more than the threshold between them; a success clears the count. A
@@ -3662,17 +3662,17 @@ back an attempt whose password was never checked
 
 ```ts
 import {
-  AccountLockout,
+  DefaultAccountLockout,
   type LockoutStore,
-  RateLimiter,
+  DefaultRateLimiter,
   type RateLimitStore,
 } from "@udibo/oauth2/identity";
 
 declare const rateLimitStore: RateLimitStore;
 declare const lockoutStore: LockoutStore;
 
-const rateLimiter = new RateLimiter({ store: rateLimitStore });
-const lockout = new AccountLockout({ store: lockoutStore });
+const rateLimiter = new DefaultRateLimiter({ store: rateLimitStore });
+const lockout = new DefaultAccountLockout({ store: lockoutStore });
 ```
 
 For a single process, tests and local development, pass the in-memory stores
@@ -3682,14 +3682,14 @@ attempts and a lock on one does not stop sign-in on another.
 
 ```ts
 import {
-  AccountLockout,
+  DefaultAccountLockout,
   MemoryLockoutStore,
   MemoryRateLimitStore,
-  RateLimiter,
+  DefaultRateLimiter,
 } from "@udibo/oauth2/identity";
 
-const rateLimiter = new RateLimiter({ store: new MemoryRateLimitStore() });
-const lockout = new AccountLockout({ store: new MemoryLockoutStore() });
+const rateLimiter = new DefaultRateLimiter({ store: new MemoryRateLimitStore() });
+const lockout = new DefaultAccountLockout({ store: new MemoryLockoutStore() });
 ```
 
 `MemoryRateLimitStore` holds at most 10,000 buckets. `MemoryLockoutStore` holds
@@ -3698,7 +3698,7 @@ hours after the last one (`ttlMs`), never while its lock is active.
 
 If you want a different _algorithm_ rather than different storage, the
 `rateLimiter` and `lockout` options are typed against structural interfaces —
-`RateLimiterLike` (`check` / `reset`) and `AccountLockoutLike` (`status` /
+`RateLimiter` (`check` / `reset`) and `AccountLockout` (`status` /
 `recordFailure` / `reset`). Pass a plain object implementing either and the
 built-in classes step aside entirely; that is the seam for a sliding window, a
 token bucket, or a limiter you already operate.
@@ -3873,10 +3873,10 @@ every response in this layer is designed not to be.
 
 ```ts
 import {
-  AccountLockout,
+  DefaultAccountLockout,
   breachedPasswordValidator,
   IdentityService,
-  RateLimiter,
+  DefaultRateLimiter,
   TokenFlowService,
 } from "@udibo/oauth2/identity";
 import type {
@@ -3912,8 +3912,8 @@ const identity = new IdentityService<AppUser>({
     validators: [breachedPasswordValidator()],
   },
   normalizeIdentifier: (identifier) => identifier.toLowerCase(),
-  rateLimiter: new RateLimiter({ store: rateLimitStore }),
-  lockout: new AccountLockout({ store: lockoutStore }),
+  rateLimiter: new DefaultRateLimiter({ store: rateLimitStore }),
+  lockout: new DefaultAccountLockout({ store: lockoutStore }),
   protectionMode: "enforce",
   onEvent: (event) => auditLog.record(event),
 });
@@ -5981,7 +5981,7 @@ helper (`@udibo/oauth2/identity`) and the forms
 | Seam          | You implement                  | Backs                     |
 | ------------- | ------------------------------ | ------------------------- |
 | `MfaStore`    | one table keyed by user id     | secrets + recovery hashes |
-| `RateLimiter` | a `RateLimitStore`: Redis or DB | throttling `verify`      |
+| `DefaultRateLimiter` | a `RateLimitStore`: Redis or DB | throttling `verify`      |
 | `onEvent`     | your audit log                 | `mfa.*` outcomes          |
 | your routes   | enrollment, challenge, step-up | when a code is demanded   |
 
@@ -6041,12 +6041,12 @@ read-then-write defeats each of them:
 ## Construct the service
 
 ```ts
-import { MemoryRateLimitStore, RateLimiter } from "@udibo/oauth2/identity";
+import { MemoryRateLimitStore, DefaultRateLimiter } from "@udibo/oauth2/identity";
 import { MemoryMfaStore, MfaService } from "@udibo/oauth2/identity/mfa";
 
 export const mfa = new MfaService({
   store: new MemoryMfaStore(),
-  rateLimiter: new RateLimiter({
+  rateLimiter: new DefaultRateLimiter({
     limit: 5,
     windowMs: 5 * 60_000,
     store: new MemoryRateLimitStore(),
@@ -6057,10 +6057,10 @@ export const mfa = new MfaService({
 
 Both memory stores keep their state in one process, which suits a single
 process, tests and local development only. With more than one instance, back
-`MfaStore` with your database and give the `RateLimiter` a `RateLimitStore`
+`MfaStore` with your database and give the `DefaultRateLimiter` a `RateLimitStore`
 over Redis or a database every instance shares: with per-process counters each
 instance grants its own guesses, multiplying the attacker's budget by the
-instance count. `RateLimiter` requires its `store` and has no default.
+instance count. `DefaultRateLimiter` requires its `store` and has no default.
 
 The `rateLimiter` is not optional in spirit: a six-digit code is one in a
 million, and an unthrottled `verify` endpoint is a brute-force target — and so
@@ -6287,7 +6287,7 @@ guessed.
   revokes sessions, and clears the failed-attempt lockout; the second factor
   still applies on the next sign-in. That is the point — an attacker with
   mailbox access must not be able to reset their way past the factor.
-- **A wrong code never locks the account.** `AccountLockout` counts wrong
+- **A wrong code never locks the account.** `DefaultAccountLockout` counts wrong
   _passwords_. MFA failures are throttled per user instead, so a challenge form
   can't be used to lock a victim out of their own account.
 - **Losing both factors needs an operator path.** The library's only reset is
@@ -6439,7 +6439,7 @@ forms (`@udibo/oauth2/react/components`) and the test authenticator
 | ----------------------- | ------------------------------------------ | ------------------------------ |
 | `PasskeyStore`          | one table, many rows per user              | public keys, counters, names   |
 | `PasskeyChallengeStore` | a short-lived key-value entry              | single-use ceremony challenges |
-| `RateLimiter`           | a `RateLimitStore`: Redis or DB            | throttling sign-in attempts    |
+| `DefaultRateLimiter`           | a `RateLimitStore`: Redis or DB            | throttling sign-in attempts    |
 | `onEvent`               | your audit log                             | `passkey.*` outcomes           |
 | your routes             | register, sign in, challenge, manage       | when a ceremony runs           |
 
@@ -6544,7 +6544,7 @@ runPasskeyChallengeStoreContractTests({ makeStore: freshChallengeStore });
 ```ts
 import {
   MemoryRateLimitStore,
-  RateLimiter,
+  DefaultRateLimiter,
 } from "@udibo/oauth2/identity";
 import {
   MemoryPasskeyChallengeStore,
@@ -6555,7 +6555,7 @@ import {
 const passkeys = new PasskeyService({
   store: new MemoryPasskeyStore(),
   challenges: new MemoryPasskeyChallengeStore(),
-  rateLimiter: new RateLimiter({
+  rateLimiter: new DefaultRateLimiter({
     limit: 10,
     windowMs: 15 * 60 * 1000,
     store: new MemoryRateLimitStore(),
@@ -6926,7 +6926,7 @@ import {
   MemoryOtpStore,
   MemoryRateLimitStore,
   MemoryTokenFlowStore,
-  RateLimiter,
+  DefaultRateLimiter,
   TokenFlowService,
 } from "@udibo/oauth2/identity";
 
@@ -6941,7 +6941,7 @@ export function createIdentityService(
     tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     otp: { store: new MemoryOtpStore() },
     baseUrl: "https://app.example.com",
-    rateLimiter: new RateLimiter({ store: new MemoryRateLimitStore() }),
+    rateLimiter: new DefaultRateLimiter({ store: new MemoryRateLimitStore() }),
     delivery: {
       sendSignInLink: (message) =>
         mail.enqueue({
@@ -6970,7 +6970,7 @@ them: a link or code issued by one instance is unknown to another, and each
 instance counts its own rate-limit hits, so behind a load balancer a client
 gets the limit once per instance. Before you run more than one instance,
 replace them with a `TokenFlowStore`, an `OtpStore` and a `RateLimitStore` over
-storage every instance shares. `RateLimiter` requires its `store` and has no
+storage every instance shares. `DefaultRateLimiter` requires its `store` and has no
 default.
 
 `sendSignInCode` receives a `CodeDeliveryMessage`, not a `DeliveryMessage`:
@@ -8471,7 +8471,7 @@ wrong password, and so does a `PasswordNotCheckedError` from a different copy
 of the package than the one `IdentityService` runs from, because the service
 recognizes it with `instanceof`.
 
-With `AccountLockout`, the attempt is counted before the password is checked
+With `DefaultAccountLockout`, the attempt is counted before the password is checked
 and taken back afterwards through `LockoutStore.release`. An attempt refused
 because the account is locked is taken back the same way. `MemoryLockoutStore`
 implements it; for your own store, implement it as one atomic write, and run
@@ -9248,7 +9248,7 @@ app-owned route using the
 [CAPTCHA example](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md#captcha-at-the-route-boundary); `IdentityService`
 does not apply them implicitly.
 
-`RateLimiter` and `AccountLockout` require a `store`; neither has a default.
+`DefaultRateLimiter` and `DefaultAccountLockout` require a `store`; neither has a default.
 Give each a store over Redis or a database every instance shares, with an
 atomic `increment`, so a limit or a lock applies however requests are
 balanced. `MemoryRateLimitStore` and `MemoryLockoutStore` are bounded but
@@ -9670,7 +9670,7 @@ sections apply only when you host those flows.
       comparison writes nothing, and the sign-in proceeds only if the password
       re-verifies against the credential now stored.
 - [ ] Rate limiting and lockout are explicitly configured and enforced.
-- [ ] `RateLimiter` and `AccountLockout` use a `RateLimitStore` and a
+- [ ] `DefaultRateLimiter` and `DefaultAccountLockout` use a `RateLimitStore` and a
       `LockoutStore` that every instance shares, with an atomic `increment`
       and a conditional `lock`.
       `MemoryRateLimitStore` and `MemoryLockoutStore` appear only in
@@ -10519,10 +10519,10 @@ unless the row says otherwise.
 | delivery           | `DeliveryHooks` (`delivery`)                              | After a verify/reset/unlock/sign-in token or code is minted                          | no (omit a hook → that message disabled)  | blocks (side-effect)     | A throw is caught for every hook, code included: the minted token or code is invalidated (that exact one) and the flow still resolves with its uniform result — no orphaned credential, no mailer-outage enumeration oracle. Emits `delivery.failed`; `invalidated: false` means the cleanup failed too and the credential is still live |
 | event              | `IdentityEventHook` (`onEvent`)                           | After every flow outcome                                                             | no                                        | fire-and-forget          | Caught and logged, never rethrown — cannot break the flow (deliberate)                                                                                                                                                                                                                                                                   |
 | password-policy    | `PasswordPolicy.validators` (`passwordPolicy`)            | `signUp` and `resetPassword`, before hashing (defaults apply when unset)             | no                                        | blocks                   | Return an issue string to reject (→ `weak_password`); a validator that _throws_ is trapped to `weak_password` too                                                                                                                                                                                                                        |
-| rate-limiter       | `RateLimiterLike` (`rateLimiter` / `rateLimiters`)        | Start of each throttled flow (`check`); reset on success                             | no (opt-in)                               | blocks                   | A limit _hit_ under `enforce` → `rate_limited`; a limiter that _throws_ → `rate_limited` under `enforce` (fail closed), logged-and-allowed under `log-only`                                                                                                                                                                              |
-| rate-limit-store   | `RateLimitStore`                                          | Backs the built-in `RateLimiter`                                                     | yes, for the built-in `RateLimiter` | blocks                   | Propagates through `RateLimiter.check`/`reset`                                                                                                                                                                                                                                                                                           |
-| lockout            | `AccountLockoutLike` (`lockout`)                          | `signIn` (`status`/`recordFailure`), reset on success/reset/unlock                   | no (opt-in)                               | blocks                   | Propagates and aborts the flow; enforcement itself is uniform-`null` (no lockout oracle)                                                                                                                                                                                                                                                 |
-| lockout-store      | `LockoutStore`                                            | Backs the built-in `AccountLockout`                                                  | yes, for the built-in `AccountLockout` | blocks                   | Propagates through the `AccountLockoutLike` call sites                                                                                                                                                                                                                                                                                   |
+| rate-limiter       | `RateLimiter` (`rateLimiter` / `rateLimiters`)        | Start of each throttled flow (`check`); reset on success                             | no (opt-in)                               | blocks                   | A limit _hit_ under `enforce` → `rate_limited`; a limiter that _throws_ → `rate_limited` under `enforce` (fail closed), logged-and-allowed under `log-only`                                                                                                                                                                              |
+| rate-limit-store   | `RateLimitStore`                                          | Backs the built-in `DefaultRateLimiter`                                                     | yes, for the built-in `DefaultRateLimiter` | blocks                   | Propagates through `DefaultRateLimiter.check`/`reset`                                                                                                                                                                                                                                                                                           |
+| lockout            | `AccountLockout` (`lockout`)                          | `signIn` (`status`/`recordFailure`), reset on success/reset/unlock                   | no (opt-in)                               | blocks                   | Propagates and aborts the flow; enforcement itself is uniform-`null` (no lockout oracle)                                                                                                                                                                                                                                                 |
+| lockout-store      | `LockoutStore`                                            | Backs the built-in `DefaultAccountLockout`                                                  | yes, for the built-in `DefaultAccountLockout` | blocks                   | Propagates through the `AccountLockout` call sites                                                                                                                                                                                                                                                                                   |
 | token-flow-store   | `TokenFlowStore` (via `tokens`)                           | All `request*` / `verify*` / `reset*` / `unlock*` / `consume*` flows                 | required for those flows                  | blocks                   | Propagates and aborts the flow — except while minting in `requestPasswordReset` / `requestSignInLink`, where a throw is trapped like a delivery failure: the call resolves `void`, nothing is sent, and `credential_mint.failed` is the only signal (a store outage is not an enumeration oracle)                                        |
 | otp-store          | `OtpStore` (`otp.store`)                                  | `requestSignInCode` / `verifySignInCode`                                             | required for the code flow                | blocks                   | Propagates and aborts the flow — except while minting in `requestSignInCode`, trapped as for token-flow-store (`credential_mint.failed`)                                                                                                                                                                                                 |
 | session-revocation | `RevocableSessionService` (`sessions`)                    | `resetPassword`, after the new credential is set (after the `resetCredential` transaction commits, when the user store implements it) | no | blocks (side-effect) | A throw (after the password change; with `resetCredential`, after the stored sessions were revoked too) emits `password_reset.failed` (`session_revocation_failed`, with `userId`), suppresses `password_reset.completed`, and rethrows — the reset is reported failed, not silently half-complete. The token is already spent, so re-run `revokeAllByUser(userId)` from the event. See [partial-failure recovery](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/recover-from-partial-failures.md) |
@@ -10557,7 +10557,7 @@ seams.
 | Trigger point | Symbol                            | Fires                                                                      | Required | Control         | On throw                                                                                                                                                                                                                                                          |
 | ------------- | --------------------------------- | -------------------------------------------------------------------------- | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | mfa-store     | `MfaStore` (`store`)              | Enroll, verify, disable, regenerate                                        | yes      | blocks          | Propagates; `confirmEnrollment` specially rolls back (`clearTotp`) and rethrows if recovery-code persistence fails                                                                                                                                                |
-| rate-limiter  | `RateLimiterLike` (`rateLimiter`) | Start of each `verify` and `confirmEnrollment` (`check`); reset on success | no       | blocks          | A `check` that _throws_ → `rate_limited` under `enforce` (fail closed), logged-and-allowed under `log-only`; a limit _hit_ under `enforce` → `rate_limited`. A `reset` that throws is logged and never fails the verification — the code is already spent by then |
+| rate-limiter  | `RateLimiter` (`rateLimiter`) | Start of each `verify` and `confirmEnrollment` (`check`); reset on success | no       | blocks          | A `check` that _throws_ → `rate_limited` under `enforce` (fail closed), logged-and-allowed under `log-only`; a limit _hit_ under `enforce` → `rate_limited`. A `reset` that throws is logged and never fails the verification — the code is already spent by then |
 | event         | `IdentityEventHook` (`onEvent`)   | `mfa.*` outcomes                                                           | no       | fire-and-forget | Swallowed and logged                                                                                                                                                                                                                                              |
 
 ## Hono BFF — `@udibo/oauth2/hono/bff`
@@ -10681,7 +10681,7 @@ first; the rest run in that order.
 | `TokenFlowStore.deleteBySubject`         | Password changed                                    | Logged; the reset succeeds                                                            | Pending sign-in links stay redeemable until they expire (15 minutes by default). Delete them from your token store to close that window      |
 | `OtpStore.invalidate`                    | Password changed, links voided                      | Logged; the reset succeeds                                                            | The pending sign-in code stays usable until it expires (10 minutes by default). Invalidate it in your code store                               |
 | `RevocableSessionService.revokeAllByUser` | Password changed, passwordless credentials voided   | `password_reset.failed` with `session_revocation_failed` and `userId`, error rethrown | Call `revokeAllByUser(userId)` again until it succeeds. Until then, every session the user had before the reset stays signed in                |
-| `AccountLockoutLike.reset`               | Password changed, sessions revoked                  | `password_reset.failed` with `lockout_reset_failed` and `userId`, error rethrown      | Call `reset(userId)` on your lockout, or let the lock lapse. Until then a locked account cannot sign in with the new password                 |
+| `AccountLockout.reset`               | Password changed, sessions revoked                  | `password_reset.failed` with `lockout_reset_failed` and `userId`, error rethrown      | Call `reset(userId)` on your lockout, or let the lock lapse. Until then a locked account cannot sign in with the new password                 |
 
 A failed reset never emits `password_reset.completed`, and the error reaches
 your route without saying how far the reset got. The new password is already in
@@ -10907,7 +10907,7 @@ for which store fits which deployment.
 
 ## Rate limit and lockout storage across instances
 
-`RateLimiter` and `AccountLockout` require a `store` and have no default;
+`DefaultRateLimiter` and `DefaultAccountLockout` require a `store` and have no default;
 constructing either without one throws a `TypeError` naming the option.
 `MemoryRateLimitStore` and `MemoryLockoutStore` must be chosen explicitly and
 serve one process only: behind a load balancer each instance keeps its own
@@ -10926,7 +10926,7 @@ reports the end the store holds; a lock after a reset is refused and the attempt
 again against the fresh record, once. If that second lock is refused as well,
 because another reset landed in between or the store's `lock` never writes,
 the attempt reports the account unlocked and reaches the password check: no
-lock exists to enforce, and `AccountLockout` does not retry further.
+lock exists to enforce, and `DefaultAccountLockout` does not retry further.
 
 ## DirectClient storage outside a browser
 
@@ -11356,12 +11356,12 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 - The built-in fixed-window rate limiter is deliberately feature-frozen; it is a
   floor, not a product. Two seams sit under it and they do different jobs:
-  **`RateLimiterLike` replaces the limiter** — implement `check` / `reset` for a
+  **`RateLimiter` replaces the limiter** — implement `check` / `reset` for a
   sliding window, a token bucket, IP reputation, or a limiter you already run —
   while **`RateLimitStore` only relocates the counters** the built-in fixed
   window keeps. A store cannot deliver a sliding window: the window arithmetic
-  lives in `RateLimiter.check` and the store is told nothing but `windowMs`.
-  `AccountLockoutLike` is the matching seam for lockout policy. Both are
+  lives in `DefaultRateLimiter.check` and the store is told nothing but `windowMs`.
+  `AccountLockout` is the matching seam for lockout policy. Both are
   structural, so a plain object with the right methods is assignable.
 - `MemoryRateLimitStore` sweeps lapsed buckets and is hard-capped at 10,000, so
   attacker-chosen keys cannot grow it without bound — but a bounded store must
@@ -11398,7 +11398,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   are left and they are below the threshold; the next wrong password locks
   and announces again. When a release lands between an attempt's count
   reaching `maxAttempts` and its conditional `lock` write, the write is
-  refused and `AccountLockout` counts that attempt a second time, leaving one
+  refused and `DefaultAccountLockout` counts that attempt a second time, leaving one
   extra count until a successful sign-in clears the record. And when a
   released unchecked attempt that reached the threshold drops its lock, a wrong
   password that locks the account again before the service re-reads the lock
@@ -12018,6 +12018,13 @@ Read it when you upgrade from 0.104 or later; the
 [cross-language standard upgrade](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md) covers 0.103
 and earlier.
 
+After upgrading, run the codemod on your source. It applies the renames below
+and leaves everything else to the type checker:
+
+```sh
+node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
+```
+
 ## Error responses carry only the headers the spec allows
 
 An OAuth error response now carries only `Cache-Control`, `Pragma` and
@@ -12111,6 +12118,27 @@ token exchange recorded), and no `act` otherwise. An `act` member returned by
 
 **What to do:** nothing, unless your `userClaims` returned `act`. Return
 `actor` from `authenticateUser` instead.
+
+## Identity seams take plain names
+
+The interfaces an application implements to replace a built-in identity
+protection drop their `Like` suffix, and the shipped classes that implement
+them take a `Default` prefix, as in the Rust crate:
+
+| Before | 1.0 |
+| --- | --- |
+| `RateLimiterLike` | `RateLimiter` |
+| `RateLimiter` (class) | `DefaultRateLimiter` |
+| `AccountLockoutLike` | `AccountLockout` |
+| `AccountLockout` (class) | `DefaultAccountLockout` |
+| `PasswordHasherLike` | `PasswordHasher` |
+
+Nothing changes at runtime.
+
+**What to do:** run the codemod. It renames the class only in files that
+use it as a value (`new RateLimiter(...)`) or import the `Like` interface
+beside it; a type-only `RateLimiter` reads the same on 1.0, because the class
+implements the interface.
 
 ---
 

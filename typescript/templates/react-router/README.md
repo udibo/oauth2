@@ -243,7 +243,7 @@ The demo shortcuts to replace before shipping:
   directly; it binds `127.0.0.1` by default.
 - Wire a real mailer into `server/oauth2/identity.ts`, and replace the
   `MemoryRateLimitStore` and `MemoryLockoutStore` the identity service's
-  `RateLimiter` and `AccountLockout` use with stores every instance shares;
+  `DefaultRateLimiter` and `DefaultAccountLockout` use with stores every instance shares;
   the memory stores count for one process only.
 - Keep request logs free of credentials. `server/index.ts` turns off
   `react-router-hono-server`'s default logger, which prints each raw query

@@ -2,13 +2,13 @@ import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../_test_assert.ts";
 import type { CodeDeliveryMessage, DeliveryMessage } from "./delivery.ts";
 import type { IdentityEvent } from "./events.ts";
-import { AccountLockout, MemoryLockoutStore } from "./lockout.ts";
+import { DefaultAccountLockout, MemoryLockoutStore } from "./lockout.ts";
 import { MemoryOtpStore, type OtpStore } from "./otp.ts";
 import {
   type PasswordCredential,
   PasswordIdentityService,
 } from "./password.ts";
-import { MemoryRateLimitStore, RateLimiter } from "./rate-limit.ts";
+import { MemoryRateLimitStore, DefaultRateLimiter } from "./rate-limit.ts";
 import { IdentityService, type IdentityUserStore } from "./service.ts";
 import {
   MemoryTokenFlowStore,
@@ -145,8 +145,10 @@ function harness(options?: { withoutSessions?: boolean }) {
     invalidateById: (id) => otpBacking.invalidateById(id),
   };
   const hasher = new PasswordIdentityService({ iterations: 1_000 });
-  const lockout = new AccountLockout({ store: new MemoryLockoutStore() });
-  const limiter = new RateLimiter({
+  const lockout = new DefaultAccountLockout({
+    store: new MemoryLockoutStore(),
+  });
+  const limiter = new DefaultRateLimiter({
     limit: 50,
     windowMs: 60_000,
     store: new MemoryRateLimitStore(),

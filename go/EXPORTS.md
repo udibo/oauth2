@@ -357,7 +357,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `hashPassword` | oauthcrypto.PasswordHash (raw digest) | Available |
 | `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
 | `PasswordCredential` | identity.PasswordCredential | Available |
-| `PasswordHasherLike` | identity.CredentialHasher | Available |
+| `PasswordHasher` | identity.CredentialHasher | Available |
 | `PasswordHashParams` | identity.PasswordParams | Available |
 | `PasswordIdentityService` | identity.PasswordHasher | Available |
 | `PasswordIdentityServiceOptions` | identity.PasswordHasher fields | Available |
@@ -417,8 +417,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RequestOtpOptions` | arguments to identity.EmailOTP.Request | Available |
 | `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify | Available |
 | `VerifyOtpResult` | identity.OTPStatus | Available |
-| `AccountLockout` | identity.AccountLockout | Available |
-| `AccountLockoutLike` | identity.AccountLockoutPolicy | Available |
+| `DefaultAccountLockout` | identity.AccountLockout | Available |
+| `AccountLockout` | identity.AccountLockoutPolicy | Available |
 | `AccountLockoutOptions` | identity.AccountLockout | Available |
 | `LockoutFailureResult` | identity.LockoutStatus | Available |
 | `LockoutRecord` | identity.LockoutRecord | Available |
@@ -437,8 +437,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `identityErrorStatus` | identity.AccountError.HTTPStatus | Available |
 | `isIdentityError` | errors.As with *identity.AccountError | Available |
 | `MemoryRateLimitStore` | identity.MemoryRateLimitStore | Available |
-| `RateLimiter` | identity.RateLimiter | Available |
-| `RateLimiterLike` | identity.AttemptLimiter | Available |
+| `DefaultRateLimiter` | identity.RateLimiter | Available |
+| `RateLimiter` | identity.AttemptLimiter | Available |
 | `RateLimiterOptions` | identity.RateLimiter | Available |
 | `RateLimitResult` | identity.RateLimitResult | Available |
 | `RateLimitStore` | identity.RateLimitStore | Available |

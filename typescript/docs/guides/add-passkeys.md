@@ -57,7 +57,7 @@ forms (`@udibo/oauth2/react/components`) and the test authenticator
 | ----------------------- | ------------------------------------------ | ------------------------------ |
 | `PasskeyStore`          | one table, many rows per user              | public keys, counters, names   |
 | `PasskeyChallengeStore` | a short-lived key-value entry              | single-use ceremony challenges |
-| `RateLimiter`           | a `RateLimitStore`: Redis or DB            | throttling sign-in attempts    |
+| `DefaultRateLimiter`           | a `RateLimitStore`: Redis or DB            | throttling sign-in attempts    |
 | `onEvent`               | your audit log                             | `passkey.*` outcomes           |
 | your routes             | register, sign in, challenge, manage       | when a ceremony runs           |
 
@@ -162,7 +162,7 @@ runPasskeyChallengeStoreContractTests({ makeStore: freshChallengeStore });
 ```ts
 import {
   MemoryRateLimitStore,
-  RateLimiter,
+  DefaultRateLimiter,
 } from "@udibo/oauth2/identity";
 import {
   MemoryPasskeyChallengeStore,
@@ -173,7 +173,7 @@ import {
 const passkeys = new PasskeyService({
   store: new MemoryPasskeyStore(),
   challenges: new MemoryPasskeyChallengeStore(),
-  rateLimiter: new RateLimiter({
+  rateLimiter: new DefaultRateLimiter({
     limit: 10,
     windowMs: 15 * 60 * 1000,
     store: new MemoryRateLimitStore(),

@@ -32,10 +32,10 @@ import {
   SIGN_IN_LINK_BINDING_PARAM,
   verifySignInLinkBinding,
 } from "./sign-in-link-binding.ts";
-import type { AccountLockoutLike, LockoutFailureResult } from "./lockout.ts";
+import type { AccountLockout, LockoutFailureResult } from "./lockout.ts";
 import {
   type PasswordCredential,
-  type PasswordHasherLike,
+  type PasswordHasher,
   PasswordIdentityService,
 } from "./password.ts";
 import {
@@ -49,7 +49,7 @@ import {
   type PasswordPolicy,
 } from "./password-policy.ts";
 import { IdentityError } from "./errors.ts";
-import { enforceRateLimit, type RateLimiterLike } from "./rate-limit.ts";
+import { enforceRateLimit, type RateLimiter } from "./rate-limit.ts";
 import { EmailOtpService, otpRateKey, type OtpStore } from "./otp.ts";
 import {
   dispatchIdentityEvent,
@@ -227,17 +227,17 @@ export interface IdentityRateLimiters {
    * {@link IdentityServiceOptions.normalizeIdentifier} or, without it,
    * lower-cased.
    */
-  signIn?: RateLimiterLike;
+  signIn?: RateLimiter;
   /** `pwreset:<email>` — {@link IdentityService.requestPasswordReset}. */
-  passwordReset?: RateLimiterLike;
+  passwordReset?: RateLimiter;
   /** `verifyemail:<userId>` — {@link IdentityService.requestEmailVerification}. */
-  emailVerification?: RateLimiterLike;
+  emailVerification?: RateLimiter;
   /** `unlock:<userId>` — {@link IdentityService.requestAccountUnlock}. */
-  accountUnlock?: RateLimiterLike;
+  accountUnlock?: RateLimiter;
   /** `pwless:<email>` — {@link IdentityService.requestSignInLink}. */
-  signInLink?: RateLimiterLike;
+  signInLink?: RateLimiter;
   /** `otp:signin:<email>` — request and verify of a sign-in code. */
-  signInCode?: RateLimiterLike;
+  signInCode?: RateLimiter;
 }
 
 /** Options for {@link IdentityService}. */
@@ -251,12 +251,12 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
   tokens?: TokenFlowService;
   /**
    * Password hasher. Defaults to a new {@link PasswordIdentityService}
-   * (PBKDF2-SHA-256). Any {@link PasswordHasherLike} works, so argon2 or scrypt
+   * (PBKDF2-SHA-256). Any {@link PasswordHasher} works, so argon2 or scrypt
    * plug in with your own dependency. When the hasher's `needsRehash`
    * answers `true`, {@link IdentityService.signIn} transparently re-hashes
    * and stores the credential through the user store's `replaceCredential`.
    */
-  passwords?: PasswordHasherLike;
+  passwords?: PasswordHasher;
   /**
    * Foreign password-hash verifiers for **upgrade-on-login**, tried in order.
    * When set, {@link IdentityService.signIn} — for a user with no native
@@ -494,7 +494,7 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * This is the **default** for every flow; {@link rateLimiters} overrides it
    * per flow when one threshold cannot serve them all.
    */
-  rateLimiter?: RateLimiterLike;
+  rateLimiter?: RateLimiter;
   /**
    * Per-flow limiter overrides. Set one when a single threshold cannot serve
    * every flow — a limit tuned as a sign-in floor is usually far too permissive
@@ -503,22 +503,22 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * `accountUnlock`, `signInLink`, and `signInCode`), which typically want a
    * handful of requests per hour rather than per 15 minutes.
    *
-   * Each entry is a whole {@link RateLimiterLike} — build one
-   * {@link RateLimiter} per flow (they can share a {@link RateLimitStore}; the
+   * Each entry is a whole {@link RateLimiter} — build one
+   * {@link DefaultRateLimiter} per flow (they can share a {@link RateLimitStore}; the
    * key prefixes already keep their counters disjoint) or bring your own.
    * Entries left unset fall back to {@link rateLimiter}, so adding this option
    * never changes an existing caller's behavior.
    *
    * @example Throttle the email-sending flows harder than sign-in
    * ```ts
-   * const emailFlow = new RateLimiter({
+   * const emailFlow = new DefaultRateLimiter({
    *   store: sharedStore,
    *   limit: 3,
    *   windowMs: 60 * 60_000,
    * });
    * const identity = new IdentityService<AppUser>({
    *   users: userStore,
-   *   rateLimiter: new RateLimiter({ store: sharedStore }),
+   *   rateLimiter: new DefaultRateLimiter({ store: sharedStore }),
    *   rateLimiters: {
    *     passwordReset: emailFlow,
    *     emailVerification: emailFlow,
@@ -536,12 +536,12 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * threshold locks the account — rejects further attempts with the same
    * uniform, timing-equalized `null` an unknown identifier gets (no lockout
    * oracle). Each attempt is counted through
-   * {@link AccountLockoutLike.reserveAttempt} before its password is checked,
+   * {@link AccountLockout.reserveAttempt} before its password is checked,
    * so concurrent guesses cannot exceed the threshold. A successful sign-in resets the count;
    * {@link IdentityService.unlockAccount} clears a lock via an emailed
    * single-use token.
    */
-  lockout?: AccountLockoutLike;
+  lockout?: AccountLockout;
   /**
    * How the attack protections respond when tripped. `"enforce"` (the safe
    * default) blocks: rate limiting throws and a locked account can't sign in.
@@ -717,7 +717,7 @@ const NOT_CHECKED = Symbol("not checked");
 export class IdentityService<U extends IdentityUser> {
   readonly #users: IdentityUserStore<U>;
   readonly #tokens?: TokenFlowService;
-  readonly #passwords: PasswordHasherLike;
+  readonly #passwords: PasswordHasher;
   readonly #sessions?: RevocableSessionService;
   readonly #delivery?: DeliveryHooks;
   readonly #baseUrl?: string;
@@ -730,7 +730,7 @@ export class IdentityService<U extends IdentityUser> {
   readonly #passwordPolicy?: PasswordPolicy;
   readonly #rateLimiters: IdentityRateLimiters;
   readonly #otp?: EmailOtpService;
-  readonly #lockout?: AccountLockoutLike;
+  readonly #lockout?: AccountLockout;
   readonly #enforce: boolean;
   readonly #onEvent?: IdentityEventHook;
   readonly #legacyVerifiers?: readonly LegacyPasswordVerifier[];

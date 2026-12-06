@@ -154,7 +154,7 @@ on a free port.
   visibility.
 - **Calibrate the password work factor** if you stick with the built-in PBKDF2
   helper — `new PasswordIdentityService({ iterations })`, defaulting to 600,000
-  — or swap it for argon2id / scrypt through the `PasswordHasherLike` seam.
+  — or swap it for argon2id / scrypt through the `PasswordHasher` seam.
   Persist the credential's `params` field either way: it records the algorithm
   and work factor, which is what lets the factor be raised later and applied one
   login at a time instead of by a forced reset.
@@ -197,7 +197,7 @@ on a free port.
   Enqueue the send instead of awaiting your mail provider in-request: the
   forgot-password response body is enumeration-safe, but an awaited send would
   make response _timing_ reveal which emails have accounts. Add MFA, lockout,
-  and captcha as needed. `RateLimiter` and `AccountLockout` require a `store`:
+  and captcha as needed. `DefaultRateLimiter` and `DefaultAccountLockout` require a `store`:
   give them a `RateLimitStore` and a `LockoutStore` that every instance
   shares, or `MemoryRateLimitStore` and `MemoryLockoutStore` for a single
   process only.

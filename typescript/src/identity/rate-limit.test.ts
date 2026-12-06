@@ -6,8 +6,8 @@ import type { IdentityEvent } from "./events.ts";
 import {
   enforceRateLimit,
   MemoryRateLimitStore,
-  RateLimiter,
-  type RateLimiterLike,
+  DefaultRateLimiter,
+  type RateLimiter,
   type RateLimiterOptions,
 } from "./rate-limit.ts";
 
@@ -18,9 +18,9 @@ function at<T>(now: number, call: () => Promise<T>): Promise<T> {
   return call();
 }
 
-describe("RateLimiter", () => {
+describe("DefaultRateLimiter", () => {
   it("allows up to the limit, then blocks within the window", async () => {
-    const limiter = new RateLimiter({
+    const limiter = new DefaultRateLimiter({
       clock,
       limit: 3,
       windowMs: 1000,
@@ -39,7 +39,7 @@ describe("RateLimiter", () => {
   });
 
   it("starts a fresh window after it elapses", async () => {
-    const limiter = new RateLimiter({
+    const limiter = new DefaultRateLimiter({
       clock,
       limit: 1,
       windowMs: 1000,
@@ -58,7 +58,7 @@ describe("RateLimiter", () => {
   });
 
   it("tracks keys independently and reset() clears one", async () => {
-    const limiter = new RateLimiter({
+    const limiter = new DefaultRateLimiter({
       clock,
       limit: 1,
       windowMs: 1000,
@@ -81,11 +81,21 @@ describe("RateLimiter", () => {
   });
 });
 
-describe("RateLimiter store", () => {
+describe("DefaultRateLimiter store", () => {
   it("two instances sharing a store agree on the limit", async () => {
     const store = new MemoryRateLimitStore();
-    const first = new RateLimiter({ limit: 3, windowMs: 1000, store, clock });
-    const second = new RateLimiter({ limit: 3, windowMs: 1000, store, clock });
+    const first = new DefaultRateLimiter({
+      limit: 3,
+      windowMs: 1000,
+      store,
+      clock,
+    });
+    const second = new DefaultRateLimiter({
+      limit: 3,
+      windowMs: 1000,
+      store,
+      clock,
+    });
     const t0 = 1_000_000;
 
     expect((await at(t0, () => first.check("signin:a"))).remaining).toBe(2);
@@ -108,10 +118,10 @@ describe("RateLimiter store", () => {
     expect(
       () =>
         // @ts-expect-error store is required
-        new RateLimiter({ limit: 5 }),
+        new DefaultRateLimiter({ limit: 5 }),
     ).toThrow(
       new TypeError(
-        "RateLimiter requires options.store. Pass a RateLimitStore over " +
+        "DefaultRateLimiter requires options.store. Pass a RateLimitStore over " +
           "Redis or a database every instance shares, or " +
           "MemoryRateLimitStore for a single process, tests and local " +
           "development.",
@@ -123,10 +133,10 @@ describe("RateLimiter store", () => {
     expect(
       () =>
         // @ts-expect-error options are required
-        new RateLimiter(),
-    ).toThrow(/RateLimiter requires options\.store/);
+        new DefaultRateLimiter(),
+    ).toThrow(/DefaultRateLimiter requires options\.store/);
     expect(
-      () => new RateLimiter(undefined as unknown as RateLimiterOptions),
+      () => new DefaultRateLimiter(undefined as unknown as RateLimiterOptions),
     ).toThrow(TypeError);
   });
 });
@@ -223,7 +233,7 @@ describe("MemoryRateLimitStore", () => {
 });
 
 describe("enforceRateLimit", () => {
-  function countingLimiter(allowAfter: number): RateLimiterLike & {
+  function countingLimiter(allowAfter: number): RateLimiter & {
     checks: string[];
     resets: string[];
   } {
@@ -250,7 +260,7 @@ describe("enforceRateLimit", () => {
     };
   }
 
-  function options(rateLimiter: RateLimiterLike | undefined, enforce: boolean) {
+  function options(rateLimiter: RateLimiter | undefined, enforce: boolean) {
     const events: IdentityEvent[] = [];
     return {
       events,
@@ -327,7 +337,7 @@ describe("enforceRateLimit", () => {
   });
 
   it("traps a throwing check as rate_limited under enforcement", async () => {
-    const throwing: RateLimiterLike = {
+    const throwing: RateLimiter = {
       check: () => Promise.reject(new Error("limiter backend down")),
       reset: () => Promise.resolve(),
     };
@@ -341,7 +351,7 @@ describe("enforceRateLimit", () => {
   });
 
   it("lets the attempt through when the check throws in log-only mode", async () => {
-    const throwing: RateLimiterLike = {
+    const throwing: RateLimiter = {
       check: () => Promise.reject(new Error("limiter backend down")),
       reset: () => Promise.resolve(),
     };
@@ -352,7 +362,7 @@ describe("enforceRateLimit", () => {
   });
 
   it("preserves an IdentityError the limiter throws itself", async () => {
-    const throwing: RateLimiterLike = {
+    const throwing: RateLimiter = {
       check: () =>
         Promise.reject(new IdentityError("invalid_token", "bad key")),
       reset: () => Promise.resolve(),
