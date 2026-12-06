@@ -71,6 +71,8 @@ const implemented: Record<string, string> = {
   BEARER_TOKEN: "ParseBearerHeader", DPOP_TOKEN: "ParseDPoPHeader",
   ResourceServerServices: "ResourceContext.Tokens", ResourceServerContext: "ResourceContext",
   ResourceServerConstructor: "NewResourceHandler", JwtAccessTokenClaims: "Token.Claims (map[string]json.RawMessage)",
+  CodeReuseEvent: "CodeReuseEvent", TokenReuseEvent: "RefreshFamilyEvent",
+  RotatedOutRevocationEvent: "RefreshFamilyEvent", TokenExchangeEvent: "TokenExchangeEvent",
   SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
   generateSigningKey: "GenerateSigningKey", GenerateSigningKeyOptions: "algorithm argument to GenerateSigningKey",
   exportSigningKeyJwk: "json.Marshal on the private jose.JSONWebKey", importSigningKeyJwk: "ImportSigningKey",

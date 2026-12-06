@@ -42,6 +42,7 @@ type AuthorizationApproval struct {
 }
 
 type AuthorizationCodeGrant struct {
+	OnReuse func(context.Context, CodeReuseEvent)
 	// ExtraChallengeMethods extends the default S256-only PKCE configuration.
 	ExtraChallengeMethods ChallengeMethods
 	// Approve authenticates the resource owner and obtains their consent using
@@ -320,7 +321,10 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 			}
 			hash = new(digest(verifier))
 		}
-		_, err := store.RevokeCode(ctx, value, &id, hash)
+		revoked, err := store.RevokeCode(ctx, value, &id, hash)
+		if err == nil && revoked {
+			emitGrantEvent(ctx, g.OnReuse, CodeReuseEvent{CodeHash: digest(value), Client: c.Registration.Client})
+		}
 		return err
 	}
 	refused := func(cause error) (*Token, error) {

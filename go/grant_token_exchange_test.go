@@ -41,7 +41,14 @@ func TestDelegationRestrictions(t *testing.T) {
 			if err := store.Save(ctx, tok); err != nil {
 				t.Fatal(err)
 			}
-			grant := oauth2.TokenExchangeGrant{MayAct: func(context.Context, oauth2.TokenExchangeContext) (bool, error) { return tc.allow, nil }}
+			var observed []oauth2.TokenExchangeEvent
+			grant := oauth2.TokenExchangeGrant{OnExchange: func(_ context.Context, event oauth2.TokenExchangeEvent) {
+				observed = append(observed, event)
+				if event.Actor != nil {
+					event.Actor.Subject = "edited"
+				}
+				panic("observer failure")
+			}, MayAct: func(context.Context, oauth2.TokenExchangeContext) (bool, error) { return tc.allow, nil }}
 			svc := oauth2.ServerServices{Clock: now, Tokens: store, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}}
 			c := &oauth2.AuthenticatedClient{Method: oauth2.AuthClientSecretBasic, Registration: &oauth2.RegisteredClient{Client: sub.Client}}
 			req := oauth2.GrantRequest{Form: url.Values{"subject_token": {"original"}, "subject_token_type": {oauth2.AccessTokenType}}}
@@ -49,6 +56,12 @@ func TestDelegationRestrictions(t *testing.T) {
 				req.Confirmation = &oauth2.Confirmation{Thumbprint: tc.proof}
 			}
 			got, err := grant.Exchange(ctx, svc, c, req)
+			if len(observed) != 1 || observed[0].Issued != (tc.want == "") || observed[0].ErrorCode != tc.want || observed[0].Client.ClientID() != "app" {
+				t.Fatal("exchange audit", observed)
+			}
+			if tc.want == "" && (observed[0].SubjectClientID != "app" || observed[0].ExchangedFrom != got.ExchangedFrom || got.Actor.Subject == "edited") {
+				t.Fatal("exchange audit binding")
+			}
 			if tc.want != "" {
 				if err == nil || oauth2.ProtocolError(err).Code() != tc.want || got != nil {
 					t.Fatalf("expected %s, got %v", tc.want, err)

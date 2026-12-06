@@ -118,6 +118,7 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 }
 
 type AuthorizationServerOptions struct {
+	OnRotatedOutRevocation func(context.Context, RefreshFamilyEvent)
 	// IsPublicSuffix enables wildcard redirect registrations when configured.
 	IsPublicSuffix func(string) bool
 	SigningKeys    *SigningKeys
@@ -238,6 +239,9 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		server.order = append(server.order, v.GrantType())
 	}
 	if g := o.RefreshToken; g != nil {
+		if g.ReplayGrace < 0 {
+			return nil, errors.New("negative refresh replay grace")
+		}
 		if s.RefreshTokens == nil {
 			return nil, errors.New("refresh grant requires an atomic rotation store")
 		}
@@ -548,14 +552,10 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 	}
 	owned := tok != nil && tok.Client != nil && tok.Client.ClientID() == client.Registration.Client.ClientID()
 	if r.URL.Path == "/revoke" {
-		if owned {
-			if hint == RefreshTokenHint && tok.Refresh != nil && tok.Refresh.FamilyID != "" {
-				_, err = services.Tokens.RevokeFamily(ctx, tok.Refresh.FamilyID)
-			} else {
-				_, err = services.Tokens.Revoke(ctx, value, hint)
-			}
+		if tok != nil && !owned {
+			return nil, nil
 		}
-		return nil, err
+		return nil, s.revoke(ctx, client.Registration.Client, tok, value, hint)
 	}
 	if tok == nil || tok.Client == nil {
 		return map[string]any{"active": false}, nil
@@ -604,4 +604,37 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		result["act"] = tok.Actor
 	}
 	return result, nil
+}
+
+// revoke also recognizes an old refresh credential after rotation. A live
+// refresh credential continues to revoke the entire bound family atomically.
+func (s *AuthorizationServer) revoke(ctx context.Context, client Client, live *Token, value string, hint TokenHint) error {
+	store := s.options.Services.Tokens
+	revoked := false
+	if live != nil {
+		if hint != RefreshTokenHint || live.Refresh == nil || live.Refresh.FamilyID == "" {
+			_, err := store.Revoke(ctx, value, hint)
+			return err
+		}
+		var err error
+		revoked, err = store.RevokeFamily(ctx, live.Refresh.FamilyID)
+		if err != nil || s.options.OnRotatedOutRevocation == nil {
+			return err
+		}
+	}
+	spent, err := store.GetRevokedRefreshToken(ctx, value)
+	if err != nil {
+		return err
+	}
+	if spent == nil || spent.Client == nil || spent.Client.ClientID() != client.ClientID() || spent.Refresh == nil || spent.Refresh.RotatedAt == nil || spent.Refresh.FamilyID == "" {
+		return nil
+	}
+	if live == nil {
+		revoked, err = store.RevokeFamily(ctx, spent.Refresh.FamilyID)
+		if err != nil {
+			return err
+		}
+	}
+	emitGrantEvent(ctx, s.options.OnRotatedOutRevocation, RefreshFamilyEvent{FamilyID: spent.Refresh.FamilyID, Client: spent.Client, User: spent.User, FamilyRevoked: revoked})
+	return nil
 }

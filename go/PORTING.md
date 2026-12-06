@@ -136,6 +136,13 @@ specific type. Use the ID and access token readers for issuer, audience,
 nonce and application policy. Expired logout hints have a dedicated path
 inside the issuer's end-session handler.
 
+Grant observers receive a request context and a typed event. Code reuse
+reports the digest only after a bound revocation. Refresh replay and
+revocation endpoint events are distinct. A retry inside an explicitly
+configured grace period still fails. A live family survives only when the
+store confirms both the grace window and a live successor. An observer
+panic leaves the protocol outcome intact.
+
 For an in-process issuer, use `oauthtest.NewServer`. Seed users and client
 registrations at construction or through its concurrency-safe directory.
 Pass the fixture's HTTP client to a real `DirectClient` and hand browser
