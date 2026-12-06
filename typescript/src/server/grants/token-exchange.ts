@@ -195,7 +195,12 @@ function sameActor(
   left: ActorClaim | undefined,
   right: ActorClaim | undefined,
 ): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  if (left == null || right == null) return left == null && right == null;
+  return (
+    left.sub === right.sub &&
+    left.client_id === right.client_id &&
+    sameActor(left.act, right.act)
+  );
 }
 
 function singleString(body: FormData, name: string): string | undefined {

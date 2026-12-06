@@ -329,6 +329,40 @@ describe("TokenExchangeGrant", () => {
       });
     });
 
+    it("accepts a stored nested actor whose keys come back in another order", async () => {
+      const { issue, exchange, tokenService } = await setup();
+      type Actor = NonNullable<
+        Token<{ client: TestClient; user: TestUser }>["actor"]
+      >;
+      const reordered = (actor: Actor): Actor => ({
+        ...(actor.act ? { act: reordered(actor.act) } : {}),
+        client_id: actor.client_id,
+        sub: actor.sub,
+      });
+      for (const method of ["save", "getToken"] as const) {
+        const original = tokenService[method].bind(tokenService);
+        tokenService[method] = (async (value: never) => {
+          const token = await original(value);
+          return token?.actor
+            ? { ...token, actor: reordered(token.actor) }
+            : token;
+        }) as never;
+      }
+      const subjectToken = await issue({
+        client: app,
+        user,
+        actor: { sub: "a", client_id: "a" },
+      });
+
+      const delegated = await exchange({ subject_token: subjectToken });
+
+      expect(delegated.actor).toEqual({
+        sub: "agent",
+        client_id: "agent",
+        act: { sub: "a", client_id: "a" },
+      });
+    });
+
     it("refuses an exchange that would exceed maxActorDepth", async () => {
       const { issue, exchange } = await setup({ maxActorDepth: 2 });
       const subjectToken = await issue({
