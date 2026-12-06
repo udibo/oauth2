@@ -134,6 +134,32 @@ const ENDPOINT_METADATA_FIELDS = {
   keyof AuthorizationServerMetadata
 >;
 
+/**
+ * Thrown by a {@link DirectClient} built with `allowPrivateNetwork: false`
+ * for a request it refuses to send: one to a host on a private network, or
+ * to a URL whose host it cannot read. Nothing was sent.
+ *
+ * @example
+ * ```ts
+ * import { DirectClient, PrivateNetworkRefusedError } from "@udibo/oauth2/client";
+ *
+ * const client = new DirectClient({
+ *   clientId: "app",
+ *   issuer: "https://auth.example.com",
+ *   allowPrivateNetwork: false,
+ * });
+ * try {
+ *   await client.fetch("http://169.254.169.254/latest/meta-data");
+ * } catch (error) {
+ *   if (error instanceof PrivateNetworkRefusedError) console.warn(error.message);
+ * }
+ * ```
+ */
+export class PrivateNetworkRefusedError extends Error {
+  /** Always `"PrivateNetworkRefusedError"`, so instances are recognizable across realms. */
+  override readonly name = "PrivateNetworkRefusedError";
+}
+
 function clientSecretPosted(options: DirectClientOptions): boolean {
   const method = options.tokenEndpointAuthMethod;
   if (method === undefined) return false;
@@ -316,18 +342,23 @@ export interface DirectClientOptions extends BaseOptions {
    * the option they wait 10 seconds. A resource request
    * {@link DirectClient.fetch} sends rejects with the `fetch`
    * implementation's `TimeoutError`; without the option it waits as long as
-   * that implementation does.
+   * that implementation does. The deadline covers reading the body too, so
+   * a long download or stream through `fetch` is cut off when it passes.
    */
   timeoutMs?: number;
   /**
    * Set `false` when the issuer or endpoints can come from untrusted input,
-   * such as dynamic discovery: the client then refuses, before sending
-   * anything, a request to `localhost`, a `*.localhost` name or an IP
-   * literal that is not publicly routable, for the issuer, every configured
-   * or discovered endpoint and {@link DirectClient.fetch} targets. Other
-   * host names are not resolved, so a name that resolves to a private
-   * address is not caught; where that matters, also pass a `fetch` whose
-   * connections are limited to public addresses.
+   * such as dynamic discovery: the client then refuses, with a
+   * {@link PrivateNetworkRefusedError} and before sending anything, a request
+   * to `localhost`, a `*.localhost` name, an IP literal that is not publicly
+   * routable, or a URL whose host it cannot read, for the issuer, every
+   * configured or discovered endpoint and {@link DirectClient.fetch} targets.
+   * No redirect is followed: discovery refuses one like every other
+   * authorization-server request, and `fetch` sends with
+   * `redirect: "manual"`, whatever the caller asked, and hands the redirect
+   * back unfollowed. Other host names are not resolved, so a name that
+   * resolves to a private address is not caught; where that matters, also
+   * pass a `fetch` whose connections are limited to public addresses.
    *
    * @default true
    */
@@ -896,7 +927,10 @@ export class DirectClient implements OAuth2Client {
           url,
           { headers: { Accept: "application/json" } },
           "discovery endpoint",
-          { redirect: "follow", timeoutMs: this.#timeoutMs },
+          {
+            redirect: this.#allowPrivateNetwork ? "follow" : "refuse",
+            timeoutMs: this.#timeoutMs,
+          },
         );
         const meta = await receiveJson(res, "discovery endpoint");
         assertIssuer(meta, issuer);
@@ -978,10 +1012,22 @@ export class DirectClient implements OAuth2Client {
   }
 
   #assertNetworkAllowed(url: string | URL): void {
-    if (this.#allowPrivateNetwork || !URL.canParse(url)) return;
-    const { hostname } = new URL(url);
+    if (this.#allowPrivateNetwork) return;
+    const base = (globalThis as { location?: { href?: unknown } }).location
+      ?.href;
+    let hostname: string;
+    try {
+      hostname = new URL(url, typeof base === "string" ? base : undefined)
+        .hostname;
+    } catch {
+      throw new PrivateNetworkRefusedError(
+        `refusing a request to ${String(url)}: it is not an absolute URL, ` +
+          "so its host cannot be checked, and the client was built with " +
+          "`allowPrivateNetwork: false`",
+      );
+    }
     if (isPrivateNetworkHost(hostname)) {
-      throw new Error(
+      throw new PrivateNetworkRefusedError(
         `refusing a request to ${hostname}: it is on a private network and ` +
           "the client was built with `allowPrivateNetwork: false`",
       );
@@ -1904,6 +1950,7 @@ export class DirectClient implements OAuth2Client {
     tokens: TokenBundle | null,
   ): Promise<Response> {
     this.#assertNetworkAllowed(input instanceof Request ? input.url : input);
+    if (!this.#allowPrivateNetwork) init = { ...init, redirect: "manual" };
     if (this.#timeoutMs !== undefined) {
       init = {
         ...init,

@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
-import { TemporarilyUnavailableError } from "../errors.ts";
-import { DirectClient } from "./direct-client.ts";
+import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
+import { DirectClient, PrivateNetworkRefusedError } from "./direct-client.ts";
 import { isPrivateNetworkHost } from "./_network.ts";
-import { MemoryAuthRequestStorage, MemoryTokenStorage } from "./storage.ts";
+import {
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+  MemoryTokenStorage,
+} from "./storage.ts";
 
 const TOKEN_URL = "https://auth.example/token";
 const REVOKE_URL = "https://auth.example/revoke";
 const INTROSPECT_URL = "https://auth.example/introspect";
+const DEVICE_URL = "https://auth.example/device_authorization";
 
 function recordingFetch(answer: () => Response = () => Response.json({})) {
   const sent: Request[] = [];
@@ -32,17 +37,21 @@ describe("tokenEndpointAuthMethod", () => {
         token: TOKEN_URL,
         revocation: REVOKE_URL,
         introspection: INTROSPECT_URL,
+        deviceAuthorization: DEVICE_URL,
       },
       fetch,
       tokenStorage: new MemoryTokenStorage(),
+      refreshTokenStorage: new MemoryRefreshTokenStorage(),
     });
     await client.getClientCredentialsToken();
     await client.revoke("at");
     await client.introspect("at").catch(() => {});
+    await client.startDeviceAuthorization().catch(() => {});
     expect(sent.map((request) => request.url)).toStrictEqual([
       TOKEN_URL,
       REVOKE_URL,
       INTROSPECT_URL,
+      DEVICE_URL,
     ]);
     for (const request of sent) {
       expect(request.headers.get("authorization")).toBeNull();
@@ -173,6 +182,84 @@ describe("allowPrivateNetwork: false", () => {
       (await rejection(client.fetch("http://localhost:8080/things"))).message,
     ).toContain("private network");
     expect(sent).toHaveLength(0);
+  });
+
+  it("refuses with a PrivateNetworkRefusedError, also for a URL whose host it cannot read", async () => {
+    const { sent, fetch } = recordingFetch();
+    const client = new DirectClient({
+      clientId: "app",
+      endpoints: { token: TOKEN_URL, userInfo: "https://[fd00::1]/userinfo" },
+      allowPrivateNetwork: false,
+      fetch,
+      tokenStorage: new MemoryTokenStorage(),
+    });
+    expect(await rejection(client.fetch("/things"))).toBeInstanceOf(
+      PrivateNetworkRefusedError,
+    );
+    expect(await rejection(client.getUserInfo())).toBeInstanceOf(
+      PrivateNetworkRefusedError,
+    );
+    expect(sent).toHaveLength(0);
+  });
+
+  it("refuses a discovery redirect instead of following it", async () => {
+    const seen: (RequestRedirect | undefined)[] = [];
+    const fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(init?.redirect);
+      return Promise.resolve(
+        new Response(null, {
+          status: 302,
+          headers: { Location: "http://169.254.169.254/latest" },
+        }),
+      );
+    }) as typeof globalThis.fetch;
+    const client = new DirectClient({
+      clientId: "app",
+      issuer: "https://auth.example",
+      allowPrivateNetwork: false,
+      fetch,
+    });
+    await rejection(client.discover());
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((redirect) => redirect === "manual")).toBe(true);
+  });
+
+  it("refuses a redirect from the token endpoint, as it always does", async () => {
+    const fetch = (() =>
+      Promise.resolve(
+        new Response(null, {
+          status: 307,
+          headers: { Location: "http://10.0.0.1/token" },
+        }),
+      )) as typeof globalThis.fetch;
+    const client = new DirectClient({
+      clientId: "app",
+      clientSecret: "s3cret",
+      endpoints: { token: TOKEN_URL },
+      allowPrivateNetwork: false,
+      fetch,
+      tokenStorage: new MemoryTokenStorage(),
+    });
+    expect(await rejection(client.getClientCredentialsToken())).toBeInstanceOf(
+      ServerError,
+    );
+  });
+
+  it("hands fetch() redirects back unfollowed", async () => {
+    const seen: (RequestRedirect | undefined)[] = [];
+    const fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(init?.redirect);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }) as typeof globalThis.fetch;
+    const client = new DirectClient({
+      clientId: "app",
+      endpoints: { token: TOKEN_URL },
+      allowPrivateNetwork: false,
+      fetch,
+      tokenStorage: new MemoryTokenStorage(),
+    });
+    await client.fetch("https://api.example/things", { redirect: "follow" });
+    expect(seen).toStrictEqual(["manual"]);
   });
 
   it("sends to a public host", async () => {

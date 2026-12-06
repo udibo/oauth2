@@ -292,7 +292,11 @@ describe("every client operation marks the errors it builds", () => {
       for (const match of source.matchAll(
         /new ([A-Z][A-Za-z]*Error|ErrorClass)\(/g,
       )) {
-        if (/^(Type|Range|Syntax)?Error$/.test(match[1]!)) continue;
+        if (
+          /^(Type|Range|Syntax|PrivateNetworkRefused)?Error$/.test(match[1]!)
+        ) {
+          continue;
+        }
         const before = source.slice(0, match.index).trimEnd();
         if (!before.endsWith("markUpstream(")) {
           unmarked.push(`${name}: ${match[0]}`);
