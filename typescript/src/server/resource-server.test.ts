@@ -1132,6 +1132,121 @@ describe("ResourceServer", () => {
     });
   });
 
+  describe("scope satisfaction", () => {
+    const hierarchy = (granted: Scope, required: Scope): boolean =>
+      [...required].every(
+        (token) => granted.has(token) || granted.has(token.split(":")[0]!),
+      );
+
+    async function serverWith(
+      scopeSatisfies?: (granted: Scope, required: Scope) => boolean,
+    ) {
+      const services = createTestServices();
+      await setupTestData(services);
+      for (const [accessToken, scope] of [
+        ["parent", new Scope("repo")],
+        ["none", undefined],
+        ["empty", new Scope()],
+      ] as const) {
+        await services.tokenService.save({
+          accessToken,
+          accessTokenExpiresAt: new Date(Date.now() + 3600000),
+          client: testClient,
+          user: testUser,
+          ...(scope ? { scope } : {}),
+        });
+      }
+      const server = new ResourceServer<TestClient, TestUser>({
+        resolve: () => ({ services: { tokenService: services.tokenService } }),
+        ...(scopeSatisfies ? { scopeSatisfies } : {}),
+      });
+      return server;
+    }
+
+    const bearer = (token: string): Request =>
+      new Request("http://localhost/api", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+    it("honors a scope hierarchy through scopeSatisfies but never for a scopeless token", async () => {
+      const server = await serverWith(hierarchy);
+      await server.authenticate(bearer("parent"), new Scope("repo:read"));
+      await rejection(
+        () => server.authenticate(bearer("parent"), new Scope("admin")),
+        InsufficientScopeError,
+      );
+      for (const token of ["none", "empty"]) {
+        await rejection(
+          () => server.authenticate(bearer(token), new Scope("repo:read")),
+          InsufficientScopeError,
+        );
+      }
+    });
+
+    it("never asks scopeSatisfies about an empty or absent grant, and passes an empty requirement", async () => {
+      const asked: string[] = [];
+      const server = await serverWith((granted) => {
+        asked.push(granted.toString());
+        return true;
+      });
+      expect(server.scopeSatisfies(undefined, new Scope("read"))).toBe(false);
+      expect(server.scopeSatisfies(null, new Scope("read"))).toBe(false);
+      expect(server.scopeSatisfies(new Scope(), new Scope("read"))).toBe(false);
+      expect(server.scopeSatisfies(undefined, new Scope())).toBe(true);
+      expect(server.scopeSatisfies(new Scope("x"), new Scope())).toBe(true);
+      expect(asked).toStrictEqual([]);
+    });
+
+    it("admits only a predicate answer of exactly true", async () => {
+      const server = await serverWith(
+        (() => "yes") as unknown as () => boolean,
+      );
+      expect(server.scopeSatisfies(new Scope("a"), new Scope("b"))).toBe(false);
+    });
+
+    it("applies the predicate in hasScope where Authorization.hasScope stays literal", async () => {
+      const server = await serverWith(hierarchy);
+      const parent = await server.authenticate(bearer("parent"));
+      expect(server.hasScope(parent, new Scope("repo:read"))).toBe(true);
+      expect(parent.authorization.hasScope("repo:read")).toBe(false);
+      expect(server.hasScope(parent, new Scope("admin"))).toBe(false);
+    });
+
+    it("applies the predicate to a require scope condition", async () => {
+      const server = await serverWith(hierarchy);
+      const parent = await server.authenticate(bearer("parent"));
+      server.assertAuthorized(parent, { scope: new Scope("repo:read") });
+      expect(() =>
+        server.assertAuthorized(parent, { scope: new Scope("admin") }),
+      ).toThrow(InsufficientScopeError);
+    });
+
+    it("refuses a scope condition or argument that is not a Scope", async () => {
+      const server = await serverWith();
+      const parent = await server.authenticate(bearer("parent"));
+      expect(() =>
+        server.assertAuthorized(parent, {
+          scope: ["repo"] as unknown as Scope,
+        }),
+      ).toThrow(TypeError);
+      expect(() =>
+        server.scopeSatisfies("repo" as unknown as Scope, new Scope("repo")),
+      ).toThrow(TypeError);
+    });
+
+    it("refuses a scopeSatisfies option that is not a function", () => {
+      expect(
+        () =>
+          new ResourceServer<TestClient, TestUser>({
+            resolve: () => {
+              throw new Error("not called");
+            },
+            scopeSatisfies: true as unknown as () => boolean,
+          }),
+      ).toThrow(TypeError);
+    });
+  });
+
   describe("resolve (per-request services)", () => {
     it("authenticate uses the services resolved from the request", async () => {
       const tenantA = createTestServices();

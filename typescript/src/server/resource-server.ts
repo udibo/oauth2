@@ -125,6 +125,30 @@ export interface ResourceServerOptions<Client extends ClientInterface, User> {
     | ResourceServerContext<Client, User>
     | Promise<ResourceServerContext<Client, User>>;
   /**
+   * Decides whether a granted scope satisfies a required one, for an API
+   * whose scopes form a hierarchy (`repo` implying `repo:read`). Called only
+   * when the requirement is not empty and the grant is not empty: an empty
+   * requirement is always met and an empty or absent grant never meets one,
+   * whatever this returns. Defaults to set containment
+   * ({@linkcode Scope.isSupersetOf}).
+   *
+   * @example
+   * ```ts
+   * import type { TokenReaderInterface } from "@udibo/oauth2/server";
+   * import { ResourceServer } from "@udibo/oauth2/server/resource";
+   *
+   * declare const tokenService: TokenReaderInterface<{ id: string }, { id: string }>;
+   * const server = new ResourceServer({
+   *   resolve: () => ({ services: { tokenService } }),
+   *   scopeSatisfies: (granted, required) =>
+   *     [...required].every(
+   *       (token) => granted.has(token) || granted.has(token.split(":")[0]!),
+   *     ),
+   * });
+   * ```
+   */
+  scopeSatisfies?: (granted: Scope, required: Scope) => boolean;
+  /**
    * Protection space named in `WWW-Authenticate` challenges. Defaults to
    * `"Service"`. Must be printable ASCII (U+0020 to U+007E); a product name
    * with other characters needs an ASCII form here.
@@ -307,6 +331,7 @@ export class ResourceServer<Client extends ClientInterface, User> {
     | Promise<ResourceServerContext<Client, User>>;
 
   readonly #clock: Clock;
+  readonly #scopeSatisfies?: (granted: Scope, required: Scope) => boolean;
   #clockSkewSeconds = 0;
   #maxTokenBodyBytes: number;
   #dpop?: DpopOptions;
@@ -363,6 +388,13 @@ export class ResourceServer<Client extends ClientInterface, User> {
    *   ASCII.
    */
   constructor(options: ResourceServerOptions<Client, User>) {
+    if (
+      options.scopeSatisfies !== undefined &&
+      typeof options.scopeSatisfies !== "function"
+    ) {
+      throw new TypeError("scopeSatisfies must be a function");
+    }
+    this.#scopeSatisfies = options.scopeSatisfies;
     this.realm = options.realm ?? "Service";
     this.clockSkewSeconds = options.clockSkewSeconds ?? 0;
     this.#maxTokenBodyBytes =
@@ -716,7 +748,7 @@ export class ResourceServer<Client extends ClientInterface, User> {
   ): void {
     assertRequireConditions(conditions);
     if (conditions.scope !== undefined) {
-      this.assertScope(context.scope, new Scope(conditions.scope.join(" ")));
+      this.assertScope(context.scope, conditions.scope);
     }
     const failure = context.authorization.unmet(conditions);
     if (failure) {
@@ -731,18 +763,84 @@ export class ResourceServer<Client extends ClientInterface, User> {
   }
 
   /**
-   * Throws {@link InsufficientScopeError} unless `granted` contains
-   * `requiredScope`. Shared by {@link authenticate} and the adapters'
-   * scope-only guards (`requireScope`) so the comparison and the RFC 6750
-   * error stay identical — a guard that checks an already-authenticated
-   * request's scope (without re-validating the token) calls this with the
-   * context's `scope`. Public so a handler authenticating manually can reuse
-   * the same check.
+   * Whether `granted` satisfies `required`, the decision behind
+   * {@linkcode assertScope}:
    *
-   * @throws {InsufficientScopeError} If `granted` lacks `requiredScope` (403).
+   * - An empty `required` asks for nothing and is always satisfied.
+   * - Otherwise an absent or empty `granted` never satisfies it, whatever
+   *   {@linkcode ResourceServerOptions.scopeSatisfies} says, so a token that
+   *   grants nothing is never admitted by a careless predicate.
+   * - Otherwise `scopeSatisfies` decides, or set containment when none is
+   *   set.
+   *
+   * @example
+   * ```ts
+   * import { Scope } from "@udibo/oauth2/server";
+   * import { ResourceServer } from "@udibo/oauth2/server/resource";
+   *
+   * declare const server: ResourceServer<{ id: string }, { id: string }>;
+   * server.scopeSatisfies(new Scope("read write"), new Scope("read")); // true
+   * server.scopeSatisfies(undefined, new Scope()); // true
+   * ```
+   */
+  scopeSatisfies(granted: Scope | null | undefined, required: Scope): boolean {
+    if (!(required instanceof Scope)) {
+      throw new TypeError("required scope must be a Scope");
+    }
+    if (required.isEmpty) return true;
+    if (granted === null || granted === undefined) return false;
+    if (!(granted instanceof Scope)) {
+      throw new TypeError("granted scope must be a Scope");
+    }
+    if (granted.isEmpty) return false;
+    return this.#scopeSatisfies
+      ? this.#scopeSatisfies(granted, required) === true
+      : granted.isSupersetOf(required);
+  }
+
+  /**
+   * Whether the authenticated token's scope satisfies `required`, with this
+   * server's {@linkcode ResourceServerOptions.scopeSatisfies}. Use it in a
+   * handler instead of {@linkcode Authorization.hasScope}, which is literal
+   * containment, when the server has a predicate.
+   *
+   * @example
+   * ```ts
+   * import { Scope } from "@udibo/oauth2/server";
+   * import {
+   *   type AuthenticatedContext,
+   *   ResourceServer,
+   * } from "@udibo/oauth2/server/resource";
+   *
+   * declare const server: ResourceServer<{ id: string }, { id: string }>;
+   * declare const authenticated: AuthenticatedContext<
+   *   { id: string },
+   *   { id: string }
+   * >;
+   * if (server.hasScope(authenticated, new Scope("repo:read"))) {
+   *   // read the repository
+   * }
+   * ```
+   */
+  hasScope(
+    authenticated: AuthenticatedContext<Client, User>,
+    required: Scope,
+  ): boolean {
+    return this.scopeSatisfies(authenticated.scope, required);
+  }
+
+  /**
+   * Throws {@link InsufficientScopeError} unless `granted` satisfies
+   * `requiredScope` ({@linkcode scopeSatisfies}). Shared by
+   * {@link authenticate}, {@link assertAuthorized} and the adapters'
+   * scope-only guards (`requireScope`) so the comparison and the RFC 6750
+   * error stay identical.
+   *
+   * @throws {InsufficientScopeError} If `granted` does not satisfy
+   *   `requiredScope` (403).
    */
   assertScope(granted: Scope | null | undefined, requiredScope: Scope): void {
-    if (!granted?.isSupersetOf(requiredScope)) {
+    if (!this.scopeSatisfies(granted, requiredScope)) {
       throw new InsufficientScopeError("insufficient scope", {
         extensions: { requiredScope: requiredScope.toString() },
       });

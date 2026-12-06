@@ -31,6 +31,7 @@ import { AuthorizationCodeGrant } from "./server/grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "./server/grants/client-credentials.ts";
 import { DeviceAuthorizationGrant } from "./server/grants/device-authorization.ts";
 import { JwksTokenReader } from "./server/jwks-token-reader.ts";
+import { Scope } from "./models/scope.ts";
 import { ResourceServer } from "./server/resource-server.ts";
 import {
   DEFAULT_MAX_ACCESS_TOKEN_BYTES,
@@ -144,6 +145,14 @@ type ExpiryCase =
     };
 const expirySpec = readSpec<{ cases: ExpiryCase[] }>("expiry.yaml");
 
+interface ScopeCase {
+  granted?: string;
+  required: string;
+  predicate: "containment" | "always";
+  satisfied: boolean;
+}
+const scopeSpec = readSpec<{ cases: ScopeCase[] }>("scope.yaml");
+
 interface ExchangeAction {
   consume: boolean;
   replay_check: boolean | "lost_consume";
@@ -222,6 +231,7 @@ describe("spec files", () => {
       "errors.yaml": ["errors", "responses"],
       "exchange.yaml": ["outcomes"],
       "expiry.yaml": ["cases", "rules", "scope"],
+      "scope.yaml": ["cases", "rules"],
       "metadata.yaml": ["conditions", "fields", "grant_type_order"],
       "passkeys.yaml": ["algorithms", "defaults", "rules"],
     };
@@ -785,6 +795,24 @@ function handle(
       throw new Error(`no handler for ${endpoint}`);
   }
 }
+
+describe("TypeScript matches spec/scope.yaml", () => {
+  for (const entry of scopeSpec.cases) {
+    it(`answers ${JSON.stringify(entry)}`, () => {
+      const server = new ResourceServer({
+        resolve: () => {
+          throw new Error("not called");
+        },
+        ...(entry.predicate === "always" ? { scopeSatisfies: () => true } : {}),
+      });
+      const granted =
+        entry.granted === undefined ? undefined : new Scope(entry.granted);
+      expect(server.scopeSatisfies(granted, new Scope(entry.required))).toBe(
+        entry.satisfied,
+      );
+    });
+  }
+});
 
 describe("TypeScript matches spec/expiry.yaml", () => {
   for (const entry of expirySpec.cases) {

@@ -442,7 +442,7 @@ describe("HonoResourceServer require middleware", () => {
 
   it("passes when every condition holds", async () => {
     const app = appRequiring({
-      scope: ["posts:write"],
+      scope: new Scope("posts:write"),
       permission: ["posts:write"],
       role: ["editor"],
       orgRole: ["admin"],
@@ -455,7 +455,7 @@ describe("HonoResourceServer require middleware", () => {
   });
 
   it("answers a scope failure with the insufficient_scope challenge", async () => {
-    const app = appRequiring({ scope: ["posts:read", "posts:delete"] });
+    const app = appRequiring({ scope: new Scope("posts:read posts:delete") });
     const res = await app.request("/api/guarded", {
       headers: { Authorization: "Bearer claimed" },
     });
@@ -559,7 +559,7 @@ describe("HonoResourceServer require middleware", () => {
       expect(res.status).toBe(403);
     }
     const scoped = await appRequiring({
-      scope: ["identity:users:read"],
+      scope: new Scope("identity:users:read"),
     }).request("/api/guarded", {
       headers: { Authorization: "Bearer machine" },
     });

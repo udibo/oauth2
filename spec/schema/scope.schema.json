@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udibo/oauth2/spec/schema/scope.schema.json",
+  "title": "Scope rules",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rules", "cases"],
+  "properties": {
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rule", "reference"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "rule": { "type": "string", "minLength": 1 },
+          "reference": { "type": "string", "pattern": "^https://" }
+        }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["required", "predicate", "satisfied"],
+        "properties": {
+          "granted": { "type": "string" },
+          "required": { "type": "string" },
+          "predicate": { "enum": ["containment", "always"] },
+          "satisfied": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

@@ -46,8 +46,12 @@ export interface OrganizationContext {
  * object in a handler instead, where the semantics stay visible.
  */
 export interface RequireConditions {
-  /** Scope tokens the client must have been granted, all of them. */
-  scope?: readonly string[];
+  /**
+   * Scope the client must have been granted, parsed once where the condition
+   * is built. The resource server decides it with
+   * {@linkcode ResourceServer.scopeSatisfies}.
+   */
+  scope?: Scope;
   /** Permissions the subject must hold, all of them ({@link Authorization.can}). */
   permission?: readonly string[];
   /** Issuer-wide roles the subject must hold, all of them ({@link Authorization.hasRole}). */
@@ -288,7 +292,10 @@ export function assertRequireConditions(conditions: RequireConditions): void {
   if (typeof conditions !== "object" || conditions === null) {
     throw new TypeError("require conditions must be an object");
   }
-  for (const key of ["scope", "permission", "role", "orgRole"] as const) {
+  if (conditions.scope !== undefined && !(conditions.scope instanceof Scope)) {
+    throw new TypeError("scope must be a Scope");
+  }
+  for (const key of ["permission", "role", "orgRole"] as const) {
     const list: unknown = conditions[key];
     if (list === undefined) continue;
     if (

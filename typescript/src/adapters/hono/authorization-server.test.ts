@@ -983,8 +983,10 @@ describe("HonoAuthorizationServer", () => {
       app.use("/api/*", server.protect());
       app.get("/api/read", server.requireScope("read"), (c) => c.text("r"));
       app.post("/api/write", server.requireScope("write"), (c) => c.text("w"));
-      app.put("/api/write", server.require({ scope: ["write"] }), (c) =>
-        c.text("w"),
+      app.put(
+        "/api/write",
+        server.require({ scope: new Scope("write") }),
+        (c) => c.text("w"),
       );
 
       const tokenRes = await app.request(

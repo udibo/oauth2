@@ -127,7 +127,7 @@ export class HonoResourceServer<
    * app.post(
    *   "/api/posts",
    *   resourceServer.require({
-   *     scope: ["posts:write"],
+   *     scope: new Scope("posts:write"),
    *     permission: ["posts:write"],
    *   }),
    *   create,

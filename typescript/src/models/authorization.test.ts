@@ -236,9 +236,9 @@ describe("authorizationFromClaims", () => {
     });
 
     it("ignores scope conditions — the resource server asserts those", () => {
-      expect(authorization.unmet({ scope: ["anything"] })).toStrictEqual(
-        undefined,
-      );
+      expect(
+        authorization.unmet({ scope: new Scope("anything") }),
+      ).toStrictEqual(undefined);
     });
   });
 });

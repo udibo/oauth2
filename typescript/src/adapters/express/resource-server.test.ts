@@ -180,9 +180,13 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
   it("answers require() scope failures with the insufficient_scope challenge", async () => {
     const app = express();
     app.use("/api", server.protect());
-    app.get("/api/admin", server.require({ scope: ["admin"] }), (_req, res) => {
-      res.send("admin");
-    });
+    app.get(
+      "/api/admin",
+      server.require({ scope: new Scope("admin") }),
+      (_req, res) => {
+        res.send("admin");
+      },
+    );
     const origin = await serve(app);
 
     const response = await fetch(`${origin}/api/admin`, {

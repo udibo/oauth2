@@ -4472,7 +4472,7 @@ authorization server's `introspectionClaims` option is what puts them there):
 ```ts
 import type { Handler, Hono } from "hono";
 import type { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
-import type { ClientInterface } from "@udibo/oauth2/server";
+import { Scope, type ClientInterface } from "@udibo/oauth2/server";
 
 declare const app: Hono;
 declare const resourceServer: HonoResourceServer<ClientInterface, unknown>;
@@ -4483,7 +4483,10 @@ app.use("/api/*", resourceServer.protect());
 
 app.post(
   "/api/posts",
-  resourceServer.require({ scope: ["posts:write"], permission: ["posts:write"] }),
+  resourceServer.require({
+    scope: new Scope("posts:write"),
+    permission: ["posts:write"],
+  }),
   createPost,
 );
 

@@ -619,7 +619,7 @@ describe.each(EXPRESS_VERSIONS)(
       });
       app.get(
         "/api/write",
-        server.require({ scope: ["write"] }),
+        server.require({ scope: new Scope("write") }),
         (_req, res) => {
           res.send("written");
         },
