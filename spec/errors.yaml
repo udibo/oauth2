@@ -4,7 +4,15 @@
 # `dpop_challenge` say whether a resource server names the code in its Bearer or
 # DPoP `WWW-Authenticate` challenge; any other code gets a bare `realm`
 # challenge (RFC 6750 section 3.1). `error_type: false` marks a code with no
-# dedicated error type, raised ad hoc.
+# dedicated error type, raised ad hoc. `headers` names the response headers an
+# error of that code may carry by itself, beyond those `responses` lists.
+#
+# Header filtering: before an endpoint answers a local OAuth error (one the
+# application or the library built for this response), it removes every
+# header the error carries except those its code's `headers` names and those
+# any `responses` entry names, compared case-insensitively. The endpoint then
+# sets its own `responses` headers. So an application error cannot add a
+# `Set-Cookie`, `Location` or any other header to an error response.
 errors:
   - code: invalid_request
     status: 400
@@ -86,6 +94,7 @@ errors:
     dpop_challenge: false
     error_type: true
     reference: https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2.1
+    headers: [Retry-After]
   - code: unsupported_token_type
     status: 400
     title: Unsupported Token Type
@@ -141,6 +150,7 @@ errors:
     dpop_challenge: true
     error_type: true
     reference: https://datatracker.ietf.org/doc/html/rfc9449#section-8
+    headers: [DPoP-Nonce]
   - code: authorization_pending
     status: 400
     title: Authorization Pending

@@ -56,6 +56,66 @@ fn error_codes_match_the_spec() {
 }
 
 #[test]
+fn allowed_error_headers_match_the_spec() {
+    for (entry, &code) in spec_errors().iter().zip(ErrorCode::ALL) {
+        let listed: Vec<String> = entry
+            .get("headers")
+            .map(|list| {
+                list.trim_matches(['[', ']'])
+                    .split(',')
+                    .map(|name| name.trim().to_ascii_lowercase())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(code.own_headers(), listed, "{}", entry["code"]);
+    }
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/errors.yaml");
+    let text = std::fs::read_to_string(path).unwrap();
+    let responses = text.split("\nresponses:").nth(1).unwrap();
+    let mut names: Vec<String> = responses
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("- name: "))
+        .map(str::to_ascii_lowercase)
+        .collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(RESPONSE_ERROR_HEADERS, names);
+}
+
+#[test]
+fn error_responses_drop_headers_the_spec_does_not_allow() {
+    for code in ErrorCode::ALL.iter().copied() {
+        let mut error = OAuth2Error::new(code, "failed");
+        let allowed: Vec<&str> = RESPONSE_ERROR_HEADERS
+            .iter()
+            .chain(code.own_headers())
+            .copied()
+            .collect();
+        for name in allowed
+            .iter()
+            .chain(&["set-cookie", "location", "x-application"])
+        {
+            error = error.with_header(
+                HeaderName::from_static(name),
+                HeaderValue::from_static("value"),
+            );
+        }
+        for response in [error_response(&error), problem_details_response(&error)] {
+            let mut names: Vec<&str> = response
+                .headers()
+                .keys()
+                .map(HeaderName::as_str)
+                .filter(|name| *name != "content-type")
+                .collect();
+            names.sort_unstable();
+            let mut expected = allowed.clone();
+            expected.sort_unstable();
+            assert_eq!(names, expected, "{code}");
+        }
+    }
+}
+
+#[test]
 fn rejects_codes_the_spec_does_not_list() {
     for code in ["", "custom_error", "INVALID_REQUEST", "invalid_request "] {
         assert_eq!(code.parse::<ErrorCode>(), Err(UnknownErrorCode), "{code:?}");
@@ -321,7 +381,7 @@ fn error_response_renders_the_rfc_6749_body_status_and_headers() {
         "application/json;charset=UTF-8"
     );
     assert_eq!(response.headers()[http::header::CACHE_CONTROL], "no-store");
-    assert_eq!(response.headers()[http::header::VARY], "Origin");
+    assert!(!response.headers().contains_key(http::header::VARY));
     assert_eq!(
         response.body().as_ref(),
         br#"{"error":"invalid_client","error_description":"client authentication failed","error_uri":"https://example.com/errors/invalid_client"}"#
@@ -364,31 +424,43 @@ fn error_response_answers_with_a_changed_status() {
 fn error_response_keeps_every_value_of_a_repeated_header() {
     let mut error = OAuth2Error::from(ErrorCode::InvalidRequest);
     let headers = error.headers_mut();
-    headers.append(http::header::SET_COOKIE, HeaderValue::from_static("a=1"));
-    headers.append(http::header::SET_COOKIE, HeaderValue::from_static("b=2"));
+    headers.append(
+        http::header::WWW_AUTHENTICATE,
+        HeaderValue::from_static("Bearer"),
+    );
+    headers.append(
+        http::header::WWW_AUTHENTICATE,
+        HeaderValue::from_static("DPoP"),
+    );
     let response = error_response(&error);
     let values: Vec<_> = response
         .headers()
-        .get_all(http::header::SET_COOKIE)
+        .get_all(http::header::WWW_AUTHENTICATE)
         .iter()
         .collect();
-    assert_eq!(values, ["a=1", "b=2"]);
+    assert_eq!(values, ["Bearer", "DPoP"]);
 }
 
 #[test]
 fn problem_details_response_keeps_every_value_of_a_repeated_header() {
     let mut error = OAuth2Error::from(ErrorCode::InvalidRequest);
     let headers = error.headers_mut();
-    headers.append(http::header::SET_COOKIE, HeaderValue::from_static("a=1"));
-    headers.append(http::header::SET_COOKIE, HeaderValue::from_static("b=2"));
+    headers.append(
+        http::header::WWW_AUTHENTICATE,
+        HeaderValue::from_static("Bearer"),
+    );
+    headers.append(
+        http::header::WWW_AUTHENTICATE,
+        HeaderValue::from_static("DPoP"),
+    );
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/plain"));
     let response = problem_details_response(&error);
     let values: Vec<_> = response
         .headers()
-        .get_all(http::header::SET_COOKIE)
+        .get_all(http::header::WWW_AUTHENTICATE)
         .iter()
         .collect();
-    assert_eq!(values, ["a=1", "b=2"]);
+    assert_eq!(values, ["Bearer", "DPoP"]);
     assert_eq!(response.headers()[CONTENT_TYPE], PROBLEM_JSON);
 }
 

@@ -21,9 +21,12 @@ type BoxedError = Box<dyn StdError + Send + Sync + 'static>;
 /// The library converts it back at the endpoint (root `PORTING.md` rule 8):
 ///
 /// - Only the outermost error is inspected. An [`OAuth2Error`] is answered as
-///   itself, headers included, unless it [is about an upstream server](OAuth2Error::is_upstream):
+///   itself unless it [is about an upstream server](OAuth2Error::is_upstream):
 ///   one the library's client raised about its exchange with another server,
 ///   which is answered as `server_error` like any other failure.
+/// - The response carries only the headers `spec/errors.yaml` allows on the
+///   error's code (see [`error_response`](crate::error::error_response)), so a
+///   `Set-Cookie` or `Location` on it is dropped.
 /// - Anything else is answered as `server_error` (500), with the original
 ///   kept as its unexposed [`source`](StdError::source). Nothing of it reaches
 ///   the response.

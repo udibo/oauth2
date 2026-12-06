@@ -4,6 +4,10 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { assert, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 
+import {
+  CODE_ERROR_HEADERS,
+  RESPONSE_ERROR_HEADERS,
+} from "./_error-headers.ts";
 import * as errors from "./errors.ts";
 import {
   DEFAULT_PBKDF2_ITERATIONS,
@@ -81,6 +85,7 @@ function readSpec<T>(name: string): T {
 
 interface ErrorSpec {
   code: string;
+  headers?: string[];
   status: number;
   title: string;
   default_description: string;
@@ -421,6 +426,88 @@ describe("TypeScript matches spec/errors.yaml", () => {
   }
 });
 
+describe("TypeScript filters error headers as spec/errors.yaml lists", () => {
+  const foreign = ["Set-Cookie", "Location", "X-Application"];
+  const allowedFor = (entry: ErrorSpec) => [
+    ...Object.values(errorsSpec.responses).flatMap((response) =>
+      response.headers.map((header) => header.name),
+    ),
+    ...(entry.headers ?? []),
+  ];
+
+  it("allows the headers the spec names, and no others", () => {
+    expect(new Set(RESPONSE_ERROR_HEADERS)).toEqual(
+      new Set(
+        Object.values(errorsSpec.responses).flatMap((response) =>
+          response.headers.map((header) => header.name.toLowerCase()),
+        ),
+      ),
+    );
+    expect(CODE_ERROR_HEADERS).toEqual(
+      Object.fromEntries(
+        errorsSpec.errors
+          .filter((entry) => entry.headers)
+          .map((entry) => [
+            entry.code,
+            entry.headers!.map((name) => name.toLowerCase()),
+          ]),
+      ),
+    );
+  });
+
+  for (const entry of errorsSpec.errors) {
+    it(`keeps only the allowed headers on ${entry.code}`, () => {
+      const allowed = allowedFor(entry);
+      const error = new errors.OAuth2Error("failed", {
+        status: entry.status,
+        extensions: { error: entry.code },
+        headers: Object.fromEntries(
+          [...allowed, ...foreign].map((name) => [name, "value"]),
+        ),
+      });
+      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
+        { resolve: () => ({ services: {} }) as never },
+      );
+      const response = server.createErrorResponse(error);
+      for (const name of allowed) {
+        expect(response.headers.get(name), name).not.toBe(null);
+      }
+      for (const name of foreign) {
+        expect(response.headers.get(name), name).toBe(null);
+      }
+    });
+  }
+
+  it("drops a foreign header an application error carries at the token endpoint", async () => {
+    const { server } = await createServer({
+      acceptedScope: () =>
+        Promise.reject(
+          new errors.TemporarilyUnavailableError("busy", {
+            headers: {
+              "Retry-After": "5",
+              "Set-Cookie": "planted=1",
+              "X-Application": "1",
+            },
+          }),
+        ),
+    });
+    const response = await server.handleTokenRequest(
+      new Request(
+        "http://localhost/token",
+        tokenRequest(
+          { grant_type: "client_credentials" },
+          basicAuthHeader("client-1", "secret-1"),
+        ),
+      ),
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("5");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("set-cookie")).toBe(null);
+    expect(response.headers.get("x-application")).toBe(null);
+  });
+});
+
 describe("TypeScript matches spec/endpoints.yaml", () => {
   it("serves every endpoint at the spec path and methods", () => {
     expect(
@@ -694,6 +781,7 @@ interface ServerConfiguration {
   signingKeys?: boolean;
   endSession?: boolean;
   acrValues?: boolean;
+  acceptedScope?: () => Promise<never>;
 }
 
 function conditionsOf(configuration: ServerConfiguration): Set<string> {
@@ -724,19 +812,24 @@ async function createServer(configuration: ServerConfiguration) {
   }>({
     userService,
   });
-  await clientService.add({
-    id: "client-1",
-    confidential: true,
-    grants: ["client_credentials", DEVICE_GRANT_TYPE],
-    redirectUris: ["https://example.com/callback"],
-  });
+  await clientService.add(
+    {
+      id: "client-1",
+      confidential: true,
+      grants: ["client_credentials", DEVICE_GRANT_TYPE],
+      redirectUris: ["https://example.com/callback"],
+    },
+    "secret-1",
+  );
   const services = {
     clientService,
     tokenService: new MemoryTokenStore<{ client: TestClient; user: TestUser }>({
       clientService,
       userService,
     }),
-    tokenPolicy,
+    tokenPolicy: configuration.acceptedScope
+      ? { ...tokenPolicy, acceptedScope: configuration.acceptedScope }
+      : tokenPolicy,
     tokenGenerator,
     authorizationCodeService: new MemoryAuthorizationCodeService<{
       client: TestClient;

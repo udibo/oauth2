@@ -80,6 +80,7 @@
 - [Known limitations](docs/known-limitations.md): constraints and responsibilities that affect integration choices
 - [Stability](docs/stability.md): versioning and runtime support
 - [Upgrade to the cross-language standard](docs/upgrade-to-the-standard.md): the codemod and migration notes for the 0.103 to standard upgrade
+- [Changes on the way to 1.0](docs/upgrade-to-1.0.md): wire-visible changes in each release after 0.104, and what to do about them
 - [Issue triage](docs/triage.md): package issue handling
 - [Security](SECURITY.md): vulnerability reporting
 
