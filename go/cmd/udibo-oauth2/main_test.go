@@ -39,14 +39,22 @@ func TestKeyCommands(t *testing.T) {
 	if err := os.WriteFile(source, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(source, 0640); err != nil {
+			t.Fatal(err)
+		}
+	}
 	args := []string{"oidc", "rotate", "--keys", source, "--out", source, "--token-lifetime", "60", "--alg=RS256"}
 	out.Reset()
 	info.Reset()
 	if err := run(args, &out, &info, now); err != nil {
 		t.Fatal(err)
 	}
-	if out.Len() != 0 || !strings.Contains(info.String(), "1970-01-01T00:22:40Z") {
+	if out.Len() != 0 || !strings.Contains(info.String(), "1970-01-01T00:22:40.000Z") {
 		t.Fatal("stdout or removal time")
+	}
+	if runtime.GOOS == "linux" && !strings.Contains(info.String(), "it had mode 640. Restore") {
+		t.Fatal("missing prior mode warning")
 	}
 	content, err := os.ReadFile(source)
 	if err != nil {
@@ -103,7 +111,7 @@ func TestSymlinkOutput(t *testing.T) {
 	}
 	var out bytes.Buffer
 	err := run([]string{"oidc", "rotate", "--out", link, "--keys", source, "--token-lifetime=1"}, &out, &out, func() time.Time { return time.Time{} })
-	if err == nil || !strings.Contains(err.Error(), "regular file") {
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatal("symlink was not refused", err)
 	}
 }
@@ -122,5 +130,30 @@ func TestSubcommandHelpAndVersion(t *testing.T) {
 		if err := run(tc.args, &out, io.Discard, time.Now); err != nil || !strings.Contains(out.String(), tc.want) || strings.Contains(out.String(), tc.absent) {
 			t.Fatal(tc.args, err, out.String())
 		}
+	}
+}
+
+func TestRotationDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	key := filepath.Join(dir, "issuer.json")
+	args := []string{"oidc", "rotate", "--keys", key, "--token-lifetime=60", "--stdout"}
+	for _, tc := range []struct{ raw, want string }{
+		{`{"kty":"EC","crv":"P-384","d":"private-value"}`, "current[0] has no alg"},
+		{`{"kty":"RSA","d":"private-value"}`, "the key to rotate is not a valid RS256 private JWK"},
+		{`{"kty":"EC","crv":"P-256","d":"private-value"}`, "the key to rotate is not a valid ES256 private JWK"},
+		{`{"kty":"EC","alg":"private-value"}`, "invalid current signing algorithm"},
+	} {
+		if err := os.WriteFile(key, []byte(tc.raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out, info bytes.Buffer
+		err := run(args, &out, &info, time.Now)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private-value") || out.Len() != 0 || info.Len() != 0 {
+			t.Fatal("unsafe or incorrect key diagnostic")
+		}
+	}
+	err := run(append(args, "--out", dir), io.Discard, io.Discard, time.Now)
+	if err == nil || err.Error() != "--out must be a regular file or a new path" {
+		t.Fatal(err)
 	}
 }

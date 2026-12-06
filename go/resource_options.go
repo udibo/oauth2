@@ -53,8 +53,9 @@ func NewResourceHandler(o ResourceServerOptions, next http.Handler) (http.Handle
 
 // ResourceServer verifies credentials for a resource and its middleware.
 type ResourceServer struct {
-	check  resourceCheck
-	format ErrorFormat
+	check     resourceCheck
+	format    ErrorFormat
+	satisfies func(Scope, Scope) bool
 }
 
 // Authenticate returns the verified token or the protocol error, including its
@@ -71,6 +72,11 @@ func (s *ResourceServer) Authenticate(ctx context.Context, r *http.Request) (*To
 		return nil, e
 	}
 	return t, nil
+}
+
+// HasScope applies the server's scope policy to an authenticated token.
+func (s *ResourceServer) HasScope(token *Token, required Scope) bool {
+	return token != nil && (ScopeRequirement{Required: required, Satisfies: s.satisfies}).allows(token.Scope)
 }
 
 // Protect makes the verified token available through RequestToken.
@@ -129,7 +135,7 @@ func NewResourceServer(o ResourceServerOptions) (*ResourceServer, error) {
 			return verifyResource(ctx, r, s.Tokens, o.Clock, o.Scope.allows, origin, verifier, local)
 		}, nil
 	}
-	server := &ResourceServer{format: o.ErrorFormat}
+	server := &ResourceServer{format: o.ErrorFormat, satisfies: o.Scope.Satisfies}
 	if o.Services != nil {
 		server.check, err = build(*o.Services)
 		if err != nil {
