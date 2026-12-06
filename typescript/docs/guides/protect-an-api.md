@@ -86,7 +86,7 @@ misconfigured).
 server emits omits `aud`, `iat`, `nbf`, and `jti` unless its
 `introspectionClaims` hook adds them, and `IntrospectionTokenReader` does not
 check an audience. If you need audience restriction, use JWT access tokens
-(strategy 2). See [Known Limitations](../known-limitations.md).
+(strategy 2). See [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md).
 
 **The call is bounded; it is not cached.** This reader takes `fetchTimeoutMs`
 (default 5000), the same option, default, and semantics as `JwksTokenReader`, so
@@ -111,7 +111,7 @@ throws `ServerError` for a larger one.
 On Deno, a call that misses `fetchTimeoutMs` on the default `fetch` also stops
 later calls to that issuer from reusing the pooled HTTP/2 connection it stalled
 on, so one stuck connection cannot keep the reader unavailable; see
-[Known Limitations](../known-limitations.md#runtime). A wrapper like the one
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime). A wrapper like the one
 above calls the global `fetch` itself and does not get that recovery.
 
 **This package's introspection endpoint answers for refresh tokens too**, with
@@ -249,7 +249,7 @@ the cache rather than blocked behind the issuer. Requests are bounded by
 instead of hanging every request that joins the shared fetch. On Deno, a fetch
 that misses that deadline also moves the next one to a new connection rather
 than the pooled HTTP/2 connection it stalled on; see
-[Known Limitations](../known-limitations.md#runtime).
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime).
 
 **Errors.** An unreachable or 5xx JWKS endpoint throws
 `TemporarilyUnavailableError` when nothing is cached (a down issuer must not
@@ -915,7 +915,7 @@ deliberately does not do:
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Target           | Fixed at mount time. Only the path and query come from the request, so the proxy can't be steered at another host. A query parameter pinned on the target (`https://api.example.com/v1?tenant=acme`) is merged into every call and wins over an inbound parameter of the same name.                                                                                                                                                                                                                                                                                                                                                        |
 | Auth             | Session cookie only. An inbound `Authorization` is ignored **and** never forwarded — point machine-to-machine clients at the resource server directly.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Refresh          | Proactive near expiry (as `protect()`), plus one retry after an upstream `401` carrying `error="invalid_token"`. Concurrent requests on one instance share one exchange, and a session store that implements `withRefreshLock` extends that across instances, so a stateful store never presents a rotating refresh token twice ([refresh across instances](../known-limitations.md#sessions-udibooauth2honobff)). The session ends only when the IdP says the grant is dead — a network blip, 5xx, or 429 answers `502` and leaves the session intact.                                                                                                                                                                                                                                                                                        |
+| Refresh          | Proactive near expiry (as `protect()`), plus one retry after an upstream `401` carrying `error="invalid_token"`. Concurrent requests on one instance share one exchange, and a session store that implements `withRefreshLock` extends that across instances, so a stateful store never presents a rotating refresh token twice ([refresh across instances](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#bff-sessions)). The session ends only when the IdP says the grant is dead — a network blip, 5xx, or 429 answers `502` and leaves the session intact.                                                                                                                                                                                                                                                                                        |
 | CSRF             | The same custom-header check as the rest of the credentialed BFF surface, so mounting a proxy can't reopen it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Request headers  | An allowlist (`DEFAULT_PROXY_FORWARD_HEADERS`, extendable via `forwardHeaders`). The session cookie, `Authorization`, `Host`, and hop-by-hop never cross.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Response headers | Everything except upstream `Set-Cookie` and hop-by-hop — both the fixed set and whatever the response's `Connection` field names. Content coding and length are dropped only when a body is streamed back (`fetch` already decoded it), so a `HEAD` keeps its `Content-Length`. `Location` / `Content-Location` pointing under the target are rewritten into the mount's namespace, so a `201` is followable and the upstream's hostname stays private. The response is marked `private`, `Vary: Cookie`, and `nosniff` — it is cookie-authenticated and served from your origin. Status and problem-details bodies pass through verbatim. |
@@ -945,7 +945,7 @@ runs both topologies side by side: in-process `/api/*` and proxied
 
 - [Become an OAuth Provider](./become-an-oauth-provider.md) — stand up the
   authorization server these tokens come from.
-- [Known Limitations](../known-limitations.md) — the honest list, including the
+- [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the honest list, including the
   introspection field subset and the signing algorithms.
 - The [testing guide](testing.md) covers testing protected routes without a live
   identity provider.

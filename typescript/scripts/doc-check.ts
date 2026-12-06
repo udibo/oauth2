@@ -4,8 +4,9 @@
  * Two sources feed one `tsc` run, so a snippet that no longer compiles
  * against the package fails CI the same way a broken source file does:
  *
- * - Every fenced `ts` / `tsx` block in `README.md` and `docs/**\/*.md`. These
- *   are whole programs and are held to the compiler's full strictness.
+ * - Every fenced `ts` / `tsx` block in `README.md`, `docs/**\/*.md` and the
+ *   repository's language-neutral `../docs/*.md`. These are whole programs
+ *   and are held to the compiler's full strictness.
  * - Every `@example` block on the JSDoc of a file that is part of the API
  *   reference — the entrypoints in `jsr.json` and the files whose symbols
  *   they export. This is what JSR renders, and it is the first code most
@@ -396,6 +397,7 @@ function markdownFiles(root: string): string[] {
     }
   }
   walk(join(root, "docs"), "docs/");
+  walk(join(root, "..", "docs"), "../docs/");
   return found.sort();
 }
 

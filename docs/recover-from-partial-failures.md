@@ -1,5 +1,14 @@
 # Recover from partial failures in the identity flows
 
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
+
 The identity flows write to several app-owned stores in sequence: a token or
 code store, your user store, your session store, the lockout store and the rate
 limiter. A store can fail between two of those writes. This guide lists every
@@ -19,7 +28,8 @@ first would cost the user a new link whenever the write failed. That is why
 `markEmailVerified` must be idempotent.
 
 Subscribe to `onEvent` and alert on the events named here. The flows also log
-the best-effort failures with `console.error`, prefixed `[@udibo/oauth2]`.
+the best-effort failures, prefixed `[@udibo/oauth2]`: with `console.error` in
+TypeScript, and as `tracing` errors in Rust.
 
 ## Password reset
 
@@ -56,7 +66,7 @@ transaction that replaces the credential and drops any imported hash, and
 return the number of sessions revoked. A failure inside it rolls everything
 back, so it reports `credential_write_failed` with the old password
 and sessions intact. `password_reset.completed` carries `sessionsRevoked`, the
-number of sessions the reset revoked.
+number of sessions the reset revoked. In TypeScript:
 
 ```ts
 import type {
@@ -88,6 +98,90 @@ const store: IdentityUserStore<AppUser> = {
 };
 ```
 
+In Rust, where dropping a transaction without committing it rolls it back:
+
+```rust
+use udibo_oauth2::services::async_trait;
+use udibo_oauth2_identity::error::IdentityError;
+use udibo_oauth2_identity::password::PasswordCredential;
+use udibo_oauth2_identity::service::IdentityUserStore;
+# use udibo_oauth2_identity::service::ReplaceCredentialBinding;
+
+/// A transaction in your database client.
+#[async_trait]
+pub trait Transaction: Send {
+    async fn update_credential(
+        &mut self,
+        user_id: &str,
+        credential: PasswordCredential,
+    ) -> Result<(), IdentityError>;
+    async fn clear_imported_hash(&mut self, user_id: &str) -> Result<(), IdentityError>;
+    async fn revoke_sessions(&mut self, user_id: &str) -> Result<u64, IdentityError>;
+    async fn commit(self: Box<Self>) -> Result<(), IdentityError>;
+}
+
+#[async_trait]
+pub trait Database: Send + Sync {
+    async fn begin(&self) -> Result<Box<dyn Transaction>, IdentityError>;
+}
+
+pub struct Users {
+    db: Box<dyn Database>,
+}
+
+#[async_trait]
+impl IdentityUserStore for Users {
+    type User = String;
+    type Profile = ();
+
+    async fn reset_credential(
+        &self,
+        user_id: &str,
+        credential: PasswordCredential,
+    ) -> Result<u64, IdentityError> {
+        let mut tx = self.db.begin().await?;
+        tx.update_credential(user_id, credential).await?;
+        tx.clear_imported_hash(user_id).await?;
+        let revoked = tx.revoke_sessions(user_id).await?;
+        tx.commit().await?;
+        Ok(revoked)
+    }
+
+    // The other methods, over the same database.
+#     async fn create(&self, _: (), _: PasswordCredential) -> Result<String, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn find_by_identifier(&self, _: &str) -> Result<Option<String>, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn find_by_email(&self, _: &str) -> Result<Option<String>, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn email_of(&self, _: &String) -> Result<Option<String>, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn get_credential(&self, _: &str) -> Result<Option<PasswordCredential>, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn set_credential(&self, _: &str, _: PasswordCredential) -> Result<(), IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn replace_credential(
+#         &self,
+#         _: &str,
+#         _: Option<&PasswordCredential>,
+#         _: PasswordCredential,
+#         _: ReplaceCredentialBinding,
+#     ) -> Result<bool, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn mark_email_verified(&self, _: &str, _: Option<&str>) -> Result<(), IdentityError> {
+#         unimplemented!()
+#     }
+}
+# fn main() {}
+```
+
 Session state that lives outside that database, such as a cache of accepted
 session ids, is outside the transaction. If you also configure a `sessions`
 service, `resetPassword` calls its `revokeAllByUser` after the transaction
@@ -96,7 +190,7 @@ database are not revoked again, and a failure there reports
 `session_revocation_failed` with the password changed and the stored sessions
 already revoked. Leave `sessions` unset only when the transaction covers every
 place a session lives. Verify the implementation with
-`runIdentityUserStoreContractTests` ([Integration testing](testing.md)).
+`runIdentityUserStoreContractTests` ([Integration testing](../typescript/docs/guides/testing.md) (TypeScript; [Rust](../rust/docs/guides/testing.md))).
 
 ## Email verification
 

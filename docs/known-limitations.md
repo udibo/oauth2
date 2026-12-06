@@ -1,18 +1,33 @@
 # Known Limitations
 
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
+
 Behavior to account for when choosing and deploying an integration. The API
 reference documents each option; this page collects cross-cutting limits and
 application-owned responsibilities.
 
 ## Request logging
 
-OAuth callbacks carry authorization codes and state in query parameters. Mount
+OAuth callbacks carry authorization codes and state in query parameters. In
+TypeScript, mount
 `requestLogger()` from `@udibo/oauth2/hono/log` before authentication routes. It
 writes one line per request with every query value replaced by `[redacted]`,
 including the requests a handler dispatches to the app in process, which it
 folds into the outer request's line. For
 other loggers or telemetry, use `redactedRequestTarget(url)` before recording
 the URL.
+
+Rust has no request logger of its own: the crates report through `tracing`
+and never record a query value. A request-logging layer you add, such as
+tower-http's `TraceLayer`, records the URI it is given, so configure it to log
+the path without the query, at least on the callback route.
 
 The pathname and parameter names remain visible, so do not put secrets there.
 The middleware does not control reverse-proxy access logs, tracing exporters, or
@@ -34,11 +49,11 @@ of a few KiB, except the resource server's token search, which defaults to
   gets `413` with `error: "invalid_request"`: RFC 6749 §5.2 names no error code
   for size, and `413` tells the client that retrying the same body cannot
   succeed.
-- **`HonoBff`** caps the back-channel logout receiver with
+- **The BFF** (`HonoBff`; `Bff` in Rust) caps the back-channel logout receiver with
   `backchannelLogout.maxBodyBytes`. An oversized body gets `400` with
   `error: "invalid_request"`, because OIDC Back-Channel Logout 1.0 §2.8 requires
-  `400` for every failed logout request. `verifyLogoutToken` is not called. When
-  a middleware mounted before the receiver has already read the body (for
+  `400` for every failed logout request. `verifyLogoutToken` is not called. In
+  TypeScript, when a middleware mounted before the receiver has already read the body (for
   example with `c.req.parseBody()`), the receiver reads Hono's parsed copy and
   the cap does not apply, so that middleware needs its own limit.
 - **`ResourceServer`** (and so `protect()`, `authenticate()` and an
@@ -50,7 +65,8 @@ of a few KiB, except the resource server's token search, which defaults to
   so `protect()` answers `401`, and the rest of the body is left unread for the
   route. Send the token in the `Authorization` header from any client whose form
   bodies are larger.
-- **`honoIdentityRoutes`** caps the sign-up, sign-in, password-reset and
+- **The identity routes** (`honoIdentityRoutes`; the axum `IdentityRoutes` in
+  Rust) cap the sign-up, sign-in, password-reset and
   email-verification bodies with `maxBodyBytes`. An oversized body gets `413`
   with `error: "invalid_request"` before the identity service is called. As with
   the back-channel receiver, a middleware that already read the body leaves the
@@ -58,7 +74,8 @@ of a few KiB, except the resource server's token search, which defaults to
 
 The caps bound what the package reads, not what your own routes read. A route
 behind `protect()` that parses its body still needs a request-size limit, in
-your framework (for example Hono's `bodyLimit` middleware) or your reverse
+your framework (for example Hono's `bodyLimit` middleware, or tower-http's
+`RequestBodyLimitLayer` in axum) or your reverse
 proxy. Mount that limit ahead of `protect()` so an anonymous oversized body is
 refused before any authentication work.
 
@@ -101,23 +118,28 @@ request that misses it is a UserInfo failure like any other, so the profile
 comes from the id_token claims alone. The OIDC connector's discovery and token
 requests go through `DirectClient`, which bounds each one at 10 seconds as well.
 An injected `fetch` must pass the request's `signal` through, or none of these
-deadlines reaches the transport.
+deadlines reaches the transport. In Rust the caps and deadlines travel as the
+`HttpLimits` each call hands its `HttpClient`: `ReqwestHttpClient` enforces
+them, and a client of your own must stop at `max_response_bytes` and `timeout`
+as well.
 
 ## BFF storage across instances
 
-`HonoBff` requires `sessionStore` and `authRequestStorage` and has no default
-for either; constructing it without one throws a `TypeError` naming the option.
+The BFF requires `sessionStore` and `authRequestStorage` and has no default for
+either. In TypeScript, constructing `HonoBff` without one throws a `TypeError`
+naming the option; in Rust both are arguments of `Bff::builder`.
 The memory stores, `MemorySessionStore` and `MemoryAuthRequestStorageFactory`,
 must be chosen explicitly and serve one process only: behind a load balancer a
 session created on one instance is unknown on the others, so the user appears
 signed out, and a sign-in whose callback reaches another instance fails. See
-[choosing the BFF's stores](guides/production-deployment.md#choosing-the-bffs-stores)
+[choosing the BFF's stores](production-deployment.md#choosing-the-bffs-stores)
 for which store fits which deployment.
 
 ## Rate limit and lockout storage across instances
 
-`RateLimiter` and `AccountLockout` require a `store` and have no default;
-constructing either without one throws a `TypeError` naming the option.
+`RateLimiter` and `AccountLockout` require a `store` and have no default. In
+TypeScript, constructing either without one throws a `TypeError` naming the
+option; in Rust the store is the argument of `new`.
 `MemoryRateLimitStore` and `MemoryLockoutStore` must be chosen explicitly and
 serve one process only: behind a load balancer each instance keeps its own
 counters, so a client gets the rate limit once per instance, an attacker gets
@@ -244,8 +266,8 @@ has these limits:
   indicators on the device authorization and password grants. A bound refresh
   token presented to a refresh grant without `resourceIndicators` is refused
   before rotation. See
-  [resource-bound machine tokens](guides/become-an-oauth-provider.md#restrict-machine-tokens-to-one-resource)
-  and [resource-bound user tokens](guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
+  [resource-bound machine tokens](../typescript/docs/guides/become-an-oauth-provider.md#restrict-machine-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  and [resource-bound user tokens](../typescript/docs/guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   for policy, store and audience requirements.
 
 - **DPoP (RFC 9449) proofs are ES256 only.** With the `dpop` option the token endpoint binds tokens to a valid
@@ -259,8 +281,8 @@ has these limits:
   `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
   is not supported. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
-  [bind tokens to a client key](guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop)
-  and [accept DPoP-bound tokens](guides/protect-an-api.md#accept-dpop-bound-tokens).
+  [bind tokens to a client key](../typescript/docs/guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  and [accept DPoP-bound tokens](../typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](../rust/docs/guides/protect-an-api.md)).
 
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
   `TokenExchangeGrant` takes
@@ -280,7 +302,7 @@ has these limits:
   absolute URI, as the other grants' resource indicators do; logical audience
   names are unsupported. A token reader refuses a token whose `act` claim is
   malformed or nests more than eight actors. See
-  [exchange tokens for a downstream API](guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api).
+  [exchange tokens for a downstream API](../typescript/docs/guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
 
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
   `state` as RECOMMENDED; this server rejects authorize requests without it
@@ -400,7 +422,7 @@ should not be enabled for new deployments.
   up to the store, which the contract requires, including for an approval that
   overlaps the claim.
 
-## Resource servers (`@udibo/oauth2/server/resource`)
+## Resource servers
 
 - Offline JWT validation does not consult token revocation state. A revoked
   token can remain valid until its signed expiry. Use an appropriate short
@@ -485,10 +507,10 @@ client registration is not implemented.
   of these is a warning, not a failure. Request objects are refused with
   `request_not_supported`, which the suite accepts.
 
-[`conformance/oidf/README.md`](../../conformance/oidf/README.md) has the full results, the
+[`conformance/oidf/README.md`](../conformance/oidf/README.md) has the full results, the
 reason for every expected failure, and how to run the suite yourself. When a
 fix changes what a conforming client sees on the wire, it follows the
-[stability policy](stability.md) for wire behavior.
+[stability policy](../typescript/docs/stability.md) for wire behavior.
 
 ## OIDC connector validation
 
@@ -523,14 +545,14 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   the access-token, UserInfo and introspection claims stay opt-in through the
   claims hooks. The package does not infer assurance or methods. Omit unknown
   evidence; legacy and userless tokens do not gain it automatically. See
-  [Preserve the authentication event](guides/become-an-oauth-provider.md#preserve-the-authentication-event)
+  [Preserve the authentication event](../typescript/docs/guides/become-an-oauth-provider.md#preserve-the-authentication-event) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   for store, hook, and BFF integration.
 - The server enforces `prompt=none`, `prompt=login`, `prompt=consent` and
   `max_age`, but it cannot show a login page: `authenticateUser` performs the
   re-authentication and reports it with `reauthenticated: true`. Other `prompt`
   values, such as `select_account`, are refused unless listed in
   `promptValuesSupported`, and then the application alone honors them. See
-  [Honor `prompt`, `max_age` and `acr_values`](guides/become-an-oauth-provider.md#honor-prompt-max_age-and-acr_values).
+  [Honor `prompt`, `max_age` and `acr_values`](../typescript/docs/guides/become-an-oauth-provider.md#honor-prompt-max_age-and-acr_values) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
 - As a relying party, `HonoBff` checks the ID token's `auth_time` only for a
   `max_age` pinned in `extraParams`, with 60 seconds of clock-skew allowance.
   It does not check a token response without an ID token, unless
@@ -544,7 +566,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `AuthRequestStorage` that does not return every field it was given. `DirectClient` does not check `auth_time`; a caller that
   sends `max_age` through `login({ extraParams })` checks the claims itself.
 
-## Identity flows (`@udibo/oauth2/identity`)
+## Identity flows
 
 - Automatic password upgrades require atomic
   `IdentityUserStore.replaceCredential`. Stores without it skip upgrades. A
@@ -652,7 +674,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   a legitimate cross-origin form, or `csrf: { enabled: false }` when an outer middleware
   already terminates CSRF.
 
-## Sessions (`@udibo/oauth2/hono/bff`)
+## BFF sessions
 
 - **`EncryptedCookieSessionStore` cannot genuinely revoke a session.**
   `destroy()` is a no-op — statelessness is the whole point — so sign-out clears
@@ -786,7 +808,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   and any instance. That needs a token service whose `rotate` stamps
   `rotatedAt` and whose `getRevokedRefreshToken` and `revokeFamily` find the
   family, as `MemoryTokenStore` does; see
-  [revocation](guides/become-an-oauth-provider.md#revocation-and-introspection).
+  [revocation](../typescript/docs/guides/become-an-oauth-provider.md#revocation-and-introspection) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
   Another authorization server may revoke only the token it was given, and
   then the successor stays live until it expires.
 - **With `EncryptedCookieSessionStore`, a refresh's own response can put a
@@ -849,7 +871,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   is `sessionMode: "shared"`, which attaches the tokens to the session your
   login already created.
 
-## Runtime
+## TypeScript runtime
 
 - **The `udibo-oauth2` command is Node-only.** It uses `node:http`, `node:fs`
   and `process`, so it runs on Node 22 or later and nowhere else. It is a
@@ -860,8 +882,8 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   check: the default `fetch` uses `Deno.createHttpClient` when it exists, as the
   next item describes. The testing helpers (`/testing`, `/testing/contract`,
   `/hono/bff/testing`, `/react/testing`) register suites through Vitest. The
-  full matrix is in [the README](../README.md#runtime-support); the support
-  boundary is in [the stability policy](stability.md#runtime-support).
+  full matrix is in [the README](../typescript/README.md#runtime-support); the support
+  boundary is in [the stability policy](../typescript/docs/stability.md#runtime-support).
 - **npm 10, the npm Node 22 bundles, can crash installing next to an older
   Vitest.** When a project pins `vitest` to a release older than Vitest's newest
   one, npm before 11.6.0 fails any install in that project with
@@ -904,3 +926,28 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `fetch` unchanged. An injected `fetch` manages its own connections and gets
   none of this; one that pins an HTTP/2 client of its own should replace that
   client after a timeout.
+
+## Rust runtime
+
+- **Toolchain.** The crates use the 2024 edition and need Rust 1.88 or later.
+- **Crypto backend.** The default `aws-lc-rs` feature builds on the platforms
+  aws-lc-rs supports, and its `fips` feature passes through. The
+  `rust-crypto` feature, for `wasm32-unknown-unknown` (such as Cloudflare
+  Workers) and other targets aws-lc-rs cannot build for, verifies RSA
+  signatures but cannot sign with RSA: RustCrypto's `rsa` crate has an
+  unpatched timing advisory (RUSTSEC-2023-0071), so a signing key there is
+  ES256, EdDSA or ML-DSA. The resource server and client build for
+  `wasm32-unknown-unknown` with that feature.
+- **No async runtime is chosen for you.** The BFF runs its token refreshes
+  detached from the request through a `spawn` you supply, and the identity
+  service waits out its failed-sign-in floor through a `sleep` you supply; `udibo-oauth2-axum` provides
+  Tokio ones (`tokio_spawn`, `tokio_sleep`). The HTTP client is the
+  `HttpClient` trait; `ReqwestHttpClient` (feature `reqwest`) is the one
+  provided, and it refuses private network addresses unless told otherwise.
+- **Browser code is not ported.** `BffClient`, `SessionStorageAuthRequestStorage`
+  and the React bindings exist only in TypeScript, so the items above that name
+  them apply only there. A Rust app's frontend talks to the BFF over the same
+  HTTP contract (the CSRF header and the `/auth/*` routes).
+- **The `udibo-oauth2` command** (`cargo install udibo-oauth2-cli`) offers the
+  same `oidc keygen`, `oidc rotate` and `idp dev` commands as the npm one.
+- **Logging** goes through `tracing`; see [Request logging](#request-logging).

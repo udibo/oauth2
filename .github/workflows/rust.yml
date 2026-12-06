@@ -47,7 +47,7 @@ jobs:
             exit 0
           fi
           changed="$(git diff --name-only "$BASE"...HEAD)"
-          if grep -qE '^(rust/|spec/|conformance/|typescript/scripts/contract-coverage\.ts|\.github/workflows/rust)' <<< "$changed"; then
+          if grep -qE '^(rust/|docs/|spec/|conformance/|typescript/scripts/contract-coverage\.ts|\.github/workflows/rust)' <<< "$changed"; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"

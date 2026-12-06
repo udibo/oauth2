@@ -121,11 +121,11 @@ and forwards calls to the API service.
 
 ## Before deploying
 
-Read the TypeScript package's
-[deployment guide](../typescript/docs/guides/production-deployment.md),
-[deployment checklist](../typescript/docs/guides/hardening-checklist.md) and
-[known limitations](../typescript/docs/known-limitations.md); the behavior they
-describe is shared. Keep PKCE, state, confidential-client authentication and
+Read the [deployment guide](../docs/production-deployment.md),
+[deployment checklist](../docs/hardening-checklist.md) and
+[known limitations](../docs/known-limitations.md), which every language
+shares; [all shared guides](../docs/README.md) also cover key rotation and
+recovering from failed writes. Keep PKCE, state, confidential-client authentication and
 the BFF's CSRF check on, replace in-memory stores with shared ones, and run the
 contract suites against your stores.
 

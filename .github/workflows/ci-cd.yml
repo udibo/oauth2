@@ -40,7 +40,7 @@ jobs:
             echo "typescript=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git diff --name-only "$BASE"...HEAD | grep -qE '^(typescript/|go/|spec/|conformance/|\.github/)'; then
+          if git diff --name-only "$BASE"...HEAD | grep -qE '^(typescript/|go/|docs/|spec/|conformance/|\.github/)'; then
             echo "typescript=true" >> "$GITHUB_OUTPUT"
           else
             echo "typescript=false" >> "$GITHUB_OUTPUT"
