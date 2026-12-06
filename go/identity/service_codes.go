@@ -1,0 +1,87 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+)
+
+// CodeDeliveryMessage carries the one-time code to the stored address.
+type CodeDeliveryMessage struct {
+	To, Subject, Code string
+	ExpiresAt         time.Time
+}
+
+func (s *Service[P, U]) codeOptions() (*MailOptions, error) {
+	m := s.o.Mail
+	if m == nil || m.OTP == nil || m.DeliverCode == nil {
+		return nil, errors.New("sign-in codes require an OTP service and delivery")
+	}
+	return m, nil
+}
+
+func (s *Service[P, U]) RequestSignInCode(ctx context.Context, email string) error {
+	m, err := s.codeOptions()
+	if err != nil {
+		return err
+	}
+	email = strings.TrimSpace(email)
+	if l := m.SignInCodeLimiter; l != nil {
+		if err := l.Require(ctx, OTPRateKey(PurposeSignIn, email)); err != nil {
+			return err
+		}
+	}
+	u, found, err := s.o.Users.FindByEmail(ctx, email)
+	if err != nil || !found {
+		return err
+	}
+	address, err := s.o.Users.EmailOf(ctx, u)
+	if err != nil || strings.TrimSpace(address) == "" || u.UserID() == "" {
+		return ctx.Err()
+	}
+	_, _ = m.OTP.request(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
+		return m.DeliverCode(ctx, CodeDeliveryMessage{To: address, Subject: u.UserID(), Code: code, ExpiresAt: issued.ExpiresAt})
+	})
+	return ctx.Err()
+}
+
+// VerifySignInCode returns an empty user ID for every public refusal, including
+// expiry and exhausted attempts. Successful verification spends the code.
+func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string) (string, error) {
+	m, err := s.codeOptions()
+	if err != nil {
+		return "", err
+	}
+	email = strings.TrimSpace(email)
+	key := OTPRateKey(PurposeSignIn, email)
+	if l := m.SignInCodeLimiter; l != nil {
+		if err := l.Require(ctx, key); err != nil {
+			return "", err
+		}
+	}
+	u, found, err := s.o.Users.FindByEmail(ctx, email)
+	if err != nil {
+		return "", err
+	}
+	lookup := email
+	if found {
+		address, err := s.o.Users.EmailOf(ctx, u)
+		found = err == nil && strings.TrimSpace(address) != "" && u.UserID() != ""
+		if found {
+			lookup = address
+		}
+	}
+	var subject string
+	if found {
+		subject = u.UserID()
+	}
+	status, err := m.OTP.verify(ctx, lookup, PurposeSignIn, subject, code)
+	if err != nil || !found || status != OTPSuccess {
+		return "", err
+	}
+	if l := m.SignInCodeLimiter; l != nil {
+		_ = l.Store.Reset(ctx, key)
+	}
+	return u.UserID(), ctx.Err()
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -12,12 +13,18 @@ import (
 // Deliver should send or enqueue the message and return an error on failure.
 type DeliveryMessage struct {
 	Purpose, To, Subject, Token string
+	URL, Binding                string
 	ExpiresAt                   time.Time
 }
 
 // MailOptions enables password reset and email verification. The user store
 // remains responsible for atomic password replacement and session revocation.
 type MailOptions struct {
+	DeliverCode                                    func(context.Context, CodeDeliveryMessage) error
+	SignInCodeLimiter                              *RateLimiter
+	BaseURL                                        string
+	SignInLinkTTL, AccountUnlockTTL                time.Duration
+	SignInLinkLimiter, AccountUnlockLimiter        *RateLimiter
 	Tokens                                         TokenFlow
 	Deliver                                        func(context.Context, DeliveryMessage) error
 	PasswordResetTTL, EmailVerificationTTL         time.Duration
@@ -34,19 +41,48 @@ func (s *Service[P, U]) mail() (*MailOptions, error) {
 	return m, nil
 }
 
-func (m *MailOptions) issue(ctx context.Context, purpose, to, subject string, ttl time.Duration) error {
+func (m *MailOptions) issue(ctx context.Context, purpose, to, subject, binding string, ttl time.Duration) error {
 	address, err := json.Marshal(to)
 	if err != nil {
 		return err
 	}
-	token, err := m.Tokens.Create(ctx, TokenOptions{Purpose: purpose, Subject: subject, Data: map[string]json.RawMessage{"email": address}, Lifetime: ttl, ReplacePending: true})
+	data := map[string]json.RawMessage{"email": address}
+	if binding != "" {
+		b, err := json.Marshal(binding)
+		if err != nil {
+			return err
+		}
+		data[SignInLinkBindingParam] = b
+	}
+	token, err := m.Tokens.Create(ctx, TokenOptions{Purpose: purpose, Subject: subject, Data: data, Lifetime: ttl, ReplacePending: true})
 	if err != nil {
 		return err
 	}
 	message := DeliveryMessage{Purpose: purpose, To: to, Subject: subject, Token: token.Token, ExpiresAt: token.ExpiresAt}
+	message.Binding = binding
+	if m.BaseURL != "" {
+		link, err := TokenURL(m.BaseURL, actionPaths[purpose], token.Token, "token")
+		if err != nil {
+			return err
+		}
+		if binding != "" {
+			u, err := url.Parse(link)
+			if err != nil {
+				return err
+			}
+			q := u.Query()
+			q.Set(SignInLinkBindingParam, binding)
+			u.RawQuery = q.Encode()
+			link = u.String()
+		}
+		message.URL = link
+	}
 	if err = m.Deliver(ctx, message); err != nil {
 		_, invalidateErr := m.Tokens.Consume(context.WithoutCancel(ctx), purpose, token.Token)
-		return errors.Join(err, invalidateErr)
+		if invalidateErr != nil {
+			return errors.Join(err, invalidateErr)
+		}
+		return ctx.Err()
 	}
 	return nil
 }
@@ -56,9 +92,17 @@ func (s *Service[P, U]) RequestPasswordReset(ctx context.Context, email string) 
 	if err != nil {
 		return err
 	}
+	ttl := m.PasswordResetTTL
+	if ttl == 0 {
+		ttl = time.Hour
+	}
+	return s.requestByEmail(ctx, email, PurposePasswordReset, "", ttl, m.PasswordResetLimiter, "pwreset:")
+}
+
+func (s *Service[P, U]) requestByEmail(ctx context.Context, email, purpose, binding string, ttl time.Duration, limiter *RateLimiter, prefix string) error {
 	email = strings.TrimSpace(email)
-	if l := m.PasswordResetLimiter; l != nil {
-		if err := l.Require(ctx, "pwreset:"+foldEmail(email)); err != nil {
+	if limiter != nil {
+		if err := limiter.Require(ctx, prefix+foldEmail(email)); err != nil {
 			return err
 		}
 	}
@@ -70,13 +114,9 @@ func (s *Service[P, U]) RequestPasswordReset(ctx context.Context, email string) 
 	if err != nil || strings.TrimSpace(to) == "" || user.UserID() == "" {
 		return ctx.Err()
 	}
-	ttl := m.PasswordResetTTL
-	if ttl == 0 {
-		ttl = time.Hour
-	}
 	// An account-specific mint or delivery failure has the same public result
 	// as a missing account. Cancellation still belongs to the request.
-	_ = m.issue(ctx, PurposePasswordReset, to, user.UserID(), ttl)
+	_ = s.o.Mail.issue(ctx, purpose, to, user.UserID(), binding, ttl)
 	return ctx.Err()
 }
 
@@ -150,7 +190,7 @@ func (s *Service[P, U]) RequestEmailVerification(ctx context.Context, id, email 
 	if ttl == 0 {
 		ttl = 24 * time.Hour
 	}
-	return m.issue(ctx, PurposeEmailVerification, email, id, ttl)
+	return m.issue(ctx, PurposeEmailVerification, email, id, "", ttl)
 }
 
 func (s *Service[P, U]) VerifyEmail(ctx context.Context, token, sessionUserID string) (string, error) {

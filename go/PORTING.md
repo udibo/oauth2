@@ -433,3 +433,16 @@ choose their own driver.
 purpose on every successful create. `NewMemoryOTPStore` keeps the original
 multiple-active-code behavior. The Go kit checks both profiles, including the
 case where delivery of a replacement fails and its predecessor stays retired.
+
+### Passwordless sign-in and account unlock
+
+`Service.RequestSignInLink` delivers a single-use token to the address read
+from the user store. Keep the nonce from `NewSignInLinkBinding` in the
+requesting browser's protected cookie. The email carries its SHA-256 binding.
+Redemption checks the stored address and binding before consuming the token.
+The same address check protects account unlock. A sign-in code issued by
+`Service.RequestSignInCode` also carries the local user ID on its OTP record.
+Adapters must preserve this field so a reassigned address cannot transfer an
+outstanding code to a different account. The standalone email/purpose OTP
+operations use an empty subject. The application establishes its session and
+applies MFA after successful redemption.

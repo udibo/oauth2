@@ -54,9 +54,14 @@ func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], e
 	if len(o.LegacyVerifiers) > 0 && o.Imported == nil {
 		return nil, errors.New("imported password verifiers require an imported credential store")
 	}
-	if m := o.Mail; m != nil && (m.Tokens.Store == nil || m.Tokens.Clock == nil || m.Deliver == nil ||
-		m.PasswordResetTTL < 0 || m.EmailVerificationTTL < 0) {
+	if m := o.Mail; m != nil && ((m.Deliver != nil && (m.Tokens.Store == nil || m.Tokens.Clock == nil)) || (m.DeliverCode != nil && m.OTP == nil) ||
+		m.PasswordResetTTL < 0 || m.EmailVerificationTTL < 0 || m.AccountUnlockTTL < 0 || m.SignInLinkTTL < 0) {
 		return nil, errors.New("invalid identity mail configuration")
+	}
+	if m := o.Mail; m != nil && m.BaseURL != "" {
+		if _, err := TokenURL(m.BaseURL, "/", "token", ""); err != nil {
+			return nil, err
+		}
 	}
 	if o.Passwords == nil {
 		o.Passwords = PasswordHasher{}

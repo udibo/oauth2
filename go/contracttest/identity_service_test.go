@@ -292,3 +292,114 @@ func TestIdentityMailFailure(t *testing.T) {
 		t.Fatal("undelivered reset survived", err)
 	}
 }
+
+func TestIdentityMailedSignIn(t *testing.T) {
+	f := identityUserFixture(t)
+	ctx := t.Context()
+	now := time.Unix(123, 0)
+	clock := func() time.Time { return now }
+	flow := identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()}
+	otp, err := identity.NewEmailOTP(identity.EmailOTPOptions{Store: identity.NewMemoryOTPStore(), Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var link identity.DeliveryMessage
+	var code identity.CodeDeliveryMessage
+	store, err := identity.NewMemoryLockoutStore(identity.MemoryLockoutOptions{Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := &identity.AccountLockout{Store: store, Clock: clock, MaxAttempts: 1}
+	mail := &identity.MailOptions{BaseURL: "https://example.org/app/", Tokens: flow, Deliver: func(_ context.Context, v identity.DeliveryMessage) error { link = v; return nil },
+		OTP: otp, DeliverCode: func(_ context.Context, v identity.CodeDeliveryMessage) error { code = v; return nil }}
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Lockout: lock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.Profile(1)
+	id, err := s.SignUp(ctx, "some password", p.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2 := f.Profile(2)
+	id2, err := s.SignUp(ctx, "some password", p2.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := identity.NewSignInLinkBinding("")
+	other := identity.NewSignInLinkBinding("")
+	if got := identity.NewSignInLinkBinding(b.Nonce); got != b || other == b || identity.VerifySignInLinkBinding(other.Nonce, b.Binding) {
+		t.Fatal("binding generation")
+	}
+	if err := s.RequestSignInLink(ctx, p.Email, identity.SignInLinkOptions{Binding: b.Binding}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(link.URL, b.Nonce) || !strings.Contains(link.URL, "binding="+b.Binding) || !strings.Contains(link.URL, "/signin-link?") {
+		t.Fatal("emailed URL")
+	}
+	for _, nonce := range []string{"", other.Nonce} {
+		result, err := s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{Nonce: nonce})
+		if err != nil || result.Status != identity.LinkOtherBrowser || result.UserID != "" {
+			t.Fatal("wrong browser", result, err)
+		}
+	}
+	f.SetEmail(id, "changed@example.invalid")
+	result, err := s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{Nonce: b.Nonce})
+	if result.Status != identity.LinkInvalid || err != nil {
+		t.Fatal("stale address", result, err)
+	}
+	f.SetEmail(id, p.Email)
+	result, err = s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{Nonce: b.Nonce})
+	if err != nil || result.UserID != id || result.Email != p.Email || result.Status != identity.LinkSuccess {
+		t.Fatal(result, err)
+	}
+	result, err = s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{Nonce: b.Nonce})
+	if err != nil || result.Status != identity.LinkInvalid {
+		t.Fatal("replay", result, err)
+	}
+	if err := s.RequestSignInLink(ctx, p.Email, identity.SignInLinkOptions{Lifetime: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	result, err = s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{RequireBinding: true})
+	if err != nil || result.Status != identity.LinkOtherBrowser {
+		t.Fatal("binding required", result, err)
+	}
+	now = now.Add(time.Minute)
+	result, err = s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{RequireBinding: true})
+	if err != nil || result.Status != identity.LinkExpired {
+		t.Fatal("expired at equality", result, err)
+	}
+	if _, err := lock.ReserveAttempt(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RequestAccountUnlock(ctx, id, p.Email); err != nil {
+		t.Fatal(err)
+	}
+	result, err = s.UnlockAccount(ctx, link.Token)
+	if err != nil || result.Status != identity.LinkSuccess || result.UserID != id {
+		t.Fatal("unlock", result, err)
+	}
+	state, err := lock.Status(ctx, id)
+	if err != nil || state.Locked {
+		t.Fatal("still locked", err)
+	}
+	if err := s.RequestSignInCode(ctx, "unknown"); err != nil || code.Code != "" {
+		t.Fatal("unknown code delivery", err)
+	}
+	if err := s.RequestSignInCode(ctx, p.Email); err != nil || code.Subject != id || code.Code == "" {
+		t.Fatal("sign-in code", err)
+	}
+	f.SetEmail(id, "changed@example.invalid")
+	f.SetEmail(id2, p.Email)
+	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code); err != nil || got != "" {
+		t.Fatal("code transferred to different user", err)
+	}
+	f.SetEmail(id2, p2.Email)
+	f.SetEmail(id, p.Email)
+	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code); err != nil || got != id {
+		t.Fatal("valid code", err)
+	}
+	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code); err != nil || got != "" {
+		t.Fatal("code replay", err)
+	}
+}
