@@ -48,6 +48,11 @@ jobs:
       - run: go test -count=1 -race -tags=interop ./interop
         env:
           GO_CONFORMANCE_REPORT_DIR: ${{ runner.temp }}/go-interop
+      - name: Exercise Go parser properties
+        if: matrix.go == 'stable'
+        run: |
+          go test -run '^$' -fuzz '^FuzzProtocolParsing$' -fuzztime 5s .
+          go test -run '^$' -fuzz '^FuzzBasicCredentials$' -fuzztime 5s .
       - name: Upload shared runner reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

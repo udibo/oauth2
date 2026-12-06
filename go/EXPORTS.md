@@ -103,10 +103,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `EndSessionContext` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `EndSessionResult` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `EndSessionFn` | EndSession | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
-| `UncheckedServices` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `ServedBy` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `AuthorizationServerGrants` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `AuthorizationServerServices` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `UncheckedServices` | ServerServices with construction-time validation | Available |
+| `ServedBy` | typed grant service fields validated by NewAuthorizationServer | Available |
+| `AuthorizationServerGrants` | typed grant fields and Extras on AuthorizationServerOptions | Available |
+| `AuthorizationServerServices` | ServerServices | Available |
 | `AuthorizationServerContext` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServerOptions` | AuthorizationServerOptions | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RotatedOutRevocationEvent` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
@@ -119,7 +119,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `isGrantType` | ParseGrantType | Available |
 | `ENDPOINT_PATHS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `ENDPOINT_METHODS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `AuthorizationServerConstructor` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizationServerConstructor` | NewAuthorizationServer and AuthorizationServerResolver | Available |
 | `AuthorizationServer` | AuthorizationServer | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `localAuthServerFetch` | oauthtest.Server.HTTPClient or net/http/httptest with AuthorizationServer | Available |
 | `AuthenticatedClient` | AuthenticatedClient | Available |
@@ -329,10 +329,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `TokenBundle` | ClientToken and ClientEvent.Tokens | Available |
 | `TokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `checkPermissions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `CheckPermissionsOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `CheckPermissionsResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `CheckResource` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `checkPermissions` | CheckPermissions | Available |
+| `CheckPermissionsOptions` | PermissionCheck | Available |
+| `CheckPermissionsResult` | PermissionCheckResult | Available |
+| `CheckResource` | CheckResource | Available |
 | `Authorization` | Authorization | Available |
 | `authorizationFromClaims` | AuthorizationFromClaims | Available |
 | `OrganizationContext` | OrganizationContext | Available |

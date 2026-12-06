@@ -122,6 +122,12 @@ against Apple's fixed JWKS and refreshes once for an unknown key ID. It
 accepts Apple's boolean and string forms of the verified email claim. The
 callback handler can capture the first-login name from Apple's form.
 
+`CheckPermissions` asks a trusted HTTPS endpoint for a fresh decision. Pass
+one or more permission names in a slice. The Go result contains booleans for
+the requested permissions. A missing or non-boolean decision, a mismatched
+resource, or a malformed response fails the check before it returns any grants.
+
+
 For a standalone signed claims object, use `SigningKeys.SignJWT` and
 `VerifyJWT` with a trusted public JWK and an injected clock. The signing key
 determines the protected algorithm and key ID. The caller can set the token
@@ -596,6 +602,11 @@ construction and shares one signed assertion across concurrent exchanges.
 Lifetimes and renewal windows use whole-second Go durations. An injected
 clock governs renewal and prevents reuse of a future-dated cached assertion.
 
+Use `bff.TestSessions{Handler: h}` to seed browser tests with the same
+session store and clock as the live handler. Its methods take and return
+`*http.Cookie` for use with `Request.AddCookie`. After forcing expiry,
+use the returned cookie because a sealed session rotates on update.
+
 Use `bff.SafeReturnTo` for an application-controlled fallback and
 `bff.LoginContinuation` to resume an in-flight authorization request with
 its original state. The default limit is 2048 UTF-16 code units. The BFF
@@ -612,7 +623,7 @@ process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
 
-Use `bff.TestSessions{Handler: h}` to seed browser tests with the same
-session store and clock as the live handler. Its methods take and return
-`*http.Cookie` for use with `Request.AddCookie`. After forcing expiry,
-use the returned cookie because a sealed session rotates on update.
+For request-specific issuers or services, mount an `AuthorizationServerResolver`
+as an HTTP handler. It selects one configured server for the whole request.
+The application supplies the trusted tenant lookup and can reuse servers.
+Resolving an unknown tenant to a nil server fails closed.
