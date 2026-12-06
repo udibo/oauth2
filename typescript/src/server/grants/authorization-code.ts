@@ -41,6 +41,7 @@ import {
 } from "../client-authentication.ts";
 import { sha256Hash } from "../utils/hash.ts";
 import type { ClientService } from "../services/client.ts";
+import { fixedAnswer } from "../_fixed-answer.ts";
 import type { AuthorizationCodeService } from "../services/authorization-code.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
@@ -284,12 +285,19 @@ class AuthorizationCodeGrantClass<
     this.resourcePolicy = options.resourceIndicators;
   }
 
-  /** Gets a client by ID without authentication. */
+  /**
+   * Gets a client by ID without authentication.
+   *
+   * @throws {InvalidClientError} When no client has the id, or the client
+   *   service refuses with an OAuth2 error below 500.
+   * @throws {ServerError} When the client service fails any other way.
+   */
   async getClient(
     clientId: string,
     clientService: ClientService<App>,
   ): Promise<App["client"]> {
-    const client = await clientService.get(clientId);
+    const client = (await fixedAnswer(() => clientService.get(clientId)))
+      ?.value;
     if (!client) {
       throw new InvalidClientError("client not found");
     }
@@ -319,7 +327,9 @@ class AuthorizationCodeGrantClass<
       codeVerifier !== "" &&
       !this.requireClientAuthentication
     ) {
-      const client = await clientService.get(credentials.clientId);
+      const client = (
+        await fixedAnswer(() => clientService.get(credentials.clientId))
+      )?.value;
       if (!client) {
         throw new InvalidClientError("client authentication failed");
       }

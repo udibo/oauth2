@@ -230,7 +230,9 @@ fn client_credentials(client_id: String, client_secret: Option<String>) -> Clien
 /// # Errors
 ///
 /// [`ErrorCode::InvalidClient`] when no client matches the credentials, or
-/// what the client service returns.
+/// when the client service refuses with an [`OAuth2Error`] below 500: the
+/// answer never reveals whether a client exists (root `PORTING.md` rule 8).
+/// `server_error` when the client service fails any other way.
 pub async fn authenticate_client_credentials<T: OAuth2Types>(
     presented: &PresentedCredentials,
     client_service: &(impl ClientService<T> + ?Sized),
@@ -240,16 +242,36 @@ pub async fn authenticate_client_credentials<T: OAuth2Types>(
         .client_secret
         .as_ref()
         .map(|secret| Cow::Borrowed(secret.expose_secret()));
-    let client = client_service
-        .get_authenticated(&credentials.client_id, secret.as_deref())
-        .await?
-        .ok_or_else(|| invalid_client("client authentication failed"))?;
+    let client = fixed_answer(
+        client_service
+            .get_authenticated(&credentials.client_id, secret.as_deref())
+            .await,
+    )?
+    .flatten()
+    .ok_or_else(|| invalid_client("client authentication failed"))?;
     let method = match (presented.secret(), presented.transport) {
         (None, _) => ClientAuthMethod::None,
         (Some(_), CredentialTransport::Basic) => ClientAuthMethod::ClientSecretBasic,
         (Some(_), CredentialTransport::Body) => ClientAuthMethod::ClientSecretPost,
     };
     Ok(AuthenticatedClient::new(client, method))
+}
+
+/// Settles application code's failure at an endpoint whose answer the spec
+/// fixes (root `PORTING.md` rule 8): client authentication, introspection,
+/// revocation, and the client lookup before the authorization endpoint
+/// validates the redirect URI. `Ok(None)` when the code refused with an OAuth
+/// error below 500, which the caller answers with its fixed answer; any
+/// other failure is `server_error`.
+pub(crate) fn fixed_answer<V, E: Into<OAuth2Error>>(
+    result: Result<V, E>,
+) -> Result<Option<V>, OAuth2Error> {
+    match result.map_err(Into::into) {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.status().as_u16() < 500 => Ok(None),
+        Err(error) if error.code() == ErrorCode::Server => Err(error),
+        Err(error) => Err(OAuth2Error::unexpected(error)),
+    }
 }
 
 #[cfg(test)]

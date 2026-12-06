@@ -12,7 +12,7 @@ use bytes::Bytes;
 use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, WWW_AUTHENTICATE};
 use http::{HeaderValue, Method, StatusCode};
 
-use super::client_authentication::header_text;
+use super::client_authentication::{fixed_answer, header_text};
 use super::context::{
     AuthorizationCodeContext, DeviceAuthorizationContext, Endpoint, PasswordContext, ServerContext,
     endpoint_url,
@@ -936,26 +936,37 @@ where
             .get("token")
             .ok_or_else(|| invalid_request("token parameter required"))?;
         let refresh_first = form.get("token_type_hint") == Some("refresh_token");
+        fixed_answer(self.revoke(&context, token, refresh_first, &client).await)?;
+        http::Response::builder()
+            .status(StatusCode::OK)
+            .body(Bytes::new())
+            .map_err(OAuth2Error::unexpected)
+    }
+
+    async fn revoke(
+        &self,
+        context: &R::Context,
+        token: &str,
+        refresh_first: bool,
+        client: &T::Client,
+    ) -> Result<(), OAuth2Error> {
         let store = context.token_store();
         match resolve_token(store, token, refresh_first).await? {
             None => {
-                self.revoke_rotated_out_family(&context, token, &client)
+                self.revoke_rotated_out_family(context, token, client)
                     .await?
             }
             Some(resolved) if resolved.token().client.id() == client.id() => {
                 let token_type = resolved.token_type();
                 let revoked = store.revoke(token, token_type).await?;
                 if !revoked && token_type == TokenTypeHint::RefreshToken {
-                    self.revoke_rotated_out_family(&context, token, &client)
+                    self.revoke_rotated_out_family(context, token, client)
                         .await?;
                 }
             }
             Some(_) => {}
         }
-        http::Response::builder()
-            .status(StatusCode::OK)
-            .body(Bytes::new())
-            .map_err(OAuth2Error::unexpected)
+        Ok(())
     }
 
     async fn revoke_rotated_out_family(
@@ -1042,14 +1053,28 @@ where
             .get("token")
             .ok_or_else(|| invalid_request("token parameter required"))?;
         let refresh_first = form.get("token_type_hint") == Some("refresh_token");
-        let resolved = resolve_token(context.token_store(), value, refresh_first).await?;
-        let body = match resolved {
-            Some(resolved) if self.is_active(&client, &resolved, &context).await? => {
-                self.introspection(&resolved, &context).await?
-            }
-            _ => serde_json::json!({ "active": false }),
-        };
+        let body = fixed_answer(
+            self.introspect(&client, value, refresh_first, &context)
+                .await,
+        )?
+        .flatten()
+        .unwrap_or_else(|| serde_json::json!({ "active": false }));
         Ok(no_store(json_response(StatusCode::OK, &body)?))
+    }
+
+    async fn introspect(
+        &self,
+        client: &T::Client,
+        value: &str,
+        refresh_first: bool,
+        context: &R::Context,
+    ) -> Result<Option<serde_json::Value>, OAuth2Error> {
+        match resolve_token(context.token_store(), value, refresh_first).await? {
+            Some(resolved) if self.is_active(client, &resolved, context).await? => {
+                Ok(Some(self.introspection(&resolved, context).await?))
+            }
+            _ => Ok(None),
+        }
     }
 
     async fn is_active(

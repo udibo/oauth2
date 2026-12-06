@@ -46,10 +46,12 @@ use udibo_oauth2_testing::{
 };
 use url::Url;
 
+use super::faults::{FailingCanIntrospect, FailingIntrospectionClaims, Faults, HarnessContext};
 use super::seed::{Approve, DeviceDecision, Login, Seed, SeedClient};
 use crate::clock::{DEFAULT_CLOCK_SECONDS, HarnessClock};
 
-const SUPPORTED_OPTIONS: [&str; 7] = [
+const SUPPORTED_OPTIONS: [&str; 8] = [
+    "faults",
     "resource_indicators",
     "device_code_lifetime",
     "dpop",
@@ -133,8 +135,8 @@ impl OAuth2Types for App {
     type User = HarnessUser;
 }
 
-type Context = Arc<MemoryContext<App>>;
-type HarnessResolver = StaticResolver<MemoryContext<App>>;
+type Context = Arc<HarnessContext>;
+type HarnessResolver = StaticResolver<HarnessContext>;
 type SharedLogin = Arc<Mutex<Login>>;
 
 /// A server built from one seed.
@@ -400,7 +402,7 @@ impl AuthenticateUser<App, Context> for SignIn {
     ) -> Result<Authentication<App>, ServiceError> {
         let login = lock(&self.login).clone();
         let user = match &login.user {
-            Some(id) => context.users.get(id).await?,
+            Some(id) => context.memory().users.get(id).await?,
             None => None,
         };
         let Some(user) = user else {
@@ -605,7 +607,8 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
 
     let devices = memory.devices.clone();
     let users = memory.users.clone();
-    let resolver = StaticResolver::new(memory);
+    let faults = Faults::parse(&seed.options)?;
+    let resolver = StaticResolver::new(HarnessContext::new(memory, &faults));
     let login: SharedLogin = Arc::new(Mutex::new(seed.login.clone().unwrap_or_default()));
     let allowed = resources(&seed)?.map(AllowedResources);
     let grant_types: HashSet<&str> = seed
@@ -638,6 +641,12 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
     }
     if let Some(dpop) = &dpop {
         builder = builder.dpop(dpop.clone());
+    }
+    if let Some(fault) = faults.can_introspect.clone() {
+        builder = builder.can_introspect(FailingCanIntrospect(fault));
+    }
+    if let Some(fault) = faults.introspection_claims.clone() {
+        builder = builder.introspection_claims(FailingIntrospectionClaims(fault));
     }
     if has("authorization_code") {
         let mut grant = AuthorizationCodeGrant::new()

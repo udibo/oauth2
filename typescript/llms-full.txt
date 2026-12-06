@@ -10375,9 +10375,22 @@ reached through an endpoint is caught by that endpoint and converted to an RFC
 6749 §5.2 error response (or, on the authorize path once the redirect URI is
 validated, a redirect to the client with `error=…`).
 
+Four endpoints have an answer the spec fixes, and a seam cannot change it.
+There, an `OAuth2Error` below 500 thrown by a store or hook gives the fixed
+answer, and any other throw is `server_error`:
+
+- client authentication (`ClientService.getAuthenticated`, and
+  `ClientService.get` for a client that is not asked to authenticate):
+  always `invalid_client`, so the answer never reveals whether a client exists;
+- introspection (the token lookup, `canIntrospectToken`,
+  `introspectionClaims`): `{ "active": false }`;
+- revocation (the token lookup and `revoke`): `200`;
+- the client lookup at the authorization endpoint, before the redirect URI is
+  validated: `invalid_client`, never a redirect.
+
 | Trigger point               | Symbol                                                               | Fires                                                                                                                                                                                                                                                                                                       | Required                                                      | Control         | On throw                                                                                                                                                                                                                                |
 | --------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| introspection-authorization | `canIntrospectToken` (`AuthorizationServerOptions`)                  | After client authentication and live-token lookup, before claims enrichment                                                                                                                                                                                                                                 | no (omit → all admitted clients may inspect any token)        | blocks          | false → inactive response; throw → error response                                                                                                                                                                                       |
+| introspection-authorization | `canIntrospectToken` (`AuthorizationServerOptions`)                  | After client authentication and live-token lookup, before claims enrichment                                                                                                                                                                                                                                 | no (omit → all admitted clients may inspect any token)        | blocks          | false or an OAuth2 error below 500 → inactive response; other throw → `server_error`                                                                                                                                                                                       |
 | services-resolver           | `resolve` (`AuthorizationServerOptions`)                             | Top of every endpoint, to resolve per-request services                                                                                                                                                                                                                                                      | yes                                                           | blocks          | Converted to an error response on token/authorize/revoke/introspect/device, and on the metadata and JWKS discovery endpoints                                                                                                            |
 | authenticate                | `AuthenticateUserFn` (`handleAuthorizeRequest` arg)                  | `GET` or form `POST /authorize`, after client/PKCE and `prompt`/`max_age`/`acr_values` validation; receives the validated client, requested scope and redirect URI                                                                                                                                          | yes                                                           | blocks          | `null` → `access_denied`; a `Response` short-circuits (`login_required` under `prompt=none`); a user failing `prompt=login`/`max_age` → `login_required`; an OAuth2 error redirects to the client, other throws → direct error response |
 | consent                     | `HandleConsentFn` (`handleAuthorizeRequest` arg)                     | `GET` or form `POST /authorize`, when the requested scope needs consent or the request has `prompt=consent`                                                                                                                                                                                                 | no (omit → auto-grant; `prompt=consent` → `consent_required`) | blocks          | `{ approved: false }` denies; a `Response` under `prompt=none` → `consent_required`; same redirect/error conversion as authenticate                                                                                                     |
@@ -11939,6 +11952,20 @@ add `Set-Cookie`, `Location` or a custom header to an error response.
 
 **What to do:** if you set another header on an `OAuth2Error`, set it on the
 `Response` after the library builds it instead.
+
+## Endpoints with a fixed answer ignore an application's error code
+
+At client authentication, introspection, revocation and the client lookup
+before the authorization endpoint validates the redirect URI, the spec fixes
+the answer. An `OAuth2Error` below 500 thrown there by a client service,
+token store, `canIntrospectToken` or `introspectionClaims` now gives that
+fixed answer instead of passing through: `invalid_client`,
+`{ "active": false }`, `200`, or `invalid_client` without a redirect. Any
+other error, `temporarily_unavailable` included, is `server_error`.
+
+**What to do:** nothing, unless you relied on a client service's or token
+store's own error code reaching the client at these endpoints. To refuse a
+token at introspection, return `false` from `canIntrospectToken`.
 
 ---
 

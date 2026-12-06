@@ -3,6 +3,7 @@
 //! `conformance/HARNESS.md` defines.
 
 mod build;
+mod faults;
 mod seed;
 
 use std::convert::Infallible;

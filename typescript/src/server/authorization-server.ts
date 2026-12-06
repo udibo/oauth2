@@ -126,6 +126,7 @@ import {
 import { validateCodeChallenge } from "../utils/pkce.ts";
 import { isIdTokenType, jwtHeader } from "./_jwt-header.ts";
 import { oauth2ErrorResponse } from "./_error-response.ts";
+import { fixedAnswer } from "./_fixed-answer.ts";
 import { quoteRealm } from "./_challenge.ts";
 import {
   assertMaxBodyBytes,
@@ -2717,15 +2718,19 @@ class AuthorizationServerClass<
       const hint = typeof tokenTypeHint === "string" ? tokenTypeHint : null;
 
       const { tokenService } = context.services;
-      const resolved = await this.#resolveToken(tokenService, token, hint);
-      if (!resolved) {
-        await this.#revokeRotatedOutFamily(tokenService, token, client);
-      } else if (resolved.token.client.id.toString() === client.id.toString()) {
-        const revoked = await tokenService.revoke(token, resolved.tokenType);
-        if (!revoked && resolved.tokenType === "refresh_token") {
+      await fixedAnswer(async () => {
+        const resolved = await this.#resolveToken(tokenService, token, hint);
+        if (!resolved) {
           await this.#revokeRotatedOutFamily(tokenService, token, client);
+        } else if (
+          resolved.token.client.id.toString() === client.id.toString()
+        ) {
+          const revoked = await tokenService.revoke(token, resolved.tokenType);
+          if (!revoked && resolved.tokenType === "refresh_token") {
+            await this.#revokeRotatedOutFamily(tokenService, token, client);
+          }
         }
-      }
+      });
 
       return new Response(null, { status: 200 });
     } catch (error) {
@@ -2860,81 +2865,12 @@ class AuthorizationServerClass<
       const tokenTypeHint = body.get("token_type_hint");
       const hint = typeof tokenTypeHint === "string" ? tokenTypeHint : null;
 
-      const { tokenService } = context.services;
-
-      let response: IntrospectionResponse;
-
-      const resolved = await this.#resolveToken(tokenService, tokenValue, hint);
-      const expiresAt = resolved && this.#introspectedExpiry(resolved);
-
-      if (
-        !resolved ||
-        (expiresAt && isPast(expiresAt, this.#clock.now())) ||
-        (this.#canIntrospectToken &&
-          (await this.#canIntrospectToken(
-            client,
-            resolved.token,
-            resolved.tokenType,
-          )) !== true)
-      ) {
-        response = { active: false };
-      } else {
-        const { token, tokenType } = resolved;
-
-        response = {
-          active: true,
-          client_id: token.client.id,
-        };
-
-        if (tokenType === "access_token") {
-          response.token_type = token.confirmation ? "DPoP" : "Bearer";
-        }
-        if (token.resource !== undefined) response.aud = token.resource;
-        if (token.actor) response.act = token.actor;
-        if (token.confirmation) {
-          response.cnf = { jkt: token.confirmation.jkt };
-        }
-
-        if (token.scope) {
-          response.scope = token.scope.toString();
-        }
-
-        if (expiresAt) {
-          response.exp = Math.floor(expiresAt.getTime() / 1000);
-        }
-
-        if (context.issuer) {
-          response.iss = context.issuer;
-        }
-
-        if (token.user) {
-          response.sub = subjectOf(token.user);
-          const username: unknown = token.user.username;
-          if (typeof username === "string" && username) {
-            response.username = username;
-          }
-        }
-
-        if (this.#introspectionClaims) {
-          const extensions = await this.#introspectionClaims(token);
-          const {
-            sub: _sub,
-            username: _username,
-            act: _act,
-            cnf: _cnf,
-            ...machineExtensions
-          } = extensions;
-          const {
-            act: _userAct,
-            cnf: _userCnf,
-            ...userExtensions
-          } = extensions;
-          response = {
-            ...(token.user ? userExtensions : machineExtensions),
-            ...response,
-          };
-        }
-      }
+      const answered = await fixedAnswer(() =>
+        this.#introspect(client, tokenValue, hint, context),
+      );
+      const response: IntrospectionResponse = answered?.value ?? {
+        active: false,
+      };
 
       return new Response(JSON.stringify(response), {
         status: 200,
@@ -2950,6 +2886,86 @@ class AuthorizationServerClass<
         this.prepareClientAuthError(request),
       );
     }
+  }
+
+  async #introspect(
+    client: App["client"],
+    tokenValue: string,
+    hint: string | null,
+    context: AuthorizationServerContext<App>,
+  ): Promise<IntrospectionResponse> {
+    const { tokenService } = context.services;
+
+    let response: IntrospectionResponse;
+
+    const resolved = await this.#resolveToken(tokenService, tokenValue, hint);
+    const expiresAt = resolved && this.#introspectedExpiry(resolved);
+
+    if (
+      !resolved ||
+      (expiresAt && isPast(expiresAt, this.#clock.now())) ||
+      (this.#canIntrospectToken &&
+        (await this.#canIntrospectToken(
+          client,
+          resolved.token,
+          resolved.tokenType,
+        )) !== true)
+    ) {
+      response = { active: false };
+    } else {
+      const { token, tokenType } = resolved;
+
+      response = {
+        active: true,
+        client_id: token.client.id,
+      };
+
+      if (tokenType === "access_token") {
+        response.token_type = token.confirmation ? "DPoP" : "Bearer";
+      }
+      if (token.resource !== undefined) response.aud = token.resource;
+      if (token.actor) response.act = token.actor;
+      if (token.confirmation) {
+        response.cnf = { jkt: token.confirmation.jkt };
+      }
+
+      if (token.scope) {
+        response.scope = token.scope.toString();
+      }
+
+      if (expiresAt) {
+        response.exp = Math.floor(expiresAt.getTime() / 1000);
+      }
+
+      if (context.issuer) {
+        response.iss = context.issuer;
+      }
+
+      if (token.user) {
+        response.sub = subjectOf(token.user);
+        const username: unknown = token.user.username;
+        if (typeof username === "string" && username) {
+          response.username = username;
+        }
+      }
+
+      if (this.#introspectionClaims) {
+        const extensions = await this.#introspectionClaims(token);
+        const {
+          sub: _sub,
+          username: _username,
+          act: _act,
+          cnf: _cnf,
+          ...machineExtensions
+        } = extensions;
+        const { act: _userAct, cnf: _userCnf, ...userExtensions } = extensions;
+        response = {
+          ...(token.user ? userExtensions : machineExtensions),
+          ...response,
+        };
+      }
+    }
+    return response;
   }
 
   /**

@@ -73,6 +73,25 @@ Lifetimes and other defaults not given in the seed come from
 `spec/defaults.yaml`, so a scenario that relies on a default checks the same
 number in every language.
 
+### Faults
+
+`options.faults` makes application code fail, so scenarios can check how an
+endpoint converts an application's error (root `PORTING.md` rule 8). Each key
+names a fault point, and its value says how the code fails:
+`{ "error": "<code>", "status": <n>, "headers": { ... } }` raises a local
+OAuth error the application built, with those headers on it, and
+`{ "plain": true }` raises an error that is not an OAuth error.
+
+| Fault point | Application code that fails |
+| --- | --- |
+| `client_lookup` | The client store's lookups: by id, and by id and secret. |
+| `token_lookup` | The token store's lookups of access, refresh and rotated-out refresh tokens. |
+| `can_introspect` | The introspection policy, which decides whether a caller may inspect a token. |
+| `introspection_claims` | The hook adding members to an active introspection response. |
+| `token_policy` | The token policy's scope decision at the token endpoint. |
+
+The harness's own setup (seeding clients and users) never fails.
+
 ### `POST /__conformance/clock`
 
 Moves the server's injected clock. The body is one of:

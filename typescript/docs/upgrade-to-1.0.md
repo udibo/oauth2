@@ -18,3 +18,17 @@ add `Set-Cookie`, `Location` or a custom header to an error response.
 
 **What to do:** if you set another header on an `OAuth2Error`, set it on the
 `Response` after the library builds it instead.
+
+## Endpoints with a fixed answer ignore an application's error code
+
+At client authentication, introspection, revocation and the client lookup
+before the authorization endpoint validates the redirect URI, the spec fixes
+the answer. An `OAuth2Error` below 500 thrown there by a client service,
+token store, `canIntrospectToken` or `introspectionClaims` now gives that
+fixed answer instead of passing through: `invalid_client`,
+`{ "active": false }`, `200`, or `invalid_client` without a redirect. Any
+other error, `temporarily_unavailable` included, is `server_error`.
+
+**What to do:** nothing, unless you relied on a client service's or token
+store's own error code reaching the client at these endpoints. To refuse a
+token at introspection, return `false` from `canIntrospectToken`.

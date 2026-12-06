@@ -15,6 +15,7 @@ import { Hono } from "hono";
 import { HonoAuthorizationServer } from "../src/adapters/hono/authorization-server.ts";
 import { HonoResourceServer } from "../src/adapters/hono/resource-server.ts";
 import type { AuthenticationContext } from "../src/models/authentication.ts";
+import { OAuth2Error } from "../src/errors.ts";
 import type { Client } from "../src/models/client.ts";
 import { Scope } from "../src/models/scope.ts";
 import type { AuthorizationServerOptions } from "../src/server/authorization-server.ts";
@@ -112,7 +113,59 @@ const SUPPORTED_OPTIONS = new Set([
   "require_pkce",
   "access_token_lifetime",
   "refresh_token_lifetime",
+  "faults",
 ]);
+
+const FAULT_POINTS = new Set([
+  "client_lookup",
+  "token_lookup",
+  "can_introspect",
+  "introspection_claims",
+  "token_policy",
+]);
+
+/** How a fault point fails: an OAuth error the application built, or a plain error. */
+type Fault =
+  | { error: string; status: number; headers?: Record<string, string> }
+  | { plain: true };
+
+function faultsOf(options: Record<string, unknown>): Map<string, Fault> {
+  const faults = new Map<string, Fault>();
+  for (const [point, fault] of Object.entries(
+    (options.faults ?? {}) as Record<string, Fault>,
+  )) {
+    if (!FAULT_POINTS.has(point)) unsupported(`fault point ${point}`);
+    faults.set(point, fault);
+  }
+  return faults;
+}
+
+function faultError(fault: Fault): Error {
+  if ("plain" in fault) return new Error("harness fault");
+  return new OAuth2Error("harness fault", {
+    status: fault.status,
+    extensions: { error: fault.error },
+    ...(fault.headers ? { headers: fault.headers } : {}),
+  });
+}
+
+/** `target` with each named method failing as `fault` does. */
+function failing<T extends object>(
+  target: T,
+  methods: readonly string[],
+  fault: Fault | undefined,
+): T {
+  if (!fault) return target;
+  return new Proxy(target, {
+    get(object, property, receiver) {
+      if (typeof property === "string" && methods.includes(property)) {
+        return () => Promise.reject(faultError(fault));
+      }
+      const value: unknown = Reflect.get(object, property, receiver);
+      return typeof value === "function" ? value.bind(object) : value;
+    },
+  });
+}
 
 const TYPED_GRANTS = new Set([
   "authorization_code",
@@ -234,6 +287,7 @@ export async function buildFromSeed(
   checkSupported(seed);
   const issuer = seed.issuer ?? origin;
   const options = seed.options ?? {};
+  const faults = faultsOf(options);
   const clock = new ManualClock((seed.clock ?? DEFAULT_CLOCK_SECONDS) * 1000);
   const userService = new MemoryUserService<HarnessUser>();
   const clientService = new MemoryClientService<{
@@ -293,7 +347,26 @@ export async function buildFromSeed(
           claimsFor(user as HarnessUser, scope as Scope),
       })
     : opaqueTokenGenerator<{ client: Client; user: HarnessUser }>();
-  const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
+  const tokenPolicyFault = faults.get("token_policy");
+  const issuing = {
+    clientService: failing(
+      clientService,
+      ["get", "getAuthenticated"],
+      faults.get("client_lookup"),
+    ),
+    tokenService: failing(
+      tokenService,
+      ["getToken", "getRefreshToken", "getRevokedRefreshToken"],
+      faults.get("token_lookup"),
+    ),
+    tokenPolicy: tokenPolicyFault
+      ? {
+          ...tokenPolicy,
+          acceptedScope: () => Promise.reject(faultError(tokenPolicyFault)),
+        }
+      : tokenPolicy,
+    tokenGenerator,
+  };
 
   const resources = Array.isArray(options.resource_indicators)
     ? (options.resource_indicators as string[])
@@ -415,6 +488,18 @@ export async function buildFromSeed(
     ...(seed.scopes ? { scopesSupported: seed.scopes } : {}),
     ...(signingKeys ? { signingKeys } : {}),
     ...(dpop ? { dpop } : {}),
+    ...(faults.has("can_introspect")
+      ? {
+          canIntrospectToken: () =>
+            Promise.reject(faultError(faults.get("can_introspect")!)),
+        }
+      : {}),
+    ...(faults.has("introspection_claims")
+      ? {
+          introspectionClaims: () =>
+            Promise.reject(faultError(faults.get("introspection_claims")!)),
+        }
+      : {}),
     userClaims: (user, scope, authenticationContext) => ({
       ...claimsFor(user, scope),
       ...(authenticationContext?.amr ? { amr: authenticationContext.amr } : {}),
