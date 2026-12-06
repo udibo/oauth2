@@ -431,3 +431,19 @@ fn joins_repeated_authorization_headers_with_a_comma_and_a_space() {
     ]);
     assert!(extract_client_credentials(&map, &body).is_ok());
 }
+
+#[test]
+fn fixed_answer_settles_application_failures() {
+    assert_eq!(fixed_answer(Ok::<_, OAuth2Error>(7)).unwrap(), Some(7));
+    let refused = OAuth2Error::new(ErrorCode::AccessDenied, "no");
+    assert_eq!(fixed_answer::<(), _>(Err(refused)).unwrap(), None);
+    let down = OAuth2Error::new(ErrorCode::Server, "down");
+    assert_eq!(fixed_answer::<(), _>(Err(down.clone())).unwrap_err(), down);
+    let busy = OAuth2Error::new(ErrorCode::TemporarilyUnavailable, "busy");
+    let converted = fixed_answer::<(), _>(Err(busy)).unwrap_err();
+    assert_eq!(converted.code(), ErrorCode::Server);
+    assert!(std::error::Error::source(&converted).is_some());
+    let plain = ServiceError::from(std::io::Error::other("database down"));
+    let converted = fixed_answer::<(), _>(Err(plain)).unwrap_err();
+    assert_eq!(converted.code(), ErrorCode::Server);
+}

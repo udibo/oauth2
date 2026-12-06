@@ -15,6 +15,7 @@ import {
   ServerError,
 } from "../errors.ts";
 import { parseBasicAuth } from "../utils/basic-auth.ts";
+import { fixedAnswer } from "./_fixed-answer.ts";
 import type { ClientService } from "./services/client.ts";
 
 const BASIC_SCHEME = /(?:^|,)[ \t]*basic(?:[ \t]|$)/i;
@@ -130,18 +131,24 @@ export function extractClientCredentials(
  * {@linkcode extractClientCredentials} unless the caller applies its own
  * credential rules (as the authorization-code grant does for PKCE).
  *
- * @throws {InvalidClientError} If no client matches the credentials.
- * @throws {ServerError} If the client service returns a client whose id is
- *   not a string, since grants compare client ids with `===`.
+ * @throws {InvalidClientError} If no client matches the credentials, or
+ *   the client service refuses with an OAuth2 error below 500: the answer is
+ *   always `invalid_client`, so it never reveals whether the client exists.
+ * @throws {ServerError} If the client service fails any other way, or
+ *   returns a client whose id is not a string, since grants compare client
+ *   ids with `===`.
  */
 export async function authenticateClientCredentials<App extends OAuth2Types>(
   credentials: PresentedClientCredentials,
   clientService: ClientService<App>,
 ): Promise<AuthenticatedClient<App["client"]>> {
-  const client = await clientService.getAuthenticated(
-    credentials.clientId,
-    credentials.clientSecret,
+  const found = await fixedAnswer(() =>
+    clientService.getAuthenticated(
+      credentials.clientId,
+      credentials.clientSecret,
+    ),
   );
+  const client = found?.value;
   if (!client) throw new InvalidClientError("client authentication failed");
   if (typeof client.id !== "string") {
     throw new ServerError(

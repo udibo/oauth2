@@ -1,0 +1,152 @@
+area: fixed-answers
+seed: default
+scenarios:
+  - id: fixed-answers.token.client-lookup-refused
+    title: A client store that refuses with its own OAuth error still answers invalid_client
+    seed:
+      options: { faults: { client_lookup: { error: access_denied, status: 403 } } }
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials }
+        expect:
+          status: 401
+          headers: { www-authenticate: { $regex: "^Basic " } }
+          json: { error: invalid_client }
+
+  - id: fixed-answers.token.client-lookup-fails
+    title: A client store that fails with a plain error answers server_error
+    seed:
+      options: { faults: { client_lookup: { plain: true } } }
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials }
+        expect: { status: 500, json: { error: server_error } }
+
+  - id: fixed-answers.token.client-lookup-unavailable
+    title: A client store's temporarily_unavailable is not passed through client authentication
+    seed:
+      options: { faults: { client_lookup: { error: temporarily_unavailable, status: 503 } } }
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials }
+        expect: { status: 500, json: { error: server_error } }
+
+  - id: fixed-answers.introspect.token-lookup-refused
+    title: A token store that refuses a lookup with its own OAuth error is introspected as inactive
+    seed:
+      options: { faults: { token_lookup: { error: invalid_grant, status: 400 } } }
+    steps:
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: anything }
+        expect:
+          status: 200
+          headers: { cache-control: { $includes: no-store } }
+          json: { active: false, error: { $absent: true } }
+
+  - id: fixed-answers.introspect.token-lookup-fails
+    title: A token store that fails a lookup with a plain error answers server_error at introspection
+    seed:
+      options: { faults: { token_lookup: { plain: true } } }
+    steps:
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: anything }
+        expect: { status: 500, json: { error: server_error } }
+
+  - id: fixed-answers.introspect.policy-refused
+    title: An introspection policy that refuses with its own OAuth error reports the token inactive
+    seed:
+      options: { faults: { can_introspect: { error: access_denied, status: 403 } } }
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: "${token}" }
+        expect: { status: 200, json: { active: false, client_id: { $absent: true } } }
+
+  - id: fixed-answers.introspect.claims-refused
+    title: An introspection claims hook that refuses with its own OAuth error reports the token inactive
+    seed:
+      options: { faults: { introspection_claims: { error: invalid_request, status: 400 } } }
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: "${token}" }
+        expect: { status: 200, json: { active: false, client_id: { $absent: true } } }
+
+  - id: fixed-answers.introspect.claims-fail
+    title: An introspection claims hook that fails with a plain error answers server_error
+    seed:
+      options: { faults: { introspection_claims: { plain: true } } }
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: "${token}" }
+        expect: { status: 500, json: { error: server_error } }
+
+  - id: fixed-answers.revoke.token-lookup-refused
+    title: A token store that refuses a lookup with its own OAuth error still answers revocation with 200
+    seed:
+      options: { faults: { token_lookup: { error: invalid_grant, status: 400 } } }
+    steps:
+      - request:
+          path: /revoke
+          basic: { username: service, password: service-secret }
+          form: { token: anything }
+        expect: { status: 200 }
+
+  - id: fixed-answers.revoke.token-lookup-fails
+    title: A token store that fails a lookup with a plain error answers server_error at revocation
+    seed:
+      options: { faults: { token_lookup: { plain: true } } }
+    steps:
+      - request:
+          path: /revoke
+          basic: { username: service, password: service-secret }
+          form: { token: anything }
+        expect: { status: 500, json: { error: server_error } }
+
+  - id: fixed-answers.authorize.client-lookup-refused
+    title: A client store refusal before the redirect URI is validated answers invalid_client and never redirects
+    seed:
+      options: { faults: { client_lookup: { error: access_denied, status: 403 } } }
+    steps:
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: web-app
+            redirect_uri: https://rp.example/callback
+            state: s1
+            code_challenge: E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+            code_challenge_method: S256
+        expect:
+          status: 401
+          headers: { location: { $absent: true } }
+          json: { error: invalid_client }

@@ -11,6 +11,7 @@ use super::issue::{
 };
 use super::resource_indicator::{assert_stored_resource, resource_indicator_of};
 use crate::OAuth2Types;
+use crate::authorization::client_authentication::fixed_answer;
 use crate::authorization::{
     AuthenticatedClient, AuthorizationCodeContext, ClientAuthMethod, Form,
     authenticate_client_credentials, extract_client_credentials,
@@ -536,13 +537,16 @@ where
                 .get("code_verifier")
                 .is_some_and(|verifier| !verifier.is_empty())
         {
-            let client = context
-                .client_service()
-                .get(&presented.credentials.client_id)
-                .await?
-                .ok_or_else(|| {
-                    OAuth2Error::new(ErrorCode::InvalidClient, "client authentication failed")
-                })?;
+            let client = fixed_answer(
+                context
+                    .client_service()
+                    .get(&presented.credentials.client_id)
+                    .await,
+            )?
+            .flatten()
+            .ok_or_else(|| {
+                OAuth2Error::new(ErrorCode::InvalidClient, "client authentication failed")
+            })?;
             return Ok(AuthenticatedClient::new(client, ClientAuthMethod::None));
         }
         authenticate_client_credentials(&presented, context.client_service()).await

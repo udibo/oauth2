@@ -246,6 +246,28 @@
           "items": {
             "type": "string"
           }
+        },
+        "faults": {
+          "description": "Application code that fails, to check how endpoints convert its errors. Each key names a fault point; see HARNESS.md.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "client_lookup": {
+              "$ref": "#/$defs/fault"
+            },
+            "token_lookup": {
+              "$ref": "#/$defs/fault"
+            },
+            "can_introspect": {
+              "$ref": "#/$defs/fault"
+            },
+            "introspection_claims": {
+              "$ref": "#/$defs/fault"
+            },
+            "token_policy": {
+              "$ref": "#/$defs/fault"
+            }
+          }
         }
       }
     }
@@ -294,6 +316,47 @@
           "minimum": 0
         }
       }
+    },
+    "fault": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "error",
+            "status"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "pattern": "^[a-z][a-z_]*$"
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 400,
+              "maximum": 599
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "plain"
+          ],
+          "properties": {
+            "plain": {
+              "const": true
+            }
+          }
+        }
+      ]
     }
   }
 }

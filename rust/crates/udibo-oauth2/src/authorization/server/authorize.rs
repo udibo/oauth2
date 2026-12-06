@@ -9,7 +9,7 @@ use url::form_urlencoded;
 
 use super::{AuthorizationServer, CONTENT_TYPE, assert_grant_authorized, invalid_request};
 use crate::authorization::authentication_request::authentication_shortfall;
-use crate::authorization::client_authentication::header_text;
+use crate::authorization::client_authentication::{fixed_answer, header_text};
 use crate::authorization::grants::resource_indicator::resource_indicator_of;
 use crate::authorization::grants::{
     AuthorizationCodeGrant, GenerateAuthorizationCode, parse_scope,
@@ -382,10 +382,8 @@ async fn authorize_client<T: OAuth2Types>(
     let client_id = client_id
         .filter(|id| !id.is_empty())
         .ok_or_else(|| invalid_request("client_id parameter required"))?;
-    let client = context
-        .client_service()
-        .get(client_id)
-        .await?
+    let client = fixed_answer(context.client_service().get(client_id).await)?
+        .flatten()
         .ok_or_else(|| OAuth2Error::new(ErrorCode::InvalidClient, "client not found"))?;
     assert_grant_authorized(&client, &GrantType::AuthorizationCode)?;
     Ok(client)

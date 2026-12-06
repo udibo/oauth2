@@ -1,1 +1,52 @@
-[]
+[
+  {
+    "id": "errors.headers.application-error-filtered",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/490"
+  },
+  {
+    "id": "fixed-answers.authorize.client-lookup-refused",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  },
+  {
+    "id": "fixed-answers.introspect.claims-fail",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  },
+  {
+    "id": "fixed-answers.introspect.claims-refused",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  },
+  {
+    "id": "fixed-answers.introspect.policy-refused",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  },
+  {
+    "id": "fixed-answers.introspect.token-lookup-fails",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  },
+  {
+    "id": "fixed-answers.revoke.token-lookup-fails",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  },
+  {
+    "id": "fixed-answers.token.client-lookup-fails",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  },
+  {
+    "id": "fixed-answers.token.client-lookup-refused",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  },
+  {
+    "id": "fixed-answers.token.client-lookup-unavailable",
+    "reason": "The Go harness does not implement the options.faults seed option yet (HARNESS.md, Faults), so the application code never fails.",
+    "issue": "https://github.com/udibo/oauth2/issues/504"
+  }
+]

@@ -47,3 +47,27 @@ scenarios:
           basic: { username: service, password: service-secret }
           form: { grant_type: client_credentials, scope: [read, write] }
         expect: { status: 400, json: { error: invalid_request } }
+
+  - id: errors.headers.application-error-filtered
+    title: An application error keeps only the headers spec/errors.yaml allows on its code
+    seed:
+      options:
+        faults:
+          token_policy:
+            error: temporarily_unavailable
+            status: 503
+            headers: { retry-after: "5", set-cookie: "planted=1", location: /elsewhere, x-application: "1" }
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        expect:
+          status: 503
+          headers:
+            retry-after: "5"
+            cache-control: { $includes: no-store }
+            set-cookie: { $absent: true }
+            location: { $absent: true }
+            x-application: { $absent: true }
+          json: { error: temporarily_unavailable }
