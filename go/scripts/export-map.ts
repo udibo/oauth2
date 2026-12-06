@@ -19,6 +19,7 @@ const implemented: Record<string, string> = {
   Authorization: "Authorization", authorizationFromClaims: "AuthorizationFromClaims", AuthorizationInit: "Authorization fields",
   AuthorizationFailure: "AuthorizationFailure", OrganizationContext: "OrganizationContext", OrganizationMatch: "OrganizationID and OrganizationSlug",
   OrganizationRequirement: "OrganizationRequirement", RequireConditions: "RequireConditions",
+  DeviceAuthorizationOptions: "Scope argument to DirectClient.StartDeviceAuthorization", DeviceAuthorizationResponse: "DeviceAuthorizationResponse", PollDeviceTokenOptions: "PollDeviceTokenOptions",
   AuthRequestRecord: "AuthRequestRecord", AuthRequestStorage: "AuthRequestStorage",
   MemoryAuthRequestStorage: "MemoryAuthRequestStorage", MemoryAuthRequestStorageOptions: "NewMemoryAuthRequestStorage parameters",
   runAuthRequestStorageContractTests: "contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests",

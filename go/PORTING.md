@@ -490,6 +490,15 @@ A rejected challenge always fails. The password range lookup uses HTTPS,
 disables redirects, requests padding and sends only the five-character hash
 prefix. Its outage observer receives no password or digest.
 
+## Direct device authorization
+
+`DirectClient.StartDeviceAuthorization` returns the user instructions, the
+minimum poll interval and expiry derived from the injected clock.
+`PollDeviceToken` returns credentials to the caller. It handles RFC 8628
+pending and slow-down responses, retains the increased interval for later
+polls, and stops at expiry or cancellation. Tests can supply a wait function
+that advances their clock.
+
 ## External identity providers
 
 `identity/external.Flow` drives a provider using the injected clock. Store the
