@@ -20,13 +20,13 @@ import (
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
 	// DPoPKey binds token and resource requests to an ES256 key.
-	DPoPKey                              *DPoPKey
-	Issuer, ClientID, ClientSecret       string
-	TokenEndpoint, IntrospectionEndpoint string
-	TokenEndpointAuthMethod              ClientAuthMethod
-	Clock                                Clock
-	DiscoveryCache                       DiscoveryCache
-	HTTPClient                           *http.Client
+	DPoPKey                                                           *DPoPKey
+	Issuer, ClientID, ClientSecret                                    string
+	TokenEndpoint, IntrospectionEndpoint, DeviceAuthorizationEndpoint string
+	TokenEndpointAuthMethod                                           ClientAuthMethod
+	Clock                                                             Clock
+	DiscoveryCache                                                    DiscoveryCache
+	HTTPClient                                                        *http.Client
 	// AllowLoopbackHTTP permits HTTP for literal loopback destinations.
 	// Browser-facing redirect URIs may also use the exact localhost name.
 	AllowLoopbackHTTP bool
@@ -53,7 +53,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	if o.ClientID == "" || o.Clock == nil {
 		return nil, errors.New("client ID and clock required")
 	}
-	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" {
+	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" && o.DeviceAuthorizationEndpoint == "" {
 		return nil, errors.New("issuer or explicit endpoint required")
 	}
 	if o.TokenEndpointAuthMethod == "" {
@@ -75,7 +75,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	default:
 		return nil, errors.New("unknown client authentication method")
 	}
-	for _, value := range []string{o.Issuer, o.TokenEndpoint, o.IntrospectionEndpoint} {
+	for _, value := range []string{o.Issuer, o.TokenEndpoint, o.IntrospectionEndpoint, o.DeviceAuthorizationEndpoint} {
 		if value != "" {
 			if err := safeEndpoint(value, o.AllowLoopbackHTTP); err != nil {
 				return nil, err

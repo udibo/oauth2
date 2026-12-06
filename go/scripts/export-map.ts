@@ -6,6 +6,7 @@ import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_expo
 
 const implemented: Record<string, string> = {
   RotatingSigningKeyProviderOptions: "current and previous arguments to NewRotatingSigningKeys",
+  githubProvider: "external.NewGitHubProvider", GithubProviderOptions: "external.GitHubOptions",
   APPLE_AUDIENCE: "external.AppleAudience", APPLE_CLIENT_SECRET_MAX_TTL_SECONDS: "external.MaxAppleClientSecretLifetime", DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS: "external.DefaultAppleClientSecretLifetime",
   generateAppleClientSecret: "external.GenerateAppleClientSecret", createAppleClientSecretFactory: "external.NewAppleClientSecretFactory",
   AppleClientSecretFactory: "external.AppleClientSecretFactory", AppleClientSecretOptions: "external.AppleClientSecretOptions",
@@ -21,6 +22,7 @@ const implemented: Record<string, string> = {
   Authorization: "Authorization", authorizationFromClaims: "AuthorizationFromClaims", AuthorizationInit: "Authorization fields",
   AuthorizationFailure: "AuthorizationFailure", OrganizationContext: "OrganizationContext", OrganizationMatch: "OrganizationID and OrganizationSlug",
   OrganizationRequirement: "OrganizationRequirement", RequireConditions: "RequireConditions",
+  DeviceAuthorizationOptions: "Scope argument to DirectClient.StartDeviceAuthorization", DeviceAuthorizationResponse: "DeviceAuthorizationResponse", PollDeviceTokenOptions: "PollDeviceTokenOptions",
   AuthRequestRecord: "AuthRequestRecord", AuthRequestStorage: "AuthRequestStorage",
   MemoryAuthRequestStorage: "MemoryAuthRequestStorage", MemoryAuthRequestStorageOptions: "NewMemoryAuthRequestStorage parameters",
   runAuthRequestStorageContractTests: "contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests",
