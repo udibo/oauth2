@@ -62,6 +62,8 @@ const implemented: Record<string, string> = {
   seal: "oauthcrypto.SealKey.Seal", unseal: "oauthcrypto.SealKey.Open",
   ClientCredentialsGrant: "ClientCredentialsGrant",
   SessionData:"bff.Session",SessionSummary:"identity.SessionSummary",RevocableSessionService:"identity.RevocableSessions",ListableSessionService:"identity.ListableSessions",
+  EncryptedCookieSessionStore: "bff.EncryptedCookieOptions and bff.CookieKeys",
+  EncryptedCookieAuthRequestStorage: "bff.EncryptedCookieOptions and bff.CookieKeys",
   BackchannelLogoutSubject: "LogoutSubject", HonoBffBackchannelOptions: "bff.BackchannelLogoutOptions",
   BackchannelLogoutStore: "bff.BackchannelLogoutStore", supportsBackchannelLogout: "bff.BackchannelLogoutOptions.Store (required interface)",
   runSessionStoreContractTests:"contracttest.BFFSessions",
@@ -86,8 +88,7 @@ const implemented: Record<string, string> = {
 };
 const partial: Record<string, [string, number]> = {
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
-  MemorySessionStore:["bff.MemorySessionStore",432],EncryptedCookieSessionStore:["bff.CookieKeys.OpenSession and SealSession",432],
-  EncryptedCookieAuthRequestStorage:["bff.CookieKeys.OpenPending and SealPending",432],
+  MemorySessionStore:["bff.MemorySessionStore",432],
   verifyLegacyPassword:["identity.VerifyImportedPassword (bcrypt and scrypt)",430],
   PasskeyService:["identity/passkey.Service",431],PasskeyServiceOptions:["identity/passkey.Options",431],
   MfaService:["identity.MFA",430], PasswordIdentityService:["identity.PasswordHasher",430],

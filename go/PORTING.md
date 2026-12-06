@@ -269,6 +269,17 @@ resolver supplies the displayed user. Stores match issuer and client first,
 then SID if present, or subject otherwise. Revocation also invalidates an
 outstanding refresh lease.
 
+Set `EncryptedCookies` to store the session and pending PKCE records in
+authenticated browser cookies. Supply a key ring and a `CookieUses` backend
+shared by all replicas. The backend serializes uses of a ciphertext digest and
+remembers spent digests until expiry. Session contents, refresh tokens and
+PKCE verifiers stay in the cookies. `MemoryCookieUses` serves a single
+process. Restarting it discards its spent digests. Use a durable coordinator
+when replay protection must survive restarts. The original session creation
+time bounds its lifetime across refreshes. The handler re-seals the cookie
+after rotation and consumes the previous value. Issuer-initiated logout
+requires the stateful store because it looks up sessions by issuer identity.
+
 The pending cookie preserves an omitted `maxAge`, explicit JSON null, and a
 numeric value including zero. The zero `RecordedMaxAge` identifies older
 records that omitted the field. `NoMaxAgeRequested()` encodes explicit null
