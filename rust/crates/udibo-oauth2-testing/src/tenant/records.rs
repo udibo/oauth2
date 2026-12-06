@@ -523,14 +523,16 @@ impl FakeTenantSignIn {
         self
     }
 
-    /// Sets the browser and address a new session reports.
+    /// Sets the browser a new session reports.
     #[must_use]
-    pub fn from_device(
-        mut self,
-        user_agent: impl Into<String>,
-        ip_address: impl Into<String>,
-    ) -> Self {
+    pub fn with_user_agent(mut self, user_agent: impl Into<String>) -> Self {
         self.user_agent = Some(user_agent.into());
+        self
+    }
+
+    /// Sets the address a new session reports.
+    #[must_use]
+    pub fn with_ip_address(mut self, ip_address: impl Into<String>) -> Self {
         self.ip_address = Some(ip_address.into());
         self
     }
