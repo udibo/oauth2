@@ -149,6 +149,14 @@ func TestClientOperationsMarkUpstreamFailures(t *testing.T) {
 		{"resource request", func() error { _, err := c.DoResource(ctx, req, srv.URL, token); return err }},
 		{"resource with refresh", func() error { _, _, err := c.DoResourceWithRefresh(ctx, req, srv.URL, token); return err }},
 		{"ID token verification", func() error { _, err := c.VerifyIDToken(ctx, token, ""); return err }},
+		{"logout token verification", func() error { _, err := c.VerifyLogoutToken(ctx, "bad"); return err }},
+		{"missing logout token", func() error {
+			_, err := c.VerifyLogoutToken(ctx, "")
+			if !errors.Is(err, oauth2.ErrInvalidLogoutToken) {
+				t.Error("logout token cause lost")
+			}
+			return err
+		}},
 		{"logout", func() error { _, err := c.EndSessionURL(ctx, "http://app.example/bye", ""); return err }},
 		{"transport timeout", func() error { _, err := timeout.ClientCredentialsToken(ctx, oauth2.Scope{}); return err }},
 	} {
