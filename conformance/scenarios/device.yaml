@@ -145,3 +145,11 @@ scenarios:
           basic: { username: service, password: service-secret }
           form: { scope: read }
         expect: { status: 400, json: { error: unauthorized_client } }
+
+  - id: device.authorization.unknown-scope-rejected
+    title: A device authorization request for a scope outside the server's vocabulary answers invalid_scope
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read admin }
+        expect: { status: 400, json: { error: invalid_scope, device_code: { $absent: true } } }

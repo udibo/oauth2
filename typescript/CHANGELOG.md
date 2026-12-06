@@ -1,3 +1,13 @@
+## [0.108.0](https://github.com/udibo/oauth2/compare/0.107.0...0.108.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** refuse requested scopes outside scopesSupported (#638)
+
+### Bug Fixes
+
+* **server:** refuse requested scopes outside scopesSupported ([#638](https://github.com/udibo/oauth2/issues/638)) ([667040b](https://github.com/udibo/oauth2/commit/667040bf203851a795433d1f221b08902f57e7e7)), closes [#331](https://github.com/udibo/oauth2/issues/331) [#331](https://github.com/udibo/oauth2/issues/331)
+
 ## [0.107.0](https://github.com/udibo/oauth2/compare/0.106.1...0.107.0) (2026-12-06)
 
 ### Features
