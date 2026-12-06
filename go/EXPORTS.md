@@ -108,7 +108,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthorizationServerGrants` | typed grant fields and Extras on AuthorizationServerOptions | Available |
 | `AuthorizationServerServices` | ServerServices | Available |
 | `AuthorizationServerContext` | AuthorizationServerResolver and AuthorizationServerOptions | Available |
-| `AuthorizationServerOptions` | AuthorizationServerOptions | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizationServerOptions` | AuthorizationServerOptions | Available |
 | `RotatedOutRevocationEvent` | RefreshFamilyEvent | Available |
 | `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticateUserFn` | AuthorizationCodeGrant.Authenticate | Available |
@@ -120,7 +120,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ENDPOINT_PATHS` | ServerEndpoints and string(ServerEndpoint) | Available |
 | `ENDPOINT_METHODS` | ServerEndpoint.Methods | Available |
 | `AuthorizationServerConstructor` | NewAuthorizationServer and AuthorizationServerResolver | Available |
-| `AuthorizationServer` | AuthorizationServer | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizationServer` | AuthorizationServer and NewKeyedAuthorizationServer | Available |
 | `localAuthServerFetch` | oauthtest.Server.HTTPClient or net/http/httptest with AuthorizationServer | Available |
 | `AuthenticatedClient` | AuthenticatedClient | Available |
 | `authenticateRequestClient` | AuthenticateClient | Available |
@@ -141,8 +141,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `saveIssuedToken` | TokenStore.Save (atomic access and refresh pair) | Available |
 | `TokenRequest` | GrantRequest.Request and Form | Available |
 | `TokenRequestBinding` | GrantRequest.Confirmation | Available |
-| `AuthorizationCodeGrant` | AuthorizationCodeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant.Approve and AuthorizationServerOptions | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `AuthorizationCodeGrant` | AuthorizationCodeGrant (mandatory PKCE) | Partial · [#613](https://github.com/udibo/oauth2/issues/613) |
+| `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant, including Authenticate, Consent and IssueCode (mandatory PKCE) | Partial · [#613](https://github.com/udibo/oauth2/issues/613) |
 | `AuthorizationCodeGrantServices` | ServerServices and AuthorizationCodeStore | Available |
 | `CodeReuseEvent` | CodeReuseEvent | Available |
 | `GenerateAuthorizationCodeOptions` | AuthorizationCode passed to AuthorizationServer.GenerateAuthorizationCode | Available |
@@ -604,7 +604,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `HonoRoutesOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `HonoAuthorizeHandlerOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `HonoAuthorizationServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `HonoAuthorizationServer` | AuthorizationServer.ServeHTTP | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
+| `HonoAuthorizationServer` | AuthorizationServer.ServeHTTP | Available |
 
 ## `@udibo/oauth2/hono/bff`
 
@@ -692,7 +692,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExpressRoutesOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressAuthorizeHandlerOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressAuthorizationServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressAuthorizationServer` | AuthorizationServer.ServeHTTP | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
+| `ExpressAuthorizationServer` | AuthorizationServer.ServeHTTP | Available |
 | `ExpressMiddleware` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressNextFunction` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressRequestLike` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |

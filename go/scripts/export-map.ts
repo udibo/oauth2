@@ -106,6 +106,8 @@ const implemented: Record<string, string> = {
   SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
   generateSigningKey: "GenerateSigningKey", GenerateSigningKeyOptions: "algorithm argument to GenerateSigningKey",
   exportSigningKeyJwk: "json.Marshal on the private jose.JSONWebKey", importSigningKeyJwk: "ImportSigningKey",
+  AuthorizationServer: "AuthorizationServer and NewKeyedAuthorizationServer", AuthorizationServerOptions: "AuthorizationServerOptions",
+  HonoAuthorizationServer: "AuthorizationServer.ServeHTTP", ExpressAuthorizationServer: "AuthorizationServer.ServeHTTP",
   SigningKeyProvider: "SigningKeyProvider and NewKeyedAuthorizationServer",
   JwtAccessTokenClient: "RegisteredClient.AccessTokenFormat and AccessTokenAlgorithm",
   publicSuffixListInfo: "PublicSuffixListInfo",
@@ -337,13 +339,13 @@ const partial: Record<string, [string, number]> = {
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],
 
-  AuthorizationCodeGrant: ["AuthorizationCodeGrant", 428],
-  AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
+  AuthorizationCodeGrant: ["AuthorizationCodeGrant (mandatory PKCE)", 613],
+  AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant, including Authenticate, Consent and IssueCode (mandatory PKCE)", 613],
 
 
-  AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],
 
-  HonoAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427], ExpressAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427],
+
+
 };
 
 function issue(n: number): string {
