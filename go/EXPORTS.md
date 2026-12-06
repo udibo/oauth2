@@ -353,7 +353,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `DEFAULT_PBKDF2_ITERATIONS` | identity.DefaultPasswordIterations | Available |
 | `generateSalt` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `hashPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `hashPassword` | oauthcrypto.PasswordHash (raw digest) | Available |
 | `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
 | `PasswordCredential` | identity.PasswordCredential | Available |
 | `PasswordHasherLike` | identity.CredentialHasher | Available |
@@ -361,11 +361,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasswordIdentityService` | identity.PasswordHasher | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `PasswordIdentityServiceOptions` | identity.PasswordHasher fields | Available |
 | `PBKDF2_SHA256` | identity.PBKDF2SHA256 | Available |
-| `verifyPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `classifyIdentifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `createIdentifierResolver` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentifierKind` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentifierLookups` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `verifyPassword` | identity.PasswordHasher.Verify with credential parameters | Available |
+| `classifyIdentifier` | identity.ClassifyIdentifier | Available |
+| `createIdentifierResolver` | identity.IdentifierLookups.Resolve | Available |
+| `IdentifierKind` | identity.IdentifierKind | Available |
+| `IdentifierLookups` | identity.IdentifierLookups | Available |
 | `CreatedToken` | identity.CreatedToken | Available |
 | `CreateTokenOptions` | identity.TokenOptions | Available |
 | `MemoryTokenFlowStore` | identity.MemoryTokenFlowStore | Available |
@@ -390,11 +390,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SIGN_IN_LINK_BINDING_PARAM` | identity.SignInLinkBindingParam | Available |
 | `SignInLinkBinding` | identity.SignInLinkBinding | Available |
 | `verifySignInLinkBinding` | identity.VerifySignInLinkBinding | Available |
-| `isRecentlyAuthenticated` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `isRecentlyAuthenticated` | identity.RecentlyAuthenticated | Available |
 | `ListableSessionService` | identity.ListableSessions | Available |
 | `RevocableSessionService` | identity.RevocableSessions | Available |
 | `SessionSummary` | identity.SessionSummary | Available |
-| `supportsSessionListing` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `supportsSessionListing` | Go type assertion to identity.ListableSessions | Available |
 | `ConsumeSignInLinkOptions` | identity.ConsumeSignInLinkOptions | Available |
 | `ConsumeSignInLinkResult` | identity.LinkResult | Available |
 | `IdentityRateLimiters` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -441,18 +441,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RateLimiterOptions` | identity.RateLimiter | Available |
 | `RateLimitResult` | identity.RateLimitResult | Available |
 | `RateLimitStore` | identity.RateLimitStore | Available |
-| `CaptchaOutcome` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `CaptchaProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `CaptchaVerifyContext` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `CaptchaVerifyResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `verifyCaptcha` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `VerifyCaptchaOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `CaptchaOutcome` | identity.CaptchaOutcome | Available |
+| `CaptchaProvider` | identity.CaptchaProvider | Available |
+| `CaptchaVerifyContext` | identity.CaptchaContext | Available |
+| `CaptchaVerifyResult` | identity.CaptchaResult | Available |
+| `verifyCaptcha` | identity.VerifyCaptcha | Available |
+| `VerifyCaptchaOptions` | identity.CaptchaOptions | Available |
 | `assertPasswordPolicy` | identity.PasswordPolicy.Require | Available |
 | `checkPasswordPolicy` | identity.PasswordPolicy.Check | Available |
 | `PasswordPolicy` | identity.PasswordPolicy | Available |
 | `PasswordPolicyResult` | issue strings returned by identity.PasswordPolicy.Check | Available |
-| `BreachedPasswordOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `breachedPasswordValidator` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `BreachedPasswordOptions` | identity.BreachedPasswordOptions | Available |
+| `breachedPasswordValidator` | identity.NewBreachedPasswordValidator | Available |
 
 ## `@udibo/oauth2/identity/external`
 
