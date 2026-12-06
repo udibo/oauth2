@@ -89,7 +89,7 @@ const implemented: Record<string, string> = {
   signJwt:"SigningKeys.SignJWT", verifyJwt:"VerifyJWT", VerifyJwtOptions:"JWTVerificationOptions; AuthorizationServer end-session handler for expired logout hints",
   AccessTokenFormat:"RegisteredClient.AccessTokenFormat", ClientCredentials:"DirectClientOptions.ClientID and ClientSecret",
   IntrospectionResponse:"map[string]json.RawMessage returned by DirectClient.Introspect", OAuth2Types:"Client and User interfaces with application-defined concrete models",
-  ScopeSyntaxError:"*Error with code invalid_scope", OAuth2ErrorClass:"NewError and *Error", OAuth2ProblemDetailsExtensions:"ErrorOptions.Extensions",
+  ScopeSyntaxError:"ErrScopeSyntax, checked with errors.Is", OAuth2ErrorClass:"NewError and *Error", OAuth2ProblemDetailsExtensions:"ErrorOptions.Extensions",
   AuthorizeParameters:"url.Values on the authorization request", AuthorizationServerMetadata:"map[string]json.RawMessage returned by DirectClient.Discover",
   ErrorResponse:"Error.Write with OAuthFormat", OAuth2ErrorCode:"ErrorOptions.Code and Error.Code", BasicAuth:"name, password and validity returned by ParseBasicAuth",
   timingSafeEqualString:"crypto/subtle.ConstantTimeCompare on []byte", base64urlEncode:"encoding/base64.RawURLEncoding.EncodeToString",
