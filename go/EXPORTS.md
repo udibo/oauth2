@@ -165,10 +165,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SIGNING_ALGORITHMS` | SigningAlgorithms | Available |
 | `SigningAlgorithm` | JOSE algorithm string | Available |
 | `SigningKey` | jose.JSONWebKey | Available |
-| `SigningKeyProvider` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `SigningKeyProvider` | SigningKeyProvider and NewKeyedAuthorizationServer | Available |
 | `signJwt` | SigningKeys.SignJWT | Available |
 | `StaticSigningKeyProvider` | NewSigningKeys | Available |
-| `JwtAccessTokenClient` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `JwtAccessTokenClient` | RegisteredClient.AccessTokenFormat and AccessTokenAlgorithm | Available |
 | `TokenSize` | TokenSize | Available |
 | `verifyJwt` | VerifyJWT | Available |
 | `VerifyJwtOptions` | JWTVerificationOptions; AuthorizationServer end-session handler for expired logout hints | Available |
@@ -272,7 +272,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `isPublicSuffix` | IsPublicSuffix | Available |
-| `publicSuffixListInfo` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `publicSuffixListInfo` | PublicSuffixListInfo | Available |
 
 ## `@udibo/oauth2/client`
 
@@ -313,7 +313,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DiscoveryCache` | DiscoveryCache | Available |
 | `DiscoveryCacheEntry` | DiscoveryEntry | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
-| `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache parameters | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
+| `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache, DefaultDiscoveryTTL, DefaultDiscoveryCacheMaxEntries and DiscoveryNeverExpires | Available |
 | `AuthenticatedEvent` | ClientAuthenticated and ClientEvent.Tokens | Available |
 | `ErrorEvent` | ClientFailed and ClientEvent.Err | Available |
 | `LoggedOutEvent` | ClientLoggedOut and ClientEvent.Reason | Available |
@@ -480,7 +480,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DiscoveryCache` | DiscoveryCache | Available |
 | `DiscoveryCacheEntry` | DiscoveryEntry | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
-| `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache parameters | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
+| `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache, DefaultDiscoveryTTL, DefaultDiscoveryCacheMaxEntries and DiscoveryNeverExpires | Available |
 | `googleProvider` | external.NewGoogleProvider | Available |
 | `GoogleProviderOptions` | external.GoogleOptions | Available |
 | `githubProvider` | external.NewGitHubProvider | Available |
@@ -652,7 +652,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `createAuthenticatedTestSession` | bff.TestSessions.CreateAuthenticated | Available |
 | `forceTokenExpiry` | bff.TestSessions.ForceTokenExpiry | Available |
 | `readTestSession` | bff.TestSessions.Read | Available |
-| `SessionStoreContractOptions` | fixture factory passed to contracttest.BFFSessions | Available |
+| `SessionStoreContractOptions` | factory returning contracttest.SessionFixture | Available |
 | `runSessionStoreContractTests` | contracttest.BFFSessions | Available |
 
 ## `@udibo/oauth2/hono/identity`
@@ -849,11 +849,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `FakeTenantTokenRequest` | tenant.TokenRequest | Available |
 | `FakeTenantUser` | tenant.User | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
 | `TestPasskeyAlgorithm` | passkey.Algorithm | Available |
-| `TestPasskeyAuthenticateOptions` | credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `TestPasskeyAuthenticateOptions` | oauthtest.AssertionOptions | Available |
 | `TestPasskeyAuthenticator` | oauthtest.PasskeyAuthenticator | Available |
 | `TestPasskeyAuthenticatorOptions` | oauthtest.PasskeyAuthenticatorOptions | Available |
 | `TestPasskeyCredential` | oauthtest.TestCredential | Available |
-| `TestPasskeyRegisterOptions` | new authenticator profile or a passkey.RegistrationResponse for a verifier test | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `TestPasskeyRegisterOptions` | oauthtest.RegistrationOptions and passkey.RegistrationResponse for malformed registration inputs | Available |
 
 ## `@udibo/oauth2/testing/contract`
 
@@ -866,8 +866,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ContractTokenStore` | contracttest.FamilyStore | Available |
 | `runTokenStoreContractTests` | contracttest.TokenPersistence (bound client and verifier) | Available |
 | `TokenStoreContractOptions` | fixture factory passed to contracttest.TokenPersistence | Available |
-| `runTokenGeneratorContractTests` | contracttest.TokenGenerator | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runTokenPolicyContractTests` | contracttest.TokenPolicy | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runTokenGeneratorContractTests` | contracttest.TokenGenerator | Available |
+| `runTokenPolicyContractTests` | contracttest.TokenPolicy | Available |
 | `TokenGeneratorContractOptions` | arguments to contracttest.TokenGenerator | Available |
 | `TokenPolicyContractOptions` | arguments to contracttest.TokenPolicy | Available |
 | `runTokenExchangeContractTests` | contracttest.Delegation | Available |
@@ -884,11 +884,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `CodeExchangeBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
 | `CodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
 | `CodeExchangeContractServices` | contracttest.ExchangeStore and GrantSubject | Available |
-| `runCodeExchangeContractTests` | contracttest.CodeExchange and CodeClaims | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runCodeExchangeContractTests` | contracttest.CodeExchange, CodeClaims, HeldClaims and grant replay integration tests | Available |
 | `DeviceCodeExchangeBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
 | `DeviceCodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
 | `DeviceCodeExchangeContractServices` | contracttest.ExchangeStore and GrantSubject | Available |
-| `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange and CodeClaims | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
 | `runTokenReaderContractTests` | contracttest.TokenReader | Available |
 | `TokenReaderContractFixture` | reader, expected token and rejected token passed to contracttest.TokenReader | Available |
 | `TokenReaderContractOptions` | arguments to contracttest.TokenReader | Available |
@@ -927,13 +927,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IdentityUserStoreContractFixture` | contracttest.IdentityUserFixture | Available |
 | `IdentityUserStoreContractOptions` | contracttest.IdentityUsers parameters | Available |
 | `runIdentityUserStoreContractTests` | contracttest.IdentityUsers | Available |
-| `IdentitySessionContractState` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `ListableSessionServiceContractFixture` | contracttest.BFFSessionStore and an injected clock | Available |
-| `ListableSessionServiceContractOptions` | fixture factory passed to contracttest.BFFSessions | Available |
-| `RevocableSessionServiceContractFixture` | contracttest.BFFSessionStore and an injected clock | Available |
-| `RevocableSessionServiceContractOptions` | fixture factory passed to contracttest.BFFSessions | Available |
-| `runListableSessionServiceContractTests` | contracttest.BFFSessions | Available |
-| `runRevocableSessionServiceContractTests` | contracttest.BFFSessions | Available |
+| `IdentitySessionContractState` | contracttest.SessionState | Available |
+| `ListableSessionServiceContractFixture` | contracttest.SessionFixture | Available |
+| `ListableSessionServiceContractOptions` | factory returning contracttest.SessionFixture | Available |
+| `RevocableSessionServiceContractFixture` | contracttest.SessionFixture | Available |
+| `RevocableSessionServiceContractOptions` | factory returning contracttest.SessionFixture | Available |
+| `runListableSessionServiceContractTests` | contracttest.ListableSessions | Available |
+| `runRevocableSessionServiceContractTests` | contracttest.RevocableSessions | Available |
 
 ## `@udibo/oauth2/crypto`
 

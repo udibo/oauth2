@@ -169,6 +169,12 @@ Its optional `LogOnly` mode reports observed limits and account locks
 through `IdentityEvent.Enforced`. Credential verification and protection
 store errors still determine whether the service can authenticate a user.
 
+The test authenticator accepts per-ceremony registration and assertion options,
+including an offered algorithm, a same-RP origin, UV and backup flags, and
+a reported counter. Its stored key always has the matching COSE algorithm.
+Verifier tests that need malformed registration data supply a
+`passkey.RegistrationResponse` directly. The fixture never uses real user keys.
+
 For a standalone signed claims object, use `SigningKeys.SignJWT` and
 `VerifyJWT` with a trusted public JWK and an injected clock. The signing key
 determines the protected algorithm and key ID. The caller can set the token
@@ -803,8 +809,28 @@ belongs to a login session. A third-party credential records its origin and
 survives the session ending. The account session routes list, revoke and
 protect the current session using the presented credential.
 
+A `SigningKeyProvider` returns an immutable `SigningKeys` snapshot. Use
+`NewKeyedAuthorizationServer` to bind the snapshot to one complete HTTP
+request, including discovery, JWKS, token generation and grant processing.
+The builder retains the application's stores across rotations. A failed key
+lookup refuses the request. Standalone JWT generators accept the same
+provider. `PublicSuffixListInfo()` reports the exact snapshot from the
+compiled Go public suffix dependency.
+
 Introspection and JWKS readers accept a `ClaimProjection` when application
 models need verified extension fields. The reader checks each model ID against
 the original claim. Each callback gets its own copy. The introspection reader
 bounds the HTTP call to five seconds and 64 KiB by default. Configure its
 `Timeout` or `MaxResponseBytes` to use another positive bound.
+
+A direct client holds a validated discovery document until the exact expiry
+reported by an external cache. Concurrent callers share one resolution.
+Use `DiscoveryNeverExpires` for an explicitly unlimited cache lifetime.
+`MemoryDiscoveryCache.Clear` drops retained entries and leaves callers
+already waiting on a load attached to it.
+
+Identity store authors can run `contracttest.RevocableSessions` and
+`contracttest.ListableSessions` independently. A `SessionFixture` seeds
+application-owned display IDs and reports whether their credentials are still
+live, including revoked, expired and idle-timed-out states. The BFF contract
+uses the same suites with its native cookies and public session IDs.

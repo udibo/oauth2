@@ -60,10 +60,11 @@ type DirectClientOptions struct {
 }
 
 type DirectClient struct {
-	options DirectClientOptions
-	http    *http.Client
-	cache   DiscoveryCache
-	idKeys  *MemoryDiscoveryCache
+	options       DirectClientOptions
+	http          *http.Client
+	cache         DiscoveryCache
+	discoveryMemo *MemoryDiscoveryCache
+	idKeys        *MemoryDiscoveryCache
 }
 
 // Issuer returns the configured issuer identifier.
@@ -160,7 +161,11 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 		}
 		client.Transport = publicTransport()
 	}
-	return &DirectClient{options: o, http: client, cache: cache, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1)}, nil
+	var memo *MemoryDiscoveryCache
+	if o.DiscoveryCache != nil {
+		memo = NewMemoryDiscoveryCache(o.Clock, DefaultDiscoveryTTL, 1)
+	}
+	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1)}, nil
 }
 
 func protocolHTTPClient(source *http.Client) *http.Client {
@@ -322,6 +327,21 @@ func (c *DirectClient) Discover(ctx context.Context) (result map[string]json.Raw
 	if issuer == "" {
 		return nil, errors.New("missing issuer for endpoint discovery")
 	}
+	load := func(ctx context.Context) (DiscoveryEntry, error) { return c.discoveryEntry(ctx, issuer) }
+	var entry DiscoveryEntry
+	var err error
+	if c.discoveryMemo == nil {
+		entry, err = load(ctx)
+	} else {
+		entry, err = c.discoveryMemo.resolveEntry(ctx, issuer, load)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return readMembers(entry.Metadata)
+}
+
+func (c *DirectClient) discoveryEntry(ctx context.Context, issuer string) (DiscoveryEntry, error) {
 	entry, err := c.cache.Resolve(ctx, issuer, func(ctx context.Context) (json.RawMessage, error) {
 		var last error
 		for _, path := range []string{"/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"} {
@@ -342,19 +362,19 @@ func (c *DirectClient) Discover(ctx context.Context) (result map[string]json.Raw
 		return nil, last
 	})
 	if err != nil {
-		return nil, err
+		return DiscoveryEntry{}, err
 	}
 	fields, err := readMembers(entry.Metadata)
 	if err != nil {
-		return nil, err
+		return DiscoveryEntry{}, err
 	}
 	if strings.TrimSuffix(memberString(fields, "issuer"), "/") != issuer {
-		return nil, errors.New("cached discovery issuer mismatch")
+		return DiscoveryEntry{}, errors.New("cached discovery issuer mismatch")
 	}
 	if err := validateEndpoints(fields, c.options.AllowLoopbackHTTP); err != nil {
-		return nil, err
+		return DiscoveryEntry{}, err
 	}
-	return fields, nil
+	return entry, nil
 }
 
 func validateEndpoints(fields map[string]json.RawMessage, allowLoopback bool) error {
