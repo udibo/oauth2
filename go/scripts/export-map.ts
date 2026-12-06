@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
 const implemented: Record<string, string> = {
+  Authorization: "Authorization", authorizationFromClaims: "AuthorizationFromClaims", AuthorizationInit: "Authorization fields",
+  AuthorizationFailure: "AuthorizationFailure", OrganizationContext: "OrganizationContext", OrganizationMatch: "OrganizationID and OrganizationSlug",
+  OrganizationRequirement: "OrganizationRequirement", RequireConditions: "RequireConditions",
   AuthRequestRecord: "AuthRequestRecord", AuthRequestStorage: "AuthRequestStorage",
   MemoryAuthRequestStorage: "MemoryAuthRequestStorage", MemoryAuthRequestStorageOptions: "NewMemoryAuthRequestStorage parameters",
   runAuthRequestStorageContractTests: "contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests",
@@ -19,6 +22,12 @@ const implemented: Record<string, string> = {
   ConsumeSignInLinkOptions: "identity.ConsumeSignInLinkOptions", ConsumeSignInLinkResult: "identity.LinkResult", UnlockAccountResult: "identity.LinkResult",
   VerifySignInCodeResult: "user ID returned by identity.Service.VerifySignInCode", VerifyEmailInput: "identity.Service.VerifyEmail arguments",
   ResolvedToken: "identity.TokenFlowRecord", TokenPurpose: "identity.Purpose* constants",
+  classifyIdentifier: "identity.ClassifyIdentifier", IdentifierKind: "identity.IdentifierKind", IdentifierLookups: "identity.IdentifierLookups", createIdentifierResolver: "identity.IdentifierLookups.Resolve",
+  BreachedPasswordOptions: "identity.BreachedPasswordOptions", breachedPasswordValidator: "identity.NewBreachedPasswordValidator",
+  CaptchaOutcome: "identity.CaptchaOutcome", CaptchaProvider: "identity.CaptchaProvider", CaptchaVerifyContext: "identity.CaptchaContext",
+  CaptchaVerifyResult: "identity.CaptchaResult", verifyCaptcha: "identity.VerifyCaptcha", VerifyCaptchaOptions: "identity.CaptchaOptions",
+  isRecentlyAuthenticated: "identity.RecentlyAuthenticated", supportsSessionListing: "Go type assertion to identity.ListableSessions",
+  hashPassword: "oauthcrypto.PasswordHash (raw digest)", verifyPassword: "identity.PasswordHasher.Verify with credential parameters",
   PasswordPolicy: "identity.PasswordPolicy", PasswordPolicyResult: "issue strings returned by identity.PasswordPolicy.Check",
   checkPasswordPolicy: "identity.PasswordPolicy.Check", assertPasswordPolicy: "identity.PasswordPolicy.Require",
   PasswordHasherLike: "identity.CredentialHasher", PasswordIdentityServiceOptions: "identity.PasswordHasher fields",
@@ -53,6 +62,8 @@ const implemented: Record<string, string> = {
   Client: "Client", User: "User", Token: "Token",
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
+  AuthenticationRequest: "AuthorizationPrompt", AuthorizeAuthenticationRequest: "AuthorizationPrompt",
+  AuthenticationOutcome: "AuthorizationApproval", satisfiesAuthenticationRequest: "SatisfiesAuthenticationRequest",
   AccessTokenRequest: "AccessTokenRequest", AuthenticationContext: "AuthenticationContext",
   OAuth2Error: "Error, NewError", OAuth2ErrorOptions: "ErrorOptions",
   toOAuth2Error: "ProtocolError", isOAuth2Error: "errors.As with *Error",

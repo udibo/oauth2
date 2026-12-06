@@ -36,6 +36,16 @@ configured JWT reader. Its refusal or error is final. Other token formats go
 to introspection. Configure the same custom access-token media types through
 `JWKSOptions.Types` when using the local JWKS verifier.
 
+### Resource authorization
+
+`RequireConditions` installs checks after bearer or DPoP authentication.
+The handler evaluates delegated scope first, followed by organization,
+issuer-wide roles, organization roles and permissions. Scope denial uses the
+RFC 6750 challenge. A failed role or permission returns
+`insufficient_permissions` without a bearer challenge. `RequestAuthorization`
+exposes the same verified claims to handlers. A custom scope predicate can
+expand an existing grant only when the token contains at least one scope.
+
 ## Verification
 
 Run these commands from `go/` with shell pipeline failure propagation enabled.
@@ -133,6 +143,13 @@ The BFF callback maps access denial and token refusal to fixed public codes.
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
+The authorization callback reports active authentication with
+`AuthorizationApproval.Reauthenticated`. An existing session alone cannot
+satisfy `prompt=login` or `max_age=0`. A requested maximum age also requires
+a recorded authentication time. Go compares whole seconds and accepts the
+reference's 60-second future clock skew. Callback changes to the prompt or
+maximum age do not alter the controls enforced at issuance.
+
 Extra grants have their own registration list. Client authentication reports
 the check performed. A public client may omit its secret or send an empty
 secret and resolves with method `none`. A nonempty secret for a public client
@@ -451,3 +468,14 @@ Adapters must preserve this field so a reassigned address cannot transfer an
 outstanding code to a different account. The standalone email/purpose OTP
 operations use an empty subject. The application establishes its session and
 applies MFA after successful redemption.
+
+### Optional identity checks
+
+`IdentifierLookups.Resolve` performs one lookup on the trimmed input.
+`RecentlyAuthenticated` uses the supplied current time and rejects future
+timestamps. `VerifyCaptcha` and `NewBreachedPasswordValidator` default to
+refusal when a configured provider is unavailable. TypeScript defaults to
+allowing degraded checks. Set `AllowOnOutage` to select that behavior in Go.
+A rejected challenge always fails. The password range lookup uses HTTPS,
+disables redirects, requests padding and sends only the five-character hash
+prefix. Its outage observer receives no password or digest.

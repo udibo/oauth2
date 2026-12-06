@@ -194,6 +194,12 @@ type ScopeRequirement struct {
 }
 
 func (s ScopeRequirement) allows(granted Scope) bool {
+	if s.Required.Len() == 0 {
+		return true
+	}
+	if granted.Len() == 0 {
+		return false
+	}
 	if s.Satisfies != nil {
 		return s.Satisfies(granted, s.Required)
 	}
@@ -205,13 +211,13 @@ func BearerHandler(reader TokenReader, clock Clock, required []string, next http
 	scopes, err := NewScope(required...)
 	requirement := ScopeRequirement{Required: scopes}
 	if err != nil {
-		requirement.Satisfies = func(Scope, Scope) bool { return false }
+		return protectedHandler(reader, clock, func(Scope) bool { return false }, next, "", nil)
 	}
 	return requirement.BearerHandler(reader, clock, next)
 }
 
 func (s ScopeRequirement) BearerHandler(reader TokenReader, clock Clock, next http.Handler) http.Handler {
-	return protectedHandler(reader, clock, s, next, "", nil)
+	return protectedHandler(reader, clock, s.allows, next, "", nil)
 }
 
 // DPoPHandler accepts bearer credentials and verifies sender-constrained ones
@@ -230,10 +236,10 @@ func (s ScopeRequirement) DPoPHandler(reader TokenReader, clock Clock, next http
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") || replay == nil {
 		return nil, errors.New("public DPoP origin and replay store required")
 	}
-	return protectedHandler(reader, clock, s, next, u.Scheme+"://"+u.Host, &DPoPVerifier{Clock: clock, Replay: replay}), nil
+	return protectedHandler(reader, clock, s.allows, next, u.Scheme+"://"+u.Host, &DPoPVerifier{Clock: clock, Replay: replay}), nil
 }
 
-func protectedHandler(reader TokenReader, clock Clock, required ScopeRequirement, next http.Handler, origin string, verifier *DPoPVerifier) http.Handler {
+func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, next http.Handler, origin string, verifier *DPoPVerifier) http.Handler {
 	if reader == nil || clock == nil || next == nil {
 		panic("oauth2: missing bearer handler dependency")
 	}
@@ -304,7 +310,7 @@ func protectedHandler(reader TokenReader, clock Clock, required ScopeRequirement
 			fail("invalid_token", false)
 			return
 		}
-		if !required.allows(t.Scope) {
+		if !allows(t.Scope) {
 			fail("insufficient_scope", false)
 			return
 		}

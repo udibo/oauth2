@@ -34,9 +34,11 @@ type AuthorizationPrompt struct {
 // AuthorizationApproval is returned by an application's login and consent handler.
 // Scope is the approved subset. An empty scope grants no permissions.
 type AuthorizationApproval struct {
-	User           User
-	Scope          Scope
-	Authentication *AuthenticationContext
+	// Reauthenticated records an active authentication for this request.
+	Reauthenticated bool
+	User            User
+	Scope           Scope
+	Authentication  *AuthenticationContext
 }
 
 type AuthorizationCodeGrant struct {
@@ -46,6 +48,39 @@ type AuthorizationCodeGrant struct {
 }
 
 func (AuthorizationCodeGrant) GrantType() GrantType { return AuthorizationCodeGrantType }
+
+// SatisfiesAuthenticationRequest checks the evidence for prompt=login and
+// max_age in whole seconds. ACR values are preferences, not evidence.
+func SatisfiesAuthenticationRequest(request AuthorizationPrompt, outcome AuthorizationApproval, now time.Time) bool {
+	age := request.MaxAgeSeconds
+	if (slices.Contains(request.Prompt, "login") || age != nil && *age == 0) && !outcome.Reauthenticated {
+		return false
+	}
+	if age == nil {
+		return true
+	}
+	if *age < 0 || outcome.Authentication == nil || outcome.Authentication.AuthTime == nil {
+		return false
+	}
+	auth := outcome.Authentication.AuthTime.Unix()
+	current := now.Unix()
+	if auth > current {
+		return uint64(auth)-uint64(current) <= 60
+	}
+	return *age == 0 || uint64(current)-uint64(auth) <= uint64(*age)
+}
+
+func authenticationValues(raw string) []string {
+	var values []string
+	seen := make(map[string]bool)
+	for v := range strings.SplitSeq(raw, " ") {
+		if v != "" && !seen[v] {
+			seen[v] = true
+			values = append(values, v)
+		}
+	}
+	return values
+}
 
 func validSubset(subset, superset []string) bool {
 	for _, v := range subset {
@@ -190,7 +225,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if s.scopes.Present() && !s.scopes.Contains(scope) {
 		return "", oauthFailure("invalid_scope")
 	}
-	prompt := strings.Fields(q.Get("prompt"))
+	prompt := authenticationValues(q.Get("prompt"))
 	if !validSubset(prompt, []string{"none", "login", "consent"}) || slices.Contains(prompt, "none") && len(prompt) != 1 {
 		return "", oauthFailure("invalid_request")
 	}
@@ -198,9 +233,9 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return "", err
 	}
-	authPrompt := AuthorizationPrompt{Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: strings.Fields(q.Get("acr_values"))}
-	if q.Has("max_age") {
-		age, err := strconv.ParseUint(q.Get("max_age"), 10, 63)
+	authPrompt := AuthorizationPrompt{Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
+	if raw := q.Get("max_age"); raw != "" {
+		age, err := strconv.ParseUint(raw, 10, 53)
 		if err != nil {
 			return "", oauthFailure("invalid_request")
 		}
@@ -209,19 +244,18 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if scope.Has("openid") && (s.options.SigningKeys == nil || reg.IDTokenAlgorithm != "" && !slices.Contains(s.options.SigningKeys.algorithms, reg.IDTokenAlgorithm)) {
 		return "", oauthFailure("invalid_scope")
 	}
-	approval, err := s.options.AuthorizationCode.Approve(r.Context(), r, authPrompt)
+	callbackPrompt := authPrompt
+	callbackPrompt.Prompt = slices.Clone(authPrompt.Prompt)
+	callbackPrompt.MaxAgeSeconds = copyPtr(authPrompt.MaxAgeSeconds)
+	approval, err := s.options.AuthorizationCode.Approve(r.Context(), r, callbackPrompt)
 	if err != nil {
 		return "", err
 	}
 	if approval.User == nil {
 		return "", oauthFailure("access_denied")
 	}
-	if age := authPrompt.MaxAgeSeconds; age != nil {
-		auth := approval.Authentication
-		now := s.options.Services.Clock()
-		if auth == nil || auth.AuthTime == nil || auth.AuthTime.After(now) || now.Unix()-auth.AuthTime.Unix() > *age {
-			return "", oauthFailure("login_required")
-		}
+	if !SatisfiesAuthenticationRequest(authPrompt, approval, s.options.Services.Clock()) {
+		return "", oauthFailure("login_required")
 	}
 
 	sub := GrantSubject{Client: reg.Client, User: approval.User, Scope: approval.Scope}

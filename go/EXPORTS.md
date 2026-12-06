@@ -23,9 +23,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AccessTokenFormat` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `ClientCredentials` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `Client` | Client | Available |
-| `AuthorizeAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticationContext` | AuthenticationContext | Available |
-| `AuthenticationRequest` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `AuthenticationRequest` | AuthorizationPrompt | Available |
 | `ActorClaim` | Actor | Available |
 | `IntrospectionResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `RefreshToken` | RefreshCredential | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
@@ -36,14 +36,14 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2Types` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `Scope` | Scope | Available |
 | `ScopeSyntaxError` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `Authorization` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `authorizationFromClaims` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthorizationFailure` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthorizationInit` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `OrganizationContext` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `OrganizationMatch` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `OrganizationRequirement` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `RequireConditions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `Authorization` | Authorization | Available |
+| `authorizationFromClaims` | AuthorizationFromClaims | Available |
+| `AuthorizationFailure` | AuthorizationFailure | Available |
+| `AuthorizationInit` | Authorization fields | Available |
+| `OrganizationContext` | OrganizationContext | Available |
+| `OrganizationMatch` | OrganizationID and OrganizationSlug | Available |
+| `OrganizationRequirement` | OrganizationRequirement | Available |
+| `RequireConditions` | RequireConditions | Available |
 | `AccessDeniedError` | Error, constructed with the corresponding OAuth error code | Available |
 | `AccountSelectionRequiredError` | Error, constructed with the corresponding OAuth error code | Available |
 | `AuthorizationPendingError` | Error, constructed with the corresponding OAuth error code | Available |
@@ -78,8 +78,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2ErrorClass` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `OAuth2ErrorOptions` | ErrorOptions | Available |
 | `OAuth2ProblemDetailsExtensions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthenticationOutcome` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `satisfiesAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthenticationOutcome` | AuthorizationApproval | Available |
+| `satisfiesAuthenticationRequest` | SatisfiesAuthenticationRequest | Available |
 | `TokenReader` | TokenReader | Available |
 | `DPOP_SIGNING_ALGORITHMS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `MemoryDpopReplayStore` | MemoryDPoPReplayStore | Available |
@@ -110,7 +110,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthorizationServerContext` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServerOptions` | AuthorizationServerOptions | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RotatedOutRevocationEvent` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `AuthorizeAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticateUserFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `HandleConsentFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `ResolvedEndpoints` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
@@ -215,9 +215,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `UserService` | UserService | Available |
 | `AuthorizationCode` | AuthorizationCode | Available |
 | `AuthorizeParameters` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthenticationRequest` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthenticationOutcome` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `satisfiesAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthenticationRequest` | AuthorizationPrompt | Available |
+| `AuthenticationOutcome` | AuthorizationApproval | Available |
+| `satisfiesAuthenticationRequest` | SatisfiesAuthenticationRequest | Available |
 | `DeviceAuthorization` | DeviceAuthorization | Available |
 | `AuthorizationServerMetadata` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `DeviceAuthorizationResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
@@ -333,11 +333,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `CheckPermissionsOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `CheckPermissionsResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `CheckResource` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `Authorization` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `authorizationFromClaims` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OrganizationContext` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OrganizationMatch` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OrganizationRequirement` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `Authorization` | Authorization | Available |
+| `authorizationFromClaims` | AuthorizationFromClaims | Available |
+| `OrganizationContext` | OrganizationContext | Available |
+| `OrganizationMatch` | OrganizationID and OrganizationSlug | Available |
+| `OrganizationRequirement` | OrganizationRequirement | Available |
 | `isLocalOAuth2Error` | !Error.IsUpstream | Available |
 | `isOAuth2Error` | errors.As with *Error | Available |
 | `isUpstreamOAuth2Error` | Error.IsUpstream | Available |
@@ -353,7 +353,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `DEFAULT_PBKDF2_ITERATIONS` | identity.DefaultPasswordIterations | Available |
 | `generateSalt` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `hashPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `hashPassword` | oauthcrypto.PasswordHash (raw digest) | Available |
 | `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
 | `PasswordCredential` | identity.PasswordCredential | Available |
 | `PasswordHasherLike` | identity.CredentialHasher | Available |
@@ -361,11 +361,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasswordIdentityService` | identity.PasswordHasher | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `PasswordIdentityServiceOptions` | identity.PasswordHasher fields | Available |
 | `PBKDF2_SHA256` | identity.PBKDF2SHA256 | Available |
-| `verifyPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `classifyIdentifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `createIdentifierResolver` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentifierKind` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentifierLookups` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `verifyPassword` | identity.PasswordHasher.Verify with credential parameters | Available |
+| `classifyIdentifier` | identity.ClassifyIdentifier | Available |
+| `createIdentifierResolver` | identity.IdentifierLookups.Resolve | Available |
+| `IdentifierKind` | identity.IdentifierKind | Available |
+| `IdentifierLookups` | identity.IdentifierLookups | Available |
 | `CreatedToken` | identity.CreatedToken | Available |
 | `CreateTokenOptions` | identity.TokenOptions | Available |
 | `MemoryTokenFlowStore` | identity.MemoryTokenFlowStore | Available |
@@ -390,11 +390,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SIGN_IN_LINK_BINDING_PARAM` | identity.SignInLinkBindingParam | Available |
 | `SignInLinkBinding` | identity.SignInLinkBinding | Available |
 | `verifySignInLinkBinding` | identity.VerifySignInLinkBinding | Available |
-| `isRecentlyAuthenticated` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `isRecentlyAuthenticated` | identity.RecentlyAuthenticated | Available |
 | `ListableSessionService` | identity.ListableSessions | Available |
 | `RevocableSessionService` | identity.RevocableSessions | Available |
 | `SessionSummary` | identity.SessionSummary | Available |
-| `supportsSessionListing` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `supportsSessionListing` | Go type assertion to identity.ListableSessions | Available |
 | `ConsumeSignInLinkOptions` | identity.ConsumeSignInLinkOptions | Available |
 | `ConsumeSignInLinkResult` | identity.LinkResult | Available |
 | `IdentityRateLimiters` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -441,18 +441,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RateLimiterOptions` | identity.RateLimiter | Available |
 | `RateLimitResult` | identity.RateLimitResult | Available |
 | `RateLimitStore` | identity.RateLimitStore | Available |
-| `CaptchaOutcome` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `CaptchaProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `CaptchaVerifyContext` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `CaptchaVerifyResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `verifyCaptcha` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `VerifyCaptchaOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `CaptchaOutcome` | identity.CaptchaOutcome | Available |
+| `CaptchaProvider` | identity.CaptchaProvider | Available |
+| `CaptchaVerifyContext` | identity.CaptchaContext | Available |
+| `CaptchaVerifyResult` | identity.CaptchaResult | Available |
+| `verifyCaptcha` | identity.VerifyCaptcha | Available |
+| `VerifyCaptchaOptions` | identity.CaptchaOptions | Available |
 | `assertPasswordPolicy` | identity.PasswordPolicy.Require | Available |
 | `checkPasswordPolicy` | identity.PasswordPolicy.Check | Available |
 | `PasswordPolicy` | identity.PasswordPolicy | Available |
 | `PasswordPolicyResult` | issue strings returned by identity.PasswordPolicy.Check | Available |
-| `BreachedPasswordOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `breachedPasswordValidator` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `BreachedPasswordOptions` | identity.BreachedPasswordOptions | Available |
+| `breachedPasswordValidator` | identity.NewBreachedPasswordValidator | Available |
 
 ## `@udibo/oauth2/identity/external`
 

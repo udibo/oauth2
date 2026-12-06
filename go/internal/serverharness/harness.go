@@ -31,11 +31,12 @@ type fixtureUser struct {
 func (u fixtureUser) UserID() string { return u.ID }
 
 type login struct {
-	User     string
-	Approve  json.RawMessage
-	ACR      string
-	AMR      []string
-	AuthTime *int64 `json:"auth_time"`
+	Reauthenticated bool
+	User            string
+	Approve         json.RawMessage
+	ACR             string
+	AMR             []string
+	AuthTime        *int64 `json:"auth_time"`
 }
 
 func fixtureError(code string) error {
@@ -191,6 +192,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		var approval oauth2.AuthorizationApproval
 		l := active.Load()
 		approval.User = users[l.User]
+		approval.Reauthenticated = l.Reauthenticated
 		if approval.User == nil {
 			return approval, fixtureError("login_required")
 		}
