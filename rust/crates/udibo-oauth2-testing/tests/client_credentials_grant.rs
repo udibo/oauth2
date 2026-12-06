@@ -867,11 +867,13 @@ mod shared_steps {
         request.scope = Some(scope("read"));
         request.authentication_context = Some(&event);
         request.family_expires_at = family_expires_at;
-        request.extensions.actor = Some(ActorClaim {
-            sub: "actor".to_owned(),
-            client_id: "agent".to_owned(),
-            act: None,
-        });
+        if !refresh {
+            request.extensions.actor = Some(ActorClaim {
+                sub: "actor".to_owned(),
+                client_id: "agent".to_owned(),
+                act: None,
+            });
+        }
         request.extensions.confirmation = Some(TokenConfirmation {
             jkt: "thumbprint".to_owned(),
         });
@@ -970,6 +972,31 @@ mod shared_steps {
         );
         let later = generate(&policy, &generator, None, Some(at(7200)), false);
         assert_eq!(later.token().access_token_expires_at, Some(at(3600)));
+    }
+
+    #[test]
+    fn issues_no_refresh_token_to_a_token_with_an_actor() {
+        let policy = Deciding::new(ScopeDecision::Accept);
+        let generator = Recording::default();
+        let client = client("machine");
+        let owner = user("user-1");
+        let mut request = GenerateTokenRequest::new(&client);
+        request.user = Some(&owner);
+        request.extensions.actor = Some(ActorClaim {
+            sub: "support-7".to_owned(),
+            client_id: "support-console".to_owned(),
+            act: None,
+        });
+        let clock = At(now());
+        let issued = block_on(generate_token(
+            &policy,
+            &generator,
+            request,
+            Some(&clock as &dyn Clock),
+        ))
+        .unwrap();
+        assert!(issued.refresh_token().is_none());
+        assert_eq!(issued.token().actor.as_ref().unwrap().sub, "support-7");
     }
 
     #[test]

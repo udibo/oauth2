@@ -5,7 +5,7 @@
 use std::time::SystemTime;
 
 use udibo_oauth2::OAuth2Types;
-use udibo_oauth2::models::{AuthorizationCode, Client as _};
+use udibo_oauth2::models::{ActorClaim, AuthorizationCode, Client as _};
 
 use super::{AuthorizationCodeFixture, race};
 
@@ -29,6 +29,7 @@ macro_rules! run_authorization_code_service_contract_tests {
                 expires_at_returns_future_date,
                 save_get_round_trips_authorization,
                 preserves_exact_resource_through_save,
+                preserves_actor_through_save,
                 get_returns_undefined_unknown_code,
                 revoke_deletes_code_string,
                 revoke_returns_false_unknown_code,
@@ -153,6 +154,36 @@ pub async fn preserves_exact_resource_through_save<F: AuthorizationCodeFixture>(
             .and_then(|code| code.resource),
         Some(resource),
         "a store must retain the accepted resource, not just return its input from save"
+    );
+}
+
+/// `save` and `get` keep the RFC 8693 actor. Skipped unless
+/// [`supports_actor`](AuthorizationCodeFixture::supports_actor).
+/// [contract:authorization-code-service/preserves-actor-through-save]
+pub async fn preserves_actor_through_save<F: AuthorizationCodeFixture>(fixture: &F) {
+    if !fixture.supports_actor() {
+        return;
+    }
+    let setup = setup(fixture).await;
+    let mut code = new_code(fixture, &setup).await;
+    let actor = ActorClaim {
+        sub: "support-7".to_owned(),
+        client_id: "support-console".to_owned(),
+        act: Some(Box::new(ActorClaim {
+            sub: "agent".to_owned(),
+            client_id: "agent-client".to_owned(),
+            act: None,
+        })),
+    };
+    code.actor = Some(actor.clone());
+    let raw = code.code.expose_secret().to_owned();
+    let codes = fixture.authorization_code_service();
+    let saved = codes.save(code).await.unwrap();
+    assert_eq!(saved.actor.as_ref(), Some(&actor));
+    assert_eq!(
+        codes.get(&raw).await.unwrap().and_then(|code| code.actor),
+        Some(actor),
+        "a store must retain the actor, not just return its input from save"
     );
 }
 

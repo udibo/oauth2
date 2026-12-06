@@ -1,5 +1,6 @@
 # Missing contract behavior. CI requires a passing result or an entry here.
-ids: []
+ids:
+  - authorization-code-service/preserves-actor-through-save
 
 # These shared cases describe other adapter profiles. The Go contract kit
 # reports them as skipped. CI requires each named counterpart to pass in the

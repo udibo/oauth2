@@ -14,8 +14,9 @@ import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
 import type { Client } from "../../models/client.ts";
-import type { Token } from "../../models/token.ts";
-import { type Scope } from "../../models/scope.ts";
+import type { ActorClaim, Token } from "../../models/token.ts";
+import { copyActor, sameActor } from "../_actor.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -43,6 +44,7 @@ import { sha256Hash } from "../utils/hash.ts";
 import type { ClientService } from "../services/client.ts";
 import { fixedAnswer } from "../_fixed-answer.ts";
 import type { AuthorizationCodeService } from "../services/authorization-code.ts";
+import type { AccessTokenExtensions } from "../services/token.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
   acceptScope,
@@ -214,6 +216,11 @@ export interface GenerateAuthorizationCodeOptions<App extends OAuth2Types> {
    * accepts one.
    */
   resource?: string | null;
+  /**
+   * The RFC 8693 actor acting for `user`, to record on the code and name in
+   * the access token's `act`. A token with an actor gets no refresh token.
+   */
+  actor?: ActorClaim | null;
 }
 
 /** The implementation behind {@linkcode AuthorizationCodeGrant}. */
@@ -397,11 +404,17 @@ class AuthorizationCodeGrantClass<
    * Generates and saves an authorization code with the request's
    * `authorizationCodeService`.
    *
-   * A code bound to a `resource` is read back after saving; when the store
-   * did not keep the exact value, the code is revoked and never returned.
+   * With an `actor`, `offline_access` is dropped from the code's scope: a
+   * token with an actor never gets a refresh token.
+   *
+   * A code bound to a `resource` or an `actor` is read back after saving;
+   * when the store did not keep the exact value, the code is revoked and
+   * never returned.
    *
    * @throws {ServerError} When `resource` is given to a grant without
-   * `resourceIndicators`, or the store does not round-trip it.
+   * `resourceIndicators`, `actor` is malformed (a level without a non-empty
+   * string `sub` and `client_id`, or deeper than 8 levels), or the store does
+   * not round-trip either.
    */
   async generateAuthorizationCode(
     options: GenerateAuthorizationCodeOptions<App>,
@@ -417,7 +430,6 @@ class AuthorizationCodeGrantClass<
     const {
       client,
       user,
-      scope,
       redirectUri,
       challenge,
       challengeMethod,
@@ -427,6 +439,14 @@ class AuthorizationCodeGrantClass<
     if (resource != null && !this.resourcePolicy) {
       throw new ServerError("resource requires resourceIndicators");
     }
+    const actor = options.actor == null ? undefined : copyActor(options.actor);
+    if (actor === null) {
+      throw new ServerError("authorization code actor is malformed");
+    }
+    const scope =
+      actor && options.scope?.has("offline_access")
+        ? options.scope.difference(new Scope("offline_access"))
+        : options.scope;
 
     const authorizationCode: AuthorizationCode<App> = {
       code: await authorizationCodeService.generateCode(client, user, scope),
@@ -444,13 +464,25 @@ class AuthorizationCodeGrantClass<
       authorizationCode.authenticationContext = authenticationContext;
     }
     if (resource != null) authorizationCode.resource = resource;
+    if (actor) authorizationCode.actor = actor;
 
     const saved = await authorizationCodeService.save(authorizationCode);
+    const readBack =
+      resource != null || actor
+        ? await authorizationCodeService.get(authorizationCode.code)
+        : undefined;
+    if (
+      actor &&
+      (!sameActor(saved.actor, actor) || !sameActor(readBack?.actor, actor))
+    ) {
+      await this.#revokeUnsaved(authorizationCodeService, authorizationCode);
+      throw new ServerError(
+        "authorization code storage did not preserve actor",
+      );
+    }
     if (
       resource != null &&
-      (saved.resource !== resource ||
-        (await authorizationCodeService.get(authorizationCode.code))
-          ?.resource !== resource)
+      (saved.resource !== resource || readBack?.resource !== resource)
     ) {
       try {
         await authorizationCodeService.revoke(authorizationCode.code);
@@ -550,7 +582,7 @@ class AuthorizationCodeGrantClass<
         scope: authorizationCode.scope ?? undefined,
         authenticationContext: authorizationCode.authenticationContext,
         resource,
-        extensions: bindingExtensions(binding),
+        extensions: codeExtensions(binding, authorizationCode.actor),
       });
     } catch (error) {
       await this.#consumeFailedExchange(
@@ -588,8 +620,25 @@ class AuthorizationCodeGrantClass<
     if (resource !== undefined || this.resourcePolicy) {
       await assertStoredResource(tokenService, saved, resource);
     }
+    if (authorizationCode.actor) {
+      await assertStoredActor(tokenService, saved, authorizationCode.actor);
+    }
     if (authorizationCode.nonce) saved.nonce = authorizationCode.nonce;
     return saved;
+  }
+
+  async #revokeUnsaved(
+    authorizationCodeService: AuthorizationCodeService<App>,
+    authorizationCode: AuthorizationCode<App>,
+  ): Promise<void> {
+    try {
+      await authorizationCodeService.revoke(authorizationCode.code);
+    } catch (error) {
+      console.error(
+        "[@udibo/oauth2] could not revoke a code whose store dropped its actor:",
+        error instanceof Error ? error.message : error,
+      );
+    }
   }
 
   async #checkExchange(
@@ -741,3 +790,33 @@ export type AuthorizationCodeGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   App extends OAuth2Types = any,
 > = AuthorizationCodeGrantClass<App>;
+
+function codeExtensions(
+  binding: TokenRequestBinding | undefined,
+  actor: ActorClaim | undefined,
+): AccessTokenExtensions | undefined {
+  const extensions = bindingExtensions(binding);
+  if (!actor) return extensions;
+  return { ...extensions, actor };
+}
+
+async function assertStoredActor<App extends OAuth2Types>(
+  tokenService: AuthorizationCodeGrantServices<App>["tokenService"],
+  saved: Token<App>,
+  actor: ActorClaim,
+): Promise<void> {
+  if (sameActor(saved.actor, actor)) {
+    const readBack = await tokenService.getToken(saved.accessToken);
+    if (!readBack) throw new InvalidGrantError("grant was revoked");
+    if (sameActor(readBack.actor, actor)) return;
+  }
+  try {
+    await tokenService.revoke(saved.accessToken, "access_token");
+  } catch (error) {
+    console.error(
+      "[@udibo/oauth2] could not revoke a token whose store dropped its actor:",
+      error instanceof Error ? error.message : error,
+    );
+  }
+  throw new ServerError("token storage did not preserve actor");
+}

@@ -271,6 +271,13 @@
               "$ref": "#/$defs/fault"
             }
           }
+        },
+        "drop_actor": {
+          "description": "A store that loses the actor it was given: the authorization code store (code) or the token store's access token lookup (token).",
+          "enum": [
+            "code",
+            "token"
+          ]
         }
       }
     }
@@ -317,6 +324,10 @@
         "auth_time": {
           "type": "integer",
           "minimum": 0
+        },
+        "actor": {
+          "description": "An RFC 8693 actor authenticateUser returns: someone signed in as the user. Not validated here, so a scenario can send a malformed one; see HARNESS.md.",
+          "type": "object"
         }
       }
     },

@@ -167,6 +167,7 @@ where
             client: &client,
             requested_scope: requested_scope.as_ref(),
             redirect_uri: &redirect_uri,
+            actor: None,
         };
         let silent = authentication.prompt.iter().any(|value| value == "none");
 
@@ -199,6 +200,20 @@ where
             return Err(OAuth2Error::new(ErrorCode::LoginRequired, shortfall));
         }
         let user = &authenticated.user;
+        if authenticated
+            .actor
+            .as_ref()
+            .is_some_and(|actor| !crate::authorization::grants::well_formed_actor(actor, 1))
+        {
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "authorization code actor is malformed",
+            ));
+        }
+        let authentication = AuthorizeAuthentication {
+            actor: authenticated.actor.as_ref(),
+            ..authentication
+        };
 
         let scope = match resolve_scope_and_consent(
             grant,
@@ -241,6 +256,7 @@ where
         options.nonce = params.nonce.as_deref();
         options.resource = resource.as_deref();
         options.authentication_context = authenticated.authentication_context.as_ref();
+        options.actor = authenticated.actor.as_ref();
         let code = grant.generate_authorization_code(options, &context).await?;
         set_query_parameter(&mut target.url, "code", code.code.expose_secret());
         Ok(redirect_to(&mut target.url, issuer.as_deref()))

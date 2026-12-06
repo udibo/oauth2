@@ -1821,6 +1821,48 @@ authentication. Your code store must persist and restore
 `Token.authenticationContext`, including refresh records. Leave legacy records
 without context rather than backfilling timestamps.
 
+### Sign in as someone else
+
+When a person acts as a user, such as a support person signed in to a
+customer's account, return `actor` (an RFC 8693 `act` claim) beside `user`
+from `authenticateUser`:
+
+```ts
+import type { ActorClaim } from "@udibo/oauth2/server";
+
+const actor: ActorClaim = { sub: "support-7", client_id: "support-console" };
+```
+
+`sub` names the person acting, and `client_id` names the client they signed
+in through. The code records the actor, the access token names it in `act`
+(introspection and the token readers report it), and no refresh token is
+issued, so the session ends when that access token expires. Your code store
+must persist and restore `AuthorizationCode.actor` (run the contract suite
+with `supportsActor: true`), and your token store must keep `Token.actor`; the
+grant refuses a code or token whose store dropped it.
+
+The ID token and UserInfo name the actor in `act` too, so a relying party,
+including the library's own clients and BFF session (whose `user` holds the ID
+token's claims), can tell the session is not the user's own. The server sets
+`act` itself: whatever `userClaims` returns for `act` is replaced, or removed
+when there is no actor. `offline_access` is dropped from the granted scope, so
+the client is never told it holds offline access.
+
+Rules for an actor session:
+
+- **Nothing is saved as the user's own act.** At the authorization endpoint
+  the library writes only the authorization code. The consent handler's
+  fourth argument carries `actor`; a consent given then is the actor's, so
+  never remember it as the user's `authorizedScope`.
+- **Refuse what the user must do themselves.** The library cannot see your
+  device approval page or your passkey, password and MFA enrolment. While a
+  person is signed in as someone else, refuse device approvals and credential
+  changes in your own routes.
+- **`auth_time`, `acr` and `amr` describe the actor's sign-in.** Report the
+  authentication context of the person acting, never the user's last sign-in.
+- Only `response_type=code` is served, so the actor always reaches the client
+  through a code and a token request.
+
 Claims are opt-in through the existing hooks. Use the credential's context in
 each response, rather than looking up the current session:
 

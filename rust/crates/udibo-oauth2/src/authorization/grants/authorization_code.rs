@@ -20,11 +20,12 @@ use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::crypto::{constant_time_eq, sha256_hash};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
-use crate::models::{AuthenticationContext, AuthorizationCode, Client};
+use crate::models::{ActorClaim, AuthenticationContext, AuthorizationCode, Client};
 use crate::pkce::{ChallengeMethods, validate_code_verifier};
 use crate::scope::Scope;
 use crate::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, CodeExchange, ResourcePolicy,
+    TokenStore, TokenTypeHint,
 };
 
 /// A code that already issued tokens, presented again, whose tokens
@@ -85,6 +86,10 @@ pub struct GenerateAuthorizationCode<'a, T: OAuth2Types> {
     /// grant built [`with_resource_indicators`](AuthorizationCodeGrant::with_resource_indicators)
     /// accepts one.
     pub resource: Option<&'a str>,
+    /// The RFC 8693 actor acting for `user`, recorded on the code and named
+    /// in the access token's `act`. A token with an actor gets no refresh
+    /// token.
+    pub actor: Option<&'a ActorClaim>,
 }
 
 impl<'a, T: OAuth2Types> GenerateAuthorizationCode<'a, T> {
@@ -100,6 +105,7 @@ impl<'a, T: OAuth2Types> GenerateAuthorizationCode<'a, T> {
             nonce: None,
             authentication_context: None,
             resource: None,
+            actor: None,
         }
     }
 }
@@ -298,15 +304,17 @@ where
     }
 
     /// Generates and saves an authorization code through the context's code
-    /// service. A code bound to a resource is read back after saving; when
-    /// the store did not keep the exact value, the code is revoked and never
-    /// returned.
+    /// service. With an actor, `offline_access` is dropped from the code's
+    /// scope: a token with an actor never gets a refresh token. A code bound to a resource or an actor is read back after
+    /// saving; when the store did not keep the exact value, the code is
+    /// revoked and never returned.
     ///
     /// # Errors
     ///
     /// `server_error` when a resource is given to a grant without resource
-    /// indicators, or the store does not keep it; any error the code service
-    /// returns.
+    /// indicators, the actor is malformed (a level with an empty `sub` or
+    /// `client_id`, or deeper than 8 levels), or the store does not keep
+    /// either; any error the code service returns.
     pub async fn generate_authorization_code(
         &self,
         options: GenerateAuthorizationCode<'_, T>,
@@ -322,6 +330,7 @@ where
             nonce,
             authentication_context,
             resource,
+            actor,
         } = options;
         if resource.is_some() && self.resource_policy.is_none() {
             return Err(OAuth2Error::new(
@@ -329,6 +338,18 @@ where
                 "resource requires resource indicators",
             ));
         }
+        if actor.is_some_and(|actor| !well_formed_actor(actor, 1)) {
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "authorization code actor is malformed",
+            ));
+        }
+        let scope = match scope {
+            Some(scope) if actor.is_some() && scope.contains("offline_access") => {
+                Some(scope.difference(&"offline_access".parse()?))
+            }
+            scope => scope,
+        };
         let codes = context.authorization_code_service();
         let mut code = AuthorizationCode::new(
             codes.generate_code(client, user, scope.as_ref()).await?,
@@ -343,9 +364,21 @@ where
         code.nonce = non_empty(nonce);
         code.authentication_context = authentication_context.cloned();
         code.resource = resource.map(str::to_owned);
+        code.actor = actor.cloned();
         let value = code.code.clone();
 
         let saved = codes.save(code).await?;
+        if let Some(actor) = actor
+            && !keeps_actor(codes, &saved, value.expose_secret(), actor).await?
+        {
+            if let Err(error) = codes.revoke(value.expose_secret()).await {
+                tracing::error!(%error, "could not revoke a code whose store dropped its actor");
+            }
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "authorization code storage did not preserve actor",
+            ));
+        }
         if let Some(resource) = resource
             && !keeps_resource(codes, &saved, value.expose_secret(), resource).await?
         {
@@ -489,6 +522,60 @@ fn non_empty(value: Option<&str>) -> Option<String> {
     value.filter(|value| !value.is_empty()).map(str::to_owned)
 }
 
+const MAX_ACTOR_DEPTH: usize = 8;
+
+pub(crate) fn well_formed_actor(actor: &ActorClaim, depth: usize) -> bool {
+    depth <= MAX_ACTOR_DEPTH
+        && !actor.sub.is_empty()
+        && !actor.client_id.is_empty()
+        && actor
+            .act
+            .as_deref()
+            .is_none_or(|inner| well_formed_actor(inner, depth + 1))
+}
+
+async fn keeps_actor<T: OAuth2Types>(
+    codes: &dyn AuthorizationCodeService<T>,
+    saved: &AuthorizationCode<T>,
+    code: &str,
+    actor: &ActorClaim,
+) -> Result<bool, OAuth2Error> {
+    if saved.actor.as_ref() != Some(actor) {
+        return Ok(false);
+    }
+    Ok(codes
+        .get(code)
+        .await?
+        .is_some_and(|stored| stored.actor.as_ref() == Some(actor)))
+}
+
+async fn assert_stored_actor<T: OAuth2Types, S: TokenStore<T> + ?Sized>(
+    store: &S,
+    saved: &IssuedToken<T>,
+    actor: &ActorClaim,
+) -> Result<(), OAuth2Error> {
+    let access_token = saved.token().access_token.expose_secret();
+    if saved.token().actor.as_ref() == Some(actor) {
+        match store.get_token(access_token).await? {
+            None => {
+                return Err(OAuth2Error::new(
+                    ErrorCode::InvalidGrant,
+                    "grant was revoked",
+                ));
+            }
+            Some(stored) if stored.actor.as_ref() == Some(actor) => return Ok(()),
+            Some(_) => {}
+        }
+    }
+    if let Err(error) = store.revoke(access_token, TokenTypeHint::AccessToken).await {
+        tracing::error!(%error, "could not revoke a token whose store dropped its actor");
+    }
+    Err(OAuth2Error::new(
+        ErrorCode::Server,
+        "token storage did not preserve actor",
+    ))
+}
+
 async fn keeps_resource<T: OAuth2Types>(
     codes: &dyn AuthorizationCodeService<T>,
     saved: &AuthorizationCode<T>,
@@ -593,6 +680,10 @@ where
                     authorization_code.authentication_context.as_ref();
                 generate.resource = resource;
                 generate.extensions = binding_extensions(binding);
+                generate
+                    .extensions
+                    .actor
+                    .clone_from(&authorization_code.actor);
                 generate_token(
                     context.token_policy(),
                     context.token_generator(),
@@ -636,6 +727,9 @@ where
         };
         if resource.is_some() || self.resource_policy.is_some() {
             assert_stored_resource(store, &saved, resource).await?;
+        }
+        if let Some(actor) = &authorization_code.actor {
+            assert_stored_actor(store, &saved, actor).await?;
         }
         if authorization_code.nonce.is_some() {
             saved

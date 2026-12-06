@@ -34,6 +34,7 @@ import { snapshotAuthenticationContext } from "../utils/authentication-context.t
 import type { Client } from "../models/client.ts";
 import type { User } from "../models/user.ts";
 import type {
+  ActorClaim,
   IntrospectionResponse,
   RefreshToken,
   Token,
@@ -68,6 +69,7 @@ import {
   authenticateRequestClient,
 } from "./client-authentication.ts";
 import { resourceIndicatorOf } from "./_resource-indicator.ts";
+import { copyActor } from "./_actor.ts";
 import {
   assertSupportedValues,
   authenticationShortfall,
@@ -777,7 +779,10 @@ export interface AuthorizeAuthenticationRequest<
  *   Supply only verified event claims in `authenticationContext`; the code,
  *   token and refresh descendants retain a snapshot. Omit unknown claims.
  *   Set `reauthenticated: true` only when the user actively authenticated in
- *   response to this authorization request.
+ *   response to this authorization request. Set `actor` (RFC 8693) when
+ *   someone else acts as the user, such as a support person: the code
+ *   records it, the access token names it in `act`, and no refresh token is
+ *   issued. Its `client_id` names the client the actor signed in through.
  * - `null` — explicit denial. The framework redirects the browser to
  *   `redirect_uri` with `error=access_denied`. Use this for "the user said
  *   no", not for "the user isn't signed in yet."
@@ -807,6 +812,7 @@ export type AuthenticateUserFn<App extends OAuth2Types = OAuth2Types> = (
       authorizedScope?: Scope;
       authenticationContext?: AuthenticationContext;
       reauthenticated?: boolean;
+      actor?: ActorClaim;
     }
   | Response
   | null
@@ -1124,7 +1130,17 @@ function idTokenBasis(token: Token<OAuth2Types>): string {
     token.scope ? [...token.scope].sort() : null,
     token.nonce ?? null,
     token.authenticationContext ?? null,
+    token.actor ?? null,
   ]);
+}
+
+function withActor(
+  claims: Record<string, unknown>,
+  actor: ActorClaim | undefined,
+): void {
+  const act = actor ? copyActor(actor) : null;
+  if (act) claims.act = act;
+  else delete claims.act;
 }
 
 interface AuthorizeRedirectTarget {
@@ -1954,6 +1970,7 @@ class AuthorizationServerClass<
     else delete claims.auth_time;
     if (event?.acr !== undefined) claims.acr = event.acr;
     else delete claims.acr;
+    withActor(claims, token.actor);
     return { idToken: await signJwt(key, claims), alg: key.alg };
   }
 
@@ -2053,6 +2070,7 @@ class AuthorizationServerClass<
         scope,
         token.authenticationContext,
       );
+      withActor(claims, token.actor);
       return new Response(JSON.stringify(claims), {
         status: 200,
         headers: {
@@ -2482,6 +2500,11 @@ class AuthorizationServerClass<
     );
     if (shortfall) throw new LoginRequiredError(shortfall);
     const { user, authorizedScope } = authResult;
+    const actor =
+      authResult.actor == null ? undefined : copyActor(authResult.actor);
+    if (actor === null) {
+      throw new ServerError("authorization code actor is malformed");
+    }
     const authenticationContext = snapshotAuthenticationContext(
       authResult.authenticationContext,
     );
@@ -2494,7 +2517,7 @@ class AuthorizationServerClass<
       requestedScope,
       authorizedScope,
       handleConsent,
-      authentication,
+      authentication: actor ? { ...authentication, actor } : authentication,
     });
     if (consented instanceof Response) return consented;
     if (
@@ -2521,6 +2544,7 @@ class AuthorizationServerClass<
         nonce: params.nonce ?? null,
         resource: resource ?? null,
         authenticationContext,
+        actor: actor ?? null,
       },
       services as unknown as AuthorizationCodeGrantServices<App>,
     );
