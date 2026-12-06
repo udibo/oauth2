@@ -1,3 +1,9 @@
+## [0.113.5](https://github.com/udibo/oauth2/compare/0.113.4...0.113.5) (2026-12-06)
+
+### Bug Fixes
+
+* answer 405 with Allow for a method an endpoint does not serve ([#657](https://github.com/udibo/oauth2/issues/657)) ([9399e9c](https://github.com/udibo/oauth2/commit/9399e9c4e9e5403a93b481cb3be4b2b046b87646)), closes [#318](https://github.com/udibo/oauth2/issues/318) [#290](https://github.com/udibo/oauth2/issues/290)
+
 ## [0.113.4](https://github.com/udibo/oauth2/compare/0.113.3...0.113.4) (2026-12-06)
 
 ### Bug Fixes
