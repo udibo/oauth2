@@ -9656,9 +9656,9 @@ What makes it a development tool is where state lives (a `Map`, dropped when the
 process exits) and the `/__admin/` endpoints, which mint tokens for any seeded
 user without their password.
 
-> **Development and CI only.** Anyone who can reach this server _and_ holds its
-> admin token can mint a token for any seeded user. Never point a production
-> application at it.
+> **Development and CI only.** Anyone who can reach this server can sign in
+> with a seeded password, and anyone who also holds its admin token can mint a
+> token for any seeded user. Never point a production application at it.
 
 To sign a real application in against it, with no account anywhere, follow
 [Start from npm, no account](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#start-from-npm-no-account). It
@@ -9667,10 +9667,12 @@ below says which provider setting each app option must match.
 
 ## What is enforced, and what is only documented
 
-Three things the server enforces rather than leaving to your discipline:
+What the server enforces rather than leaving to your discipline:
 
-- **The admin endpoints require a token.** `idp dev` prints one at startup (set
-  it yourself with `--admin-token` or `IDP_ADMIN_TOKEN`), and every `/__admin/`
+- **The admin endpoints require a token.** `idp dev` prints one at startup (or
+  choose one of at least 16 characters with `IDP_ADMIN_TOKEN`, or
+  `--admin-token`, which other local users can see in the process list; a
+  token you chose is not printed), and every `/__admin/`
   request must carry it in the `x-admin-token` header. Because that is a custom
   header, a browser has to send a CORS preflight first, which this server never
   answers under `/__admin/` — so a page you happen to visit while developing
@@ -9679,15 +9681,29 @@ Three things the server enforces rather than leaving to your discipline:
   request arriving with an `Origin` header is refused outright.
 - **A non-loopback bind needs an explicit opt-in.** The default is `127.0.0.1`.
   Binding anything else — `0.0.0.0` in a container, a LAN address — fails unless
-  you pass `--unsafe-remote-access`, and when you do, the banner says so and a
-  warning goes to stderr.
+  you pass `--unsafe-remote-access`, and when you do, the banner says so, a
+  warning goes to stderr, and the one-click sign-in buttons are turned off.
+- **On loopback, only this server's own names are answered.** A request whose
+  `Host` is not the issuer's host or `localhost`, `127.0.0.1` or `[::1]` on the
+  bound port gets `421`, so a web page that points its own domain at
+  `127.0.0.1` (DNS rebinding) cannot read the server or use its token
+  endpoint. A non-loopback bind skips this check.
 - **The issuer is fixed at startup**, never read from a request's `Host` header,
   so a forged `Host` cannot change what your tokens claim.
+- **The sign-in and consent forms carry single-use tokens**, so another site
+  cannot sign your browser in or approve a request for you. A consent decision
+  applies only to the authorization request it was made on, for two minutes.
+- **The pages cannot be framed and run no scripts** (`Content-Security-Policy`,
+  `X-Frame-Options: DENY`), and every response carries
+  `X-Content-Type-Options: nosniff`.
 
 Everything else is documentation, not enforcement: seeded passwords are
-plaintext in a config file, nothing is rate limited, and handing out tokens is
-the admin API's whole purpose. Treat the admin token as a gate that stops
-accidents, not as a boundary you would put on the internet.
+plaintext in a config file and printed in the startup banner, nothing is rate
+limited, and handing out tokens is the admin API's whole purpose. Treat the
+admin token as a gate that stops accidents, not as a boundary you would put on
+the internet. Once the server is bound beyond loopback, anyone on that network
+can sign in with a seeded password and use a seeded client secret; the demo
+config's are public.
 
 ## What you get out of the box
 
@@ -10030,8 +10046,11 @@ sign-in page even for a signed-in browser, and `prompt=none` answers
 The page has a `username` and `password` field, plus a one-click button per
 seeded user (`name="as"`), which signs that user in without a password —
 convenient by hand, and the fastest path in a browser test that is not about
-credentials. Elements carry stable ids: `#sign-in-form`, `#username`,
-`#password`, `#sign-in`, `#sign-in-error`.
+credentials. The buttons exist only while the server is bound to loopback.
+Elements carry stable ids: `#sign-in-form`, `#username`, `#password`,
+`#sign-in`, `#sign-in-error`. The form carries a single-use `form_token`, so a
+test that posts it without a browser fetches the page first; a test that only
+needs a signed-in session uses `POST /__admin/session` instead.
 
 With `"consent": "prompt"`, an approval screen (`#consent-form`, `#approve`,
 `#deny`) appears before the code is issued. Denial redirects back with
@@ -10106,8 +10125,9 @@ reachable cross-origin.
 Four endpoints under `/__admin/` exist so end-to-end tests can skip the parts
 they are not testing. Every one of them requires the `x-admin-token` header
 carrying the token printed at startup, and every POST must be
-`content-type: application/json`. Choose the token up front with `--admin-token`
-or `IDP_ADMIN_TOKEN` so your tests can hold it before the server starts.
+`content-type: application/json`. Choose the token up front with
+`IDP_ADMIN_TOKEN` (at least 16 characters) so your tests can hold it before the
+server starts.
 
 **Reset between scenarios.** Drops every session, authorization code, and token,
 and re-seeds from the config:
@@ -10193,9 +10213,10 @@ CMD ["npx", "udibo-oauth2", "idp", "dev", \
 ```
 
 A container has to bind `0.0.0.0` for its port to be reachable, which is exactly
-the case `--unsafe-remote-access` exists to make deliberate: the admin API is
-now reachable by anything on that network, so keep it to a CI job's private
-network and set `IDP_ADMIN_TOKEN`. Pin `--issuer` to the hostname your tests use
+the case `--unsafe-remote-access` exists to make deliberate: anything on that
+network can sign in with a seeded password, use a seeded client secret, and
+reach the admin API, so keep it to a CI job's private network and set
+`IDP_ADMIN_TOKEN`. Pin `--issuer` to the hostname your tests use
 to reach the service.
 
 A `DirectClient` refuses plain `http:` on a host that is not loopback, since

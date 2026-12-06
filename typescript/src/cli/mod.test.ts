@@ -132,7 +132,7 @@ describe("oidc keygen", () => {
   });
 });
 
-const ADMIN_TOKEN = "test-admin-token";
+const ADMIN_TOKEN = "test-admin-token-0123";
 
 async function withConfigFile(
   contents: string,
@@ -210,7 +210,9 @@ describe("idp dev", () => {
         expect(banner).toMatch(
           /Reachable from: this machine only \(loopback\)/,
         );
-        expect(banner).toMatch(new RegExp(`Admin token: ${ADMIN_TOKEN}`));
+        expect(banner).toMatch(
+          /Admin token: from --admin-token \(not printed\)/,
+        );
       },
     );
   });
@@ -269,9 +271,7 @@ describe("idp dev", () => {
 
     expect(await runCli(["idp", "dev", "--porta", "9000"])).toStrictEqual(1);
     expect(log).toHaveBeenCalledTimes(0);
-    expect(String(error.mock.calls[0]?.[0])).toMatch(
-      /unknown option "--porta"/,
-    );
+    expect(String(error.mock.calls[0]?.[0])).toMatch(/unknown option --porta /);
   });
 });
 

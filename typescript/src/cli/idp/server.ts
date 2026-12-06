@@ -9,10 +9,13 @@
  * storage (memory, dropped on exit) and the admin endpoints, which mint tokens
  * for any seeded user without their password.
  *
- * Three guardrails are enforced rather than documented: the admin endpoints
- * require a startup token in a custom header (so a browser must preflight, and
- * a drive-by page cannot), a non-loopback bind needs an explicit opt-in, and
- * the issuer is pinned at startup instead of read from the request's `Host`.
+ * Guardrails enforced rather than documented: the admin endpoints require a
+ * startup token in a custom header (so a browser must preflight, and a
+ * drive-by page cannot); a non-loopback bind needs an explicit opt-in, and
+ * turns the one-click sign-in off; on loopback, a request whose `Host` is not
+ * this server is refused (DNS rebinding); the issuer is pinned at startup
+ * instead of read from `Host`; the sign-in and consent forms carry single-use
+ * tokens; and the pages forbid framing and scripts.
  *
  * @module
  */
@@ -55,7 +58,7 @@ import {
   generateState,
 } from "../../utils/pkce.ts";
 import { DEFAULT_MAX_BODY_BYTES, readBoundedBody } from "../../utils/_body.ts";
-import { timingSafeEqualString } from "../../utils/crypto.ts";
+import { randomToken, timingSafeEqualString } from "../../utils/crypto.ts";
 import { safeReturnTo } from "../../utils/url.ts";
 import {
   MemoryAuthorizationCodeService,
@@ -76,12 +79,18 @@ import {
   htmlResponse,
   loginPage,
   messagePage,
+  PAGE_SECURITY_HEADERS,
   statusPage,
 } from "./pages.ts";
 
 const SESSION_COOKIE = "dev_idp_session";
 const CONSENT_COOKIE = "dev_idp_consent";
 const CONSENT_LIFETIME = 120;
+const FORM_TOKEN_LIFETIME = 600;
+const MAX_FORM_TOKENS = 1000;
+
+/** Shortest admin token a caller may choose. */
+export const MIN_ADMIN_TOKEN_LENGTH = 16;
 
 /** Header the admin endpoints require, carrying the token printed at startup. */
 export const ADMIN_TOKEN_HEADER = "x-admin-token";
@@ -110,7 +119,22 @@ interface DevIdpUser {
 interface ConsentDecision {
   userId: string;
   clientId: string;
+  returnTo: string;
+  createdAt: number;
   approved: boolean;
+}
+
+type FormToken =
+  | { purpose: "login"; createdAt: number }
+  | {
+      purpose: "consent";
+      createdAt: number;
+      sessionId: string;
+      returnTo: string;
+    };
+
+function nowSeconds(): number {
+  return Math.floor(Date.now() / 1000);
 }
 
 const REAUTHENTICATION_WINDOW_SECONDS = 600;
@@ -138,7 +162,34 @@ interface DevIdpState {
   }>;
   sessions: Map<string, DevIdpSession>;
   consents: Map<string, ConsentDecision>;
+  formTokens: Map<string, FormToken>;
   secrets: Map<string, string>;
+}
+
+function issueFormToken(state: DevIdpState, token: FormToken): string {
+  const oldest = token.createdAt - FORM_TOKEN_LIFETIME;
+  for (const [id, entry] of state.formTokens) {
+    if (entry.createdAt >= oldest && state.formTokens.size < MAX_FORM_TOKENS) {
+      break;
+    }
+    state.formTokens.delete(id);
+  }
+  const id = randomToken(16);
+  state.formTokens.set(id, token);
+  return id;
+}
+
+function takeFormToken(
+  state: DevIdpState,
+  id: string | undefined,
+): FormToken | undefined {
+  if (!id) return undefined;
+  const token = state.formTokens.get(id);
+  if (!token) return undefined;
+  state.formTokens.delete(id);
+  return nowSeconds() - token.createdAt <= FORM_TOKEN_LIFETIME
+    ? token
+    : undefined;
 }
 
 function devIdpTokenGenerator(jwt: {
@@ -353,6 +404,7 @@ async function createState(
     clientService,
     sessions,
     consents: new Map(),
+    formTokens: new Map(),
     secrets,
   };
 }
@@ -364,7 +416,12 @@ function readCookie(request: Request, name: string): string | undefined {
     const separator = entry.indexOf("=");
     if (separator === -1) continue;
     if (entry.slice(0, separator).trim() === name) {
-      return decodeURIComponent(entry.slice(separator + 1).trim());
+      const value = entry.slice(separator + 1).trim();
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
     }
   }
   return undefined;
@@ -390,6 +447,52 @@ function redirect(location: string, headers: HeadersInit = {}): Response {
     status: 303,
     headers: { ...Object.fromEntries(new Headers(headers)), location },
   });
+}
+
+function withSecurityHeaders(response: Response): Response {
+  const secured = new Response(response.body, response);
+  secured.headers.set("x-content-type-options", "nosniff");
+  if (
+    secured.headers.get("content-type")?.startsWith("text/html") &&
+    !secured.headers.has("content-security-policy")
+  ) {
+    for (const [name, value] of Object.entries(PAGE_SECURITY_HEADERS)) {
+      secured.headers.set(name, value);
+    }
+  }
+  return secured;
+}
+
+function hostAuthority(hostname: string, port: number): string {
+  return `${hostname.includes(":") ? `[${hostname}]` : hostname}:${port}`;
+}
+
+/**
+ * The `Host` values a loopback-bound server answers: its issuer and the
+ * loopback names for its port. Anything else is a page that resolved its own
+ * name to this machine (DNS rebinding).
+ */
+function servedHosts(
+  issuer: string,
+  hostname: string,
+  port: number,
+): Set<string> {
+  const hosts = new Set(
+    [hostname, "localhost", "127.0.0.1", "::1"].map((name) =>
+      hostAuthority(name, port),
+    ),
+  );
+  const issuerUrl = new URL(issuer);
+  hosts.add(issuerUrl.host);
+  if (issuerUrl.port === "") {
+    hosts.add(
+      hostAuthority(
+        issuerUrl.hostname.replace(/^\[|\]$/g, ""),
+        issuerUrl.protocol === "https:" ? 443 : 80,
+      ),
+    );
+  }
+  return new Set([...hosts].map((host) => host.toLowerCase()));
 }
 
 function json(body: unknown, status = 200): Response {
@@ -490,9 +593,29 @@ async function currentUser(
   return session ? await state.userService.get(session.userId) : undefined;
 }
 
+function loginPageFor(
+  state: DevIdpState,
+  config: DevIdpConfig,
+  quickSignIn: boolean,
+  returnTo: string,
+  error?: string,
+): string {
+  return loginPage({
+    returnTo,
+    users: config.users,
+    quickSignIn,
+    formToken: issueFormToken(state, {
+      purpose: "login",
+      createdAt: nowSeconds(),
+    }),
+    ...(error === undefined ? {} : { error }),
+  });
+}
+
 function authenticateUserFor(
   state: DevIdpState,
   config: DevIdpConfig,
+  quickSignIn: boolean,
   request: Request,
 ): AuthenticateUserFn<{ client: Client; user: DevIdpUser }> {
   return async (_request, authentication) => {
@@ -515,8 +638,19 @@ function authenticateUserFor(
         return result;
       }
     }
-    return htmlResponse(loginPage({ returnTo, users: config.users }));
+    return htmlResponse(loginPageFor(state, config, quickSignIn, returnTo));
   };
+}
+
+function sameReturnTo(a: string, b: string): boolean {
+  const base = "http://idp.invalid";
+  const left = new URL(a, base);
+  const right = new URL(b, base);
+  return (
+    left.origin === right.origin &&
+    left.pathname === right.pathname &&
+    left.search === right.search
+  );
 }
 
 function handleConsentFor(
@@ -527,11 +661,17 @@ function handleConsentFor(
     const user = await currentUser(state, request);
     if (!user) return { approved: false };
 
+    const returnTo = pathAndQuery(request);
     const decisionId = readCookie(request, CONSENT_COOKIE);
     const decision = decisionId ? state.consents.get(decisionId) : undefined;
     if (decision && decisionId) {
       state.consents.delete(decisionId);
-      if (decision.userId === user.id && decision.clientId === client.id) {
+      if (
+        decision.userId === user.id &&
+        decision.clientId === client.id &&
+        sameReturnTo(decision.returnTo, returnTo) &&
+        nowSeconds() - decision.createdAt <= CONSENT_LIFETIME
+      ) {
         return { approved: decision.approved };
       }
     }
@@ -541,7 +681,13 @@ function handleConsentFor(
         clientId: client.id,
         scope: requestedScope?.toString() || undefined,
         username: user.username,
-        returnTo: pathAndQuery(request),
+        returnTo,
+        formToken: issueFormToken(state, {
+          purpose: "consent",
+          createdAt: nowSeconds(),
+          sessionId: readCookie(request, SESSION_COOKIE) ?? "",
+          returnTo,
+        }),
       }),
     );
   };
@@ -568,17 +714,38 @@ async function readFormBody(request: Request): Promise<FormData> {
 async function handleLoginSubmission(
   state: DevIdpState,
   config: DevIdpConfig,
+  quickSignInAllowed: boolean,
   request: Request,
 ): Promise<Response> {
   const form = await readFormBody(request);
   const returnTo = safeReturnTo(formValue(form, "return_to"));
   const quickSignIn = formValue(form, "as");
 
+  if (
+    takeFormToken(state, formValue(form, "form_token"))?.purpose !== "login"
+  ) {
+    return htmlResponse(
+      loginPageFor(
+        state,
+        config,
+        quickSignInAllowed,
+        returnTo,
+        "This sign-in form expired or was not issued by this server. Sign in again.",
+      ),
+      403,
+    );
+  }
+
   let user: DevIdpUser | undefined;
   let error: string | undefined;
   if (quickSignIn !== undefined && quickSignIn.length > 0) {
-    user = await state.userService.findByUsername(quickSignIn);
-    if (!user) error = `No seeded user named "${quickSignIn}".`;
+    user = quickSignInAllowed
+      ? await state.userService.findByUsername(quickSignIn)
+      : undefined;
+    if (!quickSignInAllowed) {
+      error =
+        "One-click sign-in is off because this server is not bound to loopback. Enter the password.";
+    } else if (!user) error = `No seeded user named "${quickSignIn}".`;
   } else {
     const username = formValue(form, "username");
     const password = formValue(form, "password");
@@ -591,12 +758,12 @@ async function handleLoginSubmission(
 
   if (!user) {
     return htmlResponse(
-      loginPage({ returnTo, users: config.users, error }),
+      loginPageFor(state, config, quickSignInAllowed, returnTo, error),
       401,
     );
   }
 
-  const sessionId = crypto.randomUUID();
+  const sessionId = randomToken(16);
   state.sessions.set(sessionId, newSession(user.id, returnTo));
   return redirect(returnTo, {
     "set-cookie": cookie(SESSION_COOKIE, sessionId),
@@ -621,10 +788,27 @@ async function handleConsentSubmission(
     );
   }
 
-  const decisionId = crypto.randomUUID();
+  const token = takeFormToken(state, formValue(form, "form_token"));
+  if (
+    token?.purpose !== "consent" ||
+    token.sessionId !== readCookie(request, SESSION_COOKIE) ||
+    !sameReturnTo(token.returnTo, returnTo)
+  ) {
+    return htmlResponse(
+      messagePage(
+        "Consent form expired",
+        "This consent form expired or was not issued for this request. Start again from your app.",
+      ),
+      403,
+    );
+  }
+
+  const decisionId = randomToken(16);
   state.consents.set(decisionId, {
     userId: user.id,
     clientId,
+    returnTo,
+    createdAt: nowSeconds(),
     approved: form.get("decision") === "approve",
   });
   return redirect(returnTo, {
@@ -738,7 +922,7 @@ async function handleAdminSession(
   if (!user) {
     return jsonError(400, 'no seeded user matched "userId" or "username"');
   }
-  const sessionId = crypto.randomUUID();
+  const sessionId = randomToken(16);
   state.sessions.set(sessionId, newSession(user.id));
   return new Response(
     JSON.stringify({
@@ -944,7 +1128,17 @@ export async function startDevIdentityProvider(
         `--unsafe-remote-access if the network really is one you control.`,
     );
   }
-  const adminToken = options.adminToken ?? crypto.randomUUID();
+  if (
+    options.adminToken !== undefined &&
+    options.adminToken.length < MIN_ADMIN_TOKEN_LENGTH
+  ) {
+    throw new Error(
+      `the admin token must be at least ${MIN_ADMIN_TOKEN_LENGTH} characters`,
+    );
+  }
+  const adminToken = options.adminToken ?? randomToken(16);
+  const quickSignIn = isLoopbackHostname(config.hostname);
+  let allowedHosts: Set<string> | undefined;
   const issuer = { value: config.issuer ?? "" };
   const signingKeys = new StaticSigningKeyProvider(options.signingKeys);
   await assertClientsCanBeSigned(config, signingKeys);
@@ -952,7 +1146,17 @@ export async function startDevIdentityProvider(
 
   const corsOrigins = corsOriginsOf(config);
 
-  const handler = async (request: Request): Promise<Response> => {
+  const handler = async (request: Request): Promise<Response> =>
+    withSecurityHeaders(await answer(request));
+
+  const answer = async (request: Request): Promise<Response> => {
+    const host = request.headers.get("host")?.toLowerCase();
+    if (allowedHosts && (!host || !allowedHosts.has(host))) {
+      return jsonError(
+        421,
+        `this server does not answer for host ${JSON.stringify(host ?? "")}; use its issuer or a loopback address`,
+      );
+    }
     const { pathname } = new URL(request.url);
     if (!CORS_PATHS.has(pathname)) return await route(request, pathname);
 
@@ -1003,7 +1207,7 @@ export async function startDevIdentityProvider(
           }
           return await state.server.handleAuthorizeRequest(
             authorizeRequest,
-            authenticateUserFor(state, config, authorizeRequest),
+            authenticateUserFor(state, config, quickSignIn, authorizeRequest),
             config.consent === "prompt"
               ? handleConsentFor(state, authorizeRequest)
               : undefined,
@@ -1025,15 +1229,20 @@ export async function startDevIdentityProvider(
           return await state.server.handleMetadataRequest(request);
         case "/login":
           if (method === "POST") {
-            return await handleLoginSubmission(state, config, request);
+            return await handleLoginSubmission(
+              state,
+              config,
+              quickSignIn,
+              request,
+            );
           }
           return htmlResponse(
-            loginPage({
-              returnTo: safeReturnTo(
-                new URL(request.url).searchParams.get("return_to"),
-              ),
-              users: config.users,
-            }),
+            loginPageFor(
+              state,
+              config,
+              quickSignIn,
+              safeReturnTo(new URL(request.url).searchParams.get("return_to")),
+            ),
           );
         case "/consent":
           if (method !== "POST") return jsonError(405, "method must be POST");
@@ -1086,6 +1295,7 @@ export async function startDevIdentityProvider(
   issuer.value ||= `http://${
     WILDCARD_HOSTNAMES.has(hostname) ? "localhost" : host
   }:${port}`;
+  if (quickSignIn) allowedHosts = servedHosts(issuer.value, hostname, port);
   const finished = new Promise<void>((resolve) => {
     server.once("close", resolve);
   });
