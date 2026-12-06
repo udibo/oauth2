@@ -7,6 +7,9 @@ import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_expo
 const implemented: Record<string, string> = {
   RotatingSigningKeyProviderOptions: "current and previous arguments to NewRotatingSigningKeys",
   githubProvider: "external.NewGitHubProvider", GithubProviderOptions: "external.GitHubOptions",
+  APPLE_AUDIENCE: "external.AppleAudience", APPLE_CLIENT_SECRET_MAX_TTL_SECONDS: "external.MaxAppleClientSecretLifetime", DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS: "external.DefaultAppleClientSecretLifetime",
+  generateAppleClientSecret: "external.GenerateAppleClientSecret", createAppleClientSecretFactory: "external.NewAppleClientSecretFactory",
+  AppleClientSecretFactory: "external.AppleClientSecretFactory", AppleClientSecretOptions: "external.AppleClientSecretOptions",
   oauth2Provider: "external.NewOAuth2Provider", OAuth2ProviderOptions: "external.OAuth2Options", OAuth2ProfileMapper: "external.ProfileMapper",
   OAuth2ProfileMapping: "external.Profile", OAuth2TokenResult: "external.TokenResult", discordProvider: "external.NewDiscordProvider", DiscordProviderOptions: "external.DiscordOptions",
   ExternalAuthError: "external.Error", ExternalAuthErrorCode: "external.ErrorCode", isExternalAuthError: "errors.As with *external.Error",

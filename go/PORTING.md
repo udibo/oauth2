@@ -506,3 +506,8 @@ The GitHub preset requires S256 and retains the numeric user ID as an exact
 decimal string. It chooses a primary email, then a verified email, then the
 first listed address. A public profile email remains unverified when GitHub
 does not grant access to the email endpoint.
+
+`external.NewAppleClientSecretFactory` validates the PKCS#8 developer key at
+construction and shares one signed assertion across concurrent exchanges.
+Lifetimes and renewal windows use whole-second Go durations. An injected
+clock governs renewal and prevents reuse of a future-dated cached assertion.
