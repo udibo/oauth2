@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,8 @@ import (
 
 const Usage = "udibo-oauth2 idp dev [--config file] [--hostname host] [--port port] [--issuer URL] [--admin-token token] [--unsafe-remote-access]"
 
+var plainOption = regexp.MustCompile(`^[A-Za-z0-9_.+-]{1,32}$`)
+
 func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.Clock) error {
 	f := flag.NewFlagSet("idp dev", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
@@ -26,14 +29,30 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	host := f.String("hostname", "", "listen address")
 	port := f.Int("port", 0, "listen port")
 	issuer := f.String("issuer", "", "public issuer")
-	admin := f.String("admin-token", os.Getenv("IDP_ADMIN_TOKEN"), "admin credential")
+	envAdmin, hasEnvAdmin := os.LookupEnv("IDP_ADMIN_TOKEN")
+	admin := f.String("admin-token", envAdmin, "admin credential")
+	adminSource := ""
+	if hasEnvAdmin {
+		adminSource = "IDP_ADMIN_TOKEN"
+	}
 	remote := f.Bool("unsafe-remote-access", false, "allow a non-loopback listener")
 	for i, arg := range args {
-		if arg == "--admin-token" && (i+1 == len(args) || strings.HasPrefix(args[i+1], "-")) {
+		if (arg == "--admin-token" || arg == "-admin-token") && (i+1 == len(args) || strings.HasPrefix(args[i+1], "-")) {
 			return errors.New("admin token value required")
 		}
 	}
-	if err := f.Parse(args); err != nil || f.NArg() != 0 {
+	if err := f.Parse(args); err != nil {
+		if strings.HasPrefix(err.Error(), "flag provided but not defined:") {
+			// FlagSet has consumed the rejected option, and Args holds the tail.
+			arg := args[len(args)-f.NArg()-1]
+			if plainOption.MatchString(arg) {
+				return fmt.Errorf("unknown option %s", arg)
+			}
+			return errors.New("unknown option (not shown)")
+		}
+		return errors.New(Usage)
+	}
+	if f.NArg() != 0 {
 		return errors.New(Usage)
 	}
 	c := defaults()
@@ -54,6 +73,8 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	}
 	f.Visit(func(v *flag.Flag) {
 		switch v.Name {
+		case "admin-token":
+			adminSource = "--admin-token"
 		case "port":
 			c.Port = *port
 		case "hostname":
@@ -92,13 +113,17 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	if c.Issuer == "" {
 		c.Issuer = local
 	}
-	if *admin == "" {
+	if adminSource == "" {
 		*admin = oauth2.NewVerifier()
-		fmt.Fprintln(info, "Generated admin token:", *admin)
 	}
 	p, err := newProvider(ctx, c, clock, keys, *admin)
 	if err != nil {
 		return err
+	}
+	if adminSource == "" {
+		fmt.Fprintln(info, "Generated admin token:", *admin)
+	} else {
+		fmt.Fprintf(info, "Admin token: from %s (not printed)\n", adminSource)
 	}
 	var handler http.Handler = p
 	if addr.IP.IsLoopback() {
@@ -107,12 +132,29 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 64 << 10}
 	fmt.Fprintf(out, "Listening on %s\nIssuer: %s\n", local, c.Issuer)
-	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
-	defer stop()
-	if err := server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-		return err
+	return serve(ctx, server, ln, 5*time.Second)
+}
+
+// Serve returns as soon as Shutdown closes the listener. Wait for active
+// handlers to finish, closing remaining connections when the deadline expires.
+func serve(ctx context.Context, server *http.Server, ln net.Listener, grace time.Duration) error {
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		drain, cancel := context.WithTimeout(context.Background(), grace)
+		defer cancel()
+		if err := server.Shutdown(drain); err != nil {
+			_ = server.Close()
+		}
+	})
+	err := server.Serve(ln)
+	if !stop() {
+		<-done
 	}
-	return nil
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 func loopbackHandler(next http.Handler, issuerHost, bindHost, port string) http.Handler {

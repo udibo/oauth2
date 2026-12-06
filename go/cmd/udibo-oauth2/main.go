@@ -61,6 +61,9 @@ func run(args []string, out, info io.Writer, now oauth2.Clock) error {
 	}
 	if len(args) >= 2 && args[0] == "idp" && args[1] == "dev" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		// Restore normal signal handling once the first signal starts the drain.
+		unregister := context.AfterFunc(ctx, stop)
+		defer unregister()
 		defer stop()
 		return devidp.Run(ctx, args[2:], out, info, now)
 	}
@@ -163,8 +166,14 @@ func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration
 		}
 		fi, err := os.Lstat(dest)
 		original = fi
-		if err == nil && !fi.Mode().IsRegular() || err != nil && !os.IsNotExist(err) {
-			return errors.New("output must be a regular file or a new file")
+		if err != nil && !os.IsNotExist(err) {
+			return errors.New("unable to inspect output path")
+		}
+		if fi != nil && fi.Mode()&os.ModeSymlink != 0 {
+			return errors.New("--out is a symlink; pass the path of the file itself")
+		}
+		if fi != nil && !fi.Mode().IsRegular() {
+			return errors.New("--out must be a regular file or a new path")
 		}
 	}
 	input, err := os.Open(source)
@@ -183,10 +192,10 @@ func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration
 	}
 	current := make([]jose.JSONWebKey, 0, len(set.Current))
 	previous := make([]jose.JSONWebKey, 0, len(set.Previous))
-	for _, raw := range set.Current {
+	for i, raw := range set.Current {
 		key, err := oauth2.ImportSigningKey(raw)
 		if err != nil {
-			return errors.New("invalid current private key")
+			return currentKeyError(source, i, raw)
 		}
 		current = append(current, key)
 	}
@@ -233,6 +242,7 @@ func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration
 			return err
 		}
 	}
+	var reset string
 	if dest != "" {
 		if err := writePrivately(dest, contents); err != nil {
 			return err
@@ -242,15 +252,44 @@ func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration
 			if err != nil {
 				return err
 			}
-			if current.Mode().Perm() != original.Mode().Perm() || ownershipChanged(original, current) {
-				fmt.Fprintln(info, "Output file permissions or ownership changed. Check that the issuer can read the replacement.")
-			}
+			reset = changedPermissions(original, current)
 		}
 	}
-	earliest := now().UTC().Add(lifetime + 5*time.Minute).Format(time.RFC3339)
+	earliest := now().UTC().Add(lifetime + 5*time.Minute).Format("2006-01-02T15:04:05.000Z")
 	_, err = fmt.Fprintf(info, "Rotated %s. Keep the previous key until at least %s, counting the token lifetime and five-minute allowance from the last instance to stop signing with it.\n", alg, earliest)
+	if err == nil && reset != "" {
+		_, err = fmt.Fprintf(info, "The rewritten key file is private to this user (mode 600); it had %s. Restore what the service that reads it needs.\n", reset)
+	}
 	return err
 }
+
+// Report only a supported algorithm name. JWK import errors can contain input.
+func currentKeyError(source string, index int, raw json.RawMessage) error {
+	fields, err := jsonobject.Decode(raw)
+	if err != nil {
+		return errors.New("invalid current private key")
+	}
+	var alg string
+	if value, ok := fields["alg"]; ok {
+		if json.Unmarshal(value, &alg) != nil || !slices.Contains(oauth2.SigningAlgorithms(), alg) {
+			return errors.New("invalid current signing algorithm")
+		}
+	} else {
+		var kty, crv string
+		_ = json.Unmarshal(fields["kty"], &kty)
+		_ = json.Unmarshal(fields["crv"], &crv)
+		switch {
+		case kty == "RSA":
+			alg = "RS256"
+		case kty == "EC" && crv == "P-256":
+			alg = "ES256"
+		default:
+			return fmt.Errorf("%s current[%d] has no alg; add the key's \"alg\"", source, index)
+		}
+	}
+	return fmt.Errorf("the key to rotate is not a valid %s private JWK", alg)
+}
+
 func writePrivately(dest string, data []byte) error {
 	temp, err := os.CreateTemp(filepath.Dir(dest), ".oidc-keys-*")
 	if err != nil {
