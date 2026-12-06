@@ -97,7 +97,10 @@ const implemented: Record<string, string> = {
   sha256Hash:"crypto/sha256.Sum256 and encoding/hex.EncodeToString", toArrayBuffer:"[]byte",
   BEARER_TOKEN: "ParseBearerHeader", DPOP_TOKEN: "ParseDPoPHeader",
   ResourceServerServices: "ResourceContext.Tokens", ResourceServerContext: "ResourceContext",
-  ResourceServerConstructor: "NewResourceHandler", JwtAccessTokenClaims: "Token.Claims (map[string]json.RawMessage)",
+  ResourceServer: "ResourceServer.Authenticate and ResourceServer.Protect",
+  ResourceServerOptions: "ResourceServerOptions", AuthenticatedContext: "Token and RequestToken",
+  HonoResourceServer: "ResourceServer.Protect (net/http)", ExpressResourceServer: "ResourceServer.Protect (net/http)",
+  ResourceServerConstructor: "NewResourceServer", JwtAccessTokenClaims: "Token.Claims (map[string]json.RawMessage)",
   CodeReuseEvent: "CodeReuseEvent", TokenReuseEvent: "RefreshFamilyEvent",
   RotatedOutRevocationEvent: "RefreshFamilyEvent", TokenExchangeEvent: "TokenExchangeEvent",
   SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
@@ -345,9 +348,6 @@ const partial: Record<string, [string, number]> = {
 
   AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],
 
-  ResourceServer: ["BearerHandler, DPoPHandler and RequestToken", 425],
-  ResourceServerOptions: ["ResourceServerOptions", 425], AuthenticatedContext: ["RequestToken", 425],
-  HonoResourceServer: ["net/http resource handlers", 425], ExpressResourceServer: ["net/http resource handlers", 425],
   HonoAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427], ExpressAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427],
 };
 

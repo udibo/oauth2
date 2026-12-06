@@ -290,87 +290,108 @@ func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, 
 	if reader == nil || clock == nil || next == nil {
 		panic("oauth2: missing bearer handler dependency")
 	}
+	return resourceMiddleware(func(ctx context.Context, r *http.Request) (*Token, *Error) {
+		return verifyResource(ctx, r, reader, clock, allows, origin, verifier, settings)
+	}, settings.format, next)
+}
+
+type resourceCheck func(context.Context, *http.Request) (*Token, *Error)
+
+func resourceMiddleware(check resourceCheck, format ErrorFormat, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fail := func(code string, bare bool) {
-			e, _ := NewError(ErrorOptions{Code: code})
-			if e.StatusCode() == 401 || e.StatusCode() == 403 {
-				challenge := `Bearer realm="` + settings.realm + `"`
-				if !bare {
-					challenge += `, error="` + e.Code() + `"`
-				}
-				if verifier != nil {
-					challenge += `, DPoP algs="ES256"`
-					if !bare {
-						challenge += `, error="` + e.Code() + `"`
-					}
-				}
-				w.Header().Set("WWW-Authenticate", challenge)
-			}
-			_ = e.Write(w, settings.format)
-		}
-		headers := r.Header.Values("Authorization")
-		if len(headers) > 1 || r.URL.Query().Has("access_token") {
-			fail("invalid_request", false)
+		token, failure := check(r.Context(), r)
+		if failure != nil {
+			w.Header().Set("Cache-Control", "no-store")
+			_ = failure.Write(w, format)
 			return
 		}
-		var credential string
-		var ok, bound bool
-		if len(headers) == 1 {
-			credential, ok = ParseBearerHeader(headers[0])
-			if !ok && verifier != nil {
-				credential, bound = ParseDPoPHeader(headers[0])
-				ok = bound
-			}
-		} else if settings.formLimit > 0 {
-			credential, ok = resourceFormToken(r, settings.formLimit)
-		}
-		if !ok {
-			fail("invalid_token", len(headers) == 0)
-			return
-		}
-		t, err := reader.GetToken(r.Context(), credential)
-		if err != nil {
-			_ = ProtocolError(err).Write(w, settings.format)
-			return
-		}
-		if t == nil || bound != (t.Confirmation != nil) || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, settings.skew) {
-			fail("invalid_token", false)
-			return
-		}
-		if bound {
-			proofs := r.Header.Values("DPoP")
-			if len(proofs) != 1 || t.Confirmation.Thumbprint == "" {
-				fail("invalid_token", false)
-				return
-			}
-			target := settings.proofTarget
-			if target == "" {
-				target = origin + r.URL.EscapedPath()
-			}
-			_, err := verifier.Verify(r.Context(), proofs[0], r.Method, target, credential, t.Confirmation.Thumbprint)
-			if err != nil {
-				refusal := ProtocolError(err)
-				switch refusal.Code() {
-				case "use_dpop_nonce":
-					w.Header().Set("WWW-Authenticate", `DPoP realm="`+settings.realm+`", algs="ES256", error="use_dpop_nonce"`)
-					unauthorized, _ := newError(ErrorOptions{Code: refusal.Code(), Headers: refusal.problem.Headers()}, http.StatusUnauthorized)
-					_ = unauthorized.Write(w, settings.format)
-				case "invalid_dpop_proof":
-					fail("invalid_token", false)
-				default:
-					_ = refusal.Write(w, settings.format)
-				}
-				return
-			}
-		}
-		if _, err = t.Subject(); err != nil || settings.requireUser && t.User == nil {
-			fail("invalid_token", false)
-			return
-		}
-		if !allows(t.Scope) {
-			fail("insufficient_scope", false)
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tokenContextKey{}, t)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tokenContextKey{}, token)))
 	})
+}
+
+func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, clock Clock, allows func(Scope) bool, origin string, verifier *DPoPVerifier, settings resourceProtection) (*Token, *Error) {
+	failure := func(code string, bare bool) *Error {
+		h := make(http.Header)
+		status := errorCodes[code].status
+		if status == http.StatusUnauthorized || status == http.StatusForbidden {
+			challenge := `Bearer realm="` + settings.realm + `"`
+			if !bare {
+				challenge += `, error="` + code + `"`
+			}
+			if verifier != nil {
+				challenge += `, DPoP algs="ES256"`
+				if !bare {
+					challenge += `, error="` + code + `"`
+				}
+			}
+			h.Set("WWW-Authenticate", challenge)
+		}
+		e, _ := NewError(ErrorOptions{Code: code, Headers: h})
+		return e
+	}
+	headers := r.Header.Values("Authorization")
+	if len(headers) > 1 || r.URL.Query().Has("access_token") {
+		return nil, failure("invalid_request", false)
+	}
+	var credential string
+	var ok, bound bool
+	if len(headers) == 1 {
+		credential, ok = ParseBearerHeader(headers[0])
+		if !ok && verifier != nil {
+			credential, bound = ParseDPoPHeader(headers[0])
+			ok = bound
+		}
+	} else if settings.formLimit > 0 {
+		credential, ok = resourceFormToken(r, settings.formLimit)
+	}
+	if !ok {
+		return nil, failure("invalid_token", len(headers) == 0)
+	}
+	t, err := reader.GetToken(ctx, credential)
+	if err != nil {
+		return nil, ProtocolError(err)
+	}
+	if t == nil || bound != (t.Confirmation != nil) || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, settings.skew) {
+		return nil, failure("invalid_token", false)
+	}
+	if bound {
+		proofs := r.Header.Values("DPoP")
+		if len(proofs) != 1 || t.Confirmation.Thumbprint == "" {
+			return nil, failure("invalid_token", false)
+		}
+		target := settings.proofTarget
+		if settings.resolveTarget != nil {
+			target, err = settings.resolveTarget(ctx, r)
+			if err != nil {
+				return nil, ProtocolError(err)
+			}
+			if target == "" {
+				return nil, ProtocolError(errors.New("empty DPoP target"))
+			}
+		} else if target == "" {
+			target = origin + r.URL.EscapedPath()
+		}
+		_, err := verifier.Verify(ctx, proofs[0], r.Method, target, credential, t.Confirmation.Thumbprint)
+		if err != nil {
+			refusal := ProtocolError(err)
+			switch refusal.Code() {
+			case "use_dpop_nonce":
+				h := refusal.problem.Headers()
+				h.Set("WWW-Authenticate", `DPoP realm="`+settings.realm+`", algs="ES256", error="use_dpop_nonce"`)
+				unauthorized, _ := newError(ErrorOptions{Code: refusal.Code(), Headers: h}, http.StatusUnauthorized)
+				return nil, unauthorized
+			case "invalid_dpop_proof":
+				return nil, failure("invalid_token", false)
+			default:
+				return nil, refusal
+			}
+		}
+	}
+	if _, err = t.Subject(); err != nil || settings.requireUser && t.User == nil {
+		return nil, failure("invalid_token", false)
+	}
+	if !allows(t.Scope) {
+		return nil, failure("insufficient_scope", false)
+	}
+	return t, nil
 }

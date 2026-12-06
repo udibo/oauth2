@@ -769,6 +769,8 @@ the value and storing the approved record are separate operations. An
 expired or empty result fails before the store commits.
 
 `NewResourceHandler` accepts a fixed token reader or a per-request resolver.
+Use `ResourceServer.Authenticate` to receive the verified token or an OAuth error carrying the challenge. `Protect` runs the same check as middleware. Deployments that rewrite paths can set `ResourceServerOptions.DPoPURL` to resolve the public target per request. An empty target fails verification.
+
 Set the DPoP origin from trusted application configuration. A form-encoded
 POST may carry a bearer token within the configured byte limit. The route
 can read the original body. An explicit Authorization field must be valid.
