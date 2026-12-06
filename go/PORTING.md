@@ -903,3 +903,7 @@ Identity store authors can run `contracttest.RevocableSessions` and
 application-owned display IDs and reports whether their credentials are still
 live, including revoked, expired and idle-timed-out states. The BFF contract
 uses the same suites with its native cookies and public session IDs.
+
+Set `passkey.Options.UserVerification` to `passkey.VerificationRequired` to require user verification at registration and sign-in, including for previously registered credentials. The default is `VerificationPreferred`. For an embedded ceremony, configure the exact serialized embedding origins in `TopOrigins`; the ceremony itself must still match a relying-party origin. Both ceremonies enforce the 2048–8192-bit bounds on RS256 credential keys.
+
+Use `errors.Is(err, oauth2.ErrPrivateNetworkRefused)` to recognize a connection blocked by `DirectClientOptions.DisallowPrivateNetwork`.

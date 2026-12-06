@@ -1,8 +1,10 @@
 package oauth2
 
 import (
+	"errors"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/udibo/oauth2/go/internal/testvectors"
 )
@@ -48,5 +50,15 @@ func TestRefreshChallenges(t *testing.T) {
 		if reportsInvalidToken([]string{tc.h}, "Bearer") != tc.want {
 			t.Errorf("unexpected decision for %q", tc.h)
 		}
+	}
+}
+
+func TestPrivateNetworkRefusalIsIdentifiable(t *testing.T) {
+	client, err := NewDirectClient(DirectClientOptions{Issuer: "https://127.0.0.1", ClientID: "public", Clock: time.Now, DisallowPrivateNetwork: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Discover(t.Context()); !errors.Is(err, ErrPrivateNetworkRefused) {
+		t.Fatalf("private destination: %v", err)
 	}
 }

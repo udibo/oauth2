@@ -47,6 +47,8 @@ const contractInputs: Record<string, string> = {
 };
 
 const implemented: Record<string, string> = {
+  PrivateNetworkRefusedError: "ErrPrivateNetworkRefused (errors.Is)",
+  PasskeyUserVerification: "passkey.UserVerification",
   AuthorizationCodeGrant: "AuthorizationCodeGrant (PKCE required for every authorization-code client)",
   AuthorizationCodeGrantOptions: "AuthorizationCodeGrant hooks; confidential clients must authenticate at the token endpoint",
   DEFAULT_PROXY_FORWARD_HEADERS: "bff.DefaultProxyForwardHeaders", HonoBffProxyOptions: "bff.ProxyOptions and Options.ProxyBase",
@@ -69,7 +71,7 @@ const implemented: Record<string, string> = {
   AuthorizationCodeService: "AuthorizationCodeStore and AuthorizationCodeGrant.IssueCode", DeviceAuthorizationService: "DeviceAuthorizationStore and DeviceCodeGrant",
   MemoryTokenStore: "MemoryTokenStore", MemoryAuthorizationCodeService: "MemoryTokenStore and AuthorizationCodeGrant.IssueCode",
   MemoryDeviceAuthorizationService: "MemoryTokenStore and DeviceCodeGrant", RefreshToken: "Token with RefreshCredential",
-  runTokenStoreContractTests: "contracttest.TokenPersistence (bound client and verifier)", runTokenRotationContractTests: "contracttest.TokenPersistence, RefreshRotation and HeldClaims",
+  runTokenStoreContractTests: "contracttest.TokenPersistence (bound client and verifier)", runTokenRotationContractTests: "contracttest.TokenPersistence, RefreshRotation, IndependentRefreshRotation and HeldClaims",
   CreateTestSessionOptions: "bff.Session", createTestSession: "bff.TestSessions.Create",
   CreateAuthenticatedTestSessionOptions: "bff.AuthenticatedSessionOptions", createAuthenticatedTestSession: "bff.TestSessions.CreateAuthenticated",
   forceTokenExpiry: "bff.TestSessions.ForceTokenExpiry", readTestSession: "bff.TestSessions.Read",

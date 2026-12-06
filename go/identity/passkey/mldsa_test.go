@@ -60,7 +60,7 @@ func TestMLDSAPasskey(t *testing.T) {
 					t.Fatal(err)
 				}
 				raw := data(0x0d, step)
-				clientData := client(t, "webauthn.get", c, origin)
+				clientData := a.ceremonyData(t, "webauthn.get", c, origin)
 				h := sha256.Sum256(clientData)
 				sig, err := key.Sign(nil, append(bytes.Clone(raw), h[:]...), &mldsa.Options{})
 				if err != nil {

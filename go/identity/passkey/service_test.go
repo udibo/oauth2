@@ -29,11 +29,13 @@ const origin = "https://example.org"
 var enc = base64.RawURLEncoding
 
 type authenticator struct {
-	s     *passkey.Service
-	store *passkey.MemoryStore
-	id    []byte
-	priv  ed25519.PrivateKey
-	now   *time.Time
+	s                 *passkey.Service
+	store             *passkey.MemoryStore
+	id                []byte
+	priv              ed25519.PrivateKey
+	now               *time.Time
+	registrationFlags byte
+	frame             map[string]any
 }
 
 func setup(t *testing.T) *authenticator {
@@ -52,7 +54,7 @@ func setup(t *testing.T) *authenticator {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &authenticator{s, store, []byte("credential"), priv, &now}
+	return &authenticator{s: s, store: store, id: []byte("credential"), priv: priv, now: &now, registrationFlags: 0x49}
 }
 func marshal(t *testing.T, v any) []byte {
 	t.Helper()
@@ -76,8 +78,12 @@ func data(flags byte, count uint32) []byte {
 	out = append(out, flags)
 	return binary.BigEndian.AppendUint32(out, count)
 }
-func client(t *testing.T, kind string, c *passkey.Ceremony, site string) []byte {
-	return marshal(t, map[string]any{"type": kind, "challenge": c.Options["challenge"], "origin": site})
+func (a *authenticator) ceremonyData(t *testing.T, kind string, c *passkey.Ceremony, site string) []byte {
+	fields := map[string]any{"type": kind, "challenge": c.Options["challenge"], "origin": site}
+	for k, v := range a.frame {
+		fields[k] = v
+	}
+	return marshal(t, fields)
 }
 func (a *authenticator) register(t *testing.T, stmt any) (*passkey.Verification, error) {
 	t.Helper()
@@ -91,20 +97,20 @@ func (a *authenticator) registerKey(t *testing.T, key []byte, stmt any) (*passke
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := data(0x49, 0)
+	raw := data(a.registrationFlags, 0)
 	raw = append(raw, make([]byte, 16)...)
 	raw = binary.BigEndian.AppendUint16(raw, uint16(len(a.id)))
 	raw = append(raw, a.id...)
 	raw = append(raw, key...)
 	id := enc.EncodeToString(a.id)
 	response := passkey.RegistrationResponse{ID: id, RawID: id, Type: "public-key"}
-	response.Response.ClientData = enc.EncodeToString(client(t, "webauthn.create", c, origin))
+	response.Response.ClientData = enc.EncodeToString(a.ceremonyData(t, "webauthn.create", c, origin))
 	response.Response.Attestation = enc.EncodeToString(toCBOR(t, map[string]any{"fmt": "unrequested-format", "attStmt": stmt, "authData": raw}))
 	return a.s.FinishRegistration(t.Context(), c.ID, "browser", u.ID, "key", response)
 }
 func (a *authenticator) assertion(t *testing.T, c *passkey.Ceremony, flags byte, step uint32, site string, valid bool) []byte {
 	raw := data(flags, step)
-	clientData := client(t, "webauthn.get", c, site)
+	clientData := a.ceremonyData(t, "webauthn.get", c, site)
 	hash := sha256.Sum256(clientData)
 	signature := ed25519.Sign(a.priv, append(bytes.Clone(raw), hash[:]...))
 	if !valid {
@@ -270,5 +276,101 @@ func TestAssertionUserHandle(t *testing.T) {
 				t.Fatal("invalid handle accepted", err)
 			}
 		})
+	}
+}
+
+func TestVerificationPolicyAndEmbeddedCeremonies(t *testing.T) {
+	const top = "https://parent.example"
+	for _, tc := range []struct {
+		name           string
+		mode           passkey.UserVerification
+		topOrigins     []string
+		frame          map[string]any
+		verified, want bool
+	}{
+		{"preferred accepts presence", "", nil, nil, false, true},
+		{"required rejects presence alone", passkey.VerificationRequired, nil, nil, false, false},
+		{"required accepts verification", passkey.VerificationRequired, nil, nil, true, true},
+		{"default refuses frame", "", nil, map[string]any{"crossOrigin": true, "topOrigin": top}, true, false},
+		{"allowed frame", passkey.VerificationRequired, []string{top}, map[string]any{"crossOrigin": true, "topOrigin": top}, true, true},
+		{"frame without top", "", []string{top}, map[string]any{"crossOrigin": true}, true, false},
+		{"top without crossOrigin", "", []string{top}, map[string]any{"topOrigin": top}, true, false},
+		{"top must match exactly", "", []string{top}, map[string]any{"crossOrigin": true, "topOrigin": "https://PARENT.example"}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := setup(t)
+			// Seed a same-origin credential to test authentication even when the
+			// policy refuses this case's registration.
+			if _, err := a.register(t, map[string]any{}); err != nil {
+				t.Fatal(err)
+			}
+			opts := passkey.Options{RPID: rp, Name: "test", Clock: func() time.Time { return *a.now }, Store: a.store, Challenges: a.store, Origins: []string{origin}, TopOrigins: tc.topOrigins, UserVerification: tc.mode}
+			s, err := passkey.New(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.s = s
+			wantMode := string(tc.mode)
+			if wantMode == "" {
+				wantMode = "preferred"
+			}
+			create, err := s.BeginRegistration(t.Context(), "browser", passkey.User{ID: "alice", Name: "Alice"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := create.Options["authenticatorSelection"].(map[string]any)["userVerification"]; got != wantMode {
+				t.Fatal("registration mode", got)
+			}
+			a.frame = tc.frame
+			oldID := a.id
+			a.id = []byte("second credential")
+			if tc.verified {
+				a.registrationFlags |= 0x04
+			}
+			reg, err := a.register(t, map[string]any{})
+			if tc.want {
+				if err != nil || reg == nil || reg.UserVerified != tc.verified {
+					t.Fatal("registration", err)
+				}
+			} else if !errors.Is(err, passkey.ErrInvalid) {
+				t.Fatal("registration accepted", err)
+			}
+			a.id = oldID
+			get, err := s.BeginAuthentication(t.Context(), "browser", "alice")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := get.Options["userVerification"]; got != wantMode {
+				t.Fatal("authentication mode", got)
+			}
+			flags := byte(0x09)
+			if tc.verified {
+				flags |= 0x04
+			}
+			raw := a.assertion(t, get, flags, 1, origin, true)
+			v, err := s.FinishAuthentication(t.Context(), get.ID, "browser", "alice", raw)
+			if tc.want {
+				if err != nil || v == nil || v.UserVerified != tc.verified {
+					t.Fatal("authentication", err)
+				}
+			} else if !errors.Is(err, passkey.ErrInvalid) {
+				t.Fatal("authentication accepted", err)
+			}
+		})
+	}
+}
+func TestRejectInvalidPasskeyVerificationOptions(t *testing.T) {
+	a := setup(t)
+	opts := passkey.Options{RPID: rp, Name: "test", Clock: func() time.Time { return *a.now }, Store: a.store, Challenges: a.store, Origins: []string{origin}}
+	for _, raw := range []string{"https://parent.example/", "https://Parent.example", "file://parent.example", "https://parent.example:443", "http://127.1", "https://parent.example?query", "https://parent.example:99999"} {
+		opts.TopOrigins = []string{raw}
+		if _, err := passkey.New(opts); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	opts.TopOrigins = nil
+	opts.UserVerification = "discouraged"
+	if _, err := passkey.New(opts); err == nil {
+		t.Fatal("accepted unsupported user verification")
 	}
 }
