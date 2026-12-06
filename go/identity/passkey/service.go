@@ -49,7 +49,19 @@ const (
 // DefaultAlgorithms returns the registration preferences in wire order.
 func DefaultAlgorithms() []Algorithm { return []Algorithm{EdDSA, ES256, RS256} }
 
+// UserVerification controls whether the authenticator must verify its user.
+type UserVerification string
+
+const (
+	VerificationPreferred UserVerification = "preferred"
+	VerificationRequired  UserVerification = "required"
+)
+
 type Options struct {
+	UserVerification UserVerification
+	// TopOrigins lists serialized origins permitted to embed a ceremony.
+	// The ceremony origin must still match Origins. Empty permits only same-origin use.
+	TopOrigins []string
 	// Limiter applies to bound users and to caller-selected anonymous buckets.
 	Limiter identity.AttemptLimiter
 	LogOnly bool
@@ -81,6 +93,18 @@ func New(o Options) (*Service, error) {
 		}
 	}
 	o.Origins = slices.Clone(o.Origins)
+	if o.UserVerification == "" {
+		o.UserVerification = VerificationPreferred
+	}
+	if o.UserVerification != VerificationPreferred && o.UserVerification != VerificationRequired {
+		return nil, errors.New("invalid passkey user verification policy")
+	}
+	o.TopOrigins = slices.Clone(o.TopOrigins)
+	for _, origin := range o.TopOrigins {
+		if !serializedTopOrigin(origin) {
+			return nil, errors.New("invalid passkey top origin")
+		}
+	}
 	if o.Algorithms == nil {
 		o.Algorithms = DefaultAlgorithms()
 	} else {
@@ -176,11 +200,11 @@ func (s *Service) BeginRegistration(ctx context.Context, session string, u User)
 	}
 	return s.start(ctx, session, u.ID, "registration", map[string]any{
 		"rp": map[string]string{"id": s.opts.RPID, "name": s.opts.Name}, "user": map[string]string{"id": base64.RawURLEncoding.EncodeToString([]byte(u.ID)), "name": u.Name, "displayName": u.DisplayName},
-		"pubKeyCredParams": params, "attestation": "none", "authenticatorSelection": map[string]any{"residentKey": "required", "requireResidentKey": true, "userVerification": "preferred"}, "excludeCredentials": s.descriptors(list),
+		"pubKeyCredParams": params, "attestation": "none", "authenticatorSelection": map[string]any{"residentKey": "required", "requireResidentKey": true, "userVerification": string(s.opts.UserVerification)}, "excludeCredentials": s.descriptors(list),
 	})
 }
 func (s *Service) BeginAuthentication(ctx context.Context, session, user string) (*Ceremony, error) {
-	opts := map[string]any{"rpId": s.opts.RPID, "userVerification": "preferred"}
+	opts := map[string]any{"rpId": s.opts.RPID, "userVerification": string(s.opts.UserVerification)}
 	if user != "" {
 		list, err := s.opts.Store.List(ctx, user, s.opts.RPID)
 		if err != nil {
@@ -218,7 +242,8 @@ func credentialAlgorithm(raw []byte) Algorithm {
 			return ES256
 		}
 	case webauthncose.RSAPublicKeyData:
-		if k.Algorithm == int64(RS256) && new(big.Int).SetBytes(k.Modulus).BitLen() >= 2048 {
+		bits := new(big.Int).SetBytes(k.Modulus).BitLen()
+		if k.Algorithm == int64(RS256) && bits >= 2048 && bits <= 8192 {
 			return RS256
 		}
 	default:
@@ -265,7 +290,7 @@ func (s *Service) finishRegistration(ctx context.Context, ceremony, session, use
 		return nil, ErrInvalid
 	}
 	var client protocol.CollectedClientData
-	if json.Unmarshal(raw, &client) != nil || client.Verify(c.Value, protocol.CreateCeremony, s.opts.Origins, nil, nil, protocol.TopOriginExplicitVerificationMode, false) != nil {
+	if json.Unmarshal(raw, &client) != nil || !s.allowedFrame(client) || client.Verify(c.Value, protocol.CreateCeremony, s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
 		return nil, ErrInvalid
 	}
 	raw, err = enc.DecodeString(reply.Response.Attestation)
@@ -276,15 +301,14 @@ func (s *Service) finishRegistration(ctx context.Context, ceremony, session, use
 	if s.decoder.Unmarshal(raw, &envelope) != nil {
 		return nil, ErrInvalid
 	}
-	var format string
 	var authData []byte
 	stmt := envelope["attStmt"]
-	if len(stmt) == 0 || stmt[0]>>5 != 5 || s.decoder.Unmarshal(envelope["fmt"], &format) != nil || format == "" || s.decoder.Unmarshal(envelope["authData"], &authData) != nil {
+	if len(stmt) == 0 || stmt[0]>>5 != 5 || len(envelope["fmt"]) == 0 || envelope["fmt"][0]>>5 != 3 || len(envelope["authData"]) == 0 || envelope["authData"][0]>>5 != 2 || s.decoder.Unmarshal(envelope["authData"], &authData) != nil {
 		return nil, ErrInvalid
 	}
 	var data protocol.AuthenticatorData
 	rp := sha256.Sum256([]byte(c.RPID))
-	if data.Unmarshal(authData) != nil || !data.Flags.HasAttestedCredentialData() || data.Verify(rp[:], nil, false, true) != nil || data.Flags.HasBackupState() && !data.Flags.HasBackupEligible() || !slices.Contains(s.opts.Algorithms, credentialAlgorithm(data.AttData.CredentialPublicKey)) {
+	if data.Unmarshal(authData) != nil || !data.Flags.HasAttestedCredentialData() || data.Verify(rp[:], nil, s.opts.UserVerification == VerificationRequired, true) != nil || data.Flags.HasBackupState() && !data.Flags.HasBackupEligible() || !slices.Contains(s.opts.Algorithms, credentialAlgorithm(data.AttData.CredentialPublicKey)) {
 		return nil, ErrInvalid
 	}
 	if enc.EncodeToString(data.AttData.CredentialID) != reply.ID {
@@ -387,7 +411,11 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 	if data.Flags.HasAttestedCredentialData() || data.Flags.HasBackupEligible() != cred.MultiDevice || data.Flags.HasBackupState() && !cred.MultiDevice {
 		return nil, ErrInvalid
 	}
-	if err = p.Verify(c.Value, c.RPID, "", s.opts.Origins, nil, nil, protocol.TopOriginExplicitVerificationMode, false, false, true, cred.PublicKey, protocol.SignaturePolicy{}); err != nil {
+	client := p.Response.CollectedClientData
+	if !s.allowedFrame(client) {
+		return nil, ErrInvalid
+	}
+	if err = p.Verify(c.Value, c.RPID, "", s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin, s.opts.UserVerification == VerificationRequired, true, cred.PublicKey, protocol.SignaturePolicy{}); err != nil {
 		return nil, ErrInvalid
 	}
 	if (data.Counter != 0 || cred.Counter != 0) && data.Counter <= cred.Counter {

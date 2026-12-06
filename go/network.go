@@ -9,6 +9,9 @@ import (
 	"syscall"
 )
 
+// ErrPrivateNetworkRefused identifies a connection blocked by DisallowPrivateNetwork.
+var ErrPrivateNetworkRefused = errors.New("non-public network destination")
+
 var specialNetworks = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("192.88.99.0/24"), netip.MustParsePrefix("198.18.0.0/15"),
@@ -43,7 +46,7 @@ func publicTransport() *http.Transport {
 	dialer := &net.Dialer{ControlContext: func(_ context.Context, _, address string, _ syscall.RawConn) error {
 		target, err := netip.ParseAddrPort(address)
 		if err != nil || !publicPeer(target.Addr()) {
-			return errors.New("non-public network destination")
+			return ErrPrivateNetworkRefused
 		}
 		return nil
 	}}

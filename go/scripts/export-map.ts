@@ -47,6 +47,8 @@ const contractInputs: Record<string, string> = {
 };
 
 const implemented: Record<string, string> = {
+  PrivateNetworkRefusedError: "ErrPrivateNetworkRefused (errors.Is)",
+  PasskeyUserVerification: "passkey.UserVerification",
   AuthorizationCodeGrant: "AuthorizationCodeGrant (PKCE required for every authorization-code client)",
   AuthorizationCodeGrantOptions: "AuthorizationCodeGrant hooks; confidential clients must authenticate at the token endpoint",
   DEFAULT_PROXY_FORWARD_HEADERS: "bff.DefaultProxyForwardHeaders", HonoBffProxyOptions: "bff.ProxyOptions and Options.ProxyBase",

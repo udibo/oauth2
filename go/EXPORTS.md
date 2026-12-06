@@ -303,7 +303,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IntrospectionResult` | map[string]json.RawMessage from DirectClient.Introspect | Available |
 | `LoginOptions` | LoginOptions and StoredAuthorizationOptions | Available |
 | `PollDeviceTokenOptions` | PollDeviceTokenOptions | Available |
-| `PrivateNetworkRefusedError` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `PrivateNetworkRefusedError` | ErrPrivateNetworkRefused (errors.Is) | Available |
 | `VerifyIssuerOptions` | trusted origin argument to DirectClient.VerifyAuthorizationResponseIssuer | Available |
 | `createDpopProof` | DPoPKey.Proof | Available |
 | `DpopKey` | DPoPKey | Available |
@@ -569,7 +569,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasskeyStore` | identity/passkey.Store | Available |
 | `PasskeyUse` | identity/passkey.Use | Available |
 | `PasskeyUser` | passkey.User | Available |
-| `PasskeyUserVerification` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyUserVerification` | passkey.UserVerification | Available |
 | `PasskeyVerification` | passkey.Verification and error | Available |
 | `PasskeyVerifyFailureReason` | passkey.ErrExpired, ErrUnknown, ErrInvalid, ErrSignCount and ErrReplay | Available |
 | `StartPasskeyAuthenticationOptions` | passkey.Service.BeginAuthentication arguments | Available |
