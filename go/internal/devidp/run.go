@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -27,6 +28,11 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	issuer := f.String("issuer", "", "public issuer")
 	admin := f.String("admin-token", os.Getenv("IDP_ADMIN_TOKEN"), "admin credential")
 	remote := f.Bool("unsafe-remote-access", false, "allow a non-loopback listener")
+	for i, arg := range args {
+		if arg == "--admin-token" && (i+1 == len(args) || strings.HasPrefix(args[i+1], "-")) {
+			return errors.New("admin token value required")
+		}
+	}
 	if err := f.Parse(args); err != nil || f.NArg() != 0 {
 		return errors.New(Usage)
 	}
@@ -77,9 +83,12 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	}
 	h := c.Hostname
 	if addr.IP.IsUnspecified() {
-		h = "localhost"
+		h = "127.0.0.1"
 	}
 	local := "http://" + net.JoinHostPort(strings.Trim(h, "[]"), strconv.Itoa(addr.Port))
+	if strings.EqualFold(h, "localhost") {
+		local = "http://" + net.JoinHostPort(addr.IP.String(), strconv.Itoa(addr.Port))
+	}
 	if c.Issuer == "" {
 		c.Issuer = local
 	}
@@ -91,7 +100,12 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: p, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 64 << 10}
+	var handler http.Handler = p
+	if addr.IP.IsLoopback() {
+		u, _ := url.Parse(c.Issuer)
+		handler = loopbackHandler(p, u.Host, addr.IP.String(), strconv.Itoa(addr.Port))
+	}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 64 << 10}
 	fmt.Fprintf(out, "Listening on %s\nIssuer: %s\n", local, c.Issuer)
 	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
 	defer stop()
@@ -99,4 +113,20 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 		return err
 	}
 	return nil
+}
+
+func loopbackHandler(next http.Handler, issuerHost, bindHost, port string) http.Handler {
+	hosts := map[string]bool{strings.ToLower(issuerHost): true}
+	for _, host := range []string{"localhost", "127.0.0.1", "::1", bindHost} {
+		hosts[net.JoinHostPort(host, port)] = true
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hosts[strings.ToLower(r.Host)] {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			problem(w, http.StatusMisdirectedRequest, "unexpected issuer host")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

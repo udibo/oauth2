@@ -43,6 +43,7 @@ type provider struct {
 	state *state
 }
 type state struct {
+	forms     map[string]formGrant
 	server    *oauth2.AuthorizationServer
 	mu        sync.Mutex
 	sessions  map[string]session
@@ -89,7 +90,7 @@ func newProvider(ctx context.Context, c config, clock oauth2.Clock, keys *oauth2
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
-	if clock == nil || keys == nil || admin == "" {
+	if clock == nil || keys == nil || len(admin) < 16 {
 		return nil, errors.New("provider requires clock, signing keys and an admin credential")
 	}
 	p := &provider{config: c, clock: clock, keys: keys, admin: admin, users: map[string]*user{}, clients: map[string]*client{}, origins: map[string]bool{}}
@@ -138,7 +139,7 @@ func newProvider(ctx context.Context, c config, clock oauth2.Clock, keys *oauth2
 }
 func (p *provider) newState() (*state, error) {
 	c := p.config
-	s := &state{sessions: map[string]session{}, decisions: map[string]decision{}}
+	s := &state{forms: map[string]formGrant{}, sessions: map[string]session{}, decisions: map[string]decision{}}
 	store, err := oauth2.NewMemoryTokenStore(p.clock, p.directory.ModelLookup())
 	if err != nil {
 		return nil, err
@@ -226,7 +227,7 @@ func (p *provider) authenticate(ctx context.Context, r *http.Request, q oauth2.A
 			return oauth2.AuthenticationResult{User: row.user, Authentication: auth, Reauthenticated: fresh}, nil
 		}
 	}
-	return oauth2.AuthenticationResult{Interaction: page("login", view{Return: target})}, nil
+	return oauth2.AuthenticationResult{Interaction: p.formPage("login", view{Return: target})}, nil
 }
 func (p *provider) consent(_ context.Context, r *http.Request, q oauth2.AuthorizationPrompt, u oauth2.User, scope oauth2.Scope) (oauth2.ConsentResult, error) {
 	if p.config.Consent == "auto" {
@@ -243,5 +244,5 @@ func (p *provider) consent(_ context.Context, r *http.Request, q oauth2.Authoriz
 	if ok && sid != "" && d.session == sid && d.target == target && p.clock().Before(d.expiry) {
 		return oauth2.ConsentResult{Approved: d.approved}, nil
 	}
-	return oauth2.ConsentResult{Interaction: page("consent", view{Return: target, Client: q.Client.ClientID(), Scope: scope.String(), User: u.UserID()})}, nil
+	return oauth2.ConsentResult{Interaction: p.formPage("consent", view{Return: target, Client: q.Client.ClientID(), Scope: scope.String(), User: u.UserID()})}, nil
 }

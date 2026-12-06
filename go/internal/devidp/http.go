@@ -19,19 +19,22 @@ import (
 )
 
 type view struct {
+	Token                               string
 	Return, Client, Scope, User, Issuer string
 	Users, Clients                      []string
 }
 
 var pages = template.Must(template.New("pages").Parse(`
-{{define "login"}}<!doctype html><title>Sign in</title><h1>Sign in</h1><form action="/login" method="post"><input type="hidden" name="return_to" value="{{.Return}}"><label>Username <input name="username" autocomplete="username" required></label><label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Sign in</button></form>{{end}}
-{{define "consent"}}<!doctype html><title>Consent</title><h1>Authorize {{.Client}}</h1><p>Signed in as {{.User}}. Requested permissions: {{.Scope}}</p><form action="/consent" method="post"><input type="hidden" name="return_to" value="{{.Return}}"><button name="decision" value="approve">Allow</button><button name="decision" value="deny">Deny</button></form>{{end}}
+{{define "login"}}<!doctype html><title>Sign in</title><h1>Sign in</h1><form action="/login" method="post"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="return_to" value="{{.Return}}"><label>Username <input name="username" autocomplete="username" required></label><label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Sign in</button></form>{{end}}
+{{define "consent"}}<!doctype html><title>Consent</title><h1>Authorize {{.Client}}</h1><p>Signed in as {{.User}}. Requested permissions: {{.Scope}}</p><form action="/consent" method="post"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="return_to" value="{{.Return}}"><button name="decision" value="approve">Allow</button><button name="decision" value="deny">Deny</button></form>{{end}}
 {{define "status"}}<!doctype html><title>Development identity provider</title><h1>Development identity provider</h1><p>{{.Issuer}}</p><a href="/.well-known/openid-configuration">Discovery</a><h2>Users</h2><ul>{{range .Users}}<li>{{.}}</li>{{end}}</ul><h2>Clients</h2><ul>{{range .Clients}}<li>{{.}}</li>{{end}}</ul>{{end}}`))
 
 func page(name string, v view) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
 		_ = pages.ExecuteTemplate(w, name, v)
 	}
 }
@@ -63,7 +66,7 @@ func (p *provider) routes() http.Handler {
 		page("status", v)(w, r)
 	})
 	m.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
-		page("login", view{Return: returnTo(r.URL.Query().Get("return_to"))})(w, r)
+		p.formPage("login", view{Return: returnTo(r.URL.Query().Get("return_to"))})(w, r)
 	})
 	guard := http.NewCrossOriginProtection()
 	m.Handle("POST /login", guard.Handler(http.HandlerFunc(p.login)))
@@ -142,6 +145,10 @@ func (p *provider) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := returnTo(r.PostForm.Get("return_to"))
+	if !p.consumeForm(r, "login", target) {
+		problem(w, 403, "sign-in form expired or invalid")
+		return
+	}
 	u, err := p.directory.AuthenticateUser(r.Context(), r.PostForm.Get("username"), r.PostForm.Get("password"))
 	if err != nil {
 		problem(w, 500, "credential service unavailable")
@@ -163,6 +170,10 @@ func (p *provider) submitConsent(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid consent continuation")
 		return
 	}
+	if !p.consumeForm(r, "consent", target) {
+		problem(w, 403, "consent form expired or invalid")
+		return
+	}
 	sid := cookieID(r, sessionCookie)
 	s := p.state
 	s.mu.Lock()
@@ -178,8 +189,8 @@ func (p *provider) submitConsent(w http.ResponseWriter, r *http.Request) {
 			delete(s.decisions, k)
 		}
 	}
-	s.decisions[id] = decision{sid, target, r.PostForm.Get("decision") == "approve", now.Add(time.Minute)}
-	http.SetCookie(w, p.cookie("dev_idp_consent", id, 60))
+	s.decisions[id] = decision{sid, target, r.PostForm.Get("decision") == "approve", now.Add(2 * time.Minute)}
+	http.SetCookie(w, p.cookie("dev_idp_consent", id, 120))
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 func (p *provider) adminRoute(w http.ResponseWriter, r *http.Request) {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func TestDevelopmentProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock := func() time.Time { return time.Unix(100000, 0) }
-	p, err := newProvider(t.Context(), c, clock, keys, "admin-credential")
+	p, err := newProvider(t.Context(), c, clock, keys, "test-admin-credential")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +56,7 @@ func TestDevelopmentProvider(t *testing.T) {
 		}
 		return res, string(raw)
 	}
-	jsonAdmin := map[string]string{"Content-Type": "application/json", "X-Admin-Token": "admin-credential"}
+	jsonAdmin := map[string]string{"Content-Type": "application/json", "X-Admin-Token": "test-admin-credential"}
 	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
 	res, raw := send("GET", "/.well-known/openid-configuration", "", nil)
 	if res.StatusCode != 200 || !strings.Contains(raw, c.Issuer) {
@@ -64,7 +65,7 @@ func TestDevelopmentProvider(t *testing.T) {
 	for _, tc := range []struct {
 		headers map[string]string
 		status  int
-	}{{nil, 401}, {map[string]string{"X-Admin-Token": "admin-credential"}, 415}, {map[string]string{"X-Admin-Token": "admin-credential", "Origin": "https://app.example"}, 403}} {
+	}{{nil, 401}, {map[string]string{"X-Admin-Token": "test-admin-credential"}, 415}, {map[string]string{"X-Admin-Token": "test-admin-credential", "Origin": "https://app.example"}, 403}} {
 		res, _ = send("POST", "/__admin/reset", "{}", tc.headers)
 		if res.StatusCode != tc.status {
 			t.Fatal(res.StatusCode, tc.status)
@@ -93,13 +94,32 @@ func TestDevelopmentProvider(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(raw, "Sign in") {
 		t.Fatal("login page", res.StatusCode)
 	}
+	formToken := func(html string) string {
+		m := regexp.MustCompile(`name="form_token" value="([^"]+)"`).FindStringSubmatch(html)
+		if len(m) != 2 {
+			t.Fatal("missing form token")
+		}
+		return m[1]
+	}
+	browser := res.Cookies()[0]
 	f := url.Values{"return_to": {target}, "username": {"alice@example.com"}, "password": {"wrong"}}
-	res, _ = send("POST", "/login", f.Encode(), form)
+	res, _ = send("POST", "/login", f.Encode(), form, browser)
+	if res.StatusCode != 403 {
+		t.Fatal("missing form token allowed")
+	}
+	f.Set("form_token", formToken(raw))
+	res, _ = send("POST", "/login", f.Encode(), form, browser)
 	if res.StatusCode != 401 || len(res.Cookies()) != 0 {
 		t.Fatal("bad password accepted")
 	}
 	f.Set("password", "password")
-	res, _ = send("POST", "/login", f.Encode(), form)
+	res, _ = send("POST", "/login", f.Encode(), form, browser)
+	if res.StatusCode != 403 {
+		t.Fatal("reused form allowed")
+	}
+	_, raw = send("GET", target, "", nil, browser)
+	f.Set("form_token", formToken(raw))
+	res, _ = send("POST", "/login", f.Encode(), form, browser)
 	if res.StatusCode != 303 || len(res.Cookies()) != 1 {
 		t.Fatal("login failed", res.StatusCode)
 	}
@@ -107,12 +127,12 @@ func TestDevelopmentProvider(t *testing.T) {
 	if !cookie.HttpOnly || !cookie.Secure {
 		t.Fatal("session cookie missing protection")
 	}
-	res, raw = send("GET", target, "", nil, cookie)
+	res, raw = send("GET", target, "", nil, cookie, browser)
 	if res.StatusCode != 200 || !strings.Contains(raw, "Authorize dev-public-client") {
 		t.Fatal("consent", res.StatusCode)
 	}
-	f = url.Values{"return_to": {target}, "decision": {"approve"}}
-	res, _ = send("POST", "/consent", f.Encode(), form, cookie)
+	f = url.Values{"return_to": {target}, "decision": {"approve"}, "form_token": {formToken(raw)}}
+	res, _ = send("POST", "/consent", f.Encode(), form, cookie, browser)
 	if res.StatusCode != 303 || len(res.Cookies()) != 1 {
 		t.Fatal("consent submission", res.StatusCode)
 	}
@@ -151,5 +171,21 @@ func TestConfigAndBindGuard(t *testing.T) {
 	}
 	if err = Run(context.Background(), []string{"--hostname", "0.0.0.0"}, io.Discard, io.Discard, time.Now); err == nil {
 		t.Fatal("unrestricted bind")
+	}
+}
+
+func TestLoopbackListenerHosts(t *testing.T) {
+	h := loopbackHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }), "issuer.example", "127.0.0.1", "9000")
+	for _, tc := range []struct {
+		host   string
+		status int
+	}{{"issuer.example", 204}, {"localhost:9000", 204}, {"[::1]:9000", 204}, {"localhost:9001", 421}, {"foreign.example:9000", 421}} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = tc.host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Fatal(tc.host, w.Code)
+		}
 	}
 }
