@@ -7,7 +7,7 @@
 
 use bytes::Bytes;
 use http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use http::{HeaderValue, StatusCode};
+use http::{HeaderMap, HeaderValue, StatusCode};
 use udibo_oauth2::Response;
 
 use super::config::{DevIdpClient, DevIdpUser};
@@ -93,13 +93,59 @@ pub(crate) fn html_response(html: String, status: StatusCode) -> Response {
     response
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    add_page_security_headers(response.headers_mut());
     response
 }
 
+/// Headers every page carries: no scripts, no framing (so another local page
+/// cannot clickjack the consent screen), no sniffing, no referrer.
+///
+/// There is deliberately no `form-action`: browsers apply it to the redirect
+/// that follows the sign-in and consent posts, which would block the redirect
+/// back to the client.
+pub(crate) const PAGE_SECURITY_HEADERS: [(&str, &str); 4] = [
+    (
+        "content-security-policy",
+        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    ),
+    ("x-frame-options", "DENY"),
+    ("x-content-type-options", "nosniff"),
+    ("referrer-policy", "no-referrer"),
+];
+
+/// Sets [`PAGE_SECURITY_HEADERS`] on `headers`.
+pub(crate) fn add_page_security_headers(headers: &mut HeaderMap) {
+    for (name, value) in PAGE_SECURITY_HEADERS {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+}
+
+/// What [`login_page`] shows.
+pub(crate) struct LoginPage<'a> {
+    /// Where to continue after sign-in, usually the authorize URL.
+    pub(crate) return_to: &'a str,
+    /// Seeded users, offered as one-click buttons when `quick_sign_in` is on.
+    pub(crate) users: &'a [DevIdpUser],
+    /// Whether to offer the one-click buttons: off beyond loopback.
+    pub(crate) quick_sign_in: bool,
+    /// Single-use token the submission must carry.
+    pub(crate) form_token: &'a str,
+    /// Message above the form after a failed attempt.
+    pub(crate) error: Option<&'a str>,
+}
+
 /// The sign-in page. Submits to `POST /login` with `username` and
-/// `password`, or with `as=<username>` from a one-click button.
-pub(crate) fn login_page(return_to: &str, users: &[DevIdpUser], error: Option<&str>) -> String {
-    let quick_sign_in = if users.is_empty() {
+/// `password`, or with `as=<username>` from a one-click button, and the
+/// `form_token` it was rendered with.
+pub(crate) fn login_page(page: &LoginPage<'_>) -> String {
+    let LoginPage {
+        return_to,
+        users,
+        quick_sign_in,
+        form_token,
+        error,
+    } = *page;
+    let quick_sign_in = if users.is_empty() || !quick_sign_in {
         String::new()
     } else {
         let buttons: Vec<String> = users
@@ -116,8 +162,7 @@ pub(crate) fn login_page(return_to: &str, users: &[DevIdpUser], error: Option<&s
 <h2>Seeded users</h2>
 <div class="quick">
 {}
-</div>
-<p class="mono">Passwords are printed in the startup banner.</p>"#,
+</div>"#,
             buttons.join("\n")
         )
     };
@@ -135,6 +180,7 @@ pub(crate) fn login_page(return_to: &str, users: &[DevIdpUser], error: Option<&s
 {error}
 <form method="post" action="/login" id="sign-in-form">
   <input type="hidden" name="return_to" value="{return_to}">
+  <input type="hidden" name="form_token" value="{form_token}">
   <label for="username">Username</label>
   <input id="username" name="username" autocomplete="username" autofocus>
   <label for="password">Password</label>
@@ -145,6 +191,7 @@ pub(crate) fn login_page(return_to: &str, users: &[DevIdpUser], error: Option<&s
 {quick_sign_in}
 "#,
             return_to = escape_html(return_to),
+            form_token = escape_html(form_token),
         ),
     )
 }
@@ -156,6 +203,7 @@ pub(crate) fn consent_page(
     scope: Option<&str>,
     username: &str,
     return_to: &str,
+    form_token: &str,
 ) -> String {
     layout(
         "Authorize application",
@@ -168,6 +216,7 @@ account as <span class="mono">{username}</span>.</p>
 <p class="mono" id="requested-scope">{scope}</p>
 <form method="post" action="/consent" id="consent-form">
   <input type="hidden" name="return_to" value="{return_to}">
+  <input type="hidden" name="form_token" value="{form_token}">
   <button type="submit" name="decision" value="approve" id="approve">
     Approve
   </button>
@@ -180,6 +229,7 @@ account as <span class="mono">{username}</span>.</p>
                 .filter(|scope| !scope.is_empty())
                 .map_or_else(|| "(no scope requested)".to_owned(), escape_html),
             return_to = escape_html(return_to),
+            form_token = escape_html(form_token),
         ),
     )
 }
@@ -190,11 +240,9 @@ pub(crate) fn status_page(issuer: &str, users: &[DevIdpUser], clients: &[DevIdpC
         .iter()
         .map(|user| {
             format!(
-                r#"  <li><span class="mono">{}</span> · password
-    <span class="mono">{}</span> · sub
+                r#"  <li><span class="mono">{}</span> · sub
     <span class="mono">{}</span></li>"#,
                 escape_html(&user.username),
-                escape_html(&user.password),
                 escape_html(&user.id),
             )
         })
@@ -202,10 +250,11 @@ pub(crate) fn status_page(issuer: &str, users: &[DevIdpUser], clients: &[DevIdpC
     let client_list: Vec<String> = clients
         .iter()
         .map(|client| {
-            let secret = client.secret.as_deref().map_or_else(
-                || " · public client".to_owned(),
-                |secret| format!(r#" · secret <span class="mono">{}</span>"#, escape_html(secret)),
-            );
+            let secret = if client.secret.is_some() {
+                " · confidential client"
+            } else {
+                " · public client"
+            };
             let redirect_uris: Vec<String> =
                 client.redirect_uris.iter().map(|uri| escape_html(uri)).collect();
             let grants: Vec<String> = client.grants.iter().map(|grant| escape_html(grant)).collect();
@@ -251,6 +300,8 @@ pub(crate) fn status_page(issuer: &str, users: &[DevIdpUser], clients: &[DevIdpC
     <span class="mono">/end_session</span>
     (also served at <span class="mono">/logout</span>)</li>
 </ul>
+<p>Passwords and client secrets are printed in the startup banner, not
+here.</p>
 <h2>Users</h2>
 <ul>
 {users}
@@ -306,16 +357,26 @@ mod tests {
 
     #[test]
     fn escapes_the_return_url_and_error_on_the_sign_in_page() {
-        let page = login_page("/authorize?a=1&b=\"2\"", &[], Some("<bad>"));
+        let page = login_page(&LoginPage {
+            return_to: "/authorize?a=1&b=\"2\"",
+            users: &[],
+            quick_sign_in: true,
+            form_token: "t\"k",
+            error: Some("<bad>"),
+        });
+        assert!(page.contains(r#"name="form_token" value="t&quot;k""#));
         assert!(page.contains(r#"value="/authorize?a=1&amp;b=&quot;2&quot;""#));
         assert!(page.contains(r#"<p class="error" id="sign-in-error">&lt;bad&gt;</p>"#));
     }
 
     #[test]
     fn says_when_no_scope_was_requested() {
-        assert!(consent_page("app", None, "alice", "/authorize").contains("(no scope requested)"));
         assert!(
-            consent_page("app", Some(""), "alice", "/authorize").contains("(no scope requested)")
+            consent_page("app", None, "alice", "/authorize", "t").contains("(no scope requested)")
+        );
+        assert!(
+            consent_page("app", Some(""), "alice", "/authorize", "t")
+                .contains("(no scope requested)")
         );
     }
 }

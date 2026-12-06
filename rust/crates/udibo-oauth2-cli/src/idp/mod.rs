@@ -12,10 +12,14 @@ use udibo_oauth2::authorization::signing_keys::SigningKey;
 use crate::arguments::shown_argument;
 use crate::cli::{CommandError, Output};
 use config::{ConsentMode, DevIdpConfig};
-use server::{ADMIN_TOKEN_HEADER, Listening, StartOptions, is_loopback_hostname};
+use server::{
+    ADMIN_TOKEN_HEADER, Listening, MIN_ADMIN_TOKEN_LENGTH, StartOptions, is_loopback_hostname,
+};
 
 const SIGNING_KEY_VARIABLE: &str = "OIDC_SIGNING_KEY";
 const ADMIN_TOKEN_VARIABLE: &str = "IDP_ADMIN_TOKEN";
+/// How long a stopping server waits for in-flight requests.
+const DRAIN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
 const VALUE_FLAGS: &[&str] = &[
     "--config",
     "--port",
@@ -40,8 +44,10 @@ Options:
   --port <number>         Port to listen on. 0 picks a free port.
   --hostname <host>       Address to bind. Default: loopback.
   --issuer <url>          Issuer URL. Default: derived from the bind address.
-  --admin-token <token>   Token for /__admin/ requests. Default:
-                          {ADMIN_TOKEN_VARIABLE}, else a random one.
+  --admin-token <token>   Token for /__admin/ requests, at least {MIN_ADMIN_TOKEN_LENGTH}
+                          characters. Default: {ADMIN_TOKEN_VARIABLE}, else a
+                          random one. Prefer the variable: other local users
+                          can read a command line.
   --unsafe-remote-access  Allow binding an address that is not loopback.
 
 {SIGNING_KEY_VARIABLE} holds the signing key; without it or a \"signingKey\"
@@ -74,15 +80,22 @@ fn parse_args(args: &[String]) -> Result<Args, CommandError> {
         if !VALUE_FLAGS.contains(&flag) {
             let expected: Vec<&str> = VALUE_FLAGS.iter().chain(BOOLEAN_FLAGS).copied().collect();
             return Err(CommandError::new(format!(
-                "unknown option \"{}\" (expected one of: {})",
+                "unknown option {} (expected one of: {})",
                 shown_argument(argument),
                 expected.join(", ")
             )));
         }
+        let separate = inline.is_none();
         let value = inline
             .or_else(|| args.next().cloned())
             .filter(|value| !value.is_empty())
             .ok_or_else(|| CommandError::new(format!("{flag} requires a value")))?;
+        if separate && value.starts_with("--") {
+            return Err(CommandError::new(format!(
+                "{flag} requires a value, got the option {}",
+                shown_argument(&value)
+            )));
+        }
         match flag {
             "--config" => parsed.config = Some(value),
             "--hostname" => parsed.hostname = Some(value),
@@ -194,6 +207,7 @@ fn banner(
     config: &DevIdpConfig,
     keys: &[SigningKey],
     source: &str,
+    admin_token_source: Option<&str>,
 ) -> String {
     let address = listening.address;
     let loopback = address.ip().is_loopback();
@@ -259,11 +273,18 @@ fn banner(
             }
         ),
         String::new(),
-        format!("Admin token: {}", listening.admin_token()),
+        match admin_token_source {
+            Some(source) => format!("Admin token: from {source} (not printed)"),
+            None => format!("Admin token: {}", listening.admin_token()),
+        },
         format!("  Send it as the {ADMIN_TOKEN_HEADER} header on every /__admin/ request."),
-        format!("  Set {ADMIN_TOKEN_VARIABLE} or --admin-token to choose it yourself."),
-        String::new(),
     ];
+    if admin_token_source.is_none() {
+        lines.push(format!(
+            "  Set {ADMIN_TOKEN_VARIABLE} to choose it yourself."
+        ));
+    }
+    lines.push(String::new());
     lines.extend(describe_seed(config));
     lines.join("\n")
 }
@@ -292,10 +313,32 @@ async fn stop_signal() {
     interrupt.await;
 }
 
+/// The admin token and where it came from: the flag wins over the variable,
+/// and neither means one is generated.
+fn admin_token_from(
+    flag: Option<String>,
+    variable: Option<String>,
+) -> (Option<String>, Option<&'static str>) {
+    match (flag, variable) {
+        (Some(token), _) => (Some(token), Some("--admin-token")),
+        (None, Some(token)) => (Some(token), Some(ADMIN_TOKEN_VARIABLE)),
+        (None, None) => (None, None),
+    }
+}
+
+/// A bound provider and what the banner reports about it.
+struct Prepared {
+    listening: Listening,
+    config: DevIdpConfig,
+    keys: Vec<SigningKey>,
+    /// Where the signing key came from; empty when generated.
+    source: &'static str,
+    /// Where the admin token came from; `None` when generated.
+    admin_token_source: Option<&'static str>,
+}
+
 /// Prepares the provider: reads the config and keys and binds the socket.
-async fn prepare(
-    args: &[String],
-) -> Result<(Listening, DevIdpConfig, Vec<SigningKey>, &'static str), CommandError> {
+async fn prepare(args: &[String]) -> Result<Prepared, CommandError> {
     let args = parse_args(args)?;
     let mut config = match &args.config {
         Some(path) => config::load_config(path).map_err(CommandError::new)?,
@@ -311,17 +354,23 @@ async fn prepare(
         config.issuer = Some(issuer);
     }
     let (keys, source) = resolve_signing_keys(&config, read_variable(SIGNING_KEY_VARIABLE))?;
+    let (admin_token, admin_token_source) =
+        admin_token_from(args.admin_token, read_variable(ADMIN_TOKEN_VARIABLE));
     let listening = server::start(StartOptions {
         config: config.clone(),
         signing_keys: keys.clone(),
-        admin_token: args
-            .admin_token
-            .or_else(|| read_variable(ADMIN_TOKEN_VARIABLE)),
+        admin_token,
         allow_remote_access: args.allow_remote_access,
     })
     .await
     .map_err(CommandError::new)?;
-    Ok((listening, config, keys, source))
+    Ok(Prepared {
+        listening,
+        config,
+        keys,
+        source,
+        admin_token_source,
+    })
 }
 
 /// Runs the development identity provider until the process is stopped.
@@ -330,19 +379,27 @@ pub(crate) fn run(args: &[String], output: &mut Output<'_>) -> Result<(), Comman
         .enable_all()
         .build()
         .map_err(|error| CommandError::new(format!("could not start the runtime ({error})")))?;
-    let (listening, config, keys, source) = runtime.block_on(prepare(args))?;
+    let Prepared {
+        listening,
+        config,
+        keys,
+        source,
+        admin_token_source,
+    } = runtime.block_on(prepare(args))?;
     writeln!(
         output.stdout,
         "{}",
-        banner(&listening, &config, &keys, source)
+        banner(&listening, &config, &keys, source, admin_token_source)
     )?;
     output.stdout.flush()?;
     if !is_loopback_hostname(&config.hostname) {
         let _ = writeln!(
             output.stderr,
-            "\nWARNING: bound to {}, which is not loopback. Anyone who can reach this port and \
-             read the admin token can mint tokens for any seeded user. Only do this on a network \
-             you control, such as a CI job's private network.",
+            "\nWARNING: bound to {}, which is not loopback. Anyone who can reach this port can \
+             sign in with a seeded user's password and use a client's secret (the demo config's \
+             are public), and anyone who also holds the admin token can mint tokens for any \
+             seeded user. One-click sign-in is off. Only do this on a network you control, such \
+             as a CI job's private network.",
             config.hostname
         );
     }
@@ -355,7 +412,7 @@ pub(crate) fn run(args: &[String], output: &mut Output<'_>) -> Result<(), Comman
         );
     }
     runtime
-        .block_on(listening.serve(stop_signal()))
+        .block_on(listening.serve(stop_signal(), DRAIN_DEADLINE, stop_signal))
         .map_err(|error| CommandError::new(format!("the server stopped ({error})")))
 }
 
