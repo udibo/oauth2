@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 825 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
+This inventory covers 825 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -141,8 +141,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `saveIssuedToken` | TokenStore.Save (atomic access and refresh pair) | Available |
 | `TokenRequest` | GrantRequest.Request and Form | Available |
 | `TokenRequestBinding` | GrantRequest.Confirmation | Available |
-| `AuthorizationCodeGrant` | AuthorizationCodeGrant (mandatory PKCE) | Partial · [#613](https://github.com/udibo/oauth2/issues/613) |
-| `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant, including Authenticate, Consent and IssueCode (mandatory PKCE) | Partial · [#613](https://github.com/udibo/oauth2/issues/613) |
+| `AuthorizationCodeGrant` | AuthorizationCodeGrant (PKCE required for every authorization-code client) | Available |
+| `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant hooks; confidential clients must authenticate at the token endpoint | Available |
 | `AuthorizationCodeGrantServices` | ServerServices and AuthorizationCodeStore | Available |
 | `CodeReuseEvent` | CodeReuseEvent | Available |
 | `GenerateAuthorizationCodeOptions` | AuthorizationCode passed to AuthorizationServer.GenerateAuthorizationCode | Available |

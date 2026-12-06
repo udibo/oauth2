@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go/internal/formurl"
 	"io"
 	"mime"
 	"net/http"
@@ -271,10 +272,7 @@ func accountFields(contentType string, body []byte) (map[string]json.RawMessage,
 	case "application/json":
 		return jsonobject.Decode(body)
 	case "application/x-www-form-urlencoded":
-		form, err := url.ParseQuery(string(body))
-		if err != nil {
-			return nil, err
-		}
+		form := formurl.Values(string(body))
 		fields := make(map[string]json.RawMessage, len(form))
 		for k, v := range form {
 			if len(v) != 1 {

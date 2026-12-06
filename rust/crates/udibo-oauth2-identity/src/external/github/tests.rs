@@ -151,7 +151,7 @@ fn binds_the_code_to_the_sign_in_attempt_with_an_s256_pkce_challenge_and_verifie
         .expect("the transient must carry a verifier");
     assert_eq!(
         param(&started.url, "code_challenge"),
-        Some(generate_code_challenge(&verifier))
+        Some(generate_code_challenge(verifier.expose_secret()))
     );
     assert_eq!(
         param(&started.url, "code_challenge_method").as_deref(),
@@ -162,7 +162,10 @@ fn binds_the_code_to_the_sign_in_attempt_with_an_s256_pkce_challenge_and_verifie
         &started.transient,
     ))
     .unwrap();
-    assert_eq!(token_request(&http).form("code_verifier"), Some(verifier));
+    assert_eq!(
+        token_request(&http).form("code_verifier"),
+        Some(verifier.expose_secret().to_owned())
+    );
 }
 
 #[test]

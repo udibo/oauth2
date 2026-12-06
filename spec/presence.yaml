@@ -1,0 +1,35 @@
+# Fields whose absence and null mean different things (PORTING rule 12).
+# TypeScript uses undefined and null; other languages use a named
+# three-state form, never a nested optional. A store or wire format keeps
+# the three states apart: it returns null as null and never drops it to
+# absent. Every other optional field treats null as absent.
+fields:
+  - name: auth-request-max-age
+    field: AuthRequestRecord.maxAge (and the code exchange's copy of it)
+    absent: >-
+      The record comes from a release that did not record it. The callback
+      checks auth_time against the max_age it pins itself, if any.
+    "null": >-
+      The authorize request carried no max_age. The callback checks no
+      auth_time age.
+    value: >-
+      The max_age the request carried, in seconds; the callback refuses an
+      ID token whose auth_time is older. Any other value is refused with
+      login_required.
+    forms:
+      typescript: "maxAge?: number | null"
+      rust: RecordedMaxAge::{NotRecorded, NotRequested, Seconds}
+      go: RecordedMaxAge (Recorded, Requested, Seconds)
+  - name: passkey-assertion-user-handle
+    field: The userHandle member of a passkey assertion response
+    absent: >-
+      The authenticator returned no user handle; the passkey is found by its
+      credential id alone. An empty string means the same.
+    "null": >-
+      Never verifies.
+    value: >-
+      Must equal the base64url of the UTF-8 user id the passkey belongs to.
+    forms:
+      typescript: "userHandle?: string, compared with === undefined"
+      rust: UserHandle::{Absent, Null, Present}
+      go: assertionUserHandle

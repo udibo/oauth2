@@ -1,0 +1,67 @@
+# Text and number rules every implementation applies in its own terms,
+# never by calling a standard library that happens to match one language.
+# conformance/vectors/text.json replays each rule; `vector` names the
+# section that does.
+rules:
+  - id: text-whitespace
+    vector: identifiers
+    rule: >-
+      The text-whitespace set is U+0009, U+000A, U+000B, U+000C, U+000D,
+      U+0020, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F,
+      U+205F, U+3000 and U+FEFF. U+0085, U+180E and U+200B are not in it.
+      Trimming removes code points in this set from both ends and keeps
+      inner ones.
+  - id: identifier-kind
+    vector: identifiers
+    rule: >-
+      A sign-in identifier is trimmed of text whitespace, then classified.
+      It is an email when it contains "@". Otherwise it is a phone number
+      when it holds at least seven ASCII digits 0-9 and is made only of an
+      optional leading "+" followed by ASCII digits, text whitespace, "-",
+      "(", ")" and "."; any other value is a username. The lookup receives
+      the trimmed value unchanged.
+  - id: email-fold
+    vector: emailFold
+    rule: >-
+      An email address is folded to its lookup key by trimming text
+      whitespace, then applying Unicode default full lowercasing (the
+      Lowercase_Mapping of every code point, with the Final_Sigma
+      condition): U+0130 becomes "i" followed by U+0307, and a final capital
+      sigma becomes U+03C2. No normalization or locale rule is applied.
+  - id: form-decode
+    vector: formDecode
+    rule: >-
+      An application/x-www-form-urlencoded body is decoded as the WHATWG URL
+      standard says: split on "&", skip empty pieces, split each piece at its
+      first "=" (no "=" means an empty value), turn "+" into a space, then
+      percent-decode bytes, keeping a "%" not followed by two hex digits as
+      written, and decode the bytes as UTF-8, replacing each maximal invalid
+      subpart with U+FFFD. ";" is an ordinary character. Pairs keep their
+      order and repeats.
+  - id: non-negative-integer
+    vector: nonNegativeInteger
+    rule: >-
+      A non-negative integer parameter, such as max_age, is one or more ASCII
+      digits 0-9 with no sign, whitespace, decimal point or exponent, and a
+      value of at most 2^53-1 (9007199254740991). Leading zeros are allowed.
+      Anything else is refused.
+  - id: basic-credentials
+    vector: basic-auth.json
+    rule: >-
+      HTTP Basic client credentials are read as "Basic" in any case, one or
+      more spaces, and a token of standard-alphabet base64 characters, with
+      spaces allowed before and after. The token is decoded as forgiving
+      base64 (padding optional, leftover bits ignored, too much padding
+      refused) and each decoded byte becomes the character with that code
+      point (U+0000 to U+00FF). The text splits at its first ":" into a
+      non-empty client id and a secret without line feeds or carriage
+      returns. Each part is then form-url-decoded as a whole: "+" is a
+      space and percent sequences are UTF-8, and a part with any invalid
+      percent sequence or invalid UTF-8 is kept exactly as received.
+  - id: length-units
+    rule: >-
+      A length limit names its unit. A DPoP proof's jti is at most 256
+      UTF-16 code units and the session id a BFF records is at most 512
+      UTF-16 code units, as the TypeScript string length counts them; a
+      passkey name is cut at 64 code points (spec/passkeys.yaml). A port
+      counts the named unit, never its own string length.

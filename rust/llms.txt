@@ -50,3 +50,4 @@
 - [Deployment checklist](../docs/hardening-checklist.md): review the boundaries you enabled
 - [Known limitations](../docs/known-limitations.md): limits and what stays your responsibility
 - [Export map](EXPORTS.md): every TypeScript export and its Rust path
+- [Agent skill](crates/udibo-oauth2/skills/udibo-oauth2-rust/SKILL.md): step-by-step integration for coding agents

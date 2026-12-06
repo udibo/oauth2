@@ -19,7 +19,9 @@ import {
   type CheckResource,
 } from "./client/check.ts";
 import { isPrivateNetworkHost } from "./client/_network.ts";
+import { createIdentifierResolver } from "./identity/identifier.ts";
 import { parsePhc } from "./identity/migration.ts";
+import { otpRateKey } from "./identity/otp.ts";
 import {
   hashRecoveryCode,
   normalizeRecoveryCode,
@@ -34,6 +36,7 @@ import { EncryptedCookieSessionStore } from "./adapters/hono/bff/session-store.t
 import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
 import { hashPassword, verifyPassword } from "./identity/password.ts";
 import { Scope, ScopeSyntaxError } from "./models/scope.ts";
+import { parseAuthenticationRequest } from "./server/authentication-request.ts";
 import { JwksTokenReader } from "./server/jwks-token-reader.ts";
 import {
   BUILT_IN_GRANT_TYPES,
@@ -692,6 +695,53 @@ describe("conformance/vectors/private-address.json", () => {
       const { hostname } = new URL(c.url);
       expect(hostname.replace(/^\[|\]$/g, "")).toBe(c.address);
       expect(isPrivateNetworkHost(hostname)).toBe(!c.public);
+    });
+  }
+});
+
+describe("conformance/vectors/text.json", () => {
+  const file = vectors<{
+    identifiers: { name: string; input: string; kind: string; value: string }[];
+    emailFold: { name: string; input: string; output: string }[];
+    formDecode: { name: string; body: string; pairs: [string, string][] }[];
+    nonNegativeInteger: { name: string; input: string; value: number | null }[];
+  }>("text.json");
+
+  for (const c of file.identifiers) {
+    it(`identifiers: ${c.name}`, async () => {
+      const seen: [string, string][] = [];
+      const resolve = createIdentifierResolver({
+        email: (value) => void seen.push(["email", value]),
+        username: (value) => void seen.push(["username", value]),
+        phone: (value) => void seen.push(["phone", value]),
+      });
+      await resolve(c.input);
+      expect(seen).toEqual([[c.kind, c.value]]);
+    });
+  }
+
+  for (const c of file.emailFold) {
+    it(`emailFold: ${c.name}`, () => {
+      expect(otpRateKey("sign-in", c.input)).toBe(`otp:sign-in:${c.output}`);
+    });
+  }
+
+  for (const c of file.formDecode) {
+    it(`formDecode: ${c.name}`, () => {
+      expect([...new URLSearchParams(c.body)]).toEqual(c.pairs);
+    });
+  }
+
+  for (const c of file.nonNegativeInteger) {
+    it(`nonNegativeInteger: ${c.name}`, () => {
+      const params = new URLSearchParams([["max_age", c.input]]);
+      if (c.value === null) {
+        expect(() => parseAuthenticationRequest(params, [])).toThrow(
+          errors.InvalidRequestError,
+        );
+      } else {
+        expect(parseAuthenticationRequest(params, []).maxAge).toBe(c.value);
+      }
     });
   }
 });

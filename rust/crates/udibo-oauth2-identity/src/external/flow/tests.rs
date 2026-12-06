@@ -171,7 +171,13 @@ mod start {
         let urls = both.provider.urls.lock().unwrap().clone();
         assert!(transient.code_verifier.is_some());
         assert!(transient.nonce.is_some());
-        assert_eq!(urls[0].2, transient.code_verifier);
+        assert_eq!(
+            urls[0].2.as_deref(),
+            transient
+                .code_verifier
+                .as_ref()
+                .map(SecretString::expose_secret)
+        );
         assert_eq!(urls[0].3, transient.nonce);
         assert_ne!(transient.nonce.as_deref(), Some(transient.state.as_str()));
     }
@@ -252,7 +258,13 @@ mod finish {
         let seen = &harness.inputs()[0];
         assert_eq!(seen.code, "the-code");
         assert_eq!(seen.redirect_uri, REDIRECT_URI);
-        assert_eq!(seen.code_verifier, transient.code_verifier);
+        assert_eq!(
+            seen.code_verifier.as_deref(),
+            transient
+                .code_verifier
+                .as_ref()
+                .map(SecretString::expose_secret)
+        );
         assert_eq!(seen.nonce, transient.nonce);
     }
 

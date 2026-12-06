@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go/internal/formurl"
 	"io"
 	"maps"
 	"mime"
@@ -453,10 +454,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 	if err != nil {
 		return nil, oauthFailure("invalid_request")
 	}
-	form, err := url.ParseQuery(string(raw))
-	if err != nil {
-		return nil, oauthFailure("invalid_request")
-	}
+	form := formurl.Values(string(raw))
 	for name, values := range form {
 		if len(values) != 1 && name != "resource" && !(name == "audience" && form.Get("grant_type") == string(TokenExchangeGrantType)) {
 			return nil, oauthFailure("invalid_request")

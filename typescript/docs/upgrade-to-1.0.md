@@ -14,7 +14,27 @@ and leaves everything else to the type checker:
 node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 ```
 
+| Release | Change |
+| --- | --- |
+| 0.105.0 | [Error responses carry only the headers the spec allows](#error-responses-carry-only-the-headers-the-spec-allows) |
+| 0.106.0 | [Endpoints with a fixed answer ignore an application's error code](#endpoints-with-a-fixed-answer-ignore-an-applications-error-code) |
+| 0.106.1 | [The authorization endpoint answers POST](#the-authorization-endpoint-answers-post) |
+| 0.107.0 | [The token endpoint builds the ID token before it saves the token](#the-token-endpoint-builds-the-id-token-before-it-saves-the-token) |
+| 0.108.0 | [`scopesSupported` refuses scopes outside it](#scopessupported-refuses-scopes-outside-it) |
+| 0.110.0 | [Passkey ceremonies refuse cross-origin iframes and small RSA keys](#passkey-ceremonies-refuse-cross-origin-iframes-and-small-rsa-keys) |
+| 0.111.0 | [`act` in ID tokens and UserInfo comes only from the token's actor](#act-in-id-tokens-and-userinfo-comes-only-from-the-tokens-actor) |
+| 0.112.0 | [Services typed for another client or user fail to compile](#services-typed-for-another-client-or-user-fail-to-compile) |
+| 0.113.0 | [Identity seams take plain names](#identity-seams-take-plain-names) |
+| 0.113.1 | [Discovery follows redirects only within the issuer's origin](#discovery-follows-redirects-only-within-the-issuers-origin) |
+| 0.113.2 | [Code guessing is throttled by default, and request flows are held to the floor](#code-guessing-is-throttled-by-default-and-request-flows-are-held-to-the-floor) |
+| 0.113.3 | [Public clients cannot introspect](#public-clients-cannot-introspect) |
+| 0.113.4 | [The BFF login hides the provider's error](#the-bff-login-hides-the-providers-error) |
+| 0.113.4 | [Client checks that tighten what a session accepts](#client-checks-that-tighten-what-a-session-accepts) |
+| 0.113.4 | [The development identity provider reads `IDP_SIGNING_KEY`](#the-development-identity-provider-reads-idp_signing_key) |
+
 ## Error responses carry only the headers the spec allows
+
+Released in 0.105.0.
 
 An OAuth error response now carries only `Cache-Control`, `Pragma` and
 `WWW-Authenticate`, plus `DPoP-Nonce` on `use_dpop_nonce` and `Retry-After`
@@ -28,6 +48,8 @@ add `Set-Cookie`, `Location` or a custom header to an error response.
 
 ## Endpoints with a fixed answer ignore an application's error code
 
+Released in 0.106.0.
+
 At client authentication, introspection, revocation and the client lookup
 before the authorization endpoint validates the redirect URI, the spec fixes
 the answer. An `OAuth2Error` below 500 thrown there by a client service,
@@ -40,7 +62,21 @@ other error, `temporarily_unavailable` included, is `server_error`.
 store's own error code reaching the client at these endpoints. To refuse a
 token at introspection, return `false` from `canIntrospectToken`.
 
+## The authorization endpoint answers POST
+
+Released in 0.106.1.
+
+`ENDPOINT_METHODS.authorization` is now `["GET", "POST"]`, as OpenID Connect
+Core section 3.1.2.1 requires, so `routes()` in the Hono and Express adapters
+mounts `POST /authorize` too. A form-encoded POST is handled like the
+equivalent GET.
+
+**What to do:** nothing, unless you mount routes from `ENDPOINT_METHODS` and
+something else already answers `POST /authorize` in your app.
+
 ## The token endpoint builds the ID token before it saves the token
+
+Released in 0.107.0.
 
 The token endpoint used to build the ID token after the grant saved the
 token, so a `userClaims` hook or signing key that failed left the code spent
@@ -58,17 +94,9 @@ is then refused (a code another request redeemed first): keep it free of
 side effects. An ID token over `maxIdTokenBytes` now fails the code exchange
 before the code is spent, so the client can retry once the budget is raised.
 
-## The authorization endpoint answers POST
-
-`ENDPOINT_METHODS.authorization` is now `["GET", "POST"]`, as OpenID Connect
-Core section 3.1.2.1 requires, so `routes()` in the Hono and Express adapters
-mounts `POST /authorize` too. A form-encoded POST is handled like the
-equivalent GET.
-
-**What to do:** nothing, unless you mount routes from `ENDPOINT_METHODS` and
-something else already answers `POST /authorize` in your app.
-
 ## `scopesSupported` refuses scopes outside it
+
+Released in 0.108.0.
 
 `scopesSupported`, on the server or returned for a request, used to feed
 discovery metadata only. It is now also the vocabulary requests are held to:
@@ -82,6 +110,8 @@ unset: the server then accepts any scope your token policy accepts, but
 metadata advertises no `scopes_supported`.
 
 ## Passkey ceremonies refuse cross-origin iframes and small RSA keys
+
+Released in 0.110.0.
 
 `PasskeyService` now refuses a registration or sign-in whose
 `clientDataJSON` says it ran in a cross-origin iframe (`crossOrigin` true, or
@@ -100,6 +130,8 @@ bits to register a new one.
 
 ## `act` in ID tokens and UserInfo comes only from the token's actor
 
+Released in 0.111.0.
+
 The server now sets `act` in ID tokens and UserInfo answers itself: the
 token's actor when it has one (an actor `authenticateUser` returned, or one
 token exchange recorded), and no `act` otherwise. An `act` member returned by
@@ -109,6 +141,8 @@ token exchange recorded), and no `act` otherwise. An `act` member returned by
 `actor` from `authenticateUser` instead.
 
 ## Services typed for another client or user fail to compile
+
+Released in 0.112.0.
 
 `ClientService`, `UserService`, `AuthorizationCodeService`,
 `DeviceAuthorizationService`, `TokenReader`, `TokenStore` and its slices,
@@ -135,6 +169,8 @@ in for these interfaces.
 
 ## Identity seams take plain names
 
+Released in 0.113.0.
+
 The interfaces an application implements to replace a built-in identity
 protection drop their `Like` suffix, and the shipped classes that implement
 them take a `Default` prefix, as in the Rust crate:
@@ -154,7 +190,24 @@ use it as a value (`new RateLimiter(...)`) or import the `Like` interface
 beside it; a type-only `RateLimiter` reads the same on 1.0, because the class
 implements the interface.
 
+## Discovery follows redirects only within the issuer's origin
+
+Released in 0.113.1.
+
+`DirectClient.discover()` used to follow any redirect when `allowPrivateNetwork`
+was left on, and refuse every redirect when it was off. It now follows up to
+10 redirects that stay on the issuer's origin (same scheme, host and port) in
+both modes, and refuses one that goes anywhere else, including from `https:`
+to `http:`. With `allowPrivateNetwork: false`, `6to4` addresses
+(`2002::/16`), `192.88.99.0/24` and `3fff::/20` are now refused too.
+
+**What to do:** nothing, unless your issuer's well-known path redirects to
+another host. Then configure the issuer the redirect points to, or give the
+endpoints directly.
+
 ## Code guessing is throttled by default, and request flows are held to the floor
+
+Released in 0.113.2.
 
 `MfaService` without a `rateLimiter`, and `IdentityService` with `otp` but no
 `rateLimiters.signInCode` or `rateLimiter`, now count attempts in a
@@ -169,20 +222,9 @@ account.
 before. Keep delivery hooks quick (enqueue and return), since time above the
 floor still shows.
 
-## Discovery follows redirects only within the issuer's origin
-
-`DirectClient.discover()` used to follow any redirect when `allowPrivateNetwork`
-was left on, and refuse every redirect when it was off. It now follows up to
-10 redirects that stay on the issuer's origin (same scheme, host and port) in
-both modes, and refuses one that goes anywhere else, including from `https:`
-to `http:`. With `allowPrivateNetwork: false`, `6to4` addresses
-(`2002::/16`), `192.88.99.0/24` and `3fff::/20` are now refused too.
-
-**What to do:** nothing, unless your issuer's well-known path redirects to
-another host. Then configure the issuer the redirect points to, or give the
-endpoints directly.
-
 ## Public clients cannot introspect
+
+Released in 0.113.3.
 
 The introspection endpoint used to admit a public client that sent only its
 `client_id`, and, without `canIntrospectToken`, answer it about any token. It
@@ -196,6 +238,8 @@ endpoint. Give that caller a secret, or have it ask your API instead.
 
 ## The BFF login hides the provider's error
 
+Released in 0.113.4.
+
 When discovery or the authorization server fails while `HonoBff` starts a
 sign-in, the login route now answers `server_error` with the standard text
 instead of passing on the provider's own error code, description and link.
@@ -205,6 +249,8 @@ The original error stays on the response's `cause` for your logs.
 the login route.
 
 ## Client checks that tighten what a session accepts
+
+Released in 0.113.4.
 
 - `DirectClient.getUserInfo` throws `ServerError` when an ID token is stored
   and the userinfo response's `sub` is not the ID token's (OpenID Connect Core
@@ -219,6 +265,8 @@ the login route.
 **What to do:** nothing for a provider that follows OpenID Connect.
 
 ## The development identity provider reads `IDP_SIGNING_KEY`
+
+Released in 0.113.4.
 
 `udibo-oauth2 idp dev` reads its pinned signing key from `IDP_SIGNING_KEY`
 instead of `OIDC_SIGNING_KEY`, so a shell that holds a production key never

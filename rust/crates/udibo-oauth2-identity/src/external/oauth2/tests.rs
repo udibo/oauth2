@@ -221,7 +221,13 @@ mod exchange {
         assert_eq!(profile.provider, "acme");
         assert_eq!(profile.subject, "acme-1");
         let sent = &http.sent()[0];
-        assert_eq!(sent.form("code_verifier"), transient.code_verifier);
+        assert_eq!(
+            sent.form("code_verifier").as_deref(),
+            transient
+                .code_verifier
+                .as_ref()
+                .map(udibo_oauth2::secret::SecretString::expose_secret)
+        );
         assert_eq!(
             sent.form("client_secret").as_deref(),
             Some("acme-client-secret")
