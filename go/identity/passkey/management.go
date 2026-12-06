@@ -1,0 +1,70 @@
+package passkey
+
+import (
+	"context"
+	"errors"
+)
+
+// Event carries identifiers and the public outcome without credential secrets.
+type Event struct {
+	Type, UserID, CredentialID, Reason string
+	UserVerified                       bool
+}
+
+func (s *Service) emit(ctx context.Context, e Event) {
+	if s.opts.OnEvent != nil {
+		s.opts.OnEvent(ctx, e)
+	}
+}
+func (s *Service) report(ctx context.Context, stage, user, id string, v *Verification, err error) {
+	if s.opts.OnEvent == nil {
+		return
+	}
+	if v != nil && err == nil {
+		name := "passkey.verify.succeeded"
+		if stage == "registration" {
+			name = "passkey.registered"
+		}
+		s.emit(ctx, Event{Type: name, UserID: v.UserID, CredentialID: v.CredentialID, UserVerified: v.UserVerified})
+		return
+	}
+	var reason string
+	switch {
+	case errors.Is(err, ErrExpired):
+		reason = "expired_challenge"
+	case errors.Is(err, ErrDuplicate):
+		reason = "duplicate"
+	case errors.Is(err, ErrUnknown):
+		reason = "unknown_passkey"
+	case errors.Is(err, ErrSignCount):
+		reason = "sign_count"
+	case errors.Is(err, ErrLimit):
+		reason = "limit_reached"
+	case errors.Is(err, ErrReplay):
+		reason = "replayed"
+	case errors.Is(err, ErrInvalid):
+		reason = "invalid"
+	default:
+		return
+	}
+	s.emit(ctx, Event{Type: "passkey." + stage + ".failed", UserID: user, CredentialID: id, Reason: reason})
+}
+
+// List returns a user's passkeys, oldest first. An empty rp includes all relying parties.
+func (s *Service) List(ctx context.Context, user, rp string) ([]Credential, error) {
+	return s.opts.Store.List(ctx, user, rp)
+}
+func (s *Service) Rename(ctx context.Context, user, id, name string) (bool, error) {
+	ok, err := s.opts.Store.Rename(ctx, user, id, credentialName(name))
+	if ok && err == nil {
+		s.emit(ctx, Event{Type: "passkey.renamed", UserID: user, CredentialID: id})
+	}
+	return ok, err
+}
+func (s *Service) Remove(ctx context.Context, user, id string) (bool, error) {
+	ok, err := s.opts.Store.Remove(ctx, user, id)
+	if ok && err == nil {
+		s.emit(ctx, Event{Type: "passkey.removed", UserID: user, CredentialID: id})
+	}
+	return ok, err
+}

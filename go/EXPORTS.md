@@ -20,22 +20,22 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `AccessTokenFormat` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `ClientCredentials` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `AccessTokenFormat` | RegisteredClient.AccessTokenFormat | Available |
+| `ClientCredentials` | DirectClientOptions.ClientID and ClientSecret | Available |
 | `Client` | Client | Available |
 | `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticationContext` | AuthenticationContext | Available |
 | `AuthenticationRequest` | AuthorizationPrompt | Available |
 | `ActorClaim` | Actor | Available |
-| `IntrospectionResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `IntrospectionResponse` | map[string]json.RawMessage returned by DirectClient.Introspect | Available |
 | `RefreshToken` | RefreshCredential | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `Token` | Token | Available |
 | `TokenConfirmation` | Confirmation | Available |
 | `TokenResponse` | ClientToken | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `User` | User | Available |
-| `OAuth2Types` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `OAuth2Types` | Client and User interfaces with application-defined concrete models | Available |
 | `Scope` | Scope | Available |
-| `ScopeSyntaxError` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `ScopeSyntaxError` | *Error with code invalid_scope | Available |
 | `Authorization` | Authorization | Available |
 | `authorizationFromClaims` | AuthorizationFromClaims | Available |
 | `AuthorizationFailure` | AuthorizationFailure | Available |
@@ -75,9 +75,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `UnsupportedResponseTypeError` | Error, constructed with the corresponding OAuth error code | Available |
 | `UnsupportedTokenTypeError` | Error, constructed with the corresponding OAuth error code | Available |
 | `UseDpopNonceError` | Error, constructed with the corresponding OAuth error code | Available |
-| `OAuth2ErrorClass` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `OAuth2ErrorClass` | NewError and *Error | Available |
 | `OAuth2ErrorOptions` | ErrorOptions | Available |
-| `OAuth2ProblemDetailsExtensions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `OAuth2ProblemDetailsExtensions` | ErrorOptions.Extensions | Available |
 | `AuthenticationOutcome` | AuthorizationApproval | Available |
 | `satisfiesAuthenticationRequest` | SatisfiesAuthenticationRequest | Available |
 | `TokenReader` | TokenReader | Available |
@@ -166,12 +166,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SigningAlgorithm` | JOSE algorithm string | Available |
 | `SigningKey` | jose.JSONWebKey | Available |
 | `SigningKeyProvider` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `signJwt` | oauthcrypto.SignRS256 | Partial · [#421](https://github.com/udibo/oauth2/issues/421) |
+| `signJwt` | SigningKeys.SignJWT | Available |
 | `StaticSigningKeyProvider` | NewSigningKeys | Available |
 | `JwtAccessTokenClient` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `TokenSize` | TokenSize | Available |
-| `verifyJwt` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `VerifyJwtOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `verifyJwt` | VerifyJWT | Available |
+| `VerifyJwtOptions` | JWTVerificationOptions; AuthorizationServer end-session handler for expired logout hints | Available |
 | `RefreshTokenGrant` | RefreshTokenGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `RefreshTokenGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `RefreshTokenGrantServices` | ServerServices and RefreshTokenStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
@@ -214,15 +214,15 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `deviceAuthorizationKey` | ByDeviceCode, ByUserCode | Available |
 | `UserService` | UserService | Available |
 | `AuthorizationCode` | AuthorizationCode | Available |
-| `AuthorizeParameters` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `AuthorizeParameters` | url.Values on the authorization request | Available |
 | `AuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticationOutcome` | AuthorizationApproval | Available |
 | `satisfiesAuthenticationRequest` | SatisfiesAuthenticationRequest | Available |
 | `DeviceAuthorization` | DeviceAuthorization | Available |
-| `AuthorizationServerMetadata` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `AuthorizationServerMetadata` | map[string]json.RawMessage returned by DirectClient.Discover | Available |
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse | Available |
-| `ErrorResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `OAuth2ErrorCode` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `ErrorResponse` | Error.Write with OAuthFormat | Available |
+| `OAuth2ErrorCode` | ErrorOptions.Code and Error.Code | Available |
 | `challengeMethods` | ChallengeMethods (S256 built in) | Available |
 | `CODE_VERIFIER_MAX_LENGTH` | MaxVerifierLength | Available |
 | `CODE_VERIFIER_MIN_LENGTH` | MinVerifierLength | Available |
@@ -239,7 +239,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `encodeBasicAuth` | BasicAuth | Available |
 | `parseBasicAuth` | ParseBasicAuth | Available |
 | `tryParseBasicAuth` | ParseBasicAuth | Available |
-| `BasicAuth` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `BasicAuth` | name, password and validity returned by ParseBasicAuth | Available |
 | `checkRedirectUriPattern` | CheckRedirectURIPattern | Available |
 | `isRedirectUriPattern` | IsRedirectURIPattern | Available |
 | `matchRedirectUri` | MatchRedirectURI | Available |
@@ -545,7 +545,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `DEFAULT_PASSKEY_ALGORITHMS` | passkey.DefaultAlgorithms | Available |
-| `FinishPasskeyAuthenticationOptions` | passkey.Service.FinishAuthentication arguments (host throttling) | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
+| `FinishPasskeyAuthenticationOptions` | passkey.Service.FinishAuthenticationWithKey arguments | Available |
 | `FinishPasskeyRegistrationOptions` | passkey.Service.FinishRegistration arguments | Available |
 | `MemoryPasskeyChallengeStore` | identity/passkey.MemoryStore | Available |
 | `MemoryPasskeyStore` | identity/passkey.MemoryStore | Available |
@@ -563,8 +563,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasskeyRegistrationOptions` | passkey.Ceremony.Options | Available |
 | `PasskeyRegistrationResponse` | passkey.RegistrationResponse | Available |
 | `PasskeyRelyingParty` | passkey.Options RPID, Name and Origins | Available |
-| `PasskeyService` | identity/passkey.Service | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyServiceOptions` | identity/passkey.Options | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyService` | passkey.Service | Available |
+| `PasskeyServiceOptions` | passkey.Options | Available |
 | `PasskeyStore` | identity/passkey.Store | Available |
 | `PasskeyUse` | identity/passkey.Use | Available |
 | `PasskeyUser` | passkey.User | Available |
@@ -939,17 +939,17 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `timingSafeEqualString` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `base64urlEncode` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `base64urlDecode` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `randomToken` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `timingSafeEqualString` | crypto/subtle.ConstantTimeCompare on []byte | Available |
+| `base64urlEncode` | encoding/base64.RawURLEncoding.EncodeToString | Available |
+| `base64urlDecode` | oauthcrypto.DecodeBase64URL | Available |
+| `randomToken` | oauthcrypto.RandomToken | Available |
 | `deriveSealKey` | oauthcrypto.DeriveSealKey | Available |
 | `seal` | oauthcrypto.SealKey.Seal | Available |
 | `unseal` | oauthcrypto.SealKey.Open | Available |
-| `sealJson` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `unsealJson` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `sha256Hash` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `toArrayBuffer` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `sealJson` | oauthcrypto.SealKey.SealJSON | Available |
+| `unsealJson` | oauthcrypto.SealKey.OpenJSON | Available |
+| `sha256Hash` | crypto/sha256.Sum256 and encoding/hex.EncodeToString | Available |
+| `toArrayBuffer` | []byte | Available |
 
 ## `@udibo/oauth2/clock`
 

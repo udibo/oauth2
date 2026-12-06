@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go/identity"
 	"io"
 	"mime"
 	"net/http"
 	"slices"
+	"strconv"
+	"time"
 )
 
 // BrowserSession supplies an opaque per-browser binding from the application's
@@ -19,8 +22,10 @@ type BrowserSession struct {
 	User    User
 }
 type HandlerOptions struct {
-	Session       func(context.Context, *http.Request, bool) (BrowserSession, error)
-	Authenticated func(http.ResponseWriter, *http.Request, Verification)
+	// AnonymousRateKey selects a trusted rate bucket for discoverable assertions.
+	AnonymousRateKey func(*http.Request) string
+	Session          func(context.Context, *http.Request, bool) (BrowserSession, error)
+	Authenticated    func(http.ResponseWriter, *http.Request, Verification)
 }
 
 // Handler exposes POST /register/start, /register/finish, /authenticate/start
@@ -94,14 +99,25 @@ func (s *Service) Handler(o HandlerOptions) (http.Handler, error) {
 			result, err = s.FinishRegistration(r.Context(), in.CeremonyID, session.Binding, session.User.ID, in.Name, reply)
 		case "/authenticate/finish":
 			var v *Verification
-			v, err = s.FinishAuthentication(r.Context(), in.CeremonyID, session.Binding, session.User.ID, in.Response)
+			key := ""
+			if session.User.ID == "" && o.AnonymousRateKey != nil {
+				key = o.AnonymousRateKey(r)
+			}
+			v, err = s.FinishAuthenticationWithKey(r.Context(), in.CeremonyID, session.Binding, session.User.ID, in.Response, key)
 			if err == nil {
 				o.Authenticated(w, r, *v)
 				return
 			}
 		}
 		if err != nil {
-			if errors.Is(err, ErrInvalid) || errors.Is(err, ErrExpired) || errors.Is(err, ErrReplay) || errors.Is(err, ErrLimit) {
+			var limited *identity.AccountError
+			if errors.As(err, &limited) && limited.Code == "rate_limited" {
+				if limited.RetryAfter > 0 {
+					w.Header().Set("Retry-After", strconv.FormatInt(int64(1+(limited.RetryAfter-1)/time.Second), 10))
+				}
+				w.WriteHeader(http.StatusTooManyRequests)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "rate_limited"})
+			} else if errors.Is(err, ErrInvalid) || errors.Is(err, ErrExpired) || errors.Is(err, ErrReplay) || errors.Is(err, ErrLimit) {
 				fail(400)
 			} else {
 				fail(500)

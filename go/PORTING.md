@@ -127,6 +127,15 @@ one or more permission names in a slice. The Go result contains booleans for
 the requested permissions. A missing or non-boolean decision, a mismatched
 resource, or a malformed response fails the check before it returns any grants.
 
+
+For a standalone signed claims object, use `SigningKeys.SignJWT` and
+`VerifyJWT` with a trusted public JWK and an injected clock. The signing key
+determines the protected algorithm and key ID. The caller can set the token
+type. Generic verification checks signature and expiry and can require a
+specific type. Use the ID and access token readers for issuer, audience,
+nonce and application policy. Expired logout hints have a dedicated path
+inside the issuer's end-session handler.
+
 For an in-process issuer, use `oauthtest.NewServer`. Seed users and client
 registrations at construction or through its concurrency-safe directory.
 Pass the fixture's HTTP client to a real `DirectClient` and hand browser
@@ -269,6 +278,13 @@ Only `MFAService.ConfirmEnrollment` returns the plaintext recovery set.
 A configured limiter covers both confirmation and verification. A successful
 verification remains spent if resetting the limiter fails.
 
+Passkey authentication accepts an optional attempt limiter and event hook.
+Bound ceremonies use a user-specific bucket. For discoverable sign-in, pass a
+trusted anonymous key to `FinishAuthenticationWithKey` or configure the HTTP
+handler's `AnonymousRateKey`. Finishing spends the challenge even when the
+limiter refuses the attempt. `List`, `Rename` and `Remove` take the account
+ID explicitly and emit events only for successful mutations.
+
 TOTP accepts 6–8 digits, whole-second periods, and SHA-1, SHA-256 or SHA-512.
 The service reads its injected clock. Set Window to 1 for the reference skew
 allowance, or leave it at zero to accept only the current step. The maximum
@@ -408,8 +424,11 @@ host session. An explicit public origin supports TLS-terminating proxies.
 The handler accepts JSON and URL-encoded forms up to 64 KiB by default and
 rejects ambiguous fields. Additional allowed browser origins are exact strings.
 
-`identity.VerifyImportedPassword` verifies bcrypt, PHC scrypt, and Django or PHC
-PBKDF2 during migration. The PBKDF2 verifier accepts SHA-1, SHA-256 and
+`identity.VerifyImportedPassword` verifies bcrypt, PHC scrypt and Argon2, and Django or PHC
+PBKDF2 during migration. The pure-Go `argon2crypto` verifier supports
+Argon2d, Argon2i and Argon2id versions 16 and 19. An omitted version means
+16. Before allocating memory the verifier caps memory at 64 MiB, parallelism
+at 16 lanes, iterations at 10 and total work at 256 MiB-passes. The PBKDF2 verifier accepts SHA-1, SHA-256 and
 SHA-512, with a maximum of one million digest-block iterations. New native
 credentials use SHA-256. Applications can pass their own ordered verifiers
 to `identity.VerifyLegacyPassword`. Only the first recognizer checks the
@@ -417,10 +436,9 @@ password. An application that declined the check before sending the password
 can return `identity.ErrPasswordNotChecked` to release the lockout
 reservation. A remote timeout counts toward lockout.
 
-The built-in importer checks cost and memory bounds before invoking Go's crypto
-implementations. Argon2 imports return `identity.ErrPasswordFormat`; the Go
-crypto package lacks the historical Argon2d and version 16 variants in the
-shared fixture.
+Register `identity.Argon2Verifier`, `identity.BcryptVerifier` or
+`identity.ScryptVerifier` in the identity service's ordered verifier list to
+check those formats and upgrade matching credentials on sign-in.
 
 ### Account protection
 
