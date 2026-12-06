@@ -16,7 +16,6 @@
         "additionalProperties": false,
         "required": [
           "id",
-          "vector",
           "rule"
         ],
         "properties": {
@@ -25,12 +24,8 @@
             "pattern": "^[a-z][a-z0-9-]*$"
           },
           "vector": {
-            "enum": [
-              "identifiers",
-              "emailFold",
-              "formDecode",
-              "nonNegativeInteger"
-            ]
+            "type": "string",
+            "pattern": "^([a-z][A-Za-z]*|[a-z][a-z0-9-]*\\.json)$"
           },
           "rule": {
             "type": "string",
