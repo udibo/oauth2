@@ -51,7 +51,7 @@ type HandlerOptions struct {
 
 var accountStatus = map[string]int{
 	"invalid_credentials": 401, "invalid_token": 400, "rate_limited": 429, "weak_password": 422,
-	"identifier_taken": 409, "email_not_verified": 403, "captcha_failed": 403,
+	"mfa_already_enrolled": 409, "mfa_not_enrolled": 409, "identifier_taken": 409, "email_not_verified": 403, "captcha_failed": 403,
 	"sign_in_required": 401, "wrong_account": 403, "token_invalid": 400, "token_consumed": 400, "token_expired": 400,
 }
 

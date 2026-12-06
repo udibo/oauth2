@@ -437,7 +437,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `isIdentityError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `MemoryRateLimitStore` | identity.MemoryRateLimitStore | Available |
 | `RateLimiter` | identity.RateLimiter | Available |
-| `RateLimiterLike` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `RateLimiterLike` | identity.AttemptLimiter | Available |
 | `RateLimiterOptions` | identity.RateLimiter | Available |
 | `RateLimitResult` | identity.RateLimitResult | Available |
 | `RateLimitStore` | identity.RateLimitStore | Available |
@@ -506,39 +506,39 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `buildOtpauthUri` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `buildOtpauthUri` | identity.TOTP.ProvisioningURI | Available |
 | `decodeTotpSecret` | identity.DecodeTOTPSecret | Available |
-| `GeneratedTotpSecret` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `GeneratedTotpSecret` | identity.NewTOTPSecret and identity.DecodeTOTPSecret | Available |
 | `generateTotpCode` | identity.TOTP.Code | Available |
-| `GenerateTotpCodeOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `GenerateTotpCodeOptions` | identity.TOTP and arguments to Code | Available |
 | `generateTotpSecret` | identity.NewTOTPSecret | Available |
-| `OtpauthUriOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `TotpAlgorithm` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `TotpVerification` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `OtpauthUriOptions` | arguments to identity.TOTP.ProvisioningURI | Available |
+| `TotpAlgorithm` | identity.TOTP.Algorithm | Available |
+| `TotpVerification` | step and match results from identity.TOTP.Match | Available |
 | `verifyTotpCode` | identity.TOTP.Match | Available |
-| `VerifyTotpCodeOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `GeneratedRecoveryCodes` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `VerifyTotpCodeOptions` | identity.TOTP and arguments to Match | Available |
+| `GeneratedRecoveryCodes` | []identity.RecoveryCode | Available |
 | `generateRecoveryCodes` | identity.NewRecoveryCodes | Available |
-| `GenerateRecoveryCodesOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `GenerateRecoveryCodesOptions` | count argument to identity.NewRecoveryCodes | Available |
 | `hashRecoveryCode` | identity.RecoveryHash | Available |
 | `normalizeRecoveryCode` | identity.NormalizeRecoveryCode | Available |
-| `RECOVERY_CODE_LENGTH` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `RecoveryCodeVerification` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `verifyRecoveryCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `VerifyRecoveryCodeOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `RECOVERY_CODE_LENGTH` | identity.RecoveryCodeLength | Available |
+| `RecoveryCodeVerification` | index and match results from identity.MatchRecoveryCode | Available |
+| `verifyRecoveryCode` | identity.MatchRecoveryCode | Available |
+| `VerifyRecoveryCodeOptions` | arguments to identity.MatchRecoveryCode | Available |
 | `MemoryMfaStore` | identity.MemoryMFAStore | Available |
-| `MfaEnrollmentConfirmation` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaEnrollmentStart` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaEnrollmentStatus` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaService` | identity.MFA | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaEnrollmentConfirmation` | identity.MFAConfirmation | Available |
+| `MfaEnrollmentStart` | identity.MFAEnrollment | Available |
+| `MfaEnrollmentStatus` | identity.MFAStatus | Available |
+| `MfaService` | identity.MFAService | Available |
+| `MfaServiceOptions` | identity.MFAOptions | Available |
 | `MfaStore` | identity.MFAStore | Available |
-| `MfaTotpOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaTotpOptions` | identity.TOTP and MFAOptions.Window | Available |
 | `MfaTotpRecord` | identity.TOTPRecord | Available |
-| `MfaVerification` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaVerifyFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaVerifyOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `StartEnrollmentOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaVerification` | identity.MFAVerification | Available |
+| `MfaVerifyFailureReason` | identity.MFAVerification.Reason | Available |
+| `MfaVerifyOptions` | identity.MFAMethod | Available |
+| `StartEnrollmentOptions` | issuer and account arguments to MFAService.StartEnrollment | Available |
 
 ## `@udibo/oauth2/identity/passkeys`
 

@@ -95,13 +95,8 @@ func (s *MemoryMFAStore) SetRecoveryHashes(ctx context.Context, user string, has
 	if user == "" {
 		return errors.New("missing recovery user")
 	}
-	// Reject duplicates, which would allow reusing a supposedly single-use code.
-	seen := map[string]bool{}
-	for _, h := range hashes {
-		if h == "" || seen[h] {
-			return errors.New("missing or repeated recovery hash")
-		}
-		seen[h] = true
+	if err := validateHashes(hashes); err != nil {
+		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -122,15 +117,97 @@ func (s *MemoryMFAStore) ConsumeRecoveryHash(ctx context.Context, user, hash str
 		return false, err
 	}
 	list := s.recovery[user]
-	found := -1
-	for i, h := range list {
-		if subtle.ConstantTimeCompare([]byte(h), []byte(hash)) == 1 {
-			found = i
-		}
-	}
-	if found < 0 {
+	found, ok := matchRecoveryHash(hash, list)
+	if !ok {
 		return false, nil
 	}
 	s.recovery[user] = slices.Delete(list, found, found+1)
 	return true, nil
+}
+
+func validateHashes(hashes []string) error {
+	// Reject duplicates, which would allow reusing a supposedly single-use code.
+	seen := map[string]bool{}
+	for _, h := range hashes {
+		if h == "" || seen[h] {
+			return errors.New("missing or repeated recovery hash")
+		}
+		seen[h] = true
+	}
+	return nil
+}
+
+func (s *MemoryMFAStore) StartMFA(ctx context.Context, user, secret string) error {
+	if secret == "" || user == "" {
+		return errors.New("missing user or pending secret")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.records[user].Secret != "" {
+		return &AccountError{Code: "mfa_already_enrolled"}
+	}
+	s.records[user] = TOTPRecord{Pending: secret, LastStep: -1}
+	return nil
+}
+func (s *MemoryMFAStore) ConfirmMFA(ctx context.Context, user, secret string, step int64, hashes []string) (bool, error) {
+	if err := validateHashes(hashes); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	r := s.records[user]
+	if user == "" || secret == "" || step < 0 || len(hashes) == 0 || r.Secret != "" || subtle.ConstantTimeCompare([]byte(r.Pending), []byte(secret)) != 1 {
+		return false, nil
+	}
+	s.records[user] = TOTPRecord{Secret: secret, LastStep: step}
+	s.recovery[user] = slices.Clone(hashes)
+	return true, nil
+}
+func (s *MemoryMFAStore) RotateRecoveryHashes(ctx context.Context, user, secret string, hashes []string) (bool, error) {
+	if err := validateHashes(hashes); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if user == "" || secret == "" || len(hashes) == 0 || subtle.ConstantTimeCompare([]byte(s.records[user].Secret), []byte(secret)) != 1 {
+		return false, nil
+	}
+	s.recovery[user] = slices.Clone(hashes)
+	return true, nil
+}
+func (s *MemoryMFAStore) SpendRecoveryHash(ctx context.Context, user, secret, hash string) (int, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return 0, false, err
+	}
+	if user == "" || secret == "" || subtle.ConstantTimeCompare([]byte(s.records[user].Secret), []byte(secret)) != 1 {
+		return 0, false, nil
+	}
+	list := s.recovery[user]
+	i, ok := matchRecoveryHash(hash, list)
+	if !ok {
+		return 0, false, nil
+	}
+	s.recovery[user] = slices.Delete(list, i, i+1)
+	return len(s.recovery[user]), true, nil
+}
+func (s *MemoryMFAStore) DisableMFA(ctx context.Context, user string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	delete(s.records, user)
+	delete(s.recovery, user)
+	return nil
 }

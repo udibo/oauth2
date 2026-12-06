@@ -15,6 +15,8 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -83,6 +85,30 @@ func (t TOTP) params() (totpParams, error) {
 	}
 	return p, nil
 }
+
+// ProvisioningURI builds an otpauth URI for an authenticator app from a
+// base32 secret. The issuer and account label are escaped separately.
+func (t TOTP) ProvisioningURI(secret, issuer, account string) (string, error) {
+	params, err := t.params()
+	if err != nil {
+		return "", err
+	}
+	raw, err := DecodeTOTPSecret(secret)
+	if err != nil || len(raw) == 0 {
+		return "", errors.New("invalid base32 provisioning secret")
+	}
+	if issuer == "" || account == "" {
+		return "", errors.New("provisioning requires issuer and account labels")
+	}
+	algorithm := strings.ReplaceAll(t.Algorithm, "-", "")
+	if algorithm == "" {
+		algorithm = "SHA1"
+	}
+	escape := func(label string) string { return strings.ReplaceAll(url.QueryEscape(label), "+", "%20") }
+	q := url.Values{"secret": {base32Secret.EncodeToString(raw)}, "issuer": {issuer}, "algorithm": {algorithm}, "digits": {strconv.Itoa(params.digits)}, "period": {strconv.FormatInt(params.period, 10)}}
+	return "otpauth://totp/" + escape(issuer) + ":" + escape(account) + "?" + strings.ReplaceAll(q.Encode(), "+", "%20"), nil
+}
+
 func (p totpParams) code(secret []byte, step int64) string {
 	var buf [8]byte
 	binary.BigEndian.PutUint64(buf[:], uint64(step))
@@ -133,6 +159,8 @@ func (t TOTP) Match(secret []byte, code string, at time.Time, window int) (int64
 	return match, match >= 0, nil
 }
 
+const RecoveryCodeLength = 16
+
 const recoveryAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 func NormalizeRecoveryCode(value string) string {
@@ -149,6 +177,21 @@ func RecoveryHash(code string) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// MatchRecoveryCode returns the index of a matching stored hash and scans
+// the full list. Redeeming a code requires an atomic store operation.
+func MatchRecoveryCode(code string, hashes []string) (int, bool) {
+	return matchRecoveryHash(RecoveryHash(code), hashes)
+}
+func matchRecoveryHash(hash string, hashes []string) (int, bool) {
+	index := -1
+	for i, stored := range hashes {
+		if subtle.ConstantTimeCompare([]byte(hash), []byte(stored)) == 1 && index < 0 {
+			index = i
+		}
+	}
+	return index, index >= 0
+}
+
 type RecoveryCode struct{ Code, Hash string }
 
 func NewRecoveryCodes(count int) ([]RecoveryCode, error) {
@@ -157,7 +200,7 @@ func NewRecoveryCodes(count int) ([]RecoveryCode, error) {
 	}
 	codes := make([]RecoveryCode, count)
 	for i := range codes {
-		var raw [16]byte
+		var raw [RecoveryCodeLength]byte
 		rand.Read(raw[:])
 		for j, b := range raw {
 			raw[j] = recoveryAlphabet[b&31]
@@ -185,69 +228,51 @@ type MFAStore interface {
 	SetRecoveryHashes(ctx context.Context, user string, hashes []string) error
 	ConsumeRecoveryHash(ctx context.Context, user, hash string) (bool, error)
 }
+
+// MFA is the convenience API for callers that only need a boolean result.
+// Use NewMFAService to display recovery codes and configure attempt limits.
 type MFA struct {
-	Store  MFAStore
+	Store  EnrollmentStore
 	Clock  func() time.Time
 	TOTP   TOTP
 	Window int
 }
 
+func (m MFA) service() (*MFAService, error) {
+	return NewMFAService(MFAOptions{Store: m.Store, Clock: m.Clock, TOTP: m.TOTP, Window: &m.Window})
+}
 func (m MFA) BeginEnrollment(ctx context.Context, user string) (string, error) {
-	if user == "" || m.Store == nil || m.Clock == nil {
-		return "", errors.New("MFA requires a store, clock and user")
-	}
-	if _, err := m.TOTP.params(); err != nil {
+	s, err := m.service()
+	if err != nil {
 		return "", err
 	}
-	if m.Window < 0 || m.Window > 10 {
-		return "", errors.New("invalid TOTP window")
-	}
 	secret := NewTOTPSecret()
-	if err := m.Store.SetPendingTOTP(ctx, user, secret); err != nil {
+	if err := s.o.Store.StartMFA(ctx, user, secret); err != nil {
 		return "", err
 	}
 	return secret, nil
 }
 func (m MFA) ConfirmEnrollment(ctx context.Context, user, code string) (bool, error) {
-	return m.verify(ctx, user, code, true)
-}
-func (m MFA) VerifyTOTP(ctx context.Context, user, code string) (bool, error) {
-	return m.verify(ctx, user, code, false)
-}
-func (m MFA) verify(ctx context.Context, user, code string, pending bool) (bool, error) {
-	if user == "" || m.Store == nil || m.Clock == nil {
-		return false, errors.New("MFA requires a store, clock and user")
-	}
-	r, err := m.Store.GetTOTP(ctx, user)
-	if err != nil || r == nil {
-		return false, err
-	}
-	secret := r.Secret
-	if pending {
-		secret = r.Pending
-	}
-	if secret == "" {
-		return false, nil
-	}
-	key, err := DecodeTOTPSecret(secret)
+	s, err := m.service()
 	if err != nil {
 		return false, err
 	}
-	step, matched, err := m.TOTP.Match(key, code, m.Clock(), m.Window)
-	if !matched || err != nil {
+	result, err := s.ConfirmEnrollment(ctx, user, code)
+	return result.Confirmed, err
+}
+func (m MFA) VerifyTOTP(ctx context.Context, user, code string) (bool, error) {
+	s, err := m.service()
+	if err != nil {
 		return false, err
 	}
-	if pending {
-		return m.Store.ActivateTOTP(ctx, user, secret, step)
-	}
-	return m.Store.AdvanceTOTP(ctx, user, secret, step)
+	result, err := s.Verify(ctx, user, code, FactorTOTP)
+	return result.Valid, err
 }
 func (m MFA) VerifyRecoveryCode(ctx context.Context, user, code string) (bool, error) {
-	if m.Store == nil || user == "" {
-		return false, errors.New("MFA requires a store and user")
+	s, err := m.service()
+	if err != nil {
+		return false, err
 	}
-	if len(NormalizeRecoveryCode(code)) != 16 {
-		return false, nil
-	}
-	return m.Store.ConsumeRecoveryHash(ctx, user, RecoveryHash(code))
+	result, err := s.Verify(ctx, user, code, FactorRecovery)
+	return result.Valid, err
 }
