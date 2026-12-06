@@ -1,0 +1,647 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    reason = "tests fail by panicking"
+)]
+
+use axum::body::to_bytes;
+use serde_json::json;
+use tower::ServiceExt as _;
+use udibo_oauth2::pkce::{generate_code_challenge, generate_code_verifier};
+
+use super::*;
+use crate::idp::config::{default_config, parse_config};
+
+const ADMIN_TOKEN: &str = "test-admin-token";
+const CALLBACK: &str = "http://localhost:3000/callback";
+
+struct Ran {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: String,
+}
+
+impl Ran {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.body).unwrap()
+    }
+
+    fn header(&self, name: &str) -> &str {
+        self.headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+    }
+
+    fn location_param(&self, name: &str) -> Option<String> {
+        let location = url::Url::parse(self.header("location")).ok()?;
+        location
+            .query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
+    }
+
+    /// The `name=value` the response's `Set-Cookie` sets.
+    fn cookie(&self) -> String {
+        self.header("set-cookie")
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    }
+}
+
+async fn provider(config: DevIdpConfig) -> Arc<Provider> {
+    let listening = start(StartOptions {
+        config: DevIdpConfig { port: 0, ..config },
+        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
+        admin_token: Some(ADMIN_TOKEN.to_owned()),
+        allow_remote_access: false,
+    })
+    .await
+    .unwrap();
+    listening.provider
+}
+
+async fn send(provider: &Arc<Provider>, request: http::Request<Body>) -> Ran {
+    let response = router(provider.clone()).oneshot(request).await.unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    Ran {
+        status,
+        headers,
+        body: String::from_utf8(body.to_vec()).unwrap(),
+    }
+}
+
+fn get(uri: &str) -> http::request::Builder {
+    http::Request::get(uri)
+}
+
+fn admin(path: &str, body: &Value) -> http::Request<Body> {
+    http::Request::post(path)
+        .header(ADMIN_TOKEN_HEADER, ADMIN_TOKEN)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+fn form(path: &str, cookie: Option<&str>, body: &str) -> http::Request<Body> {
+    let mut request =
+        http::Request::post(path).header("content-type", "application/x-www-form-urlencoded");
+    if let Some(cookie) = cookie {
+        request = request.header("cookie", cookie);
+    }
+    request.body(Body::from(body.to_owned())).unwrap()
+}
+
+fn authorize_uri(client_id: &str, challenge: &str) -> String {
+    let query = form_urlencoded::Serializer::new(String::new())
+        .append_pair("response_type", "code")
+        .append_pair("client_id", client_id)
+        .append_pair("redirect_uri", CALLBACK)
+        .append_pair("scope", "openid profile")
+        .append_pair("state", "s1")
+        .append_pair("code_challenge", challenge)
+        .append_pair("code_challenge_method", "S256")
+        .finish();
+    format!("/authorize?{query}")
+}
+
+#[test]
+fn treats_only_loopback_names_and_addresses_as_loopback() {
+    for host in ["localhost", "127.0.0.1", "127.8.0.1", "::1", "[::1]"] {
+        assert!(is_loopback_hostname(host), "{host}");
+    }
+    for host in ["0.0.0.0", "::", "192.168.1.2", "idp", "128.0.0.1"] {
+        assert!(!is_loopback_hostname(host), "{host}");
+    }
+}
+
+#[tokio::test]
+async fn refuses_a_non_loopback_bind_without_the_opt_in() {
+    let config = DevIdpConfig {
+        hostname: "0.0.0.0".to_owned(),
+        port: 0,
+        ..default_config()
+    };
+    let error = start(StartOptions {
+        config,
+        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
+        admin_token: None,
+        allow_remote_access: false,
+    })
+    .await
+    .err()
+    .unwrap();
+    assert!(error.starts_with("refusing to bind 0.0.0.0"), "{error}");
+}
+
+#[tokio::test]
+async fn pins_the_issuer_to_the_bound_address_and_serves_discovery() {
+    let listening = start(StartOptions {
+        config: DevIdpConfig {
+            port: 0,
+            ..default_config()
+        },
+        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
+        admin_token: None,
+        allow_remote_access: false,
+    })
+    .await
+    .unwrap();
+    assert_eq!(listening.issuer(), listening.url);
+    assert_eq!(listening.admin_token().len(), 22);
+    let ran = send(
+        &listening.provider,
+        get("/.well-known/openid-configuration")
+            .header("host", "evil.test")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::OK);
+    assert_eq!(ran.json()["issuer"], json!(listening.url));
+}
+
+#[tokio::test]
+async fn refuses_a_client_asking_for_an_algorithm_the_provider_has_no_key_for() {
+    let config = parse_config(&json!({
+        "users": [],
+        "clients": [{
+            "id": "rs",
+            "redirectUris": [CALLBACK],
+            "grants": ["authorization_code"],
+            "idTokenSignedResponseAlg": "RS256",
+        }],
+    }))
+    .unwrap();
+    let error = start(StartOptions {
+        config: DevIdpConfig { port: 0, ..config },
+        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
+        admin_token: None,
+        allow_remote_access: false,
+    })
+    .await
+    .err()
+    .unwrap();
+    assert!(
+        error.starts_with(
+            "client rs asks for RS256 ID tokens, but the provider has no RS256 signing key"
+        ),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn guards_the_admin_api_with_the_token_no_origin_and_json() {
+    let provider = provider(default_config()).await;
+    let ran = send(
+        &provider,
+        get("/__admin/state").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        ran.json()["error"],
+        "the admin API requires the x-admin-token header; its value is printed at startup"
+    );
+    let ran = send(
+        &provider,
+        get("/__admin/state")
+            .header(ADMIN_TOKEN_HEADER, "wrong")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::UNAUTHORIZED);
+    let ran = send(
+        &provider,
+        get("/__admin/state")
+            .header(ADMIN_TOKEN_HEADER, ADMIN_TOKEN)
+            .header("origin", "http://localhost:3000")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::FORBIDDEN);
+    let ran = send(
+        &provider,
+        http::Request::post("/__admin/reset")
+            .header(ADMIN_TOKEN_HEADER, ADMIN_TOKEN)
+            .header("content-type", "text/plain")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let ran = send(
+        &provider,
+        get("/__admin/state")
+            .header(ADMIN_TOKEN_HEADER, ADMIN_TOKEN)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::OK);
+    let state = ran.json();
+    assert_eq!(
+        state["users"],
+        json!([{ "id": "user-alice", "username": "alice@example.com" }])
+    );
+    assert_eq!(state["clients"][0]["confidential"], json!(true));
+    assert_eq!(state["clients"][1]["accessTokenFormat"], json!("opaque"));
+    assert_eq!(state["sessions"], json!(0));
+}
+
+#[tokio::test]
+async fn mints_tokens_for_a_seeded_user_through_the_code_flow() {
+    let provider = provider(default_config()).await;
+    let ran = send(
+        &provider,
+        admin(
+            "/__admin/tokens",
+            &json!({ "username": "alice@example.com", "clientId": "dev-client", "scope": "openid email" }),
+        ),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::OK, "{}", ran.body);
+    let tokens = ran.json();
+    assert_eq!(tokens["scope"], json!("openid email"));
+    assert!(tokens["id_token"].is_string());
+    assert!(tokens["refresh_token"].is_string());
+
+    let ran = send(
+        &provider,
+        get("/userinfo")
+            .header(
+                "authorization",
+                format!("Bearer {}", tokens["access_token"].as_str().unwrap()),
+            )
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        ran.json(),
+        json!({ "sub": "user-alice", "email": "alice@example.com", "email_verified": true })
+    );
+}
+
+#[tokio::test]
+async fn names_what_is_wrong_with_an_admin_token_request() {
+    let provider = provider(default_config()).await;
+    for (body, message) in [
+        (
+            json!({ "clientId": "dev-client" }),
+            "no seeded user matched \"userId\" or \"username\"",
+        ),
+        (
+            json!({ "userId": "user-alice" }),
+            "\"clientId\" is required",
+        ),
+        (
+            json!({ "userId": "user-alice", "clientId": "nope" }),
+            "unknown client \"nope\"",
+        ),
+    ] {
+        let ran = send(&provider, admin("/__admin/tokens", &body)).await;
+        assert_eq!(ran.status, StatusCode::BAD_REQUEST);
+        assert_eq!(ran.json()["error"], json!(message));
+    }
+    let ran = send(
+        &provider,
+        http::Request::post("/__admin/session")
+            .header(ADMIN_TOKEN_HEADER, ADMIN_TOKEN)
+            .header("content-type", "application/json")
+            .body(Body::from("[1]"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.json()["error"], json!("body must be a JSON object"));
+}
+
+#[tokio::test]
+async fn issues_jwt_access_tokens_with_the_clients_audience() {
+    let mut config = default_config();
+    config.clients[0].access_token_format = config::AccessTokenFormat::Jwt;
+    config.clients[0].audience = Some("https://api.example.com".to_owned());
+    let provider = provider(config).await;
+    let ran = send(
+        &provider,
+        admin(
+            "/__admin/tokens",
+            &json!({ "userId": "user-alice", "clientId": "dev-client" }),
+        ),
+    )
+    .await;
+    let token = ran.json()["access_token"].as_str().unwrap().to_owned();
+    let payload = token.split('.').nth(1).unwrap();
+    let claims: Value = serde_json::from_slice(&base64url_decode(payload).unwrap()).unwrap();
+    assert_eq!(claims["aud"], json!("https://api.example.com"));
+    assert_eq!(claims["sub"], json!("user-alice"));
+}
+
+#[tokio::test]
+async fn signs_in_from_the_login_page_then_issues_a_code() {
+    let provider = provider(default_config()).await;
+    let challenge = generate_code_challenge(&generate_code_verifier());
+    let authorize = authorize_uri("dev-public-client", &challenge);
+    let ran = send(&provider, get(&authorize).body(Body::empty()).unwrap()).await;
+    assert_eq!(ran.status, StatusCode::OK);
+    assert!(ran.body.contains(r#"id="sign-in-form""#));
+
+    let wrong = format!(
+        "return_to={}&username=alice%40example.com&password=nope",
+        form_urlencoded::byte_serialize(authorize.as_bytes()).collect::<String>()
+    );
+    let ran = send(&provider, form("/login", None, &wrong)).await;
+    assert_eq!(ran.status, StatusCode::UNAUTHORIZED);
+    assert!(ran.body.contains("Unknown username or password."));
+
+    let quick = format!(
+        "return_to={}&as=alice%40example.com",
+        form_urlencoded::byte_serialize(authorize.as_bytes()).collect::<String>()
+    );
+    let ran = send(&provider, form("/login", None, &quick)).await;
+    assert_eq!(ran.status, StatusCode::SEE_OTHER);
+    assert_eq!(ran.header("location"), authorize);
+    assert!(ran.header("set-cookie").contains("HttpOnly; SameSite=Lax"));
+    let cookie = ran.cookie();
+
+    let ran = send(
+        &provider,
+        get(&authorize)
+            .header("cookie", &cookie)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::FOUND, "{}", ran.body);
+    assert!(ran.location_param("code").is_some());
+    assert_eq!(ran.location_param("state").as_deref(), Some("s1"));
+}
+
+#[tokio::test]
+async fn keeps_return_to_on_the_provider() {
+    let provider = provider(default_config()).await;
+    let ran = send(
+        &provider,
+        form(
+            "/login",
+            None,
+            "return_to=https%3A%2F%2Fevil.test&as=alice%40example.com",
+        ),
+    )
+    .await;
+    assert_eq!(ran.header("location"), "/");
+}
+
+#[tokio::test]
+async fn asks_for_consent_when_prompted_and_honours_the_decision_once() {
+    let mut config = default_config();
+    config.consent = ConsentMode::Prompt;
+    let provider = provider(config).await;
+    let session = send(
+        &provider,
+        admin("/__admin/session", &json!({ "userId": "user-alice" })),
+    )
+    .await;
+    assert_eq!(session.json()["cookie"], json!(SESSION_COOKIE));
+    let cookie = session.cookie();
+    let challenge = generate_code_challenge(&generate_code_verifier());
+    let authorize = authorize_uri("dev-public-client", &challenge);
+
+    let ran = send(
+        &provider,
+        get(&authorize)
+            .header("cookie", &cookie)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::OK);
+    assert!(
+        ran.body
+            .contains(r#"<p class="mono" id="requested-scope">openid profile</p>"#)
+    );
+
+    let decide = |decision: &str| {
+        format!(
+            "return_to={}&decision={decision}",
+            form_urlencoded::byte_serialize(authorize.as_bytes()).collect::<String>()
+        )
+    };
+    let ran = send(&provider, form("/consent", Some(&cookie), &decide("deny"))).await;
+    assert_eq!(ran.status, StatusCode::SEE_OTHER);
+    let both = format!("{cookie}; {}", ran.cookie());
+    let ran = send(
+        &provider,
+        get(&authorize)
+            .header("cookie", &both)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        ran.location_param("error").as_deref(),
+        Some("access_denied")
+    );
+
+    let ran = send(
+        &provider,
+        get(&authorize)
+            .header("cookie", &both)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::OK, "a decision is used once");
+
+    let ran = send(
+        &provider,
+        form("/consent", Some(&cookie), &decide("approve")),
+    )
+    .await;
+    let both = format!("{cookie}; {}", ran.cookie());
+    let ran = send(
+        &provider,
+        get(&authorize)
+            .header("cookie", &both)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(ran.location_param("code").is_some());
+}
+
+#[tokio::test]
+async fn refuses_a_consent_submission_that_is_not_for_an_authorize_url() {
+    let mut config = default_config();
+    config.consent = ConsentMode::Prompt;
+    let provider = provider(config).await;
+    let cookie = send(
+        &provider,
+        admin("/__admin/session", &json!({ "userId": "user-alice" })),
+    )
+    .await
+    .cookie();
+    let ran = send(
+        &provider,
+        form(
+            "/consent",
+            Some(&cookie),
+            "return_to=%2Fjwks&decision=approve",
+        ),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::BAD_REQUEST);
+    assert!(ran.body.contains("Invalid consent request"));
+    let ran = send(&provider, get("/consent").body(Body::empty()).unwrap()).await;
+    assert_eq!(ran.status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
+async fn answers_cors_for_registered_origins_only() {
+    let provider = provider(default_config()).await;
+    let preflight = |origin: &str| {
+        http::Request::options("/token")
+            .header("origin", origin)
+            .header("access-control-request-method", "POST")
+            .body(Body::empty())
+            .unwrap()
+    };
+    let ran = send(&provider, preflight("http://localhost:3000")).await;
+    assert_eq!(ran.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        ran.header("access-control-allow-origin"),
+        "http://localhost:3000"
+    );
+    assert_eq!(ran.header("access-control-max-age"), "600");
+    let ran = send(&provider, preflight("https://evil.test")).await;
+    assert_eq!(ran.status, StatusCode::FORBIDDEN);
+    assert_eq!(ran.header("vary"), "Origin");
+
+    let ran = send(
+        &provider,
+        get("/jwks")
+            .header("origin", "http://localhost:5173")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        ran.header("access-control-allow-origin"),
+        "http://localhost:5173"
+    );
+    assert!(
+        ran.headers
+            .get_all("vary")
+            .iter()
+            .any(|value| value == "Origin")
+    );
+    let ran = send(
+        &provider,
+        get("/")
+            .header("origin", "http://localhost:5173")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(ran.headers.get("access-control-allow-origin").is_none());
+}
+
+#[tokio::test]
+async fn signs_out_and_redirects_only_to_a_registered_uri() {
+    let provider = provider(default_config()).await;
+    let cookie = send(
+        &provider,
+        admin("/__admin/session", &json!({ "userId": "user-alice" })),
+    )
+    .await
+    .cookie();
+    let ran = send(
+        &provider,
+        get("/logout")
+            .header("cookie", &cookie)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::OK);
+    assert!(ran.body.contains("Signed out"));
+    assert!(ran.header("set-cookie").contains("Max-Age=0"));
+
+    let registered = format!(
+        "/end_session?post_logout_redirect_uri={}&state=x",
+        form_urlencoded::byte_serialize(CALLBACK.as_bytes()).collect::<String>()
+    );
+    let ran = send(&provider, get(&registered).body(Body::empty()).unwrap()).await;
+    assert_eq!(ran.status, StatusCode::SEE_OTHER);
+    assert_eq!(ran.header("location"), format!("{CALLBACK}?state=x"));
+
+    let ran = send(
+        &provider,
+        get("/end_session?post_logout_redirect_uri=https%3A%2F%2Fevil.test%2F")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::BAD_REQUEST);
+    assert!(ran.body.contains("Invalid logout request"));
+}
+
+#[tokio::test]
+async fn reset_drops_every_session() {
+    let provider = provider(default_config()).await;
+    send(
+        &provider,
+        admin("/__admin/session", &json!({ "userId": "user-alice" })),
+    )
+    .await;
+    let state = || {
+        get("/__admin/state")
+            .header(ADMIN_TOKEN_HEADER, ADMIN_TOKEN)
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(send(&provider, state()).await.json()["sessions"], json!(1));
+    let ran = send(&provider, admin("/__admin/reset", &json!({}))).await;
+    assert_eq!(ran.json(), json!({ "reset": true }));
+    assert_eq!(send(&provider, state()).await.json()["sessions"], json!(0));
+}
+
+#[tokio::test]
+async fn answers_an_unknown_route_and_an_oversized_body_as_json() {
+    let provider = provider(default_config()).await;
+    let ran = send(&provider, get("/nope").body(Body::empty()).unwrap()).await;
+    assert_eq!(ran.status, StatusCode::NOT_FOUND);
+    assert_eq!(ran.json(), json!({ "error": "no route for /nope" }));
+    let max = provider.max_body_bytes();
+    let ran = send(&provider, form("/login", None, &"a".repeat(max + 1))).await;
+    assert_eq!(ran.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        ran.json(),
+        json!({ "error": format!("request body exceeds {max} bytes") })
+    );
+}
+
+#[test]
+fn reads_a_percent_encoded_cookie_and_writes_one_back() {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        COOKIE,
+        HeaderValue::from_static("a=1; dev_idp_session=x%20y+z"),
+    );
+    assert_eq!(
+        read_cookie(&headers, SESSION_COOKIE).as_deref(),
+        Some("x y+z")
+    );
+    assert_eq!(read_cookie(&headers, "missing"), None);
+    assert_eq!(
+        cookie("c", "x y", Some(5)),
+        "c=x%20y; Path=/; HttpOnly; SameSite=Lax; Max-Age=5"
+    );
+}
