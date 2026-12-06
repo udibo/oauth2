@@ -86,8 +86,9 @@ pub trait IdentityUserStore: Send + Sync {
     ///
     /// # Errors
     ///
-    /// A validation failure (`identifier_taken`, `invalid_profile`) or a
-    /// store failure.
+    /// `identifier_taken` when the identifier is in use, or a store failure.
+    /// Validate the profile's own fields before calling
+    /// [`IdentityService::sign_up`]; no error code covers them.
     async fn create(
         &self,
         profile: Self::Profile,
@@ -1008,7 +1009,7 @@ impl<S: IdentityUserStore> IdentityService<S> {
     /// # Errors
     ///
     /// `weak_password` when the password fails the policy, or the store's
-    /// error (`identifier_taken`, `invalid_profile`, a failure).
+    /// error (`identifier_taken`, a failure).
     ///
     /// # Cancel safety
     ///

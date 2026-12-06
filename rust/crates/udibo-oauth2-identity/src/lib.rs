@@ -40,10 +40,12 @@
 //! | End sessions on a credential change, or ask for a recent sign-in | [`session`] |
 //! | Answer errors with a stable code a front end can switch on | [`error`] |
 //!
-//! The [host an authorization server] guide connects the identity flows to
-//! the server's `/authorize` endpoint, and the [`app-with-own-auth` example]
-//! uses this crate for its sign-in, sign-up, password reset and email
-//! verification pages.
+//! The guides walk through each flow as code you can copy: [add login over
+//! your database], [MFA], [passkeys], [passwordless sign-in], [external
+//! sign-in] and [password migration]. [Host an authorization server]
+//! connects them to the server's `/authorize` endpoint, and the
+//! [`app-with-own-auth` example] uses this crate for its sign-in, sign-up,
+//! password reset and email verification pages.
 //!
 //! # Features
 //!
@@ -51,7 +53,13 @@
 //! FIPS 140-3 validated module. `argon2`, `bcrypt` and `scrypt` add
 //! verifiers for imported password hashes of that kind (see [`migration`]).
 //!
-//! [host an authorization server]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md
+//! [add login over your database]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-login.md
+//! [MFA]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-mfa.md
+//! [passkeys]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-passkeys.md
+//! [passwordless sign-in]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/passwordless.md
+//! [external sign-in]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/social-sign-in.md
+//! [password migration]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/migrate-passwords.md
+//! [Host an authorization server]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md
 //! [`app-with-own-auth` example]: https://github.com/udibo/oauth2/tree/main/rust/examples/app-with-own-auth
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
