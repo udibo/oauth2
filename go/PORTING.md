@@ -264,6 +264,13 @@ Only `MFAService.ConfirmEnrollment` returns the plaintext recovery set.
 A configured limiter covers both confirmation and verification. A successful
 verification remains spent if resetting the limiter fails.
 
+Passkey authentication accepts an optional attempt limiter and event hook.
+Bound ceremonies use a user-specific bucket. For discoverable sign-in, pass a
+trusted anonymous key to `FinishAuthenticationWithKey` or configure the HTTP
+handler's `AnonymousRateKey`. Finishing spends the challenge even when the
+limiter refuses the attempt. `List`, `Rename` and `Remove` take the account
+ID explicitly and emit events only for successful mutations.
+
 TOTP accepts 6–8 digits, whole-second periods, and SHA-1, SHA-256 or SHA-512.
 The service reads its injected clock. Set Window to 1 for the reference skew
 allowance, or leave it at zero to accept only the current step. The maximum

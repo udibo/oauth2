@@ -545,7 +545,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `DEFAULT_PASSKEY_ALGORITHMS` | passkey.DefaultAlgorithms | Available |
-| `FinishPasskeyAuthenticationOptions` | passkey.Service.FinishAuthentication arguments (host throttling) | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
+| `FinishPasskeyAuthenticationOptions` | passkey.Service.FinishAuthenticationWithKey arguments | Available |
 | `FinishPasskeyRegistrationOptions` | passkey.Service.FinishRegistration arguments | Available |
 | `MemoryPasskeyChallengeStore` | identity/passkey.MemoryStore | Available |
 | `MemoryPasskeyStore` | identity/passkey.MemoryStore | Available |
@@ -563,8 +563,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasskeyRegistrationOptions` | passkey.Ceremony.Options | Available |
 | `PasskeyRegistrationResponse` | passkey.RegistrationResponse | Available |
 | `PasskeyRelyingParty` | passkey.Options RPID, Name and Origins | Available |
-| `PasskeyService` | identity/passkey.Service | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyServiceOptions` | identity/passkey.Options | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyService` | passkey.Service | Available |
+| `PasskeyServiceOptions` | passkey.Options | Available |
 | `PasskeyStore` | identity/passkey.Store | Available |
 | `PasskeyUse` | identity/passkey.Use | Available |
 | `PasskeyUser` | passkey.User | Available |
