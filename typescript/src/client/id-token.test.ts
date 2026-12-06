@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { rejection } from "../_test_assert.ts";
 import { ServerError } from "../errors.ts";
@@ -63,7 +64,7 @@ async function exchange(
   options: { issuer?: boolean; origin?: string } = {},
 ) {
   const { client, storage } = clientAnswering(idToken, options);
-  await storage.set("s-1", { codeVerifier: "v".repeat(43), createdAt: NOW_MS });
+  await storage.set("s-1", { codeVerifier: new Secret("v".repeat(43)), createdAt: NOW_MS });
   return await client.exchangeAuthorizationCode("code", "s-1", {
     ...(options.origin ? { origin: options.origin } : {}),
   });
@@ -72,7 +73,7 @@ async function exchange(
 describe("ID token claims from the token endpoint (OIDC Core §3.1.3.7)", () => {
   it("accepts an ID token for this client from the issuer that has not expired", async () => {
     const { tokens } = await exchange(jwt(valid));
-    expect(tokens.idToken).toBe(jwt(valid));
+    expect(tokens.idToken?.expose()).toBe(jwt(valid));
   });
 
   it("accepts an aud list that includes this client", async () => {

@@ -211,3 +211,14 @@ function describe(value: unknown): string {
   if (Array.isArray(value)) return "an array";
   return typeof value === "object" ? "an object" : typeof value;
 }
+
+/** Whether two optional secrets are both absent or hold the same value. */
+export function sameSecret(
+  a: Secret | undefined | null,
+  b: Secret | undefined | null,
+): boolean {
+  if (a === undefined || a === null || b === undefined || b === null) {
+    return (a ?? undefined) === (b ?? undefined);
+  }
+  return a.equals(b);
+}

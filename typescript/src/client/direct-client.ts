@@ -1,3 +1,4 @@
+import { Secret, type SecretInput } from "../models/secret.ts";
 import { markUpstream } from "../_upstream.ts";
 /**
  * OAuth2 client that talks to the authorization server directly and holds the
@@ -322,7 +323,7 @@ export interface DirectClientOptions extends BaseOptions {
    * with `X` unset therefore yields a *public* client; require it at the
    * source if the deployment must be confidential.
    */
-  clientSecret?: string;
+  clientSecret?: SecretInput;
   /**
    * How a confidential client sends its secret to the token, revocation,
    * introspection and device authorization endpoints (RFC 6749 §2.3.1):
@@ -621,7 +622,7 @@ export interface ExchangeResult {
   /** The token bundle, not persisted to this client's storage. */
   tokens: TokenBundle;
   /** The refresh token the server issued with this response, if any. */
-  refreshToken?: string;
+  refreshToken?: Secret;
   /** `returnTo` recorded at authorize time, for the code exchange. */
   returnTo?: string;
   /**
@@ -638,7 +639,7 @@ export interface ExchangeResult {
    * {@link AuthRequestRecord.replacesSession} as recorded at authorize time,
    * for the code exchange. Absent when the record carries none.
    */
-  replacesSession?: string;
+  replacesSession?: Secret;
   /** The raw token-endpoint response. */
   raw: TokenResponse;
 }
@@ -703,7 +704,7 @@ export class DirectClient implements OAuth2Client {
   protected readonly fetchImpl: typeof fetch;
   readonly #clock: Clock;
   readonly #clientId: string;
-  readonly #clientSecret?: string;
+  readonly #clientSecret?: Secret;
   readonly #redirectUri?: string;
   readonly #scope?: string;
   readonly #authorizationParams: Readonly<Record<string, string>>;
@@ -725,7 +726,7 @@ export class DirectClient implements OAuth2Client {
   #metadata?: AuthorizationServerMetadata;
   #metadataExpiresAt = 0;
   #discoveryPromise?: Promise<AuthorizationServerMetadata>;
-  #refreshPromise?: Promise<string>;
+  #refreshPromise?: Promise<Secret>;
   #refreshSnapshot?: { version?: number };
   #sessionVersion = 0;
   #sessionWrites: Promise<void> = Promise.resolve();
@@ -753,7 +754,7 @@ export class DirectClient implements OAuth2Client {
     if (options.endpoints && options.issuer) {
       throw new TypeError("pass either `endpoints` or `issuer`, not both");
     }
-    assertUsableSecret(options.clientSecret);
+    assertUsableSecret(Secret.optional(options.clientSecret));
     this.#postsClientSecret = clientSecretPosted(options);
     this.#timeoutMs = usableTimeout(options.timeoutMs);
     this.#allowPrivateNetwork = options.allowPrivateNetwork !== false;
@@ -765,7 +766,7 @@ export class DirectClient implements OAuth2Client {
     assertSafeConfiguredUrls(options, this.#allowInsecureEndpoints);
     this.#authorizationParams = { ...options.authorizationParams };
     this.#clientId = options.clientId;
-    this.#clientSecret = options.clientSecret;
+    this.#clientSecret = Secret.optional(options.clientSecret);
     this.#redirectUri = options.redirectUri;
     this.#scope = options.scope;
     this.#issuer = options.issuer;
@@ -1113,7 +1114,7 @@ export class DirectClient implements OAuth2Client {
     const scope = options.scope ?? this.#scope;
 
     await authRequestStorage.set(state, {
-      codeVerifier,
+      codeVerifier: new Secret(codeVerifier),
       returnTo: options.returnTo,
       scope,
       createdAt: this.#clock.now(),
@@ -1375,7 +1376,7 @@ export class DirectClient implements OAuth2Client {
     const body = new URLSearchParams({
       grant_type: "authorization_code",
       code,
-      code_verifier: record.codeVerifier,
+      code_verifier: record.codeVerifier.expose(),
     });
     const redirectUri = this.#resolveRedirectUri(options);
     if (redirectUri) body.set("redirect_uri", redirectUri);
@@ -1383,14 +1384,15 @@ export class DirectClient implements OAuth2Client {
     const raw = await this.#postToken(body, options.origin);
     return {
       tokens: responseToBundle(raw, this.#clock.now()),
-      refreshToken: raw.refresh_token,
+      refreshToken: Secret.optional(raw.refresh_token),
       returnTo: record.returnTo,
       ...(record.maxAge === undefined ? {} : { maxAge: record.maxAge }),
       ...(record.scopeForwarded === undefined
         ? {}
         : { scopeForwarded: record.scopeForwarded }),
-      ...(typeof record.replacesSession === "string"
-        ? { replacesSession: record.replacesSession }
+      ...(Secret.is(record.replacesSession) ||
+      typeof record.replacesSession === "string"
+        ? { replacesSession: Secret.from(record.replacesSession) }
         : {}),
       raw,
     };
@@ -1422,19 +1424,19 @@ export class DirectClient implements OAuth2Client {
    * @throws {OAuth2Error} when the token endpoint rejects the grant.
    */
   async exchangeRefreshToken(
-    refreshToken: string,
+    refreshToken: SecretInput,
     options: RefreshExchangeOptions = {},
   ): Promise<ExchangeResult> {
     const raw = await this.#postToken(
       new URLSearchParams({
         grant_type: "refresh_token",
-        refresh_token: refreshToken,
+        refresh_token: Secret.from(refreshToken).expose(),
       }),
       options.origin,
     );
     return {
       tokens: responseToBundle(raw, this.#clock.now()),
-      refreshToken: raw.refresh_token,
+      refreshToken: Secret.optional(raw.refresh_token),
       raw,
     };
   }
@@ -1520,11 +1522,11 @@ export class DirectClient implements OAuth2Client {
    * @throws {OAuth2Error} when the token endpoint rejects the refresh for
    * another reason.
    */
-  refresh(): Promise<string> {
+  refresh(): Promise<Secret> {
     return this.#sharedRefresh(true);
   }
 
-  #sharedRefresh(reportTransient: boolean): Promise<string> {
+  #sharedRefresh(reportTransient: boolean): Promise<Secret> {
     if (
       this.#refreshPromise &&
       (this.#refreshSnapshot?.version === undefined ||
@@ -1545,7 +1547,7 @@ export class DirectClient implements OAuth2Client {
   async #doRefresh(
     reportTransient: boolean,
     snapshot: { version?: number },
-  ): Promise<string> {
+  ): Promise<Secret> {
     const { version, refreshToken, revivesEmptyBundle } =
       await this.#mutateSession(async () => {
         const version = (snapshot.version = this.#sessionVersion);
@@ -1556,7 +1558,8 @@ export class DirectClient implements OAuth2Client {
         return {
           version,
           refreshToken,
-          revivesEmptyBundle: bundle === null || bundle?.accessToken === "",
+          revivesEmptyBundle:
+            bundle === null || bundle?.accessToken.isEmpty === true,
         };
       });
     if (version !== this.#sessionVersion) {
@@ -1573,7 +1576,7 @@ export class DirectClient implements OAuth2Client {
         const response = await this.#postToken(
           new URLSearchParams({
             grant_type: "refresh_token",
-            refresh_token: presented,
+            refresh_token: presented.expose(),
           }),
         );
         const tokens = await this.#saveTokens(response, version, true);
@@ -1610,7 +1613,7 @@ export class DirectClient implements OAuth2Client {
     }
   }
 
-  async #readRefreshToken(reportTransient: boolean): Promise<string | null> {
+  async #readRefreshToken(reportTransient: boolean): Promise<Secret | null> {
     try {
       return (await this.#refreshTokenStorage?.get()) ?? null;
     } catch (error) {
@@ -1768,7 +1771,7 @@ export class DirectClient implements OAuth2Client {
       );
     }
     const endpoint = await this.#requireEndpoint("introspection");
-    const body = new URLSearchParams({ token });
+    const body = new URLSearchParams({ token: Secret.from(token).expose() });
     if (options.tokenTypeHint) {
       body.set("token_type_hint", options.tokenTypeHint);
     }
@@ -1799,11 +1802,11 @@ export class DirectClient implements OAuth2Client {
    * @throws {OAuth2Error} when the endpoint rejects the request.
    */
   async revoke(
-    token: string,
+    token: SecretInput,
     options: { tokenTypeHint?: "access_token" | "refresh_token" } = {},
   ): Promise<void> {
     const endpoint = await this.#requireEndpoint("revocation");
-    const body = new URLSearchParams({ token });
+    const body = new URLSearchParams({ token: Secret.from(token).expose() });
     if (options.tokenTypeHint) {
       body.set("token_type_hint", options.tokenTypeHint);
     }
@@ -1867,7 +1870,7 @@ export class DirectClient implements OAuth2Client {
     }
     const claims = await receiveJson(res, "userinfo endpoint");
     if (tokens.idToken) {
-      const expected = this.decodeIdToken(tokens.idToken).sub;
+      const expected = this.decodeIdToken(tokens.idToken.expose()).sub;
       if (expected === undefined || claims.sub !== expected) {
         throw markUpstream(
           new ServerError(
@@ -2066,7 +2069,7 @@ export class DirectClient implements OAuth2Client {
     }
     if (!endSession) return {};
     const url = new URL(endSession);
-    if (idToken) url.searchParams.set("id_token_hint", idToken);
+    if (idToken) url.searchParams.set("id_token_hint", idToken.expose());
     if (options.returnTo) {
       url.searchParams.set("post_logout_redirect_uri", options.returnTo);
     }
@@ -2087,7 +2090,7 @@ export class DirectClient implements OAuth2Client {
   async #resolveUser(quiet: boolean): Promise<UserInfoClaims | null> {
     const tokens = await this.#tokenStorage.get();
     if (!tokens) return null;
-    if (tokens.idToken) return this.decodeIdToken(tokens.idToken);
+    if (tokens.idToken) return this.decodeIdToken(tokens.idToken.expose());
     if (this.#endpoints.userInfo) return await this.#fetchUserInfo(quiet);
     return null;
   }
@@ -2123,7 +2126,7 @@ export class DirectClient implements OAuth2Client {
   async #session(quiet: boolean): Promise<SessionState> {
     try {
       const tokens = await this.#tokenStorage.get();
-      if (!tokens?.accessToken) {
+      if (!tokens?.accessToken || tokens.accessToken.isEmpty) {
         if (!(await this.#refreshTokenStorage?.get())) return SIGNED_OUT;
         return {
           isAuthenticated: true,
@@ -2201,7 +2204,7 @@ export class DirectClient implements OAuth2Client {
    * `cause` is the transport failure.
    * @throws {OAuth2Error} when a needed refresh fails for another reason.
    */
-  async getAccessToken(): Promise<string> {
+  async getAccessToken(): Promise<Secret> {
     return (await this.#currentTokens(false)).accessToken;
   }
 
@@ -2266,11 +2269,11 @@ export class DirectClient implements OAuth2Client {
     url: string,
   ): Promise<Record<string, string>> {
     if (tokens.tokenType !== "DPoP") {
-      return { Authorization: `Bearer ${tokens.accessToken}` };
+      return { Authorization: `Bearer ${tokens.accessToken.expose()}` };
     }
     return {
-      Authorization: `DPoP ${tokens.accessToken}`,
-      DPoP: await this.#dpopProof(method, url, tokens.accessToken),
+      Authorization: `DPoP ${tokens.accessToken.expose()}`,
+      DPoP: await this.#dpopProof(method, url, tokens.accessToken.expose()),
     };
   }
 
@@ -2332,7 +2335,7 @@ export class DirectClient implements OAuth2Client {
   }
 
   #basicAuth(): string {
-    return encodeBasicAuth(this.#clientId, this.#clientSecret!);
+    return encodeBasicAuth(this.#clientId, this.#clientSecret!.expose());
   }
 
   #applyClientAuth(
@@ -2341,7 +2344,7 @@ export class DirectClient implements OAuth2Client {
   ): void {
     if (this.isConfidential && this.#postsClientSecret) {
       body.set("client_id", this.#clientId);
-      body.set("client_secret", this.#clientSecret!);
+      body.set("client_secret", this.#clientSecret!.expose());
     } else if (this.isConfidential) {
       headers.Authorization = this.#basicAuth();
       body.delete("client_id");
@@ -2421,7 +2424,7 @@ export class DirectClient implements OAuth2Client {
       const bundle = responseToBundle(response, this.#clock.now());
       await this.#tokenStorage.set(bundle);
       if (response.refresh_token) {
-        await this.#refreshTokenStorage?.set(response.refresh_token);
+        await this.#refreshTokenStorage?.set(new Secret(response.refresh_token));
       } else if (!preserveRefreshToken) {
         await this.#refreshTokenStorage?.clear();
       }
@@ -2452,15 +2455,15 @@ export class DirectClient implements OAuth2Client {
   }
 
   #clearSessionUnlessReplaced(
-    presented: string,
+    presented: Secret,
     version: number,
-  ): Promise<{ superseded?: true; replacement?: string }> {
+  ): Promise<{ superseded?: true; replacement?: Secret }> {
     return this.#mutateSession(async () => {
       const stored = await Promise.resolve()
         .then(() => this.#refreshTokenStorage?.get())
         .catch(() => null);
       if (version !== this.#sessionVersion) return { superseded: true };
-      if (stored && stored !== presented) return { replacement: stored };
+      if (stored && !stored.equals(presented)) return { replacement: stored };
       this.#sessionVersion++;
       await this.#clearStores();
       return {};
@@ -2501,13 +2504,15 @@ function asksForDpopNonce(res: Response): boolean {
 
 function responseToBundle(response: TokenResponse, now: number): TokenBundle {
   return {
-    accessToken: response.access_token,
+    accessToken: new Secret(response.access_token),
     tokenType: /^dpop$/i.test(response.token_type) ? "DPoP" : "Bearer",
     accessTokenExpiresAt: response.expires_in
       ? now + response.expires_in * 1000
       : undefined,
     scope: response.scope,
-    idToken: (response as TokenResponse & { id_token?: string }).id_token,
+    idToken: Secret.optional(
+      (response as TokenResponse & { id_token?: string }).id_token,
+    ),
   };
 }
 
@@ -2592,9 +2597,9 @@ function browserRefreshTokenStorage(): RefreshTokenStorage | undefined {
   return inBrowserDocument() ? new MemoryRefreshTokenStorage() : undefined;
 }
 
-function assertUsableSecret(secret: string | undefined): void {
+function assertUsableSecret(secret: Secret | undefined): void {
   if (secret === undefined) return;
-  if (secret === "") {
+  if (secret.isEmpty) {
     throw new TypeError(
       "`clientSecret` is an empty string — a confidential client cannot " +
         "authenticate with a blank secret. Omit the property for a public " +

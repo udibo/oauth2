@@ -256,7 +256,7 @@ describe("DirectClient with dpop", () => {
 
     expect(tokens.tokenType).toBe("DPoP");
     expect(
-      (await tokenService.getToken(tokens.accessToken))?.confirmation,
+      (await tokenService.getToken(tokens.accessToken.expose()))?.confirmation,
     ).toEqual({ jkt: await jwkThumbprint(key.publicJwk) });
   });
 
@@ -273,7 +273,7 @@ describe("DirectClient with dpop", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ user: null, body: "item=1" });
     const request = sent.at(-1)!;
-    expect(request.authorization).toBe(`DPoP ${accessToken}`);
+    expect(request.authorization).toBe(`DPoP ${accessToken.expose()}`);
     expect(proofPayload(request.dpop)).toMatchObject({
       htm: "POST",
       htu: `${API}/orders`,
@@ -337,7 +337,7 @@ describe("DirectClient with dpop", () => {
 
     const accessToken = await client.refresh();
 
-    expect((await tokenService.getToken(accessToken))?.confirmation).toEqual({
+    expect((await tokenService.getToken(accessToken.expose()))?.confirmation).toEqual({
       jkt: await jwkThumbprint(key.publicJwk),
     });
   });
@@ -424,7 +424,7 @@ describe("DirectClient with dpop", () => {
 
     expect(tokens.tokenType).toBe("Bearer");
     expect(sent.at(-1)).toMatchObject({
-      authorization: `Bearer ${tokens.accessToken}`,
+      authorization: `Bearer ${tokens.accessToken.expose()}`,
       dpop: null,
     });
   });

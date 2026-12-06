@@ -5,6 +5,7 @@
  * @module
  */
 
+import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { DirectClient } from "../../client/direct-client.ts";
 import type { DiscoveryCache } from "../../client/discovery-cache.ts";
@@ -194,7 +195,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
   ): Promise<TokenResponse> {
     const exchangeKey = crypto.randomUUID();
     await authRequestStorage.set(exchangeKey, {
-      codeVerifier: input.codeVerifier ?? "",
+      codeVerifier: new Secret(input.codeVerifier ?? ""),
       createdAt: clock.now(),
     });
     try {

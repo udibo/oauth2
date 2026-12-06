@@ -89,9 +89,21 @@ export {
   MemoryRefreshTokenStorage,
   MemoryTokenStorage,
   type RefreshTokenStorage,
+  restoreAuthRequestRecord,
+  restoreTokenBundle,
+  type StoredAuthRequestRecord,
+  storedAuthRequestRecord,
+  type StoredTokenBundle,
+  storedTokenBundle,
   type TokenBundle,
   type TokenStorage,
 } from "./storage.ts";
+export {
+  isSecretPlaceholder,
+  Secret,
+  SECRET_PLACEHOLDER,
+  type SecretInput,
+} from "../models/secret.ts";
 export {
   checkPermissions,
   type CheckPermissionsOptions,

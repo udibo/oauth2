@@ -62,6 +62,7 @@
  * @module
  */
 
+import { Secret } from "../../models/secret.ts";
 import "../_secret-equality.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
@@ -136,12 +137,12 @@ function record(
   overrides: Partial<AuthRequestRecord> = {},
 ): AuthRequestRecord {
   return {
-    codeVerifier: "verifier-1",
+    codeVerifier: new Secret("verifier-1"),
     returnTo: "/dashboard",
     scope: "openid profile",
     maxAge: 300,
     scopeForwarded: true,
-    replacesSession: "session-1",
+    replacesSession: new Secret("session-1"),
     createdAt: clock.now(),
     ...overrides,
   };
@@ -202,11 +203,11 @@ export function runAuthRequestStorageContractTests(
       it("keeps records under different states independent [contract:auth-request-storage/set-get-delete/keeps-records-under-different-states]", async () => {
         await store.set(
           "state-1",
-          record(clock, { codeVerifier: "verifier-1" }),
+          record(clock, { codeVerifier: new Secret("verifier-1") }),
         );
         await store.set(
           "state-2",
-          record(clock, { codeVerifier: "verifier-2" }),
+          record(clock, { codeVerifier: new Secret("verifier-2") }),
         );
         expect((await store.get("state-1"))?.codeVerifier).toBe("verifier-1");
         expect((await store.get("state-2"))?.codeVerifier).toBe("verifier-2");
@@ -233,8 +234,8 @@ export function runAuthRequestStorageContractTests(
         });
       } else {
         it('leaves every in-progress record in place (clear: "scoped") [contract:auth-request-storage/set-get-delete/leaves-every-progress-record-place]', async () => {
-          const first = record(clock, { codeVerifier: "verifier-1" });
-          const second = record(clock, { codeVerifier: "verifier-2" });
+          const first = record(clock, { codeVerifier: new Secret("verifier-1") });
+          const second = record(clock, { codeVerifier: new Secret("verifier-2") });
           await store.set("state-1", first);
           await store.set("state-2", second);
           await store.clear();
@@ -299,11 +300,11 @@ export function runAuthRequestStorageContractTests(
         it("hands each record to its own taker when two states are taken concurrently [contract:auth-request-storage/take/hands-each-record-own-taker]", async () => {
           await store.set(
             "state-1",
-            record(clock, { codeVerifier: "verifier-1" }),
+            record(clock, { codeVerifier: new Secret("verifier-1") }),
           );
           await store.set(
             "state-2",
-            record(clock, { codeVerifier: "verifier-2" }),
+            record(clock, { codeVerifier: new Secret("verifier-2") }),
           );
           const [first, second] = await Promise.all([
             store.take("state-1"),

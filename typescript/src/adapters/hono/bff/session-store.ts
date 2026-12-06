@@ -27,7 +27,14 @@
 
 import { type Clock, systemClock } from "../../../utils/clock.ts";
 import { InvalidGrantError } from "../../../errors.ts";
-import type { TokenBundle, UserInfoClaims } from "../../../client/mod.ts";
+import {
+  restoreTokenBundle,
+  type StoredTokenBundle,
+  storedTokenBundle,
+  type TokenBundle,
+  type UserInfoClaims,
+} from "../../../client/mod.ts";
+import { sameSecret, Secret } from "../../../models/secret.ts";
 import { sealJson, unsealJson } from "../../../utils/crypto.ts";
 import {
   assertKeyContext,
@@ -40,7 +47,7 @@ export interface SessionData {
   /** The current token bundle (access token + expiry + scope + id_token). */
   tokens: TokenBundle;
   /** The refresh token, if one was issued. */
-  refreshToken?: string;
+  refreshToken?: Secret;
   /**
    * Cached user claims surfaced by `GET /auth/session` without exposing
    * tokens to the browser. Populated at callback time from the id_token's
@@ -176,7 +183,7 @@ export interface RefreshLease {
    * nothing, because the lease is no longer current, the session stores a
    * different refresh token, or the session no longer exists.
    */
-  destroy(refreshToken: string): Promise<boolean>;
+  destroy(refreshToken: Secret): Promise<boolean>;
 }
 
 /** Whether a store implements the {@link RefreshLockStore} capability. */
@@ -450,7 +457,7 @@ export class MemorySessionStore
         const session = this.#sessions.get(cookieValue);
         if (
           !session ||
-          session.refreshToken !== refreshToken ||
+          !sameSecret(session.refreshToken, refreshToken) ||
           !this.#holds(cookieValue, lease)
         ) {
           return Promise.resolve(false);
@@ -548,7 +555,7 @@ export interface EncryptedCookieSessionStoreOptions {
 
 interface SealedSession {
   issuedAt: number;
-  data: SessionData;
+  data: StoredSessionData;
 }
 
 function isSealedSession(value: unknown): value is SealedSession {
@@ -559,6 +566,67 @@ function isSealedSession(value: unknown): value is SealedSession {
     typeof (value as SealedSession).data === "object" &&
     (value as SealedSession).data !== null
   );
+}
+
+/**
+ * {@linkcode SessionData} with its secrets as plain strings, for a session
+ * store that writes it somewhere that keeps only data, such as JSON.
+ */
+export interface StoredSessionData
+  extends Omit<SessionData, "tokens" | "refreshToken"> {
+  /** The token bundle with its secrets exposed. */
+  tokens: StoredTokenBundle;
+  /** The refresh token's value. */
+  refreshToken?: string;
+}
+
+/**
+ * Exposes a session's secrets for a store to write. `JSON.stringify` on a
+ * {@linkcode SessionData} itself writes `[REDACTED]` in their place.
+ *
+ * @example
+ * ```ts
+ * import { type SessionData, storedSessionData } from "@udibo/oauth2/hono/bff";
+ *
+ * declare const data: SessionData;
+ * const json = JSON.stringify(storedSessionData(data));
+ * ```
+ */
+export function storedSessionData(data: SessionData): StoredSessionData {
+  const stored: StoredSessionData = {
+    ...data,
+    tokens: storedTokenBundle(data.tokens),
+    refreshToken: undefined,
+  };
+  if (data.refreshToken === undefined) delete stored.refreshToken;
+  else stored.refreshToken = data.refreshToken.expose();
+  return stored;
+}
+
+/**
+ * Wraps a stored session's secrets again, the reverse of
+ * {@linkcode storedSessionData}.
+ *
+ * @throws {TypeError} When a secret field is not a string, or is the
+ * placeholder a session written without {@linkcode storedSessionData} holds.
+ *
+ * @example
+ * ```ts
+ * import { restoreSessionData, type StoredSessionData } from "@udibo/oauth2/hono/bff";
+ *
+ * declare const json: string;
+ * const data = restoreSessionData(JSON.parse(json) as StoredSessionData);
+ * ```
+ */
+export function restoreSessionData(stored: StoredSessionData): SessionData {
+  const data: SessionData = {
+    ...stored,
+    tokens: restoreTokenBundle(stored.tokens),
+    refreshToken: undefined,
+  };
+  if (stored.refreshToken === undefined) delete data.refreshToken;
+  else data.refreshToken = new Secret(stored.refreshToken);
+  return data;
 }
 
 /**
@@ -671,7 +739,10 @@ export class EncryptedCookieSessionStore
 
   /** Encrypts the session into the cookie value under the current secret; there is no server-side record. */
   async create(data: SessionData): Promise<string> {
-    const sealed: SealedSession = { issuedAt: this.#clock.now(), data };
+    const sealed: SealedSession = {
+      issuedAt: this.#clock.now(),
+      data: storedSessionData(data),
+    };
     return await sealJson(await this.#key(0), sealed);
   }
 
@@ -689,7 +760,12 @@ export class EncryptedCookieSessionStore
       );
       if (unsealed === null) continue;
       if (!isSealedSession(unsealed)) return null;
-      return this.#isExpired(unsealed.issuedAt) ? null : unsealed.data;
+      if (this.#isExpired(unsealed.issuedAt)) return null;
+      try {
+        return restoreSessionData(unsealed.data);
+      } catch {
+        return null;
+      }
     }
     return null;
   }

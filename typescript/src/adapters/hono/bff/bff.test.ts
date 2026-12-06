@@ -129,6 +129,16 @@ interface SizedTokens {
   idToken: string;
 }
 
+function sizedBundle(tokens: SizedTokens): {
+  accessToken: Secret;
+  idToken: Secret;
+} {
+  return {
+    accessToken: new Secret(tokens.accessToken),
+    idToken: new Secret(tokens.idToken),
+  };
+}
+
 function base64urlJson(value: unknown): string {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
@@ -586,7 +596,10 @@ describe("HonoBff", () => {
         .spyOn(fixture.oauthClient, "exchangeAuthorizationCode")
         .mockImplementation(async (...args) => {
           const result = await exchange(...args);
-          return { ...result, tokens: { ...result.tokens, ...tokens } };
+          return {
+            ...result,
+            tokens: { ...result.tokens, ...sizedBundle(tokens) },
+          };
         });
     }
 
@@ -644,7 +657,7 @@ describe("HonoBff", () => {
       assert(pair);
       expect(pair.length).toBeLessThanOrEqual(3900);
       const session = await readTestSession(bff, pair);
-      expect(session?.tokens.idToken).toBe(tokens.idToken);
+      expect(session?.tokens.idToken?.expose()).toBe(tokens.idToken);
     });
 
     it("signs in with ML-DSA-44 tokens when a stateful store keeps them", async () => {
@@ -656,7 +669,7 @@ describe("HonoBff", () => {
       expect(res.status).toBe(302);
       const cookie = `oauth2_session=${cookieValue(res, "oauth2_session")}`;
       const session = await readTestSession(bff, cookie);
-      expect(session?.tokens.idToken).toBe(tokens.idToken);
+      expect(session?.tokens.idToken?.expose()).toBe(tokens.idToken);
     });
 
     it("destroys a stored session whose cookie value would not fit", async () => {
@@ -699,7 +712,7 @@ describe("HonoBff", () => {
         });
         const bff = encryptedCookieBff({ resourceServer });
         const cookie = await createTestSession(bff, {
-          tokens: { ...sizedTokens(ES256), accessTokenExpiresAt: 0 },
+          tokens: { ...sizedBundle(sizedTokens(ES256)), accessTokenExpiresAt: 0 },
           refreshToken: "refresh-1",
         });
         using _refresh = vi
@@ -707,8 +720,8 @@ describe("HonoBff", () => {
           .mockImplementation(() => {
             const tokens = sizedTokens(ML_DSA_44);
             return Promise.resolve({
-              tokens: { ...tokens, tokenType: "Bearer" },
-              refreshToken: "refresh-2",
+              tokens: { ...sizedBundle(tokens), tokenType: "Bearer" as const },
+              refreshToken: new Secret("refresh-2"),
               raw: {
                 access_token: tokens.accessToken,
                 token_type: "Bearer",
@@ -1227,7 +1240,7 @@ describe("HonoBff", () => {
       });
 
       const cookie = await createTestSession(bff, {
-        tokens: { accessToken: "session-token" },
+        tokens: { accessToken: new Secret("session-token") },
       });
       const denied = await app.request("/api/echo", { headers: { cookie } });
       expect(denied.status).toBe(403);
@@ -1253,7 +1266,7 @@ describe("HonoBff", () => {
       });
 
       const cookie = await createTestSession(bff, {
-        tokens: { accessToken: "session-token" },
+        tokens: { accessToken: new Secret("session-token") },
       });
       const res = await app.request("/api/echo", {
         headers: { cookie, authorization: "Bearer inbound-token" },
@@ -1272,7 +1285,7 @@ describe("HonoBff", () => {
       const cookie = await forceTokenExpiry(
         bff,
         await createTestSession(bff, {
-          tokens: { accessToken: "session-token" },
+          tokens: { accessToken: new Secret("session-token") },
           refreshToken: "unknown-refresh-token",
         }),
       );
@@ -1302,7 +1315,7 @@ describe("HonoBff", () => {
       );
 
       const cookie = await createTestSession(bff, {
-        tokens: { accessToken: "session-token" },
+        tokens: { accessToken: new Secret("session-token") },
       });
       const res = await app.request("/api/me", {
         headers: { cookie, authorization: "Bearer inbound-token" },
@@ -1752,7 +1765,7 @@ describe("HonoBff", () => {
       const sharedStore = new MemorySessionStore();
       const now = Date.now();
       const appSessionId = await sharedStore.create({
-        tokens: { accessToken: "", tokenType: "Bearer" },
+        tokens: { accessToken: new Secret(""), tokenType: "Bearer" },
         createdAt: now,
         updatedAt: now,
       });
@@ -1864,8 +1877,8 @@ describe("HonoBff", () => {
 
     function seed(bff: HonoBff, idToken?: string): Promise<string> {
       return bff.sessionStore.create({
-        tokens: { accessToken: "at", tokenType: "Bearer", idToken },
-        refreshToken: "rt",
+        tokens: { accessToken: new Secret("at"), tokenType: "Bearer", idToken: Secret.optional(idToken) },
+        refreshToken: new Secret("rt"),
         createdAt: Date.now(),
         updatedAt: Date.now(),
       });
@@ -1999,7 +2012,7 @@ describe("HonoBff", () => {
 
       for (const _attempt of [1, 2]) {
         const cookie = await bff.sessionStore.create({
-          tokens: { accessToken: "at", tokenType: "Bearer" },
+          tokens: { accessToken: new Secret("at"), tokenType: "Bearer" },
           createdAt: Date.now(),
           updatedAt: Date.now(),
         });
@@ -2060,7 +2073,7 @@ describe("HonoBff", () => {
       data: Partial<Parameters<MemorySessionStore["create"]>[0]>,
     ): Promise<string> {
       return store.create({
-        tokens: { accessToken: "at", tokenType: "Bearer" },
+        tokens: { accessToken: new Secret("at"), tokenType: "Bearer" },
         createdAt: Date.now(),
         updatedAt: Date.now(),
         ...data,
@@ -4623,7 +4636,7 @@ describe("HonoBff", () => {
       await (await login("x".repeat(600))).body?.cancel();
 
       expect(records.slice(1).map((r) => r.replacesSession)).toStrictEqual([
-        live,
+        new Secret(live),
         undefined,
         undefined,
       ]);
@@ -4684,7 +4697,7 @@ describe("HonoBff", () => {
 
       await (await signInAgain(app, earlier)).body?.cancel();
 
-      assert(await fixture.tokenService.getRefreshToken(refreshToken));
+      assert(await fixture.tokenService.getRefreshToken(refreshToken.expose()));
     });
 
     it("keeps the session when the authorization server returns an error instead of a code", async () => {
@@ -4918,7 +4931,7 @@ describe("HonoBff", () => {
       expect(res.status).toBe(302);
       await res.body?.cancel();
 
-      expect(records.at(-1)?.replacesSession).toBe("session-id");
+      expect(records.at(-1)?.replacesSession?.expose()).toBe("session-id");
     });
 
     it("leaves the browser signed out when creating the replacement fails", async () => {
@@ -4968,7 +4981,7 @@ describe("HonoBff", () => {
       const sharedStore = new MemorySessionStore();
       const now = Date.now();
       const loginSessionId = await sharedStore.create({
-        tokens: { accessToken: "", tokenType: "Bearer" },
+        tokens: { accessToken: new Secret(""), tokenType: "Bearer" },
         createdAt: now,
         updatedAt: now,
       });
@@ -4990,14 +5003,14 @@ describe("HonoBff", () => {
         "the app's cookie is unchanged, so re-stamping it would only replace the app's attributes",
       ).toBe(undefined);
       const stored = await sharedStore.read(loginSessionId);
-      expect((stored?.tokens.accessToken?.length ?? 0) > 0).toStrictEqual(true);
+      expect((stored?.tokens.accessToken?.expose().length ?? 0) > 0).toStrictEqual(true);
     });
 
     it("keeps a remember-me cookie's attributes by never re-setting an unchanged value", async () => {
       const sharedStore = new MemorySessionStore();
       const now = Date.now();
       const loginSessionId = await sharedStore.create({
-        tokens: { accessToken: "", tokenType: "Bearer" },
+        tokens: { accessToken: new Secret(""), tokenType: "Bearer" },
         createdAt: now,
         updatedAt: now,
       });
@@ -5028,7 +5041,7 @@ describe("HonoBff", () => {
         "a token refresh that keeps the cookie value must not re-stamp the cookie either",
       ).toBe(null);
       const stored = await sharedStore.read(loginSessionId);
-      expect((stored?.tokens.accessToken?.length ?? 0) > 0).toStrictEqual(true);
+      expect((stored?.tokens.accessToken?.expose().length ?? 0) > 0).toStrictEqual(true);
     });
 
     it("falls back to creating a session when no cookie is present at callback", async () => {
@@ -5528,7 +5541,7 @@ describe("HonoBff", () => {
         "a stateful store keeps the cookie value, so nothing needs re-setting",
       ).toBe(null);
       const refreshed = await bff.sessionStore.read(sess);
-      expect((refreshed?.tokens.accessToken?.length ?? 0) > 0).toStrictEqual(
+      expect((refreshed?.tokens.accessToken?.expose().length ?? 0) > 0).toStrictEqual(
         true,
       );
     });
@@ -5594,7 +5607,7 @@ describe("HonoBff", () => {
       const seeded = (await store.read(sess))!;
       await store.update(sess, {
         ...seeded,
-        tokens: { ...seeded.tokens, idToken: "earlier-id-token" },
+        tokens: { ...seeded.tokens, idToken: new Secret("earlier-id-token") },
       });
 
       const apiRes = await app.request("/api/me", {
@@ -5607,7 +5620,7 @@ describe("HonoBff", () => {
       expect(afterRefresh.tokens.accessToken).not.toBe(
         seeded.tokens.accessToken,
       );
-      expect(afterRefresh.tokens.idToken).toBe("earlier-id-token");
+      expect(afterRefresh.tokens.idToken?.expose()).toBe("earlier-id-token");
     });
 
     it("refreshes at the origin resolveOrigin gives, so the issuer at that origin may sign the ID token", async () => {
@@ -5647,7 +5660,7 @@ describe("HonoBff", () => {
       });
       expect(apiRes.status).toBe(200);
       await apiRes.body?.cancel();
-      expect(exchange).toHaveBeenCalledWith(expect.any(String), {
+      expect(exchange).toHaveBeenCalledWith(expect.any(Secret), {
         origin: "https://preview.example",
       });
     });
@@ -5679,7 +5692,7 @@ describe("HonoBff", () => {
       const seeded = (await store.read(sess))!;
       await store.update(sess, {
         ...seeded,
-        tokens: { ...seeded.tokens, idToken: "earlier-id-token" },
+        tokens: { ...seeded.tokens, idToken: new Secret("earlier-id-token") },
       });
 
       const exchangeRefreshToken =
@@ -5690,7 +5703,7 @@ describe("HonoBff", () => {
           const result = await exchangeRefreshToken(refreshToken);
           return {
             ...result,
-            tokens: { ...result.tokens, idToken: "fresh-id-token" },
+            tokens: { ...result.tokens, idToken: new Secret("fresh-id-token") },
           };
         });
       const apiRes = await app.request("/api/me", {
@@ -5703,7 +5716,7 @@ describe("HonoBff", () => {
       expect(afterRefresh.tokens.accessToken).not.toBe(
         seeded.tokens.accessToken,
       );
-      expect(afterRefresh.tokens.idToken).toBe("fresh-id-token");
+      expect(afterRefresh.tokens.idToken?.expose()).toBe("fresh-id-token");
     });
 
     it("keeps the session's sid across a refresh so back-channel logout still matches", async () => {
@@ -5905,7 +5918,7 @@ describe("HonoBff", () => {
 
       const cookie = await protectedSession(bff);
       const accessToken = (await readTestSession(bff, cookie))!.tokens
-        .accessToken;
+        .accessToken.expose();
 
       const res = await app.request("/api/me", {
         headers: { authorization: `Bearer ${accessToken}` },
@@ -5944,7 +5957,7 @@ describe("HonoBff", () => {
         app.get("/api/me", (c) => c.text(new URL(c.req.url).host));
         const cookie = await protectedSession(bff);
         const accessToken = (await readTestSession(bff, cookie))!.tokens
-          .accessToken;
+          .accessToken.expose();
         const listening = await serve(app.fetch);
         return { listening, resolved, cookie, accessToken };
       }
@@ -6101,7 +6114,7 @@ describe("HonoBff", () => {
       const sharedStore = new MemorySessionStore();
       const now = Date.now();
       const appSessionId = await sharedStore.create({
-        tokens: { accessToken: "", tokenType: "Bearer" },
+        tokens: { accessToken: new Secret(""), tokenType: "Bearer" },
         createdAt: now,
         updatedAt: now,
       });
@@ -6119,7 +6132,7 @@ describe("HonoBff", () => {
 
       expect(res.status).toBe(400);
       expect(
-        (await sharedStore.read(appSessionId))?.tokens.accessToken,
+        (await sharedStore.read(appSessionId))?.tokens.accessToken?.expose(),
         "the attacker's grant must never land on the victim's session row",
       ).toBe("");
     });
@@ -6476,10 +6489,10 @@ describe("HonoBff", () => {
           ...session,
           tokens: {
             ...session.tokens,
-            accessToken: "peer-access-token",
+            accessToken: new Secret("peer-access-token"),
             accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
           },
-          refreshToken: "peer-refresh-token",
+          refreshToken: new Secret("peer-refresh-token"),
         });
       };
 
@@ -6494,7 +6507,7 @@ describe("HonoBff", () => {
           "request must carry them instead of failing",
       ).toBe("Bearer peer-access-token");
       expect(sessionCookieCleared(res)).toStrictEqual(false);
-      expect((await store.read(cookie.split("=")[1]))?.refreshToken).toBe(
+      expect((await store.read(cookie.split("=")[1]))?.refreshToken?.expose()).toBe(
         "peer-refresh-token",
       );
     });
@@ -6637,7 +6650,7 @@ describe("HonoBff", () => {
       assert(session !== null, "the session must survive the race");
       assert(session.refreshToken !== undefined);
       expect(
-        await fixture.tokenService.getRefreshToken(session.refreshToken),
+        await fixture.tokenService.getRefreshToken(session.refreshToken.expose()),
         "the stored refresh token must still be live at the server",
       ).not.toBe(undefined);
     }
@@ -6761,7 +6774,7 @@ describe("HonoBff", () => {
       ): Promise<string | undefined> {
         return shared
           .read(cookie.split("=")[1])
-          .then((session) => session?.refreshToken);
+          .then((session) => session?.refreshToken?.expose());
       }
 
       function stall(time: FakeTime): void {
@@ -7274,7 +7287,7 @@ describe("HonoBff", () => {
       }).read(fresh.slice("oauth2_session=".length));
       assert(successor?.refreshToken !== undefined);
       await fixture.tokenService.revoke(
-        successor.refreshToken,
+        successor.refreshToken.expose(),
         "refresh_token",
       );
       const refused = await app.request("/raw/me", {

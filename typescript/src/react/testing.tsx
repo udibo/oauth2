@@ -43,6 +43,7 @@
  * @module
  */
 
+import { Secret } from "../models/secret.ts";
 import { type ReactNode, useMemo } from "react";
 
 import {
@@ -177,7 +178,7 @@ class MockCore {
 
   #tokens(): TokenBundle {
     return {
-      accessToken: "mock-access-token",
+      accessToken: new Secret("mock-access-token"),
       tokenType: "Bearer",
       accessTokenExpiresAt:
         this.#sessionExpiresIn === null
@@ -458,8 +459,8 @@ export class MockDirectClient
   }
 
   /** Resolves the mock access token without touching storage. */
-  override getAccessToken(): Promise<string> {
-    return Promise.resolve("mock-access-token");
+  override getAccessToken(): Promise<Secret> {
+    return Promise.resolve(new Secret("mock-access-token"));
   }
 
   /** Pushes the mock into an authenticated state and emits `authenticated`. */

@@ -22,12 +22,13 @@
  * @module
  */
 
+import { Secret } from "../models/secret.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 
 /** The set of fields the client persists as one logical unit. */
 export interface TokenBundle {
   /** The current access token. */
-  accessToken: string;
+  accessToken: Secret;
   /** When the access token expires (epoch ms). */
   accessTokenExpiresAt?: number;
   /** The scope granted to this token, space-delimited. */
@@ -35,7 +36,7 @@ export interface TokenBundle {
   /** `DPoP` when the token is bound to the client's DPoP key, else `Bearer`. */
   tokenType: "Bearer" | "DPoP";
   /** Optional OIDC ID token string (not verified by the client). */
-  idToken?: string;
+  idToken?: Secret;
 }
 
 /** Persists the current token bundle (access token, expiry, scope, id_token). */
@@ -55,9 +56,9 @@ export interface TokenStorage {
  */
 export interface RefreshTokenStorage {
   /** Returns the stored refresh token, or `null` when none has been persisted. */
-  get(): Promise<string | null> | string | null;
+  get(): Promise<Secret | null> | Secret | null;
   /** Replaces the stored refresh token with {@linkcode value}. */
-  set(value: string): Promise<void> | void;
+  set(value: Secret): Promise<void> | void;
   /** Discards the stored refresh token. */
   clear(): Promise<void> | void;
 }
@@ -65,7 +66,7 @@ export interface RefreshTokenStorage {
 /** Correlates an authorize redirect with its callback. */
 export interface AuthRequestRecord {
   /** PKCE code verifier paired with the `code_challenge` sent to authorize. */
-  codeVerifier: string;
+  codeVerifier: Secret;
   /** Application URL to navigate to after the callback completes. */
   returnTo?: string;
   /** Scope requested for this authorization, space-delimited. */
@@ -98,7 +99,7 @@ export interface AuthRequestRecord {
    * shipped storages do, or encrypt it at rest, and never log it. Return it
    * as stored. Absent when `HonoBff` recorded none.
    */
-  replacesSession?: string;
+  replacesSession?: Secret;
   /** When the request was created (epoch ms), used for TTL expiry. */
   createdAt: number;
 }
@@ -169,13 +170,13 @@ export class MemoryTokenStorage implements TokenStorage {
  * local development. Data is lost when the process exits.
  */
 export class MemoryRefreshTokenStorage implements RefreshTokenStorage {
-  #token: string | null = null;
+  #token: Secret | null = null;
   /** Returns the in-memory refresh token, or `null` if none has been set. */
-  get(): string | null {
+  get(): Secret | null {
     return this.#token;
   }
   /** Replaces the in-memory refresh token with {@linkcode value}. */
-  set(value: string): void {
+  set(value: Secret): void {
     this.#token = value;
   }
   /** Discards the in-memory refresh token. */
@@ -292,4 +293,141 @@ export class MemoryAuthRequestStorage implements AuthRequestStorage {
       this.#records.delete(state);
     }
   }
+}
+
+/**
+ * A {@linkcode TokenBundle} with its secrets as plain strings, for a storage
+ * that writes it somewhere that keeps only data, such as JSON.
+ */
+export interface StoredTokenBundle
+  extends Omit<TokenBundle, "accessToken" | "idToken"> {
+  /** The access token's value. */
+  accessToken: string;
+  /** The ID token's value. */
+  idToken?: string;
+}
+
+/**
+ * Exposes a bundle's secrets for a storage to write. `JSON.stringify` on a
+ * {@linkcode TokenBundle} itself writes `[REDACTED]` in their place.
+ *
+ * @example
+ * ```ts
+ * import { storedTokenBundle, type TokenBundle } from "@udibo/oauth2/client";
+ *
+ * declare const bundle: TokenBundle;
+ * localStorage.setItem("tokens", JSON.stringify(storedTokenBundle(bundle)));
+ * ```
+ */
+export function storedTokenBundle(bundle: TokenBundle): StoredTokenBundle {
+  const stored: StoredTokenBundle = {
+    ...bundle,
+    accessToken: bundle.accessToken.expose(),
+    idToken: undefined,
+  };
+  if (bundle.idToken === undefined) delete stored.idToken;
+  else stored.idToken = bundle.idToken.expose();
+  return stored;
+}
+
+/**
+ * Wraps a stored bundle's secrets again, the reverse of
+ * {@linkcode storedTokenBundle}.
+ *
+ * @throws {TypeError} When a secret field is not a string, or is the
+ * placeholder a bundle written without {@linkcode storedTokenBundle} holds.
+ *
+ * @example
+ * ```ts
+ * import { restoreTokenBundle, type StoredTokenBundle } from "@udibo/oauth2/client";
+ *
+ * const raw = localStorage.getItem("tokens");
+ * const bundle = raw
+ *   ? restoreTokenBundle(JSON.parse(raw) as StoredTokenBundle)
+ *   : null;
+ * ```
+ */
+export function restoreTokenBundle(stored: StoredTokenBundle): TokenBundle {
+  const bundle: TokenBundle = {
+    ...stored,
+    accessToken: new Secret(stored.accessToken),
+    idToken: undefined,
+  };
+  if (stored.idToken === undefined) delete bundle.idToken;
+  else bundle.idToken = new Secret(stored.idToken);
+  return bundle;
+}
+
+/**
+ * An {@linkcode AuthRequestRecord} with its secrets as plain strings, for a
+ * storage that writes it somewhere that keeps only data, such as JSON.
+ */
+export interface StoredAuthRequestRecord
+  extends Omit<AuthRequestRecord, "codeVerifier" | "replacesSession"> {
+  /** The PKCE code verifier's value. */
+  codeVerifier: string;
+  /** The replaced session's value. */
+  replacesSession?: string;
+}
+
+/**
+ * Exposes a record's secrets for a storage to write. `JSON.stringify` on an
+ * {@linkcode AuthRequestRecord} itself writes `[REDACTED]` in their place.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   type AuthRequestRecord,
+ *   storedAuthRequestRecord,
+ * } from "@udibo/oauth2/client";
+ *
+ * declare const record: AuthRequestRecord;
+ * sessionStorage.setItem("req", JSON.stringify(storedAuthRequestRecord(record)));
+ * ```
+ */
+export function storedAuthRequestRecord(
+  record: AuthRequestRecord,
+): StoredAuthRequestRecord {
+  const stored: StoredAuthRequestRecord = {
+    ...record,
+    codeVerifier: record.codeVerifier.expose(),
+    replacesSession: undefined,
+  };
+  if (record.replacesSession === undefined) delete stored.replacesSession;
+  else stored.replacesSession = record.replacesSession.expose();
+  return stored;
+}
+
+/**
+ * Wraps a stored record's secrets again, the reverse of
+ * {@linkcode storedAuthRequestRecord}.
+ *
+ * @throws {TypeError} When a secret field is not a string, or is the
+ * placeholder a record written without {@linkcode storedAuthRequestRecord}
+ * holds.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   restoreAuthRequestRecord,
+ *   type StoredAuthRequestRecord,
+ * } from "@udibo/oauth2/client";
+ *
+ * const raw = sessionStorage.getItem("req");
+ * const record = raw
+ *   ? restoreAuthRequestRecord(JSON.parse(raw) as StoredAuthRequestRecord)
+ *   : null;
+ * ```
+ */
+export function restoreAuthRequestRecord(
+  stored: StoredAuthRequestRecord,
+): AuthRequestRecord {
+  const record: AuthRequestRecord = {
+    ...stored,
+    codeVerifier: new Secret(stored.codeVerifier),
+    replacesSession: undefined,
+  };
+  if (stored.replacesSession === undefined) delete record.replacesSession;
+  else record.replacesSession = new Secret(stored.replacesSession);
+  return record;
 }

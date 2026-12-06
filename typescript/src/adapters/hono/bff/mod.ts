@@ -53,8 +53,11 @@ export {
   type MemorySessionStoreOptions,
   type RefreshLease,
   type RefreshLockStore,
+  restoreSessionData,
   type SessionData,
   type SessionStore,
   sessionStoreMaxAgeMs,
+  type StoredSessionData,
+  storedSessionData,
   supportsBackchannelLogout,
 } from "./session-store.ts";

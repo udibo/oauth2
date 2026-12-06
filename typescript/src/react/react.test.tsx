@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { render, screen } from "@testing-library/react";
@@ -146,10 +147,10 @@ function signedInDirectClient(options: {
 }): { client: DirectClient; userInfoRequests: Request[] } {
   const tokenStorage = new MemoryTokenStorage();
   tokenStorage.set({
-    accessToken: "at-1",
+    accessToken: new Secret("at-1"),
     tokenType: "Bearer",
     accessTokenExpiresAt: Date.now() + 3_600_000,
-    idToken: unsignedIdToken(options.idTokenClaims),
+    idToken: new Secret(unsignedIdToken(options.idTokenClaims)),
   });
   const userInfoRequests: Request[] = [];
   const client = new DirectClient({
@@ -891,7 +892,7 @@ describe("MockOAuth2Provider + useOAuth2", () => {
 
   it("shows the user once an on-demand refresh revives a reloaded session", async () => {
     const refresh = new MemoryRefreshTokenStorage();
-    await refresh.set("rt-1");
+    await refresh.set(new Secret("rt-1"));
     const claims = btoa(
       JSON.stringify({
         sub: "u-reloaded",
@@ -1108,7 +1109,7 @@ describe("narrowing hooks", () => {
     function Caller(): ReactNode {
       const direct = useDirectClient();
       void direct.getAccessToken().then((value) => {
-        token = value;
+        token = value.expose();
       });
       return null;
     }

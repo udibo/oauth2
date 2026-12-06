@@ -1,3 +1,4 @@
+import { Secret } from "../../../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 
@@ -133,12 +134,12 @@ function session(overrides: Partial<SessionData> = {}): SessionData {
   const now = Date.now();
   return {
     tokens: {
-      accessToken: "access-1",
+      accessToken: new Secret("access-1"),
       tokenType: "Bearer",
       accessTokenExpiresAt: now + 60 * 60 * 1000,
       ...overrides.tokens,
     },
-    refreshToken: "refresh-1",
+    refreshToken: new Secret("refresh-1"),
     user: { sub: "user-1" },
     createdAt: now,
     updatedAt: now,
@@ -846,7 +847,7 @@ describe("HonoBff.proxy", () => {
       });
       const cookie = await seed(bff.sessionStore, {
         tokens: {
-          accessToken: "access-1",
+          accessToken: new Secret("access-1"),
           tokenType: "Bearer",
           accessTokenExpiresAt: Date.now() + 5_000,
         },
@@ -873,7 +874,7 @@ describe("HonoBff.proxy", () => {
         });
         const cookie = await seed(store, {
           tokens: {
-            accessToken: "access-1",
+            accessToken: new Secret("access-1"),
             tokenType: "Bearer",
             accessTokenExpiresAt: Date.now() + 5_000,
           },
@@ -887,7 +888,7 @@ describe("HonoBff.proxy", () => {
         expect((await res.json()).error).toBe("temporarily_unavailable");
         expect(upstream.calls.length).toBe(0);
         expect(
-          (await store.read(cookie))?.tokens.accessToken,
+          (await store.read(cookie))?.tokens.accessToken?.expose(),
           "a refresh the IdP never answered must leave the session signed in",
         ).toBe("access-1");
         expect(res.headers.get("set-cookie")).toBe(null);
@@ -905,7 +906,7 @@ describe("HonoBff.proxy", () => {
       });
       const cookie = await seed(store, {
         tokens: {
-          accessToken: "access-1",
+          accessToken: new Secret("access-1"),
           tokenType: "Bearer",
           accessTokenExpiresAt: Date.now() + 5_000,
         },
@@ -1050,7 +1051,7 @@ describe("HonoBff.proxy", () => {
       }
       expect(idp.refreshTokensSeen).toStrictEqual(["refresh-1"]);
       expect([...seen]).toStrictEqual(["Bearer access-2"]);
-      expect((await store.read(cookie))?.tokens.accessToken).toBe("access-2");
+      expect((await store.read(cookie))?.tokens.accessToken?.expose()).toBe("access-2");
     });
 
     it("keeps the session alive when the IdP cannot answer the refresh", async () => {
@@ -1077,7 +1078,7 @@ describe("HonoBff.proxy", () => {
 
         expect(res.status).toBe(502);
         expect((await res.json()).error).toBe("temporarily_unavailable");
-        expect((await store.read(cookie))?.tokens.accessToken).toBe("access-1");
+        expect((await store.read(cookie))?.tokens.accessToken?.expose()).toBe("access-1");
         expect(res.headers.get("set-cookie")).toBe(null);
       }
     });
@@ -1093,8 +1094,8 @@ describe("HonoBff.proxy", () => {
           const live = await store.read(cookie);
           await store.update(cookie, {
             ...live!,
-            tokens: { ...live!.tokens, accessToken: "access-9" },
-            refreshToken: "refresh-9",
+            tokens: { ...live!.tokens, accessToken: new Secret("access-9") },
+            refreshToken: new Secret("refresh-9"),
           });
           return new Response(JSON.stringify({ error: "invalid_grant" }), {
             status: 400,
@@ -1126,7 +1127,7 @@ describe("HonoBff.proxy", () => {
       expect(res.status).toBe(200);
       await res.text();
       expect(authorization(upstream.calls[1])).toBe("Bearer access-9");
-      expect((await store.read(cookie))?.refreshToken).toBe("refresh-9");
+      expect((await store.read(cookie))?.refreshToken?.expose()).toBe("refresh-9");
     });
 
     it("passes a 401 that is not an invalid_token challenge straight through", async () => {
@@ -1224,7 +1225,7 @@ describe("HonoBff.proxy", () => {
       });
       const cookie = await seed(store, {
         tokens: {
-          accessToken: "access-1",
+          accessToken: new Secret("access-1"),
           tokenType: "Bearer",
           accessTokenExpiresAt: Date.now() + 5_000,
         },
@@ -1239,7 +1240,7 @@ describe("HonoBff.proxy", () => {
       expect(setCookie.startsWith(`${COOKIE_NAME}=`)).toStrictEqual(true);
       expect(setCookie.includes(cookie)).toStrictEqual(false);
       const rotated = /oauth2_session=([^;]+)/.exec(setCookie)![1];
-      expect((await store.read(rotated))?.tokens.accessToken).toBe("access-2");
+      expect((await store.read(rotated))?.tokens.accessToken?.expose()).toBe("access-2");
     });
 
     it("keeps the OP session id across a refresh", async () => {
@@ -1254,7 +1255,7 @@ describe("HonoBff.proxy", () => {
       const cookie = await seed(store, {
         sid: "op-session-1",
         tokens: {
-          accessToken: "access-1",
+          accessToken: new Secret("access-1"),
           tokenType: "Bearer",
           accessTokenExpiresAt: Date.now() + 5_000,
         },

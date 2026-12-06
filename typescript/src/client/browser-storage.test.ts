@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { assert, describe, expect, it } from "vitest";
 import { thrown } from "../_test_assert.ts";
@@ -159,7 +160,7 @@ describe("IndexedDBRefreshTokenStorage (SSR / no-IndexedDB runtime)", () => {
 
   it("set is a no-op when indexedDB is unavailable", async () => {
     const storage = new IndexedDBRefreshTokenStorage({ clientId: "web-app" });
-    await storage.set("ignored");
+    await storage.set(new Secret("ignored"));
     expect(await storage.get()).toBe(null);
   });
 
@@ -184,31 +185,31 @@ describe("IndexedDBRefreshTokenStorage", () => {
     const first = new IndexedDBRefreshTokenStorage({ clientId: "app-a" });
     const second = new IndexedDBRefreshTokenStorage({ clientId: "app-b" });
 
-    await first.set("token-a");
-    await second.set("token-b");
+    await first.set(new Secret("token-a"));
+    await second.set(new Secret("token-b"));
 
-    expect(await first.get()).toBe("token-a");
-    expect(await second.get()).toBe("token-b");
+    expect((await first.get())?.expose()).toBe("token-a");
+    expect((await second.get())?.expose()).toBe("token-b");
 
     await second.clear();
-    expect(await first.get()).toBe("token-a");
+    expect((await first.get())?.expose()).toBe("token-a");
     expect(await second.get()).toBe(null);
   });
 
   it("creates a store the existing database does not have yet", async () => {
     using _indexedDB = installFakeIndexedDB();
     const original = new IndexedDBRefreshTokenStorage({ clientId: "app-a" });
-    await original.set("token-a");
+    await original.set(new Secret("token-a"));
 
     const renamed = new IndexedDBRefreshTokenStorage({
       clientId: "app-a",
       storeName: "refresh-token-v2",
     });
 
-    await renamed.set("token-v2");
-    expect(await renamed.get()).toBe("token-v2");
+    await renamed.set(new Secret("token-v2"));
+    expect((await renamed.get())?.expose()).toBe("token-v2");
     expect(
-      await original.get(),
+      (await original.get())?.expose(),
       "adding a store must not disturb the one already there",
     ).toBe("token-a");
   });
@@ -221,10 +222,10 @@ describe("IndexedDBRefreshTokenStorage", () => {
     await new IndexedDBRefreshTokenStorage({
       clientId: "app-a",
       storeName: "existing",
-    }).set("token-existing");
+    }).set(new Secret("token-existing"));
     const storage = new IndexedDBRefreshTokenStorage({ clientId: "app-a" });
 
-    const write = storage.set("token-rotated").then(
+    const write = storage.set(new Secret("token-rotated")).then(
       () => "resolved",
       (error: unknown) => error,
     );
@@ -247,16 +248,16 @@ describe("IndexedDBRefreshTokenStorage", () => {
     await new IndexedDBRefreshTokenStorage({
       clientId: "app-a",
       storeName: "existing",
-    }).set("token-existing");
+    }).set(new Secret("token-existing"));
     const storage = new IndexedDBRefreshTokenStorage({ clientId: "app-a" });
 
-    await storage.set("token-rotated").catch(() => {});
+    await storage.set(new Secret("token-rotated")).catch(() => {});
     unblock.resolve();
     await delay(0);
 
     expect(indexedDB.openHandles("@udibo/oauth2")).toBe(0);
-    await storage.set("token-rotated");
-    expect(await storage.get()).toBe("token-rotated");
+    await storage.set(new Secret("token-rotated"));
+    expect((await storage.get())?.expose()).toBe("token-rotated");
   });
 
   it("round-trips through a database that did not exist yet", async () => {
@@ -267,8 +268,8 @@ describe("IndexedDBRefreshTokenStorage", () => {
     });
 
     expect(await storage.get()).toBe(null);
-    await storage.set("token-a");
-    expect(await storage.get()).toBe("token-a");
+    await storage.set(new Secret("token-a"));
+    expect((await storage.get())?.expose()).toBe("token-a");
     await storage.clear();
     expect(await storage.get()).toBe(null);
   });
@@ -282,7 +283,7 @@ describe("SessionStorageAuthRequestStorage", () => {
 
   it("set / delete / clear are no-ops without sessionStorage", () => {
     const storage = new SessionStorageAuthRequestStorage();
-    storage.set("s", { codeVerifier: "v", createdAt: Date.now() });
+    storage.set("s", { codeVerifier: new Secret("v"), createdAt: Date.now() });
     storage.delete("s");
     storage.clear();
   });
@@ -310,20 +311,20 @@ describe("SessionStorageAuthRequestStorage", () => {
     try {
       const sStore = new SessionStorageAuthRequestStorage();
       const record = {
-        codeVerifier: "v",
+        codeVerifier: new Secret("v"),
         returnTo: "/dashboard",
         createdAt: Date.now(),
       };
       sStore.set("state-1", record);
       const fetched = sStore.get("state-1");
-      expect(fetched?.codeVerifier).toStrictEqual("v");
+      expect(fetched?.codeVerifier?.expose()).toStrictEqual("v");
       expect(fetched?.returnTo).toStrictEqual("/dashboard");
 
       sStore.delete("state-1");
       expect(sStore.get("state-1")).toBe(null);
 
       sStore.set("state-2", record);
-      expect(sStore.take("state-2")?.codeVerifier).toStrictEqual("v");
+      expect(sStore.take("state-2")?.codeVerifier?.expose()).toStrictEqual("v");
       expect(sStore.take("state-2")).toBe(null);
       expect(backing.has("oauth2:auth-req:state-2")).toBe(false);
     } finally {
@@ -353,7 +354,7 @@ describe("SessionStorageAuthRequestStorage", () => {
     try {
       const sStore = new SessionStorageAuthRequestStorage({ ttlMs: 50 });
       sStore.set("stale", {
-        codeVerifier: "v",
+        codeVerifier: new Secret("v"),
         createdAt: Date.now() - 10_000,
       });
       expect(sStore.get("stale")).toBe(null);
