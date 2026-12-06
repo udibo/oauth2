@@ -1,7 +1,23 @@
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { mapArguments, migrate } from "./migrate-to-standard.mjs";
 
-const run = (src: string): string => migrate(src).text;
+const run = (src: string): string => {
+  const once = migrate(src).text;
+  expect(migrate(once).text, "a second run changes nothing").toBe(once);
+  return once;
+};
 
 describe("migrate-to-standard", () => {
   it("leaves a file that does not import @udibo/oauth2 alone", () => {
@@ -164,5 +180,75 @@ describe("migrate-to-standard", () => {
     ).toEqual([
       "ScopeConstructor was removed: the scope type is no longer pluggable; use Scope",
     ]);
+  });
+
+  it("rewrites has of any BasicScope expression to isSupersetOf", () => {
+    expect(
+      run(
+        'import { BasicScope } from "@udibo/oauth2/server";\n' +
+          "if (supported.has(new BasicScope(declared.scope))) {}\n",
+      ),
+    ).toBe(
+      'import { Scope } from "@udibo/oauth2/server";\n' +
+        "if (supported.isSupersetOf(new Scope(declared.scope))) {}\n",
+    );
+  });
+
+  it("keeps object keys and shorthand properties as they were", () => {
+    expect(
+      run(
+        'import { BasicScope } from "@udibo/oauth2/server";\n' +
+          "const keys = { BasicScope: 1, other: BasicScope };\n" +
+          "const short = { BasicScope };\n" +
+          "call(a, BasicScope, b);\n" +
+          "export { BasicScope };\n",
+      ),
+    ).toBe(
+      'import { Scope } from "@udibo/oauth2/server";\n' +
+        "const keys = { BasicScope: 1, other: Scope };\n" +
+        "const short = { BasicScope: Scope };\n" +
+        "call(a, Scope, b);\n" +
+        "export { Scope as BasicScope };\n",
+    );
+  });
+
+  it("aliases a filled-in Client when the file already uses that name", () => {
+    expect(
+      run(
+        'import type { AuthenticateUserFn } from "@udibo/oauth2/server/authorization";\n' +
+          'import { Client } from "pg";\n' +
+          "let f: AuthenticateUserFn<AppUser>;\n" +
+          "declare const db: Client;\n",
+      ),
+    ).toBe(
+      'import type { AuthenticateUserFn } from "@udibo/oauth2/server/authorization";\n' +
+        'import type { Client as OAuth2AppClient } from "@udibo/oauth2/server";\n' +
+        'import { Client } from "pg";\n' +
+        "let f: AuthenticateUserFn<{ client: OAuth2AppClient; user: AppUser }>;\n" +
+        "declare const db: Client;\n",
+    );
+  });
+
+  it("runs from the command line through a symlinked install", () => {
+    const root = mkdtempSync(join(tmpdir(), "migrate-"));
+    try {
+      const real = fileURLToPath(new URL(".", import.meta.url));
+      mkdirSync(join(root, "node_modules"));
+      symlinkSync(real, join(root, "node_modules", "codemods"), "dir");
+      const file = join(root, "app.ts");
+      writeFileSync(
+        file,
+        'import type { ClientInterface } from "@udibo/oauth2/server";\n' +
+          "let client: ClientInterface;\n",
+      );
+      const output = execFileSync(process.execPath, [
+        join(root, "node_modules", "codemods", "migrate-to-standard.mjs"),
+        file,
+      ]).toString();
+      expect(output).toContain("1 file(s) rewritten");
+      expect(readFileSync(file, "utf8")).toContain("let client: Client;");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

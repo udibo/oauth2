@@ -1,9 +1,10 @@
+import { markUpstream } from "../_upstream.ts";
 import { InvalidRequestError, type OAuth2Error } from "../errors.ts";
 
 const refusals = new WeakSet<Error>();
 
 export function issuerRefusal(message: string): OAuth2Error {
-  const error = new InvalidRequestError(message);
+  const error = markUpstream(new InvalidRequestError(message));
   refusals.add(error);
   return error;
 }

@@ -21,7 +21,6 @@ import {
   withServices,
 } from "../testing/_test_fixtures.ts";
 import {
-  AccessDeniedError,
   AccountSelectionRequiredError,
   ConsentRequiredError,
   InteractionRequiredError,
@@ -1067,7 +1066,7 @@ describe("DirectClient", () => {
       expect(calls).toBe(3);
     });
 
-    it("rejects with access_denied when aborted mid-wait", async () => {
+    it("rejects with the signal reason when aborted mid-wait", async () => {
       using time = new FakeTime();
       const controller = new AbortController();
       const client = new DirectClient({
@@ -1090,7 +1089,7 @@ describe("DirectClient", () => {
       });
       await time.tickAsync(0);
       controller.abort();
-      await rejection(() => promise, AccessDeniedError);
+      await expect(promise).rejects.toMatchObject({ name: "AbortError" });
     });
   });
 

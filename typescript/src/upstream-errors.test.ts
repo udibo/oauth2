@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DirectClient } from "./client/direct-client.ts";
 import {
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+} from "./client/storage.ts";
+import {
   InvalidGrantError,
   isLocalOAuth2Error,
   isOAuth2Error,
@@ -190,5 +194,151 @@ describe("a code exchange never reads an upstream error as a refusal", () => {
         Promise.resolve({ kind: "refused", error: upstream }),
       ),
     ).rejects.not.toBe(upstream);
+  });
+});
+
+describe("every client operation marks the errors it builds", () => {
+  const failures: Record<string, () => Response | Promise<Response>> = {
+    "an error response": () =>
+      Response.json({ error: "invalid_grant" }, { status: 400 }),
+    "a server error response": () => new Response("down", { status: 503 }),
+    "a malformed response": () =>
+      new Response("not json", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    "a network failure": () => Promise.reject(new TypeError("fetch failed")),
+  };
+
+  const operations: Record<string, (client: DirectClient) => Promise<unknown>> =
+    {
+      getClientCredentialsToken: (client) => client.getClientCredentialsToken(),
+      exchangeRefreshToken: (client) => client.exchangeRefreshToken("rt"),
+      exchangeAuthorizationCode: async (client) => {
+        const { state } = await client.login({
+          redirectUri: "https://app.example/callback",
+        });
+        return client.exchangeAuthorizationCode("code", state);
+      },
+      startDeviceAuthorization: (client) => client.startDeviceAuthorization(),
+      pollDeviceToken: (client) =>
+        client.pollDeviceToken("device-code", { interval: 1 }),
+      introspect: (client) => client.introspect("token"),
+      revoke: (client) => client.revoke("token"),
+    };
+
+  function clientFailingWith(
+    respond: () => Response | Promise<Response>,
+  ): DirectClient {
+    return new DirectClient({
+      clientId: "upstream-client",
+      clientSecret: "upstream-secret",
+      endpoints: {
+        authorization: "https://upstream.example/authorize",
+        token: UPSTREAM_TOKEN_URL,
+        revocation: "https://upstream.example/revoke",
+        introspection: "https://upstream.example/introspect",
+        deviceAuthorization: "https://upstream.example/device",
+      },
+      refreshTokenStorage: new MemoryRefreshTokenStorage(),
+      authRequestStorage: new MemoryAuthRequestStorage(),
+      fetch: async () => respond(),
+    });
+  }
+
+  for (const [operation, run] of Object.entries(operations)) {
+    for (const [failure, respond] of Object.entries(failures)) {
+      if (operation === "revoke" && failure === "a malformed response") {
+        continue;
+      }
+      it(`${operation} after ${failure}`, async () => {
+        const error = await run(clientFailingWith(respond)).then(
+          () => {
+            throw new Error(`${operation} did not fail`);
+          },
+          (error: unknown) => error,
+        );
+        expect(isOAuth2Error(error)).toBe(true);
+        expect(isUpstreamOAuth2Error(error)).toBe(true);
+      });
+    }
+  }
+
+  it("marks a callback error before any listener sees it", async () => {
+    const client = clientFailingWith(upstreamRefusal);
+    const seen: boolean[] = [];
+    client.subscribe((event) => {
+      if (event.type === "error") seen.push(isUpstreamOAuth2Error(event.error));
+    });
+    const { state } = await client.login({
+      redirectUri: "https://app.example/callback",
+    });
+    await expect(
+      client.handleAuthorizationCallback(
+        new URLSearchParams({ error: "access_denied", state }),
+      ),
+    ).rejects.toBeDefined();
+    expect(seen).toEqual([true]);
+  });
+
+  it("builds every OAuth error in the client module through markUpstream", async () => {
+    const { readdir, readFile } = await import("node:fs/promises");
+    const directory = new URL("./client/", import.meta.url);
+    const unmarked: string[] = [];
+    for (const name of await readdir(directory)) {
+      if (!name.endsWith(".ts") || name.includes("test")) continue;
+      const source = await readFile(new URL(name, directory), "utf8");
+      for (const match of source.matchAll(
+        /new ([A-Z][A-Za-z]*Error|ErrorClass)\(/g,
+      )) {
+        if (/^(Type|Range|Syntax)?Error$/.test(match[1]!)) continue;
+        const before = source.slice(0, match.index).trimEnd();
+        if (!before.endsWith("markUpstream(")) {
+          unmarked.push(`${name}: ${match[0]}`);
+        }
+      }
+    }
+    expect(unmarked).toEqual([]);
+  });
+});
+
+describe("the upstream mark survives a second copy of the library", () => {
+  it("is a non-enumerable property under a registered symbol", async () => {
+    const error = await upstreamError(upstreamRefusal);
+    const key = Symbol.for("@udibo/oauth2.upstream");
+    expect(Object.getOwnPropertyDescriptor(error, key)).toMatchObject({
+      value: true,
+      enumerable: false,
+    });
+    expect(Object.keys(error)).not.toContain(key);
+  });
+
+  it("reads a mark another copy set", () => {
+    const error = new InvalidGrantError("from another copy");
+    Object.defineProperty(error, Symbol.for("@udibo/oauth2.upstream"), {
+      value: true,
+    });
+    expect(isUpstreamOAuth2Error(error)).toBe(true);
+    expect(toOAuth2Error(error).extensions.error).toBe("server_error");
+  });
+});
+
+describe("a cancelled request propagates as cancellation", () => {
+  it("rethrows an AbortError instead of answering server_error", async () => {
+    const abort = new DOMException("client went away", "AbortError");
+    const server = await serverWhoseGeneratorThrows(abort);
+    await expect(
+      server.handleTokenRequest(clientCredentialsRequest()),
+    ).rejects.toBe(abort);
+  });
+
+  it("answers a timeout as server_error", async () => {
+    const server = await serverWhoseGeneratorThrows(
+      new DOMException("store timed out", "TimeoutError"),
+    );
+    const response = await server.handleTokenRequest(
+      clientCredentialsRequest(),
+    );
+    expect(response.status).toBe(500);
   });
 });

@@ -1,3 +1,4 @@
+import { AuthorizationServer } from "./authorization-server.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
@@ -1288,6 +1289,30 @@ describe("ResourceServer", () => {
       expect(server.scopeSatisfies(undefined, new Scope())).toBe(true);
       expect(server.scopeSatisfies(new Scope("x"), new Scope())).toBe(true);
       expect(asked).toStrictEqual([]);
+    });
+
+    it("is honored by an authorization server's resource server", () => {
+      const services = createTestServices();
+      const server = new AuthorizationServer<{
+        client: TestClient;
+        user: TestUser;
+      }>({
+        resolve: () => ({ services }),
+        grants: {},
+        scopeSatisfies: hierarchy,
+      });
+      expect(
+        server.resourceServer.scopeSatisfies(
+          new Scope("repo"),
+          new Scope("repo:read"),
+        ),
+      ).toBe(true);
+    });
+
+    it("propagates an aborted request as cancellation", async () => {
+      const server = await serverWith();
+      const abort = new DOMException("gone", "AbortError");
+      expect(() => server.handleError(abort)).toThrow(abort);
     });
 
     it("admits only a predicate answer of exactly true", async () => {

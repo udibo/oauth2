@@ -425,7 +425,7 @@ describe("AuthorizationServer", () => {
             new Request("https://auth.example.com/token"),
           ),
         ServerError,
-        "the authorization_code grant needs authorizationCodeService, which resolve did not return",
+        "the authorization_code grant needs authorizationCodeService, which the services do not provide",
       );
     });
 
@@ -464,7 +464,7 @@ describe("AuthorizationServer", () => {
             new Request("https://auth.example.com/token"),
           ),
         ServerError,
-        "the authorization_code grant needs tokenService.exchangeCode, which resolve did not return",
+        "the authorization_code grant needs tokenService.exchangeCode, which the services do not provide",
       );
     });
 
@@ -490,7 +490,7 @@ describe("AuthorizationServer", () => {
             new Request("https://auth.example.com/token"),
           ),
         ServerError,
-        "the urn:example:grant-type:custom grant needs auditLog, which resolve did not return",
+        "the urn:example:grant-type:custom grant needs auditLog, which the services do not provide",
       );
     });
 

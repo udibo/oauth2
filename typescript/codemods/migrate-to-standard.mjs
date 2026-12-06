@@ -1,22 +1,33 @@
 #!/usr/bin/env node
 // Migrates an application from @udibo/oauth2 0.103 to the cross-language
-// standard release. Run it on your source before upgrading the package:
+// standard release (0.104). Upgrade the package, then run it on your source:
 //
-//     node path/to/oauth2/typescript/codemods/migrate-to-standard.mjs [--dry-run] <file-or-directory>...
+//     node node_modules/@udibo/oauth2/codemods/migrate-to-standard.mjs [--dry-run] <file-or-directory>...
 //
-// It rewrites only files that import from "@udibo/oauth2":
+// It rewrites only .ts, .tsx, .mts, .cts, .js, .jsx, .mjs and .cjs files that
+// import from "@udibo/oauth2", and running it twice changes nothing more:
 // - renamed exports (ClientInterface -> Client, BasicScope -> Scope, ...),
 //   keeping your local name with `as` where the new name is already taken;
+//   object keys keep their old name;
 // - type arguments: <Client, User, Scope> lists become one
 //   `{ client: Client; user: User }` object and the scope argument is dropped;
 // - BasicScope statics (`BasicScope.union(a, b)` -> `a.union(b)`) and
-//   `scope.has(new BasicScope("one"))` -> `scope.has("one")`; a `has` of a
-//   multi-token scope becomes `isSupersetOf`.
-// What it cannot rewrite safely, such as `add`, `remove` and `clear` on an
-// immutable Scope or a `has(scope)` whose argument is a variable, fails to
-// compile against the new release; the type checker lists each one.
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+//   `scope.has(new BasicScope("one"))` -> `scope.has("one")`; a `has` of any
+//   other BasicScope becomes `isSupersetOf`.
+// It skips namespace imports (it prints a note), `import("@udibo/oauth2")`
+// types, code inside template literals, and files that reach the library
+// through your own re-exports. What it cannot rewrite safely, such as `add`,
+// `remove` and `clear` on an immutable Scope, fails to compile against the
+// new release; the type checker lists each one.
+import {
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { extname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { matching, next, previous, tokenize } from "./_lex.mjs";
 
 const TABLE = JSON.parse(
@@ -159,6 +170,9 @@ export function mapArguments(
 ) {
   const entry = TABLE[name];
   if (!entry) return undefined;
+  if (isAppObject(args[0]) || (args.length === 1 && args[0] === "any")) {
+    return undefined;
+  }
   const given = {};
   const fallback = {};
   entry.before.forEach((param, index) => {
@@ -173,10 +187,10 @@ export function mapArguments(
         out.push(undefined);
         continue;
       }
-      const client = given.client ?? fallback.client ?? "Client";
-      const user = given.user ?? fallback.user ?? "unknown";
-      for (const word of `${client} ${user}`.match(/\b\w+\b/g) ?? [])
-        need(word);
+      const local = (text) =>
+        text.replace(/\b\w+\b/g, (word) => need(word) ?? word);
+      const client = local(given.client ?? fallback.client ?? "Client");
+      const user = local(given.user ?? fallback.user ?? "unknown");
       out.push(
         client === "any" && user === "any"
           ? "any"
@@ -194,6 +208,27 @@ export function mapArguments(
     );
   }
   return out;
+}
+
+function enclosingOpener(tokens, index) {
+  let depth = 0;
+  for (let i = index - 1; i >= 0; i--) {
+    const { type, text } = tokens[i];
+    if (type !== "punct") continue;
+    if (text === ")" || text === "]" || text === "}") depth++;
+    else if (text === "(" || text === "[" || text === "{") {
+      if (depth === 0) return i;
+      depth--;
+    }
+  }
+  return -1;
+}
+
+function isAppObject(text) {
+  return (
+    typeof text === "string" &&
+    /^\{[\s\S]*\b(client|user)\s*\??\s*:/.test(text.trim())
+  );
 }
 
 function splitTop(tokens, open, close) {
@@ -284,16 +319,18 @@ export function migrate(src) {
       return word;
     });
 
-  const needed = new Set();
+  const needed = new Map();
   const need = (word) => {
-    if (
-      DEFAULT_ENTRY[word] &&
-      !mentioned.has(word) &&
-      !importedLocals.has(word)
-    ) {
-      const local = [...localRename.values()].includes(word);
-      if (!local) needed.add(word);
+    if (!DEFAULT_ENTRY[word] || importedLocals.has(word)) return undefined;
+    if ([...localRename.values()].includes(word)) return undefined;
+    if (needed.has(word)) return needed.get(word);
+    let local = word;
+    if (mentioned.has(word)) {
+      local = `OAuth2App${word}`;
+      while (mentioned.has(local)) local = `_${local}`;
     }
+    needed.set(word, local);
+    return local;
   };
 
   const scopeLocals = new Set(
@@ -352,31 +389,54 @@ export function migrate(src) {
         const newIndex = next(tokens, open);
         const ctor = next(tokens, newIndex);
         const ctorOpen = next(tokens, ctor);
-        const literal = next(tokens, ctorOpen);
-        const ctorClose = next(tokens, literal);
-        const close = next(tokens, ctorClose);
+        const ctorClose =
+          tokens[ctorOpen]?.text === "(" ? matching(tokens, ctorOpen) : -1;
+        const close = ctorClose === -1 ? -1 : next(tokens, ctorClose);
         if (
           tokens[open]?.text === "(" &&
           tokens[newIndex]?.text === "new" &&
           scopeLocals.has(tokens[ctor]?.text) &&
-          tokens[ctorOpen]?.text === "(" &&
-          tokens[literal]?.type === "str" &&
-          tokens[ctorClose]?.text === ")" &&
+          ctorClose !== -1 &&
           tokens[close]?.text === ")"
         ) {
-          const value = tokens[literal].text.slice(1, -1);
+          const inner = significant(tokens, ctorOpen + 1, ctorClose);
+          const literal = inner.length === 1 ? tokens[inner[0]] : undefined;
+          const value =
+            literal?.type === "str" ? literal.text.slice(1, -1) : "";
           if (/^[\x21\x23-\x5b\x5d-\x7e]+$/.test(value)) {
-            out += `has(${tokens[literal].text})`;
+            out += `has(${literal.text})`;
           } else {
-            out += `isSupersetOf(new ${rename(tokens[ctor].text)}(${tokens[literal].text}))`;
+            const argument = emit(ctorOpen + 1, ctorClose);
+            out += `isSupersetOf(new ${rename(tokens[ctor].text)}(${argument}))`;
           }
           i = close;
           continue;
         }
       }
 
+      const renamed = isMember ? name : (localRename.get(name) ?? name);
+      if (renamed !== name) {
+        const after = tokens[next(tokens, i)]?.text;
+        const opener = enclosingOpener(tokens, i);
+        const inBraces =
+          opener !== -1 &&
+          tokens[opener].text === "{" &&
+          ["{", ","].includes(tokens[before]?.text);
+        if (inBraces && after === ":") {
+          out += name;
+          continue;
+        }
+        if (inBraces && (after === "}" || after === ",")) {
+          const keyword = tokens[previous(tokens, opener)]?.text;
+          out +=
+            keyword === "export"
+              ? `${renamed} as ${name}`
+              : `${name}: ${renamed}`;
+          continue;
+        }
+      }
       const imported = isMember ? undefined : exportOf.get(name);
-      out += isMember ? name : (localRename.get(name) ?? name);
+      out += renamed;
       if (imported && TABLE[imported]) {
         const lt = next(tokens, i);
         if (tokens[lt]?.text === "<") {
@@ -442,9 +502,10 @@ export function migrate(src) {
 
   if (needed.size > 0) {
     const byModule = new Map();
-    for (const word of needed) {
+    for (const [word, local] of needed) {
       const module = DEFAULT_ENTRY[word];
-      byModule.set(module, [...(byModule.get(module) ?? []), word]);
+      const specifier = local === word ? word : `${word} as ${local}`;
+      byModule.set(module, [...(byModule.get(module) ?? []), specifier]);
     }
     const lastImport = ordered.at(-1);
     const insertAt = text.indexOf(
@@ -477,7 +538,16 @@ export function migrate(src) {
   return { text, notes };
 }
 
-const SOURCE = new Set([".ts", ".tsx", ".mts", ".cts"]);
+const SOURCE = new Set([
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+]);
 const SKIP_DIRS = new Set([
   "node_modules",
   "dist",
@@ -524,6 +594,9 @@ function main(argv) {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   process.exitCode = main(process.argv.slice(2));
 }

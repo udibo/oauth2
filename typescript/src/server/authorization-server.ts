@@ -21,6 +21,7 @@
  * @module
  */
 
+import { rethrowCancellation } from "./_cancellation.ts";
 import { isPast } from "../utils/_expiry.ts";
 import type { OAuth2Types } from "../models/types.ts";
 import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
@@ -231,14 +232,14 @@ declare const servicesUnchecked: unique symbol;
 
 /**
  * The services type an {@linkcode AuthorizationServer} assumes when its type
- * arguments are written out without a fourth: the server's own services,
+ * arguments are written out without a second: the server's own services,
  * marked so the grant slots skip the compile-time services check, which needs
  * the services `resolve` really returns. The check is also off when `resolve`
  * is annotated to return `AuthorizationServerContext<{ client: Client; user: User }>`, when
  * the options are built as `AuthorizationServerOptions<{ client: Client; user: User }>` and
  * passed in, and when the services are `any`; the per-request `server_error`
  * naming a missing service still applies. Let the arguments be inferred, or
- * pass `typeof services` as the fourth, to keep the check.
+ * pass `typeof services` as the second, to keep the check.
  */
 export type UncheckedServices<App extends OAuth2Types> =
   AuthorizationServerServices<App> & {
@@ -259,7 +260,7 @@ export type ServedBy<G, Services> =
     : [UnmetServices<GrantNeeds<G>, Services>] extends [never]
       ? G
       : {
-          readonly "resolve does not always return these services with the client, user and scope types and methods this grant needs": UnmetServices<
+          readonly "the services do not always include these, with the client and user types and methods this grant needs": UnmetServices<
             GrantNeeds<G>,
             Services
           >;
@@ -471,8 +472,8 @@ export interface AuthorizationServerOptions<
    * `Host` header; they compare the host and port, never the scheme.
    *
    * Without type arguments, the server takes its client and user types from
-   * the returned `clientService` and its scope type from `tokenService`, so
-   * type every service for the same client, user and scope. A `tokenService`
+   * the returned `clientService`, so type every service for the same client
+   * and user. A `tokenService`
    * or grant service typed looser than `clientService` fails to compile; a
    * `clientService` typed wider than the rest widens the whole server, and a
    * `tokenPolicy` or `tokenGenerator` typed for another user is not caught.
@@ -1319,6 +1320,7 @@ class AuthorizationServerClass<
     };
     this.resourceServer = new ResourceServer<App>({
       ...resourceServerOptions,
+      scopeSatisfies: options.scopeSatisfies,
       dpopUrl: (request, context) => {
         const { issuer } = context as AuthorizationServerContext<App>;
         const origin =
@@ -1344,6 +1346,10 @@ class AuthorizationServerClass<
     this.#grantsByType = grantsByType<App, unknown>(
       grants as AuthorizationServerGrants<App, unknown>,
     );
+    if (options.services !== undefined) {
+      const missing = this.#missingGrantService(options.services);
+      if (missing !== undefined) throw new TypeError(missing);
+    }
     this.scopesSupported = options.scopesSupported;
     this.claimsSupported = options.claimsSupported;
     this.discoveryCacheControl = options.discoveryCacheControl ?? "no-store";
@@ -1386,6 +1392,7 @@ class AuthorizationServerClass<
     error: unknown,
     prepare?: (error: OAuth2Error) => void,
   ): Response {
+    rethrowCancellation(error);
     const oauth2Error = toOAuth2Error(error);
     prepare?.(oauth2Error);
     if (this.throwOnError) throw oauth2Error;
@@ -1423,6 +1430,11 @@ class AuthorizationServerClass<
   }
 
   #assertGrantServices(services: Services): void {
+    const missing = this.#missingGrantService(services);
+    if (missing !== undefined) throw new ServerError(missing);
+  }
+
+  #missingGrantService(services: Services): string | undefined {
     const resolved = services as Record<string, unknown>;
     for (const grant of this.#grantsByType.values()) {
       for (const [name, methods] of Object.entries(
@@ -1436,13 +1448,14 @@ class AuthorizationServerClass<
                 .filter((method) => typeof service[method] !== "function")
                 .map((method) => `${name}.${method}`)[0];
         if (missing !== undefined) {
-          throw new ServerError(
+          return (
             `the ${grant.grantType} grant needs ${missing}, ` +
-              "which resolve did not return",
+            "which the services do not provide"
           );
         }
       }
     }
+    return undefined;
   }
 
   #resolvedEndpoints(

@@ -6,7 +6,11 @@ export const SCOPE: RegExp = new RegExp(
   `^(?:(?:${NQCHAR.source}+)(?: ${NQCHAR.source}+)*)?$`,
 );
 
-/** Regex for extracting scope tokens. */
+/**
+ * Regex for extracting scope tokens with `String.prototype.match` or
+ * `matchAll`. It has the global flag, so `test` and `exec` on it carry
+ * `lastIndex` between calls; use {@linkcode SCOPE} to validate a string.
+ */
 export const SCOPE_TOKEN: RegExp = new RegExp(`${NQCHAR.source}+`, "g");
 
 const SINGLE_TOKEN: RegExp = new RegExp(`^${NQCHAR.source}+$`);
@@ -115,8 +119,16 @@ export class Scope implements Iterable<string> {
     return new Scope(list.join(" "));
   }
 
-  /** Whether the scope holds `token`, compared exactly. */
+  /**
+   * Whether the scope holds `token`, compared exactly. A string holding
+   * several tokens is never held; use {@linkcode isSupersetOf} for a set.
+   *
+   * @throws {TypeError} If `token` is not a string, such as a `Scope`.
+   */
   has(token: string): boolean {
+    if (typeof token !== "string") {
+      throw new TypeError("has takes one scope token as a string");
+    }
     return this.#tokens.has(token);
   }
 

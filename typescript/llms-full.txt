@@ -11671,20 +11671,32 @@ port shares (the repository's `PORTING.md`). It breaks the TypeScript API in
 one release so later releases do not have to. Most of the change is
 mechanical, and a codemod does that part.
 
-## 1. Run the codemod before upgrading
+## 1. Upgrade, then run the codemod
 
-Run it on your source while the old version is still installed, so you can
-review the diff on its own:
+The codemod ships in the package from 0.104.0 on, so upgrade first, commit or
+stash your work so you can review the diff on its own, then run it:
 
 ```sh
+npm install @udibo/oauth2@^0.104.0
 node node_modules/@udibo/oauth2/codemods/migrate-to-standard.mjs --dry-run src
 node node_modules/@udibo/oauth2/codemods/migrate-to-standard.mjs src
 ```
 
+It works the same under pnpm and Yarn, whose `node_modules` entries are
+symbolic links. With Deno or JSR there is no `node_modules`; install the npm
+package once into a scratch folder and run the script from there:
+
+```sh
+npm install --no-save --prefix /tmp/oauth2-codemod @udibo/oauth2@^0.104.0
+node /tmp/oauth2-codemod/node_modules/@udibo/oauth2/codemods/migrate-to-standard.mjs src
+```
+
 In a checkout of this repository, the script is
 `typescript/codemods/migrate-to-standard.mjs`. It needs no dependencies and
-rewrites only files that import from `@udibo/oauth2`. Run your formatter
-afterwards, since the rewritten type arguments can make lines longer.
+rewrites only `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs`
+files that import from `@udibo/oauth2`. Running it a second time changes
+nothing more. Run your formatter afterwards, since the rewritten type
+arguments can make lines longer.
 
 The codemod does the following:
 
@@ -11712,10 +11724,26 @@ The codemod does the following:
     `intersection`.
   - `BasicScope.from(a)` becomes `a`.
   - `scope.has(new BasicScope("read"))` becomes `scope.has("read")`.
-  - A `has` of a scope with several tokens becomes `isSupersetOf`.
+  - Any other `has(new BasicScope(x))` becomes `isSupersetOf(new Scope(x))`,
+    which keeps its meaning for a value with several tokens.
+- **Keeps object keys.** `{ BasicScope: 1 }` keeps its key, and a shorthand
+  `{ BasicScope }` becomes `{ BasicScope: Scope }`.
+- **Aliases a name it adds.** Where it fills in a default `Client` or `User`
+  type and the file already uses that name for something else, it imports the
+  library's type as `OAuth2AppClient` or `OAuth2AppUser`.
 
-Then upgrade the package and run the type checker. Anything left is something
-the codemod could not rewrite safely.
+It does not rewrite:
+
+- a namespace import (`import * as oauth2 from "@udibo/oauth2/server"`); it
+  prints a note, and you rename the members by hand;
+- an `import("@udibo/oauth2/server").ClientInterface` type;
+- code inside template literals;
+- files that reach the library's names only through your own re-exports (a
+  barrel file). Run it on the barrel as well, then fix the files that import
+  from the barrel by hand.
+
+Then run the type checker. Anything left is something the codemod could not
+rewrite safely.
 
 ## 2. Fix what the type checker reports
 
@@ -11752,6 +11780,41 @@ Before, a foreign `4xx` such as `invalid_client` passed through to your own
 caller. If you meant to answer with a specific error, catch the upstream error
 and throw your own, for example
 `throw new InvalidGrantError("upstream refused")`.
+
+**A malformed scope string in your own code is a `server_error`.**
+`new BasicScope(text)` threw `InvalidScopeError`, answered `400
+invalid_scope`. `new Scope(text)` throws `ScopeSyntaxError`, a plain
+`SyntaxError`, which an endpoint answers `500 server_error`. The server's own
+parsing of a request's `scope` parameter still answers `invalid_scope`. Where
+your code parses text a caller sent, catch `ScopeSyntaxError` and throw
+`InvalidScopeError` yourself. A stored scope string that is not valid RFC 6749
+syntax is now a `server_error` when it is read back.
+
+**Errors without an OAuth2 code are unchanged.** An endpoint answers anything
+that is not an OAuth2 error with `server_error`, as 0.103 did. That includes
+an `HttpError` with a `4xx` status but no `error` extension. An OAuth2 error
+your own code constructs, such as `new InvalidGrantError()`, is still answered
+as itself.
+
+**A cancelled request propagates.** When a store, hook or policy rejects with
+an `AbortError`, the endpoint method now rejects with that same error instead
+of answering `server_error`, so your framework sees a cancellation rather than
+a failure. A `TimeoutError` is still answered `server_error`.
+`DirectClient.pollDeviceToken` now rejects with the signal's reason when its
+`signal` aborts, instead of `AccessDeniedError`.
+
+**`Scope.has` checks its argument.** `has` throws a `TypeError` when given
+anything other than a string, such as a `Scope`. A string holding several
+tokens is never held; use `isSupersetOf` for a set.
+
+**Missing services are reported at construction.** With the `services`
+option, an `AuthorizationServer` whose grants need a service that `services`
+does not provide throws a `TypeError` when it is constructed. With `resolve`,
+the check still runs on each request and answers `server_error`.
+
+**`scopeSatisfies` applies to an authorization server's resource server.**
+`AuthorizationServer` accepted the option and ignored it. It now passes it to
+`server.resourceServer`. The UserInfo endpoint's `openid` check stays exact.
 
 **Scope requirements have fixed edges.**
 An empty requirement is always met, and an absent or empty grant never meets a

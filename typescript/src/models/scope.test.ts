@@ -252,3 +252,16 @@ describe("Scope", () => {
     });
   });
 });
+
+describe("Scope.has", () => {
+  it("throws a TypeError for a value that is not a string", () => {
+    const scope = new Scope("read");
+    expect(() => scope.has(new Scope("read") as unknown as string)).toThrow(
+      TypeError,
+    );
+  });
+
+  it("never holds a string of several tokens", () => {
+    expect(new Scope("read write").has("read write")).toBe(false);
+  });
+});

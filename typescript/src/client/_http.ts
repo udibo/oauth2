@@ -129,17 +129,21 @@ export async function sendGuarded(
       signal: packageDeadlineSignal(deadline, init.signal),
     });
   } catch (error) {
-    throw new TemporarilyUnavailableError(
-      `could not reach the ${what} (${describeError(error)})`,
-      { cause: error },
+    throw markUpstream(
+      new TemporarilyUnavailableError(
+        `could not reach the ${what} (${describeError(error)})`,
+        { cause: error },
+      ),
     );
   }
   if (redirect === "refuse" && res.status >= 300 && res.status < 400) {
     await res.body?.cancel();
-    throw new ServerError(
-      `the ${what} answered with a redirect (HTTP ${res.status}), which this ` +
-        `client refuses to follow — replaying the request to another host ` +
-        `would leak the credentials it carries`,
+    throw markUpstream(
+      new ServerError(
+        `the ${what} answered with a redirect (HTTP ${res.status}), which this ` +
+          `client refuses to follow — replaying the request to another host ` +
+          `would leak the credentials it carries`,
+      ),
     );
   }
   return res;
@@ -168,17 +172,21 @@ export async function receiveJson(
   if (!res.ok) throw errorFromBody(res, safeParse(body.text), what, body.text);
 
   if (body.truncated) {
-    throw new ServerError(
-      `the ${what} response exceeded ${MAX_RESPONSE_BYTES} bytes — refusing ` +
-        `to parse a response this large`,
+    throw markUpstream(
+      new ServerError(
+        `the ${what} response exceeded ${MAX_RESPONSE_BYTES} bytes — refusing ` +
+          `to parse a response this large`,
+      ),
     );
   }
 
   if (body.interrupted) {
-    throw new TemporarilyUnavailableError(
-      `the ${what} response body did not arrive in full ` +
-        `(${describeError(body.interrupted.cause)})`,
-      { cause: body.interrupted.cause },
+    throw markUpstream(
+      new TemporarilyUnavailableError(
+        `the ${what} response body did not arrive in full ` +
+          `(${describeError(body.interrupted.cause)})`,
+        { cause: body.interrupted.cause },
+      ),
     );
   }
 
@@ -186,16 +194,20 @@ export async function receiveJson(
   try {
     parsed = JSON.parse(body.text);
   } catch (error) {
-    throw new ServerError(
-      `the ${what} returned ${describeMediaType(res)} that was not valid ` +
-        `JSON (${describeError(error)})`,
-      { cause: error },
+    throw markUpstream(
+      new ServerError(
+        `the ${what} returned ${describeMediaType(res)} that was not valid ` +
+          `JSON (${describeError(error)})`,
+        { cause: error },
+      ),
     );
   }
   if (!isJsonObject(parsed)) {
-    throw new ServerError(
-      `the ${what} returned ${describeJsonValue(parsed)} where a JSON ` +
-        `object was required`,
+    throw markUpstream(
+      new ServerError(
+        `the ${what} returned ${describeJsonValue(parsed)} where a JSON ` +
+          `object was required`,
+      ),
     );
   }
   return parsed;
@@ -239,8 +251,10 @@ export function assertTokenResponse(
   if (reported) throw buildError(reported);
   const accessToken = body.access_token;
   if (typeof accessToken !== "string" || accessToken.length === 0) {
-    throw new ServerError(
-      `the ${what} returned a success response with no "access_token"`,
+    throw markUpstream(
+      new ServerError(
+        `the ${what} returned a success response with no "access_token"`,
+      ),
     );
   }
 }
@@ -263,8 +277,10 @@ export function assertField(
   if (reported) throw buildError(reported);
   const value = body[field];
   if (typeof value !== "string" || value.length === 0) {
-    throw new ServerError(
-      `the ${what} returned a success response with no "${field}"`,
+    throw markUpstream(
+      new ServerError(
+        `the ${what} returned a success response with no "${field}"`,
+      ),
     );
   }
 }

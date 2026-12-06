@@ -5,7 +5,9 @@ protocol behavior through an API that reads as native to its language. The
 shared [`spec/`](spec/) and [`conformance/`](conformance/) suites pin the
 behavior. This guide pins the API shape: which decisions are shared, and how
 each language expresses them. Each language's own guide
-([`rust/PORTING.md`](rust/PORTING.md), [`go/PORTING.md`](go/PORTING.md)) adds
+([`rust/PORTING.md`](rust/PORTING.md), [`go/PORTING.md`](go/PORTING.md), and
+for TypeScript the divergences table in
+[`typescript/CONTRIBUTING.md`](typescript/CONTRIBUTING.md)) adds
 its patterns and traps and must not contradict this one, except through a
 ledgered divergence (rule 26). Where existing code predates a rule, the gap is
 tracked in [#490](https://github.com/udibo/oauth2/issues/490) until it is

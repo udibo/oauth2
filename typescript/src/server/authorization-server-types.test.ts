@@ -118,7 +118,12 @@ describe("AuthorizationServer type inference", () => {
             authorizationCode: new AuthorizationCodeGrant(),
           },
         }),
-    ).not.toThrow();
+    ).toThrow(
+      new TypeError(
+        "the authorization_code grant needs authorizationCodeService, " +
+          "which the services do not provide",
+      ),
+    );
   });
 
   it("types a grant built before the server from the server's services", () => {

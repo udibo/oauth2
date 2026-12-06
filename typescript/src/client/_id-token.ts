@@ -1,3 +1,4 @@
+import { markUpstream } from "../_upstream.ts";
 import { ServerError } from "../errors.ts";
 import { base64urlDecode } from "../utils/crypto.ts";
 import { isJwtExpired } from "../utils/_expiry.ts";
@@ -22,9 +23,11 @@ export function assertIdTokenClaims(
 ): void {
   const problem = idTokenProblem(idToken, expected);
   if (problem) {
-    throw new ServerError(
-      `the token endpoint returned an id_token ${problem} ` +
-        "(OpenID Connect Core 1.0 §3.1.3.7)",
+    throw markUpstream(
+      new ServerError(
+        `the token endpoint returned an id_token ${problem} ` +
+          "(OpenID Connect Core 1.0 §3.1.3.7)",
+      ),
     );
   }
 }

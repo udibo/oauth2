@@ -59,9 +59,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `InvalidScopeError` | Error, constructed with the corresponding OAuth error code | Available |
 | `InvalidTokenError` | Error, constructed with the corresponding OAuth error code | Available |
 | `InvalidTargetError` | Error, constructed with the corresponding OAuth error code | Available |
-| `isLocalOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
-| `isOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
-| `isUpstreamOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
+| `isLocalOAuth2Error` | !Error.IsUpstream | Available |
+| `isOAuth2Error` | errors.As with *Error | Available |
+| `isUpstreamOAuth2Error` | Error.IsUpstream | Available |
 | `LoginRequiredError` | Error, constructed with the corresponding OAuth error code | Available |
 | `OAuth2Error` | Error, NewError | Available |
 | `RequestNotSupportedError` | Error, constructed with the corresponding OAuth error code | Available |
@@ -69,7 +69,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ServerError` | Error, constructed with the corresponding OAuth error code | Available |
 | `SlowDownError` | Error, constructed with the corresponding OAuth error code | Available |
 | `TemporarilyUnavailableError` | Error, constructed with the corresponding OAuth error code | Available |
-| `toOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
+| `toOAuth2Error` | ProtocolError | Available |
 | `UnauthorizedClientError` | Error, constructed with the corresponding OAuth error code | Available |
 | `UnsupportedGrantTypeError` | Error, constructed with the corresponding OAuth error code | Available |
 | `UnsupportedResponseTypeError` | Error, constructed with the corresponding OAuth error code | Available |
@@ -338,9 +338,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OrganizationContext` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `OrganizationMatch` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `OrganizationRequirement` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `isLocalOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
-| `isOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
-| `isUpstreamOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
+| `isLocalOAuth2Error` | !Error.IsUpstream | Available |
+| `isOAuth2Error` | errors.As with *Error | Available |
+| `isUpstreamOAuth2Error` | Error.IsUpstream | Available |
 | `OAuth2Error` | Error, NewError | Available |
 | `IndexedDBRefreshTokenStorage` | Browser API | TypeScript |
 | `IndexedDBRefreshTokenStorageOptions` | Browser API | TypeScript |

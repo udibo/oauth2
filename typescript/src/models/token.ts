@@ -103,7 +103,10 @@ export interface TokenConfirmation {
 
 /**
  * The RFC 8693 `act` claim: who is acting, and the earlier actor it acted
- * through, most recent actor outermost.
+ * through, most recent actor outermost. `sub`, `client_id` and `act` are the
+ * whole claim: a store must return them as saved, in any key order, and the
+ * library compares only these three (any other member a store adds is
+ * ignored).
  *
  * @example
  * ```ts

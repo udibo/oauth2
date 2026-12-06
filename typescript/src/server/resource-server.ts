@@ -7,6 +7,7 @@
  * @module
  */
 
+import { rethrowCancellation } from "./_cancellation.ts";
 import { isPast } from "../utils/_expiry.ts";
 import type { OAuth2Types } from "../models/types.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
@@ -484,6 +485,7 @@ class ResourceServerClass<App extends OAuth2Types> {
     error: unknown,
     prepare?: (error: OAuth2Error) => void,
   ): Response {
+    rethrowCancellation(error);
     const oauth2Error = toOAuth2Error(error);
     prepare?.(oauth2Error);
     if (this.throwOnError) throw oauth2Error;
