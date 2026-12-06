@@ -89,12 +89,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DpopProof` | DPoPVerifier.Verify returns the verified thumbprint | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `DpopProofTarget` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `DpopReplayStore` | DPoPReplayStore | Available |
-| `checkRedirectUriPattern` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `isRedirectUriPattern` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `checkRedirectUriPattern` | CheckRedirectURIPattern | Available |
+| `isRedirectUriPattern` | IsRedirectURIPattern | Available |
 | `matchRedirectUri` | MatchRedirectURI | Available |
-| `IsPublicSuffix` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `RedirectUriPatternRule` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `RedirectUriPatternViolation` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `IsPublicSuffix` | func(string) bool | Available |
+| `RedirectUriPatternRule` | RedirectPatternRule | Available |
+| `RedirectUriPatternViolation` | RedirectPatternViolation | Available |
 
 ## `@udibo/oauth2/server/authorization`
 
@@ -240,12 +240,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `parseBasicAuth` | ParseBasicAuth | Available |
 | `tryParseBasicAuth` | ParseBasicAuth | Available |
 | `BasicAuth` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `checkRedirectUriPattern` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `isRedirectUriPattern` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `checkRedirectUriPattern` | CheckRedirectURIPattern | Available |
+| `isRedirectUriPattern` | IsRedirectURIPattern | Available |
 | `matchRedirectUri` | MatchRedirectURI | Available |
-| `IsPublicSuffix` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `RedirectUriPatternRule` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `RedirectUriPatternViolation` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `IsPublicSuffix` | func(string) bool | Available |
+| `RedirectUriPatternRule` | RedirectPatternRule | Available |
+| `RedirectUriPatternViolation` | RedirectPatternViolation | Available |
 
 ## `@udibo/oauth2/server/resource`
 

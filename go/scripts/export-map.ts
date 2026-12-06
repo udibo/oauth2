@@ -12,6 +12,8 @@ const implemented: Record<string, string> = {
   AuthRequestRecord: "AuthRequestRecord", AuthRequestStorage: "AuthRequestStorage",
   MemoryAuthRequestStorage: "MemoryAuthRequestStorage", MemoryAuthRequestStorageOptions: "NewMemoryAuthRequestStorage parameters",
   runAuthRequestStorageContractTests: "contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests",
+  checkRedirectUriPattern: "CheckRedirectURIPattern", isRedirectUriPattern: "IsRedirectURIPattern",
+  RedirectUriPatternRule: "RedirectPatternRule", RedirectUriPatternViolation: "RedirectPatternViolation", IsPublicSuffix: "func(string) bool",
   matchRedirectUri:"MatchRedirectURI", isPublicSuffix:"IsPublicSuffix",
   DEFAULT_PBKDF2_ITERATIONS: "identity.DefaultPasswordIterations", PBKDF2_SHA256: "identity.PBKDF2SHA256",
   createSignInLinkBinding: "identity.NewSignInLinkBinding", SignInLinkBinding: "identity.SignInLinkBinding",

@@ -159,11 +159,13 @@ resource server. TypeScript defaults to any client admitted to introspection.
 
 The authorization endpoint accepts GET and form POST. The application's
 `Approve` hook handles login and consent and returns a user, approved scope
-and authentication context. Go matches exact redirects first and accepts an ephemeral port for a
+and authentication context. Hosts can validate wildcard registrations with `CheckRedirectURIPattern`.
+It returns a typed rule violation and uses the same public suffix checks as
+the authorization endpoint. Go matches exact redirects first and accepts an ephemeral port for a
 literal loopback registration. HTTP loopback transport requires explicit
 configuration. Set `IsPublicSuffix: oauth2.IsPublicSuffix` to enable single-label
-HTTPS wildcard registrations. Use ASCII (punycode for international domains)
-for wildcard matching. Userinfo and fragments are refused. A public client must present the
+HTTPS wildcard registrations. The wildcard label uses ASCII DNS characters.
+Internationalized parent domains are converted to punycode before the suffix check. Userinfo and fragments are refused. A public client must present the
 original verifier to revoke a code's issued family through replay. Refresh
 always rotates and uses zero replay grace. When two requests read the same
 live parent, the loser of the atomic rotation receives `invalid_grant` and
