@@ -4,7 +4,7 @@
 mod json;
 mod service;
 mod store;
-mod webauthn;
+pub(crate) mod webauthn;
 
 pub use json::{
     AuthenticatorAssertionResponseJson, AuthenticatorAttestationResponseJson,

@@ -88,3 +88,25 @@ pub mod token_flow;
 
 #[cfg(test)]
 mod test_support;
+
+/// Entry points for the fuzz targets in `rust/fuzz`, built only under
+/// cargo-fuzz's `--cfg fuzzing`. Not part of the public API.
+#[cfg(fuzzing)]
+#[doc(hidden)]
+pub mod fuzzing {
+    use crate::cbor::{Encoding, decode};
+    use crate::passkeys::webauthn::{
+        der_signature_to_raw, parse_authenticator_data, read_cose_key,
+    };
+
+    /// Feeds `input` to the CBOR decoder in both encodings, the
+    /// authenticator-data parser, the COSE key reader and the DER signature
+    /// converter.
+    pub fn passkey_bytes(input: &[u8]) {
+        let _ = decode(input, Encoding::Lenient);
+        let _ = decode(input, Encoding::Minimal);
+        let _ = parse_authenticator_data(input);
+        let _ = read_cose_key(input);
+        let _ = der_signature_to_raw(input);
+    }
+}

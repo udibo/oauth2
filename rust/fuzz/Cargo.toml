@@ -1,0 +1,78 @@
+[package]
+name = "udibo-oauth2-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+futures-executor = "0.3"
+http = "1"
+serde_json = "1"
+url = "2"
+udibo-oauth2 = { path = "../crates/udibo-oauth2", features = ["authorization", "client", "bff"] }
+udibo-oauth2-identity = { path = "../crates/udibo-oauth2-identity" }
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "jwt"
+path = "fuzz_targets/jwt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "form"
+path = "fuzz_targets/form.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "basic_auth"
+path = "fuzz_targets/basic_auth.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dpop"
+path = "fuzz_targets/dpop.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "redirect_uri"
+path = "fuzz_targets/redirect_uri.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "phc"
+path = "fuzz_targets/phc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scope"
+path = "fuzz_targets/scope.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "passkey"
+path = "fuzz_targets/passkey.rs"
+test = false
+doc = false
+bench = false
