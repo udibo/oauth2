@@ -3,20 +3,5 @@
     "id": "client-credentials.scope.unknown-scope-rejected",
     "reason": "The default token service grants any requested scope; scopesSupported only feeds discovery.",
     "issue": "https://github.com/udibo/oauth2/issues/331"
-  },
-  {
-    "id": "client.code-flow.exchange-post",
-    "reason": "DirectClient authenticates with HTTP Basic only; it has no client_secret_post option.",
-    "issue": "https://github.com/udibo/oauth2/issues/346"
-  },
-  {
-    "id": "client.safety.private-network-refused",
-    "reason": "DirectClient cannot refuse private-network endpoints, so the harness refuses allow_private_network: false.",
-    "issue": "https://github.com/udibo/oauth2/issues/353"
-  },
-  {
-    "id": "client.safety.token-timeout",
-    "reason": "DirectClient has no request timeout, so the harness refuses timeout_ms.",
-    "issue": "https://github.com/udibo/oauth2/issues/352"
   }
 ]

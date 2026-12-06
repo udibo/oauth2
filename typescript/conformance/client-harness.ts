@@ -47,20 +47,11 @@ function configure(body: ClientConfiguration, clock: ManualClock): Session {
   if (
     method !== undefined &&
     method !== "client_secret_basic" &&
+    method !== "client_secret_post" &&
     method !== "none"
   ) {
     throw new UnsupportedConfigurationError(
       `token_endpoint_auth_method ${method} is not supported by DirectClient`,
-    );
-  }
-  if (body.timeout_ms !== undefined) {
-    throw new UnsupportedConfigurationError(
-      "timeout_ms: DirectClient has no configurable request timeout",
-    );
-  }
-  if (body.allow_private_network === false) {
-    throw new UnsupportedConfigurationError(
-      "allow_private_network: DirectClient cannot refuse private addresses",
     );
   }
   const tokens = new MemoryTokenStorage();
@@ -71,6 +62,13 @@ function configure(body: ClientConfiguration, clock: ManualClock): Session {
     ...(body.client_secret ? { clientSecret: body.client_secret } : {}),
     ...(body.redirect_uri ? { redirectUri: body.redirect_uri } : {}),
     ...(body.dpop ? { dpop: {} } : {}),
+    ...(method === "client_secret_post" && body.client_secret
+      ? { tokenEndpointAuthMethod: method }
+      : {}),
+    ...(body.timeout_ms !== undefined ? { timeoutMs: body.timeout_ms } : {}),
+    ...(body.allow_private_network === false
+      ? { allowPrivateNetwork: false }
+      : {}),
     allowInsecureEndpoints: true,
     clock,
     tokenStorage: tokens,
@@ -97,10 +95,18 @@ async function tokenResponse(
   };
 }
 
+function timedOut(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if (cause.name === "TimeoutError") return true;
+  }
+  return false;
+}
+
 function errorResponse(error: unknown): Response {
-  const code = isOAuth2Error(error)
-    ? (error.extensions.error ?? "client_error")
-    : "client_error";
+  const code =
+    isOAuth2Error(error) && !timedOut(error)
+      ? (error.extensions.error ?? "client_error")
+      : "client_error";
   const description = error instanceof Error ? error.message : String(error);
   return Response.json(
     { error: code, error_description: description },

@@ -782,6 +782,47 @@ fn exchange_returns_the_recorded_request_without_storing_tokens() {
 }
 
 #[test]
+fn a_client_secret_post_client_sends_its_credentials_in_the_body() {
+    let setup = Setup::new();
+    let client = DirectClient::new(
+        setup
+            .options()
+            .with_client_secret("s3cret")
+            .with_token_endpoint_auth_method(TokenEndpointAuthMethod::ClientSecretPost)
+            .with_endpoints(
+                AuthorizationServerEndpoints::new()
+                    .with_token(TOKEN)
+                    .with_revocation(REVOKE),
+            ),
+    )
+    .unwrap();
+    setup.http.json(TOKEN, 200, token("machine", None));
+    block_on(client.get_client_credentials_token(None)).unwrap();
+    setup.http.json(REVOKE, 200, json!({}));
+    block_on(client.revoke("machine", None)).unwrap();
+    for sent in setup.http.sent() {
+        assert_eq!(sent.header("authorization"), None);
+        assert_eq!(sent.field("client_id").as_deref(), Some("app"));
+        assert_eq!(sent.field("client_secret").as_deref(), Some("s3cret"));
+    }
+}
+
+#[test]
+fn refuses_a_token_endpoint_auth_method_for_a_public_client() {
+    let setup = Setup::new();
+    let error = DirectClient::new(
+        setup
+            .options()
+            .with_token_endpoint_auth_method(TokenEndpointAuthMethod::ClientSecretPost),
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("needs a client secret"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_confidential_client_authenticates_with_basic_and_gets_client_credentials() {
     let setup = Setup::new();
     let client = DirectClient::new(

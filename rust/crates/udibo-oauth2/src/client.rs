@@ -34,8 +34,8 @@
 //! `reqwest`) or your own [`HttpClient`](crate::transport::HttpClient); it
 //! never follows redirects and refuses private network addresses unless
 //! told otherwise. And a confidential client authenticates with
-//! `client_secret_basic` only; `client_secret_post` is not supported yet
-//! (issue #346).
+//! `client_secret_basic` unless you pick
+//! [`TokenEndpointAuthMethod::ClientSecretPost`].
 
 mod check;
 mod direct;
@@ -55,8 +55,8 @@ pub use direct::{
     AuthorizationCallbackResult, AuthorizationRedirect, AuthorizationServerEndpoints,
     CLIENT_OWNED_AUTHORIZE_PARAMS, DirectClient, DirectClientOptions, ExchangeOptions,
     ExchangeResult, IntrospectionResult, LoginOptions, LogoutOptions, LogoutRedirect,
-    PollDeviceTokenOptions, RefreshExchangeOptions, SessionState, Sleep, UserInfoClaims,
-    VerifyIssuerOptions,
+    PollDeviceTokenOptions, RefreshExchangeOptions, SessionState, Sleep, TokenEndpointAuthMethod,
+    UserInfoClaims, VerifyIssuerOptions,
 };
 pub use discovery_cache::{
     DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES, DEFAULT_DISCOVERY_TTL, DiscoveryCache,

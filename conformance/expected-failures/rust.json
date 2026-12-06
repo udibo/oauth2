@@ -3,10 +3,5 @@
     "id": "client-credentials.scope.unknown-scope-rejected",
     "reason": "DefaultTokenPolicy grants any requested scope; scopes_supported only feeds discovery, as in TypeScript.",
     "issue": "https://github.com/udibo/oauth2/issues/331"
-  },
-  {
-    "id": "client.code-flow.exchange-post",
-    "reason": "DirectClient authenticates with HTTP Basic only, as in TypeScript; it has no client_secret_post option, so the harness refuses that configure.",
-    "issue": "https://github.com/udibo/oauth2/issues/346"
   }
 ]
