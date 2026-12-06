@@ -501,3 +501,12 @@ mapper. Provider requests refuse redirects and bound response time and size.
 Without a userinfo endpoint the mapper receives the token response directly.
 It explicitly chooses any fields to retain in the public profile. The Discord
 preset supplies its registered endpoints, default scopes and profile mapper.
+
+## Direct device authorization
+
+`DirectClient.StartDeviceAuthorization` returns the user instructions, the
+minimum poll interval and expiry derived from the injected clock.
+`PollDeviceToken` returns credentials to the caller. It handles RFC 8628
+pending and slow-down responses, retains the increased interval for later
+polls, and stops at expiry or cancellation. Tests can supply a wait function
+that advances their clock.

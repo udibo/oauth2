@@ -220,7 +220,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `satisfiesAuthenticationRequest` | SatisfiesAuthenticationRequest | Available |
 | `DeviceAuthorization` | DeviceAuthorization | Available |
 | `AuthorizationServerMetadata` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `DeviceAuthorizationResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `DeviceAuthorizationResponse` | DeviceAuthorizationResponse | Available |
 | `ErrorResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `OAuth2ErrorCode` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `challengeMethods` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
@@ -294,7 +294,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthorizationRedirect` | AuthorizationRequest | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `AuthorizedRequest` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `AuthorizationServerEndpoints` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `DeviceAuthorizationOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `DeviceAuthorizationOptions` | Scope argument to DirectClient.StartDeviceAuthorization | Available |
 | `DirectClient` | DirectClient | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `DirectClientOptions` | DirectClientOptions | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `ExchangeOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
@@ -302,7 +302,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExchangeResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `IntrospectionResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `LoginOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `PollDeviceTokenOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `PollDeviceTokenOptions` | PollDeviceTokenOptions | Available |
 | `VerifyIssuerOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `createDpopProof` | DPoPKey.Proof | Available |
 | `DpopKey` | DPoPKey | Available |
