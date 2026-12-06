@@ -1,15 +1,5 @@
 # Missing contract behavior. CI requires a passing result or an entry here.
-ids:
-  - code-exchange/independent-handles/exchanges-code-after-writer-closes
-  - code-exchange/independent-handles/hands-code-exactly-n-handles
-  - code-exchange/independent-handles-not-covered
-  - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
-  - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
-  - device-code-exchange/independent-handles-not-covered
-  - token-rotation/independent-handles/rotates-token-after-writer-closes
-  - token-rotation/independent-handles/one-successor-n-handles
-  - token-rotation/independent-handles-not-covered
-  - authorization-code-service/preserves-actor-through-save
+ids: []
 
 # These shared cases describe other adapter profiles. The Go contract kit
 # reports them as skipped. CI requires each named counterpart to pass in the
@@ -43,3 +33,18 @@ inapplicable:
     requires:
       - token-store/revokecode/revokes-nothing-codeverifierhash-other-than
       - token-store/revokecode/revokes-codeverifierhash-codes-tokens-were
+  - id: code-exchange/independent-handles-not-covered
+    reason: Go runs this suite across separate SQLite connections.
+    requires:
+      - code-exchange/independent-handles/exchanges-code-after-writer-closes
+      - code-exchange/independent-handles/hands-code-exactly-n-handles
+  - id: device-code-exchange/independent-handles-not-covered
+    reason: Go runs this suite across separate SQLite connections.
+    requires:
+      - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
+      - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
+  - id: token-rotation/independent-handles-not-covered
+    reason: Go runs this suite across separate SQLite connections.
+    requires:
+      - token-rotation/independent-handles/rotates-token-after-writer-closes
+      - token-rotation/independent-handles/one-successor-n-handles

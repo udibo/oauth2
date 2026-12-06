@@ -265,11 +265,14 @@ func (s *AuthorizationServer) idToken(ctx context.Context, token *Token, client 
 		}
 		for name, value := range extra {
 			switch name {
-			case "sub", "iss", "aud", "iat", "exp", "nonce", "auth_time", "acr", "amr", "at_hash", "events":
+			case "sub", "iss", "aud", "iat", "exp", "nonce", "auth_time", "acr", "amr", "at_hash", "events", "act":
 				continue
 			}
 			claims[name] = value
 		}
+	}
+	if token.Actor != nil {
+		claims["act"] = token.Actor
 	}
 	if token.Nonce != "" {
 		claims["nonce"] = token.Nonce

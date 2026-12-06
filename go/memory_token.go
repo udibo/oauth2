@@ -107,20 +107,9 @@ func cloneToken(t Token) (Token, error) {
 		}
 		t.Claims = claims
 	}
-	parent := t.Actor
-	t.Actor = nil
-	dst := &t.Actor
-	seen := map[*Actor]bool{}
-	for parent != nil {
-		if seen[parent] {
-			return Token{}, errors.New("cyclic actor chain")
-		}
-		seen[parent] = true
-		*dst = &Actor{Subject: parent.Subject, ClientID: parent.ClientID}
-		dst = &(*dst).Actor
-		parent = parent.Actor
-	}
-	return t, nil
+	actor, err := copyActor(t.Actor)
+	t.Actor = actor
+	return t, err
 }
 
 func prepareToken(input Token) (*storedToken, error) {

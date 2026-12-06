@@ -884,13 +884,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TokenRotationContractOptions` | fixture factories passed to contracttest.RefreshRotation, TokenPersistence and HeldClaims | Available |
 | `TokenRotationContractServices` | contracttest.HeldClaimFixture and RefreshTokenStore | Available |
 | `CodeExchangeBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
-| `CodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
+| `CodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, IndependentDeviceCodeExchange, CodeClaims and HeldClaims | Available |
 | `CodeExchangeContractServices` | contracttest.ExchangeStore and GrantSubject | Available |
-| `runCodeExchangeContractTests` | contracttest.CodeExchange, CodeClaims, HeldClaims and grant replay integration tests | Available |
+| `runCodeExchangeContractTests` | contracttest.CodeExchange, IndependentCodeExchange, CodeClaims, HeldClaims and grant replay integration tests | Available |
 | `DeviceCodeExchangeBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
-| `DeviceCodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
+| `DeviceCodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, IndependentDeviceCodeExchange, CodeClaims and HeldClaims | Available |
 | `DeviceCodeExchangeContractServices` | contracttest.ExchangeStore and GrantSubject | Available |
-| `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
+| `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange, IndependentDeviceCodeExchange, CodeClaims and HeldClaims | Available |
 | `runTokenReaderContractTests` | contracttest.TokenReader | Available |
 | `TokenReaderContractFixture` | reader, expected token and rejected token passed to contracttest.TokenReader | Available |
 | `TokenReaderContractOptions` | arguments to contracttest.TokenReader | Available |

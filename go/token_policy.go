@@ -60,6 +60,33 @@ type Actor struct {
 	Actor    *Actor `json:"act,omitempty"`
 }
 
+const maxActorChainDepth = 8
+
+// copyActor snapshots an RFC 8693 actor before it crosses a service boundary.
+func copyActor(actor *Actor) (*Actor, error) {
+	var root *Actor
+	dst := &root
+	for depth := 0; actor != nil; depth++ {
+		if depth >= maxActorChainDepth || actor.Subject == "" || actor.ClientID == "" {
+			return nil, errors.New("invalid actor chain")
+		}
+		*dst = &Actor{Subject: actor.Subject, ClientID: actor.ClientID}
+		dst = &(*dst).Actor
+		actor = actor.Actor
+	}
+	return root, nil
+}
+
+func sameActor(a, b *Actor) bool {
+	for depth := 0; a != nil && b != nil; depth++ {
+		if depth >= maxActorChainDepth || a.Subject != b.Subject || a.ClientID != b.ClientID {
+			return false
+		}
+		a, b = a.Actor, b.Actor
+	}
+	return a == nil && b == nil
+}
+
 type Confirmation struct {
 	Thumbprint string `json:"jkt"`
 }

@@ -83,7 +83,7 @@ func actorClaim(raw json.RawMessage, depth int) (*Actor, bool) {
 	if raw == nil {
 		return nil, true
 	}
-	if depth > 8 {
+	if depth > maxActorChainDepth {
 		return nil, false
 	}
 	fields, err := readMembers(raw)

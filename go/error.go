@@ -24,6 +24,8 @@ const (
 // ErrorOptions supplies an OAuth error's code, internal diagnostic message,
 // public error URI, extensions and response headers.
 type ErrorOptions struct {
+	// Status overrides the standard status for a local OAuth error. Zero selects the default.
+	Status     int
 	Code       string
 	Message    string
 	URI        string
@@ -37,11 +39,15 @@ type Error struct {
 	problem   *httperror.Error
 	code, uri string
 	upstream  bool
+	protocol  *Error
 }
 
 // NewError creates a protocol error using the status and title in spec/errors.yaml.
 func NewError(o ErrorOptions) (*Error, error) {
-	return newError(o, 0)
+	if o.Status != 0 && (o.Status < 400 || o.Status > 599) {
+		return nil, fmt.Errorf("invalid OAuth error status %d", o.Status)
+	}
+	return newError(o, o.Status)
 }
 
 func newError(o ErrorOptions, status int) (*Error, error) {
@@ -73,11 +79,39 @@ func newError(o ErrorOptions, status int) (*Error, error) {
 			delete(h, name)
 		}
 	}
-	problem, err := httperror.New(httperror.Options{Status: &info.status, Title: info.title, Message: o.Message, Type: o.URI, Extensions: ext, Headers: h, Cause: o.Cause})
+	options := httperror.Options{Status: &info.status, Title: info.title, Message: o.Message, Type: o.URI, Extensions: ext, Headers: h, Cause: o.Cause}
+	problem, err := httperror.New(options)
 	if err != nil {
 		return nil, err
 	}
-	return &Error{problem: problem, code: o.Code, uri: o.URI}, nil
+	local := &Error{problem: problem, code: o.Code, uri: o.URI}
+	// Keep the directly serialized error intact. The service boundary uses a
+	// separate immutable problem so both wire formats apply the same filter.
+	count := len(h)
+	for name := range h {
+		switch http.CanonicalHeaderKey(name) {
+		case "Www-Authenticate", "Cache-Control", "Pragma":
+			continue
+		case "Retry-After":
+			if o.Code == "temporarily_unavailable" {
+				continue
+			}
+		case "Dpop-Nonce":
+			if o.Code == "use_dpop_nonce" {
+				continue
+			}
+		}
+		delete(h, name)
+	}
+	if len(h) != count {
+		options.Cause = local
+		filtered, err := httperror.New(options)
+		if err != nil {
+			return nil, err
+		}
+		local.protocol = &Error{problem: filtered, code: o.Code, uri: o.URI}
+	}
+	return local, nil
 }
 
 // upstreamError is the constructor for protocol errors from client exchanges.
@@ -123,6 +157,9 @@ func (e *Error) IsUpstream() bool { return e.upstream }
 // and upstream errors remain available as the unexposed cause.
 func ProtocolError(err error) *Error {
 	if e, ok := err.(*Error); ok && e != nil && !e.upstream {
+		if e.protocol != nil {
+			return e.protocol
+		}
 		return e
 	}
 	return privateServerError(err)

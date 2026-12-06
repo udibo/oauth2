@@ -70,3 +70,49 @@ func TestExtraGrantServiceValidation(t *testing.T) {
 		t.Fatal("accepted invalid token type")
 	}
 }
+
+func TestDelegatedAuthorizationCodeBinding(t *testing.T) {
+	store, sub, clock := memoryFixture(t)
+	sub.Scope, _ = oauth2.NewScope("read", "offline_access")
+	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{
+		Issuer: "https://issuer.example", Services: oauth2.ServerServices{Tokens: store, AuthorizationCodes: store, Clients: &browserClients{}, Clock: clock}, IsPublicSuffix: oauth2.IsPublicSuffix,
+		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+			t.Fatal("unexpected login")
+			return oauth2.AuthorizationApproval{}, nil
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := &oauth2.Actor{Subject: "delegate", ClientID: "console"}
+	r := oauth2.AuthorizationCode{GrantSubject: sub, Actor: actor, RedirectURI: "https://preview-one.example.org/cb", Challenge: oauth2.S256Challenge(oauth2.NewVerifier())}
+	for range 7 {
+		r.Actor = &oauth2.Actor{Subject: "outer", ClientID: "agent", Actor: r.Actor}
+	}
+	code, err := server.GenerateAuthorizationCode(t.Context(), r)
+	if err != nil || code.Scope.String() != "read" || sub.Scope.String() != "read offline_access" {
+		t.Fatal("delegated code scope", err)
+	}
+	actor.Subject = "changed"
+	code.Actor.Subject = "modified"
+	stored, err := store.GetAuthorizationCode(t.Context(), code.Code)
+	if err != nil || stored == nil || stored.Actor.Subject != "outer" {
+		t.Fatal("mutable actor at store boundary", err)
+	}
+	leaf := stored.Actor
+	for leaf.Actor != nil {
+		leaf = leaf.Actor
+	}
+	if leaf.Subject != "delegate" {
+		t.Fatal("shared nested actor")
+	}
+	tooDeep := &oauth2.Actor{Subject: "extra", ClientID: "agent", Actor: r.Actor}
+	cycle := &oauth2.Actor{Subject: "cycle", ClientID: "agent"}
+	cycle.Actor = cycle
+	for _, invalid := range []*oauth2.Actor{tooDeep, cycle, {Subject: "missing client"}, {ClientID: "missing subject"}} {
+		r.Actor = invalid
+		if got, err := server.GenerateAuthorizationCode(t.Context(), r); err == nil || got != nil {
+			t.Fatal("accepted malformed actor")
+		}
+	}
+}
