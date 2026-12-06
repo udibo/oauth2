@@ -17,6 +17,7 @@ or behavior differ.
 | [`metadata.yaml`](metadata.yaml) | The discovery fields the authorization server advertises, the conditions under which each appears, and the order of the built-in grant types in `grant_types_supported`. |
 | [`check.yaml`](check.yaml) | What a permission-check client accepts from a check endpoint's answer: a JSON object naming its subject, echoing the resource asked about, and holding `true` or `false` for every asked permission. `conformance/vectors/check-answer.json` replays each rule. |
 | [`text.yaml`](text.yaml) | Text and number rules: the text-whitespace set a trim removes, how a sign-in identifier is classified, how an email is folded to its lookup key, how a form body is decoded, and what a non-negative integer parameter accepts. `conformance/vectors/text.json` replays each rule. |
+| [`presence.yaml`](presence.yaml) | The fields whose absence and `null` mean different things, what each state means, and the three-state form each language uses for it. Every other optional field treats `null` as absent. |
 
 Each file has a JSON Schema (draft 2020-12) in [`schema/`](schema/) with the
 same base name. The TypeScript check is `typescript/src/spec.test.ts`: it

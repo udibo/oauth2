@@ -216,8 +216,9 @@ withdrawn rule keeps its number and says so.
     named three-state form**, never a nested optional: an enum in Rust, a
     small struct or sentinel in Go and Python, a wrapper in C# and Java.
     TypeScript's `undefined` versus `null` is native and stays. A JSON member
-    present with `null` is preserved on the wire. The list of such fields
-    belongs in `spec/` (#490).
+    present with `null` is preserved on the wire. The fields are listed in
+    [`spec/presence.yaml`](spec/presence.yaml); every other optional field
+    treats `null` as absent.
 13. **Durations and instants use the language's time types, and every
     component that reads the time takes an injected clock.** Field names say
     the unit where the type does not. Expiry follows

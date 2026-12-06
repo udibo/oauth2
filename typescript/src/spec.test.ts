@@ -248,6 +248,7 @@ describe("spec files", () => {
       "scope.yaml": ["cases", "rules"],
       "metadata.yaml": ["conditions", "fields", "grant_type_order"],
       "passkeys.yaml": ["algorithms", "defaults", "rules"],
+      "presence.yaml": ["fields"],
       "text.yaml": ["rules"],
     };
     expect(
