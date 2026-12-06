@@ -15,6 +15,8 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -83,6 +85,30 @@ func (t TOTP) params() (totpParams, error) {
 	}
 	return p, nil
 }
+
+// ProvisioningURI builds an otpauth URI for an authenticator app from a
+// base32 secret. The issuer and account label are escaped separately.
+func (t TOTP) ProvisioningURI(secret, issuer, account string) (string, error) {
+	params, err := t.params()
+	if err != nil {
+		return "", err
+	}
+	raw, err := DecodeTOTPSecret(secret)
+	if err != nil || len(raw) == 0 {
+		return "", errors.New("invalid base32 provisioning secret")
+	}
+	if issuer == "" || account == "" {
+		return "", errors.New("provisioning requires issuer and account labels")
+	}
+	algorithm := strings.ReplaceAll(t.Algorithm, "-", "")
+	if algorithm == "" {
+		algorithm = "SHA1"
+	}
+	escape := func(label string) string { return strings.ReplaceAll(url.QueryEscape(label), "+", "%20") }
+	q := url.Values{"secret": {base32Secret.EncodeToString(raw)}, "issuer": {issuer}, "algorithm": {algorithm}, "digits": {strconv.Itoa(params.digits)}, "period": {strconv.FormatInt(params.period, 10)}}
+	return "otpauth://totp/" + escape(issuer) + ":" + escape(account) + "?" + strings.ReplaceAll(q.Encode(), "+", "%20"), nil
+}
+
 func (p totpParams) code(secret []byte, step int64) string {
 	var buf [8]byte
 	binary.BigEndian.PutUint64(buf[:], uint64(step))
@@ -133,6 +159,8 @@ func (t TOTP) Match(secret []byte, code string, at time.Time, window int) (int64
 	return match, match >= 0, nil
 }
 
+const RecoveryCodeLength = 16
+
 const recoveryAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 func NormalizeRecoveryCode(value string) string {
@@ -149,6 +177,21 @@ func RecoveryHash(code string) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// MatchRecoveryCode returns the index of a matching stored hash and scans
+// the full list. Redeeming a code requires an atomic store operation.
+func MatchRecoveryCode(code string, hashes []string) (int, bool) {
+	return matchRecoveryHash(RecoveryHash(code), hashes)
+}
+func matchRecoveryHash(hash string, hashes []string) (int, bool) {
+	index := -1
+	for i, stored := range hashes {
+		if subtle.ConstantTimeCompare([]byte(hash), []byte(stored)) == 1 && index < 0 {
+			index = i
+		}
+	}
+	return index, index >= 0
+}
+
 type RecoveryCode struct{ Code, Hash string }
 
 func NewRecoveryCodes(count int) ([]RecoveryCode, error) {
@@ -157,7 +200,7 @@ func NewRecoveryCodes(count int) ([]RecoveryCode, error) {
 	}
 	codes := make([]RecoveryCode, count)
 	for i := range codes {
-		var raw [16]byte
+		var raw [RecoveryCodeLength]byte
 		rand.Read(raw[:])
 		for j, b := range raw {
 			raw[j] = recoveryAlphabet[b&31]
@@ -246,7 +289,7 @@ func (m MFA) VerifyRecoveryCode(ctx context.Context, user, code string) (bool, e
 	if m.Store == nil || user == "" {
 		return false, errors.New("MFA requires a store and user")
 	}
-	if len(NormalizeRecoveryCode(code)) != 16 {
+	if len(NormalizeRecoveryCode(code)) != RecoveryCodeLength {
 		return false, nil
 	}
 	return m.Store.ConsumeRecoveryHash(ctx, user, RecoveryHash(code))

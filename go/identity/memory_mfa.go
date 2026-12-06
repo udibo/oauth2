@@ -122,13 +122,8 @@ func (s *MemoryMFAStore) ConsumeRecoveryHash(ctx context.Context, user, hash str
 		return false, err
 	}
 	list := s.recovery[user]
-	found := -1
-	for i, h := range list {
-		if subtle.ConstantTimeCompare([]byte(h), []byte(hash)) == 1 {
-			found = i
-		}
-	}
-	if found < 0 {
+	found, ok := matchRecoveryHash(hash, list)
+	if !ok {
 		return false, nil
 	}
 	s.recovery[user] = slices.Delete(list, found, found+1)
