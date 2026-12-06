@@ -217,6 +217,7 @@ const implemented: Record<string, string> = {
   VerifyEmailResult: "identity.VerifiedEmail and identity.AccountError", AccountLockoutLike: "identity.AccountLockoutPolicy",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
   EndSessionContext: "LogoutRequest and *http.Request", EndSessionResult: "LogoutResult", EndSessionFn: "EndSessionHandler",
+  AuthenticateUserFn: "AuthorizationCodeGrant.Authenticate", HandleConsentFn: "AuthorizationCodeGrant.Consent",
   AuthenticationRequest: "AuthorizationPrompt", AuthorizeAuthenticationRequest: "AuthorizationPrompt",
   AuthenticationOutcome: "AuthorizationApproval", satisfiesAuthenticationRequest: "SatisfiesAuthenticationRequest",
   AccessTokenRequest: "AccessTokenRequest", AuthenticationContext: "AuthenticationContext",
