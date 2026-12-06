@@ -23,9 +23,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AccessTokenFormat` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `ClientCredentials` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `Client` | Client | Available |
-| `AuthorizeAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticationContext` | AuthenticationContext | Available |
-| `AuthenticationRequest` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `AuthenticationRequest` | AuthorizationPrompt | Available |
 | `ActorClaim` | Actor | Available |
 | `IntrospectionResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `RefreshToken` | RefreshCredential | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
@@ -78,8 +78,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2ErrorClass` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `OAuth2ErrorOptions` | ErrorOptions | Available |
 | `OAuth2ProblemDetailsExtensions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthenticationOutcome` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `satisfiesAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthenticationOutcome` | AuthorizationApproval | Available |
+| `satisfiesAuthenticationRequest` | SatisfiesAuthenticationRequest | Available |
 | `TokenReader` | TokenReader | Available |
 | `DPOP_SIGNING_ALGORITHMS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `MemoryDpopReplayStore` | MemoryDPoPReplayStore | Available |
@@ -110,7 +110,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthorizationServerContext` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServerOptions` | AuthorizationServerOptions | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RotatedOutRevocationEvent` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `AuthorizeAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticateUserFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `HandleConsentFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `ResolvedEndpoints` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
@@ -215,9 +215,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `UserService` | UserService | Available |
 | `AuthorizationCode` | AuthorizationCode | Available |
 | `AuthorizeParameters` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthenticationRequest` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthenticationOutcome` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `satisfiesAuthenticationRequest` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthenticationRequest` | AuthorizationPrompt | Available |
+| `AuthenticationOutcome` | AuthorizationApproval | Available |
+| `satisfiesAuthenticationRequest` | SatisfiesAuthenticationRequest | Available |
 | `DeviceAuthorization` | DeviceAuthorization | Available |
 | `AuthorizationServerMetadata` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `DeviceAuthorizationResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
