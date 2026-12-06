@@ -1,3 +1,13 @@
+## [0.106.0](https://github.com/udibo/oauth2/compare/0.105.0...0.106.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** keep an application's error out of fixed-answer endpoints (#634)
+
+### Bug Fixes
+
+* **server:** keep an application's error out of fixed-answer endpoints ([#634](https://github.com/udibo/oauth2/issues/634)) ([8774558](https://github.com/udibo/oauth2/commit/877455865a5124fa35c5174b2e61332746906cc3)), closes [#504](https://github.com/udibo/oauth2/issues/504)
+
 ## [0.105.0](https://github.com/udibo/oauth2/compare/0.104.3...0.105.0) (2026-12-06)
 
 ### ⚠ BREAKING CHANGES
