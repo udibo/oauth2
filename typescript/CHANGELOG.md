@@ -1,3 +1,13 @@
+## [0.104.0](https://github.com/udibo/oauth2/compare/0.103.4...0.104.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** see typescript/docs/upgrade-to-the-standard.md; run typescript/codemods/migrate-to-standard.mjs after upgrading.
+
+### Features
+
+* **typescript:** breaking release onto the cross-language standard ([#533](https://github.com/udibo/oauth2/issues/533)) ([a79cf45](https://github.com/udibo/oauth2/commit/a79cf452e17a7b42af8b83485b0424c30371697d)), closes [#499](https://github.com/udibo/oauth2/issues/499)
+
 ## [0.103.4](https://github.com/udibo/oauth2/compare/0.103.3...0.103.4) (2026-12-05)
 
 ### Bug Fixes
