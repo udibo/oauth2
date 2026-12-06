@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Poll, Waker};
 use std::time::Duration;
 
-use common::{App, Memory, TokenShape};
+use common::{App, Forgetful, Memory, TokenShape};
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::authorization::grants::save_issued_token;
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
@@ -441,4 +441,35 @@ fn replay_case_fails_a_store_whose_revoke_code_misses_an_exchange_in_flight() {
             .is_some_and(|message| message.contains("must still leave no live token")),
         "{failure:?}"
     );
+}
+
+#[test]
+fn independent_handle_cases_fail_a_store_that_keeps_writes_in_each_handle() {
+    type Forgets = Memory<Forgetful>;
+    let failures = [
+        fails!(Forgets, code_exchange::exchanges_code_after_writer_closes),
+        fails!(
+            Forgets,
+            code_exchange::hands_code_to_exactly_one_of_n_independent_handles
+        ),
+        fails!(
+            Forgets,
+            device_code_exchange::exchanges_authorization_after_writer_closes
+        ),
+        fails!(
+            Forgets,
+            device_code_exchange::hands_authorization_to_exactly_one_of_n_independent_handles
+        ),
+        fails!(Forgets, token_rotation::rotates_token_after_writer_closes),
+        fails!(
+            Forgets,
+            token_rotation::one_successor_across_n_independent_handles
+        ),
+    ];
+    for failure in failures {
+        assert!(
+            failure.is_some(),
+            "a case passed a store that forgets across handles"
+        );
+    }
 }

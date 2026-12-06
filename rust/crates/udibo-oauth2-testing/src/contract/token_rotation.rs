@@ -50,6 +50,9 @@ macro_rules! run_token_rotation_contract_tests {
                 does_not_hold_rotation_another,
                 leaves_parent_live_persists_nothing,
                 rolls_claim_back_insert_fails,
+                rotates_token_after_writer_closes,
+                one_successor_across_n_independent_handles,
+                independent_handles_not_covered,
             ]
         );
     };
@@ -565,4 +568,94 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture>(fixture: &F) {
         Some(retry.refresh_token.expose_secret()),
         "a failed rotation must release the family"
     );
+}
+
+async fn saved_through_closed_handle<F: ClaimFixture>(
+    fixture: &F,
+    setup: &Setup<F>,
+    family_id: &str,
+) -> Option<Member<F>> {
+    let writer = fixture.open_handle().await?;
+    let member = member(setup, family_id);
+    writer
+        .token_store()
+        .save_refresh_token(member.clone())
+        .await
+        .unwrap();
+    drop(writer);
+    Some(member)
+}
+
+/// Rotates a refresh token saved through one handle after that handle
+/// closes, so the worker answering a refresh rotates what another worker
+/// saved.
+/// [contract:token-rotation/independent-handles/rotates-token-after-writer-closes]
+pub async fn rotates_token_after_writer_closes<F: ClaimFixture>(fixture: &F) {
+    let setup = setup(fixture).await;
+    let family = fixture.make_family_id();
+    let Some(parent) = saved_through_closed_handle(fixture, &setup, &family).await else {
+        return;
+    };
+    let successor = member(&setup, &family);
+    let reader = fixture.open_handle().await.unwrap();
+    let rotated = reader
+        .token_store()
+        .rotate(&parent, successor.clone())
+        .await
+        .unwrap();
+    drop(reader);
+    assert_eq!(
+        refresh_of(rotated.as_ref()),
+        Some(successor.refresh_token.expose_secret()),
+        "a refresh token must outlive the worker connection that saved it"
+    );
+    assert!(!parent_live(fixture, &parent).await);
+}
+
+/// Gives a refresh token exactly one successor across
+/// [`CONCURRENT_CALLERS`](super::CONCURRENT_CALLERS) independent handles
+/// rotating it at once.
+/// [contract:token-rotation/independent-handles/one-successor-n-handles]
+pub async fn one_successor_across_n_independent_handles<F: ClaimFixture>(fixture: &F) {
+    let setup = setup(fixture).await;
+    let family = fixture.make_family_id();
+    let Some(parent) = saved_through_closed_handle(fixture, &setup, &family).await else {
+        return;
+    };
+    let successors: Vec<_> = (0..super::CONCURRENT_CALLERS)
+        .map(|_| member(&setup, &family))
+        .collect();
+    let mut handles = Vec::with_capacity(super::CONCURRENT_CALLERS);
+    for _ in 0..super::CONCURRENT_CALLERS {
+        handles.push(fixture.open_handle().await.unwrap());
+    }
+    let results = race(|caller| {
+        handles[caller]
+            .token_store()
+            .rotate(&parent, successors[caller].clone())
+    })
+    .await;
+    drop(handles);
+    assert_eq!(
+        results
+            .into_iter()
+            .filter(|result| matches!(result, Ok(Some(_))))
+            .count(),
+        1,
+        "workers with their own connections rotating one refresh token at once must not each mint a successor"
+    );
+    let mut all = vec![&parent];
+    all.extend(successors.iter());
+    assert_eq!(live(fixture, &all).await.len(), 1);
+}
+
+/// Names what goes unchecked when the fixture opens no independent handles:
+/// a refresh token's survival and single rotation across workers.
+/// [contract:token-rotation/independent-handles-not-covered]
+pub async fn independent_handles_not_covered<F: ClaimFixture>(fixture: &F) {
+    if fixture.open_handle().await.is_none() {
+        eprintln!(
+            "not covered: independent handles, so a refresh token's survival and single rotation across workers is unchecked"
+        );
+    }
 }

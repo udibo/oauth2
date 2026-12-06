@@ -16,8 +16,8 @@ use udibo_oauth2::services::{
 };
 use udibo_oauth2_testing::contract::{
     AuthorizationCodeFixture, ClaimBarrier, ClaimFixture, ContractTokenStore,
-    DeviceAuthorizationFixture, DpopReplayStoreFixture, Fixture, ServicesFixture,
-    TokenGeneratorFixture, TokenPolicyFixture, TokenReaderCase, TokenReaderFixture,
+    DeviceAuthorizationFixture, DpopReplayStoreFixture, Fixture, OpenStoreHandle, ServicesFixture,
+    StoreHandle, TokenGeneratorFixture, TokenPolicyFixture, TokenReaderCase, TokenReaderFixture,
     TokenStoreFixture,
 };
 use udibo_oauth2_testing::{
@@ -74,6 +74,50 @@ pub trait TokenShape: Send + Sync + Sized + 'static {
         codes: Arc<MemoryAuthorizationCodeService<App>>,
         devices: Arc<MemoryDeviceAuthorizationService<App>>,
     ) -> (Arc<dyn ContractTokenStore<App>>, Option<ClaimBarrier>);
+
+    /// Whether [`ClaimFixture::open_handle`] opens empty stores of its own,
+    /// as a durable store that keeps writes in each connection would.
+    fn forgets_across_handles() -> bool {
+        false
+    }
+}
+
+/// A handle onto [`Memory`]'s stores: the same stores, or empty ones.
+pub struct MemoryHandle {
+    tokens: Arc<dyn ContractTokenStore<App>>,
+    codes: Arc<dyn AuthorizationCodeService<App>>,
+    devices: Arc<dyn DeviceAuthorizationService<App>>,
+}
+
+impl StoreHandle<App> for MemoryHandle {
+    fn token_store(&self) -> &dyn ContractTokenStore<App> {
+        self.tokens.as_ref()
+    }
+
+    fn authorization_code_service(&self) -> Option<&dyn AuthorizationCodeService<App>> {
+        Some(self.codes.as_ref())
+    }
+
+    fn device_authorization_service(&self) -> Option<&dyn DeviceAuthorizationService<App>> {
+        Some(self.devices.as_ref())
+    }
+}
+
+/// A store whose handles each open empty stores.
+pub struct Forgetful;
+
+impl TokenShape for Forgetful {
+    fn build(
+        tokens: Arc<MemoryTokenStore<App>>,
+        _codes: Arc<MemoryAuthorizationCodeService<App>>,
+        _devices: Arc<MemoryDeviceAuthorizationService<App>>,
+    ) -> (Arc<dyn ContractTokenStore<App>>, Option<ClaimBarrier>) {
+        (tokens, None)
+    }
+
+    fn forgets_across_handles() -> bool {
+        true
+    }
 }
 
 /// The in-memory token store as it is.
@@ -224,6 +268,26 @@ impl<S: TokenShape> TokenStoreFixture for Memory<S> {
 impl<S: TokenShape> ClaimFixture for Memory<S> {
     fn claim_barrier(&self) -> Option<&ClaimBarrier> {
         self.barrier.as_ref()
+    }
+
+    fn open_handle(&self) -> OpenStoreHandle<'_, App> {
+        Box::pin(async move {
+            let handle: Box<dyn StoreHandle<App>> = if S::forgets_across_handles() {
+                let empty = Memory::<Plain>::new().await;
+                Box::new(MemoryHandle {
+                    tokens: empty.tokens,
+                    codes: empty.code_service,
+                    devices: empty.device_service,
+                })
+            } else {
+                Box::new(MemoryHandle {
+                    tokens: self.tokens.clone(),
+                    codes: self.code_service.clone(),
+                    devices: self.device_service.clone(),
+                })
+            };
+            Some(handle)
+        })
     }
 }
 

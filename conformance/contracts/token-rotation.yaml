@@ -49,3 +49,15 @@ cases:
     rule: "Rolls the claim back when the insert fails after it"
     kind: fault
     guards: "A claim that commits even though the token insert after it failed."
+  - id: token-rotation/independent-handles/rotates-token-after-writer-closes
+    rule: "independent handles: rotates a refresh token saved through one handle after that handle closes"
+    kind: behavior
+    guards: "A durable store that keeps a refresh token only in the connection that saved it, so the worker answering the refresh cannot rotate it."
+  - id: token-rotation/independent-handles/one-successor-n-handles
+    rule: "independent handles: gives a refresh token exactly one successor across 8 independent handles rotating it at once"
+    kind: race
+    guards: "A durable store whose rotate lets several workers with their own connections each mint a successor for one refresh token."
+  - id: token-rotation/independent-handles-not-covered
+    rule: "Not run across independent handles: a refresh token's survival and single rotation across workers is not covered (no openHandle)"
+    kind: race
+    guards: "Documents that an in-memory or single-handle fixture leaves cross-worker rotation untested."

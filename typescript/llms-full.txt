@@ -5882,6 +5882,15 @@ runCodeExchangeContractTests<{ client: AppClient; user: AppUser }>({
 });
 ```
 
+For a store several workers share through their own database connections,
+also pass `openHandle(services)`, which builds the whole service set again on
+a new connection to the same database, and `closeHandle(services)`, which
+closes it. `runCodeExchangeContractTests`, `runDeviceCodeExchangeContractTests`
+and `runTokenRotationContractTests` then check that what one connection saved
+survives it closing, and that eight connections claiming one code, device code
+or refresh token at once hand it to exactly one. Without `openHandle` each
+suite registers an ignored case naming what is not covered.
+
 In addition to the shared contracts, test your adapter's transaction boundaries:
 
 - Two consumers of one OTP/code/refresh token cannot both succeed.

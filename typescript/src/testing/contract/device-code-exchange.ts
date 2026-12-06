@@ -132,6 +132,29 @@ export interface DeviceCodeExchangeContractOptions<
    * it well above that latency for a store backed by a remote database.
    */
   blockedAfterMs?: number;
+  /**
+   * For a durable store that several processes share, opens a new handle
+   * onto the backing store this test's `makeServices` set up: the whole
+   * service set again, each with its own connection, as a fresh worker would
+   * build it. The suite then checks that an authorization approved through
+   * one handle can be exchanged after that handle closes, and that several
+   * other handles exchanging it at once hand it to exactly one of them.
+   * Leave it out for an in-memory store; the suite registers an ignored case
+   * naming what is not covered.
+   */
+  openHandle?(
+    services: DeviceCodeExchangeContractServices<App>,
+  ):
+    | Promise<DeviceCodeExchangeContractServices<App>>
+    | DeviceCodeExchangeContractServices<App>;
+  /**
+   * Closes a handle {@linkcode DeviceCodeExchangeContractOptions.openHandle}
+   * opened, releasing its connections, even when the test fails. Defaults to
+   * doing nothing.
+   */
+  closeHandle?(
+    services: DeviceCodeExchangeContractServices<App>,
+  ): Promise<void> | void;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
   /**
@@ -208,9 +231,11 @@ export function runDeviceCodeExchangeContractTests<
         },
       };
 
+      let services: DeviceCodeExchangeContractServices<App>;
+
       beforeEach(async () => {
         armed = undefined;
-        const services = await options.makeServices(barriers);
+        services = await options.makeServices(barriers);
         deviceService = services.deviceAuthorizationService;
         tokenService = services.tokenService;
         user = makeUser(1);
@@ -237,21 +262,21 @@ export function runDeviceCodeExchangeContractTests<
         return result.kind === "exchanged" ? result.token : undefined;
       }
 
-      async function approved(): Promise<DeviceAuthorization<App>> {
+      async function approved(
+        store: DeviceAuthorizationService<App> = deviceService,
+      ): Promise<DeviceAuthorization<App>> {
         const authorization: DeviceAuthorization<App> = {
-          deviceCode: await deviceService.generateDeviceCode(client),
-          userCode: await deviceService.generateUserCode(client),
-          expiresAt: await deviceService.expiresAt(client),
+          deviceCode: await store.generateDeviceCode(client),
+          userCode: await store.generateUserCode(client),
+          expiresAt: await store.expiresAt(client),
           client,
-          interval: deviceService.interval,
+          interval: store.interval,
         };
-        await deviceService.save(authorization);
-        const byUserCode = await deviceService.getByUserCode(
-          authorization.userCode,
-        );
+        await store.save(authorization);
+        const byUserCode = await store.getByUserCode(authorization.userCode);
         assert(byUserCode, "getByUserCode should resolve what was saved");
-        await deviceService.approve(deviceAuthorizationKey(byUserCode), user);
-        const byDeviceCode = await deviceService.getByDeviceCode(
+        await store.approve(deviceAuthorizationKey(byUserCode), user);
+        const byDeviceCode = await store.getByDeviceCode(
           authorization.deviceCode,
         );
         assert(byDeviceCode, "getByDeviceCode should resolve what was saved");
@@ -471,6 +496,88 @@ export function runDeviceCodeExchangeContractTests<
         expect((await exchange(authorization, retry))?.accessToken).toBe(
           retry.accessToken,
         );
+      });
+
+      describe("independent handles", () => {
+        const openHandle = options.openHandle;
+        if (!openHandle) {
+          it.skip("not run across independent handles — an authorization's survival and single redemption across workers is not covered (no openHandle) [contract:device-code-exchange/independent-handles-not-covered]", () => {});
+          return;
+        }
+        const open = openHandle;
+
+        async function withHandles<T>(
+          count: number,
+          use: (
+            handles: DeviceCodeExchangeContractServices<App>[],
+          ) => Promise<T>,
+        ): Promise<T> {
+          const handles: DeviceCodeExchangeContractServices<App>[] = [];
+          try {
+            while (handles.length < count) handles.push(await open(services));
+            return await use(handles);
+          } finally {
+            await Promise.all(
+              handles.map((handle) => options.closeHandle?.(handle)),
+            );
+          }
+        }
+
+        function approvedThroughClosedHandle(): Promise<
+          DeviceAuthorization<App>
+        > {
+          return withHandles(1, ([writer]) =>
+            approved(writer!.deviceAuthorizationService),
+          );
+        }
+
+        it("exchanges an authorization approved through one handle after that handle closes [contract:device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes]", async () => {
+          const authorization = await approvedThroughClosedHandle();
+          const token = await tokenFor();
+          const result = await withHandles(1, ([reader]) =>
+            reader!.tokenService.exchangeDeviceCode(
+              authorization.deviceCode,
+              authorization,
+              token,
+            ),
+          );
+          expect(
+            result.kind,
+            "an approval must outlive the worker connection that saved it",
+          ).toBe("exchanged");
+          expect(await live([token])).toStrictEqual([token.accessToken]);
+        });
+
+        it(`hands an authorization to exactly one of ${CONCURRENT_CALLERS} independent handles exchanging it at once [contract:device-code-exchange/independent-handles/hands-authorization-exactly-n-handles]`, async () => {
+          const authorization = await approvedThroughClosedHandle();
+          const tokens = await Promise.all(
+            Array.from({ length: CONCURRENT_CALLERS }, () => tokenFor()),
+          );
+          const results = await withHandles(CONCURRENT_CALLERS, (handles) =>
+            Promise.all(
+              handles.map((handle, index) =>
+                handle.tokenService.exchangeDeviceCode(
+                  authorization.deviceCode,
+                  authorization,
+                  tokens[index]!,
+                ),
+              ),
+            ),
+          );
+          const winners = results.flatMap((result, index) =>
+            result.kind === "exchanged" ? [tokens[index]!.accessToken] : [],
+          );
+          expect(
+            winners,
+            "workers with their own connections polling one device code at " +
+              "once must not each receive a token",
+          ).toHaveLength(1);
+          expect(
+            results.filter((result) => result.kind === "claimed"),
+          ).toHaveLength(CONCURRENT_CALLERS - 1);
+          expect(await live(tokens)).toStrictEqual(winners);
+          expect(await claimable(authorization)).toBe(false);
+        });
       });
     },
   );

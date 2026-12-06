@@ -1,5 +1,14 @@
 # Missing contract behavior. CI requires a passing result or an entry here.
-ids: []
+ids:
+  - code-exchange/independent-handles/exchanges-code-after-writer-closes
+  - code-exchange/independent-handles/hands-code-exactly-n-handles
+  - code-exchange/independent-handles-not-covered
+  - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
+  - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
+  - device-code-exchange/independent-handles-not-covered
+  - token-rotation/independent-handles/rotates-token-after-writer-closes
+  - token-rotation/independent-handles/one-successor-n-handles
+  - token-rotation/independent-handles-not-covered
 
 # These shared cases describe other adapter profiles. The Go contract kit
 # reports them as skipped. CI requires each named counterpart to pass in the

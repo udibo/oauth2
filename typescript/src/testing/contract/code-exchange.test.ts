@@ -88,7 +88,13 @@ describe("runCodeExchangeContractTests with default options", () => {
       ].toSorted(),
     );
     expect(
-      run.tests.filter((test) => test.status === "skipped"),
+      run.tests.filter(
+        (test) =>
+          test.status === "skipped" &&
+          !test.fullName.endsWith(
+            "independent handles not run across independent handles — a code's survival and single redemption across workers is not covered (no openHandle)",
+          ),
+      ),
       "a held case must fail, never skip, when the store is not opted out",
     ).toStrictEqual([]);
   });
@@ -130,4 +136,28 @@ describe("runCodeExchangeContractTests catches a store whose racing call arrives
       ).toStrictEqual([...failing].sort());
     });
   }
+});
+
+describe("runCodeExchangeContractTests with openHandle", () => {
+  it("fails durable stores that lose a code with its handle or hand it to two handles", async () => {
+    const run = await runSuiteInChild(
+      "src/testing/contract/_test_handle_code_exchange.ts",
+    );
+    const failed = run.tests
+      .filter((test) => test.status === "failed")
+      .map((test) => test.fullName)
+      .sort();
+
+    expect(
+      run.exitCode,
+      `the suite must fail these stores:\n${run.output}`,
+    ).not.toBe(0);
+    expect(failed).toStrictEqual(
+      [
+        "a durable code store that keeps codes in each handle independent handles exchanges a code saved through one handle after that handle closes",
+        "a durable code store that keeps codes in each handle independent handles hands a code to exactly one of 8 independent handles exchanging it at once",
+        "a durable store whose exchange reads the code, yields, then deletes it independent handles hands a code to exactly one of 8 independent handles exchanging it at once",
+      ].sort(),
+    );
+  });
 });

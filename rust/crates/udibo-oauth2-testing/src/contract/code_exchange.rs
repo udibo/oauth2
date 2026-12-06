@@ -60,6 +60,9 @@ macro_rules! run_code_exchange_contract_tests {
                 does_not_hold_exchange_another,
                 leaves_code_claimable_persists_nothing,
                 rolls_claim_back_insert_fails,
+                exchanges_code_after_writer_closes,
+                hands_code_to_exactly_one_of_n_independent_handles,
+                independent_handles_not_covered,
             ]
         );
     };
@@ -715,4 +718,109 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture + AuthorizationCodeFi
         Some(retry.access_token.expose_secret()),
         "a failed exchange must release the code"
     );
+}
+
+const NO_CODE_STORE: &str =
+    "a StoreHandle for the code-exchange suite must offer authorization_code_service";
+
+async fn code_saved_through_closed_handle<F: ClaimFixture + AuthorizationCodeFixture>(
+    fixture: &F,
+    setup: &Setup<F>,
+) -> Option<Saved<F>> {
+    let writer = fixture.open_handle().await?;
+    let saved = new_code(fixture, setup).await;
+    writer
+        .authorization_code_service()
+        .expect(NO_CODE_STORE)
+        .save(saved.code.clone())
+        .await
+        .unwrap();
+    drop(writer);
+    Some(saved)
+}
+
+/// Exchanges a code saved through one handle after that handle closes, so
+/// the worker answering the token request redeems what another worker
+/// saved.
+/// [contract:code-exchange/independent-handles/exchanges-code-after-writer-closes]
+pub async fn exchanges_code_after_writer_closes<F: ClaimFixture + AuthorizationCodeFixture>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let Some(saved) = code_saved_through_closed_handle(fixture, &setup).await else {
+        return;
+    };
+    let token = token_for(&setup, &saved);
+    let reader = fixture.open_handle().await.unwrap();
+    let exchanged = exchanged_code(reader.token_store(), &saved.code, token.clone())
+        .await
+        .unwrap();
+    drop(reader);
+    assert!(
+        exchanged.is_some(),
+        "a code must outlive the worker connection that saved it"
+    );
+    assert_eq!(live(fixture, &[&token]).await, values(&[&token]));
+}
+
+/// Hands a code to exactly one of [`CONCURRENT_CALLERS`](super::CONCURRENT_CALLERS)
+/// independent handles exchanging it at once. Every handle is opened before
+/// any exchange starts, and the exchanges run as concurrent futures on the
+/// case's own executor.
+/// [contract:code-exchange/independent-handles/hands-code-exactly-n-handles]
+pub async fn hands_code_to_exactly_one_of_n_independent_handles<
+    F: ClaimFixture + AuthorizationCodeFixture,
+>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let Some(saved) = code_saved_through_closed_handle(fixture, &setup).await else {
+        return;
+    };
+    let tokens: Vec<_> = (0..super::CONCURRENT_CALLERS)
+        .map(|_| token_for(&setup, &saved))
+        .collect();
+    let mut handles = Vec::with_capacity(super::CONCURRENT_CALLERS);
+    for _ in 0..super::CONCURRENT_CALLERS {
+        handles.push(fixture.open_handle().await.unwrap());
+    }
+    let results = race(|caller| {
+        exchanged_code(
+            handles[caller].token_store(),
+            &saved.code,
+            tokens[caller].clone(),
+        )
+    })
+    .await;
+    drop(handles);
+    assert!(
+        results.iter().all(Result::is_ok),
+        "a losing exchange_code must answer Claimed, not refuse or fail: {results:?}"
+    );
+    let winners: Vec<String> = results
+        .into_iter()
+        .filter_map(|result| result.ok().flatten())
+        .map(|token| token.access_token.expose_secret().to_owned())
+        .collect();
+    assert_eq!(
+        winners.len(),
+        1,
+        "workers with their own connections exchanging one code at once must not each receive a token"
+    );
+    let all: Vec<_> = tokens.iter().collect();
+    assert_eq!(live(fixture, &all).await, winners);
+    assert!(!claimable(fixture, &saved).await);
+}
+
+/// Names what goes unchecked when the fixture opens no independent handles:
+/// a code's survival and single redemption across workers.
+/// [contract:code-exchange/independent-handles-not-covered]
+pub async fn independent_handles_not_covered<F: ClaimFixture + AuthorizationCodeFixture>(
+    fixture: &F,
+) {
+    if fixture.open_handle().await.is_none() {
+        eprintln!(
+            "not covered: independent handles, so a code's survival and single redemption across workers is unchecked"
+        );
+    }
 }
