@@ -1,6 +1,6 @@
 [package]
 name = "udibo-oauth2-cli"
-description = "The udibo-oauth2 command line: generate signing keys and inspect tokens."
+description = "The udibo-oauth2 command line: generate and rotate OpenID Connect signing keys."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
@@ -12,7 +12,12 @@ categories.workspace = true
 keywords.workspace = true
 
 [dependencies]
-udibo-oauth2.workspace = true
+serde_json.workspace = true
+udibo-oauth2 = { workspace = true, features = ["authorization"] }
+
+[dev-dependencies]
+futures-executor.workspace = true
+serde.workspace = true
 
 [features]
 default = ["aws-lc-rs"]

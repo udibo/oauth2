@@ -39,11 +39,11 @@ const contractInputs: Record<string, string> = {
   LockoutStoreContractOptions: "fixture factory passed to contracttest.Lockouts",
   AuthRequestStorageContractOptions: "fixture factories passed to contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests",
   DiscoveryCacheContractOptions: "fixture factory passed to contracttest.DiscoveryCache",
-  SessionStoreContractOptions: "fixture factory passed to contracttest.BFFSessions",
-  ListableSessionServiceContractFixture: "contracttest.BFFSessionStore and an injected clock",
-  ListableSessionServiceContractOptions: "fixture factory passed to contracttest.BFFSessions",
-  RevocableSessionServiceContractFixture: "contracttest.BFFSessionStore and an injected clock",
-  RevocableSessionServiceContractOptions: "fixture factory passed to contracttest.BFFSessions",
+  SessionStoreContractOptions: "factory returning contracttest.SessionFixture",
+  ListableSessionServiceContractFixture: "contracttest.SessionFixture",
+  ListableSessionServiceContractOptions: "factory returning contracttest.SessionFixture",
+  RevocableSessionServiceContractFixture: "contracttest.SessionFixture",
+  RevocableSessionServiceContractOptions: "factory returning contracttest.SessionFixture",
 };
 
 const implemented: Record<string, string> = {
@@ -101,6 +101,9 @@ const implemented: Record<string, string> = {
   SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
   generateSigningKey: "GenerateSigningKey", GenerateSigningKeyOptions: "algorithm argument to GenerateSigningKey",
   exportSigningKeyJwk: "json.Marshal on the private jose.JSONWebKey", importSigningKeyJwk: "ImportSigningKey",
+  SigningKeyProvider: "SigningKeyProvider and NewKeyedAuthorizationServer",
+  JwtAccessTokenClient: "RegisteredClient.AccessTokenFormat and AccessTokenAlgorithm",
+  publicSuffixListInfo: "PublicSuffixListInfo",
   StaticSigningKeyProvider: "NewSigningKeys", RotatingSigningKeyProvider: "NewRotatingSigningKeys",
   DEFAULT_MAX_ID_TOKEN_BYTES: "DefaultMaxIDTokenBytes", DEFAULT_MAX_ACCESS_TOKEN_BYTES: "DefaultMaxAccessTokenBytes",
   checkClientTokenSizes: "CheckClientTokenSizes", CheckClientTokenSizesOptions: "TokenSizeOptions", ClientTokenSizes: "ClientTokenSizes", TokenSize: "TokenSize",
@@ -256,6 +259,7 @@ const implemented: Record<string, string> = {
   TokenStore: "TokenStore", TokenGenerator: "TokenGenerator", TokenPolicy: "TokenPolicy",
   opaqueTokenGenerator: "OpaqueTokenGenerator", defaultTokenPolicy: "NewDefaultTokenPolicy",
   DefaultTokenPolicyOptions: "TokenPolicyOptions", DiscoveryCache: "DiscoveryCache",
+  MemoryDiscoveryCacheOptions: "NewMemoryDiscoveryCache, DefaultDiscoveryTTL, DefaultDiscoveryCacheMaxEntries and DiscoveryNeverExpires",
   DiscoveryCacheEntry: "DiscoveryEntry", MemoryDiscoveryCache: "MemoryDiscoveryCache",
   CombinedTokenReader: "CombinedTokenReader", CombinedTokenReaderOptions: "CombinedTokenReaderOptions",
   IntrospectionTokenReader: "IntrospectionTokenReader", JwksTokenReader: "JWKSTokenReader",
@@ -283,7 +287,7 @@ const implemented: Record<string, string> = {
   BackchannelLogoutSubject: "LogoutSubject", HonoBffBackchannelOptions: "bff.BackchannelLogoutOptions",
   BackchannelLogoutStore: "bff.BackchannelLogoutStore", supportsBackchannelLogout: "bff.BackchannelLogoutOptions.Store (required interface)",
   runSessionStoreContractTests:"contracttest.BFFSessions",
-  runRevocableSessionServiceContractTests:"contracttest.BFFSessions",runListableSessionServiceContractTests:"contracttest.BFFSessions",
+  runRevocableSessionServiceContractTests:"contracttest.RevocableSessions",runListableSessionServiceContractTests:"contracttest.ListableSessions",IdentitySessionContractState:"contracttest.SessionState",
   DEFAULT_PASSKEY_ALGORITHMS: "passkey.DefaultAlgorithms", PASSKEY_AMR: "passkey.AMR", PasskeyAlgorithm: "passkey.Algorithm",
   PasskeyRegistrationOptions: "passkey.Ceremony.Options", PasskeyAuthenticationOptions: "passkey.Ceremony.Options",
   PasskeyRegistrationResponse: "passkey.RegistrationResponse", PasskeyAuthenticationResponse: "raw JSON passed to passkey.Service.FinishAuthentication",
@@ -317,6 +321,9 @@ const implemented: Record<string, string> = {
   runMfaStoreContractTests:"contracttest.MFA",
   runTokenExchangeContractTests:"contracttest.Delegation",
   runDeviceAuthorizationServiceContractTests: "contracttest.DeviceAuthorizations and issuer code generation test",
+  runCodeExchangeContractTests: "contracttest.CodeExchange, CodeClaims, HeldClaims and grant replay integration tests",
+  runDeviceCodeExchangeContractTests: "contracttest.CodeExchange, CodeClaims and HeldClaims",
+  runTokenGeneratorContractTests: "contracttest.TokenGenerator", runTokenPolicyContractTests: "contracttest.TokenPolicy",
   runDiscoveryCacheContractTests: "contracttest.DiscoveryCache",
   runDpopTokenStorageContractTests: "contracttest.DPoPTokenStorage",
   runDpopReplayStoreContractTests: "contracttest.DPoPReplayStore",
@@ -334,8 +341,6 @@ const partial: Record<string, [string, number]> = {
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
 
 
-  MemoryDiscoveryCacheOptions: ["NewMemoryDiscoveryCache parameters", 423],
-
   AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],
   DirectClient: ["DirectClient", 424], DirectClientOptions: ["DirectClientOptions", 424],
 
@@ -343,10 +348,6 @@ const partial: Record<string, [string, number]> = {
   ResourceServerOptions: ["ResourceServerOptions", 425], AuthenticatedContext: ["RequestToken", 425],
   HonoResourceServer: ["net/http resource handlers", 425], ExpressResourceServer: ["net/http resource handlers", 425],
   HonoAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427], ExpressAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427],
-  runCodeExchangeContractTests: ["contracttest.CodeExchange and CodeClaims", 423],
-  runDeviceCodeExchangeContractTests: ["contracttest.CodeExchange and CodeClaims", 423],
-  runTokenGeneratorContractTests: ["contracttest.TokenGenerator", 423],
-  runTokenPolicyContractTests: ["contracttest.TokenPolicy", 423],
 };
 
 function issue(n: number): string {

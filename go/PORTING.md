@@ -812,8 +812,28 @@ Node dependencies first. The kit serves the Go handler on a test-only loopback
 listener and runs the original assertions in Vitest. It includes the adapter
 in the Go module and rejects failed or skipped cases.
 
+A `SigningKeyProvider` returns an immutable `SigningKeys` snapshot. Use
+`NewKeyedAuthorizationServer` to bind the snapshot to one complete HTTP
+request, including discovery, JWKS, token generation and grant processing.
+The builder retains the application's stores across rotations. A failed key
+lookup refuses the request. Standalone JWT generators accept the same
+provider. `PublicSuffixListInfo()` reports the exact snapshot from the
+compiled Go public suffix dependency.
+
 Introspection and JWKS readers accept a `ClaimProjection` when application
 models need verified extension fields. The reader checks each model ID against
 the original claim. Each callback gets its own copy. The introspection reader
 bounds the HTTP call to five seconds and 64 KiB by default. Configure its
 `Timeout` or `MaxResponseBytes` to use another positive bound.
+
+A direct client holds a validated discovery document until the exact expiry
+reported by an external cache. Concurrent callers share one resolution.
+Use `DiscoveryNeverExpires` for an explicitly unlimited cache lifetime.
+`MemoryDiscoveryCache.Clear` drops retained entries and leaves callers
+already waiting on a load attached to it.
+
+Identity store authors can run `contracttest.RevocableSessions` and
+`contracttest.ListableSessions` independently. A `SessionFixture` seeds
+application-owned display IDs and reports whether their credentials are still
+live, including revoked, expired and idle-timed-out states. The BFF contract
+uses the same suites with its native cookies and public session IDs.
