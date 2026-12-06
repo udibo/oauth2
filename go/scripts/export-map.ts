@@ -106,6 +106,8 @@ const implemented: Record<string, string> = {
   SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
   generateSigningKey: "GenerateSigningKey", GenerateSigningKeyOptions: "algorithm argument to GenerateSigningKey",
   exportSigningKeyJwk: "json.Marshal on the private jose.JSONWebKey", importSigningKeyJwk: "ImportSigningKey",
+  AuthorizationServer: "AuthorizationServer and NewKeyedAuthorizationServer", AuthorizationServerOptions: "AuthorizationServerOptions",
+  HonoAuthorizationServer: "AuthorizationServer.ServeHTTP", ExpressAuthorizationServer: "AuthorizationServer.ServeHTTP",
   SigningKeyProvider: "SigningKeyProvider and NewKeyedAuthorizationServer",
   JwtAccessTokenClient: "RegisteredClient.AccessTokenFormat and AccessTokenAlgorithm",
   publicSuffixListInfo: "PublicSuffixListInfo",
@@ -227,6 +229,14 @@ const implemented: Record<string, string> = {
   Client: "Client", User: "User", Token: "Token",
   IntrospectionTokenReaderOptions: "IntrospectionTokenReader, ClaimProjection and DirectClientOptions",
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
+  createFakeTenant: "tenant.New", FakeTenant: "tenant.Tenant", FakeTenantOptions: "tenant.Options",
+  FakeTenantClient: "tenant.Client", FakeTenantUser: "tenant.User",
+  runTenantContractTests: "contracttest.Tenant", TenantContractFixture: "contracttest.TenantFixture",
+  TenantContractOptions: "contracttest.TenantOptions", TenantContractClient: "tenant.Client",
+  TenantContractMachineClientOptions: "tenant.Client.Scopes, MachinePermissions and Secret",
+  TenantContractMachinePermission: "tenant.Client.MachinePermissions",
+  TenantContractProfile: "tenant.User", TenantContractSignInOptions: "tenant.SignIn and the contract browser cookie",
+  TenantContractTokens: "ClientToken returned through the tenant token endpoint",
   FakeTenantOrganization: "tenant.Organization", FakeTenantMembership: "tenant.Membership",
   FakeTenantSignIn: "tenant.SignIn and Tenant.SignInAs",
   FakeTenantLinkedAccount: "tenant.LinkedAccount and Tenant.LinkAccount",
@@ -333,18 +343,8 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
-  createFakeTenant: ["tenant.New", 434], FakeTenant: ["tenant.Tenant", 434], FakeTenantOptions: ["tenant.Options",434],
-  FakeTenantUser: ["tenant.User",434], FakeTenantClient: ["tenant.Client",434],
-
-
-
-  AuthorizationCodeGrant: ["AuthorizationCodeGrant", 428],
-  AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
-
-
-  AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],
-
-  HonoAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427], ExpressAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427],
+  AuthorizationCodeGrant: ["AuthorizationCodeGrant (mandatory PKCE)", 613],
+  AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant, including Authenticate, Consent and IssueCode (mandatory PKCE)", 613],
 };
 
 function issue(n: number): string {
