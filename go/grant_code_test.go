@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/udibo/oauth2/go"
@@ -161,21 +163,42 @@ func TestAuthorizationCodeGrantReplay(t *testing.T) {
 				token *oauth2.Token
 				err   error
 			}
-			exchange := func() result {
-				token, err := (oauth2.AuthorizationCodeGrant{}).Exchange(t.Context(), s, c, r)
+			exchange := func(ctx context.Context) result {
+				token, err := (oauth2.AuthorizationCodeGrant{}).Exchange(ctx, s, c, r)
 				return result{token, err}
 			}
 			var a, b result
 			if tc.concurrent {
-				start := make(chan struct{})
-				out := make(chan result, 1)
-				go func() { <-start; out <- exchange() }()
-				close(start)
-				b = exchange()
-				a = <-out
+				synctest.Test(t, func(t *testing.T) {
+					store := &heldInsertStore{MemoryTokenStore: base}
+					s.AuthorizationCodes = store
+					reached, release := store.hold(false)
+					release = sync.OnceFunc(release)
+					defer release()
+					first, second := make(chan result, 1), make(chan result, 1)
+					go func() { first <- exchange(t.Context()) }()
+					<-reached
+					go func() { second <- exchange(t.Context()) }()
+					synctest.Wait()
+					select {
+					case <-second:
+						t.Fatal("replay finished before the first insertion committed")
+					default:
+					}
+					ctx, cancel := context.WithCancel(t.Context())
+					canceled := make(chan result, 1)
+					go func() { canceled <- exchange(ctx) }()
+					synctest.Wait()
+					cancel()
+					if got := <-canceled; !errors.Is(got.err, context.Canceled) || got.token != nil {
+						t.Fatal("waiting exchange ignored cancellation", got.err)
+					}
+					release()
+					a, b = <-first, <-second
+				})
 			} else {
-				a = exchange()
-				b = exchange()
+				a = exchange(t.Context())
+				b = exchange(t.Context())
 			}
 			if a.err != nil {
 				a, b = b, a

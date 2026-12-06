@@ -34,7 +34,7 @@ type codeTokens struct {
 // and device indexes share the token mutex so a claim and insert commit together.
 type MemoryTokenStore struct {
 	mu                       sync.Mutex
-	inFlight                 sync.Map // memoryClaim -> struct{}
+	inFlight                 sync.Map // memoryClaim -> chan struct{}
 	now                      Clock
 	lookup                   ModelLookup
 	access, refresh, revoked map[string]*storedToken
@@ -53,19 +53,24 @@ func NewMemoryTokenStore(now Clock, lookup ModelLookup) (*MemoryTokenStore, erro
 }
 
 // Reserve one presented credential while application-owned models are being
-// snapshotted. A competing caller can observe the claim without waiting for a
-// model callback. Only the final locked operation changes persisted indexes.
+// snapshotted. Authorization-code replays must see the result of the first
+// transaction before the grant runs its bound token revocation check.
 type memoryClaim struct {
 	grant GrantType
 	key   string
 }
 
-func (s *MemoryTokenStore) reserve(grant GrantType, key string) (release func(), ok bool) {
+func (s *MemoryTokenStore) reserve(grant GrantType, key string) (release func(), pending <-chan struct{}) {
 	claim := memoryClaim{grant, key}
-	if _, loaded := s.inFlight.LoadOrStore(claim, struct{}{}); loaded {
-		return nil, false
+	done := make(chan struct{})
+	current, loaded := s.inFlight.LoadOrStore(claim, done)
+	if loaded {
+		return nil, current.(chan struct{})
 	}
-	return func() { s.inFlight.Delete(claim) }, true
+	return func() {
+		s.inFlight.Delete(claim)
+		close(done)
+	}, nil
 }
 
 func digest(value string) string {
@@ -355,8 +360,8 @@ func (s *MemoryTokenStore) Rotate(ctx context.Context, current string, next Toke
 		return false, err
 	}
 	key := digest(current)
-	release, ok := s.reserve(RefreshTokenGrantType, key)
-	if !ok {
+	release, pending := s.reserve(RefreshTokenGrantType, key)
+	if pending != nil {
 		return false, nil
 	}
 	defer release()
