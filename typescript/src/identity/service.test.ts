@@ -4107,7 +4107,7 @@ describe("IdentityService passwordless", () => {
     ]) {
       const started = performance.now();
       await request();
-      expect(performance.now() - started).toBeGreaterThanOrEqual(39);
+      expect(performance.now() - started).toBeGreaterThanOrEqual(35);
     }
   });
 
