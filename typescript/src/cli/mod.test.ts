@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -395,6 +395,43 @@ describe("runCli", () => {
 
     expect(await runCli(["oidc", "keygen", "--help"])).toStrictEqual(0);
     expect(String(log.mock.calls[0]?.[0])).toMatch(/Usage:/);
+  });
+
+  it("prints a command's options for --help after its name", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    expect(await runCli(["oidc", "rotate", "--help"])).toStrictEqual(0);
+    const rotateHelp = String(log.mock.calls[0]?.[0]);
+    for (const flag of [
+      "--keys",
+      "--out",
+      "--stdout",
+      "--token-lifetime",
+      "--alg",
+    ]) {
+      assert(rotateHelp.includes(flag), flag);
+    }
+    expect(await runCli(["oidc", "keygen", "-h"])).toStrictEqual(0);
+    expect(String(log.mock.calls[1]?.[0])).toContain(
+      "--alg <ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87>",
+    );
+    expect(await runCli(["idp", "dev", "--help"])).toStrictEqual(0);
+    expect(String(log.mock.calls[2]?.[0])).toContain("--unsafe-remote-access");
+  });
+
+  it("prints the package version for --version and -V", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const manifest = JSON.parse(
+      await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+    ) as { version: string };
+
+    for (const flag of ["--version", "-V"]) {
+      expect(await runCli([flag])).toStrictEqual(0);
+    }
+    expect(log.mock.calls.map((call) => call[0])).toStrictEqual([
+      `udibo-oauth2 ${manifest.version}`,
+      `udibo-oauth2 ${manifest.version}`,
+    ]);
   });
 
   it("fails on an unknown command", async () => {

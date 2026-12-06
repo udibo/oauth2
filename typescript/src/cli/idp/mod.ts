@@ -44,6 +44,30 @@ const VALUE_FLAGS = [
 ];
 const BOOLEAN_FLAGS = ["--unsafe-remote-access"];
 
+/** `idp dev --help`. */
+export function idpDevHelp(): string {
+  return [
+    "Usage: udibo-oauth2 idp dev [--config <file>] [--port <number>]",
+    "                            [--hostname <host>] [--issuer <url>]",
+    "                            [--admin-token <token>] [--unsafe-remote-access]",
+    "",
+    "Runs a local OpenID provider for development and CI, with seeded users and",
+    "clients and /__admin/ endpoints that mint tokens. State is in memory.",
+    "",
+    "Options:",
+    "  --config <file>         Config file. Default: a built-in demo config.",
+    "  --port <number>         Port to listen on. 0 picks a free port.",
+    "  --hostname <host>       Address to bind. Default: loopback.",
+    "  --issuer <url>          Issuer URL. Default: derived from the bind address.",
+    `  --admin-token <token>   Token for /__admin/ requests. Default:`,
+    `                          ${ADMIN_TOKEN_VARIABLE}, else a random one.`,
+    "  --unsafe-remote-access  Allow binding an address that is not loopback.",
+    "",
+    `${SIGNING_KEY_VARIABLE} holds the signing key; without it or a "signingKey"`,
+    "in the config, a key is generated for this process.",
+  ].join("\n");
+}
+
 function parseIdpDevArgs(args: string[]): IdpDevArgs {
   const parsed: IdpDevArgs = {};
   for (let index = 0; index < args.length; index++) {
