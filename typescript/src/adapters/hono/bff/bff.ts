@@ -638,8 +638,9 @@ export interface HonoBffOptions {
    * with your store and login step. A store for this mode should return a
    * new cookie value from the `sessionStore.update` that signs a user in (the
    * BFF then sets it), unless your login step already mints a fresh session
-   * id on success, so a pre-planted cookie can't survive authentication. The BFF keeps the inbound id because the record and every
-   * other reference to it belong to the app.
+   * id on success, so a pre-planted cookie can't survive authentication.
+   * The BFF keeps the inbound id because the record and every other
+   * reference to it belong to the app.
    */
   sessionMode?: "own" | "shared";
   /** Cookie attribute tweaks. */

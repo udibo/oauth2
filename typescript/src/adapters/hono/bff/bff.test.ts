@@ -4004,6 +4004,25 @@ describe("HonoBff", () => {
       expect(text).not.toContain(sentinel);
     });
 
+    it("keeps the discovery endpoint's own error out of the login response", async () => {
+      const sentinel = "sentinel-text-from-the-discovery-endpoint";
+      const app = discoveryFailingApp(() =>
+        Promise.resolve(
+          Response.json(
+            { error: "access_denied", error_description: sentinel },
+            { status: 403 },
+          ),
+        ),
+      );
+
+      const res = await app.request("/auth/login?return_to=/dashboard");
+      const text = await res.text();
+      expect(res.status).toBe(500);
+      expect(JSON.parse(text).error).toStrictEqual("server_error");
+      expect(text).not.toContain(sentinel);
+      expect(text).not.toContain("access_denied");
+    });
+
     it("reports an unreachable discovery endpoint at the callback as temporarily_unavailable", async () => {
       const app = discoveryFailingApp(() =>
         Promise.reject(new TypeError("fetch failed")),
