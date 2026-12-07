@@ -28,6 +28,6 @@ It is for development and CI only. State is lost on exit, and the admin endpoint
 
 Only `oidc rotate --out` writes to disk. The commands match the TypeScript package's `udibo-oauth2` executable; `udibo-oauth2 <command> --help` lists each command's options.
 
-This crate is part of the Rust port of [`@udibo/oauth2`](https://github.com/udibo/oauth2) and is not released yet.
+This crate is part of the Rust port of [`@udibo/oauth2`](https://github.com/udibo/oauth2) and is still 0.x: minor releases may change the API before 1.0.
 
 Licensed under the [MIT License](https://github.com/udibo/oauth2/blob/main/LICENSE).

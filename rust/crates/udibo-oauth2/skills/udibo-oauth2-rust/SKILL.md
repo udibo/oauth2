@@ -82,9 +82,6 @@ udibo-oauth2-axum = { version = "=0.1.0", features = ["bff", "resource"] }
 - Crypto: `aws-lc-rs` is the default backend. Use `rust-crypto` only for
   wasm32 targets, where RSA signing is not available.
 
-Until the crates are on crates.io, depend on the repository with
-`git = "https://github.com/udibo/oauth2"` in place of `version`.
-
 ## Your own authorization server
 
 For a local sign-in, run the development provider and follow the
