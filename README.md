@@ -6,12 +6,17 @@ languages, proven by one conformance suite.
 | Language | Package | Directory |
 | --- | --- | --- |
 | TypeScript | [`@udibo/oauth2`](https://www.npmjs.com/package/@udibo/oauth2) on npm and [JSR](https://jsr.io/@udibo/oauth2) | [`typescript/`](typescript/README.md) |
-| Rust | in progress | [`rust/`](rust/README.md) |
+| Rust | [`udibo-oauth2`](https://crates.io/crates/udibo-oauth2), [`-axum`](https://crates.io/crates/udibo-oauth2-axum), [`-identity`](https://crates.io/crates/udibo-oauth2-identity), [`-testing`](https://crates.io/crates/udibo-oauth2-testing) and [`-cli`](https://crates.io/crates/udibo-oauth2-cli) on crates.io | [`rust/`](rust/README.md) |
+| Go | [`github.com/udibo/oauth2/go`](https://pkg.go.dev/github.com/udibo/oauth2/go), released as `go/vX.Y.Z` tags | [`go/`](go/README.md) |
+
+Every package is still 0.x: a minor release may change the API before 1.0.
 
 [`conformance/`](conformance/) holds the language-neutral test suite every
 implementation runs, and [`conformance/oidf/`](conformance/oidf/README.md) the
 OpenID Foundation certification run. [`PORTING.md`](PORTING.md) holds the API
-conventions every language follows.
+conventions every language follows, [`spec/`](spec/) the protocol facts they
+share, and [`docs/`](docs/README.md) the operator guides that apply to every
+language.
 
 Report security issues as [SECURITY.md](SECURITY.md) describes. Licensed under
 the [MIT license](LICENSE).
