@@ -109,6 +109,27 @@ describe("findTooNew", () => {
     const exemptions = [{ name: "serde", version: "1.0.228", reason: "advisory fix" }];
     assert.equal((await findTooNew(crates, exemptions, now, fetchIndex)).length, 1);
   });
+
+  it("passes a new version of Udibo's own crate but not a look-alike name", async () => {
+    const fresh = { vers: "0.1.0", pubtime: "2026-12-04T11:00:00Z" };
+    const ownIndex = index({
+      "ud/ib/udibo-http-error": [fresh],
+      "ud/ib/udibo-http-errors": [fresh],
+    });
+    const tooNew = await findTooNew(
+      [
+        { name: "udibo-http-error", version: "0.1.0" },
+        { name: "udibo-http-errors", version: "0.1.0" },
+      ],
+      [],
+      now,
+      ownIndex,
+    );
+    assert.deepEqual(
+      tooNew.map((c) => c.name),
+      ["udibo-http-errors"],
+    );
+  });
 });
 
 describe("main", () => {
