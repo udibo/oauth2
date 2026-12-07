@@ -8,6 +8,7 @@
 use axum::body::to_bytes;
 use serde_json::json;
 use tower::ServiceExt as _;
+use udibo_oauth2::crypto::base64url_decode;
 use udibo_oauth2::pkce::{generate_code_challenge, generate_code_verifier};
 
 use super::*;
@@ -755,7 +756,7 @@ async fn signs_out_and_redirects_only_to_a_registered_uri() {
     assert!(ran.header("set-cookie").contains("Max-Age=0"));
 
     let registered = format!(
-        "/end_session?post_logout_redirect_uri={}&state=x",
+        "/end_session?client_id=dev-client&post_logout_redirect_uri={}&state=x",
         form_urlencoded::byte_serialize(CALLBACK.as_bytes()).collect::<String>()
     );
     let ran = send(&provider, get(&registered).body(Body::empty()).unwrap()).await;
@@ -1299,53 +1300,28 @@ async fn follows_the_client_an_id_token_hint_names_at_logout() {
     let ran = log_out(&provider, &[("post_logout_redirect_uri", b)]).await;
     assert_eq!(
         ran.status,
-        StatusCode::SEE_OTHER,
-        "two clients share the URI"
+        StatusCode::BAD_REQUEST,
+        "no client named, though a client registered the URI"
     );
-    assert_eq!(ran.header("location"), b);
 }
 
 #[tokio::test]
-async fn infers_the_client_from_the_uri_when_the_id_token_hint_is_not_this_providers() {
+async fn refuses_to_redirect_when_the_id_token_hint_is_not_this_providers() {
     let provider = provider(two_clients()).await;
     let other = provider_with(two_clients()).await;
     let foreign = id_token_for(&other, "app-a").await;
     let mut forged = id_token_for(&provider, "app-a").await;
     forged.push('A');
-    let b = "http://localhost:3002/b";
+    let a = "http://localhost:3001/a";
     for hint in [foreign, forged] {
-        assert!(
-            !provider
-                .names_client(&[("id_token_hint".to_owned(), hint.clone())])
-                .await
-        );
         let ran = log_out(
             &provider,
-            &[("id_token_hint", &hint), ("post_logout_redirect_uri", b)],
-        )
-        .await;
-        assert_eq!(ran.status, StatusCode::SEE_OTHER);
-        assert_eq!(
-            ran.header("location"),
-            b,
-            "only a registered URI is followed"
-        );
-        let ran = log_out(
-            &provider,
-            &[
-                ("id_token_hint", &hint),
-                ("post_logout_redirect_uri", "https://evil.test/"),
-            ],
+            &[("id_token_hint", &hint), ("post_logout_redirect_uri", a)],
         )
         .await;
         assert_eq!(ran.status, StatusCode::BAD_REQUEST);
+        assert!(ran.body.contains("Invalid logout request"));
     }
-    let valid = id_token_for(&provider, "app-a").await;
-    assert!(
-        provider
-            .names_client(&[("id_token_hint".to_owned(), valid)])
-            .await
-    );
 }
 
 #[test]

@@ -458,10 +458,10 @@ What happens next depends on `post_logout_redirect_uri`:
 - **Registered**: a 303 redirect to it, with `state` added to its query when
   the request sent one. A value is registered when it is exactly one of the
   client's `postLogoutRedirectUris` or `redirectUris`. The client is the one
-  `client_id` names, or the audience of a valid `id_token_hint`. A request that
-  names no client, or whose only hint does not verify (an ID token from before
-  a restart with an unpinned signing key), may use a value any configured
-  client registered.
+  `client_id` names, or the audience of a valid `id_token_hint`. A request
+  that names neither gets the 400 page below, even for a registered value,
+  as does one whose only hint does not verify: an ID token from before a
+  restart needs a pinned `signingKey` to keep verifying.
 - **Anything else**: a 400 page and no redirect, so the endpoint cannot be used
   as an open redirect. Comparison is by exact string: no prefix, no added
   query, and no loopback port rule.
