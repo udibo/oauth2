@@ -2,6 +2,9 @@ module github.com/udibo/oauth2/go
 
 go 1.26.0
 
+// v0.4.0 accidentally shipped 36 MB of build binaries in the module.
+retract v0.4.0
+
 require (
 	github.com/felixge/httpsnoop v1.1.0
 	github.com/fxamacker/cbor/v2 v2.10.0

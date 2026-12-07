@@ -28,8 +28,9 @@ type EndSession func(context.Context, *http.Request, string) error
 func (s *AuthorizationServer) userInfo(w http.ResponseWriter, r *http.Request) {
 	t, _ := RequestToken(r.Context())
 	if t.User == nil || (t.Resource != "" && t.Resource != s.EndpointURL(EndpointUserInfo)) {
-		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
-		_ = oauthFailure("invalid_token").Write(w, s.options.ErrorFormat)
+		plain, _ := NewError(ErrorOptions{Code: "invalid_token"})
+		w.Header().Set("WWW-Authenticate", bearerChallenge(quoteRealm(s.options.Realm), "invalid_token", plain.problem.Detail(), "", s.options.Replay != nil))
+		_ = plain.Write(w, s.options.ErrorFormat)
 		return
 	}
 	claims := map[string]any{}
@@ -56,6 +57,7 @@ func (s *AuthorizationServer) userInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(data)
 }
 

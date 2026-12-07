@@ -73,16 +73,15 @@ func ResourceIndicator(form url.Values) (string, error) {
 	}
 	return raw, nil
 }
+
+// Without a policy, resource is an ignored extension parameter.
 func acceptedResource(ctx context.Context, policy ResourcePolicy, sub GrantSubject, typ GrantType, form url.Values) (string, error) {
+	if policy == nil {
+		return "", nil
+	}
 	raw, err := ResourceIndicator(form)
 	if err != nil {
 		return "", err
-	}
-	if policy == nil {
-		if raw != "" {
-			return "", oauthFailure("invalid_target")
-		}
-		return "", nil
 	}
 	allowed, err := policy(ctx, sub, raw, typ)
 	if err != nil {
@@ -94,6 +93,9 @@ func acceptedResource(ctx context.Context, policy ResourcePolicy, sub GrantSubje
 	return raw, nil
 }
 func checkBoundResource(enabled bool, form url.Values, bound string) error {
+	if !enabled && bound == "" {
+		return nil
+	}
 	raw, err := ResourceIndicator(form)
 	if err != nil || raw != "" && raw != bound || bound != "" && !enabled {
 		return oauthFailure("invalid_target")

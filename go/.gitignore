@@ -1,1 +1,5 @@
 /bin/
+/conformance-server
+/contractcoverage
+/udibo-oauth2
+/release

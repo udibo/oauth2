@@ -61,6 +61,11 @@ func (t *Tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		t.api.ServeHTTP(w, r)
 		return
 	}
+	if r.URL.EscapedPath() == "/api/oauth2/userinfo" && t.machineBearer(r) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="Service"`)
+		problem(w, 401, "Client credentials have no end user.", nil)
+		return
+	}
 	switch r.URL.EscapedPath() {
 	case "/api/check", "/api/check/batch", "/api/memberships", "/api/resource-grants":
 		t.api.ServeHTTP(w, r)
@@ -210,4 +215,13 @@ func stringsField(v json.RawMessage, scalar bool, limit int) []string {
 		return nil
 	}
 	return out
+}
+
+func (t *Tenant) machineBearer(r *http.Request) bool {
+	value, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || value == "" {
+		return false
+	}
+	tok, err := t.sessions.GetToken(r.Context(), value)
+	return err == nil && tok != nil && tok.User == nil
 }

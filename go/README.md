@@ -12,6 +12,8 @@ The Go authorization server requires PKCE for every authorization-code client un
 
 Tokens, codes and secrets are `oauth2.Secret` values. Printing, logging or JSON-encoding one writes `[REDACTED]`; read the value with `Expose` only where it must leave the process, and wrap configuration with `oauth2.NewSecret` (for example `oauth2.NewSecret(os.Getenv("CLIENT_SECRET"))`). A store writes the plain values with the `Stored` forms and wraps them again with `Restore`. A `Secret` handed to a database driver fails instead of storing the placeholder. See [Secrets](PORTING.md#secrets).
 
+Start with the [documentation](docs/index.md): a [quick start](docs/quickstart.md), task guides whose code runs in CI, and an [index for coding agents](llms.txt).
+
 ## Call an OAuth API from a service
 
 Create a `DirectClient` with the service's registered client ID and secret, the trusted issuer's token endpoint, and a clock. Request the scope the API requires. The [client credentials example](example_test.go) sends the request to a TLS server and checks the returned token type and scope.

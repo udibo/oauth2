@@ -25,6 +25,10 @@ jobs:
           go-version: ${{ matrix.go }}
           cache: false
       - run: test -z "$(gofmt -l .)"
+      - name: Refuse committed binaries
+        run: |
+          binaries="$(git ls-files -z . | xargs -0 file --mime-type | grep -E 'application/x-(executable|pie-executable|sharedlib|mach-binary)|application/x-dosexec' || true)"
+          test -z "$binaries" || { echo "$binaries"; exit 1; }
       - run: go vet ./...
       - name: Race tests and shared contract coverage
         shell: bash
@@ -48,11 +52,6 @@ jobs:
       - run: go test -count=1 -race -tags=interop ./interop
         env:
           GO_CONFORMANCE_REPORT_DIR: ${{ runner.temp }}/go-interop
-      - name: Exercise Go parser properties
-        if: matrix.go == 'stable'
-        run: |
-          go test -run '^$' -fuzz '^FuzzProtocolParsing$' -fuzztime 5s .
-          go test -run '^$' -fuzz '^FuzzBasicCredentials$' -fuzztime 5s .
       - name: Upload shared runner reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -72,9 +71,27 @@ jobs:
   # module ships; internal/release picks the version from their conventional
   # commit types, as the TypeScript release does. A Go module needs no
   # registry upload: the tag is the release, and the proxy is asked to fetch it.
+  fuzz:
+    name: Fuzz the Go parsers and endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Run every target for 30 seconds
+        run: scripts/fuzz.sh 30
+      - name: Keep crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-fuzz-artifacts
+          path: go/**/testdata/fuzz
   release:
     name: Tag the Go module release
-    needs: test
+    needs: [test, fuzz]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

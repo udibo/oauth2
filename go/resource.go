@@ -258,13 +258,13 @@ func BearerHandler(reader TokenReader, clock Clock, required []string, next http
 	scopes, err := NewScope(required...)
 	requirement := ScopeRequirement{Required: scopes}
 	if err != nil {
-		return protectedHandler(reader, clock, func(Scope) bool { return false }, next, "", nil, resourceProtection{realm: "resource"})
+		return protectedHandler(reader, clock, func(Scope) bool { return false }, next, "", nil, resourceProtection{realm: defaultRealm})
 	}
 	return requirement.BearerHandler(reader, clock, next)
 }
 
 func (s ScopeRequirement) BearerHandler(reader TokenReader, clock Clock, next http.Handler) http.Handler {
-	return protectedHandler(reader, clock, s.allows, next, "", nil, resourceProtection{realm: "resource"})
+	return protectedHandler(reader, clock, s.allows, next, "", nil, resourceProtection{realm: defaultRealm})
 }
 
 // DPoPHandler accepts bearer credentials and verifies sender-constrained ones
@@ -286,7 +286,7 @@ func (s ScopeRequirement) DPoPHandler(reader TokenReader, clock Clock, next http
 	if err != nil {
 		return nil, err
 	}
-	return protectedHandler(reader, clock, s.allows, next, base, &DPoPVerifier{Clock: clock, Replay: replay}, resourceProtection{realm: "resource"}), nil
+	return protectedHandler(reader, clock, s.allows, next, base, &DPoPVerifier{Clock: clock, Replay: replay}, resourceProtection{realm: defaultRealm}), nil
 }
 
 func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, next http.Handler, origin string, verifier *DPoPVerifier, settings resourceProtection) http.Handler {
@@ -304,7 +304,6 @@ func resourceMiddleware(check resourceCheck, format ErrorFormat, next http.Handl
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, failure := check(r.Context(), r)
 		if failure != nil {
-			w.Header().Set("Cache-Control", "no-store")
 			_ = failure.Write(w, format)
 			return
 		}
@@ -313,21 +312,16 @@ func resourceMiddleware(check resourceCheck, format ErrorFormat, next http.Handl
 }
 
 func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, clock Clock, allows func(Scope) bool, origin string, verifier *DPoPVerifier, settings resourceProtection) (*Token, *Error) {
-	failure := func(code string, bare bool) *Error {
+	failure := func(code string, _ bool) *Error {
 		h := make(http.Header)
 		status := errorCodes[code].status
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			challenge := `Bearer realm="` + settings.realm + `"`
-			if !bare {
-				challenge += `, error="` + code + `"`
+			plain, _ := NewError(ErrorOptions{Code: code})
+			scope := ""
+			if code == "insufficient_scope" {
+				scope = settings.requiredScope
 			}
-			if verifier != nil {
-				challenge += `, DPoP algs="ES256"`
-				if !bare {
-					challenge += `, error="` + code + `"`
-				}
-			}
-			h.Set("WWW-Authenticate", challenge)
+			h.Set("WWW-Authenticate", bearerChallenge(settings.realm, code, plain.problem.Detail(), scope, verifier != nil))
 		}
 		e, _ := NewError(ErrorOptions{Code: code, Headers: h})
 		return e
@@ -344,11 +338,12 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 			credential, bound = ParseDPoPHeader(headers[0])
 			ok = bound
 		}
-	} else if settings.formLimit > 0 {
+	}
+	if !ok && settings.formLimit > 0 {
 		credential, ok = resourceFormToken(r, settings.formLimit)
 	}
 	if !ok {
-		return nil, failure("invalid_token", len(headers) == 0)
+		return nil, failure("access_denied", true)
 	}
 	if IsSecretPlaceholder(credential) {
 		return nil, failure("invalid_token", false)
@@ -393,11 +388,74 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 			}
 		}
 	}
-	if _, err = t.Subject(); err != nil || settings.requireUser && t.User == nil {
+	if _, err = t.Subject(); err != nil {
 		return nil, failure("invalid_token", false)
 	}
 	if !allows(t.Scope) {
 		return nil, failure("insufficient_scope", false)
 	}
+	if settings.requireUser && t.User == nil {
+		return nil, failure("invalid_token", false)
+	}
 	return t, nil
+}
+
+var (
+	bearerChallengeCodes = map[string]bool{"invalid_request": true, "invalid_token": true, "insufficient_scope": true}
+	dpopChallengeCodes   = map[string]bool{"invalid_request": true, "invalid_token": true, "insufficient_scope": true, "invalid_dpop_proof": true, "use_dpop_nonce": true}
+)
+
+// bearerChallenge builds the RFC 6750 section 3 challenge, followed by the
+// RFC 9449 DPoP challenge when DPoP is enabled, as spec/errors.yaml describes.
+func bearerChallenge(realm, code, description, scope string, dpop bool) string {
+	description = challengeDescription(description)
+	if !challengeScope(scope) {
+		scope = ""
+	}
+	params := func(codes map[string]bool, extra ...string) string {
+		parts := append([]string{`realm="` + realm + `"`}, extra...)
+		if codes[code] {
+			parts = append(parts, `error="`+code+`"`)
+			if description != "" {
+				parts = append(parts, `error_description="`+description+`"`)
+			}
+		}
+		if scope != "" {
+			parts = append(parts, `scope="`+scope+`"`)
+		}
+		return strings.Join(parts, ", ")
+	}
+	out := "Bearer " + params(bearerChallengeCodes)
+	if dpop {
+		out += ", DPoP " + params(dpopChallengeCodes, `algs="ES256"`)
+	}
+	return out
+}
+
+func challengeDescription(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		switch {
+		case r < 0x20 || r == 0x7f:
+		case r == '"':
+			b.WriteByte('\'')
+		case r == '\\' || r > 0x7e:
+			b.WriteByte('?')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func challengeScope(scope string) bool {
+	if scope == "" {
+		return false
+	}
+	for _, r := range scope {
+		if r != ' ' && (r < 0x21 || r == '"' || r == '\\' || r > 0x7e) {
+			return false
+		}
+	}
+	return true
 }

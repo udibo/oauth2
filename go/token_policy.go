@@ -13,6 +13,10 @@ import (
 type Client interface{ ClientID() string }
 type User interface{ UserID() string }
 
+// Usernamer is an optional interface for a User with a human-readable
+// username. Token introspection reports a non-empty Username as username.
+type Usernamer interface{ Username() string }
+
 // GrantSubject identifies a client's grant and its optional resource owner.
 type GrantSubject struct {
 	Client Client
