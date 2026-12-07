@@ -49,6 +49,9 @@ func VerifyJWT(compact string, key jose.JSONWebKey, o JWTVerificationOptions) (m
 	if !slices.Contains(SigningAlgorithms(), alg) || !matchesJWK(&key, alg) {
 		return nil, errors.New("unsupported JWT verification key")
 	}
+	if !canonicalCompactJWS(compact) {
+		return nil, nil
+	}
 	fields := compactHeader(compact)
 	if fields == nil || memberString(fields, "alg") != alg {
 		return nil, nil

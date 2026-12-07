@@ -167,13 +167,19 @@ macro_rules! backend_tests {
                         assert!(!case["signature_valid"].as_bool().unwrap(), "{name}");
                         continue;
                     };
-                    let header: Value = serde_json::from_slice(&b64(header)).unwrap();
+                    let (Ok(header_bytes), Ok(signature_bytes)) =
+                        (base64url_decode_canonical(header), base64url_decode_canonical(signature))
+                    else {
+                        assert!(!case["signature_valid"].as_bool().unwrap(), "{name}");
+                        continue;
+                    };
+                    let header: Value = serde_json::from_slice(&header_bytes).unwrap();
                     if header["alg"] != algorithm.as_str() {
                         continue;
                     }
                     let input = format!("{}.{payload}", parts[0]);
                     let expected = case["signature_valid"].as_bool().unwrap() || name.starts_with("expire");
-                    assert_eq!(<$backend>::verify(&key, input.as_bytes(), &b64(signature)), expected, "{name}");
+                    assert_eq!(<$backend>::verify(&key, input.as_bytes(), &signature_bytes), expected, "{name}");
                 }
             }
 

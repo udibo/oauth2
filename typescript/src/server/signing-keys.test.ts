@@ -1,7 +1,7 @@
 import { Secret } from "../models/secret.ts";
 import { createHash } from "node:crypto";
 import { assert, describe, expect, it } from "vitest";
-import { decodeBase64Url } from "../utils/_encoding.ts";
+import { decodeBase64Url, encodeBase64Url } from "../utils/_encoding.ts";
 import { Scope } from "../models/scope.ts";
 import type { User } from "../models/user.ts";
 import {
@@ -60,6 +60,10 @@ describe("signing keys", () => {
       await verifyJwt(`${h}.${tamperedPayload}.${s}`, key.publicJwk),
     ).toStrictEqual(undefined);
     expect(await verifyJwt("garbage", key.publicJwk)).toStrictEqual(undefined);
+    const notJson = encodeBase64Url(new TextEncoder().encode("not json"));
+    expect(
+      await verifyJwt(`${notJson}.${p}.${s}`, key.publicJwk),
+    ).toStrictEqual(undefined);
   });
 
   it("round-trips non-ASCII claim values", async () => {

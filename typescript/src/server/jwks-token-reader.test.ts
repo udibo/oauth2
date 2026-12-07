@@ -751,7 +751,9 @@ describe("JwksTokenReader", () => {
         "a.b",
         "a.b.c.d",
         "!!!.???.###",
+        "bm90IGpzb24.e30.c2ln",
         `${btoa("[]")}.${btoa("{}")}.sig`,
+        `${base64urlEncode(new TextEncoder().encode("[]"))}.${base64urlEncode(new TextEncoder().encode("{}"))}.c2ln`,
       ]) {
         expect(await reader.getToken(malformed)).toBe(undefined);
       }

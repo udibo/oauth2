@@ -10,6 +10,7 @@ import type { Client } from "../models/client.ts";
 import { InvalidDpopProofError, UseDpopNonceError } from "../errors.ts";
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
+import { isCanonicalCompactJws } from "../utils/_encoding.ts";
 
 /** The only proof signing algorithm this package accepts. */
 export const DPOP_SIGNING_ALGORITHMS: readonly ["ES256"] = ["ES256"] as const;
@@ -206,7 +207,11 @@ export async function verifyDpopProof(
 ): Promise<DpopProof | undefined> {
   const value = headers.get("dpop");
   if (value === null) return undefined;
-  if (value.length > MAX_PROOF_BYTES || !COMPACT_JWS.test(value)) {
+  if (
+    value.length > MAX_PROOF_BYTES ||
+    !COMPACT_JWS.test(value) ||
+    !isCanonicalCompactJws(value)
+  ) {
     throw new InvalidDpopProofError("DPoP proof must be a single compact JWS");
   }
   const [headerPart, payloadPart, signaturePart] = value.split(".");

@@ -41,8 +41,8 @@ func FuzzVerifyJWT(f *testing.F) {
 		if err != nil {
 			t.Fatalf("a malformed token must answer nil claims, not an error: %v", err)
 		}
-		if claims != nil && (string(claims["sub"]) != `"user"` || len(claims) != 2) {
-			t.Fatalf("accepted claims the key did not sign: %q %v", compact, claims)
+		if claims != nil && compact != valid {
+			t.Fatalf("accepted a spelling of the token other than the signed one: %q", compact)
 		}
 		_, _ = oauth2.VerifyJWT(compact, public, oauth2.JWTVerificationOptions{Clock: clock, Type: "at+jwt", RequireExpiry: true})
 	})
@@ -62,7 +62,7 @@ func FuzzDPoPProof(f *testing.F) {
 }
 
 func FuzzRedirectURI(f *testing.F) {
-	for _, seed := range []string{"https://a.app.example.com/callback", "http://127.0.0.1:8080/callback", "https://evil.example/callback", "https://a.app.example.com.evil/callback", "https://*.app.example.com/callback", "https://a.app.example.com/callback#x", "https://user@a.app.example.com/callback", "http://[::1]/callback", ""} {
+	for _, seed := range []string{"https://a.app.example.com/callback", "http://127.0.0.1:8080/callback", "https://evil.example/callback", "https://a.app.example.com.evil/callback", "https://*.app.example.com/callback", "https://a.app.example.com/callback#x", "https://user@a.app.example.com/callback", "http://[::1]/callback", "https://0.App.eXAMple.Com/callback", ""} {
 		f.Add(seed)
 	}
 	registered := []string{"https://*.app.example.com/callback", "http://127.0.0.1/callback"}
@@ -76,7 +76,7 @@ func FuzzRedirectURI(f *testing.F) {
 		if err != nil || u.Path != "/callback" || u.User != nil || u.Fragment != "" {
 			t.Fatalf("matched %q to %q", candidate, entry)
 		}
-		host := u.Hostname()
+		host := strings.ToLower(u.Hostname())
 		switch entry {
 		case registered[0]:
 			if u.Scheme != "https" || !strings.HasSuffix(host, ".app.example.com") {

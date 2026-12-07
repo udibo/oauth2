@@ -18,7 +18,6 @@
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { toArrayBuffer } from "../../utils/_buffer.ts";
-import { base64urlDecode } from "../../utils/crypto.ts";
 import {
   defaultFetch,
   packageDeadlineSignal,
@@ -44,6 +43,7 @@ import type {
   ExternalProfileInput,
   ExternalProvider,
 } from "./provider.ts";
+import { decodeCanonicalBase64Url } from "../../utils/_encoding.ts";
 
 const APPLE_ISSUER = "https://appleid.apple.com";
 const APPLE_AUTHORIZE_URL = "https://appleid.apple.com/auth/authorize";
@@ -268,7 +268,7 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
     }
     let signature: Uint8Array;
     try {
-      signature = base64urlDecode(parts[2]);
+      signature = decodeCanonicalBase64Url(parts[2]);
     } catch (error) {
       throw new ExternalAuthError(
         id,
@@ -405,10 +405,9 @@ function decodeJson(
   what: string,
 ): Record<string, unknown> {
   try {
-    return JSON.parse(decoder.decode(base64urlDecode(segment))) as Record<
-      string,
-      unknown
-    >;
+    return JSON.parse(
+      decoder.decode(decodeCanonicalBase64Url(segment)),
+    ) as Record<string, unknown>;
   } catch (error) {
     throw new ExternalAuthError(
       providerId,

@@ -25,7 +25,9 @@ mod tests;
 
 use std::fmt;
 
-pub use base64url::{Base64UrlError, base64url_decode, base64url_encode};
+pub use base64url::{
+    Base64UrlError, base64url_decode, base64url_decode_canonical, base64url_encode,
+};
 pub(crate) use jwk::Jwk;
 #[cfg(any(feature = "resource", all(test, feature = "client")))]
 pub(crate) use jwk::jwk_thumbprint;

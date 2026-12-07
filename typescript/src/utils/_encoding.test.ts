@@ -7,6 +7,8 @@ import {
   encodeBase64,
   encodeBase64Url,
   encodeHex,
+  isCanonicalBase64Url,
+  isCanonicalCompactJws,
 } from "./_encoding.ts";
 
 const encoder = new TextEncoder();
@@ -148,5 +150,30 @@ describe("encodeHex", () => {
     expect(encodeHex(new Uint8Array([0, 1, 15, 16, 171, 255]))).toBe(
       "00010f10abff",
     );
+  });
+});
+
+describe("isCanonicalBase64Url", () => {
+  it("accepts only the one unpadded spelling of each byte string", () => {
+    for (let length = 0; length < 8; ++length) {
+      const bytes = Uint8Array.from({ length }, (_, i) => 0xa5 ^ (i * 37));
+      expect(isCanonicalBase64Url(encodeBase64Url(bytes))).toBe(true);
+    }
+    expect(isCanonicalBase64Url("AQ")).toBe(true);
+    expect(isCanonicalBase64Url("AR")).toBe(false);
+    expect(isCanonicalBase64Url("AQI")).toBe(true);
+    expect(isCanonicalBase64Url("AQJ")).toBe(false);
+    expect(isCanonicalBase64Url("AQ==")).toBe(false);
+    expect(isCanonicalBase64Url("A")).toBe(false);
+    expect(isCanonicalBase64Url("+/8")).toBe(false);
+    expect(isCanonicalBase64Url("AQ I")).toBe(false);
+  });
+
+  it("requires three canonical segments in a compact JWS", () => {
+    expect(isCanonicalCompactJws("e30.e30.AQ")).toBe(true);
+    expect(isCanonicalCompactJws("e30.e30.")).toBe(true);
+    expect(isCanonicalCompactJws("e30.e30")).toBe(false);
+    expect(isCanonicalCompactJws("e30.e30.AR")).toBe(false);
+    expect(isCanonicalCompactJws("e30=.e30.AQ")).toBe(false);
   });
 });

@@ -98,7 +98,7 @@ func (s *AuthorizationServer) logoutHint(raw string, strict bool) (string, []str
 		}
 	}
 	hint, err := jose.ParseSignedCompact(raw, algorithms)
-	if err != nil || len(hint.Signatures) != 1 {
+	if err != nil || !canonicalCompactJWS(raw) || len(hint.Signatures) != 1 {
 		return "", nil
 	}
 	hdr := hint.Signatures[0].Protected

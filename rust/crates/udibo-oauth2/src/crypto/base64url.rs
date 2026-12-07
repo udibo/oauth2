@@ -105,9 +105,64 @@ pub fn base64url_decode(value: &str) -> Result<Vec<u8>, Base64UrlError> {
     Ok(out)
 }
 
+/// Decodes a JWS segment, refusing every spelling but the canonical one.
+///
+/// RFC 7515 section 2 defines base64url without padding. Accepting only the
+/// one unpadded spelling with zero trailing bits keeps a signed token from
+/// having several strings that verify.
+///
+/// # Errors
+///
+/// [`Base64UrlError`] for padding, a character outside the base64url
+/// alphabet, a length that leaves a remainder of 1 when divided by 4, or
+/// non-zero bits after the last whole byte.
+///
+/// # Examples
+///
+/// ```
+/// use udibo_oauth2::crypto::base64url_decode_canonical;
+///
+/// assert_eq!(base64url_decode_canonical("AQ").unwrap(), [1]);
+/// assert!(base64url_decode_canonical("AR").is_err());
+/// assert!(base64url_decode_canonical("AQ==").is_err());
+/// ```
+pub fn base64url_decode_canonical(value: &str) -> Result<Vec<u8>, Base64UrlError> {
+    let unused_bits = match value.len() % 4 {
+        0 => 0,
+        2 => 4,
+        3 => 2,
+        _ => return Err(Base64UrlError),
+    };
+    let last = value
+        .bytes()
+        .last()
+        .map_or(Some(0), sextet)
+        .ok_or(Base64UrlError)?;
+    if last & ((1 << unused_bits) - 1) != 0 || value.contains('=') {
+        return Err(Base64UrlError);
+    }
+    base64url_decode(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonical_decoding_refuses_every_other_spelling() {
+        let data: Vec<u8> = (0..=255).collect();
+        for len in 0..16 {
+            let encoded = base64url_encode(&data[..len]);
+            assert_eq!(base64url_decode_canonical(&encoded).unwrap(), &data[..len]);
+        }
+        for bad in ["AR", "AQJ", "AQ==", "AQ=", "A", "+/8", "AQ I", "AQ\n"] {
+            assert_eq!(
+                base64url_decode_canonical(bad),
+                Err(Base64UrlError),
+                "{bad:?}"
+            );
+        }
+    }
 
     #[test]
     fn round_trips_every_length() {

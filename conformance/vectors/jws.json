@@ -1,5 +1,5 @@
 {
-  "description": "Compact JWS for ES256 and RS256 with fixed test keys (never use them outside tests). `sign` cases are RS256, which is deterministic: signing `header` and `payload` (each serialized as the compact JSON shown, in key order) must produce `token` exactly. ES256 signatures are randomized, so ES256 is covered by `verify` cases only. In `verify`, the current time is `now` (seconds). `signature_valid` is the JWS layer: the signature verifies under the key, the header alg is the key's alg, and a numeric exp is after now. `accepted` is the access token reader with issuer, audience and zero clock skew: it also requires typ at+jwt, the issuer, the audience (a string or an array containing it) and nbf not after now.",
+  "description": "Compact JWS for ES256 and RS256 with fixed test keys (never use them outside tests). `sign` cases are RS256, which is deterministic: signing `header` and `payload` (each serialized as the compact JSON shown, in key order) must produce `token` exactly. ES256 signatures are randomized, so ES256 is covered by `verify` cases only. In `verify`, the current time is `now` (seconds). `signature_valid` is the JWS layer: the signature verifies under the key, the header alg is the key's alg, and a numeric exp is after now. `accepted` is the access token reader with issuer, audience and zero clock skew: it also requires typ at+jwt, the issuer, the audience (a string or an array containing it) and nbf not after now. Every segment must be canonical unpadded base64url (RFC 7515 section 2): padding, non-zero trailing bits, characters outside the base64url alphabet and whitespace are refused, even when the decoded bytes would verify.",
   "now": 1767225600,
   "issuer": "https://auth.example.com",
   "audience": "https://api.example.com",
@@ -187,6 +187,41 @@
       "name": "two segments",
       "key": "es256-a",
       "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "signature with non-zero trailing bits (same signature bytes)",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.92NbkM9EmSXVnJfqGvUjLTsx38q18-Mie3x2htO-W5q-iQrKbaeM3DZRcdDqovoqEY60M-HoHpLVy7XO4ISMjx",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "header with non-zero trailing bits",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifR.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.92NbkM9EmSXVnJfqGvUjLTsx38q18-Mie3x2htO-W5q-iQrKbaeM3DZRcdDqovoqEY60M-HoHpLVy7XO4ISMjw",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "padded signature",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.92NbkM9EmSXVnJfqGvUjLTsx38q18-Mie3x2htO-W5q-iQrKbaeM3DZRcdDqovoqEY60M-HoHpLVy7XO4ISMjw==",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "signature in the standard base64 alphabet",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.92NbkM9EmSXVnJfqGvUjLTsx38q18+Mie3x2htO+W5q+iQrKbaeM3DZRcdDqovoqEY60M+HoHpLVy7XO4ISMjw",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "whitespace inside the signature",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.92NbkM9EmSXVnJfqGvUj LTsx38q18-Mie3x2htO-W5q-iQrKbaeM3DZRcdDqovoqEY60M-HoHpLVy7XO4ISMjw",
       "signature_valid": false,
       "accepted": false
     }

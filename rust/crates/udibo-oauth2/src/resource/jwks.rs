@@ -15,7 +15,7 @@ use url::Url;
 use super::claims::{actor_from_claims, confirmation_from_claims, time_from_epoch_seconds};
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock, is_jwt_expired};
-use crate::crypto::{Active, Jwk, Provider, SignatureAlgorithm, base64url_decode};
+use crate::crypto::{Active, Jwk, Provider, SignatureAlgorithm, base64url_decode_canonical};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{Audience, Token};
 use crate::scope::Scope;
@@ -519,7 +519,7 @@ fn parse_jws(jwt: &str) -> Option<ParsedJws<'_>> {
         return None;
     };
     let object = |part: &str| -> Option<Map<String, Value>> {
-        let bytes = base64url_decode(part).ok()?;
+        let bytes = base64url_decode_canonical(part).ok()?;
         match serde_json::from_slice(&bytes).ok()? {
             Value::Object(map) => Some(map),
             _ => None,
@@ -529,7 +529,7 @@ fn parse_jws(jwt: &str) -> Option<ParsedJws<'_>> {
         header: object(header)?,
         payload: object(payload)?,
         signing_input: jwt.get(..header.len() + 1 + payload.len())?,
-        signature: base64url_decode(signature).ok()?,
+        signature: base64url_decode_canonical(signature).ok()?,
     })
 }
 

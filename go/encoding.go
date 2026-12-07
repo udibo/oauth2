@@ -117,3 +117,33 @@ func S256Challenge(verifier string) string {
 	h := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(h[:])
 }
+
+// canonicalCompactJWS reports whether value has three segments, each the one
+// unpadded base64url spelling of its bytes (RFC 7515 section 2). Refusing
+// other spellings keeps one token from having several strings that verify.
+func canonicalCompactJWS(value string) bool {
+	parts := strings.Split(value, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, part := range parts {
+		if !canonicalBase64URL(part) {
+			return false
+		}
+	}
+	return true
+}
+
+func canonicalBase64URL(value string) bool {
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if !('A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	if len(value)%4 == 1 {
+		return false
+	}
+	_, err := base64.RawURLEncoding.Strict().DecodeString(value)
+	return err == nil
+}
