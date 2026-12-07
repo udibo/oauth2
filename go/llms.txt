@@ -1,0 +1,41 @@
+# github.com/udibo/oauth2/go
+
+> OAuth 2.0 and OpenID Connect for Go applications on net/http: protect an
+> API, sign users in through a backend-for-frontend, or host an authorization
+> server. Works with Udibo's managed identity service or any standards-compliant
+> provider. The managed service requires a Udibo account;
+> https://www.udibo.com/ describes how to get one. Do not create an account on
+> the user's behalf.
+
+## Integration rules
+
+- Choose the path first. An app that signs in at a provider needs a client or
+  BFF, session storage and API checks. It does not implement token issuance,
+  password storage or MFA.
+- For a browser app with a Go backend, use the BFF (`bff.New`, mounted at
+  `/auth/`, with `Handler.Protect` on API routes). Keep client secrets and
+  tokens on the server.
+- Tokens, codes and secrets are `oauth2.Secret`. Wrap configuration with
+  `oauth2.NewSecret`, call `Expose` only where a value must leave the process,
+  and persist the `Stored` forms. Never `MustSecret` remote input.
+- Keep PKCE, state, confidential-client authentication and the BFF's CSRF check
+  on. Configure issuers and callbacks from trusted settings.
+- Memory stores serve one process. Multi-instance deployments need shared,
+  atomic stores; check each with its suite from `contracttest`.
+- Go names are the TypeScript names in Go style; EXPORTS.md maps every export.
+
+## Docs
+
+- [Quick start](docs/quickstart.md): run a server, a client, a protected API and a BFF locally
+- [Documentation index](docs/index.md): every Go guide by task
+- [Protect an API](docs/guides/protect-an-api.md): accept access tokens on net/http routes
+- [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions and protected routes
+- [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Test your integration](docs/guides/testing.md): in-memory issuer, manual clock and contract suites
+- [Extension reference](docs/extension-points.md): interfaces and hooks, and how each refuses
+- [Versions and compatibility](docs/stability.md): releases, Go versions and what counts as breaking
+- [Porting notes](PORTING.md): where Go differs from TypeScript
+- [Deploy your application](../docs/production-deployment.md): shared deployment guide for every language
+- [Deployment checklist](../docs/hardening-checklist.md): review the boundaries you enabled
+- [Known limitations](../docs/known-limitations.md): limits and what stays your responsibility
+- [Export map](EXPORTS.md): every TypeScript export and its Go name
