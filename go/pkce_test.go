@@ -163,6 +163,7 @@ func TestPKCEIsRequiredUnlessTheGrantMakesItOptional(t *testing.T) {
 		{"optional: empty challenge", true, url.Values{"code_challenge": {""}}, nil, "invalid_request", 0, ""},
 		{"optional: challenge still needs its verifier", true, url.Values{"code_challenge": {oauth2.S256Challenge(v)}}, nil, "", 400, "invalid_request"},
 		{"optional: challenge and verifier", true, url.Values{"code_challenge": {oauth2.S256Challenge(v)}}, &v, "", 200, ""},
+		{"optional: challenge and the wrong verifier", true, url.Values{"code_challenge": {oauth2.S256Challenge(v)}}, new(oauth2.NewVerifier()), "", 400, "invalid_grant"},
 		{"optional: verifier for a code without a challenge", true, url.Values{}, &v, "", 400, "invalid_grant"},
 		{"optional: empty verifier", true, url.Values{}, new(""), "", 400, "invalid_request"},
 	} {
@@ -228,5 +229,36 @@ func TestAuthorizationRequestsIgnoreParametersTheServerDoesNotUse(t *testing.T) 
 		if err != nil || u.Query().Get("code") == "" {
 			t.Errorf("%s: %d %v", name, w.Code, u)
 		}
+	}
+}
+
+func TestTurningPKCEBackOnRefusesStoredCodesWithoutAChallenge(t *testing.T) {
+	const callback = "https://preview-one.example.org/cb"
+	store, sub, now := memoryFixture(t)
+	serverWith := func(optional bool) *oauth2.AuthorizationServer {
+		server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
+			Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
+			AuthorizationCode: &oauth2.AuthorizationCodeGrant{PKCEOptional: optional, Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+				return oauth2.AuthorizationApproval{User: sub.User}, nil
+			}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return server
+	}
+	q := url.Values{"state": {"s"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}}
+	w := httptest.NewRecorder()
+	serverWith(true).ServeHTTP(w, httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil))
+	u, err := w.Result().Location()
+	if err != nil || u.Query().Get("code") == "" {
+		t.Fatal(w.Code, u)
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {u.Query().Get("code")}, "redirect_uri": {callback}, "client_id": {"app"}}
+	r := httptest.NewRequest("POST", "/token", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w = httptest.NewRecorder()
+	serverWith(false).ServeHTTP(w, r)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_request") {
+		t.Fatalf("PKCE-required server exchanged a code without a challenge: %d %s", w.Code, w.Body)
 	}
 }
