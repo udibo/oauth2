@@ -14,6 +14,6 @@ Every adapter refuses a request whose target names another host than its `Host` 
 
 Guides: [protect an API](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md), [sign users in with a backend-for-frontend](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-sign-in.md), [host an authorization server](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md).
 
-This crate is part of the Rust port of [`@udibo/oauth2`](https://github.com/udibo/oauth2) and is not released yet.
+This crate is part of the Rust port of [`@udibo/oauth2`](https://github.com/udibo/oauth2) and is still 0.x: minor releases may change the API before 1.0.
 
 Licensed under the [MIT License](https://github.com/udibo/oauth2/blob/main/LICENSE).

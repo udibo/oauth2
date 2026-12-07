@@ -8,6 +8,6 @@ Guides: [add login over your database](https://github.com/udibo/oauth2/blob/main
 
 If you would rather not run sign-in yourself, Udibo's identity service does it for you; see [use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/use-udibo.md). The [`app-with-own-auth` example](https://github.com/udibo/oauth2/blob/main/rust/examples/app-with-own-auth/) uses this crate for its sign-in, sign-up, password reset and email verification pages.
 
-This crate is part of the Rust port of [`@udibo/oauth2`](https://github.com/udibo/oauth2) and is not released yet.
+This crate is part of the Rust port of [`@udibo/oauth2`](https://github.com/udibo/oauth2) and is still 0.x: minor releases may change the API before 1.0.
 
 Licensed under the [MIT License](https://github.com/udibo/oauth2/blob/main/LICENSE).

@@ -2362,7 +2362,8 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "udibo-http-error"
 version = "0.1.0"
-source = "git+https://github.com/udibo/http-error?rev=5b63e3a377178dcb9738473c60467e81679f16f3#5b63e3a377178dcb9738473c60467e81679f16f3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "efc8582199a973e684e01fe0a8b7abe1fca64d1a3034214404f35013936c22d6"
 dependencies = [
  "http",
  "serde",

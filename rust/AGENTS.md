@@ -69,7 +69,8 @@ build; set it locally to match.
   resolves (`.cargo/config.toml`), and `scripts/release-age.ts` refuses any in
   `Cargo.lock`, matching the TypeScript package's `minimumReleaseAge`. Never
   lower the age; an exact-version exemption for an urgent advisory fix goes in
-  `release-age-exemptions.json` with the founder's approval and a reason.
+  `release-age-exemptions.json` with the founder's approval and a reason. Udibo's
+  own crates pass by exact name (`UDIBO_CRATES`), as `@udibo/*` does in pnpm.
 - `Cargo.lock` is committed, so CI and contributors build the same graph.
 - Breaking changes are expected before 1.0. release-plz runs
   cargo-semver-checks against crates.io when it opens a release pull request

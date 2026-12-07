@@ -6,7 +6,8 @@
  *     node scripts/release-age.ts
  *
  * An exact `name@version` listed in `release-age-exemptions.json` passes
- * regardless of age; an exemption needs the founder's approval.
+ * regardless of age; an exemption needs the founder's approval. Udibo's own
+ * crates (`UDIBO_CRATES`) always pass, as `@udibo/*` does in pnpm.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,16 @@ export const MINIMUM_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 const CRATES_IO_SOURCES = new Set([
   "registry+https://github.com/rust-lang/crates.io-index",
   "sparse+https://index.crates.io/",
+]);
+
+/** The crates Udibo publishes, which pass at any age; named exactly so a look-alike name does not. */
+export const UDIBO_CRATES: ReadonlySet<string> = new Set([
+  "udibo-http-error",
+  "udibo-oauth2",
+  "udibo-oauth2-axum",
+  "udibo-oauth2-cli",
+  "udibo-oauth2-identity",
+  "udibo-oauth2-testing",
 ]);
 
 export interface LockedCrate {
@@ -71,7 +82,7 @@ export async function publishTime(
   throw new Error(`${crate.name}@${crate.version} is not in the crates.io index`);
 }
 
-/** The locked crates published within `MINIMUM_AGE_MS` of `now` that no exemption names. */
+/** The locked crates published within `MINIMUM_AGE_MS` of `now` that are not Udibo's own and no exemption names. */
 export async function findTooNew(
   crates: readonly LockedCrate[],
   exemptions: readonly Exemption[],
@@ -81,7 +92,9 @@ export async function findTooNew(
   const exempt = new Set(exemptions.map((e) => `${e.name}@${e.version}`));
   const checked = await Promise.all(
     crates
-      .filter((crate) => !exempt.has(`${crate.name}@${crate.version}`))
+      .filter(
+        (crate) => !UDIBO_CRATES.has(crate.name) && !exempt.has(`${crate.name}@${crate.version}`),
+      )
       .map(async (crate) => ({ ...crate, published: await publishTime(crate, fetchIndex) })),
   );
   return checked.filter(
