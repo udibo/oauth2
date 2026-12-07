@@ -100,7 +100,9 @@ refuse the placeholder before any store lookup. `ByDeviceCode` and
 `ByUserCode` return the zero key for it. A generator or code issuer that
 returns the placeholder fails as a server error.
 
-Divergences: token and code generators return `string` (TypeScript's
+Divergences: `Equal` and `EqualString` are false for empty secrets, where
+TypeScript's `equals` and Rust's `Eq` compare them (an absent secret is
+`undefined` or `None` there); token and code generators return `string` (TypeScript's
 `SecretInput` union has no Go form) and the library wraps the result;
 provider `ClientSecret` options and Apple's `PrivateKey` take a `Secret`
 rather than either form; Go cannot zero a string, so exposed values stay in

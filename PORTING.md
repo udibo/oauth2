@@ -239,7 +239,11 @@ withdrawn rule keeps its number and says so.
     any store lookup, the type refuses to wrap it where wrapping can fail,
     and the store contract suites check that a lookup by it finds nothing.
     Comparing a secret is the library's job, in constant time; a wrapped
-    secret offers no other equality, and an empty secret matches nothing.
+    secret offers no other equality. A credential check never accepts an
+    empty stored or presented secret; a port whose zero value cannot tell
+    an absent secret from an empty one makes its equality false for empty
+    secrets and ledgers it, since an equality that must stay reflexive
+    (Rust `Eq`) cannot.
     Overriding the obvious string methods does not meet this rule alone:
     each port tests how its default printing, reflection, database drivers
     and binary or text encoders treat the type (a struct printed by
