@@ -52,7 +52,7 @@ func TestBrowserSessionFixtures(t *testing.T) {
 			if err != nil || s == nil {
 				t.Fatal(err)
 			}
-			token, err := tokens.GetToken(ctx, s.Tokens.AccessToken)
+			token, err := tokens.GetToken(ctx, s.Tokens.AccessToken.Expose())
 			if err != nil || token == nil || token.Client.ClientID() != "app" || !token.ExpiresAt.Equal(now().Add(time.Hour)) {
 				t.Fatal("saved token", err)
 			}

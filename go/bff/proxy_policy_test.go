@@ -32,7 +32,7 @@ func TestProxyPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts.Proxy.ForwardHeaders[0] = "Changed"
-	cookie, err := (bff.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: "from-session", TokenType: "Bearer"}})
+	cookie, err := (bff.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("from-session"), TokenType: "Bearer"}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ func TestLogoutWhileRefreshing(t *testing.T) {
 	binding := LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{SID: "same-sid", Subject: "user"}}
 	create := func(b LogoutBinding) string {
 		t.Helper()
-		cookie, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: "token"}, CreatedAt: now().UnixMilli(), Logout: &b})
+		cookie, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("token")}, CreatedAt: now().UnixMilli(), Logout: &b})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +109,7 @@ func TestStrictSessionReplacementAcrossIssuerRedirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: "old"}, CreatedAt: now().UnixMilli()})
+	old, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("old")}, CreatedAt: now().UnixMilli()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestStrictSignInRecordsASessionIDOfAtMost512UTF16Units(t *testing.T) {
 		if w.Code != 302 {
 			t.Fatal("login", w.Code, w.Body.String())
 		}
-		if (records.last.ReplacesSession != "") != tc.recorded {
+		if (records.last.ReplacesSession.Expose() != "") != tc.recorded {
 			t.Fatalf("a %d-unit session id recorded %v", tc.length, !tc.recorded)
 		}
 	}

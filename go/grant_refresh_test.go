@@ -38,7 +38,7 @@ func TestRefreshContention(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := oauth2.ServerServices{Clock: clock, Tokens: mem, RefreshTokens: paused, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}}
-		parent := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: "parent-access", Refresh: &oauth2.RefreshCredential{Value: "parent-refresh", FamilyID: "family", FamilyCreatedAt: new(clock())}}
+		parent := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret("parent-access"), Refresh: &oauth2.RefreshCredential{Value: oauth2.MustSecret("parent-refresh"), FamilyID: "family", FamilyCreatedAt: new(clock())}}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		if err := mem.Save(ctx, parent); err != nil {
@@ -46,7 +46,7 @@ func TestRefreshContention(t *testing.T) {
 		}
 		client := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client, Public: true}, Method: oauth2.AuthNone}
 		exchange := func() (*oauth2.Token, error) {
-			return (oauth2.RefreshTokenGrant{}).Exchange(ctx, s, client, oauth2.GrantRequest{Form: url.Values{"refresh_token": {parent.Refresh.Value}}})
+			return (oauth2.RefreshTokenGrant{}).Exchange(ctx, s, client, oauth2.GrantRequest{Form: url.Values{"refresh_token": {parent.Refresh.Value.Expose()}}})
 		}
 		loser := make(chan error, 1)
 		go func() { _, err := exchange(); loser <- err }()
@@ -69,11 +69,11 @@ func TestRefreshContention(t *testing.T) {
 					t.Fatal("accepted a later replay")
 				}
 			}
-			access, err := mem.GetToken(ctx, winner.AccessToken)
+			access, err := mem.GetToken(ctx, winner.AccessToken.Expose())
 			if err != nil {
 				t.Fatal(err)
 			}
-			refresh, err := mem.GetRefreshToken(ctx, winner.Refresh.Value)
+			refresh, err := mem.GetRefreshToken(ctx, winner.Refresh.Value.Expose())
 			if err != nil {
 				t.Fatal(err)
 			}

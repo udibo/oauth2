@@ -356,6 +356,14 @@ const implemented: Record<string, string> = {
   runDpopTokenStorageContractTests: "contracttest.DPoPTokenStorage",
   runDpopReplayStoreContractTests: "contracttest.DPoPReplayStore",
   runTokenReaderContractTests: "contracttest.TokenReader",
+  Secret: "Secret", SECRET_PLACEHOLDER: "SecretPlaceholder", isSecretPlaceholder: "IsSecretPlaceholder",
+  SecretInput: "string inputs wrapped with NewSecret; generators return string",
+  StoredAuthRequestRecord: "StoredAuthRequestRecord", storedAuthRequestRecord: "AuthRequestRecord.Stored",
+  restoreAuthRequestRecord: "StoredAuthRequestRecord.Restore",
+  StoredTokenBundle: "StoredClientToken", storedTokenBundle: "ClientToken.Stored", restoreTokenBundle: "StoredClientToken.Restore",
+  StoredExternalAuthTransient: "identity/external.StoredTransient", storedExternalAuthTransient: "identity/external.Transient.Stored",
+  restoreExternalAuthTransient: "identity/external.StoredTransient.Restore",
+  StoredSessionData: "bff.StoredSession", storedSessionData: "bff.Session.Stored", restoreSessionData: "bff.StoredSession.Restore",
 };
 function issue(n: number): string {
   return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;

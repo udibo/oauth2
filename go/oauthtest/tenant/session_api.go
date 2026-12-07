@@ -52,7 +52,7 @@ func (s *browserStore) handle(w http.ResponseWriter, r *http.Request, token *oau
 	}
 	s.mu.Lock()
 	user := token.User.UserID()
-	current := s.credentials[hash(token.AccessToken)].session
+	current := s.credentials[hash(token.AccessToken.Expose())].session
 	if s.sessions[current] == nil {
 		current = ""
 	}

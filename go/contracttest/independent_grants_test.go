@@ -58,7 +58,7 @@ CREATE TABLE tokens(access TEXT PRIMARY KEY, refresh TEXT UNIQUE, family TEXT)`)
 }
 
 func (s grantDB) SaveAuthorizationCode(ctx context.Context, c oauth2.AuthorizationCode) error {
-	_, err := s.ExecContext(ctx, "INSERT INTO codes(code) VALUES(?)", c.Code)
+	_, err := s.ExecContext(ctx, "INSERT INTO codes(code) VALUES(?)", c.Code.Expose())
 	return err
 }
 func (s grantDB) GetAuthorizationCode(ctx context.Context, id string) (*oauth2.AuthorizationCode, error) {
@@ -70,7 +70,7 @@ func (s grantDB) GetAuthorizationCode(ctx context.Context, id string) (*oauth2.A
 	return &c, err
 }
 func (s grantDB) SaveDeviceAuthorization(ctx context.Context, c oauth2.DeviceAuthorization) error {
-	_, err := s.ExecContext(ctx, "INSERT INTO codes VALUES(?,?)", c.DeviceCode, c.UserCode)
+	_, err := s.ExecContext(ctx, "INSERT INTO codes VALUES(?,?)", c.DeviceCode.Expose(), c.UserCode.Expose())
 	return err
 }
 func (s grantDB) GetDeviceAuthorization(ctx context.Context, key oauth2.DeviceKey) (*oauth2.DeviceAuthorization, error) {
@@ -95,10 +95,10 @@ type grantExec interface {
 func insertToken(ctx context.Context, db grantExec, tok oauth2.Token) error {
 	var refresh, family any
 	if tok.Refresh != nil {
-		refresh = tok.Refresh.Value
+		refresh = tok.Refresh.Value.Expose()
 		family = tok.Refresh.FamilyID
 	}
-	_, err := db.ExecContext(ctx, "INSERT INTO tokens VALUES(?,?,?)", tok.AccessToken, refresh, family)
+	_, err := db.ExecContext(ctx, "INSERT INTO tokens VALUES(?,?,?)", tok.AccessToken.Expose(), refresh, family)
 	return err
 }
 func (s grantDB) Save(ctx context.Context, tok oauth2.Token) error {
@@ -115,7 +115,7 @@ func (s grantDB) read(ctx context.Context, query, id string) (*oauth2.Token, err
 		return nil, err
 	}
 	if refresh.Valid {
-		t.Refresh = &oauth2.RefreshCredential{Value: refresh.String, FamilyID: family.String}
+		t.Refresh = &oauth2.RefreshCredential{Value: oauth2.MustSecret(refresh.String), FamilyID: family.String}
 	}
 	return &t, nil
 }

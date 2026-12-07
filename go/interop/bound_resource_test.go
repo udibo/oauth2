@@ -26,7 +26,7 @@ func sharedDPoPResource(t *testing.T, run scenarioRun) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	clock := func() time.Time { return time.Unix(1767225600, 0) }
-	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{IntrospectionEndpoint: ts + "/introspect", Clock: clock, AllowLoopbackHTTP: true, ClientID: "service", ClientSecret: "service-secret"})
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{IntrospectionEndpoint: ts + "/introspect", Clock: clock, AllowLoopbackHTTP: true, ClientID: "service", ClientSecret: oauth2.MustSecret("service-secret")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestSignedTokenFromTypeScript(t *testing.T) {
 		t.Fatalf("reset %d", response.StatusCode)
 	}
 	clock := func() time.Time { return time.Unix(1767225600, 0) }
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, ClientID: "service", ClientSecret: "test-secret", Clock: clock, AllowLoopbackHTTP: true})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, ClientID: "service", ClientSecret: oauth2.MustSecret("test-secret"), Clock: clock, AllowLoopbackHTTP: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestSignedTokenFromTypeScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	accepted, err := verifier.GetToken(t.Context(), tok.AccessToken)
+	accepted, err := verifier.GetToken(t.Context(), tok.AccessToken.Expose())
 	if err != nil || accepted == nil || accepted.Client.ClientID() != "service" || accepted.Scope.String() != "read" {
 		t.Fatalf("reference JWT rejected: %v", err)
 	}

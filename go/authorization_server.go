@@ -554,13 +554,13 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		if err != nil {
 			return nil, err
 		}
-		if tok == nil || tok.AccessToken == "" {
+		if tok == nil || tok.AccessToken.IsEmpty() {
 			return nil, errors.New("grant returned no access token")
 		}
 		if req.Confirmation != nil && (tok.Confirmation == nil || *req.Confirmation != *tok.Confirmation) {
 			return nil, errors.New("grant discarded requested DPoP binding")
 		}
-		result := map[string]any{"access_token": tok.AccessToken, "token_type": "Bearer"}
+		result := map[string]any{"access_token": tok.AccessToken.Expose(), "token_type": "Bearer"}
 		if typ == TokenExchangeGrantType {
 			result["issued_token_type"] = AccessTokenType
 		} else if issued := s.options.ExtraGrantResponses[typ].IssuedTokenType; issued != "" {
@@ -576,7 +576,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 			result["expires_in"] = max(int64(0), tok.ExpiresAt.Unix()-services.Clock().Unix())
 		}
 		if tok.Refresh != nil {
-			result["refresh_token"] = tok.Refresh.Value
+			result["refresh_token"] = tok.Refresh.Value.Expose()
 		}
 		if req.prepareIDToken != nil && tok.User != nil && tok.Scope.Has("openid") {
 			if preparedID == "" {
@@ -597,6 +597,12 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 	value := form.Get("token")
 	if value == "" {
 		return nil, oauthFailure("invalid_request")
+	}
+	if IsSecretPlaceholder(value) {
+		if endpoint == EndpointRevocation {
+			return nil, nil
+		}
+		return map[string]any{"active": false}, nil
 	}
 	result, err := s.tokenStatus(ctx, client, value, endpoint)
 	if err == nil {

@@ -77,7 +77,7 @@ func TestBrowserCookieSizeError(t *testing.T) {
 	}
 	var lastSize int
 	for n := 2620; n < 3500; n++ {
-		v, e := keys.SealSession(bff.Session{Tokens: bff.TokenBundle{TokenType: "Bearer", AccessToken: strings.Repeat("x", n)}})
+		v, e := keys.SealSession(bff.Session{Tokens: bff.TokenBundle{TokenType: "Bearer", AccessToken: oauth2.MustSecret(strings.Repeat("x", n))}})
 		if e == nil {
 			lastSize = len("__Host-oauth2_session=") + len(v)
 			continue

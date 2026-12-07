@@ -72,5 +72,8 @@ func (r *CombinedTokenReader) GetToken(ctx context.Context, access string) (*Tok
 			}
 		}
 	}
+	if IsSecretPlaceholder(access) {
+		return nil, nil
+	}
 	return reader.GetToken(ctx, access)
 }

@@ -33,7 +33,7 @@ type ClientEvent struct {
 func (e ClientEvent) Tokens() *ClientToken {
 	t := copyClientToken(e.token)
 	if t != nil {
-		t.RefreshToken = ""
+		t.RefreshToken = Secret{}
 	}
 	return t
 }
@@ -248,7 +248,7 @@ func (s *ClientSession) Refresh(ctx context.Context, scope Scope) (*ClientToken,
 		return nil, err
 	}
 	old := s.current.Load()
-	if old == nil || old.RefreshToken == "" {
+	if old == nil || old.RefreshToken.IsEmpty() {
 		err := upstreamError("invalid_request", "session has no refresh token", nil)
 		s.finishFailure(ctx, err, false)
 		return nil, err
@@ -323,8 +323,8 @@ func (s *ClientSession) end(ctx context.Context) (*ClientToken, error) {
 		return nil, s.finishFailure(ctx, err, false)
 	}
 	s.finish(ClientEvent{Kind: ClientLoggedOut, Reason: "user"})
-	if old != nil && old.RefreshToken != "" {
-		return old, s.client.Revoke(ctx, old.RefreshToken, "refresh_token")
+	if old != nil && !old.RefreshToken.IsEmpty() {
+		return old, s.client.Revoke(ctx, old.RefreshToken.Expose(), "refresh_token")
 	}
 	return old, nil
 }

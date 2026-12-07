@@ -75,10 +75,10 @@ func TestCredentialVectors(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, code := range codes {
-		if !re.MatchString(code.Code) || seen[code.Code] || identity.RecoveryHash(code.Code) != code.Hash {
+		if !re.MatchString(code.Code.Expose()) || seen[code.Code.Expose()] || identity.RecoveryHash(code.Code.Expose()) != code.Hash {
 			t.Fatal("invalid generated recovery code")
 		}
-		seen[code.Code] = true
+		seen[code.Code.Expose()] = true
 	}
 	if identity.RecoveryCodeLength != recovery.NormalizedLength {
 		t.Fatalf("RecoveryCodeLength %d", identity.RecoveryCodeLength)
@@ -89,7 +89,7 @@ func TestCredentialVectors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, c := range identity.NormalizeRecoveryCode(more[0].Code) {
+		for _, c := range identity.NormalizeRecoveryCode(more[0].Code.Expose()) {
 			if !strings.ContainsRune(recovery.Alphabet, c) {
 				t.Fatalf("drew %q outside the alphabet", c)
 			}

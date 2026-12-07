@@ -14,7 +14,7 @@ import (
 func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.AuthRequestStorage) {
 	t.Run("[contract:auth-request-storage/take-not-implemented-two-callbacks]", func(t *testing.T) { t.Skip("this fixture requires atomic take") })
 	at := time.UnixMilli(1800000000000)
-	row := oauth2.AuthRequestRecord{CodeVerifier: "verifier", ReturnTo: "/me", Scope: "openid profile", MaxAge: oauth2.MaxAgeSeconds(300), ScopeForwarded: true, ScopeForwardedSet: true, ReplacesSession: "previous", CreatedAt: at.UnixMilli(), Binding: "pinned", Issuer: "https://issuer.test", RequireIssuer: new(true)}
+	row := oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret("verifier"), ReturnTo: "/me", Scope: "openid profile", MaxAge: oauth2.MaxAgeSeconds(300), ScopeForwarded: true, ScopeForwardedSet: true, ReplacesSession: oauth2.MustSecret("previous"), CreatedAt: at.UnixMilli(), Binding: "pinned", Issuer: "https://issuer.test", RequireIssuer: new(true)}
 	run := func(id string, test func(*testing.T, oauth2.AuthRequestStorage)) {
 		t.Run("[contract:auth-request-storage/"+id+"]", func(t *testing.T) { test(t, fresh(t, func() time.Time { return at })) })
 	}
@@ -41,7 +41,7 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 		expect(t, v, want, err)
 	}
 	second := row
-	second.CodeVerifier = "second-verifier"
+	second.CodeVerifier = oauth2.MustSecret("second-verifier")
 	run("set-get-delete/returns-null-unknown-state", func(t *testing.T, s oauth2.AuthRequestStorage) { get(t, s, "absent", nil) })
 	run("set-get-delete/round-trips-every-field-stored", func(t *testing.T, s oauth2.AuthRequestStorage) { set(t, s, "a", row); get(t, s, "a", &row) })
 	run("set-get-delete/returns-recorded-maxage-null-null", func(t *testing.T, s oauth2.AuthRequestStorage) {
@@ -147,7 +147,7 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 func IndependentAuthRequests(t *testing.T, open func(*testing.T, oauth2.Clock) (oauth2.AuthRequestStorage, func())) {
 	t.Run("[contract:auth-request-storage/independent-handles-not-covered]", func(t *testing.T) { t.Skip("this fixture tests independent handles") })
 	now := func() time.Time { return time.UnixMilli(1800000000000) }
-	row := oauth2.AuthRequestRecord{CodeVerifier: "shared verifier", CreatedAt: now().UnixMilli(), MaxAge: oauth2.NoMaxAgeRequested(), RequireIssuer: new(true)}
+	row := oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret("shared verifier"), CreatedAt: now().UnixMilli(), MaxAge: oauth2.NoMaxAgeRequested(), RequireIssuer: new(true)}
 	const prefix = "[contract:auth-request-storage/independent-handles/"
 	write := func(t *testing.T, key string) {
 		t.Helper()
@@ -221,7 +221,7 @@ func PrivateAuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oaut
 		now := func() time.Time { return time.UnixMilli(1800000000000) }
 		s := fresh(t, now)
 		for _, key := range []string{"a", "b"} {
-			if err := s.Set(t.Context(), key, oauth2.AuthRequestRecord{CodeVerifier: key, CreatedAt: now().UnixMilli()}); err != nil {
+			if err := s.Set(t.Context(), key, oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret(key), CreatedAt: now().UnixMilli()}); err != nil {
 				t.Fatal(err)
 			}
 		}

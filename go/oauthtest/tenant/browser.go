@@ -163,7 +163,7 @@ func (s *browserStore) SaveAuthorizationCode(ctx context.Context, code oauth2.Au
 		state.response.Add("Set-Cookie", state.cookie.String())
 	}
 	s.sessions[state.session].lastActive = s.clock()
-	s.codes[hash(code.Code)] = state.credentialBinding
+	s.codes[hash(code.Code.Expose())] = state.credentialBinding
 	return nil
 }
 func (s *browserStore) GetAuthorizationCode(ctx context.Context, value string) (*oauth2.AuthorizationCode, error) {
@@ -185,9 +185,9 @@ func (s *browserStore) live(b credentialBinding) bool {
 	return row != nil && row.generation == b.generation
 }
 func (s *browserStore) remember(token oauth2.Token, b credentialBinding) {
-	s.credentials[hash(token.AccessToken)] = b
+	s.credentials[hash(token.AccessToken.Expose())] = b
 	if token.Refresh != nil {
-		s.credentials[hash(token.Refresh.Value)] = b
+		s.credentials[hash(token.Refresh.Value.Expose())] = b
 		s.families[token.Refresh.FamilyID] = b
 	}
 }

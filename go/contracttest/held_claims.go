@@ -96,8 +96,8 @@ func HeldClaims(t *testing.T, fresh func(*testing.T) HeldClaimFixture) {
 				f := fresh(t)
 				c := tokenCase{t: t, ctx: t.Context(), store: f.Store, sub: f.Subject, at: f.Clock()}
 				parent, first, second := c.token("parent", "family"), c.token("first", "family"), c.token("second", "family")
-				code := oauth2.AuthorizationCode{Code: "code", GrantSubject: f.Subject, ExpiresAt: f.Clock().Add(time.Minute)}
-				device := oauth2.DeviceAuthorization{DeviceCode: "device", UserCode: "user-code", Authorized: true, GrantSubject: f.Subject, ExpiresAt: code.ExpiresAt}
+				code := oauth2.AuthorizationCode{Code: oauth2.MustSecret("code"), GrantSubject: f.Subject, ExpiresAt: f.Clock().Add(time.Minute)}
+				device := oauth2.DeviceAuthorization{DeviceCode: oauth2.MustSecret("device"), UserCode: oauth2.MustSecret("user-code"), Authorized: true, GrantSubject: f.Subject, ExpiresAt: code.ExpiresAt}
 				var setupErr error
 				switch kind {
 				case "code-exchange":
@@ -112,20 +112,20 @@ func HeldClaims(t *testing.T, fresh func(*testing.T) HeldClaimFixture) {
 				}
 				run := func(v oauth2.Token) claimResult {
 					if kind == "token-rotation" {
-						ok, err := f.Store.Rotate(c.ctx, parent.Refresh.Value, v)
+						ok, err := f.Store.Rotate(c.ctx, parent.Refresh.Value.Expose(), v)
 						return claimResult{won: ok, err: err}
 					}
 					var out oauth2.CodeExchange
 					var err error
 					if kind == "code-exchange" {
-						out, err = f.Store.ExchangeCode(c.ctx, code.Code, code, v)
+						out, err = f.Store.ExchangeCode(c.ctx, code.Code.Expose(), code, v)
 					} else {
-						out, err = f.Store.ExchangeDeviceCode(c.ctx, device.DeviceCode, device, v)
+						out, err = f.Store.ExchangeDeviceCode(c.ctx, device.DeviceCode.Expose(), device, v)
 					}
 					if err == nil && out.Kind != oauth2.Exchanged && out.Kind != oauth2.Claimed {
 						t.Error("unexpected exchange outcome", out.Kind)
 					}
-					if out.Kind == oauth2.Exchanged && (out.Token == nil || out.Token.AccessToken != v.AccessToken) {
+					if out.Kind == oauth2.Exchanged && (out.Token == nil || !out.Token.AccessToken.Equal(v.AccessToken)) {
 						t.Error("exchange returned the wrong token")
 					}
 					return claimResult{won: out.Kind == oauth2.Exchanged, err: err}
@@ -151,12 +151,12 @@ func HeldClaims(t *testing.T, fresh func(*testing.T) HeldClaimFixture) {
 					}
 					switch kind {
 					case "code-exchange":
-						saved, err := f.Store.GetAuthorizationCode(c.ctx, code.Code)
+						saved, err := f.Store.GetAuthorizationCode(c.ctx, code.Code.Expose())
 						if err != nil || saved == nil {
 							t.Fatal("failed insert lost the authorization code", err)
 						}
 					case "device-code-exchange":
-						for _, key := range []oauth2.DeviceKey{oauth2.ByDeviceCode(device.DeviceCode), oauth2.ByUserCode(device.UserCode)} {
+						for _, key := range []oauth2.DeviceKey{oauth2.ByDeviceCode(device.DeviceCode.Expose()), oauth2.ByUserCode(device.UserCode.Expose())} {
 							saved, err := f.Store.GetDeviceAuthorization(c.ctx, key)
 							if err != nil || saved == nil || !saved.Authorized {
 								t.Fatal("failed insert lost the approved device authorization", err)
@@ -193,7 +193,7 @@ func HeldClaims(t *testing.T, fresh func(*testing.T) HeldClaimFixture) {
 		services := oauth2.ServerServices{RefreshTokens: f.Store, Tokens: f.Store, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}, Clock: f.Clock}
 		client := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: f.Subject.Client, Public: true}, Method: oauth2.AuthNone}
 		refresh := func() claimResult {
-			token, err := (oauth2.RefreshTokenGrant{}).Exchange(c.ctx, services, client, oauth2.GrantRequest{Form: url.Values{"refresh_token": {parent.Refresh.Value}}})
+			token, err := (oauth2.RefreshTokenGrant{}).Exchange(c.ctx, services, client, oauth2.GrantRequest{Form: url.Values{"refresh_token": {parent.Refresh.Value.Expose()}}})
 			return claimResult{token: token, won: err == nil, err: err}
 		}
 		first, replay := duringClaim(t, f, false, refresh, refresh)

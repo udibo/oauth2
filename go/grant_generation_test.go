@@ -60,17 +60,17 @@ func TestCustomGrantGeneration(t *testing.T) {
 		}
 		return result
 	}
-	c := verify(tok.AccessToken)
+	c := verify(tok.AccessToken.Expose())
 	if calls != 1 || tok.Refresh == nil || !tok.Refresh.ExpiresAt.Equal(deadline) || !tok.ExpiresAt.Equal(deadline) || c["exp"] != "1030" || c["aud"] != `"https://documents.example"` || c["sub"] != `"u1"` || c["dept"] != `"sales"` || c["act"] != "" || c["cnf"] != `{"jkt":"key"}` || c["scope"] == `"extra"` || req.Authentication.AMR[0] != "otp" {
 		t.Fatal(tok.ExpiresAt, c, calls)
 	}
-	if got, err := store.GetToken(t.Context(), tok.AccessToken); err != nil || got != nil {
+	if got, err := store.GetToken(t.Context(), tok.AccessToken.Expose()); err != nil || got != nil {
 		t.Fatal("unexpected persisted token", err)
 	}
 	if err := store.Save(t.Context(), *tok); err != nil {
 		t.Fatal(err)
 	}
-	if next, err := services.GenerateToken(t.Context(), req, oauth2.TokenGenerationOptions{AllowRefresh: true, PreviousRefresh: tok.Refresh}); err != nil || next.Refresh.FamilyID != tok.Refresh.FamilyID || next.Refresh.Value == tok.Refresh.Value {
+	if next, err := services.GenerateToken(t.Context(), req, oauth2.TokenGenerationOptions{AllowRefresh: true, PreviousRefresh: tok.Refresh}); err != nil || next.Refresh.FamilyID != tok.Refresh.FamilyID || next.Refresh.Value.Equal(tok.Refresh.Value) {
 		t.Fatal(next, err)
 	}
 	req.User = nil
@@ -80,7 +80,7 @@ func TestCustomGrantGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c = verify(cli.AccessToken)
+	c = verify(cli.AccessToken.Expose())
 	if cli.Refresh != nil || cli.Authentication != nil || c["dept"] != "" || c["cnf"] != "" || c["aud"] != `"https://api.example"` || calls != 2 {
 		t.Fatal(c, calls)
 	}
@@ -117,5 +117,40 @@ func TestCustomGrantGeneration(t *testing.T) {
 	v, err := plain.GenerateAccessToken(t.Context(), req)
 	if err != nil || !strings.Contains(v, ".") || verify(v)["exp"] != "4600" {
 		t.Fatal(err)
+	}
+}
+
+type placeholderGenerator struct {
+	oauth2.OpaqueTokenGenerator
+	refresh bool
+}
+
+func (g placeholderGenerator) GenerateAccessToken(ctx context.Context, r oauth2.AccessTokenRequest) (string, error) {
+	if g.refresh {
+		return g.OpaqueTokenGenerator.GenerateAccessToken(ctx, r)
+	}
+	return oauth2.SecretPlaceholder, nil
+}
+
+func (g placeholderGenerator) GenerateRefreshToken(ctx context.Context, s oauth2.GrantSubject) (string, error) {
+	if g.refresh {
+		return oauth2.SecretPlaceholder, nil
+	}
+	return g.OpaqueTokenGenerator.GenerateRefreshToken(ctx, s)
+}
+
+func TestGeneratorsReturningThePlaceholderFailAsServerErrors(t *testing.T) {
+	_, sub, now := memoryFixture(t)
+	policy, err := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, refresh := range []bool{false, true} {
+		services := oauth2.ServerServices{Clock: now, Policy: policy, Generator: placeholderGenerator{refresh: refresh}}
+		tok, err := services.GenerateToken(t.Context(), oauth2.AccessTokenRequest{GrantSubject: sub}, oauth2.TokenGenerationOptions{AllowRefresh: true})
+		var e *oauth2.Error
+		if tok != nil || !errors.Is(err, oauth2.ErrSecretPlaceholder) || errors.As(err, &e) {
+			t.Fatalf("refresh=%v: a placeholder credential was issued or reported as a client error: %v", refresh, err)
+		}
 	}
 }

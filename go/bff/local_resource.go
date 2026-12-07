@@ -36,12 +36,12 @@ func (h *Handler) withSessionToken(ctx context.Context, store SessionStore, cook
 		}
 		now := h.opts.Clock()
 		expired := oauth2.StoredExpired(now, token.ExpiresAt, 0)
-		refresh := expired || token.RefreshToken != "" && oauth2.StoredExpired(now.Add(h.refreshSkew), token.ExpiresAt, 0)
+		refresh := expired || !token.RefreshToken.IsEmpty() && oauth2.StoredExpired(now.Add(h.refreshSkew), token.ExpiresAt, 0)
 		if refresh {
-			if token.RefreshToken == "" {
+			if token.RefreshToken.IsEmpty() {
 				return ErrSession
 			}
-			token, err = h.opts.Client.Refresh(ctx, token.RefreshToken)
+			token, err = h.opts.Client.Refresh(ctx, token.RefreshToken.Expose())
 			if err != nil {
 				return refreshFailure(ctx, l, err)
 			}

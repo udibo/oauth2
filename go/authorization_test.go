@@ -60,7 +60,7 @@ func TestResourceAuthorizationMiddleware(t *testing.T) {
 	claims := map[string]json.RawMessage{"permissions": json.RawMessage(`["read"]`)}
 	for key, scope := range map[string]oauth2.Scope{"empty": {}, "reader": testScope(t, "records")} {
 		sub.Scope = scope
-		if err := store.Save(t.Context(), oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: key, Claims: claims}); err != nil {
+		if err := store.Save(t.Context(), oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret(key), Claims: claims}); err != nil {
 			t.Fatal(err)
 		}
 	}

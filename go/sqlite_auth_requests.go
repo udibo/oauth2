@@ -46,7 +46,7 @@ func (s *SQLiteAuthRequestStorage) Set(ctx context.Context, key string, r AuthRe
 	if key == "" {
 		return errors.New("empty authorization request key")
 	}
-	b, err := json.Marshal(r)
+	b, err := json.Marshal(r.Stored())
 	if err != nil {
 		return err
 	}
@@ -79,8 +79,12 @@ func (s *SQLiteAuthRequestStorage) decode(row *sql.Row) (*AuthRequestRecord, err
 	} else if err != nil {
 		return nil, err
 	}
-	var r AuthRequestRecord
-	if err := json.Unmarshal(b, &r); err != nil {
+	var stored StoredAuthRequestRecord
+	if err := json.Unmarshal(b, &stored); err != nil {
+		return nil, err
+	}
+	r, err := stored.Restore()
+	if err != nil {
 		return nil, err
 	}
 	if !r.live(s.clock()) {

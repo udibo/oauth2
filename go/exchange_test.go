@@ -36,7 +36,7 @@ func TestExchangeSpec(t *testing.T) {
 			var failure error
 			switch row.Outcome {
 			case "exchanged":
-				result = oauth2.CodeExchange{Kind: oauth2.Exchanged, Token: &oauth2.Token{AccessToken: "issued"}}
+				result = oauth2.CodeExchange{Kind: oauth2.Exchanged, Token: &oauth2.Token{AccessToken: oauth2.MustSecret("issued")}}
 			case "claimed":
 				result.Kind = oauth2.Claimed
 			case "refused":
@@ -59,7 +59,7 @@ func TestExchangeSpec(t *testing.T) {
 				}
 				switch {
 				case action.Error == nil:
-					if err != nil || r.Kind != oauth2.Exchanged || r.Token.AccessToken != "issued" {
+					if err != nil || r.Kind != oauth2.Exchanged || r.Token.AccessToken.Expose() != "issued" {
 						t.Errorf("%s: did not issue token", grant)
 					}
 				case *action.Error == "invalid_grant":

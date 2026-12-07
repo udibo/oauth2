@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,7 +25,7 @@ func TestCookieSessionRotationAcrossHandlers(t *testing.T) {
 	var rotated []string
 	write := func(cookie string) { mu.Lock(); defer mu.Unlock(); rotated = append(rotated, cookie) }
 	store := cookieSessions{EncryptedCookieOptions: config, maxAge: time.Hour, write: write}
-	s := Session{Tokens: TokenBundle{AccessToken: "access", TokenType: "Bearer"}, RefreshToken: "first", CreatedAt: clock().UnixMilli()}
+	s := Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("access"), TokenType: "Bearer"}, RefreshToken: oauth2.MustSecret("first"), CreatedAt: clock().UnixMilli()}
 	cookie, err := store.Create(ctx, s)
 	if err != nil {
 		t.Fatal(err)
@@ -48,11 +49,11 @@ func TestCookieSessionRotationAcrossHandlers(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				if v.RefreshToken != "first" {
+				if v.RefreshToken.Expose() != "first" {
 					t.Error("unexpected original refresh token")
 				}
 				rotations.Add(1)
-				v.RefreshToken = "second"
+				v.RefreshToken = oauth2.MustSecret("second")
 				return lease.Update(ctx, *v)
 			})
 			if err != nil && !errors.Is(err, ErrSession) {
@@ -70,10 +71,10 @@ func TestCookieSessionRotationAcrossHandlers(t *testing.T) {
 		}
 	}
 	got, err := store.Read(ctx, rotated[0])
-	if err != nil || got == nil || got.RefreshToken != "second" {
+	if err != nil || got == nil || got.RefreshToken.Expose() != "second" {
 		t.Fatal("missing replacement session", err)
 	}
-	got.Tokens.AccessToken = strings.Repeat("s", 5000)
+	got.Tokens.AccessToken = oauth2.MustSecret(strings.Repeat("s", 5000))
 	if err := store.Update(ctx, rotated[0], *got); err == nil {
 		t.Fatal("oversized replacement unexpectedly fit")
 	}
@@ -91,7 +92,7 @@ func TestSealedPendingRecordsAreConsumedOnce(t *testing.T) {
 	}
 	config := EncryptedCookieOptions{Keys: keys, Uses: NewMemoryCookieUses(clock)}
 	start := cookieRequests{EncryptedCookieOptions: config, rows: map[string]Pending{}}
-	if err := start.Set(ctx, "bound-key", Pending{CodeVerifier: "verifier", CreatedAt: clock().UnixMilli()}); err != nil {
+	if err := start.Set(ctx, "bound-key", Pending{CodeVerifier: oauth2.MustSecret("verifier"), CreatedAt: clock().UnixMilli()}); err != nil {
 		t.Fatal(err)
 	}
 	sealed, err := keys.SealPending(start.rows)
@@ -144,13 +145,13 @@ func TestSealedPendingCustomDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	end := now.Add(20 * time.Minute).UnixMilli()
-	sealed, err := keys.SealPending(map[string]Pending{"state": {CodeVerifier: "verifier", CreatedAt: now.UnixMilli(), ExpiresAt: &end}})
+	sealed, err := keys.SealPending(map[string]Pending{"state": {CodeVerifier: oauth2.MustSecret("verifier"), CreatedAt: now.UnixMilli(), ExpiresAt: &end}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(15 * time.Minute)
 	rows, err := keys.OpenPending(sealed)
-	if err != nil || rows["state"].CodeVerifier == "" {
+	if err != nil || rows["state"].CodeVerifier.Expose() == "" {
 		t.Fatal("cleared live pending cookie", err)
 	}
 	config := EncryptedCookieOptions{Keys: keys, Uses: NewMemoryCookieUses(clock)}
@@ -178,20 +179,20 @@ func TestSharedSessionAttachment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := Session{CreatedAt: now.UnixMilli(), User: map[string]json.RawMessage{"sub": json.RawMessage(`"user"`)}, Tokens: TokenBundle{AccessToken: "first"}}
+	v := Session{CreatedAt: now.UnixMilli(), User: map[string]json.RawMessage{"sub": json.RawMessage(`"user"`)}, Tokens: TokenBundle{AccessToken: oauth2.MustSecret("first")}}
 	id, err := s.Create(t.Context(), v)
 	if err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Minute)
 	v.CreatedAt = now.UnixMilli()
-	v.Tokens.AccessToken = "updated"
+	v.Tokens.AccessToken = oauth2.MustSecret("updated")
 	got, err := s.Attach(t.Context(), id, v)
 	if err != nil || got != id {
 		t.Fatal("cookie identity changed", err)
 	}
 	live, err := s.Read(t.Context(), id)
-	if err != nil || live.CreatedAt == v.CreatedAt || live.Tokens.AccessToken != "updated" {
+	if err != nil || live.CreatedAt == v.CreatedAt || live.Tokens.AccessToken.Expose() != "updated" {
 		t.Fatal("attachment lifetime or credential mismatch", err)
 	}
 	v.User["sub"] = json.RawMessage(`"other"`)

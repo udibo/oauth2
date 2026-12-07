@@ -340,7 +340,7 @@ func (t *Tenant) IssueAccessToken(ctx context.Context, r TokenRequest) (string, 
 	if err = t.services.Tokens.Save(ctx, *token); err != nil {
 		return "", err
 	}
-	return token.AccessToken, nil
+	return token.AccessToken.Expose(), nil
 }
 func orgFromContext(ctx context.Context) string {
 	if state := loginContext(ctx); state != nil {

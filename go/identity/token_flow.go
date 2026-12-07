@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go"
 	"sync"
 	"time"
 )
@@ -48,7 +49,7 @@ type TokenOptions struct {
 	ReplacePending   bool
 }
 type CreatedToken struct {
-	Token     string
+	Token     oauth2.Secret
 	ExpiresAt time.Time
 }
 type TokenStatus string
@@ -84,13 +85,16 @@ func (f TokenFlow) Create(ctx context.Context, o TokenOptions) (CreatedToken, er
 	if err := write(ctx, r); err != nil {
 		return CreatedToken{}, err
 	}
-	return CreatedToken{raw, r.ExpiresAt}, nil
+	return CreatedToken{oauth2.MustSecret(raw), r.ExpiresAt}, nil
 }
 
 // Inspect returns subject and data only for a live record with the requested purpose.
 func (f TokenFlow) Inspect(ctx context.Context, purpose, raw string) (TokenStatus, *TokenFlowRecord, error) {
 	if f.Store == nil || f.Clock == nil {
 		return TokenInvalid, nil, errors.New("invalid token flow configuration")
+	}
+	if raw == "" || oauth2.IsSecretPlaceholder(raw) {
+		return TokenInvalid, nil, nil
 	}
 	hash := flowDigest(raw)
 	r, err := f.Store.Get(ctx, hash)

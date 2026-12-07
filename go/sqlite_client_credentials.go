@@ -93,7 +93,7 @@ func (s *SQLiteClientCredentialStore) Acquire(ctx context.Context, k ClientCrede
 
 type credentialEnvelope struct {
 	Key   ClientCredentialKey
-	Token *ClientToken
+	Token *StoredClientToken
 }
 
 func (l *sqliteCredentialLease) Load(ctx context.Context) (*ClientToken, error) {
@@ -110,18 +110,22 @@ func (l *sqliteCredentialLease) Load(ctx context.Context) (*ClientToken, error) 
 		return nil, err
 	}
 	var e credentialEnvelope
-	if json.Unmarshal(b, &e) != nil || e.Key != l.k || e.Token == nil || e.Token.AccessToken == "" {
+	if json.Unmarshal(b, &e) != nil || e.Key != l.k || e.Token == nil {
 		return nil, errors.New("invalid stored credential")
 	}
-	return e.Token, nil
+	t, err := e.Token.Restore()
+	if err != nil || t.AccessToken.IsEmpty() {
+		return nil, errors.New("invalid stored credential")
+	}
+	return &t, nil
 }
 func (l *sqliteCredentialLease) Replace(ctx context.Context, t *ClientToken) error {
 	var sealed any
 	if t != nil {
-		if t.AccessToken == "" {
+		if t.AccessToken.IsEmpty() {
 			return errors.New("missing stored access token")
 		}
-		b, err := json.Marshal(credentialEnvelope{l.k, t})
+		b, err := json.Marshal(credentialEnvelope{l.k, new(t.Stored())})
 		if err != nil {
 			return err
 		}

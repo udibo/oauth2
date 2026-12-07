@@ -102,13 +102,13 @@ func TestTenantResources(t *testing.T) {
 	machine := func(id string, permissions []string) *oauth2.ClientToken {
 		t.Helper()
 		must(f.AddClient(ctx, tenant.Client{ID: id, Secret: "secret", Grants: []oauth2.GrantType{oauth2.ClientCredentialsGrantType}, Scopes: []string{reader}, MachinePermissions: permissions}))
-		c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, ClientID: id, ClientSecret: "secret", Clock: clock, HTTPClient: native})
+		c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, ClientID: id, ClientSecret: oauth2.MustSecret("secret"), Clock: clock, HTTPClient: native})
 		must(err)
 		requested, err := oauth2.NewScope(reader)
 		must(err)
 		token, err := c.ClientCredentialsToken(ctx, requested)
 		must(err)
-		if token.RefreshToken != "" {
+		if token.RefreshToken.Expose() != "" {
 			t.Fatal("machine refresh credential")
 		}
 		return token
@@ -116,17 +116,17 @@ func TestTenantResources(t *testing.T) {
 	unauth := machine("unassigned", nil)
 	assigned := machine("reader", []string{"resource_grants.read"})
 	q := url.Values{"type": {"project"}, "id": {"42"}}
-	status, doc = send("GET", "/api/resource-grants?"+q.Encode(), assigned.AccessToken, "")
+	status, doc = send("GET", "/api/resource-grants?"+q.Encode(), assigned.AccessToken.Expose(), "")
 	if status != 200 || !strings.Contains(string(doc["grants"]), `"roleSlug":"project-read"`) {
 		t.Fatal(status, doc)
 	}
-	if status, _ := send("GET", "/api/resource-grants?"+q.Encode(), unauth.AccessToken, ""); status != 404 {
+	if status, _ := send("GET", "/api/resource-grants?"+q.Encode(), unauth.AccessToken.Expose(), ""); status != 404 {
 		t.Fatal(status)
 	}
 	if status, _ := send("GET", "/api/resource-grants?"+q.Encode(), access, ""); status != 403 {
 		t.Fatal(status)
 	}
-	if status, _ := send("GET", "/api/memberships", assigned.AccessToken, ""); status != 403 {
+	if status, _ := send("GET", "/api/memberships", assigned.AccessToken.Expose(), ""); status != 403 {
 		t.Fatal(status)
 	}
 	f.DeregisterPermission("global")

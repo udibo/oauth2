@@ -80,7 +80,7 @@ func (c *DirectApplicationClient) BeginLogout(ctx context.Context, returnTo stri
 	}
 	hint := ""
 	if old != nil {
-		hint = old.IDToken
+		hint = old.IDToken.Expose()
 	}
 	if redirect == "" && c.client.options.EndSessionEndpoint == "" && c.client.options.Issuer == "" {
 		return "", nil
@@ -96,10 +96,10 @@ func (c *DirectApplicationClient) GetSession(ctx context.Context) (ClientSession
 	if err != nil || tok == nil {
 		return state, err
 	}
-	if tok.AccessToken == "" && tok.RefreshToken == "" {
+	if tok.AccessToken.IsEmpty() && tok.RefreshToken.IsEmpty() {
 		return state, nil
 	}
-	if tok.AccessToken == "" {
+	if tok.AccessToken.IsEmpty() {
 		state.IsAuthenticated = true
 		state.SessionExpiresIn = new(float64(0))
 		return state, nil
@@ -107,7 +107,7 @@ func (c *DirectApplicationClient) GetSession(ctx context.Context) (ClientSession
 	if tok.ExpiresAt != nil {
 		seconds := tok.ExpiresAt.Sub(c.client.options.Clock()).Seconds()
 		if seconds <= 0 {
-			if tok.RefreshToken != "" {
+			if !tok.RefreshToken.IsEmpty() {
 				state.IsAuthenticated = true
 				state.SessionExpiresIn = new(float64(0))
 			}
@@ -115,7 +115,7 @@ func (c *DirectApplicationClient) GetSession(ctx context.Context) (ClientSession
 		}
 		state.SessionExpiresIn = &seconds
 	}
-	if tok.IDToken != "" {
+	if !tok.IDToken.IsEmpty() {
 		state.User, err = c.client.VerifyIDToken(ctx, tok, "")
 	} else if c.client.options.UserInfoEndpoint != "" {
 		state.User, err = c.client.UserInfo(ctx, tok, "")
@@ -141,7 +141,7 @@ func (c *DirectApplicationClient) RenewSession(ctx context.Context) (ClientSessi
 	if e != nil {
 		return ClientSessionState{}, e
 	}
-	if tok != nil && tok.RefreshToken != "" {
+	if tok != nil && !tok.RefreshToken.IsEmpty() {
 		if _, e = c.Refresh(ctx, Scope{}); e != nil {
 			return ClientSessionState{}, e
 		}

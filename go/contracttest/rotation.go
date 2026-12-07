@@ -1,5 +1,7 @@
 package contracttest
 
+import "github.com/udibo/oauth2/go"
+
 // A memory transaction has no externally visible intermediate claim. Start
 // both operations together, as the shared non-pausable adapter profile does.
 func rotationRaces(run tokenTest) {
@@ -31,9 +33,9 @@ func rotationRaces(run tokenTest) {
 	} {
 		run(test.id, func(f *tokenCase) {
 			v, n := f.token("parent", "family"), f.token("next", "family")
-			v.Code = "code"
+			v.Code = oauth2.MustSecret("code")
 			f.save(v)
-			results := raceStoreCalls(func() (bool, error) { return f.store.Rotate(f.ctx, v.Refresh.Value, n) }, func() (bool, error) { return test.revoke(f) })
+			results := raceStoreCalls(func() (bool, error) { return f.store.Rotate(f.ctx, v.Refresh.Value.Expose(), n) }, func() (bool, error) { return test.revoke(f) })
 			for _, result := range results {
 				if result.err != nil {
 					f.t.Fatal(result.err)
@@ -51,7 +53,7 @@ func rotationRaces(run tokenTest) {
 		nextA, nextB := f.token("next-a", "a"), f.token("next-b", "b")
 		f.save(a)
 		f.save(b)
-		results := raceStoreCalls(func() (bool, error) { return f.store.Rotate(f.ctx, a.Refresh.Value, nextA) }, func() (bool, error) { return f.store.Rotate(f.ctx, b.Refresh.Value, nextB) })
+		results := raceStoreCalls(func() (bool, error) { return f.store.Rotate(f.ctx, a.Refresh.Value.Expose(), nextA) }, func() (bool, error) { return f.store.Rotate(f.ctx, b.Refresh.Value.Expose(), nextB) })
 		for _, r := range results {
 			if !r.ok || r.err != nil {
 				f.t.Fatal("unrelated rotation failed", r.err)
@@ -63,8 +65,8 @@ func rotationRaces(run tokenTest) {
 	run("leaves-parent-live-persists-nothing", func(f *tokenCase) {
 		v, bad := f.token("parent", "family"), f.token("invalid", "family")
 		f.save(v)
-		bad.Refresh.Value = ""
-		ok, _ := f.store.Rotate(f.ctx, v.Refresh.Value, bad)
+		bad.Refresh.Value = oauth2.MustSecret("")
+		ok, _ := f.store.Rotate(f.ctx, v.Refresh.Value.Expose(), bad)
 		if ok || f.access(bad) != nil {
 			f.t.Fatal("invalid rotation persisted a token")
 		}

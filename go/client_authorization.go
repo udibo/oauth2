@@ -288,8 +288,8 @@ func (c *DirectClient) RefreshResult(ctx context.Context, refresh string, scope 
 	if err != nil {
 		return nil, err
 	}
-	if t.Token.RefreshToken == "" {
-		t.Token.RefreshToken = refresh
+	if t.Token.RefreshToken.IsEmpty() {
+		t.Token.RefreshToken = secret(refresh)
 	}
 	return t, nil
 }
@@ -335,7 +335,7 @@ func (c *DirectClient) AuthorizeResourceRequest(ctx context.Context, req *http.R
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if req == nil || req.URL == nil || token == nil || token.AccessToken == "" || StoredExpired(c.options.Clock(), token.ExpiresAt, 0) {
+	if req == nil || req.URL == nil || token == nil || token.AccessToken.IsEmpty() || StoredExpired(c.options.Clock(), token.ExpiresAt, 0) {
 		return nil, errors.New("missing or expired bearer credential")
 	}
 	if err := safeEndpoint(resourceOrigin, c.options.AllowLoopbackHTTP); err != nil {
@@ -352,15 +352,15 @@ func (c *DirectClient) AuthorizeResourceRequest(ctx context.Context, req *http.R
 	}
 	switch {
 	case strings.EqualFold(token.TokenType, "DPoP") && c.options.DPoPKey != nil:
-		proof, err := c.options.DPoPKey.Proof(c.options.Clock, out.Method, out.URL.String(), token.AccessToken, "")
+		proof, err := c.options.DPoPKey.Proof(c.options.Clock, out.Method, out.URL.String(), token.AccessToken.Expose(), "")
 		if err != nil {
 			return nil, err
 		}
 		out.Header.Set("DPoP", proof)
-		out.Header.Set("Authorization", "DPoP "+token.AccessToken)
+		out.Header.Set("Authorization", "DPoP "+token.AccessToken.Expose())
 	case strings.EqualFold(token.TokenType, "Bearer") && c.options.DPoPKey == nil:
 		out.Header.Del("DPoP")
-		out.Header.Set("Authorization", "Bearer "+token.AccessToken)
+		out.Header.Set("Authorization", "Bearer "+token.AccessToken.Expose())
 	default:
 		return nil, errors.New("token binding mismatch")
 	}
@@ -385,7 +385,7 @@ func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resour
 	}
 	res.Body.Close()
 	retry := out.Clone(ctx)
-	proof, err := c.options.DPoPKey.Proof(c.options.Clock, retry.Method, retry.URL.String(), token.AccessToken, nonces[0])
+	proof, err := c.options.DPoPKey.Proof(c.options.Clock, retry.Method, retry.URL.String(), token.AccessToken.Expose(), nonces[0])
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +413,7 @@ func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Requ
 	if err != nil {
 		return nil, token, err
 	}
-	if res.StatusCode != 401 || token.RefreshToken == "" || !reportsInvalidToken(res.Header.Values("WWW-Authenticate"), token.TokenType) || (req.Body != nil && req.Body != http.NoBody && req.GetBody == nil) {
+	if res.StatusCode != 401 || token.RefreshToken.IsEmpty() || !reportsInvalidToken(res.Header.Values("WWW-Authenticate"), token.TokenType) || (req.Body != nil && req.Body != http.NoBody && req.GetBody == nil) {
 		return res, token, nil
 	}
 	res.Body.Close()
@@ -424,7 +424,7 @@ func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Requ
 			return nil, token, err
 		}
 	}
-	rotated, err := refresh(ctx, token.RefreshToken)
+	rotated, err := refresh(ctx, token.RefreshToken.Expose())
 	if err != nil {
 		if retry.Body != nil {
 			retry.Body.Close()

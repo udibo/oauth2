@@ -70,7 +70,7 @@ func TestGrantCodeExchangeRetry(t *testing.T) {
 				if store.saved == nil {
 					t.Fatal("fixture failed to commit")
 				}
-				got, err := base.GetToken(t.Context(), store.saved.AccessToken)
+				got, err := base.GetToken(t.Context(), store.saved.AccessToken.Expose())
 				if err != nil || got != nil {
 					t.Fatal("authenticated replay left a token live")
 				}
@@ -82,7 +82,7 @@ func prepareExchange(t *testing.T, store *faultCodeStore, sub oauth2.GrantSubjec
 	t.Helper()
 	verifier := oauth2.NewVerifier()
 	redirect := "https://client.example/callback"
-	code := oauth2.AuthorizationCode{GrantSubject: sub, Code: "presented", Challenge: oauth2.S256Challenge(verifier), ChallengeMethod: "S256", RedirectURI: redirect, ExpiresAt: now().Add(time.Minute)}
+	code := oauth2.AuthorizationCode{GrantSubject: sub, Code: oauth2.MustSecret("presented"), Challenge: oauth2.S256Challenge(verifier), ChallengeMethod: "S256", RedirectURI: redirect, ExpiresAt: now().Add(time.Minute)}
 	if err := store.SaveAuthorizationCode(t.Context(), code); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func prepareExchange(t *testing.T, store *faultCodeStore, sub oauth2.GrantSubjec
 	}
 	svc := oauth2.ServerServices{Tokens: store, AuthorizationCodes: store, RefreshTokens: store, Clock: now, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}}
 	client := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client, Public: true, GrantTypes: []oauth2.GrantType{"authorization_code", "refresh_token"}}, Method: oauth2.AuthNone}
-	return svc, client, oauth2.GrantRequest{Form: url.Values{"code": {code.Code}, "code_verifier": {verifier}, "redirect_uri": {redirect}}}
+	return svc, client, oauth2.GrantRequest{Form: url.Values{"code": {code.Code.Expose()}, "code_verifier": {verifier}, "redirect_uri": {redirect}}}
 }
 
 func TestPublicCodeReplayAfterRotation(t *testing.T) {
@@ -104,7 +104,7 @@ func TestPublicCodeReplayAfterRotation(t *testing.T) {
 	if err != nil || issued.Refresh == nil {
 		t.Fatalf("issue: %v", err)
 	}
-	rotated, err := (oauth2.RefreshTokenGrant{}).Exchange(ctx, svc, c, oauth2.GrantRequest{Form: url.Values{"refresh_token": {issued.Refresh.Value}}})
+	rotated, err := (oauth2.RefreshTokenGrant{}).Exchange(ctx, svc, c, oauth2.GrantRequest{Form: url.Values{"refresh_token": {issued.Refresh.Value.Expose()}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestPublicCodeReplayAfterRotation(t *testing.T) {
 		if tok, err := grant.Exchange(ctx, svc, c, r); err == nil || tok != nil || oauth2.ProtocolError(err).Code() != "invalid_grant" {
 			t.Fatal("replayed code redeemed")
 		}
-		found, err := base.GetRefreshToken(ctx, rotated.Refresh.Value)
+		found, err := base.GetRefreshToken(ctx, rotated.Refresh.Value.Expose())
 		if err != nil || (found == nil) != (v == verifier) {
 			t.Fatalf("replay revoked wrong family: correct verifier %v", v == verifier)
 		}
@@ -206,10 +206,10 @@ func TestAuthorizationCodeGrantReplay(t *testing.T) {
 			if a.err != nil || a.token == nil || a.token.Refresh == nil || b.token != nil || b.err == nil || oauth2.ProtocolError(b.err).Code() != "invalid_grant" {
 				t.Fatal("expected one issuance and one invalid grant", a.err, b.err)
 			}
-			if live, err := base.GetToken(t.Context(), a.token.AccessToken); live != nil || err != nil {
+			if live, err := base.GetToken(t.Context(), a.token.AccessToken.Expose()); live != nil || err != nil {
 				t.Fatal("access token survived code replay", err)
 			}
-			if live, err := base.GetRefreshToken(t.Context(), a.token.Refresh.Value); live != nil || err != nil {
+			if live, err := base.GetRefreshToken(t.Context(), a.token.Refresh.Value.Expose()); live != nil || err != nil {
 				t.Fatal("refresh token survived code replay", err)
 			}
 		})

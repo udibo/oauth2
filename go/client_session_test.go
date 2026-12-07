@@ -65,7 +65,7 @@ func TestSessionEventBoundaries(t *testing.T) {
 	stop := s.Subscribe(func(e oauth2.ClientEvent) {
 		history = append(history, e.Kind)
 		if bundle := e.Tokens(); bundle != nil {
-			if bundle.RefreshToken != "" || bundle.AccessToken != s.Token().AccessToken {
+			if bundle.RefreshToken.Expose() != "" || !bundle.AccessToken.Equal(s.Token().AccessToken) {
 				t.Error("invalid event snapshot")
 			}
 			*bundle.ExpiresAt = time.Time{}
@@ -82,14 +82,14 @@ func TestSessionEventBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token.AccessToken = "changed"
-	if s.Token().AccessToken != "1" || s.Token().ExpiresAt.IsZero() || other.Token() != nil {
+	token.AccessToken = oauth2.MustSecret("changed")
+	if s.Token().AccessToken.Expose() != "1" || s.Token().ExpiresAt.IsZero() || other.Token() != nil {
 		t.Fatal("session aliased or shared a token")
 	}
 	if _, err = s.Refresh(t.Context(), oauth2.Scope{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Refresh(t.Context(), oauth2.Scope{}); err == nil || s.Token().AccessToken != "2" {
+	if _, err = s.Refresh(t.Context(), oauth2.Scope{}); err == nil || s.Token().AccessToken.Expose() != "2" {
 		t.Fatal("transient failure lost live token")
 	}
 	if _, err = s.Refresh(t.Context(), oauth2.Scope{}); err == nil || s.Token() != nil {
@@ -167,7 +167,7 @@ func TestSessionRefreshRotationAndCancellation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if s.Token().RefreshToken != "3" {
+	if s.Token().RefreshToken.Expose() != "3" {
 		t.Fatal("lost rotation")
 	}
 }

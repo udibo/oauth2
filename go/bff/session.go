@@ -93,10 +93,10 @@ func (s *MemorySessionStore) live(key [32]byte) *sessionRow {
 	return r
 }
 func (s *MemorySessionStore) Create(ctx context.Context, value Session) (string, error) {
-	if value.Tokens.AccessToken == "" {
+	if value.Tokens.AccessToken.IsEmpty() {
 		return "", ErrSession
 	}
-	b, err := json.Marshal(value)
+	b, err := encodeSession(value)
 	if err != nil {
 		return "", err
 	}
@@ -135,14 +135,14 @@ func (s *MemorySessionStore) Read(ctx context.Context, cookie string) (*Session,
 	if row == nil {
 		return nil, nil
 	}
-	var v Session
-	if err := json.Unmarshal(row.data, &v); err != nil {
+	v, err := decodeSession(row.data)
+	if err != nil {
 		return nil, err
 	}
 	return &v, nil
 }
 func (s *MemorySessionStore) update(row *sessionRow, value Session) error {
-	if row == nil || value.Tokens.AccessToken == "" || sessionSubject(value) != row.user {
+	if row == nil || value.Tokens.AccessToken.IsEmpty() || sessionSubject(value) != row.user {
 		return ErrSession
 	}
 	if row.logout != (LogoutBinding{}) {
@@ -151,7 +151,7 @@ func (s *MemorySessionStore) update(row *sessionRow, value Session) error {
 		value.Logout = nil
 	}
 	value.CreatedAt = row.created.UnixMilli()
-	data, err := json.Marshal(value)
+	data, err := encodeSession(value)
 	if err != nil {
 		return err
 	}
@@ -198,8 +198,8 @@ func (l *memoryLease) Read(ctx context.Context) (*Session, error) {
 	if err := l.valid(ctx); err != nil {
 		return nil, err
 	}
-	var v Session
-	if err := json.Unmarshal(l.r.data, &v); err != nil {
+	v, err := decodeSession(l.r.data)
+	if err != nil {
 		return nil, err
 	}
 	return &v, nil
@@ -258,11 +258,11 @@ func (s *MemorySessionStore) Attach(ctx context.Context, cookie string, next Ses
 		if err := l.valid(ctx); err != nil {
 			return err
 		}
-		if l.r.user == "" || sessionSubject(next) != l.r.user || next.Tokens.AccessToken == "" {
+		if l.r.user == "" || sessionSubject(next) != l.r.user || next.Tokens.AccessToken.IsEmpty() {
 			return ErrSession
 		}
 		next.CreatedAt = l.r.created.UnixMilli()
-		data, err := json.Marshal(next)
+		data, err := encodeSession(next)
 		if err != nil {
 			return err
 		}
@@ -317,8 +317,8 @@ func (s *MemorySessionStore) ListSessions(ctx context.Context, user string) ([]i
 		if r == nil || r.user != user {
 			continue
 		}
-		var v Session
-		if err := json.Unmarshal(r.data, &v); err != nil {
+		v, err := decodeSession(r.data)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, identity.SessionSummary{ID: r.id, CreatedAt: r.created, LastSeenAt: time.UnixMilli(v.UpdatedAt)})

@@ -16,11 +16,12 @@ import (
 )
 
 type OIDCOptions struct {
-	ID, DisplayName, Issuer, ClientID, ClientSecret string
-	Scopes                                          []string
-	Clock                                           oauth2.Clock
-	DiscoveryCache                                  oauth2.DiscoveryCache
-	Transport                                       http.RoundTripper
+	ID, DisplayName, Issuer, ClientID string
+	ClientSecret                      oauth2.Secret
+	Scopes                            []string
+	Clock                             oauth2.Clock
+	DiscoveryCache                    oauth2.DiscoveryCache
+	Transport                         http.RoundTripper
 	// AllowCrossClientIdentity ignores azp while still checking the signature,
 	// issuer and audience. It supports providers with multiple related clients.
 	AllowCrossClientIdentity bool
@@ -54,7 +55,8 @@ func NewOIDCProvider(o OIDCOptions) (Provider, error) {
 }
 
 type GoogleOptions struct {
-	ClientID, ClientSecret   string
+	ClientID                 string
+	ClientSecret             oauth2.Secret
 	Scopes                   []string
 	Clock                    oauth2.Clock
 	DiscoveryCache           oauth2.DiscoveryCache

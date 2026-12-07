@@ -39,17 +39,21 @@ type loginRequests struct {
 
 func (s *loginRequests) Set(ctx context.Context, key string, r oauth2.AuthRequestRecord) error {
 	r.ReturnTo = s.returnTo
-	r.ReplacesSession = s.replacesSession
+	replaces, err := oauth2.NewSecret(s.replacesSession)
+	if err != nil {
+		return errRequest
+	}
+	r.ReplacesSession = replaces
 	return s.AuthRequestStorage.Set(ctx, key, r)
 }
 func (s *loginRequests) Take(ctx context.Context, key string) (*oauth2.AuthRequestRecord, error) {
 	r, err := s.AuthRequestStorage.Take(ctx, key)
 	if err == nil && r != nil {
-		if r.ReplacesSession != "" && s.presentedSession != "" && s.presentedSession != r.ReplacesSession {
+		if !r.ReplacesSession.IsEmpty() && s.presentedSession != "" && !r.ReplacesSession.EqualString(s.presentedSession) {
 			return nil, errRequest
 		}
 		s.returnTo = r.ReturnTo
-		s.replacesSession = r.ReplacesSession
+		s.replacesSession = r.ReplacesSession.Expose()
 	}
 	return r, err
 }

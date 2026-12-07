@@ -33,7 +33,7 @@ func (f deviceCase) save(t *testing.T, expiry time.Time) {
 	t.Helper()
 	err := f.store.SaveDeviceAuthorization(t.Context(), oauth2.DeviceAuthorization{
 		GrantSubject: oauth2.GrantSubject{Client: f.sub.Client, Scope: fixtureScope("read write")},
-		DeviceCode:   "device-secret", UserCode: "user-code", Interval: 5 * time.Second, ExpiresAt: expiry,
+		DeviceCode:   oauth2.MustSecret("device-secret"), UserCode: oauth2.MustSecret("user-code"), Interval: 5 * time.Second, ExpiresAt: expiry,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -81,12 +81,20 @@ func DeviceAuthorizations(t *testing.T, factory func(*testing.T) (DeviceStore, o
 			if d == nil || d.Client.ClientID() != f.sub.Client.ClientID() || !slices.Equal(d.Scope.Tokens(), []string{"read", "write"}) || d.Authorized || d.Denied || !d.ExpiresAt.Equal(expiry) || d.Interval != 5*time.Second {
 				t.Fatal("device authorization did not round-trip")
 			}
-			if tc.byUser && d.UserCode != "user-code" || !tc.byUser && d.DeviceCode != "device-secret" {
+			if tc.byUser && d.UserCode.Expose() != "user-code" || !tc.byUser && d.DeviceCode.Expose() != "device-secret" {
 				t.Fatal("lookup lost the presented key")
 			}
 		})
 	}
 	run("getbydevicecode-getbyusercode-return-undefined-unknown", func(t *testing.T, f deviceCase) { f.checkAbsent(t) })
+	run("getbydevicecode-getbyusercode-find-nothing-by-placeholder", func(t *testing.T, f deviceCase) {
+		f.save(t, f.now().Add(time.Hour))
+		for _, k := range []oauth2.DeviceKey{oauth2.ByDeviceCode(oauth2.SecretPlaceholder), oauth2.ByUserCode(oauth2.SecretPlaceholder)} {
+			if f.get(t, k) != nil {
+				t.Fatal("placeholder found a device authorization")
+			}
+		}
+	})
 	for _, tc := range []struct {
 		id           string
 		byUser, deny bool

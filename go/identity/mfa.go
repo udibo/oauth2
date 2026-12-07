@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/udibo/oauth2/go"
 	"hash"
 	"net/url"
 	"strconv"
@@ -192,7 +193,10 @@ func matchRecoveryHash(hash string, hashes []string) (int, bool) {
 	return index, index >= 0
 }
 
-type RecoveryCode struct{ Code, Hash string }
+type RecoveryCode struct {
+	Code oauth2.Secret
+	Hash string
+}
 
 func NewRecoveryCodes(count int) ([]RecoveryCode, error) {
 	if count <= 0 {
@@ -206,13 +210,13 @@ func NewRecoveryCodes(count int) ([]RecoveryCode, error) {
 			raw[j] = recoveryAlphabet[b&31]
 		}
 		code := string(raw[:8]) + "-" + string(raw[8:])
-		codes[i] = RecoveryCode{code, RecoveryHash(code)}
+		codes[i] = RecoveryCode{oauth2.MustSecret(code), RecoveryHash(code)}
 	}
 	return codes, nil
 }
 
 type TOTPRecord struct {
-	Secret, Pending string
+	Secret, Pending oauth2.Secret
 	LastStep        int64
 }
 

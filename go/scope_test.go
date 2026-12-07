@@ -86,7 +86,7 @@ func TestScopeIssuanceAndResourcePolicy(t *testing.T) {
 		h     http.Handler
 		value string
 		code  int
-	}{{exact, issued.AccessToken, 403}, {hierarchy, issued.AccessToken, 204}, {hierarchy, "unknown", 401}} {
+	}{{exact, issued.AccessToken.Expose(), 403}, {hierarchy, issued.AccessToken.Expose(), 204}, {hierarchy, "unknown", 401}} {
 		r := httptest.NewRequest("GET", "https://resource.example/", nil)
 		r.Header.Set("Authorization", "Bearer "+tc.value)
 		w := httptest.NewRecorder()

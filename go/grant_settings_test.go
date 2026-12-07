@@ -24,10 +24,10 @@ func TestApprovedCodeAndGrantRefreshSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	verifier := oauth2.NewVerifier()
-	approved := oauth2.AuthorizationCode{GrantSubject: sub, Code: "caller-chosen", Resource: "https://api.example", RedirectURI: "https://preview-one.example.org/cb", Challenge: oauth2.S256Challenge(verifier), Nonce: "pinned"}
+	approved := oauth2.AuthorizationCode{GrantSubject: sub, Code: oauth2.MustSecret("caller-chosen"), Resource: "https://api.example", RedirectURI: "https://preview-one.example.org/cb", Challenge: oauth2.S256Challenge(verifier), Nonce: "pinned"}
 	ctx := t.Context()
 	code, err := issuer.GenerateAuthorizationCode(ctx, approved)
-	if err != nil || code.Code == approved.Code || code.Code == "" || code.ExpiresAt.IsZero() || code.ChallengeMethod != "S256" {
+	if err != nil || code.Code.Equal(approved.Code) || code.Code.Expose() == "" || code.ExpiresAt.IsZero() || code.ChallengeMethod != "S256" {
 		t.Fatal(code, err)
 	}
 	reg, err := clients.LookupClient(ctx, sub.Client.ClientID())
@@ -37,7 +37,7 @@ func TestApprovedCodeAndGrantRefreshSettings(t *testing.T) {
 	reg.GrantTypes = append(reg.GrantTypes, oauth2.RefreshTokenGrantType)
 	policy, _ := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: clock})
 	services := oauth2.ServerServices{Clock: clock, AuthorizationCodes: store, RefreshTokens: store, Tokens: store, Generator: oauth2.OpaqueTokenGenerator{}, Policy: policy}
-	tok, err := grant.Exchange(ctx, services, &oauth2.AuthenticatedClient{Method: oauth2.AuthNone, Registration: reg}, oauth2.GrantRequest{Form: url.Values{"code": {code.Code}, "redirect_uri": {approved.RedirectURI}, "code_verifier": {verifier}}})
+	tok, err := grant.Exchange(ctx, services, &oauth2.AuthenticatedClient{Method: oauth2.AuthNone, Registration: reg}, oauth2.GrantRequest{Form: url.Values{"code": {code.Code.Expose()}, "redirect_uri": {approved.RedirectURI}, "code_verifier": {verifier}}})
 	if err != nil || tok.Refresh != nil || tok.Resource != approved.Resource || tok.Nonce != approved.Nonce {
 		t.Fatal(tok, err)
 	}
@@ -95,7 +95,7 @@ func TestDelegatedAuthorizationCodeBinding(t *testing.T) {
 	}
 	actor.Subject = "changed"
 	code.Actor.Subject = "modified"
-	stored, err := store.GetAuthorizationCode(t.Context(), code.Code)
+	stored, err := store.GetAuthorizationCode(t.Context(), code.Code.Expose())
 	if err != nil || stored == nil || stored.Actor.Subject != "outer" {
 		t.Fatal("mutable actor at store boundary", err)
 	}

@@ -41,10 +41,33 @@ func (m *RecordedMaxAge) UnmarshalJSON(raw []byte) error {
 }
 
 // AuthRequestRecord is the server-side record of a pending authorization request.
-// It contains a PKCE verifier and must be protected as a credential.
+// It contains a PKCE verifier and must be protected as a credential. To write
+// it as JSON, store [AuthRequestRecord.Stored] and read it back with
+// [StoredAuthRequestRecord.Restore]; encoding the record itself writes
+// [SecretPlaceholder] for its secrets.
 type AuthRequestRecord struct {
 	// Binding pins a stored request to its client, redirect, browser and state.
 	// Issuer and RequireIssuer preserve the metadata used by the initiating client.
+	Binding         string
+	Issuer          string
+	AlternateIssuer string
+	RequireIssuer   *bool
+	CodeVerifier    Secret
+	ReturnTo        string
+	Scope           string
+	MaxAge          RecordedMaxAge
+	ScopeForwarded  bool
+	ReplacesSession Secret
+	ExpiresAt       *int64
+	CreatedAt       int64
+	// ScopeForwardedSet preserves an explicit false. A true ScopeForwarded
+	// is always encoded, including for records constructed by older callers.
+	ScopeForwardedSet bool
+}
+
+// StoredAuthRequestRecord is the JSON form of an [AuthRequestRecord], with
+// its secrets as plain text. Treat it as a credential.
+type StoredAuthRequestRecord struct {
 	Binding         string         `json:"binding,omitempty"`
 	Issuer          string         `json:"issuer,omitempty"`
 	AlternateIssuer string         `json:"alternateIssuer,omitempty"`
@@ -57,20 +80,38 @@ type AuthRequestRecord struct {
 	ReplacesSession string         `json:"replacesSession,omitempty"`
 	ExpiresAt       *int64         `json:"expiresAt,omitempty"`
 	CreatedAt       int64          `json:"createdAt"`
-	// ScopeForwardedSet preserves an explicit false. A true ScopeForwarded
-	// is always encoded, including for records constructed by older callers.
+	// ScopeForwardedSet preserves an explicit false.
 	ScopeForwardedSet bool `json:"-"`
 }
 
+// Stored exposes the record's secrets for a store to write.
+func (p AuthRequestRecord) Stored() StoredAuthRequestRecord {
+	return StoredAuthRequestRecord{Binding: p.Binding, Issuer: p.Issuer, AlternateIssuer: p.AlternateIssuer, RequireIssuer: p.RequireIssuer, CodeVerifier: p.CodeVerifier.Expose(), ReturnTo: p.ReturnTo, Scope: p.Scope, MaxAge: p.MaxAge, ScopeForwarded: p.ScopeForwarded, ReplacesSession: p.ReplacesSession.Expose(), ExpiresAt: p.ExpiresAt, CreatedAt: p.CreatedAt, ScopeForwardedSet: p.ScopeForwardedSet}
+}
+
+// Restore wraps the stored secrets again. It fails when a secret is
+// [SecretPlaceholder], which means the record was written without Stored.
+func (p StoredAuthRequestRecord) Restore() (AuthRequestRecord, error) {
+	verifier, err := NewSecret(p.CodeVerifier)
+	if err != nil {
+		return AuthRequestRecord{}, err
+	}
+	replaces, err := NewSecret(p.ReplacesSession)
+	if err != nil {
+		return AuthRequestRecord{}, err
+	}
+	return AuthRequestRecord{Binding: p.Binding, Issuer: p.Issuer, AlternateIssuer: p.AlternateIssuer, RequireIssuer: p.RequireIssuer, CodeVerifier: verifier, ReturnTo: p.ReturnTo, Scope: p.Scope, MaxAge: p.MaxAge, ScopeForwarded: p.ScopeForwarded, ReplacesSession: replaces, ExpiresAt: p.ExpiresAt, CreatedAt: p.CreatedAt, ScopeForwardedSet: p.ScopeForwardedSet}, nil
+}
+
 // pendingWire overrides just the fields whose absence changes callback policy.
-type pendingFields AuthRequestRecord
+type pendingFields StoredAuthRequestRecord
 
 type pendingWire struct {
 	pendingFields
 	ScopeForwarded json.RawMessage `json:"scopeForwarded,omitempty"`
 }
 
-func (p AuthRequestRecord) MarshalJSON() ([]byte, error) {
+func (p StoredAuthRequestRecord) MarshalJSON() ([]byte, error) {
 	w := pendingWire{pendingFields: pendingFields(p)}
 	if p.ScopeForwarded || p.ScopeForwardedSet {
 		w.ScopeForwarded, _ = json.Marshal(p.ScopeForwarded)
@@ -78,12 +119,12 @@ func (p AuthRequestRecord) MarshalJSON() ([]byte, error) {
 	return json.Marshal(w)
 }
 
-func (p *AuthRequestRecord) UnmarshalJSON(data []byte) error {
+func (p *StoredAuthRequestRecord) UnmarshalJSON(data []byte) error {
 	var w pendingWire
 	if err := json.Unmarshal(data, &w); err != nil {
 		return err
 	}
-	row := AuthRequestRecord(w.pendingFields)
+	row := StoredAuthRequestRecord(w.pendingFields)
 	if w.ScopeForwarded != nil {
 		switch string(w.ScopeForwarded) {
 		case "true":

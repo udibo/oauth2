@@ -29,7 +29,7 @@ func TestDelegationRestrictions(t *testing.T) {
 			store, sub, now := memoryFixture(t)
 			policy, _ := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: now})
 			end := now().Add(time.Minute)
-			tok := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, ExpiresAt: &end}, AccessToken: "original"}
+			tok := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, ExpiresAt: &end}, AccessToken: oauth2.MustSecret("original")}
 			if tc.subjectBinding != "" {
 				tok.Confirmation = &oauth2.Confirmation{Thumbprint: tc.subjectBinding}
 			}

@@ -11,16 +11,18 @@ import (
 // Lookup exposes only the raw credential the caller presented.
 type Token struct {
 	AccessTokenRequest
-	AccessToken                   string
-	Refresh                       *RefreshCredential
-	Code, CodeVerifierHash, Nonce string
+	AccessToken             Secret
+	Refresh                 *RefreshCredential
+	Code                    Secret
+	CodeVerifierHash, Nonce string
 	// ExchangedFrom is the hex SHA-256 digest of a parent access token.
 	ExchangedFrom string
 	Claims        map[string]json.RawMessage
 }
 
 type RefreshCredential struct {
-	Value, FamilyID                       string
+	Value                                 Secret
+	FamilyID                              string
 	ExpiresAt, FamilyCreatedAt, RotatedAt *time.Time
 }
 
@@ -52,14 +54,15 @@ type AuthorizationCode struct {
 	Actor *Actor
 	// RedirectURIOmitted records that the server selected the sole registered
 	// literal RedirectURI. Exchange must preserve the original omission.
-	RedirectURIOmitted                                             bool
-	Code, RedirectURI, Challenge, ChallengeMethod, Nonce, Resource string
-	Authentication                                                 *AuthenticationContext
-	ExpiresAt                                                      time.Time
+	RedirectURIOmitted                                       bool
+	Code                                                     Secret
+	RedirectURI, Challenge, ChallengeMethod, Nonce, Resource string
+	Authentication                                           *AuthenticationContext
+	ExpiresAt                                                time.Time
 }
 type DeviceAuthorization struct {
 	GrantSubject
-	DeviceCode, UserCode string
+	DeviceCode, UserCode Secret
 	ExpiresAt            time.Time
 	Interval             time.Duration
 	Authorized, Denied   bool
@@ -73,8 +76,17 @@ type DeviceKey struct {
 	kind  uint8
 }
 
-func ByDeviceCode(code string) DeviceKey { return DeviceKey{code, 1} }
-func ByUserCode(code string) DeviceKey   { return DeviceKey{code, 2} }
+// ByDeviceCode and ByUserCode build a lookup key. The empty string and
+// [SecretPlaceholder] give the zero key, which finds nothing.
+func ByDeviceCode(code string) DeviceKey { return deviceKey(code, 1) }
+func ByUserCode(code string) DeviceKey   { return deviceKey(code, 2) }
+
+func deviceKey(code string, kind uint8) DeviceKey {
+	if code == "" || IsSecretPlaceholder(code) {
+		return DeviceKey{}
+	}
+	return DeviceKey{code, kind}
+}
 
 // DeviceCode and UserCode expose the active key to external store adapters.
 func (k DeviceKey) DeviceCode() (string, bool) {

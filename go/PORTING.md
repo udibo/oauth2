@@ -64,6 +64,48 @@ passing tests and missing coverage. An undeclared skip fails CI.
 
 The parity inventory uses the shared scenario ledger in `conformance/expected-failures/go.json`, the Go contract ledger and the [vector inventory](VECTORS.md). The [Go tracker](https://github.com/udibo/oauth2/issues/419) records the work for each gap.
 
+## Secrets
+
+`oauth2.Secret` holds every token, code, verifier, client secret, session id,
+TOTP secret, recovery code and private key in the models; lookup arguments a
+caller presents stay `string`. `NewSecret` refuses `SecretPlaceholder`;
+`MustSecret` is for constants and tests, never for request, store or remote
+input. `Expose` reads the value, and `Equal` and `EqualString` compare in
+constant time and are false when either side is empty, since Go's zero value
+merges an absent secret with an empty one.
+
+fmt (every verb), log/slog and encoding/json print `[REDACTED]`. The value
+sits behind a pointer because fmt cannot call `Format` on a value reached
+through an unexported struct field and prints such fields by reflection; a
+pointer prints as an address. Dumpers that follow pointers (go-spew, testify
+failure output) still show it. `driver.Valuer`, `encoding.TextMarshaler`,
+`encoding.BinaryMarshaler` and gob fail with `ErrSecretEncode`, so a driver
+or encoder never stores the placeholder; `sql.Scanner`, `UnmarshalJSON` and
+`UnmarshalText` wrap and refuse the placeholder. `internal/secretflow` fails
+CI when shipped code converts a `Secret` to an interface outside fmt, log,
+slog and errors, which is how a wire body in a `map[string]any` would carry
+the placeholder. A `Secret` cannot be compared with `==` or used as a map key.
+
+Records a store writes as JSON have stored forms holding plain strings:
+`AuthRequestRecord.Stored` and `StoredAuthRequestRecord.Restore`,
+`ClientToken.Stored` and `StoredClientToken.Restore`, `bff.Session.Stored`
+and `bff.StoredSession.Restore`, and `external.Transient.Stored` and
+`external.StoredTransient.Restore`. The built-in stores use them. `Restore`
+fails on the placeholder, so a record written without `Stored` fails when
+read.
+
+The token, introspection, revocation and resource endpoints, client
+authentication, the token readers, token exchange and identity token flows
+refuse the placeholder before any store lookup. `ByDeviceCode` and
+`ByUserCode` return the zero key for it. A generator or code issuer that
+returns the placeholder fails as a server error.
+
+Divergences: token and code generators return `string` (TypeScript's
+`SecretInput` union has no Go form) and the library wraps the result;
+provider `ClientSecret` options and Apple's `PrivateKey` take a `Secret`
+rather than either form; Go cannot zero a string, so exposed values stay in
+memory until collected, as in TypeScript.
+
 ## Direct client and protected resources
 
 `DirectClient.OpenSession` shares one credential bundle per user session,

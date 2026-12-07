@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"github.com/udibo/oauth2/go"
 	"slices"
 	"sync"
 )
@@ -43,7 +44,7 @@ func (s *MemoryMFAStore) SetPendingTOTP(ctx context.Context, user, secret string
 	if !ok {
 		r.LastStep = -1
 	}
-	r.Pending = secret
+	r.Pending = oauth2.MustSecret(secret)
 	s.records[user] = r
 	return nil
 }
@@ -54,10 +55,10 @@ func (s *MemoryMFAStore) ActivateTOTP(ctx context.Context, user, secret string, 
 		return false, err
 	}
 	r, ok := s.records[user]
-	if !ok || step < 0 || secret == "" || subtle.ConstantTimeCompare([]byte(r.Pending), []byte(secret)) != 1 {
+	if !ok || step < 0 || secret == "" || subtle.ConstantTimeCompare([]byte(r.Pending.Expose()), []byte(secret)) != 1 {
 		return false, nil
 	}
-	s.records[user] = TOTPRecord{Secret: secret, LastStep: step}
+	s.records[user] = TOTPRecord{Secret: oauth2.MustSecret(secret), LastStep: step}
 	return true, nil
 }
 func (s *MemoryMFAStore) AdvanceTOTP(ctx context.Context, user, secret string, step int64) (bool, error) {
@@ -67,7 +68,7 @@ func (s *MemoryMFAStore) AdvanceTOTP(ctx context.Context, user, secret string, s
 		return false, err
 	}
 	r, ok := s.records[user]
-	if !ok || secret == "" || subtle.ConstantTimeCompare([]byte(r.Secret), []byte(secret)) != 1 || step <= r.LastStep {
+	if !ok || secret == "" || subtle.ConstantTimeCompare([]byte(r.Secret.Expose()), []byte(secret)) != 1 || step <= r.LastStep {
 		return false, nil
 	}
 	r.LastStep = step
@@ -146,10 +147,10 @@ func (s *MemoryMFAStore) StartMFA(ctx context.Context, user, secret string) erro
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.records[user].Secret != "" {
+	if s.records[user].Secret.Expose() != "" {
 		return &AccountError{Code: "mfa_already_enrolled"}
 	}
-	s.records[user] = TOTPRecord{Pending: secret, LastStep: -1}
+	s.records[user] = TOTPRecord{Pending: oauth2.MustSecret(secret), LastStep: -1}
 	return nil
 }
 func (s *MemoryMFAStore) ConfirmMFA(ctx context.Context, user, secret string, step int64, hashes []string) (bool, error) {
@@ -162,10 +163,10 @@ func (s *MemoryMFAStore) ConfirmMFA(ctx context.Context, user, secret string, st
 		return false, err
 	}
 	r := s.records[user]
-	if user == "" || secret == "" || step < 0 || len(hashes) == 0 || r.Secret != "" || subtle.ConstantTimeCompare([]byte(r.Pending), []byte(secret)) != 1 {
+	if user == "" || secret == "" || step < 0 || len(hashes) == 0 || r.Secret.Expose() != "" || subtle.ConstantTimeCompare([]byte(r.Pending.Expose()), []byte(secret)) != 1 {
 		return false, nil
 	}
-	s.records[user] = TOTPRecord{Secret: secret, LastStep: step}
+	s.records[user] = TOTPRecord{Secret: oauth2.MustSecret(secret), LastStep: step}
 	s.recovery[user] = slices.Clone(hashes)
 	return true, nil
 }
@@ -178,7 +179,7 @@ func (s *MemoryMFAStore) RotateRecoveryHashes(ctx context.Context, user, secret 
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	if user == "" || secret == "" || len(hashes) == 0 || subtle.ConstantTimeCompare([]byte(s.records[user].Secret), []byte(secret)) != 1 {
+	if user == "" || secret == "" || len(hashes) == 0 || subtle.ConstantTimeCompare([]byte(s.records[user].Secret.Expose()), []byte(secret)) != 1 {
 		return false, nil
 	}
 	s.recovery[user] = slices.Clone(hashes)
@@ -190,7 +191,7 @@ func (s *MemoryMFAStore) SpendRecoveryHash(ctx context.Context, user, secret, ha
 	if err := ctx.Err(); err != nil {
 		return 0, false, err
 	}
-	if user == "" || secret == "" || subtle.ConstantTimeCompare([]byte(s.records[user].Secret), []byte(secret)) != 1 {
+	if user == "" || secret == "" || subtle.ConstantTimeCompare([]byte(s.records[user].Secret.Expose()), []byte(secret)) != 1 {
 		return 0, false, nil
 	}
 	list := s.recovery[user]

@@ -29,18 +29,20 @@ func CodeClaims(t *testing.T, fresh func(*testing.T) (CodeClaimStore, oauth2.Gra
 		t.Run("[contract:"+tc.id+"]", func(t *testing.T) {
 			s, sub, now := fresh(t)
 			ctx := t.Context()
-			token := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: "access"}
+			token := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret("access")}
 			end := now().Add(time.Minute)
-			d := oauth2.DeviceAuthorization{GrantSubject: sub, Authorized: true, DeviceCode: "code", UserCode: "user-code", ExpiresAt: end}
-			c := oauth2.AuthorizationCode{GrantSubject: sub, Code: "code", ExpiresAt: end}
+			d := oauth2.DeviceAuthorization{GrantSubject: sub, Authorized: true, DeviceCode: oauth2.MustSecret("code"), UserCode: oauth2.MustSecret("user-code"), ExpiresAt: end}
+			c := oauth2.AuthorizationCode{GrantSubject: sub, Code: oauth2.MustSecret("code"), ExpiresAt: end}
 			issue := func(key string) (oauth2.CodeExchange, error) { return s.ExchangeCode(ctx, key, c, token) }
-			consume := func() (bool, error) { return s.ConsumeAuthorizationCode(ctx, c.Code) }
+			consume := func() (bool, error) { return s.ConsumeAuthorizationCode(ctx, c.Code.Expose()) }
 			if tc.device {
 				if err := s.SaveDeviceAuthorization(ctx, d); err != nil {
 					t.Fatal(err)
 				}
 				issue = func(key string) (oauth2.CodeExchange, error) { return s.ExchangeDeviceCode(ctx, key, d, token) }
-				consume = func() (bool, error) { return s.ConsumeDeviceAuthorization(ctx, oauth2.ByDeviceCode(d.DeviceCode)) }
+				consume = func() (bool, error) {
+					return s.ConsumeDeviceAuthorization(ctx, oauth2.ByDeviceCode(d.DeviceCode.Expose()))
+				}
 			} else if err := s.SaveAuthorizationCode(ctx, c); err != nil {
 				t.Fatal(err)
 			}
@@ -60,7 +62,7 @@ func CodeClaims(t *testing.T, fresh func(*testing.T) (CodeClaimStore, oauth2.Gra
 				return
 			}
 			got, err := issue("code")
-			if err != nil || got.Kind != oauth2.Exchanged || got.Token == nil || got.Token.AccessToken != "access" {
+			if err != nil || got.Kind != oauth2.Exchanged || got.Token == nil || got.Token.AccessToken.Expose() != "access" {
 				t.Fatal("missing exchanged token", err)
 			}
 			if ok, err := consume(); ok || err != nil {

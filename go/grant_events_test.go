@@ -37,14 +37,14 @@ func TestRefreshReuseAndRotatedRevocation(t *testing.T) {
 		at := time.Unix(1000, 0)
 		store, sub, clock := memoryFixtureAt(t, func() time.Time { return at })
 		ctx := t.Context()
-		old := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: "first", Refresh: &oauth2.RefreshCredential{Value: "refresh-first", FamilyID: "family"}}
+		old := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret("first"), Refresh: &oauth2.RefreshCredential{Value: oauth2.MustSecret("refresh-first"), FamilyID: "family"}}
 		if err := store.Save(ctx, old); err != nil {
 			t.Fatal(err)
 		}
 		next := old
-		next.AccessToken = "second"
-		next.Refresh = &oauth2.RefreshCredential{Value: "refresh-second", FamilyID: "family"}
-		if ok, err := store.Rotate(ctx, old.Refresh.Value, next); !ok || err != nil {
+		next.AccessToken = oauth2.MustSecret("second")
+		next.Refresh = &oauth2.RefreshCredential{Value: oauth2.MustSecret("refresh-second"), FamilyID: "family"}
+		if ok, err := store.Rotate(ctx, old.Refresh.Value.Expose(), next); !ok || err != nil {
 			t.Fatal("rotate", err)
 		}
 		var events []oauth2.RefreshFamilyEvent
@@ -58,7 +58,7 @@ func TestRefreshReuseAndRotatedRevocation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			form := url.Values{"client_id": {"app"}, "token": {old.Refresh.Value}, "token_type_hint": {"refresh_token"}}
+			form := url.Values{"client_id": {"app"}, "token": {old.Refresh.Value.Expose()}, "token_type_hint": {"refresh_token"}}
 			req := httptest.NewRequest("POST", "/revoke", strings.NewReader(form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			w := httptest.NewRecorder()
@@ -69,11 +69,11 @@ func TestRefreshReuseAndRotatedRevocation(t *testing.T) {
 		} else {
 			g := oauth2.RefreshTokenGrant{ReplayGrace: time.Second, OnReuse: observe}
 			c := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client}}
-			r := oauth2.GrantRequest{Form: url.Values{"refresh_token": {old.Refresh.Value}}}
+			r := oauth2.GrantRequest{Form: url.Values{"refresh_token": {old.Refresh.Value.Expose()}}}
 			if _, err := g.Exchange(ctx, s, c, r); err == nil || len(events) != 0 {
 				t.Fatal("replay within grace")
 			}
-			if live, err := store.GetRefreshToken(ctx, next.Refresh.Value); live == nil || err != nil {
+			if live, err := store.GetRefreshToken(ctx, next.Refresh.Value.Expose()); live == nil || err != nil {
 				t.Fatal("lost winning refresh token", err)
 			}
 			at = at.Add(2 * time.Second)
@@ -84,7 +84,7 @@ func TestRefreshReuseAndRotatedRevocation(t *testing.T) {
 		if len(events) != 1 || !events[0].FamilyRevoked || events[0].FamilyID != "family" || events[0].Client.ClientID() != "app" || events[0].User.UserID() != sub.User.UserID() {
 			t.Fatal("family event", events)
 		}
-		if live, err := store.GetRefreshToken(ctx, next.Refresh.Value); live != nil || err != nil {
+		if live, err := store.GetRefreshToken(ctx, next.Refresh.Value.Expose()); live != nil || err != nil {
 			t.Fatal("family remained active", err)
 		}
 	}

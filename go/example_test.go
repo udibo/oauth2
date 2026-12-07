@@ -27,7 +27,7 @@ func ExampleDirectClient_ClientCredentialsToken() {
 	defer issuer.Close()
 
 	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
-		ClientID: "worker", ClientSecret: "example-secret", TokenEndpoint: issuer.URL + "/token",
+		ClientID: "worker", ClientSecret: oauth2.MustSecret("example-secret"), TokenEndpoint: issuer.URL + "/token",
 		HTTPClient: issuer.Client(), Clock: time.Now,
 	})
 	if err != nil {

@@ -38,6 +38,7 @@ func ClientAuthentication(t *testing.T, registry oauth2.ServerClients, publicID,
 		{"returns-undefined-confidential-client-no", confidentialID, nil, false},
 		{"returns-undefined-confidential-client-wrong", confidentialID, new(secret + "-wrong"), false},
 		{"returns-confidential-client-matching-secret", confidentialID, &secret, true},
+		{"returns-undefined-placeholder-secret", confidentialID, new(oauth2.SecretPlaceholder), false},
 	} {
 		t.Run("[contract:client-service/getauthenticated/"+tc.id+"]", func(t *testing.T) {
 			check := func(header http.Header, form url.Values, method oauth2.ClientAuthMethod) {

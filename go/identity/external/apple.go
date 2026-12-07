@@ -100,7 +100,15 @@ func (p *appleProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if err != nil || fields["error"] != nil || stringField(fields, "id_token") == "" {
 		return nil, &Error{"apple", ProviderError, "invalid token endpoint response"}
 	}
-	token := oauth2.ClientToken{IDToken: stringField(fields, "id_token"), AccessToken: stringField(fields, "access_token")}
+	id, err := oauth2.NewSecret(stringField(fields, "id_token"))
+	if err != nil {
+		return nil, &Error{"apple", ProviderError, "invalid token endpoint response"}
+	}
+	access, err := oauth2.NewSecret(stringField(fields, "access_token"))
+	if err != nil {
+		return nil, &Error{"apple", ProviderError, "invalid token endpoint response"}
+	}
+	token := oauth2.ClientToken{IDToken: id, AccessToken: access}
 	claims, err := p.verifier.VerifyIDTokenWithAudiencePolicy(ctx, &token, in.Nonce, oauth2.ConditionalAuthorizedParty)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

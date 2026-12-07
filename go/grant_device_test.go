@@ -39,7 +39,7 @@ func TestDeviceCodeGeneration(t *testing.T) {
 				Device string `json:"device_code"`
 				User   string `json:"user_code"`
 			}
-			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Device == "" || result.User == "" || seenDevice[result.Device] || seenUser[result.User] {
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Device == "" || result.User == "" || oauth2.IsSecretPlaceholder(result.Device) || oauth2.IsSecretPlaceholder(result.User) || seenDevice[result.Device] || seenUser[result.User] {
 				t.Fatal("endpoint returned a missing or repeated credential")
 			}
 			seenDevice[result.Device] = true
@@ -88,7 +88,7 @@ func TestDeviceExchangeAfterStoreFailure(t *testing.T) {
 			svc := oauth2.ServerServices{Clock: now, Clients: &deviceClients{}, Tokens: store, DeviceCodes: store, Generator: oauth2.OpaqueTokenGenerator{}, Policy: p}
 			c := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client, Public: true}, Method: oauth2.AuthNone}
 			ctx := t.Context()
-			if err := store.SaveDeviceAuthorization(ctx, oauth2.DeviceAuthorization{GrantSubject: sub, DeviceCode: "device", UserCode: "user", Authorized: true, Interval: 5 * time.Second, ExpiresAt: now().Add(time.Minute)}); err != nil {
+			if err := store.SaveDeviceAuthorization(ctx, oauth2.DeviceAuthorization{GrantSubject: sub, DeviceCode: oauth2.MustSecret("device"), UserCode: oauth2.MustSecret("user"), Authorized: true, Interval: 5 * time.Second, ExpiresAt: now().Add(time.Minute)}); err != nil {
 				t.Fatal(err)
 			}
 			poll := func() (*oauth2.Token, error) {

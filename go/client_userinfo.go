@@ -14,11 +14,11 @@ import (
 // Supply the original authorization nonce when one was requested.
 func (c *DirectClient) UserInfo(ctx context.Context, token *ClientToken, nonce string) (result map[string]json.RawMessage, failure error) {
 	defer finishClientExchange(ctx, &failure)
-	if token == nil || token.AccessToken == "" {
+	if token == nil || token.AccessToken.IsEmpty() {
 		return nil, errors.New("UserInfo requires an access token")
 	}
 	subject := ""
-	if token.IDToken != "" || nonce != "" {
+	if !token.IDToken.IsEmpty() || nonce != "" {
 		claims, err := c.VerifyIDToken(ctx, token, nonce)
 		if err != nil {
 			return nil, err

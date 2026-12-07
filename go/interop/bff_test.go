@@ -61,7 +61,7 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 		t.Fatal(err)
 	}
 	newReplica := func() *bff.Handler {
-		client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, ClientID: "web-app", ClientSecret: "web-app-secret", Clock: clock, HTTPClient: upstream.Client(), AllowLoopbackHTTP: true})
+		client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, ClientID: "web-app", ClientSecret: oauth2.MustSecret("web-app-secret"), Clock: clock, HTTPClient: upstream.Client(), AllowLoopbackHTTP: true})
 		if err != nil {
 			t.Fatal(err)
 		}

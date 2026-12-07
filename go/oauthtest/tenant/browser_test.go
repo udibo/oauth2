@@ -39,7 +39,7 @@ func TestTenantBrowserBindings(t *testing.T) {
 	httpc := f.HTTPClient()
 	client := func(id string, third bool) *oauth2.DirectClient {
 		must(f.AddClient(ctx, tenant.Client{ID: id, Secret: "secret", RedirectURIs: []string{redirect}, ThirdParty: third, AccessTokenFormat: "jwt"}))
-		c, e := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, Clock: clock, HTTPClient: httpc, ClientID: id, ClientSecret: "secret", TokenEndpointAuthMethod: oauth2.AuthClientSecretBasic})
+		c, e := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, Clock: clock, HTTPClient: httpc, ClientID: id, ClientSecret: oauth2.MustSecret("secret"), TokenEndpointAuthMethod: oauth2.AuthClientSecretBasic})
 		must(e)
 		return c
 	}
@@ -72,7 +72,7 @@ func TestTenantBrowserBindings(t *testing.T) {
 		}
 		tok, e := p.Callback(ctx, resp.Header.Get("Location"))
 		must(e)
-		if tok.RefreshToken == "" || tok.IDToken == "" {
+		if tok.RefreshToken.Expose() == "" || tok.IDToken.Expose() == "" {
 			t.Fatal("missing credentials")
 		}
 		return tok, cookie
@@ -85,7 +85,7 @@ func TestTenantBrowserBindings(t *testing.T) {
 	a, cookie := redeem(own, "one-slug", nil)
 	external, _ := redeem(third, "two", cookie)
 	check := func(c *oauth2.DirectClient, tok *oauth2.ClientToken, org string, active bool) {
-		doc, e := c.Introspect(ctx, tok.AccessToken)
+		doc, e := c.Introspect(ctx, tok.AccessToken.Expose())
 		must(e)
 		if (string(doc["active"]) == "true") != active || active && string(doc["org_id"]) != "\""+org+"\"" {
 			t.Fatal(doc)
@@ -95,16 +95,16 @@ func TestTenantBrowserBindings(t *testing.T) {
 	check(third, external, "two", true)
 	b, _ := redeem(own, "two", cookie)
 	check(own, a, "", false)
-	if _, e = own.Refresh(ctx, a.RefreshToken); e == nil {
+	if _, e = own.Refresh(ctx, a.RefreshToken.Expose()); e == nil {
 		t.Fatal("obsolete first party refresh survived")
 	}
-	b, e = own.Refresh(ctx, b.RefreshToken)
+	b, e = own.Refresh(ctx, b.RefreshToken.Expose())
 	must(e)
 	check(own, b, "two", true)
 	call := func(method, path string, tok *oauth2.ClientToken, want int) map[string]json.RawMessage {
 		r, e := http.NewRequestWithContext(ctx, method, origin+path, nil)
 		must(e)
-		r.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+		r.Header.Set("Authorization", "Bearer "+tok.AccessToken.Expose())
 		resp, e := httpc.Do(r)
 		must(e)
 		defer resp.Body.Close()
@@ -132,15 +132,15 @@ func TestTenantBrowserBindings(t *testing.T) {
 	call("DELETE", sessions+"/"+rows[0].ID, b, 409)
 	call("POST", sessions+"/revoke-others", b, 200)
 	check(own, created, "", false)
-	must(own.Revoke(ctx, b.RefreshToken, string(oauth2.RefreshTokenHint)))
+	must(own.Revoke(ctx, b.RefreshToken.Expose(), string(oauth2.RefreshTokenHint)))
 	check(own, b, "", false)
 	check(third, external, "two", true)
-	external, e = third.Refresh(ctx, external.RefreshToken)
+	external, e = third.Refresh(ctx, external.RefreshToken.Expose())
 	must(e)
 	check(third, external, "two", true)
 	isolated, e := f.IssueAccessToken(ctx, tenant.TokenRequest{UserID: "other", ClientID: "app"})
 	must(e)
-	doc = call("GET", sessions, &oauth2.ClientToken{AccessToken: isolated}, 200)
+	doc = call("GET", sessions, &oauth2.ClientToken{AccessToken: oauth2.MustSecret(isolated)}, 200)
 	if strings.TrimSpace(string(doc["sessions"])) != "[]" {
 		t.Fatal(doc)
 	}

@@ -116,30 +116,30 @@ func prepareToken(input Token) (*storedToken, error) {
 	if _, err := input.Subject(); err != nil {
 		return nil, err
 	}
-	if input.AccessToken == "" {
+	if input.AccessToken.IsEmpty() {
 		return nil, errors.New("missing access token")
 	}
-	if input.Refresh != nil && input.Refresh.Value == "" {
+	if input.Refresh != nil && input.Refresh.Value.IsEmpty() {
 		return nil, errors.New("missing refresh token")
 	}
 	token, err := cloneToken(input)
 	if err != nil {
 		return nil, err
 	}
-	r := &storedToken{token: token, clientID: input.Client.ClientID(), access: digest(input.AccessToken)}
+	r := &storedToken{token: token, clientID: input.Client.ClientID(), access: digest(input.AccessToken.Expose())}
 	if input.User != nil {
 		r.userID = input.User.UserID()
 	}
 	r.token.Client = nil
 	r.token.User = nil
-	r.token.AccessToken = ""
+	r.token.AccessToken = Secret{}
 	if r.token.Refresh != nil {
-		r.refresh = digest(r.token.Refresh.Value)
-		r.token.Refresh.Value = ""
+		r.refresh = digest(r.token.Refresh.Value.Expose())
+		r.token.Refresh.Value = Secret{}
 	}
-	if input.Code != "" {
-		r.code = digest(input.Code)
-		r.token.Code = ""
+	if !input.Code.IsEmpty() {
+		r.code = digest(input.Code.Expose())
+		r.token.Code = Secret{}
 	}
 	return r, nil
 }
@@ -177,9 +177,9 @@ func (s *MemoryTokenStore) lookupToken(ctx context.Context, value string, table 
 	}
 	t.GrantSubject = subject
 	if refresh {
-		t.Refresh.Value = value
+		t.Refresh.Value = secret(value)
 	} else {
-		t.AccessToken = value
+		t.AccessToken = secret(value)
 	}
 	return &t, nil
 }

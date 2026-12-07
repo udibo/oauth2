@@ -29,7 +29,7 @@ func TestUpstreamFailureBoundaries(t *testing.T) {
 	}))
 	defer endpoint.Close()
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{TokenEndpoint: endpoint.URL, ClientID: "c", ClientSecret: "secret", AllowLoopbackHTTP: true, Clock: clock})
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{TokenEndpoint: endpoint.URL, ClientID: "c", ClientSecret: oauth2.MustSecret("secret"), AllowLoopbackHTTP: true, Clock: clock})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +104,10 @@ func TestClientOperationsMarkUpstreamFailures(t *testing.T) {
 		}
 		return c
 	}
-	c := clientWith(oauth2.DirectClientOptions{Issuer: srv.URL, ClientSecret: "secret"})
+	c := clientWith(oauth2.DirectClientOptions{Issuer: srv.URL, ClientSecret: oauth2.MustSecret("secret")})
 	public := clientWith(oauth2.DirectClientOptions{Issuer: srv.URL})
 	refused := clientWith(oauth2.DirectClientOptions{Issuer: srv.URL, DisallowPrivateNetwork: true})
-	timeout := clientWith(oauth2.DirectClientOptions{TokenEndpoint: srv.URL + "/timeout", ClientSecret: "secret", HTTPClient: &http.Client{Timeout: 100 * time.Millisecond}})
+	timeout := clientWith(oauth2.DirectClientOptions{TokenEndpoint: srv.URL + "/timeout", ClientSecret: oauth2.MustSecret("secret"), HTTPClient: &http.Client{Timeout: 100 * time.Millisecond}})
 	release := make(chan struct{})
 	defer close(release)
 	mux.HandleFunc("/timeout", func(http.ResponseWriter, *http.Request) { <-release })
@@ -122,7 +122,7 @@ func TestClientOperationsMarkUpstreamFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest("GET", "https://other.example/", nil)
-	token := &oauth2.ClientToken{TokenType: "Bearer", AccessToken: "sample"}
+	token := &oauth2.ClientToken{TokenType: "Bearer", AccessToken: oauth2.MustSecret("sample")}
 	for _, tc := range []struct {
 		name string
 		run  func() error

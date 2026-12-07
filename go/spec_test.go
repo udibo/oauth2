@@ -394,7 +394,7 @@ func (r staticReader) GetToken(_ context.Context, access string) (*oauth2.Token,
 	if access != "live" {
 		return nil, nil
 	}
-	return &oauth2.Token{AccessToken: access, AccessTokenRequest: oauth2.AccessTokenRequest{ExpiresAt: r.expiresAt, GrantSubject: oauth2.GrantSubject{Client: registeredClient("app")}}}, nil
+	return &oauth2.Token{AccessToken: oauth2.MustSecret(access), AccessTokenRequest: oauth2.AccessTokenRequest{ExpiresAt: r.expiresAt, GrantSubject: oauth2.GrantSubject{Client: registeredClient("app")}}}, nil
 }
 
 func resourceFormAccepted(t *testing.T, size int) bool {
@@ -438,7 +438,7 @@ func introspectionAccepted(t *testing.T, size int) bool {
 		_, _ = io.WriteString(w, paddedJSON(map[string]any{"active": false}, size))
 	}))
 	defer srv.Close()
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{ClientID: "rs", ClientSecret: "secret", IntrospectionEndpoint: srv.URL, Clock: specClock, HTTPClient: srv.Client()})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{ClientID: "rs", ClientSecret: oauth2.MustSecret("secret"), IntrospectionEndpoint: srv.URL, Clock: specClock, HTTPClient: srv.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +455,7 @@ func discoveryAccepted(t *testing.T, size int) bool {
 	}))
 	defer srv.Close()
 	origin = srv.URL
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, ClientID: "app", ClientSecret: "secret", Clock: specClock, HTTPClient: srv.Client()})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, ClientID: "app", ClientSecret: oauth2.MustSecret("secret"), Clock: specClock, HTTPClient: srv.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}

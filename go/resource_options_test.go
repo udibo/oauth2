@@ -101,7 +101,7 @@ func TestResourceAuthenticateWithPublicTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token := &oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: oauth2.GrantSubject{Client: registeredClient("client")}, Confirmation: &oauth2.Confirmation{Thumbprint: key.Thumbprint()}}, AccessToken: "abc"}
+	token := &oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: oauth2.GrantSubject{Client: registeredClient("client")}, Confirmation: &oauth2.Confirmation{Thumbprint: key.Thumbprint()}}, AccessToken: oauth2.MustSecret("abc")}
 	reader := routeReader(func(context.Context, string) (*oauth2.Token, error) { return token, nil })
 	const public = "https://resource.example/public"
 	target := public

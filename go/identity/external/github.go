@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/udibo/oauth2/go"
 	"net/http"
 	"strconv"
 
@@ -11,9 +12,10 @@ import (
 )
 
 type GitHubOptions struct {
-	ClientID, ClientSecret string
-	Scopes                 []string
-	Transport              http.RoundTripper
+	ClientID     string
+	ClientSecret oauth2.Secret
+	Scopes       []string
+	Transport    http.RoundTripper
 }
 
 func NewGitHubProvider(o GitHubOptions) (Provider, error) {
@@ -26,7 +28,7 @@ func NewGitHubProvider(o GitHubOptions) (Provider, error) {
 		DefaultScopes: scopes, Transport: o.Transport, UsesPKCE: true, Issuer: "https://github.com",
 		AuthorizationEndpoint: "https://github.com/login/oauth/authorize", TokenEndpoint: "https://github.com/login/oauth/access_token", UserInfoEndpoint: "https://api.github.com/user",
 		MapProfile: func(ctx context.Context, user map[string]json.RawMessage, token TokenResult) (*Profile, error) {
-			return githubProfile(ctx, client, user, token.AccessToken)
+			return githubProfile(ctx, client, user, token.AccessToken.Expose())
 		}})
 }
 

@@ -66,10 +66,10 @@ func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, no
 // nonce and token binding while applying the configured authorized-party rule.
 func (c *DirectClient) VerifyIDTokenWithAudiencePolicy(ctx context.Context, token *ClientToken, nonce string, policy IDTokenAudiencePolicy) (result map[string]json.RawMessage, failure error) {
 	defer finishClientExchange(ctx, &failure)
-	if token == nil || token.IDToken == "" || c.options.Issuer == "" {
+	if token == nil || token.IDToken.IsEmpty() || c.options.Issuer == "" {
 		return nil, ErrInvalidIDToken
 	}
-	payload, err := c.verifyIssuerJWT(ctx, token.IDToken, "", "jwt", "application/jwt")
+	payload, err := c.verifyIssuerJWT(ctx, token.IDToken.Expose(), "", "jwt", "application/jwt")
 	if err != nil {
 		return nil, err
 	}
@@ -111,16 +111,16 @@ func (c *DirectClient) VerifyIDTokenWithAudiencePolicy(ctx context.Context, toke
 		}
 	}
 	if claims["at_hash"] != nil {
-		header, _, _ := strings.Cut(token.IDToken, ".")
+		header, _, _ := strings.Cut(token.IDToken.Expose(), ".")
 		raw, err := base64.RawURLEncoding.Strict().DecodeString(header)
 		fields, parseErr := readMembers(raw)
 		alg := memberString(fields, "alg")
 		if err != nil || parseErr != nil || (alg != "RS256" && alg != "ES256") {
 			return nil, ErrInvalidIDToken
 		}
-		digest := sha256.Sum256([]byte(token.AccessToken))
+		digest := sha256.Sum256([]byte(token.AccessToken.Expose()))
 		expected := base64.RawURLEncoding.EncodeToString(digest[:len(digest)/2])
-		if token.AccessToken == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(memberString(claims, "at_hash"))) != 1 {
+		if token.AccessToken.IsEmpty() || subtle.ConstantTimeCompare([]byte(expected), []byte(memberString(claims, "at_hash"))) != 1 {
 			return nil, ErrInvalidIDToken
 		}
 	}
