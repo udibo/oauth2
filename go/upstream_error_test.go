@@ -296,10 +296,8 @@ func TestFixedIssuerServiceRefusals(t *testing.T) {
 				want, code := 500, "server_error"
 				if failure.fixed {
 					switch endpoint {
-					case "client lookup", "secret check":
+					case "client lookup", "secret check", "authorize":
 						want, code = 401, "invalid_client"
-					case "authorize":
-						want, code = 400, "invalid_request"
 					case "introspect":
 						want, code = 200, ""
 						if strings.TrimSpace(w.Body.String()) != `{"active":false}` {
@@ -332,5 +330,29 @@ func TestCanceledAuthenticationRemainsCanceled(t *testing.T) {
 	reg := refusalClients{refusal: context.Canceled, failLookup: true}
 	if _, err := oauth2.AuthenticateClient(t.Context(), reg, nil, url.Values{"client_id": {"web"}}); err != context.Canceled {
 		t.Fatalf("client authentication returned %v", err)
+	}
+}
+
+func TestApplicationHeaderFilter(t *testing.T) {
+	for _, code := range []string{"temporarily_unavailable", "use_dpop_nonce", "invalid_request"} {
+		local, err := oauth2.NewError(oauth2.ErrorOptions{Code: code, Headers: http.Header{"Retry-After": {"5"}, "DPoP-Nonce": {"nonce"}, "Set-Cookie": {"a=1", "b=2"}, "Location": {"/other"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, format := range []oauth2.ErrorFormat{oauth2.OAuthFormat, oauth2.ProblemDetailsFormat} {
+			reply := httptest.NewRecorder()
+			public := oauth2.ProtocolError(local)
+			if err := public.Write(reply, format); err != nil {
+				t.Fatal(err)
+			}
+			h := reply.Header()
+			if !errors.Is(public, local) || h.Get("Location") != "" || len(h.Values("Set-Cookie")) != 0 || (h.Get("Retry-After") != "") != (code == "temporarily_unavailable") || (h.Get("DPoP-Nonce") != "") != (code == "use_dpop_nonce") {
+				t.Fatalf("%s headers %v", code, h)
+			}
+			direct := httptest.NewRecorder()
+			if err := local.Write(direct, format); err != nil || len(direct.Header().Values("Set-Cookie")) != 2 {
+				t.Fatalf("mutated original response headers: %v", err)
+			}
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package contracttest
 
 import (
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -11,7 +12,7 @@ import (
 // AuthorizationCodes runs the shared authorization-code persistence and atomic
 // claim cases. Each call to factory must return an isolated store and subject.
 func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.AuthorizationCodeStore, oauth2.GrantSubject, oauth2.Clock)) {
-	for _, id := range []string{"save-get-round-trips-authorization", "get-returns-undefined-unknown-code", "revoke-deletes-code-string", "revoke-returns-false-unknown-code", "revoke-answers-false-code-already", "revoke-claims-saved-code-exactly"} {
+	for _, id := range []string{"preserves-actor-through-save", "save-get-round-trips-authorization", "get-returns-undefined-unknown-code", "revoke-deletes-code-string", "revoke-returns-false-unknown-code", "revoke-answers-false-code-already", "revoke-claims-saved-code-exactly"} {
 		t.Run("[contract:authorization-code-service/"+id+"]", func(t *testing.T) {
 			s, sub, clock := factory(t)
 			ctx := t.Context()
@@ -42,10 +43,18 @@ func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.Authoriza
 				}
 				return
 			}
+			if id == "preserves-actor-through-save" {
+				code.Actor = &oauth2.Actor{Subject: "delegate", ClientID: "console", Actor: &oauth2.Actor{Subject: "agent", ClientID: "worker"}}
+			}
 			if err := s.SaveAuthorizationCode(ctx, code); err != nil {
 				t.Fatal(err)
 			}
 			switch id {
+			case "preserves-actor-through-save":
+				got := get()
+				if got == nil || !reflect.DeepEqual(got.Actor, code.Actor) {
+					t.Fatal("store lost actor chain")
+				}
 			case "save-get-round-trips-authorization":
 				got := get()
 				if got == nil || got.Code != code.Code || !got.ExpiresAt.Equal(code.ExpiresAt) || got.RedirectURI != code.RedirectURI || got.Challenge != code.Challenge || got.ChallengeMethod != code.ChallengeMethod || got.Resource != code.Resource || got.Nonce != code.Nonce || !got.Scope.Equal(sub.Scope) || got.Client == nil || got.Client.ClientID() != sub.Client.ClientID() || got.User == nil || got.User.UserID() != sub.User.UserID() {

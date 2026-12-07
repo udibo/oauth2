@@ -31,6 +31,7 @@ type fixtureUser struct {
 func (u fixtureUser) UserID() string { return u.ID }
 
 type login struct {
+	Actor           *oauth2.Actor
 	Reauthenticated bool
 	User            string
 	Approve         json.RawMessage
@@ -52,6 +53,8 @@ type seed struct {
 	SigningKeys []jose.JSONWebKey `json:"signing_keys"`
 	Issuer      string
 	Options     struct {
+		Faults         map[string]*fault
+		DropActor      string   `json:"drop_actor"`
 		Resources      []string `json:"resource_indicators"`
 		DeviceLifetime int64    `json:"device_code_lifetime"`
 		DeviceInterval int64    `json:"device_code_interval"`
@@ -169,10 +172,15 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 	if err != nil {
 		return nil, nil, err
 	}
-	tokens, err := oauth2.NewMemoryTokenStore(now, clients.ModelLookup())
+	memory, err := oauth2.NewMemoryTokenStore(now, clients.ModelLookup())
 	if err != nil {
 		return nil, nil, err
 	}
+	faults := s.Options.Faults
+	if err := validateFaults(faults); err != nil {
+		return nil, nil, err
+	}
+	tokens := harnessTokens{memory, faults["token_lookup"], s.Options.DropActor}
 	issuer := s.Issuer
 	if issuer == "" {
 		issuer = h.Origin
@@ -191,6 +199,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 	approve := func(_ context.Context, _ *http.Request, p oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
 		var approval oauth2.AuthorizationApproval
 		l := active.Load()
+		approval.Actor = l.Actor
 		approval.User = users[l.User]
 		approval.Reauthenticated = l.Reauthenticated
 		if approval.User == nil {
@@ -275,9 +284,34 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 			}
 			return out, nil
 		}, Replay: replay, Nonce: nonce, Issuer: issuer, AllowLoopbackHTTP: true, Scopes: s.Scopes,
-		Services:          oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: clients, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
+		Services:          oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: harnessClients{clients, faults["client_lookup"]}, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
 		DeviceCode:        &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second, Interval: time.Duration(s.Options.DeviceInterval) * time.Second},
 		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{},
+	}
+	if f := faults["can_introspect"]; f != nil {
+		options.CanIntrospect = func(context.Context, *oauth2.AuthenticatedClient, *oauth2.Token, oauth2.TokenHint) (bool, error) {
+			return true, f.strike()
+		}
+	}
+	if f := faults["introspection_claims"]; f != nil {
+		options.IntrospectionClaims = func(context.Context, *oauth2.Token) (map[string]any, error) { return nil, f.strike() }
+	}
+	if f := faults["token_policy"]; f != nil {
+		policy, err := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: now})
+		if err != nil {
+			return nil, nil, err
+		}
+		options.Services.Policy = harnessPolicy{policy, f}
+	}
+	if f := faults["user_claims"]; f != nil {
+		claims := options.UserInfoClaims
+		options.UserInfoClaims = nil
+		options.UserClaims = func(ctx context.Context, sub oauth2.GrantSubject, _ *oauth2.AuthenticationContext) (map[string]any, error) {
+			if err := f.strike(); err != nil {
+				return nil, err
+			}
+			return claims(ctx, sub.User, sub.Scope)
+		}
 	}
 	if keys == nil {
 		options.EndSession, options.UserInfoClaims = nil, nil

@@ -38,6 +38,8 @@ type AuthorizationPrompt struct {
 // AuthorizationApproval is returned by an application's login and consent handler.
 // Scope is the approved subset. An empty scope grants no permissions.
 type AuthorizationApproval struct {
+	// Actor identifies the trusted delegate acting on behalf of the user.
+	Actor *Actor
 	// Reauthenticated records an active authentication for this request.
 	Reauthenticated bool
 	User            User
@@ -69,6 +71,8 @@ func NewAuthorizationCodeIssuer(clock Clock, lifetime time.Duration) (Authorizat
 // AuthenticationResult identifies a signed-in user and their previous consent,
 // or provides an HTTP response to continue signing in.
 type AuthenticationResult struct {
+	// Actor identifies the trusted delegate acting on behalf of the user.
+	Actor           *Actor
 	User            User
 	AuthorizedScope Scope
 	Authentication  *AuthenticationContext
@@ -217,7 +221,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		if r.Context().Err() != nil || errors.Is(err, context.Canceled) {
 			return
 		}
-		_ = ProtocolError(fixedServiceError(r.Context(), err, "invalid_request")).Write(w, s.options.ErrorFormat)
+		_ = ProtocolError(fixedServiceError(r.Context(), err, "invalid_client")).Write(w, s.options.ErrorFormat)
 		return
 	}
 	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") {
@@ -390,7 +394,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 			return interactionResult(authPrompt, auth.Interaction, "login_required")
 		}
 		previous = auth.AuthorizedScope
-		approval = AuthorizationApproval{User: auth.User, Scope: scope, Reauthenticated: auth.Reauthenticated, Authentication: copyAuth(auth.Authentication)}
+		approval = AuthorizationApproval{User: auth.User, Actor: auth.Actor, Scope: scope, Reauthenticated: auth.Reauthenticated, Authentication: copyAuth(auth.Authentication)}
 	} else {
 		approval, err = grant.Approve(r.Context(), r, authPrompt.clone())
 		if err != nil {
@@ -450,7 +454,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return authorizationResult{}, err
 	}
-	code, err := s.saveApprovedCode(r.Context(), AuthorizationCode{Resource: resource, GrantSubject: sub, RedirectURI: redirect, RedirectURIOmitted: !q.Has("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: approval.Authentication})
+	code, err := s.saveApprovedCode(r.Context(), AuthorizationCode{Actor: approval.Actor, Resource: resource, GrantSubject: sub, RedirectURI: redirect, RedirectURIOmitted: !q.Has("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: approval.Authentication})
 	if err != nil {
 		return authorizationResult{}, err
 	}
@@ -507,7 +511,22 @@ func (s *AuthorizationServer) GenerateAuthorizationCode(ctx context.Context, app
 	return s.saveApprovedCode(ctx, approved)
 }
 
+func actorScope(scope Scope, actor *Actor) Scope {
+	if actor == nil || !scope.Has("offline_access") {
+		return scope
+	}
+	offline, _ := NewScope("offline_access")
+	return scope.Difference(offline)
+}
+
 func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code AuthorizationCode) (*AuthorizationCode, error) {
+	expectedActor, err := copyActor(code.Actor)
+	if err != nil {
+		return nil, err
+	}
+	code.Actor, _ = copyActor(expectedActor)
+	code.Scope = actorScope(code.Scope, expectedActor)
+
 	grant := s.options.AuthorizationCode
 	if code.ChallengeMethod == "" {
 		code.ChallengeMethod = "S256"
@@ -527,12 +546,12 @@ func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code Authori
 	if err = store.SaveAuthorizationCode(ctx, code); err != nil {
 		return nil, err
 	}
-	if code.Resource != "" || code.RedirectURIOmitted {
+	if expectedActor != nil || code.Resource != "" || code.RedirectURIOmitted {
 		saved, err := store.GetAuthorizationCode(ctx, code.Code)
 		if err != nil {
 			return nil, err
 		}
-		if saved == nil || saved.Resource != code.Resource || saved.RedirectURI != code.RedirectURI || saved.RedirectURIOmitted != code.RedirectURIOmitted {
+		if saved == nil || !sameActor(expectedActor, saved.Actor) || saved.Resource != code.Resource || saved.RedirectURI != code.RedirectURI || saved.RedirectURIOmitted != code.RedirectURIOmitted {
 			_, err = store.ConsumeAuthorizationCode(ctx, code.Code)
 			return nil, errors.Join(errors.New("authorization store lost the resource or redirect binding"), err)
 		}
@@ -600,7 +619,13 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 	if err := checkBoundResource(grantResourcePolicy(g.ResourcePolicy, s.ResourcePolicy) != nil, r.Form, code.Resource); err != nil {
 		return refused(err)
 	}
-	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: code.GrantSubject, Resource: code.Resource, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: g.allowsRefresh(s, c)})
+	sub := code.GrantSubject
+	actor, err := copyActor(code.Actor)
+	if err != nil {
+		return refused(err)
+	}
+	sub.Scope = actorScope(sub.Scope, actor)
+	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: sub, Actor: actor, Resource: code.Resource, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: actor == nil && g.allowsRefresh(s, c)})
 	if err != nil {
 		var overBudget *TokenSizeError
 		if errors.As(err, &overBudget) {
@@ -628,13 +653,26 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 		return refused(outcome.Refusal)
 	default:
 		saved := outcome.Token
-		if saved.User == nil || saved.Client == nil || saved.User.UserID() != code.User.UserID() || saved.Client.ClientID() != c.Registration.Client.ClientID() || !code.Scope.Contains(saved.Scope) || saved.Resource != code.Resource || r.Confirmation != nil && (saved.Confirmation == nil || *saved.Confirmation != *r.Confirmation) {
+		if saved.User == nil || saved.Client == nil || saved.User.UserID() != code.User.UserID() || saved.Client.ClientID() != c.Registration.Client.ClientID() || !sub.Scope.Contains(saved.Scope) || !sameActor(actor, saved.Actor) || actor != nil && saved.Refresh != nil || saved.Resource != code.Resource || r.Confirmation != nil && (saved.Confirmation == nil || *saved.Confirmation != *r.Confirmation) {
 			id := c.Registration.Client.ClientID()
 			_, err := store.RevokeCode(ctx, value, &id, nil)
 			return nil, errors.Join(errors.New("exchange did not preserve the approved grant"), err)
 		}
 		if err := checkStoredResource(ctx, store, saved, code.Resource); err != nil {
 			return nil, err
+		}
+		if actor != nil {
+			read, err := store.GetToken(ctx, saved.AccessToken)
+			if err != nil {
+				return nil, err
+			}
+			if read == nil {
+				return nil, oauthFailure("invalid_grant")
+			}
+			if !sameActor(read.Actor, actor) {
+				_, err = store.Revoke(ctx, saved.AccessToken, AccessTokenHint)
+				return nil, errors.Join(errors.New("token store lost the actor binding"), err)
+			}
 		}
 		saved.Nonce = code.Nonce
 		return saved, nil

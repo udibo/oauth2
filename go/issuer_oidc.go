@@ -45,6 +45,10 @@ func (s *AuthorizationServer) userInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maps.Copy(claims, extra)
+	delete(claims, "act")
+	if t.Actor != nil {
+		claims["act"] = t.Actor
+	}
 	claims["sub"] = t.User.UserID()
 	data, err := json.Marshal(claims)
 	if err != nil {

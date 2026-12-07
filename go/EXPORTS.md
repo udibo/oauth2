@@ -303,7 +303,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IntrospectionResult` | map[string]json.RawMessage from DirectClient.Introspect | Available |
 | `LoginOptions` | LoginOptions and StoredAuthorizationOptions | Available |
 | `PollDeviceTokenOptions` | PollDeviceTokenOptions | Available |
-| `PrivateNetworkRefusedError` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `PrivateNetworkRefusedError` | ErrPrivateNetworkRefused (errors.Is) | Available |
 | `VerifyIssuerOptions` | trusted origin argument to DirectClient.VerifyAuthorizationResponseIssuer | Available |
 | `createDpopProof` | DPoPKey.Proof | Available |
 | `DpopKey` | DPoPKey | Available |
@@ -569,7 +569,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasskeyStore` | identity/passkey.Store | Available |
 | `PasskeyUse` | identity/passkey.Use | Available |
 | `PasskeyUser` | passkey.User | Available |
-| `PasskeyUserVerification` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyUserVerification` | passkey.UserVerification | Available |
 | `PasskeyVerification` | passkey.Verification and error | Available |
 | `PasskeyVerifyFailureReason` | passkey.ErrExpired, ErrUnknown, ErrInvalid, ErrSignCount and ErrReplay | Available |
 | `StartPasskeyAuthenticationOptions` | passkey.Service.BeginAuthentication arguments | Available |
@@ -879,18 +879,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `runDpopReplayStoreContractTests` | contracttest.DPoPReplayStore | Available |
 | `runDpopTokenStorageContractTests` | contracttest.DPoPTokenStorage | Available |
 | `RotationTokenStore` | RefreshTokenStore | Available |
-| `runTokenRotationContractTests` | contracttest.TokenPersistence, RefreshRotation and HeldClaims | Available |
+| `runTokenRotationContractTests` | contracttest.TokenPersistence, RefreshRotation, IndependentRefreshRotation and HeldClaims | Available |
 | `TokenRotationBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
 | `TokenRotationContractOptions` | fixture factories passed to contracttest.RefreshRotation, TokenPersistence and HeldClaims | Available |
 | `TokenRotationContractServices` | contracttest.HeldClaimFixture and RefreshTokenStore | Available |
 | `CodeExchangeBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
-| `CodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
+| `CodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, IndependentDeviceCodeExchange, CodeClaims and HeldClaims | Available |
 | `CodeExchangeContractServices` | contracttest.ExchangeStore and GrantSubject | Available |
-| `runCodeExchangeContractTests` | contracttest.CodeExchange, CodeClaims, HeldClaims and grant replay integration tests | Available |
+| `runCodeExchangeContractTests` | contracttest.CodeExchange, IndependentCodeExchange, CodeClaims, HeldClaims and grant replay integration tests | Available |
 | `DeviceCodeExchangeBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
-| `DeviceCodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
+| `DeviceCodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, IndependentDeviceCodeExchange, CodeClaims and HeldClaims | Available |
 | `DeviceCodeExchangeContractServices` | contracttest.ExchangeStore and GrantSubject | Available |
-| `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
+| `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange, IndependentDeviceCodeExchange, CodeClaims and HeldClaims | Available |
 | `runTokenReaderContractTests` | contracttest.TokenReader | Available |
 | `TokenReaderContractFixture` | reader, expected token and rejected token passed to contracttest.TokenReader | Available |
 | `TokenReaderContractOptions` | arguments to contracttest.TokenReader | Available |
