@@ -492,7 +492,8 @@ once with the defaults and once with `requirePKCE: false`.
 The package is not OpenID Certified and has not been submitted for
 certification. The run recorded on 2026-12-03 used suite release v5.3.5 with
 the Config OP plan and the Basic OP plan (discovery, two clients registered by
-hand, `code` response type). The Dynamic plan is not run, because dynamic
+hand, `code` response type); the RP-Initiated Logout OP plan was added on
+2026-12-07. The Dynamic plan is not run, because dynamic
 client registration is not implemented.
 
 - **Config:** the run configures an RS256 key next to the default ES256 key
@@ -506,6 +507,11 @@ client registration is not implemented.
   request parameter is not supported, and `idp dev` sends no `acr` claim. Each
   of these is a warning, not a failure. Request objects are refused with
   `request_not_supported`, which the suite accepts.
+- **RP-Initiated Logout, with `requirePKCE: false`:** the logout redirect
+  works. Three modules fail because `idp dev`, for convenience, lets a logout
+  request without a verifying `id_token_hint` return to a URI any configured
+  client registered; the suite requires no redirect then. A server built on
+  `handleEndSessionRequest` without that fallback passes them.
 
 [`conformance/oidf/README.md`](../conformance/oidf/README.md) has the full results, the
 reason for every expected failure, and how to run the suite yourself. When a

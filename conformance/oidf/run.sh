@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the OpenID Foundation conformance suite's Basic and Config OP plans
+# Runs the OpenID Foundation conformance suite's Basic and Config OP plans,
+# and with pkce-optional the RP-Initiated Logout OP plan,
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
 #   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go]
 # `default` runs idp.json as written; `pkce-optional` runs it with
@@ -29,6 +30,10 @@ case "$PROFILE" in
   pkce-optional) EXPECTED_FAILURES="$HERE/expected-failures-pkce-optional.json" ;;
   *) echo "Unknown profile: $PROFILE" >&2; exit 2 ;;
 esac
+# The logout plan signs in through the code flow, which sends no PKCE challenge.
+if [[ "$PROFILE" == pkce-optional ]]; then
+  PLANS+=("oidcc-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=static_client]")
+fi
 RESULTS="$WORK/results"
 export TLS_DIR="$WORK/tls" IDP_CONFIG_DIR="$WORK/idp" COMPOSE_PROFILES="$LANGUAGE"
 

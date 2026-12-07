@@ -28,6 +28,12 @@ submission to the Foundation, and this package has not been submitted.
   `server_metadata=discovery` and `client_registration=static_client`. The
   Basic plan runs with the `code` response type, with `client_secret_basic`
   and, for one module, `client_secret_post`.
+  The `pkce-optional` profile also runs
+  `oidcc-rp-initiated-logout-certification-test-plan` with the `code`
+  response type, since its sign-in sends no PKCE challenge either. Both
+  clients register the suite's `post_logout_redirect` URL, and their secrets
+  are at least 32 bytes because one logout module signs an ID token hint with
+  HS256 under the client secret.
 - **Provider:** `idp dev`, in TypeScript, Rust and Go. Each provider uses the shared expected
   files for the profiles it supports. The compiled Rust and Go providers run in a Debian container. All run with `state` required
   and consent granted automatically. It holds an ES256 and an RS256 signing
@@ -140,6 +146,20 @@ request too instead of refusing it with `consent_required`.
 | No `acr` claim when `acr_values` is requested (SHOULD)                                                       | `oidcc-ensure-request-with-acr-values-succeeds` (warning)    | Expected: `idp dev` records no assurance level        |
 
 No finding was a security defect.
+
+### RP-Initiated Logout plan, `pkce-optional` profile
+
+Added on 2026-12-07 and run in TypeScript and Rust with the same results. Of
+11 modules, 3 pass (discovery, the logout redirect with and without `state`),
+5 need review (the suite asks for a screenshot of the error or signed-out
+page) and 3 fail:
+
+| Finding | Modules | Bucket |
+| --- | --- | --- |
+| A request whose `id_token_hint` is missing, signed by another key, or changed to `alg: none` is still sent to the `post_logout_redirect_uri`, because `idp dev` lets a request that names no client use a URI any configured client registered | `oidcc-rp-initiated-logout-no-id-token-hint`, `-modified-id-token-hint`, `-bad-id-token-hint` | `idp dev` behavior |
+
+The library's `handleEndSessionRequest` does not redirect in these cases:
+with that `idp dev` fallback turned off, all 11 modules pass or need review.
 
 ## Change the expected results
 
