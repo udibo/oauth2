@@ -25,6 +25,10 @@ jobs:
           go-version: ${{ matrix.go }}
           cache: false
       - run: test -z "$(gofmt -l .)"
+      - name: Refuse committed binaries
+        run: |
+          binaries="$(git ls-files -z . | xargs -0 file --mime-type | grep -E 'application/x-(executable|pie-executable|sharedlib|mach-binary)|application/x-dosexec' || true)"
+          test -z "$binaries" || { echo "$binaries"; exit 1; }
       - run: go vet ./...
       - name: Race tests and shared contract coverage
         shell: bash
