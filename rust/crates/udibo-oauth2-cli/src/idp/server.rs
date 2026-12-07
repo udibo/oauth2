@@ -37,14 +37,14 @@ use udibo_oauth2::authorization::grants::{
 };
 use udibo_oauth2::authorization::signing_keys::{
     CheckClientTokenSizesOptions, JwtTokenGenerator, SigningKey, SigningKeyProvider,
-    StaticSigningKeyProvider, UserClaims, VerifyJwtOptions, check_client_token_sizes, verify_jwt,
+    StaticSigningKeyProvider, UserClaims, check_client_token_sizes,
 };
 use udibo_oauth2::authorization::{
     AuthenticateUser, Authenticated, Authentication, AuthenticationOutcome, AuthorizationServer,
     AuthorizeAuthentication, Consent, EndSession, EndSessionRequest, EndSessionResult,
     HandleConsent, satisfies_authentication_request,
 };
-use udibo_oauth2::crypto::{base64url_decode, random_token, timing_safe_equal_string};
+use udibo_oauth2::crypto::{random_token, timing_safe_equal_string};
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::{
     AccessTokenFormat, AuthenticationContext, Client, GrantType, SigningAlgorithm, User,
@@ -1144,57 +1144,8 @@ impl Provider {
         ))
     }
 
-    /// Whether the logout names its relying party: by `client_id`, or by an
-    /// `id_token_hint` this provider signed.
-    async fn names_client(&self, params: &[(String, String)]) -> bool {
-        if form_value(params, "client_id").is_some_and(|id| !id.is_empty()) {
-            return true;
-        }
-        let Some(hint) = form_value(params, "id_token_hint").filter(|hint| !hint.is_empty()) else {
-            return false;
-        };
-        let header: Option<Map<String, Value>> = hint
-            .split('.')
-            .next()
-            .and_then(|part| base64url_decode(part).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-        let Some(header) = header else {
-            return false;
-        };
-        let typ_is_jwt = match header.get("typ") {
-            None => true,
-            Some(Value::String(typ)) => typ.eq_ignore_ascii_case("jwt"),
-            Some(_) => false,
-        };
-        if !typ_is_jwt {
-            return false;
-        }
-        let key = match header.get("kid").and_then(Value::as_str) {
-            Some(kid) => self.signing_keys.public_jwks().await.ok().and_then(|jwks| {
-                jwks.keys
-                    .into_iter()
-                    .find(|jwk| jwk.get("kid").and_then(Value::as_str) == Some(kid))
-            }),
-            None => self
-                .signing_keys
-                .signing_key(None)
-                .await
-                .ok()
-                .map(|key| key.public_jwk().clone()),
-        };
-        let Some(key) = key else {
-            return false;
-        };
-        verify_jwt(
-            &hint,
-            &key,
-            &VerifyJwtOptions::default().ignoring_expiration(),
-        )
-        .is_some_and(|claims| claims.get("iss").and_then(Value::as_str) == Some(&self.issuer))
-    }
-
     async fn end_session(&self, state: &State, request: &Request) -> Result<Response, Failure> {
-        let mut params = if request.method() == Method::POST {
+        let params = if request.method() == Method::POST {
             parse_form(self.checked_body(request)?)
         } else {
             form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
@@ -1203,17 +1154,6 @@ impl Provider {
         };
         let requested =
             form_value(&params, "post_logout_redirect_uri").filter(|uri| !uri.is_empty());
-        if let Some(requested) = &requested
-            && !self.names_client(&params).await
-            && let Some(registrant) = self
-                .config
-                .clients
-                .iter()
-                .find(|client| client.post_logout_redirect_uris().contains(requested))
-        {
-            params.retain(|(key, _)| key != "client_id");
-            params.push(("client_id".to_owned(), registrant.id.clone()));
-        }
         let query: String = form_urlencoded::Serializer::new(String::new())
             .extend_pairs(&params)
             .finish();
@@ -1239,7 +1179,7 @@ impl Provider {
             html_response(
                 message_page(
                     "Invalid logout request",
-                    "The session was dropped, but post_logout_redirect_uri must exactly match a redirect URI or post-logout redirect URI registered by the client the request names, or by any configured client when it names none.",
+                    "The session was dropped, but post_logout_redirect_uri must exactly match a redirect URI or post-logout redirect URI registered by the client the request names by client_id or by a valid id_token_hint.",
                 ),
                 StatusCode::BAD_REQUEST,
             )

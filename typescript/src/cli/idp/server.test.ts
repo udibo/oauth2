@@ -1382,7 +1382,7 @@ describe("dev identity provider logout", () => {
       await signedIn.body?.cancel();
 
       const response = await browser.fetch(
-        `${idp.url}/logout?post_logout_redirect_uri=${encodeURIComponent(
+        `${idp.url}/logout?client_id=dev-client&post_logout_redirect_uri=${encodeURIComponent(
           REDIRECT_URI,
         )}`,
       );
@@ -2116,30 +2116,7 @@ describe("dev identity provider RP-initiated logout", () => {
     });
   });
 
-  it("honours a registered post_logout_redirect_uri when the request names no client", async () => {
-    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
-      for (const params of [
-        { post_logout_redirect_uri: OTHER_POST_LOGOUT_URI, state: "abc" },
-        {
-          post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
-          state: "abc",
-          id_token_hint: "not.a.token",
-        },
-      ] as Record<string, string>[]) {
-        const response = await fetch(endSessionUrl(idp, params), {
-          redirect: "manual",
-        });
-        await response.body?.cancel();
-
-        expect(response.status).toStrictEqual(303);
-        expect(response.headers.get("location")).toStrictEqual(
-          `${OTHER_POST_LOGOUT_URI}?state=abc`,
-        );
-      }
-    });
-  });
-
-  it("honours a registered post_logout_redirect_uri when the only hint is an access token", async () => {
+  it("refuses to redirect a logout that names no client by client_id or a valid id_token_hint", async () => {
     const clients = endSessionClients().map((client) =>
       client.id === "spa"
         ? { ...client, accessTokenFormat: "jwt" as const }
@@ -2152,23 +2129,39 @@ describe("dev identity provider RP-initiated logout", () => {
         "spa",
         "access_token",
       );
+      let foreignIdToken = "";
+      await withIdp({ config: { clients } }, async (restarted) => {
+        foreignIdToken = await signInForIdToken(
+          new Browser(),
+          restarted,
+          "spa",
+        );
+      });
 
-      const response = await fetch(
-        endSessionUrl(idp, {
-          id_token_hint: accessToken,
-          post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
-        }),
-        { redirect: "manual" },
-      );
-      await response.body?.cancel();
+      for (const hint of [
+        undefined,
+        "not.a.token",
+        accessToken,
+        foreignIdToken,
+      ]) {
+        const browser = new Browser();
+        await (await signIn(browser, idp, "/")).body?.cancel();
 
-      expect(
-        response.status,
-        "an access token is not a hint that names a client, as the server reads it",
-      ).toStrictEqual(303);
-      expect(response.headers.get("location")).toStrictEqual(
-        OTHER_POST_LOGOUT_URI,
-      );
+        const response = await browser.fetch(
+          endSessionUrl(idp, {
+            ...(hint === undefined ? {} : { id_token_hint: hint }),
+            post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
+            state: "abc",
+          }),
+        );
+
+        expect([hint, response.status]).toStrictEqual([hint, 400]);
+        expect(response.headers.get("location")).toStrictEqual(null);
+        expect(await response.text()).toMatch(
+          /post_logout_redirect_uri must exactly match/,
+        );
+        expect(await showsSignInPage(browser, idp)).toStrictEqual(true);
+      }
     });
   });
 
@@ -2259,39 +2252,6 @@ describe("dev identity provider RP-initiated logout", () => {
         );
         expect(await showsSignInPage(signedIn, idp)).toStrictEqual(true);
       }
-    });
-  });
-
-  it("honours a registered post_logout_redirect_uri when the id_token_hint was signed by another key", async () => {
-    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
-      let foreignIdToken = "";
-      await withIdp(
-        { config: { clients: endSessionClients() } },
-        async (restarted) => {
-          foreignIdToken = await signInForIdToken(
-            new Browser(),
-            restarted,
-            "spa",
-          );
-        },
-      );
-      const browser = new Browser();
-      await (await signIn(browser, idp, "/")).body?.cancel();
-
-      const response = await browser.fetch(
-        endSessionUrl(idp, {
-          id_token_hint: foreignIdToken,
-          post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
-          state: "abc",
-        }),
-      );
-      await response.body?.cancel();
-
-      expect(response.status).toStrictEqual(303);
-      expect(response.headers.get("location")).toStrictEqual(
-        `${OTHER_POST_LOGOUT_URI}?state=abc`,
-      );
-      expect(await showsSignInPage(browser, idp)).toStrictEqual(true);
     });
   });
 

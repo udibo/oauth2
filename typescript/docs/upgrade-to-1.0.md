@@ -33,6 +33,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.113.4 | [The development identity provider reads `IDP_SIGNING_KEY`](#the-development-identity-provider-reads-idp_signing_key) |
 | 0.113.5 | [Endpoints answer 405 for a method they do not serve](#endpoints-answer-405-for-a-method-they-do-not-serve) |
 | 0.114.0 | [Tokens, codes and secrets are `Secret` values](#tokens-codes-and-secrets-are-secret-values) |
+| 0.114.1 | [The development identity provider redirects after logout only for a named client](#the-development-identity-provider-redirects-after-logout-only-for-a-named-client) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -367,3 +368,19 @@ for them:
 
 The codemod cannot make this change: whether a site needs the value or the
 redacted form depends on where the value goes.
+
+## The development identity provider redirects after logout only for a named client
+
+Released in 0.114.1.
+
+`udibo-oauth2 idp dev` used to send a logout request with no `client_id` and
+no verifying `id_token_hint` to its `post_logout_redirect_uri` when any
+configured client had registered that URI. It now answers the 400 "Invalid
+logout request" page instead, as OpenID Connect RP-Initiated Logout expects
+and as the OpenID Foundation logout tests check. `handleEndSessionRequest`
+itself is unchanged.
+
+**What to do:** send `id_token_hint` (or `client_id`) with the logout request.
+If your tests restart the provider between sign-in and logout, pin its
+signing key with `signingKey` or `IDP_SIGNING_KEY` so the old ID token still
+verifies.

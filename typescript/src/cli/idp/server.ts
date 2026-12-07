@@ -49,9 +49,7 @@ import {
   type SigningKey,
   type SigningKeyProvider,
   StaticSigningKeyProvider,
-  verifyJwt,
 } from "../../server/signing-keys.ts";
-import { isIdTokenType, jwtHeader } from "../../server/_jwt-header.ts";
 import {
   generateCodeChallenge,
   generateCodeVerifier,
@@ -831,41 +829,12 @@ async function endSessionParameters(
   return new URLSearchParams(new TextDecoder().decode(await readBody(request)));
 }
 
-async function namesClient(
-  params: URLSearchParams,
-  signingKeys: StaticSigningKeyProvider,
-  issuer: string,
-): Promise<boolean> {
-  if (params.get("client_id")) return true;
-  const hint = params.get("id_token_hint");
-  const header = hint ? jwtHeader(hint) : undefined;
-  if (!hint || !isIdTokenType(header?.typ)) return false;
-  const key =
-    typeof header?.kid === "string"
-      ? (await signingKeys.getPublicJwks()).keys.find(
-          (jwk) => (jwk as { kid?: unknown }).kid === header.kid,
-        )
-      : (await signingKeys.getSigningKey()).publicJwk;
-  if (!key) return false;
-  const claims = await verifyJwt(hint, key, { ignoreExpiration: true });
-  return claims !== undefined && claims.iss === issuer;
-}
-
 async function handleEndSession(
   state: DevIdpState,
-  config: DevIdpConfig,
-  signingKeys: StaticSigningKeyProvider,
-  issuer: string,
   request: Request,
 ): Promise<Response> {
   const params = await endSessionParameters(request);
   const requested = params.get("post_logout_redirect_uri");
-  if (requested && !(await namesClient(params, signingKeys, issuer))) {
-    const registrant = config.clients.find((client) =>
-      postLogoutRedirectUrisOf(client).includes(requested),
-    );
-    if (registrant) params.set("client_id", registrant.id);
-  }
 
   const url = new URL(request.url);
   url.search = params.toString();
@@ -884,7 +853,7 @@ async function handleEndSession(
     ? new Response(
         messagePage(
           "Invalid logout request",
-          "The session was dropped, but post_logout_redirect_uri must exactly match a redirect URI or post-logout redirect URI registered by the client the request names, or by any configured client when it names none.",
+          "The session was dropped, but post_logout_redirect_uri must exactly match a redirect URI or post-logout redirect URI registered by the client the request names by client_id or by a valid id_token_hint.",
         ),
         { status: 400, headers },
       )
@@ -1255,13 +1224,7 @@ export async function startDevIdentityProvider(
           return await handleConsentSubmission(state, request);
         case "/end_session":
         case "/logout":
-          return await handleEndSession(
-            state,
-            config,
-            signingKeys,
-            issuer.value,
-            request,
-          );
+          return await handleEndSession(state, request);
         case "/__admin/reset":
           if (method !== "POST") return jsonError(405, "method must be POST");
           state = await createState(config, signingKeys, issuer);

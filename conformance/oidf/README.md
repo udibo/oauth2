@@ -150,16 +150,11 @@ No finding was a security defect.
 ### RP-Initiated Logout plan, `pkce-optional` profile
 
 Added on 2026-12-07 and run in TypeScript and Rust with the same results. Of
-11 modules, 3 pass (discovery, the logout redirect with and without `state`),
-5 need review (the suite asks for a screenshot of the error or signed-out
-page) and 3 fail:
-
-| Finding | Modules | Bucket |
-| --- | --- | --- |
-| A request whose `id_token_hint` is missing, signed by another key, or changed to `alg: none` is still sent to the `post_logout_redirect_uri`, because `idp dev` lets a request that names no client use a URI any configured client registered | `oidcc-rp-initiated-logout-no-id-token-hint`, `-modified-id-token-hint`, `-bad-id-token-hint` | `idp dev` behavior |
-
-The library's `handleEndSessionRequest` does not redirect in these cases:
-with that `idp dev` fallback turned off, all 11 modules pass or need review.
+11 modules, 3 pass (discovery, the logout redirect with and without `state`)
+and 8 need review: the suite asks for a screenshot of the error or signed-out
+page. The first run had 3 failures, because `idp dev` let a logout request
+with no `client_id` and no verifying `id_token_hint` return to a URI any
+configured client registered. That fallback was removed the same day.
 
 ## Change the expected results
 
