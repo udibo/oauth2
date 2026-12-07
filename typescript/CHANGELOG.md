@@ -1,3 +1,9 @@
+## [0.114.1](https://github.com/udibo/oauth2/compare/0.114.0...0.114.1) (2026-12-07)
+
+### Bug Fixes
+
+* **idp:** redirect after logout only for a client the request names ([#779](https://github.com/udibo/oauth2/issues/779)) ([3c6b34e](https://github.com/udibo/oauth2/commit/3c6b34ec0804fa04ece45a95339148fb0a5dc654))
+
 ## [0.114.0](https://github.com/udibo/oauth2/compare/0.113.5...0.114.0) (2026-12-07)
 
 ### ⚠ BREAKING CHANGES
