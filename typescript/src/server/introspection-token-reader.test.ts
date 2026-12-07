@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { SECRET_PLACEHOLDER } from "../models/secret.ts";
 import { rejection } from "../_test_assert.ts";
 import { serve } from "../_test_server.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
@@ -50,6 +51,23 @@ async function withMockServer(
 }
 
 describe("IntrospectionTokenReader", () => {
+  it("treats the placeholder a secret prints as no token without introspecting it", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const reader = new IntrospectionTokenReader<{
+      client: TestClient;
+      user: TestUser;
+    }>({
+      introspectionEndpoint: "https://as.example/introspect",
+      clientId: "test-client",
+      clientSecret: "test-secret",
+      getClient,
+      getUser,
+      fetch: fetchImpl,
+    });
+    expect(await reader.getToken(SECRET_PLACEHOLDER)).toBeUndefined();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("should return token for active introspection response", async () => {
     const responses = new Map([
       [

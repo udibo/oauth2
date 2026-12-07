@@ -1,6 +1,6 @@
-import { Secret } from "../models/secret.ts";
+import { Secret, SECRET_PLACEHOLDER } from "../models/secret.ts";
 import { Scope } from "../models/scope.ts";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
 import {
@@ -182,6 +182,13 @@ function createReader(
 }
 
 describe("JwksTokenReader", () => {
+  it("treats the placeholder a secret prints as no token without fetching keys", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const reader = createReader(fetchImpl);
+    expect(await reader.getToken(SECRET_PLACEHOLDER)).toBeUndefined();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   describe("valid tokens", () => {
     it("accepts an ES256 token signed by a published key", async () => {
       const key = await createKey("key-a");
