@@ -806,7 +806,7 @@ An application can set `Actor` on `AuthenticationResult`, `AuthorizationApproval
 
 Database adapter authors can run `contracttest.IndependentCodeExchange`, `IndependentDeviceCodeExchange` and `IndependentRefreshRotation` with an opener for their backend. Each suite closes the connection that wrote the parent before testing another worker's claim, then races eight separate connections. Go's CI exercises these contracts against a SQLite test fixture.
 
-Go requires PKCE for both public and confidential authorization-code clients. A confidential registration also authenticates at the token endpoint. This is the approved v0.1.0 profile. Applications migrating from either TypeScript opt-out must send a PKCE challenge and verifier and supply the registered credentials for confidential clients. [Release decision](https://github.com/udibo/oauth2/issues/613)
+By default Go requires PKCE for both public and confidential authorization-code clients, as TypeScript `requirePKCE` and Rust `with_require_pkce` do. A confidential registration also authenticates at the token endpoint. `AuthorizationCodeGrant.PKCEOptional` is the opt-out for legacy clients that cannot send a challenge: a request may then omit `code_challenge`, a `code_challenge_method` without a challenge is still refused, and a code issued with a challenge still needs its verifier. The development provider maps `"requirePKCE": false` to it. v0.1.0 shipped without the opt-out ([release decision](https://github.com/udibo/oauth2/issues/613)).
 
 For configurable authorization-code generation, pass an
 `AuthorizationCodeIssuer` to the grant. The default generates an opaque,

@@ -101,6 +101,11 @@ type AuthorizationCodeGrant struct {
 	OnReuse   func(context.Context, CodeReuseEvent)
 	// ExtraChallengeMethods extends the default S256-only PKCE configuration.
 	ExtraChallengeMethods ChallengeMethods
+	// PKCEOptional lets an authorization request omit code_challenge. PKCE is
+	// required by default for every client, confidential ones included, as
+	// OAuth 2.1 requires; set it only for legacy clients that cannot send a
+	// challenge. A code issued with a challenge still needs its verifier.
+	PKCEOptional bool
 	// Approve authenticates the resource owner and obtains their consent using
 	// the application's session. It must respect the requested prompt modes.
 	Approve func(context.Context, *http.Request, AuthorizationPrompt) (AuthorizationApproval, error)
@@ -334,24 +339,26 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if q.Get("response_type") != "code" {
 		return authorizationResult{}, oauthFailure("unsupported_response_type")
 	}
-	for _, name := range []string{"dpop_jkt", "claims", "authorization_details", "id_token_hint"} {
-		if q.Has(name) {
-			return authorizationResult{}, oauthFailure("invalid_request")
-		}
-	}
 	if q.Has("response_mode") && q.Get("response_mode") != "query" {
 		return authorizationResult{}, oauthFailure("invalid_request")
 	}
 	challenge := q.Get("code_challenge")
-	if challenge == "" {
-		return authorizationResult{}, authorizationError("invalid_request", "code_challenge required (PKCE is required for this grant)")
-	}
 	method := q.Get("code_challenge_method")
-	if !q.Has("code_challenge_method") {
-		method = "S256"
-	}
-	if method == "" || s.options.AuthorizationCode.ExtraChallengeMethods.Lookup(method) == nil || !ValidCodeChallenge(challenge, method) {
-		return authorizationResult{}, oauthFailure("invalid_request")
+	if challenge == "" {
+		if !s.options.AuthorizationCode.PKCEOptional {
+			return authorizationResult{}, authorizationError("invalid_request", "code_challenge required (PKCE is required for this grant)")
+		}
+		if q.Has("code_challenge_method") || q.Has("code_challenge") {
+			return authorizationResult{}, oauthFailure("invalid_request")
+		}
+		method = ""
+	} else {
+		if !q.Has("code_challenge_method") {
+			method = "S256"
+		}
+		if method == "" || s.options.AuthorizationCode.ExtraChallengeMethods.Lookup(method) == nil || !ValidCodeChallenge(challenge, method) {
+			return authorizationResult{}, oauthFailure("invalid_request")
+		}
 	}
 	scope, err := scopeParameter(q)
 	if err != nil {
@@ -528,11 +535,15 @@ func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code Authori
 	code.Scope = actorScope(code.Scope, expectedActor)
 
 	grant := s.options.AuthorizationCode
-	if code.ChallengeMethod == "" {
-		code.ChallengeMethod = "S256"
-	}
-	if grant.ExtraChallengeMethods.Lookup(code.ChallengeMethod) == nil || !ValidCodeChallenge(code.Challenge, code.ChallengeMethod) || code.ChallengeMethod == "S256" && len(code.Challenge) != 43 {
-		return nil, oauthFailure("invalid_request")
+	if code.Challenge == "" && code.ChallengeMethod == "" && grant.PKCEOptional {
+		// The code carries no challenge; its exchange takes no verifier.
+	} else {
+		if code.ChallengeMethod == "" {
+			code.ChallengeMethod = "S256"
+		}
+		if grant.ExtraChallengeMethods.Lookup(code.ChallengeMethod) == nil || !ValidCodeChallenge(code.Challenge, code.ChallengeMethod) || code.ChallengeMethod == "S256" && len(code.Challenge) != 43 {
+			return nil, oauthFailure("invalid_request")
+		}
 	}
 	value, expiry, err := grant.IssueCode(ctx, code.GrantSubject)
 	if err != nil {
@@ -606,14 +617,20 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 	if StoredExpired(s.Clock(), &code.ExpiresAt, 0) {
 		return nil, oauthFailure("invalid_grant")
 	}
-	if !ValidVerifier(verifier) {
+	pkce := r.Form.Has("code_verifier") || code.Challenge != ""
+	switch {
+	case r.Form.Has("code_verifier") && !ValidVerifier(verifier):
 		return refused(oauthFailure("invalid_request"))
+	case code.Challenge != "" && !r.Form.Has("code_verifier"):
+		return refused(authorizationError("invalid_request", "code_verifier required"))
+	case !pkce && !g.PKCEOptional:
+		return refused(authorizationError("invalid_request", "PKCE is required for this grant"))
 	}
 	redirectMatches := code.RedirectURI != "" && code.RedirectURI == r.Form.Get("redirect_uri")
 	if code.RedirectURIOmitted {
 		redirectMatches = code.RedirectURI != "" && code.RedirectURI == soleRegisteredRedirect(c.Registration) && !r.Form.Has("redirect_uri")
 	}
-	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || !g.ExtraChallengeMethods.verify(verifier, code.Challenge, code.ChallengeMethod) || !redirectMatches {
+	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || pkce && (code.Challenge == "" || !g.ExtraChallengeMethods.verify(verifier, code.Challenge, code.ChallengeMethod)) || !redirectMatches {
 		return refused(oauthFailure("invalid_grant"))
 	}
 	if err := checkBoundResource(grantResourcePolicy(g.ResourcePolicy, s.ResourcePolicy) != nil, r.Form, code.Resource); err != nil {
@@ -634,7 +651,9 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 		return refused(err)
 	}
 	t.Code = value
-	t.CodeVerifierHash = digest(verifier)
+	if pkce {
+		t.CodeVerifierHash = digest(verifier)
+	}
 	t.Nonce = code.Nonce
 	if err := r.PrepareResponse(t); err != nil {
 		return nil, err

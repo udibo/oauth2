@@ -109,7 +109,7 @@ func NewResourceServer(o ResourceServerOptions) (*ResourceServer, error) {
 	}
 	realm := strings.NewReplacer("\\", "\\\\", "\"", "\\\"").Replace(o.Realm)
 	if o.MaxTokenBodyBytes == 0 {
-		o.MaxTokenBodyBytes = 16 << 10
+		o.MaxTokenBodyBytes = defaultMaxTokenBodyBytes
 	}
 	settings := resourceProtection{realm: realm, format: o.ErrorFormat, skew: o.ClockSkew, formLimit: o.MaxTokenBodyBytes}
 	build := func(s ResourceContext) (resourceCheck, error) {
@@ -215,3 +215,6 @@ func resourceFormToken(r *http.Request, limit int64) (string, bool) {
 	}
 	return ParseBearerHeader("Bearer " + form.Get("access_token"))
 }
+
+// defaultMaxTokenBodyBytes is spec/defaults.yaml max_token_body_bytes.
+const defaultMaxTokenBodyBytes = 16 << 10

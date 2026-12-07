@@ -54,7 +54,9 @@ func TestIssuerClaimHooks(t *testing.T) {
 	send := func(method, path string, form url.Values, auth string) (int, map[string]json.RawMessage) {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
-		r.Header.Set("Authorization", auth)
+		if auth != "" {
+			r.Header.Set("Authorization", auth)
+		}
 		if form != nil {
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
@@ -90,6 +92,10 @@ func TestIssuerClaimHooks(t *testing.T) {
 	status, body = send("GET", "/userinfo", nil, "Bearer "+access)
 	if status != 200 || string(body["name"]) != `"Ada"` || string(body["sub"]) != `"u1"` {
 		t.Fatal(status, body)
+	}
+	status, body = send("POST", "/userinfo", url.Values{"access_token": {access}}, "")
+	if status != 200 || string(body["sub"]) != `"u1"` {
+		t.Fatal("UserInfo refused an RFC 6750 section 2.2 body token", status, body)
 	}
 	status, body = send("POST", "/introspect", url.Values{"token": {access}}, auth)
 	if status != 200 || claimsCalls != 1 || string(body["active"]) != "true" || body["cnf"] != nil || body["act"] != nil || string(body["permissions"]) != `["doc.read"]` || string(body["sub"]) != `"u1"` {

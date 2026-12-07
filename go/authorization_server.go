@@ -338,7 +338,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		if o.Replay != nil {
 			verifier = &DPoPVerifier{Clock: s.Clock, Replay: o.Replay, Nonce: o.Nonce, Policy: policy}
 		}
-		server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, http.HandlerFunc(server.userInfo), "", verifier, resourceProtection{requireUser: true, realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo), format: o.ErrorFormat})
+		server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, http.HandlerFunc(server.userInfo), "", verifier, resourceProtection{requireUser: true, realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo), format: o.ErrorFormat, formLimit: defaultMaxTokenBodyBytes})
 	} else if o.endSessionEnabled() || o.UserInfoClaims != nil {
 		return nil, errors.New("OpenID endpoints require signing keys")
 	}

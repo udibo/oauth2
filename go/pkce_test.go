@@ -144,3 +144,89 @@ func TestAuthorizationRequestRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestPKCEIsRequiredUnlessTheGrantMakesItOptional(t *testing.T) {
+	const callback = "https://preview-one.example.org/cb"
+	v := oauth2.NewVerifier()
+	for _, tc := range []struct {
+		name           string
+		optional       bool
+		authorize      url.Values
+		verifier       *string
+		authorizeError string
+		tokenStatus    int
+		tokenError     string
+	}{
+		{"required: no challenge", false, url.Values{}, nil, "invalid_request", 0, ""},
+		{"optional: no challenge, no verifier", true, url.Values{}, nil, "", 200, ""},
+		{"optional: method without challenge", true, url.Values{"code_challenge_method": {"S256"}}, nil, "invalid_request", 0, ""},
+		{"optional: empty challenge", true, url.Values{"code_challenge": {""}}, nil, "invalid_request", 0, ""},
+		{"optional: challenge still needs its verifier", true, url.Values{"code_challenge": {oauth2.S256Challenge(v)}}, nil, "", 400, "invalid_request"},
+		{"optional: challenge and verifier", true, url.Values{"code_challenge": {oauth2.S256Challenge(v)}}, &v, "", 200, ""},
+		{"optional: verifier for a code without a challenge", true, url.Values{}, &v, "", 400, "invalid_grant"},
+		{"optional: empty verifier", true, url.Values{}, new(""), "", 400, "invalid_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, sub, now := memoryFixture(t)
+			server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
+				Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
+				AuthorizationCode: &oauth2.AuthorizationCodeGrant{PKCEOptional: tc.optional, Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+					return oauth2.AuthorizationApproval{User: sub.User}, nil
+				}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := url.Values{"state": {"test-state"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}}
+			for k, values := range tc.authorize {
+				q[k] = values
+			}
+			w := httptest.NewRecorder()
+			server.ServeHTTP(w, httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil))
+			u, err := w.Result().Location()
+			if err != nil {
+				t.Fatal(w.Code, err)
+			}
+			if got := u.Query().Get("error"); got != tc.authorizeError {
+				t.Fatalf("authorize error %q, want %q", got, tc.authorizeError)
+			}
+			if tc.authorizeError != "" {
+				return
+			}
+			form := url.Values{"grant_type": {"authorization_code"}, "code": {u.Query().Get("code")}, "redirect_uri": {callback}, "client_id": {"app"}}
+			if tc.verifier != nil {
+				form.Set("code_verifier", *tc.verifier)
+			}
+			r := httptest.NewRequest("POST", "/token", strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w = httptest.NewRecorder()
+			server.ServeHTTP(w, r)
+			var body struct{ Error string }
+			_ = json.Unmarshal(w.Body.Bytes(), &body)
+			if w.Code != tc.tokenStatus || body.Error != tc.tokenError {
+				t.Fatalf("token %d %q, want %d %q", w.Code, body.Error, tc.tokenStatus, tc.tokenError)
+			}
+		})
+	}
+}
+
+func TestAuthorizationRequestsIgnoreParametersTheServerDoesNotUse(t *testing.T) {
+	const callback = "https://preview-one.example.org/cb"
+	store, sub, now := memoryFixture(t)
+	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
+		Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
+		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+			return oauth2.AuthorizationApproval{User: sub.User}, nil
+		}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"claims", "id_token_hint", "dpop_jkt", "authorization_details"} {
+		q := url.Values{"state": {"s"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}, name: {"x"}}
+		w := httptest.NewRecorder()
+		server.ServeHTTP(w, httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil))
+		u, err := w.Result().Location()
+		if err != nil || u.Query().Get("code") == "" {
+			t.Errorf("%s: %d %v", name, w.Code, u)
+		}
+	}
+}

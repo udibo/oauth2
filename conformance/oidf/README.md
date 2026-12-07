@@ -35,7 +35,7 @@ submission to the Foundation, and this package has not been submitted.
   are at least 32 bytes because one logout module signs an ID token hint with
   HS256 under the client secret.
 - **Provider:** `idp dev`, in TypeScript, Rust and Go. Each provider uses the shared expected
-  files for the profiles it supports. The compiled Rust and Go providers run in a Debian container. All run with `state` required
+  files for both profiles. The compiled Rust and Go providers run in a Debian container. All run with `state` required
   and consent granted automatically. It holds an ES256 and an RS256 signing
   key. Two confidential clients are registered by hand, since the provider has
   no dynamic client registration: `conformance-client` gets RS256 ID tokens
@@ -49,7 +49,7 @@ submission to the Foundation, and this package has not been submitted.
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
 
-`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript and Rust, and the default profile for Go
+`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust and Go
 every Tuesday and on demand. It uploads each run's exported logs as the
 `oidc-conformance-results-<language>-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
 "OIDC conformance run failed" when a run fails on `main`.
@@ -72,7 +72,7 @@ conformance/oidf/run.sh /tmp/oauth2-conformance default go
 ```
 
 The third argument selects `typescript` (the default), `rust` or `go`.
-The Go provider requires PKCE. Set `GO_BIN_DIR` to use a different directory holding the Go binary.
+Set `GO_BIN_DIR` to use a different directory holding the Go binary.
 `RUST_BIN_DIR` points at another directory holding the `udibo-oauth2` binary;
 it must run on Debian trixie's glibc.
 
@@ -86,8 +86,25 @@ Results land in `/tmp/oauth2-conformance/results`.
 The Go default profile matched the shared expected results in [the Config and
 Basic OP run](https://github.com/udibo/oauth2/actions/runs/47624927388/job/146004129213).
 Discovery passed. The Basic plan completed the valid-PKCE code flow and
-returned the expected refusals for flows that omitted PKCE. The legacy
-optional-PKCE profile is tracked in [#613](https://github.com/udibo/oauth2/issues/613).
+returned the expected refusals for flows that omitted PKCE.
+
+## Go `pkce-optional`, recorded on 2026-12-07
+
+The first local `pkce-optional` run against the Go `idp dev` (suite v5.3.5)
+found five differences from TypeScript and Rust:
+
+- The authorization endpoint refused `claims` and `id_token_hint` with
+  `invalid_request`, where the other languages ignore parameters they do not
+  use (`oidcc-claims-essential`, `oidcc-id-token-hint`).
+- UserInfo did not read an RFC 6750 §2.2 body token
+  (`oidcc-userinfo-post-body`).
+- The provider did not default `preferred_username` to the sign-in username
+  (`oidcc-scope-profile`, `oidcc-scope-all`).
+- The end-session endpoint answered the browser an empty 204 rather than a
+  page, so eight RP-Initiated Logout modules could not capture it.
+
+With those fixed, Go matches both shared expected files, including the
+RP-Initiated Logout plan, and no expected file changed for it.
 
 ## Rust, recorded on 2026-12-06
 

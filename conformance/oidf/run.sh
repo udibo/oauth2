@@ -44,7 +44,6 @@ case "$LANGUAGE" in
     test -x "${RUST_BIN_DIR:-$HERE/../../rust/target/release}/udibo-oauth2" ||
       { echo "Run cargo build --release -p udibo-oauth2-cli first" >&2; exit 2; } ;;
   go)
-    [[ "$PROFILE" == default ]] || { echo "The Go provider requires PKCE" >&2; exit 2; }
     test -x "${GO_BIN_DIR:-$HERE/../../go/bin}/udibo-oauth2" ||
       { echo "Build the Go CLI first (see conformance/oidf/README.md)" >&2; exit 2; } ;;
   *) echo "Unknown language: $LANGUAGE" >&2; exit 2 ;;
