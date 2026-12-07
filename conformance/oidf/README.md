@@ -87,9 +87,9 @@ optional-PKCE profile is tracked in [#613](https://github.com/udibo/oauth2/issue
 
 The Rust `idp dev` was run against both profiles with suite v5.3.5 and gave
 the TypeScript results exactly: every `default` failure is one
-`expected-failures.json` lists, and `pkce-optional` passed 26 modules with
-the same one failure and four warnings `expected-failures-pkce-optional.json`
-lists. No expected file changed for it.
+`expected-failures.json` lists, and `pkce-optional` gave the same pass,
+warning and review results as TypeScript, both before and after the
+2026-12-07 consent fix. No expected file changed for it.
 
 ## Results recorded on 2026-12-03
 
@@ -126,15 +126,17 @@ off to make the suite pass.
 
 ### Basic plan, `pkce-optional` profile
 
-Of 35 modules, 25 pass, 4 pass with warnings, 4 need review (the two above,
+Of 35 modules, 26 pass, 4 pass with warnings, 4 need review (the two above,
 plus `oidcc-prompt-login` and `oidcc-max-age-1`, which capture the second
-sign-in page), 1 is skipped (the request object module above) and 1 fails.
+sign-in page), 1 is skipped (the request object module above) and none fail.
+Re-run on 2026-12-07 in TypeScript and Rust: `oidcc-refresh-token`, which
+sends `prompt=consent`, failed until `"consent": "auto"` approved that
+request too instead of refusing it with `consent_required`.
 
 | Finding                                                                                                      | Modules                                                      | Bucket                                                |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ----------------------------------------------------- |
 | The claims a scope grants go in the ID token as well as UserInfo, where Core §5.4 expects UserInfo alone (SHOULD) | `oidcc-scope-email`, `oidcc-alternate-happy-flow` (warnings) | `idp dev` behavior                                    |
 | The `claims` request parameter is not supported, so an essential claim outside the granted scopes is not released | `oidcc-claims-essential` (warning)                           | Expected: the parameter is optional                   |
-| `prompt=consent` is refused with `consent_required` when consent is granted automatically                    | `oidcc-refresh-token`                                        | Expected: `"consent": "auto"` shows no consent page   |
 | No `acr` claim when `acr_values` is requested (SHOULD)                                                       | `oidcc-ensure-request-with-acr-values-succeeds` (warning)    | Expected: `idp dev` records no assurance level        |
 
 No finding was a security defect.

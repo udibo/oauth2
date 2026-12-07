@@ -897,6 +897,23 @@ impl AuthenticateUser<Idp, Context> for SignIn<'_> {
     }
 }
 
+/// Approves every request, including one with `prompt=consent`.
+struct GrantConsent;
+
+#[async_trait]
+impl HandleConsent<Idp, Context> for GrantConsent {
+    async fn consent(
+        &self,
+        _request: &Request,
+        _context: &Context,
+        _scope: Option<&Scope>,
+        _user: &IdpUser,
+        _authentication: &AuthorizeAuthentication<'_, Idp>,
+    ) -> Result<Consent, ServiceError> {
+        Ok(Consent::Approved { scope: None })
+    }
+}
+
 /// Asks the signed-in user to approve the client, once per decision.
 struct AskConsent<'a> {
     state: &'a State,
@@ -1444,7 +1461,7 @@ impl Provider {
                 let ask = AskConsent { state: &state };
                 let consent: Option<&dyn HandleConsent<Idp, Context>> = match self.config.consent {
                     ConsentMode::Prompt => Some(&ask),
-                    ConsentMode::Auto => None,
+                    ConsentMode::Auto => Some(&GrantConsent),
                 };
                 server
                     .handle_authorize_request(request, &sign_in, consent)

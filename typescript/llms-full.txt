@@ -10230,6 +10230,8 @@ needs a signed-in session uses `POST /__admin/session` instead.
 With `"consent": "prompt"`, an approval screen (`#consent-form`, `#approve`,
 `#deny`) appears before the code is issued. Denial redirects back with
 `error=access_denied`, which is the branch most applications never test.
+With the default `"consent": "auto"`, every request is approved without a
+page, including one that sends `prompt=consent`.
 
 The authorize endpoint honors the OpenID Connect controls a relying party sends.
 `prompt=login`, `max_age=0`, or a `max_age` the session is older than shows the

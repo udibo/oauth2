@@ -1411,6 +1411,31 @@ describe("dev identity provider logout", () => {
   });
 });
 
+describe("dev identity provider automatic consent", () => {
+  it("issues a code for prompt=consent without showing a consent page", async () => {
+    await withIdp({}, async (idp) => {
+      const browser = new Browser();
+      const verifier = generateCodeVerifier();
+      const begin = authorizeUrl(idp, await generateCodeChallenge(verifier), {
+        prompt: "consent",
+      });
+
+      const signedIn = await signIn(browser, idp, begin);
+      await signedIn.body?.cancel();
+      const authorized = await browser.fetch(
+        new URL(signedIn.headers.get("location")!, idp.url),
+      );
+      expect(authorized.status).toStrictEqual(302);
+      await authorized.body?.cancel();
+      const code = new URL(
+        authorized.headers.get("location")!,
+      ).searchParams.get("code");
+      assert.exists(code);
+      assert.exists((await exchangeCode(idp, code, verifier)).id_token);
+    });
+  });
+});
+
 describe("dev identity provider consent prompt", () => {
   it("issues a code once the user approves", async () => {
     await withIdp({ config: { consent: "prompt" } }, async (idp) => {
