@@ -10,6 +10,6 @@ Test helpers for applications built on [`udibo-oauth2`](https://crates.io/crates
 
 See [test your integration](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/testing.md).
 
-This crate is part of the Rust port of [`@udibo/oauth2`](https://github.com/udibo/oauth2) and is not released yet.
+This crate is part of the Rust port of [`@udibo/oauth2`](https://github.com/udibo/oauth2) and is still 0.x: minor releases may change the API before 1.0.
 
 Licensed under the [MIT License](https://github.com/udibo/oauth2/blob/main/LICENSE).

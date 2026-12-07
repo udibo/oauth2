@@ -12,8 +12,9 @@ runs sign-in for you and requires a Udibo account; see
 [udibo.com](https://www.udibo.com/). Everything else, including the examples,
 runs without one.
 
-The crates are not on crates.io yet. Until they are, depend on them from this
-repository (`git = "https://github.com/udibo/oauth2"`).
+The crates are published on [crates.io](https://crates.io/crates/udibo-oauth2)
+and documented on [docs.rs](https://docs.rs/udibo-oauth2). They are still 0.x:
+a minor release may change the API before 1.0.
 
 ## Choose your path
 
