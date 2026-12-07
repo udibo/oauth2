@@ -1,0 +1,80 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestOnlyShippedGoFilesCanRelease(t *testing.T) {
+	for file, want := range map[string]bool{
+		"go/scope.go":                         true,
+		"go/go.mod":                           true,
+		"go/go.sum":                           true,
+		"go/README.md":                        true,
+		"go/docs/quickstart.md":               true,
+		"go/identity/passkey/service.go":      true,
+		"go/oauthtest/server.go":              true,
+		"go/internal/devidp/provider.go":      true,
+		"go/scope_test.go":                    false,
+		"go/interop/bff_test.go":              false,
+		"go/internal/serverharness/h.go":      false,
+		"go/internal/contractcoverage/x.go":   false,
+		"go/cmd/conformance-server/main.go":   false,
+		"go/PORTING.md":                       false,
+		"go/AGENTS.md":                        false,
+		"go/identity/testdata/fixture.json":   false,
+		"rust/crates/udibo-oauth2/src/lib.rs": false,
+		"typescript/src/index.ts":             false,
+		"conformance/vectors/jws.json":        false,
+	} {
+		if shipped(file) != want {
+			t.Errorf("shipped(%s) = %v", file, !want)
+		}
+	}
+}
+
+func TestCommitTypesChooseTheBumpAndBreakingIsMinorBefore1(t *testing.T) {
+	code := []string{"go/scope.go"}
+	tests := []string{"go/scope_test.go"}
+	for _, tc := range []struct {
+		name    string
+		last    version
+		commits []commit
+		want    string
+	}{
+		{"nothing", version{0, 1, 0}, nil, ""},
+		{"test-only fix", version{0, 1, 0}, []commit{{"a", "fix(go): x", tests}}, ""},
+		{"docs and chore", version{0, 1, 0}, []commit{{"a", "docs(go): x", code}, {"b", "chore: y", code}}, ""},
+		{"fix", version{0, 1, 0}, []commit{{"a", "fix(go): x", code}}, "go/v0.1.1"},
+		{"deps", version{0, 1, 0}, []commit{{"a", "chore(deps): bump", []string{"go/go.sum"}}}, "go/v0.1.1"},
+		{"feat", version{0, 1, 3}, []commit{{"a", "fix: x", code}, {"b", "feat(go): y", code}}, "go/v0.2.0"},
+		{"breaking bang before 1.0", version{0, 1, 3}, []commit{{"a", "feat!: y", code}}, "go/v0.2.0"},
+		{"breaking footer before 1.0", version{0, 1, 3}, []commit{{"a", "fix: y\n\nBREAKING CHANGE: z", code}}, "go/v0.2.0"},
+		{"breaking after 1.0", version{1, 2, 3}, []commit{{"a", "refactor!: y", code}}, "go/v2.0.0"},
+		{"other language's feat", version{0, 1, 0}, []commit{{"a", "feat: y", []string{"typescript/src/a.ts"}}}, ""},
+	} {
+		p := next(tc.last, tc.commits)
+		got := ""
+		if p != nil {
+			got = p.Tag
+		}
+		if got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestNotesListReleasedCommitsBySection(t *testing.T) {
+	p := next(version{0, 1, 0}, []commit{
+		{"1111111111", "fix(go): close the gap", []string{"go/a.go"}},
+		{"2222222222", "feat(go)!: rename", []string{"go/b.go"}},
+		{"3333333333", "test(go): more", []string{"go/a_test.go"}},
+	})
+	want := "### Breaking changes\n\n- rename (22222222)\n\n### Bug fixes\n\n- close the gap (11111111)\n"
+	if p == nil || p.Notes != want {
+		t.Fatalf("notes %q", p)
+	}
+	if strings.Contains(p.Notes, "more") {
+		t.Fatal("listed a test commit")
+	}
+}

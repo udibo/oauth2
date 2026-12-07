@@ -3,8 +3,10 @@
 Build OAuth clients, protect HTTP resources, or host an authorization server with Go 1.26 or later. The root package uses `context.Context`, `net/http`, and a clock supplied by the application.
 
 ```sh
-go get github.com/udibo/oauth2/go@v0.1.0
+go get github.com/udibo/oauth2/go@latest
 ```
+
+Releases are tagged `go/vX.Y.Z` from `main` automatically when a merged change alters the module. Versions before 1.0 may change the API in a minor release; the [GitHub releases](https://github.com/udibo/oauth2/releases) list what each one changed.
 
 The Go authorization server requires PKCE for every authorization-code client. Confidential clients must also authenticate at the token endpoint. See the [porting notes](PORTING.md) for migration details.
 

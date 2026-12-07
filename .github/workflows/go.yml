@@ -67,3 +67,56 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - if: matrix.go == 'stable'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  # Tags go/vX.Y.Z on main when commits since the last tag change a file the
+  # module ships; internal/release picks the version from their conventional
+  # commit types, as the TypeScript release does. A Go module needs no
+  # registry upload: the tag is the release, and the proxy is asked to fetch it.
+  release:
+    name: Tag the Go module release
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: go-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Decide the next version
+        id: plan
+        run: |
+          go run ./internal/release "$GITHUB_SHA" > "$RUNNER_TEMP/plan.json"
+          if [ -s "$RUNNER_TEMP/plan.json" ]; then
+            echo "tag=$(jq -r .tag "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+            jq -r .notes "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/notes.md"
+          fi
+      - name: Tag and publish the GitHub release
+        if: steps.plan.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Go ${TAG#go/}" \
+            -F body=@"$RUNNER_TEMP/notes.md" -f make_latest=false > /dev/null
+      - name: Ask the Go module proxy to fetch the release
+        if: steps.plan.outputs.tag != ''
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            GOPROXY=https://proxy.golang.org go list -m "github.com/udibo/oauth2/go@${TAG#go/}" && exit 0
+            sleep $((attempt * 15))
+          done
+          echo "::warning::proxy.golang.org has not fetched $TAG yet; it will on first use"
