@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -53,13 +55,15 @@ type seed struct {
 	SigningKeys []jose.JSONWebKey `json:"signing_keys"`
 	Issuer      string
 	Options     struct {
-		Faults         map[string]*fault
-		DropActor      string   `json:"drop_actor"`
-		Resources      []string `json:"resource_indicators"`
-		DeviceLifetime int64    `json:"device_code_lifetime"`
-		DeviceInterval int64    `json:"device_code_interval"`
-		DPoP           bool     `json:"dpop"`
-		Nonce          bool     `json:"dpop_nonce"`
+		Faults          map[string]*fault
+		DropActor       string   `json:"drop_actor"`
+		Resources       []string `json:"resource_indicators"`
+		DeviceLifetime  int64    `json:"device_code_lifetime"`
+		DPoP            bool     `json:"dpop"`
+		Nonce           bool     `json:"dpop_nonce"`
+		RequirePKCE     *bool    `json:"require_pkce"`
+		AccessLifetime  *int64   `json:"access_token_lifetime"`
+		RefreshLifetime *int64   `json:"refresh_token_lifetime"`
 	}
 	Clock   *int64
 	Scopes  []string
@@ -96,9 +100,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(405)
 			return
 		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 		var seed seed
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&seed) != nil {
+		if err != nil || json.Unmarshal(body, &seed) != nil {
 			http.Error(w, "invalid seed", 400)
+			return
+		}
+		if name := unsupportedOption(body); name != "" {
+			http.Error(w, "option "+name+" is not supported by this harness", 400)
 			return
 		}
 		app, clock, err := h.build(r.Context(), seed)
@@ -285,8 +294,8 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 			return out, nil
 		}, Replay: replay, Nonce: nonce, Issuer: issuer, AllowLoopbackHTTP: true, Scopes: s.Scopes,
 		Services:          oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: harnessClients{clients, faults["client_lookup"]}, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
-		DeviceCode:        &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second, Interval: time.Duration(s.Options.DeviceInterval) * time.Second},
-		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{},
+		DeviceCode:        &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second},
+		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: approve, PKCEOptional: s.Options.RequirePKCE != nil && !*s.Options.RequirePKCE}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{},
 	}
 	if f := faults["can_introspect"]; f != nil {
 		options.CanIntrospect = func(context.Context, *oauth2.AuthenticatedClient, *oauth2.Token, oauth2.TokenHint) (bool, error) {
@@ -296,12 +305,21 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 	if f := faults["introspection_claims"]; f != nil {
 		options.IntrospectionClaims = func(context.Context, *oauth2.Token) (map[string]any, error) { return nil, f.strike() }
 	}
-	if f := faults["token_policy"]; f != nil {
-		policy, err := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: now})
+	seconds := func(v *int64) *time.Duration {
+		if v == nil {
+			return nil
+		}
+		return new(time.Duration(*v) * time.Second)
+	}
+	if f := faults["token_policy"]; f != nil || s.Options.AccessLifetime != nil || s.Options.RefreshLifetime != nil {
+		policy, err := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: now, AccessLifetime: seconds(s.Options.AccessLifetime), RefreshLifetime: seconds(s.Options.RefreshLifetime)})
 		if err != nil {
 			return nil, nil, err
 		}
-		options.Services.Policy = harnessPolicy{policy, f}
+		options.Services.Policy = policy
+		if f != nil {
+			options.Services.Policy = harnessPolicy{policy, f}
+		}
 	}
 	if f := faults["user_claims"]; f != nil {
 		claims := options.UserInfoClaims
@@ -396,4 +414,21 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 	}
 	mux.Handle("/__resource", resource)
 	return mux, clock, nil
+}
+
+var supportedOptions = map[string]bool{"faults": true, "drop_actor": true, "resource_indicators": true, "device_code_lifetime": true, "dpop": true, "dpop_nonce": true, "require_pkce": true, "access_token_lifetime": true, "refresh_token_lifetime": true}
+
+// unsupportedOption names a seed option this harness would otherwise ignore;
+// HARNESS.md makes an unknown option an error.
+func unsupportedOption(body []byte) string {
+	var raw struct{ Options map[string]json.RawMessage }
+	if json.Unmarshal(body, &raw) != nil {
+		return ""
+	}
+	for _, name := range slices.Sorted(maps.Keys(raw.Options)) {
+		if !supportedOptions[name] {
+			return name
+		}
+	}
+	return ""
 }

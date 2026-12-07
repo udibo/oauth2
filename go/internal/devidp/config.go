@@ -130,9 +130,6 @@ func (c *config) validate() error {
 	if c.Hostname == "" || c.Port < 0 || c.Port > 65535 || c.Lifetime <= 0 || c.Lifetime > int64((time.Duration(1<<63-1))/time.Second) || (c.Consent != "prompt" && c.Consent != "auto") {
 		return errors.New("invalid development provider settings")
 	}
-	if !c.RequirePKCE {
-		return errors.New("this provider requires PKCE")
-	}
 	if _, err := oauth2.NewScope(c.Scopes...); err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package devidp
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -21,13 +22,15 @@ import (
 type view struct {
 	Token                               string
 	Return, Client, Scope, User, Issuer string
+	Title, Message                      string
 	Users, Clients                      []string
 }
 
 var pages = template.Must(template.New("pages").Parse(`
 {{define "login"}}<!doctype html><title>Sign in</title><h1>Sign in</h1><form action="/login" method="post"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="return_to" value="{{.Return}}"><label>Username <input id="username" name="username" autocomplete="username" required></label><label>Password <input id="password" type="password" name="password" autocomplete="current-password" required></label><button id="sign-in">Sign in</button></form>{{end}}
 {{define "consent"}}<!doctype html><title>Consent</title><h1>Authorize {{.Client}}</h1><p>Signed in as {{.User}}. Requested permissions: {{.Scope}}</p><form action="/consent" method="post"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="return_to" value="{{.Return}}"><button name="decision" value="approve">Allow</button><button name="decision" value="deny">Deny</button></form>{{end}}
-{{define "status"}}<!doctype html><title>Development identity provider</title><h1>Development identity provider</h1><p>{{.Issuer}}</p><a href="/.well-known/openid-configuration">Discovery</a><h2>Users</h2><ul>{{range .Users}}<li>{{.}}</li>{{end}}</ul><h2>Clients</h2><ul>{{range .Clients}}<li>{{.}}</li>{{end}}</ul>{{end}}`))
+{{define "status"}}<!doctype html><title>Development identity provider</title><h1>Development identity provider</h1><p>{{.Issuer}}</p><a href="/.well-known/openid-configuration">Discovery</a><h2>Users</h2><ul>{{range .Users}}<li>{{.}}</li>{{end}}</ul><h2>Clients</h2><ul>{{range .Clients}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{define "message"}}<!doctype html><title>{{.Title}}</title><h1>{{.Title}}</h1><p>{{.Message}}</p>{{end}}`))
 
 func page(name string, v view) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
@@ -75,8 +78,9 @@ func (p *provider) routes() http.Handler {
 	m.HandleFunc("/logout", func(w http.ResponseWriter, r *http.Request) {
 		r = r.Clone(r.Context())
 		r.URL.Path = "/end_session"
-		p.state.server.ServeHTTP(w, r)
+		p.endSession(w, r)
 	})
+	m.HandleFunc("/end_session", p.endSession)
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { p.state.server.ServeHTTP(w, r) })
 	return m
 }
@@ -317,4 +321,42 @@ func (p *provider) adminTokens(w http.ResponseWriter, r *http.Request, u *user, 
 	req, _ = http.NewRequestWithContext(r.Context(), "POST", p.state.server.EndpointURL(oauth2.EndpointToken), strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	p.state.server.ServeHTTP(w, req)
+}
+
+// endSession answers a browser: the library's redirect becomes a 303, and
+// its empty 204 becomes a page, since a browser shows nothing for 204.
+func (p *provider) endSession(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		problem(w, 413, "logout request too large")
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	params := r.URL.Query()
+	if r.Method == http.MethodPost {
+		params, _ = url.ParseQuery(string(body))
+	}
+	out := httptest.NewRecorder()
+	p.state.server.ServeHTTP(out, r)
+	for key, values := range out.Header() {
+		w.Header()[key] = values
+	}
+	switch out.Code {
+	case http.StatusFound:
+		w.WriteHeader(http.StatusSeeOther)
+	case http.StatusNoContent:
+		v := view{Title: "Signed out", Message: "The session was dropped."}
+		status := http.StatusOK
+		if params.Has("post_logout_redirect_uri") {
+			v = view{Title: "Invalid logout request", Message: "The session was dropped, but post_logout_redirect_uri must exactly match a redirect URI or post-logout redirect URI registered by the client the request names by client_id or by a valid id_token_hint."}
+			status = http.StatusBadRequest
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		w.WriteHeader(status)
+		_ = pages.ExecuteTemplate(w, "message", v)
+	default:
+		w.WriteHeader(out.Code)
+		_, _ = w.Write(out.Body.Bytes())
+	}
 }

@@ -133,6 +133,94 @@ scenarios:
             url: https://rp.example/callback
             query: { error: invalid_request, state: s1, iss: "${issuer}", code: { $absent: true } }
 
+  - id: authorization-code.pkce-optional.code-without-challenge-exchanges
+    title: With PKCE optional, a code requested without code_challenge exchanges without code_verifier
+    seed:
+      options: { require_pkce: false }
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s1, code: { $type: string } }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback }
+        expect:
+          status: 200
+          json: { access_token: { $type: string } }
+
+  - id: authorization-code.pkce-optional.verifier-for-code-without-challenge-rejected
+    title: With PKCE optional, a code_verifier sent for a code issued without code_challenge answers invalid_grant
+    seed:
+      options: { require_pkce: false }
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 400
+          json: { error: invalid_grant }
+
+  - id: authorization-code.pkce-optional.method-without-challenge-rejected
+    title: With PKCE optional, code_challenge_method without code_challenge still answers invalid_request
+    seed:
+      options: { require_pkce: false }
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: invalid_request, state: s1, code: { $absent: true } }
+
+  - id: authorization-code.pkce-optional.challenge-still-verified
+    title: With PKCE optional, a code issued with code_challenge refuses a missing or wrong code_verifier
+    seed:
+      options: { require_pkce: false }
+    steps:
+      - call: pkce
+      - call: pkce
+        with: { as: other }
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback }
+        expect:
+          status: 400
+          json: { error: invalid_request }
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s2, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code2: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code2}", redirect_uri: https://rp.example/callback, code_verifier: "${other_verifier}" }
+        expect:
+          status: 400
+          json: { error: invalid_grant }
+
   - id: authorization-code.pkce.plain-method-rejected
     title: The plain code_challenge_method is refused; only S256 is accepted
     steps:

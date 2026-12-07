@@ -80,7 +80,7 @@ func userClaims(_ context.Context, subject oauth2.GrantSubject, _ *oauth2.Authen
 		return nil, nil
 	}
 	result := map[string]any{}
-	for k, v := range u.Claims {
+	for k, v := range u.profile() {
 		if need := claimScopes[k]; need == "" || subject.Scope.Has(need) {
 			result[k] = v
 		}
@@ -165,13 +165,13 @@ func (p *provider) newState() (*state, error) {
 	}
 	claims := map[string]bool{"sub": true}
 	for _, u := range c.Users {
-		for k := range u.Claims {
+		for k := range u.profile() {
 			claims[k] = true
 		}
 	}
 	o := oauth2.AuthorizationServerOptions{Issuer: c.Issuer, AllowLoopbackHTTP: true, Scopes: c.Scopes, ClaimsSupported: slices.Sorted(maps.Keys(claims)), SigningKeys: p.keys, Services: oauth2.ServerServices{Clock: p.clock, Policy: policy, Generator: gen, Clients: p.directory, Tokens: store, AuthorizationCodes: store, RefreshTokens: store}, UserClaims: userClaims}
 	if c.Grants["authorization_code"] {
-		o.AuthorizationCode = &oauth2.AuthorizationCodeGrant{Authenticate: p.authenticate, Consent: p.consent}
+		o.AuthorizationCode = &oauth2.AuthorizationCodeGrant{Authenticate: p.authenticate, Consent: p.consent, PKCEOptional: !c.RequirePKCE}
 	}
 	if c.Grants["client_credentials"] {
 		o.ClientCredentials = &oauth2.ClientCredentialsGrant{}
@@ -249,4 +249,12 @@ func (p *provider) consent(_ context.Context, r *http.Request, q oauth2.Authoriz
 		return oauth2.ConsentResult{Approved: d.approved}, nil
 	}
 	return oauth2.ConsentResult{Interaction: p.formPage("consent", view{Return: target, Client: q.Client.ClientID(), Scope: scope.String(), User: u.UserID()})}, nil
+}
+
+// profile is the user's claims with preferred_username defaulting to the
+// sign-in username, as the TypeScript and Rust providers release it.
+func (u *user) profile() map[string]any {
+	claims := map[string]any{"preferred_username": u.Username}
+	maps.Copy(claims, u.Claims)
+	return claims
 }
