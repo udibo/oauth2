@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +42,10 @@ type ServiceOptions[P any, U oauth2.User] struct {
 	// looks up the submitted identifier and verifies its native credential.
 	ResolveUnknownIdentifier func(context.Context, string, string) (U, bool, error)
 	Mail                     *MailOptions
-	FailedSignInFloor        *time.Duration
+	// FailedSignInFloor is the shortest time a refused sign-in, and every
+	// password reset, sign-in link and sign-in code request, takes to answer
+	// (250 ms when nil). Delivery hooks should hand off and return within it.
+	FailedSignInFloor *time.Duration
 	// Wait overrides the cancellable timer used for a rejected sign-in.
 	Wait func(context.Context, time.Duration) error
 }
@@ -89,12 +91,16 @@ func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], e
 		m = new(*m)
 		o.Mail = m
 		m.SignInCodeLimiter = cmp.Or(m.SignInCodeLimiter, o.RateLimiter)
+		if m.SignInCodeLimiter == nil && m.OTP != nil {
+			// A new code resets its own guess count, so codes need a per-address bound.
+			m.SignInCodeLimiter = &RateLimiter{Store: NewMemoryRateLimitStore(), Clock: o.Clock}
+		}
 		m.SignInLinkLimiter = cmp.Or(m.SignInLinkLimiter, o.RateLimiter)
 		m.AccountUnlockLimiter = cmp.Or(m.AccountUnlockLimiter, o.RateLimiter)
 		m.PasswordResetLimiter = cmp.Or(m.PasswordResetLimiter, o.RateLimiter)
 		m.EmailVerificationLimiter = cmp.Or(m.EmailVerificationLimiter, o.RateLimiter)
 	}
-	o.LegacyVerifiers = slices.Clone(o.LegacyVerifiers)
+	o.LegacyVerifiers = boundBuiltInVerifiers(o.LegacyVerifiers)
 	return &Service[P, U]{o: o, floor: floor}, nil
 }
 

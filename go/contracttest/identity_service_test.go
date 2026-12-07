@@ -312,7 +312,8 @@ func TestIdentityMailedSignIn(t *testing.T) {
 	lock := &identity.AccountLockout{Store: store, Clock: clock, MaxAttempts: 1}
 	mail := &identity.MailOptions{BaseURL: "https://example.org/app/", Tokens: flow, Deliver: func(_ context.Context, v identity.DeliveryMessage) error { link = v; return nil },
 		OTP: otp, DeliverCode: func(_ context.Context, v identity.CodeDeliveryMessage) error { code = v; return nil }}
-	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Lockout: lock})
+	noWait := func(context.Context, time.Duration) error { return nil }
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Lockout: lock, Wait: noWait})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,5 +514,70 @@ func TestIdentityObservedLimits(t *testing.T) {
 	limiter.Store = nil
 	if got, err = service.SignIn(t.Context(), p.Identifier, "valid password"); err == nil || got != "" {
 		t.Fatal("rate store failure admitted")
+	}
+}
+
+func mailedService(t *testing.T, wait func(context.Context, time.Duration) error) (*identity.Service[profile, account], string, *identity.CodeDeliveryMessage) {
+	t.Helper()
+	f := identityUserFixture(t)
+	clock := func() time.Time { return time.Unix(123, 0) }
+	otp, err := identity.NewEmailOTP(identity.EmailOTPOptions{Store: identity.NewMemoryOTPStore(), Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := new(identity.CodeDeliveryMessage)
+	mail := &identity.MailOptions{BaseURL: "https://example.org/app/", Tokens: identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()},
+		Deliver: func(context.Context, identity.DeliveryMessage) error { return nil },
+		OTP:     otp, DeliverCode: func(_ context.Context, v identity.CodeDeliveryMessage) error { *code = v; return nil }}
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Wait: wait})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.Profile(1)
+	if _, err := s.SignUp(t.Context(), "some password", p.Profile); err != nil {
+		t.Fatal(err)
+	}
+	return s, p.Email, code
+}
+
+func TestSignInCodeChecksAreLimitedPerEmailWithoutAConfiguredLimiter(t *testing.T) {
+	s, email, _ := mailedService(t, func(context.Context, time.Duration) error { return nil })
+	ctx := t.Context()
+	for i := range 10 {
+		var err error
+		if i == 0 || i == 5 {
+			err = s.RequestSignInCode(ctx, email)
+		} else {
+			_, err = s.VerifySignInCode(ctx, email, "000000")
+		}
+		if err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	_, err := s.VerifySignInCode(ctx, email, "000000")
+	var limited *identity.AccountError
+	if !errors.As(err, &limited) || limited.Code != "rate_limited" {
+		t.Fatal("eleventh check admitted", err)
+	}
+}
+
+func TestEmailRequestsForUnknownAndKnownAddressesAreHeldToTheFloor(t *testing.T) {
+	var waits []time.Duration
+	s, known, _ := mailedService(t, func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil })
+	ctx := t.Context()
+	for _, email := range []string{"nobody@example.invalid", known} {
+		waits = nil
+		if err := s.RequestPasswordReset(ctx, email); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RequestSignInLink(ctx, email, identity.SignInLinkOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RequestSignInCode(ctx, email); err != nil {
+			t.Fatal(err)
+		}
+		if len(waits) != 3 || waits[0] != 250*time.Millisecond || waits[1] != waits[0] || waits[2] != waits[0] {
+			t.Fatal(email, waits)
+		}
 	}
 }

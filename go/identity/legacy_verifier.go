@@ -70,3 +70,35 @@ func checkLegacyPassword(ctx context.Context, v LegacyPasswordVerifier, password
 	}()
 	return v.Verify(ctx, password, encoded)
 }
+
+// builtInLegacyChecks is how many imported bcrypt, scrypt or Argon2 checks one
+// service runs at once. Each can take a second of CPU or 64 MiB of memory.
+const builtInLegacyChecks = 4
+
+// boundedVerifier reports ErrPasswordNotChecked instead of queueing a check
+// past its limit, so a burst cannot hold every worker or exhaust memory.
+type boundedVerifier struct {
+	LegacyPasswordVerifier
+	slots chan struct{}
+}
+
+func (v boundedVerifier) Verify(ctx context.Context, password, encoded string) (bool, error) {
+	select {
+	case v.slots <- struct{}{}:
+		defer func() { <-v.slots }()
+		return v.LegacyPasswordVerifier.Verify(ctx, password, encoded)
+	default:
+		return false, ErrPasswordNotChecked
+	}
+}
+
+func boundBuiltInVerifiers(verifiers []LegacyPasswordVerifier) []LegacyPasswordVerifier {
+	bounded := make([]LegacyPasswordVerifier, len(verifiers))
+	for i, v := range verifiers {
+		if builtIn, ok := v.(ImportedHashVerifier); ok {
+			v = boundedVerifier{builtIn, make(chan struct{}, builtInLegacyChecks)}
+		}
+		bounded[i] = v
+	}
+	return bounded
+}

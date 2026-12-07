@@ -183,3 +183,32 @@ func TestMFAAtomicCredentialTransitions(t *testing.T) {
 		t.Fatal("spent newer credential")
 	}
 }
+
+func TestMFAVerifyIsLimitedPerUserWithoutAConfiguredLimiter(t *testing.T) {
+	clock := time.Unix(1000, 0)
+	options := identity.MFAOptions{Clock: func() time.Time { return clock }, Store: identity.NewMemoryMFAStore(), RecoveryCodeCount: 3}
+	s, err := identity.NewMFAService(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	start, err := s.StartEnrollment(ctx, "user", "Example", "User")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, _ := identity.DecodeTOTPSecret(start.Secret)
+	code, _ := options.TOTP.Code(secret, clock)
+	if r, err := s.ConfirmEnrollment(ctx, "user", code); err != nil || !r.Confirmed {
+		t.Fatal(err)
+	}
+	for i := range 10 {
+		if r, err := s.Verify(ctx, "user", "000000", identity.FactorTOTP); err != nil || r.Valid {
+			t.Fatal(i, r.Valid, err)
+		}
+	}
+	_, err = s.Verify(ctx, "user", "000000", identity.FactorTOTP)
+	var limited *identity.AccountError
+	if !errors.As(err, &limited) || limited.Code != "rate_limited" {
+		t.Fatal("eleventh guess admitted", err)
+	}
+}

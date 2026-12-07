@@ -31,7 +31,7 @@ func TestIdentityLookups(t *testing.T) {
 	for _, tc := range []struct {
 		at   time.Time
 		want bool
-	}{{now.Add(-time.Minute), true}, {now.Add(-time.Minute - time.Nanosecond), false}, {now.Add(time.Second), false}, {time.Time{}, false}} {
+	}{{now.Add(-time.Minute), true}, {now.Add(-time.Minute - time.Nanosecond), false}, {now.Add(time.Second), true}, {now.Add(time.Minute + time.Nanosecond), false}, {time.Time{}, false}} {
 		if got := identity.RecentlyAuthenticated(tc.at, time.Minute, now); got != tc.want {
 			t.Fatal(tc, got)
 		}

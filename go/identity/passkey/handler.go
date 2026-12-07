@@ -110,8 +110,7 @@ func (s *Service) Handler(o HandlerOptions) (http.Handler, error) {
 			}
 		}
 		if err != nil {
-			var limited *identity.AccountError
-			if errors.As(err, &limited) && limited.Code == "rate_limited" {
+			if limited, ok := err.(*identity.AccountError); ok && limited.Code == "rate_limited" {
 				if limited.RetryAfter > 0 {
 					w.Header().Set("Retry-After", strconv.FormatInt(int64(1+(limited.RetryAfter-1)/time.Second), 10))
 				}

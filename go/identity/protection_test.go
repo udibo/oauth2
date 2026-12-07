@@ -3,6 +3,7 @@ package identity_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -118,5 +119,25 @@ func TestRateLimitedPasswordRoute(t *testing.T) {
 	}
 	if w := request("second"); w.Code != 429 || w.Header().Get("Retry-After") != "2" || accounts.resetRequested != "first" {
 		t.Fatal(w.Code, w.Header(), accounts.resetRequested)
+	}
+}
+
+func TestPasswordRoutesAnswerOnlyAnOutermostAccountError(t *testing.T) {
+	limited := &identity.AccountError{Code: "rate_limited", RetryAfter: time.Second}
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{{limited, 429}, {fmt.Errorf("limiter: %w", limited), 500}, {errors.New("store down"), 500}} {
+		h, err := identity.NewHandler(&passwordAccounts{}, identity.HandlerOptions{Origin: "https://id.example", RateLimit: func(context.Context, *http.Request) error { return tc.err }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", "/password/reset-request", strings.NewReader("email=a"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || tc.status == 500 && strings.Contains(w.Body.String(), "rate_limited") {
+			t.Fatal(tc.err, w.Code, w.Body.String())
+		}
 	}
 }

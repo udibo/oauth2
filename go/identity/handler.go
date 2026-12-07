@@ -118,8 +118,7 @@ func accountFailure(w http.ResponseWriter, status int, code string) {
 	accountJSON(w, status, map[string]string{"error": code})
 }
 func publicAccountError(w http.ResponseWriter, err error) {
-	var e *AccountError
-	if errors.As(err, &e) {
+	if e, ok := err.(*AccountError); ok {
 		if status := e.HTTPStatus(); status != http.StatusInternalServerError {
 			if e.Code == "rate_limited" && e.RetryAfter > 0 {
 				seconds := 1 + (e.RetryAfter-1)/time.Second

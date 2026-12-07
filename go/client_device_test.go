@@ -97,3 +97,23 @@ func TestDirectDeviceAuthorization(t *testing.T) {
 		}
 	}
 }
+
+func TestDevicePollingWithoutAnExpiryGivesUpAfterThirtyMinutes(t *testing.T) {
+	now := time.Unix(10000, 0)
+	started := now
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(400)
+		fmt.Fprint(w, `{"error":"authorization_pending"}`)
+	}))
+	defer server.Close()
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{TokenEndpoint: server.URL, ClientID: "device", Clock: func() time.Time { return now }, HTTPClient: server.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := oauth2.PollDeviceTokenOptions{Interval: time.Minute, Wait: func(_ context.Context, d time.Duration) error { now = now.Add(d); return nil }}
+	_, err = c.PollDeviceToken(t.Context(), "code", opts)
+	var failure *oauth2.Error
+	if !errors.As(err, &failure) || failure.Code() != "invalid_grant" || !now.Equal(started.Add(30*time.Minute)) {
+		t.Fatal(now.Sub(started), err)
+	}
+}

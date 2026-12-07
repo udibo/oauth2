@@ -32,6 +32,11 @@ func (s *Service[P, U]) RequestSignInCode(ctx context.Context, email string) err
 			return err
 		}
 	}
+	start := s.o.Clock()
+	return s.holdToFloor(ctx, start, s.requestSignInCode(ctx, m, email))
+}
+
+func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, email string) error {
 	u, found, err := s.o.Users.FindByEmail(ctx, email)
 	if err != nil {
 		return err
