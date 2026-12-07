@@ -10,6 +10,11 @@ ids:
   - token-rotation/independent-handles/one-successor-n-handles
   - token-rotation/independent-handles-not-covered
   - authorization-code-service/preserves-actor-through-save
+  - token-store/save-gettoken/finds-nothing-by-placeholder-access-token
+  - token-store/save-getrefreshtoken/finds-nothing-by-placeholder-refresh-token
+  - authorization-code-service/get-finds-nothing-by-placeholder-code
+  - device-authorization-service/getbydevicecode-getbyusercode-find-nothing-by-placeholder
+  - client-service/getauthenticated/returns-undefined-placeholder-secret
 
 # These shared cases describe other adapter profiles. The Go contract kit
 # reports them as skipped. CI requires each named counterpart to pass in the

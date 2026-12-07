@@ -1349,7 +1349,7 @@ async function isWithinReplayGrace(
   const row = await db.queryOne<{ within: boolean }>(
     `SELECT rotated_at >= now() - make_interval(secs => $2) AS within
        FROM refresh_tokens WHERE token_hash = $1`,
-    [await hashToken(tombstone.refreshToken), graceSeconds],
+    [await hashToken(tombstone.refreshToken.expose()), graceSeconds],
   );
   return row?.within ?? false;
 }

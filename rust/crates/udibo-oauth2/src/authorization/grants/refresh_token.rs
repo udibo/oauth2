@@ -252,6 +252,9 @@ where
                 "refresh_token parameter required",
             )
         })?;
+        if crate::secret::is_secret_placeholder(value) {
+            return Err(invalid_grant("invalid refresh_token"));
+        }
 
         let Some(current) = store.get_refresh_token(value).await? else {
             self.detect_reuse(value, client, context).await?;

@@ -227,12 +227,19 @@ withdrawn rule keeps its number and says so.
     never uses its own clock (a database's `now()`) for an expiry decision
     the library makes: the library passes the time in.
 14. **Secrets are wrapped.** Client secrets, authorization and device codes,
-    access and refresh tokens, PKCE verifiers, private keys, one-time codes
-    and session identifiers are held in a type whose debug, log, JSON,
-    `toString`, `inspect` and `__repr__` output is a placeholder, read only
-    through an explicit `expose()` or the language's equivalent. Comparing a
-    secret is the library's job, in constant time; a wrapped secret offers no
-    other equality.
+    access and refresh tokens, PKCE verifiers, private keys, one-time codes,
+    TOTP secrets, recovery codes and session identifiers are held in a type
+    whose debug, log, `toString`, `inspect` and `__repr__` output is a
+    placeholder, read only through an explicit `expose()` or the language's
+    equivalent. Generic JSON output is a placeholder or an error. Where a
+    typed serializer builds wire bodies (Rust serde), it may write the value,
+    and the type's docs say so. Models hold the wrapped type; lookup keys a
+    caller presents stay plain strings. The placeholder `[REDACTED]` is never
+    a valid secret: the library refuses it as a presented credential before
+    any store lookup, the type refuses to wrap it where wrapping can fail,
+    and the store contract suites check that a lookup by it finds nothing.
+    Comparing a secret is the library's job, in constant time; a wrapped
+    secret offers no other equality.
 
 ## Text and numbers
 

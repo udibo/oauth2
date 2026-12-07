@@ -18,7 +18,7 @@
  * @module
  */
 
-import { Secret, type SecretInput } from "../models/secret.ts";
+import type { Secret, SecretInput } from "../models/secret.ts";
 import type { Clock } from "../utils/clock.ts";
 import { delay } from "../utils/_delay.ts";
 import {

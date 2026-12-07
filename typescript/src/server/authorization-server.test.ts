@@ -1,4 +1,4 @@
-import { Secret } from "../models/secret.ts";
+import { Secret, SECRET_PLACEHOLDER } from "../models/secret.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
 import { FakeTime } from "../_test_fake-time.ts";
@@ -3027,6 +3027,34 @@ describe("AuthorizationServer", () => {
       expect(typeof body.device_code).toBe("string");
       expect(typeof body.user_code).toBe("string");
       expect(body.verification_uri).toBe("https://auth.example.com/device");
+    });
+
+    it("shows the user the code it stored, not the placeholder a secret prints", async () => {
+      const { server, clientService, deviceAuthorizationService } =
+        createDeviceServer();
+      await clientService.add({
+        id: "device-public",
+        confidential: false,
+        grants: [DEVICE_GRANT_TYPE],
+      });
+
+      const body = await (
+        await server.handleDeviceAuthorizationRequest(
+          deviceRequest({ client_id: "device-public" }),
+        )
+      ).json();
+
+      expect(body.user_code).not.toBe(SECRET_PLACEHOLDER);
+      expect(body.device_code).not.toBe(SECRET_PLACEHOLDER);
+      const stored = await deviceAuthorizationService.getByUserCode(
+        body.user_code,
+      );
+      expect(stored?.userCode.expose()).toBe(body.user_code);
+      expect(
+        (
+          await deviceAuthorizationService.getByDeviceCode(body.device_code)
+        )?.deviceCode.expose(),
+      ).toBe(body.device_code);
     });
 
     it("rejects a confidential client that does not authenticate (RFC 8628 Section 3.1)", async () => {

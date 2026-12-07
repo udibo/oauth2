@@ -4,6 +4,7 @@
  * @module
  */
 
+import { isSecretPlaceholder } from "../../models/secret.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -393,7 +394,9 @@ class TokenExchangeGrantClass<
     }
     const requestedResource = this.#requestedTarget(body);
 
-    const subject = await tokenService.getToken(subjectToken);
+    const subject = isSecretPlaceholder(subjectToken)
+      ? undefined
+      : await tokenService.getToken(subjectToken);
     if (!isActive(subject, this.clock.now())) {
       throw new InvalidGrantError("subject_token is not active");
     }
@@ -408,7 +411,9 @@ class TokenExchangeGrantClass<
     let actorToken: Token<App> | undefined;
     let actor: ActorClaim;
     if (actorTokenValue !== undefined) {
-      const resolved = await tokenService.getToken(actorTokenValue);
+      const resolved = isSecretPlaceholder(actorTokenValue)
+        ? undefined
+        : await tokenService.getToken(actorTokenValue);
       if (!isActive(resolved, this.clock.now())) {
         throw new InvalidGrantError("actor_token is not active");
       }

@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::models::{Client as _, RefreshToken, Token};
+use udibo_oauth2::secret::SECRET_PLACEHOLDER;
 use udibo_oauth2::services::TokenTypeHint;
 
 use super::{TokenStoreFixture, race};
@@ -37,10 +38,12 @@ macro_rules! run_token_store_contract_tests {
                 resource_bound_refresh_preserves_exact_resource_rotations_successor,
                 save_get_token_round_trips_access_only_token,
                 save_get_token_returns_undefined_unknown_access_token,
+                save_get_token_finds_nothing_by_placeholder_access_token,
                 tokens_no_user_round_trips_token_no_user,
                 tokens_no_user_revokes_token_no_user,
                 save_get_refresh_token_round_trips_refresh_token,
                 save_get_refresh_token_returns_undefined_unknown_refresh_token,
+                save_get_refresh_token_finds_nothing_by_placeholder_refresh_token,
                 revoke_revokes_access_token_string,
                 revoke_revokes_refresh_token_string_hint,
                 revoke_returns_false_unknown_token_string,
@@ -369,6 +372,19 @@ pub async fn save_get_token_returns_undefined_unknown_access_token<F: TokenStore
     assert!(!access_live(fixture, "nope").await);
 }
 
+/// `get_token` finds nothing for the text a secret prints, with a token saved.
+/// [contract:token-store/save-gettoken/finds-nothing-by-placeholder-access-token]
+pub async fn save_get_token_finds_nothing_by_placeholder_access_token<F: TokenStoreFixture>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    fixture.token_store().save(token(&setup)).await.unwrap();
+    assert!(
+        !access_live(fixture, SECRET_PLACEHOLDER).await,
+        "a store that saved the placeholder instead of the exposed token keys every token by it"
+    );
+}
+
 /// A token with no user round-trips.
 /// [contract:token-store/tokens-no-user/round-trips-token-no-user]
 pub async fn tokens_no_user_round_trips_token_no_user<F: TokenStoreFixture>(fixture: &F) {
@@ -423,6 +439,35 @@ pub async fn save_get_refresh_token_round_trips_refresh_token<F: TokenStoreFixtu
         .unwrap()
         .expect("the saved refresh token should be found");
     assert_eq!(fetched.token.client.id(), setup.client.id());
+}
+
+/// `get_refresh_token` finds nothing for the text a secret prints, with a
+/// refresh token saved.
+/// [contract:token-store/save-getrefreshtoken/finds-nothing-by-placeholder-refresh-token]
+pub async fn save_get_refresh_token_finds_nothing_by_placeholder_refresh_token<
+    F: TokenStoreFixture,
+>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let mut access = token(&setup);
+    access.access_token_expires_at = Some(after(60));
+    let mut record = RefreshToken::new(access, value());
+    record.refresh_token_expires_at = Some(after(600));
+    fixture
+        .token_store()
+        .save_refresh_token(record)
+        .await
+        .unwrap();
+    assert!(
+        fixture
+            .token_store()
+            .get_refresh_token(SECRET_PLACEHOLDER)
+            .await
+            .unwrap()
+            .is_none(),
+        "a store that saved the placeholder instead of the exposed token keys every token by it"
+    );
 }
 
 /// `get_refresh_token` returns nothing for an unknown refresh token.

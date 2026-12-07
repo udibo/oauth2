@@ -20,7 +20,8 @@
  */
 
 import "../_secret-equality.ts";
-import { Secret } from "../../models/secret.ts";
+import { Secret, SECRET_PLACEHOLDER } from "../../models/secret.ts";
+import { expectSecretFields } from "./_secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { setTimeout as delay } from "node:timers/promises";
@@ -321,6 +322,8 @@ export function runTokenStoreContractTests<
         };
         await tokenService.save(token);
         const fetched = await tokenService.getToken(accessToken);
+        expectSecretFields(fetched, ["accessToken"], "Token");
+        expect(fetched?.accessToken.expose()).toBe(accessToken);
         expect(fetched?.client.id).toStrictEqual(client.id);
         expect(
           (fetched?.user as MemoryUserShape | undefined)?.id,
@@ -332,6 +335,18 @@ export function runTokenStoreContractTests<
 
       it("returns undefined for an unknown access token [contract:token-store/save-gettoken/returns-undefined-unknown-access-token]", async () => {
         expect(await tokenService.getToken("nope")).toBe(undefined);
+      });
+
+      it("finds nothing for the placeholder a secret prints, with a token saved [contract:token-store/save-gettoken/finds-nothing-by-placeholder-access-token]", async () => {
+        await tokenService.save({
+          accessToken: new Secret(crypto.randomUUID()),
+          client,
+          user,
+        });
+        expect(
+          await tokenService.getToken(SECRET_PLACEHOLDER),
+          "a store that saved String(token) instead of token.expose() keys every token by the placeholder",
+        ).toBe(undefined);
       });
     });
 
@@ -374,11 +389,32 @@ export function runTokenStoreContractTests<
         };
         await tokenService.saveRefreshToken(token);
         const fetched = await tokenService.getRefreshToken(refreshToken);
+        expectSecretFields(
+          fetched,
+          ["accessToken", "refreshToken"],
+          "RefreshToken",
+        );
+        expect(fetched?.refreshToken.expose()).toBe(refreshToken);
         expect(fetched?.client.id).toStrictEqual(client.id);
       });
 
       it("returns undefined for an unknown refresh token [contract:token-store/save-getrefreshtoken/returns-undefined-unknown-refresh-token]", async () => {
         expect(await tokenService.getRefreshToken("nope")).toBe(undefined);
+      });
+
+      it("finds nothing for the placeholder a secret prints, with a refresh token saved [contract:token-store/save-getrefreshtoken/finds-nothing-by-placeholder-refresh-token]", async () => {
+        await tokenService.saveRefreshToken({
+          accessToken: new Secret(crypto.randomUUID()),
+          accessTokenExpiresAt: new Date(clock.now() + 60_000),
+          refreshToken: new Secret(crypto.randomUUID()),
+          refreshTokenExpiresAt: new Date(clock.now() + 600_000),
+          client,
+          user,
+        });
+        expect(
+          await tokenService.getRefreshToken(SECRET_PLACEHOLDER),
+          "a store that saved String(token) instead of token.expose() keys every token by the placeholder",
+        ).toBe(undefined);
       });
     });
 

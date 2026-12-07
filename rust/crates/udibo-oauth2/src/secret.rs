@@ -7,6 +7,26 @@ use zeroize::Zeroizing;
 
 use crate::crypto;
 
+/// What a secret prints in place of its value. It is never a valid secret:
+/// a store that wrote a secret without exposing it holds this text, so the
+/// library refuses it as a presented credential before any store lookup.
+pub const SECRET_PLACEHOLDER: &str = "[REDACTED]";
+
+/// Whether `value` is [`SECRET_PLACEHOLDER`].
+///
+/// # Example
+///
+/// ```
+/// use udibo_oauth2::secret::is_secret_placeholder;
+///
+/// assert!(is_secret_placeholder("[REDACTED]"));
+/// assert!(!is_secret_placeholder("2YotnFZFEjr1zCsicMWpAA"));
+/// ```
+#[must_use]
+pub fn is_secret_placeholder(value: &str) -> bool {
+    value == SECRET_PLACEHOLDER
+}
+
 /// A string that must not leak: an access or refresh token, an authorization
 /// or device code, or a client secret.
 ///

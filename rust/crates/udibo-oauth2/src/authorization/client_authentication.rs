@@ -238,6 +238,13 @@ pub async fn authenticate_client_credentials<T: OAuth2Types>(
     client_service: &(impl ClientService<T> + ?Sized),
 ) -> Result<AuthenticatedClient<T>, OAuth2Error> {
     let credentials = &presented.credentials;
+    if credentials
+        .client_secret
+        .as_ref()
+        .is_some_and(|secret| crate::secret::is_secret_placeholder(secret.expose_secret()))
+    {
+        return Err(invalid_client("client authentication failed"));
+    }
     let secret: Option<Cow<'_, str>> = credentials
         .client_secret
         .as_ref()

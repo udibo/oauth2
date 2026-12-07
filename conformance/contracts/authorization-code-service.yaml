@@ -21,6 +21,9 @@ cases:
   - id: authorization-code-service/get-returns-undefined-unknown-code
     rule: "Get returns undefined for an unknown code"
     kind: behavior
+  - id: authorization-code-service/get-finds-nothing-by-placeholder-code
+    rule: "Get finds nothing for the placeholder a secret prints, with a code saved"
+    kind: behavior
   - id: authorization-code-service/revoke-deletes-code-string
     rule: "Revoke deletes the code by string"
     kind: behavior

@@ -11,7 +11,7 @@ account-takeover bug in this feature lives, so most of this guide is about that
 half.
 
 The library stores **nothing**. The only state between the two legs is a
-JSON-serializable transient you keep.
+transient you keep, written to JSON with `storedExternalAuthTransient`.
 
 > **Hand-routed by design.** The `honoIdentityRoutes` factory mounts only the
 > password-credential path (`/signup`, `/signin`, password reset, email verify).
@@ -272,11 +272,15 @@ trusted.
 
 ## The two routes
 
-`start` builds the provider URL and hands back the transient. Persist the
-transient and redirect:
+`start` builds the provider URL and hands back the transient. Persist it in
+the form `storedExternalAuthTransient` writes, since its PKCE verifier is a
+`Secret` that `JSON.stringify` turns into a placeholder, and redirect:
 
 ```ts
-import type { ExternalAuthFlow } from "@udibo/oauth2/identity/external";
+import {
+  type ExternalAuthFlow,
+  storedExternalAuthTransient,
+} from "@udibo/oauth2/identity/external";
 
 export async function beginSignIn(
   flow: ExternalAuthFlow,
@@ -291,7 +295,9 @@ export async function beginSignIn(
     status: 302,
     headers: {
       location: url,
-      "set-cookie": `social_transient=${await seal({ transient })}; ` +
+      "set-cookie": `social_transient=${await seal({
+        transient: storedExternalAuthTransient(transient),
+      })}; ` +
         `Path=/auth/social; HttpOnly; Secure; SameSite=${
           formPost ? "None" : "Lax"
         }; Max-Age=600`,
@@ -315,21 +321,25 @@ POST cannot pass an ordinary same-origin form guard.
 profile:
 
 ```ts
-import type {
-  ExternalAuthFlow,
-  ExternalAuthTransient,
-  ExternalProfile,
+import {
+  type ExternalAuthFlow,
+  type ExternalProfile,
+  restoreExternalAuthTransient,
+  type StoredExternalAuthTransient,
 } from "@udibo/oauth2/identity/external";
 
 export async function completeSignIn(
   flow: ExternalAuthFlow,
   request: Request,
-  transient: ExternalAuthTransient,
+  unsealed: { transient: StoredExternalAuthTransient },
 ): Promise<ExternalProfile> {
   const params = request.method === "POST"
     ? new URLSearchParams(await request.text())
     : new URL(request.url).searchParams;
-  return await flow.finish({ params, transient });
+  return await flow.finish({
+    params,
+    transient: restoreExternalAuthTransient(unsealed.transient),
+  });
 }
 ```
 

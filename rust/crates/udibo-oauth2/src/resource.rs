@@ -373,6 +373,12 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         access_token: &str,
         reader: &Reader,
     ) -> Result<Token<T>, OAuth2Error> {
+        if crate::secret::is_secret_placeholder(access_token) {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidToken,
+                "invalid access token",
+            ));
+        }
         let token = reader
             .get_token(access_token)
             .await?

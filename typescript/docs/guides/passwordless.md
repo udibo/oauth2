@@ -73,7 +73,7 @@ export function createIdentityService(
         mail.enqueue({
           to: message.to,
           template: "sign-in-code",
-          code: message.code,
+          code: message.code.expose(),
           expiresAt: message.expiresAt,
         }),
     },
@@ -332,7 +332,7 @@ export async function requestLink(
   const { nonce, binding } = createSignInLinkBinding(heldNonce);
   await identity.requestSignInLink(email, { binding });
   return {
-    setCookie: `__Host-sign_in_link=${nonce}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=900`,
+    setCookie: `__Host-sign_in_link=${nonce.expose()}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=900`,
   };
 }
 ```

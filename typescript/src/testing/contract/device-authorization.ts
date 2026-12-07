@@ -6,7 +6,8 @@
  */
 
 import "../_secret-equality.ts";
-import { Secret } from "../../models/secret.ts";
+import { Secret, SECRET_PLACEHOLDER } from "../../models/secret.ts";
+import { secretText } from "./_secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
@@ -118,8 +119,8 @@ export function runDeviceAuthorizationServiceContractTests<
         const d2 = await deviceService.generateDeviceCode(client);
         const u1 = await deviceService.generateUserCode(client);
         const u2 = await deviceService.generateUserCode(client);
-        assert(d1 !== d2, "device codes should not collide");
-        assert(u1 !== u2, "user codes should not collide");
+        assert(!Secret.from(d1).equals(d2), "device codes should not collide");
+        assert(!Secret.from(u1).equals(u2), "user codes should not collide");
       });
 
       it("save + lookup by device code [contract:device-authorization-service/save-lookup-device-code]", async () => {
@@ -128,7 +129,9 @@ export function runDeviceAuthorizationServiceContractTests<
         const fetched = await deviceService.getByDeviceCode(
           auth.deviceCode.expose(),
         );
-        expect(fetched?.deviceCode).toStrictEqual(auth.deviceCode);
+        expect(
+          secretText(fetched?.deviceCode, "DeviceAuthorization.deviceCode"),
+        ).toBe(auth.deviceCode.expose());
         expect(fetched?.client.id).toStrictEqual(client.id);
       });
 
@@ -138,12 +141,27 @@ export function runDeviceAuthorizationServiceContractTests<
         const fetched = await deviceService.getByUserCode(
           auth.userCode.expose(),
         );
-        expect(fetched?.userCode).toStrictEqual(auth.userCode);
+        expect(
+          secretText(fetched?.userCode, "DeviceAuthorization.userCode"),
+        ).toBe(auth.userCode.expose());
       });
 
       it("getByDeviceCode / getByUserCode return undefined for unknown codes [contract:device-authorization-service/getbydevicecode-getbyusercode-return-undefined-unknown]", async () => {
         expect(await deviceService.getByDeviceCode("missing")).toBe(undefined);
         expect(await deviceService.getByUserCode("missing")).toBe(undefined);
+      });
+
+      it("getByDeviceCode / getByUserCode find nothing for the placeholder a secret prints, with an authorization saved [contract:device-authorization-service/getbydevicecode-getbyusercode-find-nothing-by-placeholder]", async () => {
+        await deviceService.save(await makeDeviceAuth());
+        const why =
+          "a store that saved String(code) instead of code.expose() keys every authorization by the placeholder";
+        expect(
+          await deviceService.getByDeviceCode(SECRET_PLACEHOLDER),
+          why,
+        ).toBe(undefined);
+        expect(await deviceService.getByUserCode(SECRET_PLACEHOLDER), why).toBe(
+          undefined,
+        );
       });
 
       it("approve marks the authorization with the approving user [contract:device-authorization-service/approve-marks-authorization-approving-user]", async () => {

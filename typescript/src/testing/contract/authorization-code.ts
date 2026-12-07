@@ -6,7 +6,7 @@
  */
 
 import "../_secret-equality.ts";
-import { Secret } from "../../models/secret.ts";
+import { Secret, SECRET_PLACEHOLDER } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -182,6 +182,19 @@ export function runAuthorizationCodeServiceContractTests<
 
     it("get returns undefined for an unknown code [contract:authorization-code-service/get-returns-undefined-unknown-code]", async () => {
       expect(await codeService.get("missing")).toBe(undefined);
+    });
+
+    it("get finds nothing for the placeholder a secret prints, with a code saved [contract:authorization-code-service/get-finds-nothing-by-placeholder-code]", async () => {
+      await codeService.save({
+        code: Secret.from(await codeService.generateCode(client, user)),
+        expiresAt: await codeService.expiresAt(client, user),
+        client,
+        user,
+      });
+      expect(
+        await codeService.get(SECRET_PLACEHOLDER),
+        "a store that saved String(code) instead of code.expose() keys every code by the placeholder",
+      ).toBe(undefined);
     });
 
     it("revoke deletes the code by string [contract:authorization-code-service/revoke-deletes-code-string]", async () => {

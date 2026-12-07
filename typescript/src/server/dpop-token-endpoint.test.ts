@@ -1,4 +1,4 @@
-import { Secret } from "../models/secret.ts";
+import type { Secret } from "../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import type { Token } from "../models/token.ts";
 import {

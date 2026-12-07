@@ -1816,6 +1816,9 @@ async fn resolve_token<T: OAuth2Types, S: TokenStore<T> + ?Sized>(
     value: &str,
     refresh_first: bool,
 ) -> Result<Option<Resolved<T>>, OAuth2Error> {
+    if crate::secret::is_secret_placeholder(value) {
+        return Ok(None);
+    }
     if refresh_first && let Some(refresh) = store.get_refresh_token(value).await? {
         return Ok(Some(Resolved::Refresh(refresh)));
     }
