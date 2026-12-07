@@ -32,7 +32,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.113.4 | [Client checks that tighten what a session accepts](#client-checks-that-tighten-what-a-session-accepts) |
 | 0.113.4 | [The development identity provider reads `IDP_SIGNING_KEY`](#the-development-identity-provider-reads-idp_signing_key) |
 | 0.113.5 | [Endpoints answer 405 for a method they do not serve](#endpoints-answer-405-for-a-method-they-do-not-serve) |
-| the next release | [Tokens, codes and secrets are `Secret` values](#tokens-codes-and-secrets-are-secret-values) |
+| 0.114.0 | [Tokens, codes and secrets are `Secret` values](#tokens-codes-and-secrets-are-secret-values) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -297,7 +297,7 @@ authorization server's routes, or on a different path.
 
 ## Tokens, codes and secrets are `Secret` values
 
-Released in the next release.
+Released in 0.114.0.
 
 Every token, code and secret the package holds is now a `Secret` (exported from
 `@udibo/oauth2/server` and `@udibo/oauth2/client`). `String(secret)`, template
