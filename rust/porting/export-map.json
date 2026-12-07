@@ -21,6 +21,10 @@
       "crate": "udibo-oauth2",
       "module": "scope"
     },
+    "models/secret.ts": {
+      "crate": "udibo-oauth2",
+      "module": "secret"
+    },
     "models/authorization.ts": {
       "crate": "udibo-oauth2",
       "module": "models"
@@ -1700,6 +1704,55 @@
     "testing/contract/tenant.ts#TenantContractOptions": {
       "name": "TenantContractFixture",
       "note": "A trait the fixture type implements; `new` builds one per case and may hand out a handle to one shared tenant. Deregistration cases need TenantDeregisterFixture and run_tenant_deregister_contract_tests!."
+    },
+    "models/secret.ts#Secret": {
+      "name": "SecretString",
+      "note": "Serde writes the value; `Debug` prints the placeholder."
+    },
+    "models/secret.ts#SecretInput": {
+      "skip": "Rust takes `impl Into<SecretString>`."
+    },
+    "models/secret.ts#SECRET_PLACEHOLDER": {
+      "name": "SECRET_PLACEHOLDER"
+    },
+    "models/secret.ts#isSecretPlaceholder": {
+      "name": "is_secret_placeholder"
+    },
+    "client/storage.ts#restoreAuthRequestRecord": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "client/storage.ts#restoreTokenBundle": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "client/storage.ts#StoredAuthRequestRecord": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "client/storage.ts#storedAuthRequestRecord": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "client/storage.ts#StoredTokenBundle": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "client/storage.ts#storedTokenBundle": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "identity/external/provider.ts#restoreExternalAuthTransient": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "identity/external/provider.ts#StoredExternalAuthTransient": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "identity/external/provider.ts#storedExternalAuthTransient": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "adapters/hono/bff/session-store.ts#restoreSessionData": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "adapters/hono/bff/session-store.ts#StoredSessionData": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
+    },
+    "adapters/hono/bff/session-store.ts#storedSessionData": {
+      "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
     }
   }
 }

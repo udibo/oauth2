@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 825 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
+This inventory covers 845 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -36,6 +36,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2Types` | Client and User interfaces with application-defined concrete models | Available |
 | `Scope` | Scope | Available |
 | `ScopeSyntaxError` | ErrScopeSyntax, checked with errors.Is | Available |
+| `isSecretPlaceholder` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `Secret` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `SECRET_PLACEHOLDER` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `SecretInput` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `Authorization` | Authorization | Available |
 | `authorizationFromClaims` | AuthorizationFromClaims | Available |
 | `AuthorizationFailure` | AuthorizationFailure | Available |
@@ -328,8 +332,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `MemoryRefreshTokenStorage` | MemoryClientCredentialStore | Available |
 | `MemoryTokenStorage` | MemoryClientCredentialStore | Available |
 | `RefreshTokenStorage` | ClientCredentialStore and ClientCredentialLease | Available |
+| `restoreAuthRequestRecord` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `restoreTokenBundle` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `StoredAuthRequestRecord` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `storedAuthRequestRecord` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `StoredTokenBundle` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `storedTokenBundle` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `TokenBundle` | ClientToken and ClientEvent.Tokens | Available |
 | `TokenStorage` | ClientCredentialStore and ClientCredentialLease | Available |
+| `isSecretPlaceholder` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `Secret` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `SECRET_PLACEHOLDER` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `SecretInput` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `checkPermissions` | CheckPermissions | Available |
 | `CheckPermissionsOptions` | PermissionCheck | Available |
 | `CheckPermissionsResult` | PermissionCheckResult | Available |
@@ -467,6 +481,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExternalProfile` | external.Profile | Available |
 | `ExternalProfileInput` | external.ProfileInput | Available |
 | `ExternalProvider` | external.Provider | Available |
+| `restoreExternalAuthTransient` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `StoredExternalAuthTransient` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `storedExternalAuthTransient` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `DEFAULT_MAX_TRANSIENT_AGE_MS` | external.DefaultMaxTransientAge | Available |
 | `ExternalAuthFinishInput` | external.Flow.Finish arguments | Available |
 | `ExternalAuthFlow` | external.Flow | Available |
@@ -639,9 +656,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `MemorySessionStoreOptions` | clock and maximum age passed to bff.NewMemorySessionStore | Available |
 | `RefreshLease` | bff.SessionLease | Available |
 | `RefreshLockStore` | bff.SessionStore.WithRefreshLock | Available |
+| `restoreSessionData` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `SessionData` | bff.Session | Available |
 | `SessionStore` | bff.SessionStore and bff.SharedSessionStore | Available |
 | `sessionStoreMaxAgeMs` | bff.SessionStoreMaxAge | Available |
+| `StoredSessionData` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `storedSessionData` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `supportsBackchannelLogout` | bff.BackchannelLogoutOptions.Store (required interface) | Available |
 
 ## `@udibo/oauth2/hono/bff/testing`

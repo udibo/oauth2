@@ -31,7 +31,8 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.113.4 | [The BFF login hides the provider's error](#the-bff-login-hides-the-providers-error) |
 | 0.113.4 | [Client checks that tighten what a session accepts](#client-checks-that-tighten-what-a-session-accepts) |
 | 0.113.4 | [The development identity provider reads `IDP_SIGNING_KEY`](#the-development-identity-provider-reads-idp_signing_key) |
-| the next release | [Endpoints answer 405 for a method they do not serve](#endpoints-answer-405-for-a-method-they-do-not-serve) |
+| 0.113.5 | [Endpoints answer 405 for a method they do not serve](#endpoints-answer-405-for-a-method-they-do-not-serve) |
+| the next release | [Tokens, codes and secrets are `Secret` values](#tokens-codes-and-secrets-are-secret-values) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -282,7 +283,7 @@ the development provider, for example in CI.
 
 ## Endpoints answer 405 for a method they do not serve
 
-Released in the next release.
+Released in 0.113.5.
 
 `HonoAuthorizationServer.routes()` used to register each endpoint only for its
 methods, so another method fell through to the rest of your Hono app, usually
@@ -293,3 +294,76 @@ asks and as the Rust crate already did.
 **What to do:** nothing, unless your app serves another method on one of the
 endpoint paths after mounting `routes()`. Register that route before the
 authorization server's routes, or on a different path.
+
+## Tokens, codes and secrets are `Secret` values
+
+Released in the next release.
+
+Every token, code and secret the package holds is now a `Secret` (exported from
+`@udibo/oauth2/server` and `@udibo/oauth2/client`). `String(secret)`, template
+strings, `JSON.stringify` and `console.log` print `[REDACTED]`; read the value
+with `secret.expose()` and compare with `secret.equals(other)`, which runs in
+constant time. Root `PORTING.md` rule 14 now says the same for every language.
+
+**Stores come first.** A store that writes a model field with `String()`,
+a template string or `JSON.stringify` now saves the text `[REDACTED]` for
+every token, and every lookup would then match every row. Call `expose()` on
+each secret field when you persist it, and wrap the column with
+`new Secret(value)` when you read it back. `new Secret("[REDACTED]")` throws,
+so a row saved the wrong way fails loudly when it is read. The library also
+refuses `[REDACTED]` as a presented token, code or client secret before it
+asks your store, and the store contract suites now check that a lookup by
+it finds nothing and that every secret field comes back as a `Secret`. Run
+your store's contract tests after the upgrade.
+
+What changed type:
+
+- `Token.accessToken`, `RefreshToken.refreshToken`, `AuthorizationCode.code`,
+  `DeviceAuthorization.deviceCode` and `.userCode`, and
+  `ClientCredentials.clientSecret` are `Secret`. Lookup arguments
+  (`getToken(accessToken)`, `getRefreshToken`, `get(code)`,
+  `getByDeviceCode`, `getAuthenticated(id, secret)`) stay `string`.
+- Generators (`generateAccessToken`, `generateRefreshToken`, `generateCode`,
+  `generateDeviceCode`, `generateUserCode`) may return a `string` or a
+  `Secret`; their declared return type is `Promise<SecretInput>`.
+- Client: `TokenBundle.accessToken` and `.idToken`, the value
+  `RefreshTokenStorage` holds, `AuthRequestRecord.codeVerifier` and
+  `.replacesSession`, and the results of `refresh()` and `getAccessToken()`
+  are `Secret`. `clientSecret` options accept a `string` or a `Secret`.
+- BFF: `SessionData.refreshToken` and the session's tokens are `Secret`.
+  `createTestSession` still accepts plain text.
+- Identity: `DeliveryMessage.token`, `CodeDeliveryMessage.code`, the code
+  `onDeliver` receives, `CreatedToken.token`, `SignInLinkBinding.nonce`,
+  `MfaTotpRecord.secretBase32` and `.pendingSecretBase32`,
+  `MfaEnrollmentStart.base32` and `.otpauthUri`, recovery codes,
+  `GeneratedTotpSecret.base32`, `ExternalAuthTransient.codeVerifier` and
+  `OAuth2TokenResult.accessToken` are `Secret`. Provider `clientSecret` and
+  Apple's `privateKey` accept either form. `DeliveryMessage.url` stays a
+  string, since it is the link you send.
+- Wire types (`TokenResponse`, `DeviceAuthorizationResponse`) stay `string`.
+
+To write a record to JSON, use the pairs that expose and rewrap its secrets:
+`storedTokenBundle` / `restoreTokenBundle` and `storedAuthRequestRecord` /
+`restoreAuthRequestRecord` (`@udibo/oauth2/client`), `storedSessionData` /
+`restoreSessionData` (`@udibo/oauth2/hono/bff`) and
+`storedExternalAuthTransient` / `restoreExternalAuthTransient`
+(`@udibo/oauth2/identity/external`). The built-in stores already do.
+
+**What to do:** the type checker finds most sites, but not these, so search
+for them:
+
+- Template strings and `String()` around a token or code, such as
+  `` `Bearer ${token.accessToken}` `` or a cache key built from one.
+- `===` or `!==` between two secrets, which compares objects; use
+  `equals`.
+- A secret used as a `Map` key or in a `Set`.
+- Truthiness checks such as `if (!token.accessToken)`: a `Secret` is always
+  truthy, so check `isEmpty`.
+- `typeof value === "string"` checks on a field that is now a `Secret`.
+- Values passed to a parameter typed `unknown` or `any`, such as SQL
+  parameters, `JSON.stringify`, `structuredClone`, `postMessage` and
+  IndexedDB `put`. A structured clone of a `Secret` carries no value.
+- Tests that compare a secret with a string; compare `secret.expose()`.
+
+The codemod cannot make this change: whether a site needs the value or the
+redacted form depends on where the value goes.

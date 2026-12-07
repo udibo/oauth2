@@ -24,6 +24,10 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `OAuth2Types` | `udibo_oauth2::types::OAuth2Types` |  |  |
 | `Scope` | `udibo_oauth2::scope::Scope` |  | The one concrete, immutable scope set; parses with `FromStr`. |
 | `ScopeSyntaxError` | `udibo_oauth2::scope::InvalidScope` |  | The error `Scope`'s `FromStr` answers; it converts to an `invalid_scope` `OAuth2Error`. |
+| `isSecretPlaceholder` | `udibo_oauth2::secret::is_secret_placeholder` |  |  |
+| `Secret` | `udibo_oauth2::secret::SecretString` |  | Serde writes the value; `Debug` prints the placeholder. |
+| `SECRET_PLACEHOLDER` | `udibo_oauth2::secret::SECRET_PLACEHOLDER` |  |  |
+| `SecretInput` |  |  | Not ported: Rust takes `impl Into<SecretString>`. |
 | `Authorization` | `udibo_oauth2::models::Authorization` |  |  |
 | `authorizationFromClaims` | `udibo_oauth2::models::authorization_from_claims` |  |  |
 | `AuthorizationFailure` | `udibo_oauth2::models::AuthorizationFailure` |  |  |
@@ -316,8 +320,18 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `MemoryRefreshTokenStorage` | `udibo_oauth2::client::MemoryRefreshTokenStorage` | client |  |
 | `MemoryTokenStorage` | `udibo_oauth2::client::MemoryTokenStorage` | client |  |
 | `RefreshTokenStorage` | `udibo_oauth2::client::RefreshTokenStorage` | client |  |
+| `restoreAuthRequestRecord` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `restoreTokenBundle` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `StoredAuthRequestRecord` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `storedAuthRequestRecord` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `StoredTokenBundle` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `storedTokenBundle` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
 | `TokenBundle` | `udibo_oauth2::client::TokenBundle` | client |  |
 | `TokenStorage` | `udibo_oauth2::client::TokenStorage` | client |  |
+| `isSecretPlaceholder` | `udibo_oauth2::secret::is_secret_placeholder` |  |  |
+| `Secret` | `udibo_oauth2::secret::SecretString` |  | Serde writes the value; `Debug` prints the placeholder. |
+| `SECRET_PLACEHOLDER` | `udibo_oauth2::secret::SECRET_PLACEHOLDER` |  |  |
+| `SecretInput` |  |  | Not ported: Rust takes `impl Into<SecretString>`. |
 | `checkPermissions` | `udibo_oauth2::client::check_permissions` | client | Validates the answer: `subject`, the asked `resource` echoed, a boolean for each asked permission. |
 | `CheckPermissionsOptions` | `udibo_oauth2::client::CheckPermissionsOptions` | client | Validates the answer: `subject`, the asked `resource` echoed, a boolean for each asked permission. |
 | `CheckPermissionsResult` | `udibo_oauth2::client::CheckPermissionsResult` | client | Validates the answer: `subject`, the asked `resource` echoed, a boolean for each asked permission. |
@@ -455,6 +469,9 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `ExternalProfile` | `udibo_oauth2_identity::external::ExternalProfile` |  |  |
 | `ExternalProfileInput` | `udibo_oauth2_identity::external::ExternalProfileInput` |  |  |
 | `ExternalProvider` | `udibo_oauth2_identity::external::ExternalProvider` |  |  |
+| `restoreExternalAuthTransient` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `StoredExternalAuthTransient` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `storedExternalAuthTransient` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
 | `DEFAULT_MAX_TRANSIENT_AGE_MS` | `udibo_oauth2_identity::external::DEFAULT_MAX_TRANSIENT_AGE` |  | A `Duration`. |
 | `ExternalAuthFinishInput` |  |  | Not ported: `ExternalAuthFlow::finish(callback, &transient)` takes the callback URL, path or query as a string. |
 | `ExternalAuthFlow` | `udibo_oauth2_identity::external::ExternalAuthFlow` |  |  |
@@ -627,9 +644,12 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `MemorySessionStoreOptions` |  |  | Not ported: `MemorySessionStore::with_clock`, `with_refresh_lease(lease, sleep)` and `with_refresh_lock_wait(wait, sleep)`; the caller supplies the `Sleep`, since the crate picks no runtime. |
 | `RefreshLease` | `udibo_oauth2::bff::RefreshLease` | bff |  |
 | `RefreshLockStore` | `udibo_oauth2::bff::RefreshLockStore` | bff |  |
+| `restoreSessionData` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
 | `SessionData` | `udibo_oauth2::bff::SessionData` | bff |  |
 | `SessionStore` | `udibo_oauth2::bff::SessionStore` | bff |  |
 | `sessionStoreMaxAgeMs` |  |  | Not ported: `SessionStore::max_age()`. |
+| `StoredSessionData` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `storedSessionData` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
 | `supportsBackchannelLogout` |  |  | Not ported: `SessionStore::backchannel_logout()` answers the capability or `None`. |
 
 ## `@udibo/oauth2/hono/bff/testing`
