@@ -63,7 +63,9 @@ func (c *DirectClient) StartDeviceAuthorization(ctx context.Context, scope Scope
 }
 
 type PollDeviceTokenOptions struct {
-	Interval  time.Duration
+	Interval time.Duration
+	// ExpiresAt is when polling gives up, from the authorization's expires_in.
+	// When zero, polling gives up 30 minutes after it starts.
 	ExpiresAt time.Time
 	// Wait may be supplied alongside a manual Clock. It must honor cancellation.
 	Wait func(context.Context, time.Duration) error
@@ -80,6 +82,8 @@ func waitForDevicePoll(ctx context.Context, d time.Duration) error {
 	}
 }
 
+const defaultDevicePollLifetime = 30 * time.Minute
+
 // PollDeviceToken exchanges the code immediately and handles authorization_pending
 // and slow_down until the issuer responds, the code expires or ctx is canceled.
 func (c *DirectClient) PollDeviceToken(ctx context.Context, code string, o PollDeviceTokenOptions) (result *ClientToken, failure error) {
@@ -94,6 +98,9 @@ func (c *DirectClient) PollDeviceToken(ctx context.Context, code string, o PollD
 	interval = max(time.Second, interval)
 	if o.Wait == nil {
 		o.Wait = waitForDevicePoll
+	}
+	if o.ExpiresAt.IsZero() {
+		o.ExpiresAt = c.options.Clock().Add(defaultDevicePollLifetime)
 	}
 	var endpoint string
 	for {

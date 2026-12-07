@@ -65,7 +65,7 @@ func (l RateLimiter) Check(ctx context.Context, key string) (RateLimitResult, er
 func (l RateLimiter) Require(ctx context.Context, key string) error {
 	r, err := l.Check(ctx, key)
 	if err != nil {
-		return errors.Join(&AccountError{Code: "rate_limited"}, err)
+		return &AccountError{Code: "rate_limited", Cause: err}
 	}
 	if !r.Allowed {
 		return &AccountError{Code: "rate_limited", RetryAfter: r.RetryAfter}

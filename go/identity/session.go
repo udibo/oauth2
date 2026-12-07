@@ -19,8 +19,9 @@ type ListableSessions interface {
 	ListSessions(ctx context.Context, user string) ([]SessionSummary, error)
 }
 
-// RecentlyAuthenticated checks the inclusive freshness window. Unknown and
-// future authentication times cannot prove recent authentication.
+// RecentlyAuthenticated checks the inclusive freshness window. An unknown
+// time is never recent. A time after now, from another instance's clock, is
+// recent only while it is within maxAge of now.
 func RecentlyAuthenticated(authenticatedAt time.Time, maxAge time.Duration, now time.Time) bool {
-	return authenticatedAt.After(time.Unix(0, 0)) && !authenticatedAt.After(now) && now.Sub(authenticatedAt) <= maxAge
+	return authenticatedAt.After(time.Unix(0, 0)) && now.Sub(authenticatedAt).Abs() <= maxAge
 }

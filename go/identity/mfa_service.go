@@ -36,7 +36,10 @@ type MFAOptions struct {
 	// A nil window accepts one adjacent time step on either side.
 	Window            *int
 	RecoveryCodeCount int
-	Limiter           AttemptLimiter
+	// Limiter counts verify attempts per user. When nil, a process-local
+	// limiter allows ten per fifteen minutes; pass one over a shared store
+	// behind a load balancer.
+	Limiter AttemptLimiter
 	// LogOnly emits rate-limit events and admits the attempt.
 	LogOnly bool
 	OnEvent func(context.Context, MFAEvent)
@@ -52,6 +55,9 @@ func NewMFAService(o MFAOptions) (*MFAService, error) {
 	}
 	if _, err := o.TOTP.params(); err != nil {
 		return nil, err
+	}
+	if o.Limiter == nil {
+		o.Limiter = RateLimiter{Store: NewMemoryRateLimitStore(), Clock: o.Clock}
 	}
 	w := 1
 	if o.Window != nil {
@@ -152,7 +158,7 @@ func (s *MFAService) admit(ctx context.Context, user string) error {
 	if s.o.LogOnly {
 		return nil
 	}
-	return errors.Join(&AccountError{Code: "rate_limited", RetryAfter: r.RetryAfter}, err)
+	return &AccountError{Code: "rate_limited", RetryAfter: r.RetryAfter, Cause: err}
 }
 func (s *MFAService) reset(ctx context.Context, user string) {
 	if s.o.Limiter != nil {

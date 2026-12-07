@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"errors"
 	"time"
 )
 
@@ -55,14 +54,15 @@ func (s *Service[P, U]) requireLimit(ctx context.Context, l *RateLimiter, key st
 		return nil
 	}
 	err := l.Require(ctx, key)
-	var limited *AccountError
-	if errors.As(err, &limited) {
-		event.Enforced = !s.o.LogOnly || err != limited
-		event.RetryAfter = limited.RetryAfter
-		s.emit(ctx, event)
-		if !event.Enforced {
-			return nil
-		}
+	limited, ok := err.(*AccountError)
+	if !ok {
+		return err
+	}
+	event.Enforced = !s.o.LogOnly || limited.Cause != nil
+	event.RetryAfter = limited.RetryAfter
+	s.emit(ctx, event)
+	if !event.Enforced {
+		return nil
 	}
 	return err
 }

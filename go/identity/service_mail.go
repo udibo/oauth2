@@ -20,7 +20,11 @@ type DeliveryMessage struct {
 // MailOptions enables password reset and email verification. The user store
 // remains responsible for atomic password replacement and session revocation.
 type MailOptions struct {
-	DeliverCode                                    func(context.Context, CodeDeliveryMessage) error
+	DeliverCode func(context.Context, CodeDeliveryMessage) error
+	// SignInCodeLimiter counts sign-in code requests and checks per email.
+	// With neither it nor ServiceOptions.RateLimiter set and OTP configured,
+	// the service uses a process-local limiter of ten per fifteen minutes.
+	// Instances behind a load balancer need a limiter over a shared store.
 	SignInCodeLimiter                              *RateLimiter
 	BaseURL                                        string
 	SignInLinkTTL, AccountUnlockTTL                time.Duration
@@ -110,6 +114,23 @@ func (s *Service[P, U]) requestByEmail(ctx context.Context, email, purpose, bind
 			return err
 		}
 	}
+	start := s.o.Clock()
+	return s.holdToFloor(ctx, start, s.mailByEmail(ctx, email, purpose, binding, ttl))
+}
+
+// holdToFloor delays a successful answer until the failed sign-in floor has
+// passed since start, so a known address answers no slower than an unknown one.
+func (s *Service[P, U]) holdToFloor(ctx context.Context, start time.Time, err error) error {
+	if err != nil {
+		return err
+	}
+	if delay := s.floor - s.o.Clock().Sub(start); delay > 0 {
+		return s.o.Wait(ctx, delay)
+	}
+	return ctx.Err()
+}
+
+func (s *Service[P, U]) mailByEmail(ctx context.Context, email, purpose, binding string, ttl time.Duration) error {
 	user, found, err := s.o.Users.FindByEmail(ctx, email)
 	if err != nil {
 		return err
