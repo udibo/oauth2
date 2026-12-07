@@ -18,8 +18,8 @@ use url::Url;
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{
-    Active, Jwk, Provider, SignatureAlgorithm, base64url_decode, base64url_encode, jwk_thumbprint,
-    sha256,
+    Active, Jwk, Provider, SignatureAlgorithm, base64url_decode_canonical, base64url_encode,
+    jwk_thumbprint, sha256,
 };
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 
@@ -440,7 +440,7 @@ fn compact_jws(value: &HeaderValue) -> Result<CompactJws<'_>, OAuth2Error> {
 }
 
 fn decode_json(segment: &str) -> Result<Map<String, Value>, OAuth2Error> {
-    base64url_decode(segment)
+    base64url_decode_canonical(segment)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .and_then(|value| match value {
@@ -481,7 +481,7 @@ fn jwk_members(jwk: &Jwk) -> Map<String, Value> {
 }
 
 fn assert_signed(jwk: &Jwk, signing_input: &str, signature: &str) -> Result<(), OAuth2Error> {
-    let valid = base64url_decode(signature).is_ok_and(|signature| {
+    let valid = base64url_decode_canonical(signature).is_ok_and(|signature| {
         Active::verifying_key_from_jwk(SignatureAlgorithm::Es256, jwk)
             .is_ok_and(|key| Active::verify(&key, signing_input.as_bytes(), &signature))
     });

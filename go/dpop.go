@@ -227,7 +227,7 @@ func (v DPoPVerifier) VerifyProof(ctx context.Context, proof string, target DPoP
 		return nil, invalid
 	}
 	obj, err := jose.ParseSignedCompact(proof, []jose.SignatureAlgorithm{jose.ES256})
-	if err != nil {
+	if err != nil || !canonicalCompactJWS(proof) {
 		return nil, invalid
 	}
 	payload, err := obj.Verify(key.Key)

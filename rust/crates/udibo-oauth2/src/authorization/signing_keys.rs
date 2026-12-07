@@ -43,8 +43,8 @@ use serde_json::{Map, Value};
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock, epoch_seconds, is_jwt_expired};
 use crate::crypto::{
-    Active, Jwk, Provider, SignatureAlgorithm, base64url_decode, base64url_encode, jwk_thumbprint,
-    random_token,
+    Active, Jwk, Provider, SignatureAlgorithm, base64url_decode, base64url_decode_canonical,
+    base64url_encode, jwk_thumbprint, random_token,
 };
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{AccessTokenFormat, AuthenticationContext, Client, SigningAlgorithm, User};
@@ -594,7 +594,7 @@ pub fn verify_jwt(
     let jwk = jwk_from_map(public_jwk).ok()?;
     let alg = algorithm_of_jwk(&jwk).ok()?;
     let object = |part: &str| -> Option<Map<String, Value>> {
-        match serde_json::from_slice(&base64url_decode(part).ok()?).ok()? {
+        match serde_json::from_slice(&base64url_decode_canonical(part).ok()?).ok()? {
             Value::Object(map) => Some(map),
             _ => None,
         }
@@ -607,7 +607,7 @@ pub fn verify_jwt(
     if !Active::verify(
         &key,
         signing_input.as_bytes(),
-        &base64url_decode(signature).ok()?,
+        &base64url_decode_canonical(signature).ok()?,
     ) {
         return None;
     }

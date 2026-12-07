@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Map, Value};
 use udibo_oauth2::clock::{Clock, SystemClock};
-use udibo_oauth2::crypto::{PublicKeyAlgorithm, VerifyingKey, base64url_decode};
+use udibo_oauth2::crypto::{PublicKeyAlgorithm, VerifyingKey, base64url_decode_canonical};
 use udibo_oauth2::transport::HttpClient;
 
 use super::apple_client_secret::{
@@ -129,7 +129,7 @@ fn decode_json(segment: &str, what: &str) -> Result<Map<String, Value>, External
             "Apple {what} was not valid base64url JSON ({problem})."
         ))
     };
-    let bytes = base64url_decode(segment).map_err(|error| fail(describe(&error)))?;
+    let bytes = base64url_decode_canonical(segment).map_err(|error| fail(describe(&error)))?;
     match serde_json::from_slice::<Value>(&bytes) {
         Ok(Value::Object(object)) => Ok(object),
         Ok(_) => Err(fail("not a JSON object".to_owned())),
@@ -344,7 +344,7 @@ impl AppleProvider {
             ))
             .with_source(error)
         })?;
-        let signature = base64url_decode(signature)
+        let signature = base64url_decode_canonical(signature)
             .map_err(|error| provider_error(SIGNATURE_NOT_VERIFIED).with_source(error))?;
         if !key.verify(format!("{header}.{payload}").as_bytes(), &signature) {
             return Err(provider_error(SIGNATURE_NOT_VERIFIED));

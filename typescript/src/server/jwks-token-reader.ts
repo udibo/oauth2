@@ -36,6 +36,7 @@ import { assertClockSkewSeconds } from "./_clock-skew.ts";
 import { actorFromClaims } from "./_actor.ts";
 import { confirmationFromClaims } from "./_confirmation.ts";
 import { readResponseJson } from "./_response-json.ts";
+import { isCanonicalCompactJws } from "../utils/_encoding.ts";
 
 /**
  * Claims of a validated JWT access token, as defined by RFC 9068 §2.2.
@@ -329,9 +330,8 @@ interface ParsedJws {
 }
 
 function parseJws(jwt: string): ParsedJws | undefined {
-  const parts = jwt.split(".");
-  if (parts.length !== 3) return undefined;
-  const [headerPart, payloadPart, signaturePart] = parts;
+  if (!isCanonicalCompactJws(jwt)) return undefined;
+  const [headerPart, payloadPart, signaturePart] = jwt.split(".");
   try {
     const header = JSON.parse(decoder.decode(base64urlDecode(headerPart)));
     const payload = JSON.parse(decoder.decode(base64urlDecode(payloadPart)));

@@ -384,3 +384,20 @@ itself is unchanged.
 If your tests restart the provider between sign-in and logout, pin its
 signing key with `signingKey` or `IDP_SIGNING_KEY` so the old ID token still
 verifies.
+
+## Signed tokens must use canonical base64url
+
+Released in 0.114.2.
+
+Every segment of a signed token the library verifies (JWT access tokens, ID
+tokens, DPoP proofs and Apple ID tokens) must now be the one unpadded base64url
+spelling of its bytes, as RFC 7515 section 2 defines. A segment with `=`
+padding, non-zero bits after its last whole byte, or a character outside the
+base64url alphabet is refused as an invalid token, even when its decoded bytes
+would verify. Before, several strings could verify as the same token, so a
+denylist, cache or replay check keyed on the token string could be bypassed
+by re-spelling it. Go and Rust refuse the same spellings
+(`conformance/vectors/jws.json`).
+
+**What to do:** nothing, unless something re-encodes tokens after they are
+issued. Standard JOSE libraries already produce canonical tokens.

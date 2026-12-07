@@ -171,6 +171,20 @@ describe("verifyDpopProof", () => {
     expect(message).toContain("signature is invalid");
   });
 
+  it("refuses a signed proof whose signature is spelled non-canonically", async () => {
+    const key = await generateProofKey();
+    const proof = (await proofFor(key)).get("dpop")!;
+    const alphabet =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const last = alphabet.indexOf(proof.at(-1)!);
+    const respelled = proof.slice(0, -1) + alphabet[last | 1];
+    expect(respelled).not.toStrictEqual(proof);
+    const { message } = await refusal(
+      verifyDpopProof(headersWith(respelled), target, options()),
+    );
+    expect(message).toContain("single compact JWS");
+  });
+
   it.each([
     ["two proofs", "a.b.c, d.e.f"],
     ["a non-JWS value", "not-a-jws"],

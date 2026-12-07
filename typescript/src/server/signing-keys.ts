@@ -29,6 +29,7 @@ import type { AccessTokenFormat } from "../models/client.ts";
 import type { User } from "../models/user.ts";
 import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
 import type { AccessTokenRequest, TokenGenerator } from "./services/token.ts";
+import { isCanonicalCompactJws } from "../utils/_encoding.ts";
 
 /** The JWS algorithms a {@link SigningKey} can sign with. */
 export const SIGNING_ALGORITHMS = [
@@ -543,9 +544,8 @@ export async function verifyJwt(
   publicJwk: JsonWebKey,
   options: VerifyJwtOptions = {},
 ): Promise<Record<string, unknown> | undefined> {
-  const parts = jwt.split(".");
-  if (parts.length !== 3) return undefined;
-  const [headerPart, payloadPart, signaturePart] = parts;
+  if (!isCanonicalCompactJws(jwt)) return undefined;
+  const [headerPart, payloadPart, signaturePart] = jwt.split(".");
   try {
     const alg = algorithmOfJwk(publicJwk);
     const header: unknown = JSON.parse(

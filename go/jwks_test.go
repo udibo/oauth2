@@ -48,18 +48,13 @@ func TestJWSVectors(t *testing.T) {
 		t.Run(row.Name, func(t *testing.T) {
 			key := v.Keys[row.Key]
 			public := key.Public()
-			// Check the lower JWS boundary separately from the RFC 9068 verifier.
-			obj, err := jose.ParseSignedCompact(row.Token, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(key.Algorithm)})
-			valid := false
-			if err == nil {
-				payload, err := obj.Verify(public.Key)
-				if err == nil {
-					var claims map[string]json.RawMessage
-					valid = json.Unmarshal(payload, &claims) == nil && !oauth2.JWTExpired(clock(), claims["exp"], 0, false)
-				}
+			// Check the JWS layer separately from the RFC 9068 verifier.
+			claims, err := oauth2.VerifyJWT(row.Token, public, oauth2.JWTVerificationOptions{Clock: clock})
+			if err != nil {
+				t.Fatal(err)
 			}
-			if valid != row.SignatureValid {
-				t.Fatalf("JWS acceptance %v, want %v", valid, row.SignatureValid)
+			if valid := claims != nil; valid != row.SignatureValid {
+				t.Fatalf("JWS acceptance %v, want %v", claims != nil, row.SignatureValid)
 			}
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{public}})

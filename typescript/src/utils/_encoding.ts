@@ -164,3 +164,40 @@ export function decodeBase32(input: string): Uint8Array {
   }
   return decodeBits(input, BASE32_LOOKUP, 5, "base32", 6, [1, 3, 6]);
 }
+
+const BASE64URL_ALPHABET = /^[A-Za-z0-9_-]*$/;
+
+/**
+ * Whether `value` is the one unpadded base64url spelling of its bytes: only
+ * the base64url alphabet, no padding, and zero unused trailing bits.
+ */
+export function isCanonicalBase64Url(value: string): boolean {
+  if (!BASE64URL_ALPHABET.test(value)) return false;
+  const remainder = value.length % 4;
+  if (remainder === 0) return true;
+  if (remainder === 1) return false;
+  const last = BASE64URL_LOOKUP.get(value[value.length - 1])!;
+  return (last & (remainder === 2 ? 0b1111 : 0b11)) === 0;
+}
+
+/**
+ * Decodes a JWS segment, refusing every spelling but the canonical one.
+ *
+ * @throws {TypeError} when `value` is not canonical unpadded base64url.
+ */
+export function decodeCanonicalBase64Url(value: string): Uint8Array {
+  if (!isCanonicalBase64Url(value)) {
+    throw new TypeError("Not canonical unpadded base64url");
+  }
+  return decodeBase64Url(value);
+}
+
+/**
+ * Whether `value` is a compact JWS with three canonical base64url segments.
+ * RFC 7515 section 2 defines base64url without padding; refusing other
+ * spellings keeps one token from having several strings that verify.
+ */
+export function isCanonicalCompactJws(value: string): boolean {
+  const parts = value.split(".");
+  return parts.length === 3 && parts.every(isCanonicalBase64Url);
+}

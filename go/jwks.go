@@ -187,7 +187,7 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 		return nil, nil
 	}
 	jws, err := jose.ParseSignedCompact(compact, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
-	if err != nil {
+	if err != nil || !canonicalCompactJWS(compact) {
 		return nil, nil
 	}
 	for attempt := 0; attempt < 2; attempt++ {

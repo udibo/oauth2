@@ -41,8 +41,8 @@ func FuzzVerifyJWT(f *testing.F) {
 		if err != nil {
 			t.Fatalf("a malformed token must answer nil claims, not an error: %v", err)
 		}
-		if claims != nil && (string(claims["sub"]) != `"user"` || len(claims) != 2) {
-			t.Fatalf("accepted claims the key did not sign: %q %v", compact, claims)
+		if claims != nil && compact != valid {
+			t.Fatalf("accepted a spelling of the token other than the signed one: %q", compact)
 		}
 		_, _ = oauth2.VerifyJWT(compact, public, oauth2.JWTVerificationOptions{Clock: clock, Type: "at+jwt", RequireExpiry: true})
 	})
