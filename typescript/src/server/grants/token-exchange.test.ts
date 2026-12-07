@@ -1,4 +1,4 @@
-import { Secret } from "../../models/secret.ts";
+import { Secret, SECRET_PLACEHOLDER } from "../../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   InvalidClientError,
@@ -1053,6 +1053,27 @@ describe("TokenExchangeGrant", () => {
       await expect(exchange({ subject_token: "" })).rejects.toThrow(
         "invalid subject_token",
       );
+    });
+
+    it("refuses the placeholder as a subject or actor token without asking the token store", async () => {
+      const { issue, exchange, tokenService } = await setup();
+      const subjectToken = await issue({ client: app, user });
+      const getToken = vi.spyOn(tokenService, "getToken");
+
+      await expect(
+        exchange({ subject_token: SECRET_PLACEHOLDER }),
+      ).rejects.toThrow("subject_token is not active");
+      expect(getToken).not.toHaveBeenCalled();
+
+      await expect(
+        exchange({
+          subject_token: subjectToken,
+          actor_token: SECRET_PLACEHOLDER,
+          actor_token_type: ACCESS_TOKEN_TYPE,
+        }),
+      ).rejects.toThrow("actor_token is not active");
+      expect(getToken).toHaveBeenCalledTimes(1);
+      expect(getToken).toHaveBeenCalledWith(subjectToken);
     });
 
     it("refuses an expired actor token", async () => {

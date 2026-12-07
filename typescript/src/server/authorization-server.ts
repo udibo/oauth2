@@ -2859,6 +2859,7 @@ class AuthorizationServerClass<
     value: string,
     client: App["client"],
   ): Promise<void> {
+    if (isSecretPlaceholder(value)) return;
     const rotatedOut = await tokenService.getRevokedRefreshToken(value);
     if (
       rotatedOut?.rotatedAt &&

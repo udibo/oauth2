@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { Secret, SECRET_PLACEHOLDER } from "../models/secret.ts";
 import {
   MemoryTokenFlowStore,
   type TokenFlowRecord,
@@ -15,6 +16,33 @@ function setup() {
 }
 
 describe("TokenFlowService", () => {
+  it("treats the placeholder a secret prints as an unknown token without reading the store", async () => {
+    const { store, tokens } = setup();
+    const get = vi.spyOn(store, "get");
+    const markConsumed = vi.spyOn(store, "markConsumed");
+    const purpose = TokenPurpose.PasswordReset;
+    expect(await tokens.validate(purpose, SECRET_PLACEHOLDER)).toBeNull();
+    expect(await tokens.consume(purpose, SECRET_PLACEHOLDER)).toBeNull();
+    expect(await tokens.inspect(purpose, SECRET_PLACEHOLDER)).toStrictEqual({
+      status: "invalid",
+    });
+    expect(get).not.toHaveBeenCalled();
+    expect(markConsumed).not.toHaveBeenCalled();
+  });
+
+  it("accepts the token as the Secret create returned", async () => {
+    const { tokens } = setup();
+    const purpose = TokenPurpose.PasswordReset;
+    const { token } = await tokens.create({
+      purpose,
+      subject: "u1",
+      ttlMs: HOUR,
+    });
+    expect(token).toBeInstanceOf(Secret);
+    expect((await tokens.inspect(purpose, token)).status).toBe("valid");
+    expect((await tokens.consume(purpose, token))?.subject).toBe("u1");
+  });
+
   it("stores only the token hash, not the raw token", async () => {
     const { store, tokens } = setup();
     const { token } = await tokens.create({

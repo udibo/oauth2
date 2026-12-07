@@ -1029,6 +1029,9 @@ where
         value: &str,
         client: &T::Client,
     ) -> Result<(), OAuth2Error> {
+        if crate::secret::is_secret_placeholder(value) {
+            return Ok(());
+        }
         let store = context.token_store();
         let Some(rotated_out) = store.get_revoked_refresh_token(value).await? else {
             return Ok(());

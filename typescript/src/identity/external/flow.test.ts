@@ -19,6 +19,10 @@ import {
 } from "../../testing/_test_fixtures.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { DEFAULT_MAX_TRANSIENT_AGE_MS, ExternalAuthFlow } from "./flow.ts";
+import {
+  restoreExternalAuthTransient,
+  storedExternalAuthTransient,
+} from "./provider.ts";
 import { oidcProvider } from "./oidc.ts";
 import type {
   ExternalProfile,
@@ -178,6 +182,47 @@ describe("ExternalAuthFlow with the embedded OIDC provider", () => {
     );
     expect(error.code).toStrictEqual("state_mismatch");
     expect(error.message).toContain("[test-idp]");
+  });
+
+  it("finishes with a transient stored as JSON through storedExternalAuthTransient", async () => {
+    const { flow, authorize } = await createHarness();
+    const { url, transient } = await flow.start({ redirectUri });
+    const json = JSON.stringify(storedExternalAuthTransient(transient));
+    expect(json).toContain(transient.codeVerifier!.expose());
+    const restored = restoreExternalAuthTransient(JSON.parse(json));
+    const callback = await authorize(url);
+    const profile = await flow.finish({
+      params: callback,
+      transient: restored,
+    });
+    expect(profile.subject).toStrictEqual(user.id);
+  });
+
+  it("refuses a transient whose code verifier went through JSON unwrapped", async () => {
+    const { flow, authorize } = await createHarness();
+    const { url, transient } = await flow.start({ redirectUri });
+    const callback = await authorize(url);
+    const error = await rejection(
+      () =>
+        flow.finish({
+          params: callback,
+          transient: JSON.parse(JSON.stringify(transient)),
+        }),
+      ExternalAuthError,
+    );
+    expect(error.code).toStrictEqual("configuration");
+    expect(error.message).toContain("storedExternalAuthTransient");
+  });
+
+  it("keeps a transient without a code verifier as it is through storage", () => {
+    const transient = {
+      provider: "p",
+      state: "s",
+      redirectUri,
+      createdAt: 1,
+    };
+    expect(storedExternalAuthTransient(transient)).toStrictEqual(transient);
+    expect(restoreExternalAuthTransient(transient)).toStrictEqual(transient);
   });
 
   it("rejects a transient older than the default 10 minute window", async () => {
