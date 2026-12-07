@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/udibo/oauth2/go/internal/formurl"
+	"golang.org/x/net/http/httpguts"
 	"io"
 	"maps"
 	"mime"
@@ -151,6 +152,11 @@ type AuthorizationServerOptions struct {
 	ACRValues           []string
 	ErrorFormat         ErrorFormat
 	AllowLoopbackHTTP   bool
+	// DiscoveryCacheControl is the Cache-Control of both metadata documents.
+	// Empty selects no-store, because a resolver can answer differently per
+	// request. Set a shared-cache policy only when the URL alone decides the
+	// document.
+	DiscoveryCacheControl string
 }
 
 type AuthorizationServer struct {
@@ -172,6 +178,12 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	}
 	if o.EndSession != nil && o.HandleEndSession != nil {
 		return nil, errors.New("configure only one end-session callback")
+	}
+	if o.DiscoveryCacheControl == "" {
+		o.DiscoveryCacheControl = "no-store"
+	}
+	if !httpguts.ValidHeaderFieldValue(o.DiscoveryCacheControl) {
+		return nil, errors.New("invalid discovery Cache-Control")
 	}
 	policy, err := o.ProofPolicy.snapshot(o.Replay, o.Nonce)
 	if err != nil {
@@ -361,17 +373,22 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 		return
 	}
-	if endpoint == EndpointJWKS && s.options.SigningKeys != nil {
+	if (endpoint == EndpointJWKS || endpoint == EndpointOIDCMetadata) && s.options.SigningKeys == nil {
+		_ = oauthFailure("not_found").Write(w, s.options.ErrorFormat)
+		return
+	}
+	if endpoint == EndpointJWKS {
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
 			w.WriteHeader(405)
 			return
 		}
 		w.Header().Set("Content-Type", "application/jwk-set+json")
+		w.Header().Set("Cache-Control", "public, max-age=300")
 		_, _ = w.Write(s.options.SigningKeys.public)
 		return
 	}
-	if endpoint == EndpointMetadata || endpoint == EndpointOIDCMetadata && s.options.SigningKeys != nil {
+	if endpoint == EndpointMetadata || endpoint == EndpointOIDCMetadata {
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
 			w.WriteHeader(405)
@@ -411,6 +428,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			doc["scopes_supported"] = s.scopes.Tokens()
 		}
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", s.options.DiscoveryCacheControl)
 		_ = json.NewEncoder(w).Encode(doc)
 		return
 	}
@@ -452,6 +470,10 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
 	if err != nil {
+		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+			e, _ := NewError(ErrorOptions{Code: "invalid_request", Status: http.StatusRequestEntityTooLarge})
+			return nil, e
+		}
 		return nil, oauthFailure("invalid_request")
 	}
 	form := formurl.Values(string(raw))

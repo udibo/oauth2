@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"regexp"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -56,8 +57,10 @@ func TestCredentialVectors(t *testing.T) {
 		})
 	}
 	var recovery struct {
-		Format string
-		Cases  []struct{ Input, Hash, Normalized string }
+		Alphabet         string
+		Format           string
+		NormalizedLength int `json:"normalized_length"`
+		Cases            []struct{ Input, Hash, Normalized string }
 	}
 	vectors(t, "recovery-codes", &recovery)
 	for _, v := range recovery.Cases {
@@ -76,6 +79,25 @@ func TestCredentialVectors(t *testing.T) {
 			t.Fatal("invalid generated recovery code")
 		}
 		seen[code.Code] = true
+	}
+	if identity.RecoveryCodeLength != recovery.NormalizedLength {
+		t.Fatalf("RecoveryCodeLength %d", identity.RecoveryCodeLength)
+	}
+	drawn := map[rune]bool{}
+	for range 200 {
+		more, err := identity.NewRecoveryCodes(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range identity.NormalizeRecoveryCode(more[0].Code) {
+			if !strings.ContainsRune(recovery.Alphabet, c) {
+				t.Fatalf("drew %q outside the alphabet", c)
+			}
+			drawn[c] = true
+		}
+	}
+	if len(drawn) != len(recovery.Alphabet) {
+		t.Fatalf("200 codes drew %d of %d alphabet characters", len(drawn), len(recovery.Alphabet))
 	}
 	var phc struct {
 		Cases []struct {

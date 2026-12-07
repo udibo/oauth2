@@ -15,12 +15,17 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/textlen"
 )
 
 // DefaultSessionMaxAge is the lifetime of the browser session cookie.
 const DefaultSessionMaxAge = 14 * 24 * time.Hour
 
 const sessionCookie = "__Host-oauth2_session"
+
+// maxRecordedSessionIDLength counts UTF-16 code units (spec/text.yaml length-units).
+const maxRecordedSessionIDLength = 512
+
 const pendingCookie = "__Host-oauth2_login_state"
 
 type Options struct {
@@ -391,9 +396,11 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 	old := h.readBrowserCookie(r, sessionCookie)
 	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, returnTo: limitedReturnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo, h.opts.MaxReturnToLength)}
 	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
-		store.replacesSession = old
-		if h.cookieRequests != nil {
-			store.replacesSession = h.previousCookieKey(old)
+		if textlen.UTF16(old) <= maxRecordedSessionIDLength {
+			store.replacesSession = old
+			if h.cookieRequests != nil {
+				store.replacesSession = h.previousCookieKey(old)
+			}
 		}
 		old = ""
 	}

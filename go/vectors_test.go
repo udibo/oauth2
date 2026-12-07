@@ -135,7 +135,7 @@ func TestExpirySpec(t *testing.T) {
 			Required, Expired bool
 		}
 	}
-	body, err := os.ReadFile("../spec/expiry.yaml")
+	body, err := readSpecFile(t, "expiry.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,4 +245,18 @@ func TestGrantTypeVectors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func readSpecFile(t *testing.T, name string) ([]byte, error) {
+	t.Helper()
+	body, err := os.ReadFile("../spec/" + name)
+	if err == nil {
+		t.Logf("[spec:%s]", name)
+	}
+	return body, err
+}
+
+func loadSpec(t *testing.T, name string, dst any) {
+	t.Helper()
+	testvectors.LoadSpec(t, "../spec", name, dst)
 }

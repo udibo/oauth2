@@ -3,6 +3,7 @@ package oauth2
 import (
 	"errors"
 	"net/netip"
+	"net/url"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ func TestPrivateAddressVectors(t *testing.T) {
 	var v struct {
 		Cases []struct {
 			Name    string
+			URL     string
 			Address string
 			Public  bool
 		}
@@ -20,6 +22,17 @@ func TestPrivateAddressVectors(t *testing.T) {
 	testvectors.Load(t, "../conformance/vectors", "private-address", &v)
 	for _, row := range v.Cases {
 		t.Run(row.Name, func(t *testing.T) {
+			u, err := url.Parse(row.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dialed, ok, err := whatwgIPv4(u.Hostname())
+			if !ok {
+				dialed, err = netip.ParseAddr(u.Hostname())
+			}
+			if err != nil || dialed != netip.MustParseAddr(row.Address) {
+				t.Fatalf("%s dials %v (%v), want %s", row.URL, dialed, err, row.Address)
+			}
 			if got := publicPeer(netip.MustParseAddr(row.Address)); got != row.Public {
 				t.Fatalf("publicPeer(%s) = %v", row.Address, got)
 			}
@@ -60,5 +73,22 @@ func TestPrivateNetworkRefusalIsIdentifiable(t *testing.T) {
 	}
 	if _, err := client.Discover(t.Context()); !errors.Is(err, ErrPrivateNetworkRefused) {
 		t.Fatalf("private destination: %v", err)
+	}
+}
+
+func TestNumericHostsAreDialedAsTheAddressTheyName(t *testing.T) {
+	for _, host := range []string{"2130706433", "0x7f.1", "0177.0.0.1", "127.1.", "08", "1.2.3.4.5", "256.0.0.1", "0x100000000"} {
+		client, err := NewDirectClient(DirectClientOptions{Issuer: "https://" + host, ClientID: "public", Clock: time.Now, DisallowPrivateNetwork: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Discover(t.Context()); !errors.Is(err, ErrPrivateNetworkRefused) {
+			t.Errorf("%s: %v", host, err)
+		}
+	}
+	for _, host := range []string{"example.com", "foo.0xzz", "localhost"} {
+		if _, ok, err := whatwgIPv4(host); ok || err != nil {
+			t.Errorf("%s read as a number", host)
+		}
 	}
 }

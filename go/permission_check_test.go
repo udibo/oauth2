@@ -97,6 +97,7 @@ func TestPermissionCheckAnswerVectors(t *testing.T) {
 	var v struct {
 		Cases []struct {
 			Name        string
+			Rule        string
 			Permissions []string
 			Resource    *oauth2.CheckResource
 			Answer      json.RawMessage
@@ -108,8 +109,17 @@ func TestPermissionCheckAnswerVectors(t *testing.T) {
 	if len(v.Cases) == 0 {
 		t.Fatal("empty permission check fixture")
 	}
+	var spec struct{ Rules []struct{ ID string } }
+	loadSpec(t, "check.yaml", &spec)
+	rules := map[string]bool{}
+	for _, r := range spec.Rules {
+		rules[r.ID] = true
+	}
 	for _, c := range v.Cases {
 		t.Run(c.Name, func(t *testing.T) {
+			if !rules[c.Rule] {
+				t.Fatalf("rule %q is not in spec/check.yaml", c.Rule)
+			}
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write(c.Answer)

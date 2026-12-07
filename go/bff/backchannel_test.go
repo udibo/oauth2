@@ -142,3 +142,53 @@ func TestStrictSessionReplacementAcrossIssuerRedirect(t *testing.T) {
 	}
 	t.Fatal("missing strict replacement cookie")
 }
+
+type recordedAuthRequests struct {
+	oauth2.AuthRequestStorage
+	last oauth2.AuthRequestRecord
+}
+
+func (s *recordedAuthRequests) Set(ctx context.Context, key string, r oauth2.AuthRequestRecord) error {
+	s.last = r
+	return s.AuthRequestStorage.Set(ctx, key, r)
+}
+
+func TestStrictSignInRecordsASessionIDOfAtMost512UTF16Units(t *testing.T) {
+	now := func() time.Time { return time.Unix(10, 0) }
+	issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": "http://" + r.Host, "authorization_endpoint": "http://" + r.Host + "/authorize", "token_endpoint": "http://" + r.Host + "/token"})
+	}))
+	defer issuer.Close()
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer.URL, ClientID: "rp", Clock: now, AllowLoopbackHTTP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewMemorySessionStore(now, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	memory, err := oauth2.NewMemoryAuthRequestStorage(now, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := &recordedAuthRequests{AuthRequestStorage: memory}
+	h, err := New(Options{Client: client, Origin: "https://app.example", Clock: now, Sessions: store, AuthRequests: records, SessionCookieSameSite: http.SameSiteStrictMode})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		length   int
+		recorded bool
+	}{{512, true}, {513, false}} {
+		login := httptest.NewRequest(http.MethodGet, "/auth/login", nil)
+		login.AddCookie(&http.Cookie{Name: sessionCookie, Value: strings.Repeat("a", tc.length)})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, login)
+		if w.Code != 302 {
+			t.Fatal("login", w.Code, w.Body.String())
+		}
+		if (records.last.ReplacesSession != "") != tc.recorded {
+			t.Fatalf("a %d-unit session id recorded %v", tc.length, !tc.recorded)
+		}
+	}
+}
