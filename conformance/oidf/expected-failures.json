@@ -168,7 +168,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "CheckIfAuthorizationEndpointError",
     "expected-result": "failure",
-    "comment": "With consent granted automatically there is no consent page, so prompt=consent is refused with consent_required"
+    "comment": "The missing code_challenge is refused (invalid_request) before the refresh token flow can start; same PKCE deviation"
   },
   {
     "test-name": "oidcc-scope-address",

@@ -27,15 +27,6 @@
     "comment": "idp dev records no authentication assurance level, so acr_values gets no acr claim (SHOULD)"
   },
   {
-    "test-name": "oidcc-refresh-token",
-    "variant": "*",
-    "configuration-filename": "*/suite-config.json",
-    "current-block": "Verify authorization endpoint response",
-    "condition": "CheckIfAuthorizationEndpointError",
-    "expected-result": "failure",
-    "comment": "With consent granted automatically there is no consent page, so prompt=consent is refused with consent_required"
-  },
-  {
     "test-name": "oidcc-scope-email",
     "variant": "*",
     "configuration-filename": "*/suite-config.json",

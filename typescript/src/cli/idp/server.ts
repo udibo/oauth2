@@ -653,6 +653,9 @@ function sameReturnTo(a: string, b: string): boolean {
   );
 }
 
+const grantConsent: HandleConsentFn<Client> = () =>
+  Promise.resolve({ approved: true });
+
 function handleConsentFor(
   state: DevIdpState,
   request: Request,
@@ -1213,7 +1216,7 @@ export async function startDevIdentityProvider(
             authenticateUserFor(state, config, quickSignIn, authorizeRequest),
             config.consent === "prompt"
               ? handleConsentFor(state, authorizeRequest)
-              : undefined,
+              : grantConsent,
           );
         }
         case "/token":

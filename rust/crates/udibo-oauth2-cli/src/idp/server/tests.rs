@@ -548,6 +548,33 @@ async fn keeps_return_to_on_the_provider() {
 }
 
 #[tokio::test]
+async fn issues_a_code_for_prompt_consent_when_consent_is_automatic() {
+    let provider = provider(default_config()).await;
+    let session = send(
+        &provider,
+        admin("/__admin/session", &json!({ "userId": "user-alice" })),
+    )
+    .await;
+    let cookie = session.cookie();
+    let challenge = generate_code_challenge(&generate_code_verifier());
+    let authorize = format!(
+        "{}&prompt=consent",
+        authorize_uri("dev-public-client", &challenge)
+    );
+
+    let ran = send(
+        &provider,
+        get(&authorize)
+            .header("cookie", &cookie)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ran.status, StatusCode::FOUND);
+    assert!(ran.location_param("code").is_some());
+}
+
+#[tokio::test]
 async fn asks_for_consent_when_prompted_and_honours_the_decision_once() {
     let mut config = default_config();
     config.consent = ConsentMode::Prompt;
