@@ -89,7 +89,7 @@ func TestVerifyIDToken(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := client.VerifyIDToken(t.Context(), &oauth2.ClientToken{IDToken: raw, AccessToken: "access"}, "expected")
+			got, err := client.VerifyIDToken(t.Context(), &oauth2.ClientToken{IDToken: oauth2.MustSecret(raw), AccessToken: oauth2.MustSecret("access")}, "expected")
 			if (err == nil) != tc.want || (got != nil) != tc.want {
 				t.Fatal("ID token acceptance", err)
 			}
@@ -105,7 +105,7 @@ func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"token_type": "Bearer", "access_token": "access", "refresh_token": "next", "id_token": <-issued})
 	})
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: upstream.URL, TokenEndpoint: upstream.URL + "/token", ClientID: "web", ClientSecret: "secret", AllowLoopbackHTTP: true, Clock: func() time.Time { return time.UnixMilli(1000999) }})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: upstream.URL, TokenEndpoint: upstream.URL + "/token", ClientID: "web", ClientSecret: oauth2.MustSecret("secret"), AllowLoopbackHTTP: true, Clock: func() time.Time { return time.UnixMilli(1000999) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
 				issued <- raw
 				token, err := exchange()
 				if tc.valid {
-					if err != nil || token == nil || token.IDToken != raw {
+					if err != nil || token == nil || token.IDToken.Expose() != raw {
 						t.Fatal("valid response refused", err)
 					}
 					continue

@@ -55,7 +55,7 @@ func TestIssuerEndpointRoutingAndProofTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	const access = "access"
-	token := oauth2.Token{AccessToken: access, AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Resource: info, Confirmation: &oauth2.Confirmation{Thumbprint: dpop.Thumbprint()}}}
+	token := oauth2.Token{AccessToken: oauth2.MustSecret(access), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Resource: info, Confirmation: &oauth2.Confirmation{Thumbprint: dpop.Thumbprint()}}}
 	if err := store.Save(t.Context(), token); err != nil {
 		t.Fatal(err)
 	}

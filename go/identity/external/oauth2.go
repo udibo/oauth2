@@ -17,7 +17,7 @@ import (
 )
 
 type TokenResult struct {
-	AccessToken string
+	AccessToken oauth2.Secret
 	Raw         map[string]json.RawMessage
 }
 
@@ -26,7 +26,8 @@ type ProfileMapper func(context.Context, map[string]json.RawMessage, TokenResult
 type OAuth2Options struct {
 	ID, DisplayName                                        string
 	AuthorizationEndpoint, TokenEndpoint, UserInfoEndpoint string
-	ClientID, ClientSecret                                 string
+	ClientID                                               string
+	ClientSecret                                           oauth2.Secret
 	DefaultScopes                                          []string
 	ScopeSeparator                                         string
 	UsesPKCE                                               bool
@@ -47,7 +48,7 @@ type oauthProvider struct {
 }
 
 func NewOAuth2Provider(o OAuth2Options) (Provider, error) {
-	if o.ID == "" || o.ClientID == "" || o.ClientSecret == "" || o.MapProfile == nil || !httpsURL(o.AuthorizationEndpoint) || !httpsURL(o.TokenEndpoint) ||
+	if o.ID == "" || o.ClientID == "" || o.ClientSecret.IsEmpty() || o.MapProfile == nil || !httpsURL(o.AuthorizationEndpoint) || !httpsURL(o.TokenEndpoint) ||
 		o.UserInfoEndpoint != "" && !httpsURL(o.UserInfoEndpoint) || o.Issuer != "" && !httpsURL(o.Issuer) || o.RequireIssuer && o.Issuer == "" {
 		return nil, &Error{o.ID, Configuration, "invalid OAuth provider endpoints, credentials, issuer policy or profile mapper"}
 	}
@@ -149,7 +150,7 @@ func (p *oauthProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if in.Code == "" || !httpsURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier) {
 		return nil, &Error{p.o.ID, InvalidCallback, "callback lacks authorization code, redirect or required proof key"}
 	}
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret}}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret.Expose()}}
 	if in.CodeVerifier != "" {
 		form.Set("code_verifier", in.CodeVerifier)
 	}
@@ -162,17 +163,18 @@ func (p *oauthProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if err != nil {
 		return nil, err
 	}
-	token := TokenResult{AccessToken: stringField(raw, "access_token"), Raw: raw}
-	if token.AccessToken == "" {
+	access, err := oauth2.NewSecret(stringField(raw, "access_token"))
+	if err != nil || access.IsEmpty() {
 		return nil, &Error{p.o.ID, ProviderError, "provider returned no access token"}
 	}
+	token := TokenResult{AccessToken: access, Raw: raw}
 	fields := raw
 	if p.o.UserInfoEndpoint != "" {
 		req, err = http.NewRequestWithContext(ctx, http.MethodGet, p.o.UserInfoEndpoint, nil)
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+		req.Header.Set("Authorization", "Bearer "+token.AccessToken.Expose())
 		fields, err = p.request(ctx, req)
 		if err != nil {
 			return nil, err

@@ -12,20 +12,20 @@ import (
 // AuthorizationCodes runs the shared authorization-code persistence and atomic
 // claim cases. Each call to factory must return an isolated store and subject.
 func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.AuthorizationCodeStore, oauth2.GrantSubject, oauth2.Clock)) {
-	for _, id := range []string{"preserves-actor-through-save", "save-get-round-trips-authorization", "get-returns-undefined-unknown-code", "revoke-deletes-code-string", "revoke-returns-false-unknown-code", "revoke-answers-false-code-already", "revoke-claims-saved-code-exactly"} {
+	for _, id := range []string{"preserves-actor-through-save", "save-get-round-trips-authorization", "get-returns-undefined-unknown-code", "get-finds-nothing-by-placeholder-code", "revoke-deletes-code-string", "revoke-returns-false-unknown-code", "revoke-answers-false-code-already", "revoke-claims-saved-code-exactly"} {
 		t.Run("[contract:authorization-code-service/"+id+"]", func(t *testing.T) {
 			s, sub, clock := factory(t)
 			ctx := t.Context()
-			code := oauth2.AuthorizationCode{Code: "example-code", GrantSubject: sub, ExpiresAt: clock().Add(time.Minute), RedirectURI: "https://app.example/cb", Challenge: "abc", ChallengeMethod: "S256", Resource: "https://api.example", Nonce: "roundtrip"}
+			code := oauth2.AuthorizationCode{Code: oauth2.MustSecret("example-code"), GrantSubject: sub, ExpiresAt: clock().Add(time.Minute), RedirectURI: "https://app.example/cb", Challenge: "abc", ChallengeMethod: "S256", Resource: "https://api.example", Nonce: "roundtrip"}
 			get := func() *oauth2.AuthorizationCode {
-				v, err := s.GetAuthorizationCode(ctx, code.Code)
+				v, err := s.GetAuthorizationCode(ctx, code.Code.Expose())
 				if err != nil {
 					t.Fatal(err)
 				}
 				return v
 			}
 			consume := func() bool {
-				ok, err := s.ConsumeAuthorizationCode(ctx, code.Code)
+				ok, err := s.ConsumeAuthorizationCode(ctx, code.Code.Expose())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -35,6 +35,14 @@ func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.Authoriza
 			case "get-returns-undefined-unknown-code":
 				if get() != nil {
 					t.Fatal("unknown code resolved")
+				}
+				return
+			case "get-finds-nothing-by-placeholder-code":
+				if err := s.SaveAuthorizationCode(ctx, code); err != nil {
+					t.Fatal(err)
+				}
+				if v, err := s.GetAuthorizationCode(ctx, oauth2.SecretPlaceholder); err != nil || v != nil {
+					t.Fatal("placeholder resolved a code", err)
 				}
 				return
 			case "revoke-returns-false-unknown-code":
@@ -57,7 +65,7 @@ func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.Authoriza
 				}
 			case "save-get-round-trips-authorization":
 				got := get()
-				if got == nil || got.Code != code.Code || !got.ExpiresAt.Equal(code.ExpiresAt) || got.RedirectURI != code.RedirectURI || got.Challenge != code.Challenge || got.ChallengeMethod != code.ChallengeMethod || got.Resource != code.Resource || got.Nonce != code.Nonce || !got.Scope.Equal(sub.Scope) || got.Client == nil || got.Client.ClientID() != sub.Client.ClientID() || got.User == nil || got.User.UserID() != sub.User.UserID() {
+				if got == nil || !got.Code.Equal(code.Code) || !got.ExpiresAt.Equal(code.ExpiresAt) || got.RedirectURI != code.RedirectURI || got.Challenge != code.Challenge || got.ChallengeMethod != code.ChallengeMethod || got.Resource != code.Resource || got.Nonce != code.Nonce || !got.Scope.Equal(sub.Scope) || got.Client == nil || got.Client.ClientID() != sub.Client.ClientID() || got.User == nil || got.User.UserID() != sub.User.UserID() {
 					t.Fatal("changed or missing authorization code fields")
 				}
 			case "revoke-deletes-code-string":
@@ -76,7 +84,7 @@ func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.Authoriza
 				for range n {
 					wg.Go(func() {
 						<-start
-						ok, err := s.ConsumeAuthorizationCode(ctx, code.Code)
+						ok, err := s.ConsumeAuthorizationCode(ctx, code.Code.Expose())
 						if err != nil {
 							t.Error(err)
 						}

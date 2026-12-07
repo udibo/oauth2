@@ -74,7 +74,7 @@ func TestFixedClientEndpointsAndUserInfo(t *testing.T) {
 		}
 		return token
 	}
-	tok := &oauth2.ClientToken{AccessToken: "access", TokenType: "DPoP", IDToken: sign("user")}
+	tok := &oauth2.ClientToken{AccessToken: oauth2.MustSecret("access"), TokenType: "DPoP", IDToken: oauth2.MustSecret(sign("user"))}
 	info, err := c.UserInfo(t.Context(), tok, "saved")
 	if err != nil || string(info["name"]) != `"Ada"` || profiles.Load() != 2 {
 		t.Fatal(info, err, profiles.Load())
@@ -82,7 +82,7 @@ func TestFixedClientEndpointsAndUserInfo(t *testing.T) {
 	if result, err := c.UserInfo(t.Context(), tok, "wrong"); err == nil || result != nil || profiles.Load() != 2 {
 		t.Fatal("nonce did not stop request")
 	}
-	tok.IDToken = sign("other")
+	tok.IDToken = oauth2.MustSecret(sign("other"))
 	if result, err := c.UserInfo(t.Context(), tok, "saved"); err == nil || result != nil {
 		t.Fatal("mismatched UserInfo subject")
 	}

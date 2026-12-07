@@ -44,14 +44,40 @@ type Profile struct {
 }
 
 // Transient is private to the initiating browser. Keep it in a server-side
-// session or sealed cookie. Its JSON field names match the TypeScript record.
+// session or sealed cookie, written as [Transient.Stored] and read back with
+// [StoredTransient.Restore].
 type Transient struct {
+	State        string
+	CodeVerifier oauth2.Secret
+	Nonce        string
+	Provider     string
+	RedirectURI  string
+	CreatedAt    int64
+}
+
+// StoredTransient is the JSON form of a [Transient], with its verifier as
+// plain text. Its JSON field names match the TypeScript record.
+type StoredTransient struct {
 	State        string `json:"state"`
 	CodeVerifier string `json:"codeVerifier,omitempty"`
 	Nonce        string `json:"nonce,omitempty"`
 	Provider     string `json:"provider"`
 	RedirectURI  string `json:"redirectUri"`
 	CreatedAt    int64  `json:"createdAt"`
+}
+
+// Stored exposes the verifier for a store to write.
+func (t Transient) Stored() StoredTransient {
+	return StoredTransient{State: t.State, CodeVerifier: t.CodeVerifier.Expose(), Nonce: t.Nonce, Provider: t.Provider, RedirectURI: t.RedirectURI, CreatedAt: t.CreatedAt}
+}
+
+// Restore wraps the verifier again, refusing [oauth2.SecretPlaceholder].
+func (t StoredTransient) Restore() (Transient, error) {
+	verifier, err := oauth2.NewSecret(t.CodeVerifier)
+	if err != nil {
+		return Transient{}, err
+	}
+	return Transient{State: t.State, CodeVerifier: verifier, Nonce: t.Nonce, Provider: t.Provider, RedirectURI: t.RedirectURI, CreatedAt: t.CreatedAt}, nil
 }
 
 type ProviderInfo struct {
@@ -135,8 +161,8 @@ func (f *Flow) Start(ctx context.Context, o StartOptions) (*StartResult, error) 
 	tr := Transient{State: state, Provider: f.info.ID, RedirectURI: o.RedirectURI}
 	input := AuthorizationInput{RedirectURI: o.RedirectURI, State: state, Scopes: slices.Clone(scopes), Prompt: o.Prompt}
 	if f.info.UsesPKCE {
-		tr.CodeVerifier = oauth2.NewVerifier()
-		input.CodeChallenge = oauth2.S256Challenge(tr.CodeVerifier)
+		tr.CodeVerifier = oauth2.MustSecret(oauth2.NewVerifier())
+		input.CodeChallenge = oauth2.S256Challenge(tr.CodeVerifier.Expose())
 	}
 	if f.info.UsesNonce {
 		tr.Nonce = oauth2.NewVerifier()
@@ -167,7 +193,7 @@ func (f *Flow) Finish(ctx context.Context, q url.Values, tr Transient) (*Profile
 	if now.Before(created) || !now.Before(created.Add(f.options.MaxTransientAge)) {
 		return nil, &Error{id, TransientExpired, "sign-in attempt is outside its lifetime"}
 	}
-	if !httpsURL(tr.RedirectURI) || f.info.UsesPKCE && !oauth2.ValidVerifier(tr.CodeVerifier) || f.info.UsesNonce && tr.Nonce == "" {
+	if !httpsURL(tr.RedirectURI) || f.info.UsesPKCE && !oauth2.ValidVerifier(tr.CodeVerifier.Expose()) || f.info.UsesNonce && tr.Nonce == "" {
 		return nil, &Error{id, InvalidCallback, "sign-in attempt is missing its callback binding"}
 	}
 	for _, k := range []string{"state", "code", "iss", "error", "error_description"} {
@@ -187,7 +213,7 @@ func (f *Flow) Finish(ctx context.Context, q url.Values, tr Transient) (*Profile
 	if q.Get("code") == "" {
 		return nil, &Error{id, InvalidCallback, "callback has no authorization code"}
 	}
-	input := ProfileInput{Code: q.Get("code"), RedirectURI: tr.RedirectURI, CodeVerifier: tr.CodeVerifier, Nonce: tr.Nonce}
+	input := ProfileInput{Code: q.Get("code"), RedirectURI: tr.RedirectURI, CodeVerifier: tr.CodeVerifier.Expose(), Nonce: tr.Nonce}
 	if q.Has("iss") {
 		iss := q.Get("iss")
 		if iss == "" {

@@ -25,8 +25,8 @@ func (f TestSessions) Create(ctx context.Context, s Session) (*http.Cookie, erro
 	if s.UpdatedAt == 0 {
 		s.UpdatedAt = now.UnixMilli()
 	}
-	if s.Tokens.AccessToken == "" {
-		s.Tokens.AccessToken = cookieID()
+	if s.Tokens.AccessToken.IsEmpty() {
+		s.Tokens.AccessToken = oauth2.MustSecret(cookieID())
 	}
 	if s.Tokens.TokenType == "" {
 		s.Tokens.TokenType = "Bearer"
@@ -63,7 +63,7 @@ func (f TestSessions) CreateAuthenticated(ctx context.Context, o AuthenticatedSe
 	}
 	end := f.Handler.opts.Clock().Add(o.Lifetime)
 	ms := end.UnixMilli()
-	token := oauth2.Token{AccessToken: cookieID(), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: o.Subject, ExpiresAt: &end}}
+	token := oauth2.Token{AccessToken: oauth2.MustSecret(cookieID()), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: o.Subject, ExpiresAt: &end}}
 	cookie, err := f.Create(ctx, Session{User: o.Claims, Tokens: TokenBundle{AccessToken: token.AccessToken, AccessTokenExpiresAt: &ms, Scope: o.Subject.Scope}})
 	if err != nil {
 		return nil, err

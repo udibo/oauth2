@@ -86,7 +86,7 @@ func tsServer(t *testing.T) string {
 func TestMachineTokenAgainstTypeScript(t *testing.T) {
 	origin := tsServer(t)
 	now := func() time.Time { return time.Unix(1767225600, 0) }
-	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, ClientID: "service", ClientSecret: "service-secret", Clock: now, AllowLoopbackHTTP: true})
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, ClientID: "service", ClientSecret: oauth2.MustSecret("service-secret"), Clock: now, AllowLoopbackHTTP: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestMachineTokenAgainstTypeScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if token.AccessToken == "" || token.ExpiresAt == nil || !token.ExpiresAt.After(now()) {
+	if token.AccessToken.Expose() == "" || token.ExpiresAt == nil || !token.ExpiresAt.After(now()) {
 		t.Fatal("invalid machine token")
 	}
 	reader := &oauth2.IntrospectionTokenReader{Client: client, Issuer: origin, Lookup: oauth2.ModelLookup{Client: func(ctx context.Context, id string) (oauth2.Client, error) {
@@ -117,7 +117,7 @@ func TestMachineTokenAgainstTypeScript(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+		req.Header.Set("Authorization", "Bearer "+token.AccessToken.Expose())
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

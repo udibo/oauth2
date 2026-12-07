@@ -82,13 +82,13 @@ func TestTransactionalStore(t *testing.T) {
 			device := tc.device
 			s, sub, now := memoryFixture(t)
 			ctx := t.Context()
-			token := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: "collision"}
+			token := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret("collision")}
 			token.Resource = "original"
 			if err := s.Save(ctx, token); err != nil {
 				t.Fatal(err)
 			}
-			code := oauth2.AuthorizationCode{GrantSubject: sub, Code: "code", ExpiresAt: now().Add(time.Minute)}
-			d := oauth2.DeviceAuthorization{GrantSubject: sub, DeviceCode: "device", UserCode: "CODE", Interval: 5 * time.Second, ExpiresAt: code.ExpiresAt, Authorized: true}
+			code := oauth2.AuthorizationCode{GrantSubject: sub, Code: oauth2.MustSecret("code"), ExpiresAt: now().Add(time.Minute)}
+			d := oauth2.DeviceAuthorization{GrantSubject: sub, DeviceCode: oauth2.MustSecret("device"), UserCode: oauth2.MustSecret("CODE"), Interval: 5 * time.Second, ExpiresAt: code.ExpiresAt, Authorized: true}
 			exchange := func() (oauth2.CodeExchange, error) { return s.ExchangeCode(ctx, "code", code, token) }
 			if device {
 				if err := s.SaveDeviceAuthorization(ctx, d); err != nil {
@@ -115,7 +115,7 @@ func TestTransactionalStore(t *testing.T) {
 			if err != nil || old == nil || old.Resource != "original" {
 				t.Fatal("failed insert overwrote the existing token", err)
 			}
-			token.AccessToken = "new"
+			token.AccessToken = oauth2.MustSecret("new")
 			winner, err := exchange()
 			if err != nil || winner.Kind != oauth2.Exchanged {
 				t.Fatalf("retry failed: %v (kind %v)", err, winner.Kind)
@@ -139,7 +139,7 @@ func TestTokenLookupErrors(t *testing.T) {
 	s, sub, _ := memoryFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := s.Save(ctx, oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: "cancelled"}); !errors.Is(err, context.Canceled) {
+	if err := s.Save(ctx, oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret("cancelled")}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	r, err := s.GetToken(t.Context(), "cancelled")
@@ -151,7 +151,7 @@ func TestTokenLookupErrors(t *testing.T) {
 func TestMemoryReaderContract(t *testing.T) {
 	store, subject, clock := memoryFixture(t)
 	expiry := clock().Add(time.Hour)
-	issued := oauth2.Token{AccessToken: "issued", AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: subject, ExpiresAt: &expiry}}
+	issued := oauth2.Token{AccessToken: oauth2.MustSecret("issued"), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: subject, ExpiresAt: &expiry}}
 	if err := store.Save(t.Context(), issued); err != nil {
 		t.Fatal(err)
 	}

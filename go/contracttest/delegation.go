@@ -24,7 +24,7 @@ func Delegation(t *testing.T, fresh func(*testing.T) (oauth2.TokenStore, oauth2.
 				actor         *oauth2.Actor
 			}
 			for _, n := range []node{{"parent", "", nil}, {"child", "parent", first}, {"grandchild", "child", second}} {
-				tok := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Actor: n.actor}, AccessToken: n.value}
+				tok := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Actor: n.actor}, AccessToken: oauth2.MustSecret(n.value)}
 				if n.parent != "" {
 					tok.ExchangedFrom = hash(n.parent)
 				}

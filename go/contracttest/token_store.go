@@ -28,8 +28,8 @@ type tokenCase struct {
 func (f *tokenCase) token(name, family string) oauth2.Token {
 	return oauth2.Token{
 		AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: f.sub, ExpiresAt: new(f.at.Add(time.Minute))},
-		AccessToken:        "access-" + name,
-		Refresh:            &oauth2.RefreshCredential{Value: "refresh-" + name, FamilyID: family, FamilyCreatedAt: new(f.at), ExpiresAt: new(f.at.Add(time.Hour))},
+		AccessToken:        oauth2.MustSecret("access-" + name),
+		Refresh:            &oauth2.RefreshCredential{Value: oauth2.MustSecret("refresh-" + name), FamilyID: family, FamilyCreatedAt: new(f.at), ExpiresAt: new(f.at.Add(time.Hour))},
 	}
 }
 
@@ -41,7 +41,7 @@ func (f *tokenCase) save(v oauth2.Token) {
 }
 func (f *tokenCase) access(v oauth2.Token) *oauth2.Token {
 	f.t.Helper()
-	t, err := f.store.GetToken(f.ctx, v.AccessToken)
+	t, err := f.store.GetToken(f.ctx, v.AccessToken.Expose())
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func (f *tokenCase) access(v oauth2.Token) *oauth2.Token {
 }
 func (f *tokenCase) refresh(v oauth2.Token) *oauth2.Token {
 	f.t.Helper()
-	t, err := f.store.GetRefreshToken(f.ctx, v.Refresh.Value)
+	t, err := f.store.GetRefreshToken(f.ctx, v.Refresh.Value.Expose())
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func (f *tokenCase) refresh(v oauth2.Token) *oauth2.Token {
 }
 func (f *tokenCase) tomb(v oauth2.Token) *oauth2.Token {
 	f.t.Helper()
-	t, err := f.store.GetRevokedRefreshToken(f.ctx, v.Refresh.Value)
+	t, err := f.store.GetRevokedRefreshToken(f.ctx, v.Refresh.Value.Expose())
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func (f *tokenCase) live(v oauth2.Token, want bool) {
 }
 func (f *tokenCase) rotate(parent, next oauth2.Token, want bool) {
 	f.t.Helper()
-	ok, err := f.store.Rotate(f.ctx, parent.Refresh.Value, next)
+	ok, err := f.store.Rotate(f.ctx, parent.Refresh.Value.Expose(), next)
 	if err != nil || ok != want {
 		f.t.Fatalf("rotate %s: %v, %v; want %v", parent.AccessToken, ok, err, want)
 	}
@@ -82,7 +82,7 @@ func (f *tokenCase) revoke(v oauth2.Token, hint oauth2.TokenHint, want bool) {
 	if hint == oauth2.RefreshTokenHint {
 		key = v.Refresh.Value
 	}
-	ok, err := f.store.Revoke(f.ctx, key, hint)
+	ok, err := f.store.Revoke(f.ctx, key.Expose(), hint)
 	if err != nil || ok != want {
 		f.t.Fatalf("revoke %s: %v, %v; want %v", key, ok, err, want)
 	}
@@ -117,7 +117,7 @@ func (f *tokenCase) familyLive(family string, want bool) {
 }
 func (f *tokenCase) grace(v oauth2.Token, window time.Duration, want bool) {
 	f.t.Helper()
-	ok, err := f.store.IsWithinReplayGrace(f.ctx, v.Refresh.Value, window)
+	ok, err := f.store.IsWithinReplayGrace(f.ctx, v.Refresh.Value.Expose(), window)
 	if err != nil || ok != want {
 		f.t.Fatalf("isWithinReplayGrace: %v, %v; want %v", ok, err, want)
 	}
@@ -222,8 +222,20 @@ func tokenLookups(run tokenTest) {
 		v := f.token("member", "family")
 		f.save(v)
 		r := f.refresh(v)
-		if r == nil || r.Client == nil || r.Client.ClientID() != v.Client.ClientID() || r.Refresh == nil || r.Refresh.Value != v.Refresh.Value || r.Refresh.ExpiresAt == nil || !r.Refresh.ExpiresAt.Equal(*v.Refresh.ExpiresAt) {
+		if r == nil || r.Client == nil || r.Client.ClientID() != v.Client.ClientID() || r.Refresh == nil || !r.Refresh.Value.Equal(v.Refresh.Value) || r.Refresh.ExpiresAt == nil || !r.Refresh.ExpiresAt.Equal(*v.Refresh.ExpiresAt) {
 			f.t.Fatal("refresh lookup lost credential fields")
+		}
+	})
+	run("save-gettoken/finds-nothing-by-placeholder-access-token", func(f *tokenCase) {
+		f.save(f.token("placeholder-access", "placeholder-family"))
+		if t, err := f.store.GetToken(f.ctx, oauth2.SecretPlaceholder); err != nil || t != nil {
+			f.t.Fatal("placeholder found a token", err)
+		}
+	})
+	run("save-getrefreshtoken/finds-nothing-by-placeholder-refresh-token", func(f *tokenCase) {
+		f.save(f.token("placeholder-refresh", "placeholder-family"))
+		if t, err := f.store.GetRefreshToken(f.ctx, oauth2.SecretPlaceholder); err != nil || t != nil {
+			f.t.Fatal("placeholder found a refresh token", err)
 		}
 	})
 	run("save-getrefreshtoken/returns-undefined-unknown-refresh-token", func(f *tokenCase) {
@@ -264,7 +276,7 @@ func tokenLookups(run tokenTest) {
 		for range n {
 			wg.Go(func() {
 				<-start
-				ok, err := f.store.Revoke(f.ctx, v.Refresh.Value, oauth2.RefreshTokenHint)
+				ok, err := f.store.Revoke(f.ctx, v.Refresh.Value.Expose(), oauth2.RefreshTokenHint)
 				if err != nil {
 					f.t.Error(err)
 				}
@@ -320,8 +332,8 @@ func codeBindings(run tokenTest) {
 		first, second := f.token("a", ""), f.token("b", "")
 		first.Refresh = nil
 		second.Refresh = nil
-		first.Code = "code"
-		second.Code = "code"
+		first.Code = oauth2.MustSecret("code")
+		second.Code = oauth2.MustSecret("code")
 		f.save(first)
 		f.save(second)
 		f.revokeCode(nil, nil, true)
@@ -347,7 +359,7 @@ func codeBindings(run tokenTest) {
 	} {
 		run("revokecode/"+tc.id, func(f *tokenCase) {
 			v := f.token("original", "fam")
-			v.Code = "code"
+			v.Code = oauth2.MustSecret("code")
 			if !tc.unbound {
 				v.CodeVerifierHash = "bound-verifier"
 			}
@@ -389,7 +401,7 @@ func refreshFamilies(run tokenTest) {
 		f.save(v)
 		f.revoke(v, oauth2.RefreshTokenHint, true)
 		r := f.tomb(v)
-		if r == nil || r.Refresh == nil || r.Refresh.FamilyID != v.Refresh.FamilyID || r.Refresh.Value != v.Refresh.Value {
+		if r == nil || r.Refresh == nil || r.Refresh.FamilyID != v.Refresh.FamilyID || !r.Refresh.Value.Equal(v.Refresh.Value) {
 			f.t.Fatal("missing tombstone or family")
 		}
 	})
@@ -437,7 +449,7 @@ func refreshFamilies(run tokenTest) {
 		f.save(revoked)
 		f.revoke(revoked, oauth2.RefreshTokenHint, true)
 		for _, parent := range []oauth2.Token{v, revoked} {
-			candidate := f.token("candidate-"+parent.AccessToken, "fam")
+			candidate := f.token("candidate-"+parent.AccessToken.Expose(), "fam")
 			f.rotate(parent, candidate, false)
 			f.live(candidate, false)
 			if f.tomb(candidate) != nil {
@@ -458,7 +470,7 @@ func refreshFamilies(run tokenTest) {
 	})
 	rotation("revokes-rotated-successors-replayed-codes", func(f *tokenCase) {
 		v, n, last := f.token("v", "fam"), f.token("n", "fam"), f.token("last", "fam")
-		v.Code = "code"
+		v.Code = oauth2.MustSecret("code")
 		f.save(v)
 		f.rotate(v, n, true)
 		f.rotate(n, last, true)

@@ -109,7 +109,7 @@ func checkStoredResource(ctx context.Context, store TokenStore, t *Token, expect
 		if t.Refresh != nil && t.Refresh.FamilyID != "" {
 			_, err = store.RevokeFamily(ctx, t.Refresh.FamilyID)
 		} else {
-			_, err = store.Revoke(ctx, t.AccessToken, AccessTokenHint)
+			_, err = store.Revoke(ctx, t.AccessToken.Expose(), AccessTokenHint)
 		}
 		return errors.Join(errors.New("token store changed the approved resource"), err)
 	}
@@ -131,11 +131,11 @@ func checkStoredResource(ctx context.Context, store TokenStore, t *Token, expect
 		}
 		return nil
 	}
-	if err := check(store.GetToken(ctx, t.AccessToken)); err != nil {
+	if err := check(store.GetToken(ctx, t.AccessToken.Expose())); err != nil {
 		return err
 	}
 	if t.Refresh != nil {
-		return check(store.GetRefreshToken(ctx, t.Refresh.Value))
+		return check(store.GetRefreshToken(ctx, t.Refresh.Value.Expose()))
 	}
 	return nil
 }

@@ -53,17 +53,20 @@ func (s *AuthorizationServer) startDevice(ctx context.Context, c *AuthenticatedC
 		raw[i] = alphabet[b&31]
 	}
 	userCode := string(raw[:4]) + "-" + string(raw[4:])
-	d := DeviceAuthorization{GrantSubject: GrantSubject{Client: c.Registration.Client, Scope: scope}, DeviceCode: randomCredential(), UserCode: userCode, ExpiresAt: s.options.Services.Clock().Add(grant.Lifetime), Interval: grant.Interval}
+	d := DeviceAuthorization{GrantSubject: GrantSubject{Client: c.Registration.Client, Scope: scope}, DeviceCode: secret(randomCredential()), UserCode: secret(userCode), ExpiresAt: s.options.Services.Clock().Add(grant.Lifetime), Interval: grant.Interval}
 	if err := s.options.Services.DeviceCodes.SaveDeviceAuthorization(ctx, d); err != nil {
 		return nil, err
 	}
-	return map[string]any{"device_code": d.DeviceCode, "user_code": d.UserCode, "expires_in": int64(grant.Lifetime / time.Second), "interval": int64(grant.Interval / time.Second), "verification_uri": grant.VerificationURI}, nil
+	return map[string]any{"device_code": d.DeviceCode.Expose(), "user_code": d.UserCode.Expose(), "expires_in": int64(grant.Lifetime / time.Second), "interval": int64(grant.Interval / time.Second), "verification_uri": grant.VerificationURI}, nil
 }
 
 func (g DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	presented := r.Form.Get("device_code")
 	if presented == "" {
 		return nil, oauthFailure("invalid_request")
+	}
+	if IsSecretPlaceholder(presented) {
+		return nil, oauthFailure("invalid_grant")
 	}
 	store := s.DeviceCodes
 	key := ByDeviceCode(presented)
@@ -119,7 +122,7 @@ func (g DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 		if saved.Refresh != nil && saved.Refresh.FamilyID != "" {
 			_, err = store.RevokeFamily(ctx, saved.Refresh.FamilyID)
 		} else {
-			_, err = store.Revoke(ctx, saved.AccessToken, AccessTokenHint)
+			_, err = store.Revoke(ctx, saved.AccessToken.Expose(), AccessTokenHint)
 		}
 		return nil, errors.Join(errors.New("device exchange discarded the approved grant"), err)
 	}

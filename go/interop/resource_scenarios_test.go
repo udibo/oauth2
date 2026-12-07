@@ -28,7 +28,7 @@ func sharedBearerScenarios(t *testing.T, run scenarioRun) {
 		t.Fatal(err)
 	}
 	clock := func() time.Time { return time.Unix(1767225600, 0) }
-	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, Clock: clock, ClientID: "service", ClientSecret: "service-secret", AllowLoopbackHTTP: true})
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, Clock: clock, ClientID: "service", ClientSecret: oauth2.MustSecret("service-secret"), AllowLoopbackHTTP: true})
 	if err != nil {
 		t.Fatal(err)
 	}

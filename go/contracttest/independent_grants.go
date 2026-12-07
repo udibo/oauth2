@@ -52,7 +52,7 @@ func exchanged(out oauth2.CodeExchange, err error, expected string) (bool, error
 	}
 	switch out.Kind {
 	case oauth2.Exchanged:
-		if out.Token == nil || out.Token.AccessToken != expected {
+		if out.Token == nil || out.Token.AccessToken.Expose() != expected {
 			return false, errors.New("exchange did not return the winning token")
 		}
 		return true, nil
@@ -68,7 +68,7 @@ func exchanged(out oauth2.CodeExchange, err error, expected string) (bool, error
 func IndependentCodeExchange(t *testing.T, open OpenGrantHandle[IndependentCodeStore], sub oauth2.GrantSubject, clock oauth2.Clock) {
 	expiresAt := clock().Add(time.Hour)
 	code := func(id string) oauth2.AuthorizationCode {
-		return oauth2.AuthorizationCode{Code: id, GrantSubject: sub, ExpiresAt: expiresAt}
+		return oauth2.AuthorizationCode{Code: oauth2.MustSecret(id), GrantSubject: sub, ExpiresAt: expiresAt}
 	}
 	runGrantCases(t, open, sub, grantCase[IndependentCodeStore]{
 		suite: "code-exchange", restart: "exchanges-code-after-writer-closes", race: "hands-code-exactly-n-handles",
@@ -77,7 +77,7 @@ func IndependentCodeExchange(t *testing.T, open OpenGrantHandle[IndependentCodeS
 		},
 		claim: func(ctx context.Context, s IndependentCodeStore, id string, token oauth2.Token) (bool, error) {
 			out, err := s.ExchangeCode(ctx, id, code(id), token)
-			return exchanged(out, err, token.AccessToken)
+			return exchanged(out, err, token.AccessToken.Expose())
 		},
 		checkSpent: func(ctx context.Context, s IndependentCodeStore, id string) error {
 			c, err := s.GetAuthorizationCode(ctx, id)
@@ -93,7 +93,7 @@ func IndependentCodeExchange(t *testing.T, open OpenGrantHandle[IndependentCodeS
 func IndependentDeviceCodeExchange(t *testing.T, open OpenGrantHandle[IndependentDeviceStore], sub oauth2.GrantSubject, clock oauth2.Clock) {
 	expiresAt := clock().Add(time.Hour)
 	code := func(id string) oauth2.DeviceAuthorization {
-		return oauth2.DeviceAuthorization{DeviceCode: id, UserCode: "user-" + id, GrantSubject: sub, Authorized: true, ExpiresAt: expiresAt}
+		return oauth2.DeviceAuthorization{DeviceCode: oauth2.MustSecret(id), UserCode: oauth2.MustSecret("user-" + id), GrantSubject: sub, Authorized: true, ExpiresAt: expiresAt}
 	}
 	runGrantCases(t, open, sub, grantCase[IndependentDeviceStore]{
 		suite: "device-code-exchange", restart: "exchanges-authorization-after-writer-closes", race: "hands-authorization-exactly-n-handles",
@@ -102,10 +102,10 @@ func IndependentDeviceCodeExchange(t *testing.T, open OpenGrantHandle[Independen
 		},
 		claim: func(ctx context.Context, s IndependentDeviceStore, id string, token oauth2.Token) (bool, error) {
 			out, err := s.ExchangeDeviceCode(ctx, id, code(id), token)
-			return exchanged(out, err, token.AccessToken)
+			return exchanged(out, err, token.AccessToken.Expose())
 		},
 		checkSpent: func(ctx context.Context, s IndependentDeviceStore, id string) error {
-			for _, key := range []oauth2.DeviceKey{oauth2.ByDeviceCode(id), oauth2.ByUserCode(code(id).UserCode)} {
+			for _, key := range []oauth2.DeviceKey{oauth2.ByDeviceCode(id), oauth2.ByUserCode(code(id).UserCode.Expose())} {
 				c, err := s.GetDeviceAuthorization(ctx, key)
 				if err != nil {
 					return err
@@ -125,7 +125,7 @@ func IndependentRefreshRotation(t *testing.T, open OpenGrantHandle[IndependentRo
 	runGrantCases(t, open, sub, grantCase[IndependentRotationStore]{
 		suite: "token-rotation", restart: "rotates-token-after-writer-closes", race: "one-successor-n-handles",
 		save: func(ctx context.Context, s IndependentRotationStore, id string) error {
-			return s.Save(ctx, oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: "parent-" + id, Refresh: &oauth2.RefreshCredential{Value: id, FamilyID: id}})
+			return s.Save(ctx, oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret("parent-" + id), Refresh: &oauth2.RefreshCredential{Value: oauth2.MustSecret(id), FamilyID: id}})
 		},
 		claim: func(ctx context.Context, s IndependentRotationStore, id string, token oauth2.Token) (bool, error) {
 			return s.Rotate(ctx, id, token)
@@ -145,7 +145,7 @@ func IndependentRefreshRotation(t *testing.T, open OpenGrantHandle[IndependentRo
 			return err
 		},
 		checkSuccessor: func(ctx context.Context, s IndependentRotationStore, token oauth2.Token, won bool) error {
-			r, err := s.GetRefreshToken(ctx, token.Refresh.Value)
+			r, err := s.GetRefreshToken(ctx, token.Refresh.Value.Expose())
 			if err == nil && (r != nil) != won {
 				return errors.New("successor refresh index disagrees with rotation")
 			}
@@ -186,9 +186,9 @@ func runGrantCases[S oauth2.TokenReader](t *testing.T, open OpenGrantHandle[S], 
 			}
 			for i, h := range handles {
 				go func() {
-					tok := oauth2.Token{AccessToken: fmt.Sprintf("%s-%d", parent, i), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}}
+					tok := oauth2.Token{AccessToken: oauth2.MustSecret(fmt.Sprintf("%s-%d", parent, i)), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}}
 					if c.checkSuccessor != nil {
-						tok.Refresh = &oauth2.RefreshCredential{Value: "refresh-" + tok.AccessToken, FamilyID: parent}
+						tok.Refresh = &oauth2.RefreshCredential{Value: oauth2.MustSecret("refresh-" + tok.AccessToken.Expose()), FamilyID: parent}
 					}
 					<-start
 					won, err := c.claim(ctx, h, parent, tok)
@@ -210,8 +210,8 @@ func runGrantCases[S oauth2.TokenReader](t *testing.T, open OpenGrantHandle[S], 
 				if r.won {
 					wins++
 				}
-				token, err := reader.GetToken(ctx, r.token.AccessToken)
-				if err != nil || (token != nil) != r.won || token != nil && token.AccessToken != r.token.AccessToken {
+				token, err := reader.GetToken(ctx, r.token.AccessToken.Expose())
+				if err != nil || (token != nil) != r.won || token != nil && !token.AccessToken.Equal(r.token.AccessToken) {
 					t.Fatalf("stored access token disagrees with claim: won=%v err=%v", r.won, err)
 				}
 				if c.checkSuccessor != nil {

@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"github.com/udibo/oauth2/go"
 	"time"
 )
 
@@ -72,10 +73,10 @@ func NewMFAService(o MFAOptions) (*MFAService, error) {
 	return &MFAService{o: o, window: w}, nil
 }
 
-type MFAEnrollment struct{ Secret, ProvisioningURI string }
+type MFAEnrollment struct{ Secret, ProvisioningURI oauth2.Secret }
 type MFAConfirmation struct {
 	Confirmed     bool
-	RecoveryCodes []string
+	RecoveryCodes []oauth2.Secret
 }
 type MFAMethod string
 
@@ -106,10 +107,10 @@ func (s *MFAService) Status(ctx context.Context, user string) (MFAStatus, error)
 	if err != nil {
 		return "", err
 	}
-	if r != nil && r.Secret != "" {
+	if r != nil && r.Secret.Expose() != "" {
 		return MFAActive, nil
 	}
-	if r != nil && r.Pending != "" {
+	if r != nil && r.Pending.Expose() != "" {
 		return MFAPending, nil
 	}
 	return MFANone, nil
@@ -127,7 +128,7 @@ func (s *MFAService) StartEnrollment(ctx context.Context, user, issuer, account 
 	if err := s.o.Store.StartMFA(ctx, user, secret); err != nil {
 		return nil, err
 	}
-	return &MFAEnrollment{secret, uri}, nil
+	return &MFAEnrollment{oauth2.MustSecret(secret), oauth2.MustSecret(uri)}, nil
 }
 
 func (s *MFAService) emit(ctx context.Context, event MFAEvent) {
@@ -165,12 +166,12 @@ func (s *MFAService) reset(ctx context.Context, user string) {
 		_ = s.o.Limiter.Reset(ctx, "mfa:verify:"+user)
 	}
 }
-func (s *MFAService) recoverySet() ([]string, []string, error) {
+func (s *MFAService) recoverySet() ([]oauth2.Secret, []string, error) {
 	codes, err := NewRecoveryCodes(s.o.RecoveryCodeCount)
 	if err != nil {
 		return nil, nil, err
 	}
-	plain, hashes := make([]string, len(codes)), make([]string, len(codes))
+	plain, hashes := make([]oauth2.Secret, len(codes)), make([]string, len(codes))
 	for i, c := range codes {
 		plain[i], hashes[i] = c.Code, c.Hash
 	}
@@ -191,13 +192,13 @@ func (s *MFAService) ConfirmEnrollment(ctx context.Context, user, code string) (
 	if err != nil || r == nil {
 		return MFAConfirmation{}, err
 	}
-	if r.Secret != "" {
+	if r.Secret.Expose() != "" {
 		return MFAConfirmation{}, &AccountError{Code: "mfa_already_enrolled"}
 	}
-	if r.Pending == "" {
+	if r.Pending.Expose() == "" {
 		return MFAConfirmation{}, nil
 	}
-	step, ok, err := s.match(r.Pending, code)
+	step, ok, err := s.match(r.Pending.Expose(), code)
 	if err != nil || !ok {
 		return MFAConfirmation{}, err
 	}
@@ -205,7 +206,7 @@ func (s *MFAService) ConfirmEnrollment(ctx context.Context, user, code string) (
 	if err != nil {
 		return MFAConfirmation{}, err
 	}
-	ok, err = s.o.Store.ConfirmMFA(ctx, user, r.Pending, step, hashes)
+	ok, err = s.o.Store.ConfirmMFA(ctx, user, r.Pending.Expose(), step, hashes)
 	if err != nil || !ok {
 		return MFAConfirmation{}, err
 	}
@@ -228,14 +229,14 @@ func (s *MFAService) Verify(ctx context.Context, user, code string, method MFAMe
 		return MFAVerification{}, err
 	}
 	result := MFAVerification{Reason: "invalid"}
-	if r != nil && r.Secret != "" {
+	if r != nil && r.Secret.Expose() != "" {
 		if method != FactorRecovery {
-			step, match, err := s.match(r.Secret, code)
+			step, match, err := s.match(r.Secret.Expose(), code)
 			if err != nil {
 				return MFAVerification{}, err
 			}
 			if match {
-				spent, err := s.o.Store.AdvanceTOTP(ctx, user, r.Secret, step)
+				spent, err := s.o.Store.AdvanceTOTP(ctx, user, r.Secret.Expose(), step)
 				if err != nil {
 					return MFAVerification{}, err
 				}
@@ -247,7 +248,7 @@ func (s *MFAService) Verify(ctx context.Context, user, code string, method MFAMe
 			}
 		}
 		if method != FactorTOTP && !result.Valid && result.Reason != "replayed" && len(NormalizeRecoveryCode(code)) == RecoveryCodeLength {
-			left, spent, err := s.o.Store.SpendRecoveryHash(ctx, user, r.Secret, RecoveryHash(code))
+			left, spent, err := s.o.Store.SpendRecoveryHash(ctx, user, r.Secret.Expose(), RecoveryHash(code))
 			if err != nil {
 				return MFAVerification{}, err
 			}
@@ -264,7 +265,7 @@ func (s *MFAService) Verify(ctx context.Context, user, code string, method MFAMe
 	s.emit(ctx, event)
 	return result, nil
 }
-func (s *MFAService) RegenerateRecoveryCodes(ctx context.Context, user string) ([]string, error) {
+func (s *MFAService) RegenerateRecoveryCodes(ctx context.Context, user string) ([]oauth2.Secret, error) {
 	if user == "" {
 		return nil, errors.New("missing MFA user")
 	}
@@ -272,14 +273,14 @@ func (s *MFAService) RegenerateRecoveryCodes(ctx context.Context, user string) (
 	if err != nil {
 		return nil, err
 	}
-	if r == nil || r.Secret == "" {
+	if r == nil || r.Secret.Expose() == "" {
 		return nil, &AccountError{Code: "mfa_not_enrolled"}
 	}
 	plain, hashes, err := s.recoverySet()
 	if err != nil {
 		return nil, err
 	}
-	replaced, err := s.o.Store.RotateRecoveryHashes(ctx, user, r.Secret, hashes)
+	replaced, err := s.o.Store.RotateRecoveryHashes(ctx, user, r.Secret.Expose(), hashes)
 	if err != nil {
 		return nil, err
 	}

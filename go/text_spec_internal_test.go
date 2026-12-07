@@ -115,7 +115,7 @@ func TestSpecPresenceAuthRequestMaxAgeKeepsThreeStates(t *testing.T) {
 		{`{"maxAge":0}`, "value", `{"maxAge":0}`},
 		{`{"maxAge":300}`, "value", `{"maxAge":300}`},
 	} {
-		var r AuthRequestRecord
+		var r StoredAuthRequestRecord
 		if err := json.Unmarshal([]byte(tc.stored), &r); err != nil {
 			t.Fatal(err)
 		}

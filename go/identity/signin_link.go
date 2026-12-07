@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go"
 	"net/url"
 	"regexp"
 	"strings"
@@ -19,14 +20,17 @@ var browserNonce = regexp.MustCompile("^[A-Za-z0-9_-]{43}$")
 
 // SignInLinkBinding keeps the secret nonce in the requesting browser. Only
 // Binding travels in email and is stored with the one-time token.
-type SignInLinkBinding struct{ Nonce, Binding string }
+type SignInLinkBinding struct {
+	Nonce   oauth2.Secret
+	Binding string
+}
 
 func NewSignInLinkBinding(nonce string) SignInLinkBinding {
 	if !browserNonce.MatchString(nonce) {
 		nonce = randomFlowToken()
 	}
 	sum := sha256.Sum256([]byte(nonce))
-	return SignInLinkBinding{nonce, base64.RawURLEncoding.EncodeToString(sum[:])}
+	return SignInLinkBinding{oauth2.MustSecret(nonce), base64.RawURLEncoding.EncodeToString(sum[:])}
 }
 func VerifySignInLinkBinding(nonce, binding string) bool {
 	return browserNonce.MatchString(nonce) && subtle.ConstantTimeCompare([]byte(binding), []byte(NewSignInLinkBinding(nonce).Binding)) == 1

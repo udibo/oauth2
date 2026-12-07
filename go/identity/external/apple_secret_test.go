@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"github.com/udibo/oauth2/go"
 	"sync"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ func TestAppleClientSecret(t *testing.T) {
 	}
 	now := time.Unix(1000, 999999999)
 	renew := 10 * time.Second
-	o := AppleClientSecretOptions{TeamID: "team", KeyID: "one", ClientID: "client", PrivateKey: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}),
+	o := AppleClientSecretOptions{TeamID: "team", KeyID: "one", ClientID: "client", PrivateKey: oauth2.MustSecret(string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))),
 		Clock: func() time.Time { return now }, Lifetime: time.Minute, RenewBefore: &renew}
 	factory, err := NewAppleClientSecretFactory(o)
 	if err != nil {
@@ -87,7 +88,7 @@ func TestAppleClientSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(val)
-	o.PrivateKey = []byte(base64.StdEncoding.EncodeToString(der))
+	o.PrivateKey = oauth2.MustSecret(base64.StdEncoding.EncodeToString(der))
 	if val, err := GenerateAppleClientSecret(t.Context(), o); err != nil {
 		t.Fatal(err)
 	} else {
@@ -106,7 +107,7 @@ func TestAppleClientSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.PrivateKey = []byte(base64.StdEncoding.EncodeToString(der))
+	o.PrivateKey = oauth2.MustSecret(base64.StdEncoding.EncodeToString(der))
 	if _, err := NewAppleClientSecretFactory(o); err == nil {
 		t.Fatal("accepted wrong curve")
 	}

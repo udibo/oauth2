@@ -38,7 +38,7 @@ func TestRecoveryMatchIndex(t *testing.T) {
 	}
 	hashes := []string{codes[0].Hash, codes[1].Hash, codes[2].Hash}
 	for i, v := range codes {
-		index, ok := identity.MatchRecoveryCode(strings.ToLower(v.Code), hashes)
+		index, ok := identity.MatchRecoveryCode(strings.ToLower(v.Code.Expose()), hashes)
 		if !ok || index != i {
 			t.Fatal(index, ok)
 		}

@@ -28,7 +28,7 @@ func TestExchangePolicyBounds(t *testing.T) {
 			p, _ := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: clock})
 			now := clock()
 			until := now.Add(time.Minute)
-			original := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Actor: &oauth2.Actor{Subject: "previous", ClientID: "previous"}, Authentication: &oauth2.AuthenticationContext{AuthTime: &now, AMR: []string{"pwd"}}, ExpiresAt: &until}, AccessToken: "presented"}
+			original := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Actor: &oauth2.Actor{Subject: "previous", ClientID: "previous"}, Authentication: &oauth2.AuthenticationContext{AuthTime: &now, AMR: []string{"pwd"}}, ExpiresAt: &until}, AccessToken: oauth2.MustSecret("presented")}
 			if err := store.Save(ctx, original); err != nil {
 				t.Fatal(err)
 			}

@@ -3,15 +3,17 @@ package external
 import (
 	"context"
 	"encoding/json"
+	"github.com/udibo/oauth2/go"
 	"net/http"
 	"net/url"
 	"strings"
 )
 
 type DiscordOptions struct {
-	ClientID, ClientSecret string
-	Scopes                 []string
-	Transport              http.RoundTripper
+	ClientID     string
+	ClientSecret oauth2.Secret
+	Scopes       []string
+	Transport    http.RoundTripper
 }
 
 func NewDiscordProvider(o DiscordOptions) (Provider, error) {

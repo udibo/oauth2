@@ -122,7 +122,7 @@ func TestSharedLoginKeepsTheApplicationsCookie(t *testing.T) {
 			}
 		}
 		after, err := store.Read(t.Context(), cookie.Value)
-		if err != nil || after == nil || after.Tokens.AccessToken != "updated" || string(after.User["sub"]) != `"user"` {
+		if err != nil || after == nil || after.Tokens.AccessToken.Expose() != "updated" || string(after.User["sub"]) != `"user"` {
 			t.Fatal("incorrect shared session", err)
 		}
 	}

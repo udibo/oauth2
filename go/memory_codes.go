@@ -50,10 +50,10 @@ func (s *MemoryTokenStore) hydrateCodeSubject(ctx context.Context, v GrantSubjec
 // SaveAuthorizationCode adds a fresh code. The presented credential is hashed
 // before it is stored. Replacing a live or already exchanged code is refused.
 func (s *MemoryTokenStore) SaveAuthorizationCode(ctx context.Context, code AuthorizationCode) error {
-	if code.Code == "" || code.User == nil {
+	if code.Code.IsEmpty() || code.User == nil {
 		return errors.New("authorization code requires a credential and user")
 	}
-	key := digest(code.Code)
+	key := digest(code.Code.Expose())
 	sub, err := snapshotSubject(code.GrantSubject)
 	if err != nil {
 		return err
@@ -62,7 +62,7 @@ func (s *MemoryTokenStore) SaveAuthorizationCode(ctx context.Context, code Autho
 	if err != nil {
 		return err
 	}
-	code.Code = ""
+	code.Code = Secret{}
 	code.GrantSubject = sub
 	code.Authentication = copyAuth(code.Authentication)
 	s.mu.Lock()
@@ -94,7 +94,7 @@ func (s *MemoryTokenStore) GetAuthorizationCode(ctx context.Context, value strin
 	if err != nil {
 		return nil, err
 	}
-	c.Code = value
+	c.Code = secret(value)
 	c.GrantSubject = sub
 	c.Authentication = copyAuth(c.Authentication)
 	return &c, nil
@@ -113,7 +113,7 @@ func (s *MemoryTokenStore) ConsumeAuthorizationCode(ctx context.Context, value s
 
 // SaveDeviceAuthorization indexes one record by the two independent code namespaces.
 func (s *MemoryTokenStore) SaveDeviceAuthorization(ctx context.Context, d DeviceAuthorization) error {
-	if d.DeviceCode == "" || d.UserCode == "" || d.Interval < 0 {
+	if d.DeviceCode.IsEmpty() || d.UserCode.IsEmpty() || d.Interval < 0 {
 		return errors.New("invalid device authorization")
 	}
 	if d.Authorized && (d.Denied || d.User == nil) {
@@ -124,19 +124,19 @@ func (s *MemoryTokenStore) SaveDeviceAuthorization(ctx context.Context, d Device
 		return err
 	}
 	d.GrantSubject = sub
-	d.DeviceCode = digest(d.DeviceCode)
-	d.UserCode = digest(d.UserCode)
+	d.DeviceCode = secret(digest(d.DeviceCode.Expose()))
+	d.UserCode = secret(digest(d.UserCode.Expose()))
 	d.LastPolled = copyPtr(d.LastPolled)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, ok := s.devices[d.DeviceCode]; ok || s.userCodes[d.UserCode] != "" {
+	if _, ok := s.devices[d.DeviceCode.Expose()]; ok || s.userCodes[d.UserCode.Expose()] != "" {
 		return errors.New("device authorization already exists")
 	}
-	s.devices[d.DeviceCode] = d
-	s.userCodes[d.UserCode] = d.DeviceCode
+	s.devices[d.DeviceCode.Expose()] = d
+	s.userCodes[d.UserCode.Expose()] = d.DeviceCode.Expose()
 	return nil
 }
 func (s *MemoryTokenStore) device(key DeviceKey) (DeviceAuthorization, bool) {
@@ -165,20 +165,20 @@ func (s *MemoryTokenStore) GetDeviceAuthorization(ctx context.Context, key Devic
 	if err != nil || !ok {
 		return nil, err
 	}
-	d.DeviceCode = ""
-	d.UserCode = ""
+	d.DeviceCode = Secret{}
+	d.UserCode = Secret{}
 	if key.kind == 1 {
-		d.DeviceCode = key.value
+		d.DeviceCode = secret(key.value)
 	} else {
-		d.UserCode = key.value
+		d.UserCode = secret(key.value)
 	}
 	d.GrantSubject = sub
 	d.LastPolled = copyPtr(d.LastPolled)
 	return &d, nil
 }
 func (s *MemoryTokenStore) removeDevice(d DeviceAuthorization) {
-	delete(s.devices, d.DeviceCode)
-	delete(s.userCodes, d.UserCode)
+	delete(s.devices, d.DeviceCode.Expose())
+	delete(s.userCodes, d.UserCode.Expose())
 }
 func (s *MemoryTokenStore) ConsumeDeviceAuthorization(ctx context.Context, key DeviceKey) (bool, error) {
 	s.mu.Lock()
@@ -226,7 +226,7 @@ func (s *MemoryTokenStore) decideDevice(ctx context.Context, key DeviceKey, user
 			d.Scope = scope
 		}
 	}
-	s.devices[d.DeviceCode] = d
+	s.devices[d.DeviceCode.Expose()] = d
 	return nil
 }
 
@@ -247,7 +247,7 @@ func (s *MemoryTokenStore) RecordDevicePoll(ctx context.Context, key DeviceKey, 
 	}
 	d.LastPolled = new(s.now())
 	d.Interval = interval
-	s.devices[d.DeviceCode] = d
+	s.devices[d.DeviceCode.Expose()] = d
 	return nil
 }
 
@@ -259,7 +259,7 @@ func refusedGrant() CodeExchange {
 // ExchangeCode uses the presented credential as its sole index, even when
 // the record supplied by a grant carries a different copy of that field.
 func (s *MemoryTokenStore) ExchangeCode(ctx context.Context, value string, _ AuthorizationCode, t Token) (CodeExchange, error) {
-	t.Code = value
+	t.Code = secret(value)
 	if err := ctx.Err(); err != nil {
 		return CodeExchange{}, err
 	}
@@ -348,8 +348,8 @@ func (s *MemoryTokenStore) PollDevice(ctx context.Context, key DeviceKey, id str
 		return nil, oauthFailure("invalid_grant")
 	}
 	d.GrantSubject = sub
-	d.DeviceCode = key.value
-	d.UserCode = ""
+	d.DeviceCode = secret(key.value)
+	d.UserCode = Secret{}
 	d.LastPolled = copyPtr(d.LastPolled)
 	return &d, nil
 }
@@ -376,7 +376,7 @@ func (s *MemoryTokenStore) reserveDevicePoll(ctx context.Context, key DeviceKey,
 		if d.Interval <= time.Duration(1<<63-1)-increase {
 			d.Interval += increase
 		}
-		s.devices[d.DeviceCode] = d
+		s.devices[d.DeviceCode.Expose()] = d
 		return empty, oauthFailure("slow_down")
 	}
 	if d.Denied {
@@ -387,7 +387,7 @@ func (s *MemoryTokenStore) reserveDevicePoll(ctx context.Context, key DeviceKey,
 		}
 		return empty, e
 	}
-	s.devices[d.DeviceCode] = d
+	s.devices[d.DeviceCode.Expose()] = d
 	if !d.Authorized {
 		return empty, oauthFailure("authorization_pending")
 	}

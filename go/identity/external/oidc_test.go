@@ -66,7 +66,7 @@ func TestOIDCExternalSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, _ := url.Parse(start.URL)
-	if u.Query().Get("nonce") != start.Transient.Nonce || u.Query().Get("code_challenge") != oauth2.S256Challenge(start.Transient.CodeVerifier) {
+	if u.Query().Get("nonce") != start.Transient.Nonce || u.Query().Get("code_challenge") != oauth2.S256Challenge(start.Transient.CodeVerifier.Expose()) {
 		t.Fatal("OIDC auth URL")
 	}
 	q := url.Values{"state": {start.Transient.State}, "code": {"code"}}

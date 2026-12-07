@@ -26,7 +26,7 @@ const (
 type AppleClientSecretOptions struct {
 	TeamID, KeyID, ClientID string
 	// PrivateKey contains Apple's PKCS#8 .p8 PEM or its base64 body.
-	PrivateKey []byte
+	PrivateKey oauth2.Secret
 	Clock      oauth2.Clock
 	Lifetime   time.Duration
 	// RenewBefore defaults to one hour. Set it to a pointer to zero to
@@ -54,7 +54,7 @@ func NewAppleClientSecretFactory(o AppleClientSecretOptions) (AppleClientSecretF
 	if ttl < time.Second || ttl > MaxAppleClientSecretLifetime || ttl%time.Second != 0 || renew < 0 || renew%time.Second != 0 {
 		return nil, &Error{"apple", Configuration, "invalid client secret lifetime or renewal window"}
 	}
-	encoded := bytes.TrimSpace(o.PrivateKey)
+	encoded := bytes.TrimSpace([]byte(o.PrivateKey.Expose()))
 	var der []byte
 	if bytes.HasPrefix(encoded, []byte("-----BEGIN")) {
 		block, rest := pem.Decode(encoded)

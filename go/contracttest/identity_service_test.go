@@ -73,11 +73,11 @@ func TestIdentityPasswordService(t *testing.T) {
 		t.Fatal("delivery", err)
 	}
 	reset := message.Token
-	if ok, err := s.ResetPassword(ctx, reset, "weak"); ok || err == nil {
+	if ok, err := s.ResetPassword(ctx, reset.Expose(), "weak"); ok || err == nil {
 		t.Fatal("weak reset password", err)
 	}
 	f.SetEmail(id, "updated@example.invalid")
-	if ok, err := s.ResetPassword(ctx, reset, "new password"); ok || err != nil {
+	if ok, err := s.ResetPassword(ctx, reset.Expose(), "new password"); ok || err != nil {
 		t.Fatal("address mismatch", err)
 	}
 	f.SetEmail(id, p.Email)
@@ -86,7 +86,7 @@ func TestIdentityPasswordService(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			ok, err := s.ResetPassword(ctx, reset, "new password")
+			ok, err := s.ResetPassword(ctx, reset.Expose(), "new password")
 			if err != nil {
 				t.Error(err)
 			}
@@ -105,16 +105,16 @@ func TestIdentityPasswordService(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ session, code string }{{"", "sign_in_required"}, {"other", "wrong_account"}} {
-		_, err := s.VerifyEmail(ctx, message.Token, tc.session)
+		_, err := s.VerifyEmail(ctx, message.Token.Expose(), tc.session)
 		var e *identity.AccountError
 		if !errors.As(err, &e) || e.Code != tc.code || f.EmailVerified(id) {
 			t.Fatal("verification ownership", err)
 		}
 	}
-	if got, err := s.VerifyEmail(ctx, message.Token, id); got != id || err != nil || !f.EmailVerified(id) {
+	if got, err := s.VerifyEmail(ctx, message.Token.Expose(), id); got != id || err != nil || !f.EmailVerified(id) {
 		t.Fatal("verification", got, err)
 	}
-	if got, err := s.VerifyEmail(ctx, message.Token, id); got != "" || err == nil {
+	if got, err := s.VerifyEmail(ctx, message.Token.Expose(), id); got != "" || err == nil {
 		t.Fatal("verification replay", err)
 	}
 }
@@ -271,7 +271,7 @@ func TestIdentityMailFailure(t *testing.T) {
 	flow := identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()}
 	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10},
 		Mail: &identity.MailOptions{Tokens: flow, Deliver: func(_ context.Context, m identity.DeliveryMessage) error {
-			issued = m.Token
+			issued = m.Token.Expose()
 			return errors.New("mail unavailable")
 		}},
 	})
@@ -329,44 +329,44 @@ func TestIdentityMailedSignIn(t *testing.T) {
 	}
 	b := identity.NewSignInLinkBinding("")
 	other := identity.NewSignInLinkBinding("")
-	if got := identity.NewSignInLinkBinding(b.Nonce); got != b || other == b || identity.VerifySignInLinkBinding(other.Nonce, b.Binding) {
+	if got := identity.NewSignInLinkBinding(b.Nonce.Expose()); !got.Nonce.Equal(b.Nonce) || got.Binding != b.Binding || other.Nonce.Equal(b.Nonce) || identity.VerifySignInLinkBinding(other.Nonce.Expose(), b.Binding) {
 		t.Fatal("binding generation")
 	}
 	if err := s.RequestSignInLink(ctx, p.Email, identity.SignInLinkOptions{Binding: b.Binding}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(link.URL, b.Nonce) || !strings.Contains(link.URL, "binding="+b.Binding) || !strings.Contains(link.URL, "/signin-link?") {
+	if strings.Contains(link.URL, b.Nonce.Expose()) || !strings.Contains(link.URL, "binding="+b.Binding) || !strings.Contains(link.URL, "/signin-link?") {
 		t.Fatal("emailed URL")
 	}
-	for _, nonce := range []string{"", other.Nonce} {
-		result, err := s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{Nonce: nonce})
+	for _, nonce := range []string{"", other.Nonce.Expose()} {
+		result, err := s.ConsumeSignInLink(ctx, link.Token.Expose(), identity.ConsumeSignInLinkOptions{Nonce: nonce})
 		if err != nil || result.Status != identity.LinkOtherBrowser || result.UserID != "" {
 			t.Fatal("wrong browser", result, err)
 		}
 	}
 	f.SetEmail(id, "changed@example.invalid")
-	result, err := s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{Nonce: b.Nonce})
+	result, err := s.ConsumeSignInLink(ctx, link.Token.Expose(), identity.ConsumeSignInLinkOptions{Nonce: b.Nonce.Expose()})
 	if result.Status != identity.LinkInvalid || err != nil {
 		t.Fatal("stale address", result, err)
 	}
 	f.SetEmail(id, p.Email)
-	result, err = s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{Nonce: b.Nonce})
+	result, err = s.ConsumeSignInLink(ctx, link.Token.Expose(), identity.ConsumeSignInLinkOptions{Nonce: b.Nonce.Expose()})
 	if err != nil || result.UserID != id || result.Email != p.Email || result.Status != identity.LinkSuccess {
 		t.Fatal(result, err)
 	}
-	result, err = s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{Nonce: b.Nonce})
+	result, err = s.ConsumeSignInLink(ctx, link.Token.Expose(), identity.ConsumeSignInLinkOptions{Nonce: b.Nonce.Expose()})
 	if err != nil || result.Status != identity.LinkInvalid {
 		t.Fatal("replay", result, err)
 	}
 	if err := s.RequestSignInLink(ctx, p.Email, identity.SignInLinkOptions{Lifetime: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
-	result, err = s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{RequireBinding: true})
+	result, err = s.ConsumeSignInLink(ctx, link.Token.Expose(), identity.ConsumeSignInLinkOptions{RequireBinding: true})
 	if err != nil || result.Status != identity.LinkOtherBrowser {
 		t.Fatal("binding required", result, err)
 	}
 	now = now.Add(time.Minute)
-	result, err = s.ConsumeSignInLink(ctx, link.Token, identity.ConsumeSignInLinkOptions{RequireBinding: true})
+	result, err = s.ConsumeSignInLink(ctx, link.Token.Expose(), identity.ConsumeSignInLinkOptions{RequireBinding: true})
 	if err != nil || result.Status != identity.LinkExpired {
 		t.Fatal("expired at equality", result, err)
 	}
@@ -376,7 +376,7 @@ func TestIdentityMailedSignIn(t *testing.T) {
 	if err := s.RequestAccountUnlock(ctx, id, p.Email); err != nil {
 		t.Fatal(err)
 	}
-	result, err = s.UnlockAccount(ctx, link.Token)
+	result, err = s.UnlockAccount(ctx, link.Token.Expose())
 	if err != nil || result.Status != identity.LinkSuccess || result.UserID != id {
 		t.Fatal("unlock", result, err)
 	}
@@ -384,23 +384,23 @@ func TestIdentityMailedSignIn(t *testing.T) {
 	if err != nil || state.Locked {
 		t.Fatal("still locked", err)
 	}
-	if err := s.RequestSignInCode(ctx, "unknown"); err != nil || code.Code != "" {
+	if err := s.RequestSignInCode(ctx, "unknown"); err != nil || code.Code.Expose() != "" {
 		t.Fatal("unknown code delivery", err)
 	}
-	if err := s.RequestSignInCode(ctx, p.Email); err != nil || code.Subject != id || code.Code == "" {
+	if err := s.RequestSignInCode(ctx, p.Email); err != nil || code.Subject != id || code.Code.Expose() == "" {
 		t.Fatal("sign-in code", err)
 	}
 	f.SetEmail(id, "changed@example.invalid")
 	f.SetEmail(id2, p.Email)
-	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code); err != nil || got != "" {
+	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code.Expose()); err != nil || got != "" {
 		t.Fatal("code transferred to different user", err)
 	}
 	f.SetEmail(id2, p2.Email)
 	f.SetEmail(id, p.Email)
-	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code); err != nil || got != id {
+	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code.Expose()); err != nil || got != id {
 		t.Fatal("valid code", err)
 	}
-	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code); err != nil || got != "" {
+	if got, err := s.VerifySignInCode(ctx, p.Email, code.Code.Expose()); err != nil || got != "" {
 		t.Fatal("code replay", err)
 	}
 }
@@ -455,18 +455,18 @@ func TestAccountLifecycleObserver(t *testing.T) {
 	if err := s.RequestPasswordReset(ctx, p.Email); err != nil || !last("delivery.failed").Invalidated {
 		t.Fatal(err, events)
 	}
-	if ok, err := s.ResetPassword(ctx, delivered.Token, "valid password"); err != nil || ok || last("password_reset.failed").Reason != "invalid_token" {
+	if ok, err := s.ResetPassword(ctx, delivered.Token.Expose(), "valid password"); err != nil || ok || last("password_reset.failed").Reason != "invalid_token" {
 		t.Fatal(err, events)
 	}
 	sendFails = false
 	if err := s.RequestEmailVerification(ctx, id, p.Email); err != nil {
 		t.Fatal(err)
 	}
-	v, err := s.VerifyEmailAddress(ctx, delivered.Token, id)
+	v, err := s.VerifyEmailAddress(ctx, delivered.Token.Expose(), id)
 	if err != nil || v.UserID != id || v.Email != p.Email || last("email_verification.completed").Email != p.Email {
 		t.Fatal(v, err)
 	}
-	if _, err := s.VerifyEmailAddress(ctx, delivered.Token, id); err == nil || last("email_verification.failed").Reason != "invalid" {
+	if _, err := s.VerifyEmailAddress(ctx, delivered.Token.Expose(), id); err == nil || last("email_verification.failed").Reason != "invalid" {
 		t.Fatal(err, events)
 	}
 }

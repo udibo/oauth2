@@ -2,6 +2,7 @@ package bff_test
 
 import (
 	"encoding/json"
+	"github.com/udibo/oauth2/go"
 	"reflect"
 	"testing"
 	"time"
@@ -62,8 +63,8 @@ func TestSealedCookies(t *testing.T) {
 		Secret           string
 		Context          string `json:"key_context"`
 		Now              int64  `json:"now_ms"`
-		Session, Minimal bff.Session
-		Pending          map[string]bff.Pending
+		Session, Minimal bff.StoredSession
+		Pending          map[string]oauth2.StoredAuthRequestRecord
 		Sealed           map[string]string
 		SealedMinimal    map[string]string `json:"sealed_minimal"`
 	}
@@ -78,13 +79,21 @@ func TestSealedCookies(t *testing.T) {
 				t.Fatal(err)
 			}
 			if v.Pending != nil {
+				pending := map[string]bff.Pending{}
+				for state, stored := range v.Pending {
+					row, err := stored.Restore()
+					if err != nil {
+						t.Fatal(err)
+					}
+					pending[state] = row
+				}
 				for lang, raw := range v.Sealed {
 					got, err := keys.OpenPending(raw)
-					if err != nil || !reflect.DeepEqual(got, v.Pending) {
+					if err != nil || !reflect.DeepEqual(got, pending) {
 						t.Fatal("cannot read", lang, err)
 					}
 				}
-				raw, err := keys.SealPending(v.Pending)
+				raw, err := keys.SealPending(pending)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -97,18 +106,25 @@ func TestSealedCookies(t *testing.T) {
 			}
 			for _, g := range []struct {
 				sealed map[string]string
-				want   bff.Session
+				want   bff.StoredSession
 			}{{v.Sealed, v.Session}, {v.SealedMinimal, v.Minimal}} {
 				for lang, raw := range g.sealed {
 					got, err := keys.OpenSession(raw, 24*time.Hour)
-					wantJSON, _ := json.Marshal(g.want)
-					gotJSON, _ := json.Marshal(got)
-					if err != nil || string(wantJSON) != string(gotJSON) {
+					if err != nil {
 						t.Fatalf("cannot read %s: %v", lang, err)
+					}
+					wantJSON, _ := json.Marshal(g.want)
+					gotJSON, _ := json.Marshal(got.Stored())
+					if string(wantJSON) != string(gotJSON) {
+						t.Fatalf("%s read %s, want %s", lang, gotJSON, wantJSON)
 					}
 				}
 			}
-			raw, err := keys.SealSession(v.Session)
+			session, err := v.Session.Restore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := keys.SealSession(session)
 			if err != nil {
 				t.Fatal(err)
 			}

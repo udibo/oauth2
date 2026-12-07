@@ -29,12 +29,12 @@ func TestMemoryIssuerFixture(t *testing.T) {
 	if err := s.Directory.AddUser(ctx, oauthtest.UserFixture{User: user{"client", "collision"}}); err == nil {
 		t.Fatal("colliding user was admitted")
 	}
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", ClientID: "client", ClientSecret: "client-secret", Clock: clock, HTTPClient: s.HTTPClient})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", ClientID: "client", ClientSecret: oauth2.MustSecret("client-secret"), Clock: clock, HTTPClient: s.HTTPClient})
 	if err != nil {
 		t.Fatal(err)
 	}
 	machine, err := c.ClientCredentialsToken(ctx, oauth2.Scope{})
-	if err != nil || machine.AccessToken == "" {
+	if err != nil || machine.AccessToken.Expose() == "" {
 		t.Fatal("machine token", err)
 	}
 	a, err := c.Authorize(ctx, callback, oauth2.Scope{})
@@ -53,7 +53,7 @@ func TestMemoryIssuerFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, err := s.Tokens.GetToken(ctx, token.AccessToken)
+	record, err := s.Tokens.GetToken(ctx, token.AccessToken.Expose())
 	if err != nil || record == nil || record.User.UserID() != usr.UserID() {
 		t.Fatal("code exchange subject", err)
 	}

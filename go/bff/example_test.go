@@ -22,7 +22,7 @@ func ExampleHandler_Protect() {
 	defer issuer.Close()
 
 	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
-		Issuer: issuer.URL, ClientID: "reports", ClientSecret: "example-secret",
+		Issuer: issuer.URL, ClientID: "reports", ClientSecret: oauth2.MustSecret("example-secret"),
 		Clock: clock, HTTPClient: issuer.Client(),
 	})
 	if err != nil {

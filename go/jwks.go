@@ -151,6 +151,9 @@ func matchesJWK(key *jose.JSONWebKey, alg string) bool {
 
 // GetToken verifies an RFC 9068 access token before resolving its application models.
 func (r *JWKSTokenReader) GetToken(ctx context.Context, compact string) (*Token, error) {
+	if IsSecretPlaceholder(compact) {
+		return nil, nil
+	}
 	payload, err := r.verifyJWT(ctx, compact, r.options.Types...)
 	if err != nil || payload == nil {
 		return nil, err
@@ -269,7 +272,7 @@ func (r *JWKSTokenReader) token(ctx context.Context, compact string, payload []b
 	if exp.Nanosecond() != 0 {
 		exp = time.Unix(exp.Unix()+1, 0)
 	}
-	token := &Token{AccessToken: compact, Claims: data}
+	token := &Token{AccessToken: secret(compact), Claims: data}
 	token.ExpiresAt = &exp
 	return tokenFromClaims(ctx, token, r.options.Project.lookup(r.options.Lookup, token.Claims), "")
 }

@@ -24,7 +24,7 @@ func DPoPTokenStorage(t *testing.T, fresh func(*testing.T) (oauth2.TokenStore, o
 			expiry := now().Add(time.Hour)
 			v := oauth2.Token{
 				AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, ExpiresAt: &expiry, Confirmation: tc.confirmation},
-				AccessToken:        "access", Refresh: &oauth2.RefreshCredential{Value: "refresh", ExpiresAt: &expiry},
+				AccessToken:        oauth2.MustSecret("access"), Refresh: &oauth2.RefreshCredential{Value: oauth2.MustSecret("refresh"), ExpiresAt: &expiry},
 			}
 			if err := store.Save(ctx, v); err != nil {
 				t.Fatal(err)
@@ -38,12 +38,12 @@ func DPoPTokenStorage(t *testing.T, fresh func(*testing.T) (oauth2.TokenStore, o
 					t.Fatal("persisted confirmation differs from the issued binding")
 				}
 			}
-			check(store.GetToken(ctx, v.AccessToken))
-			check(store.GetRefreshToken(ctx, v.Refresh.Value))
-			if ok, err := store.Revoke(ctx, v.Refresh.Value, oauth2.RefreshTokenHint); err != nil || !ok {
+			check(store.GetToken(ctx, v.AccessToken.Expose()))
+			check(store.GetRefreshToken(ctx, v.Refresh.Value.Expose()))
+			if ok, err := store.Revoke(ctx, v.Refresh.Value.Expose(), oauth2.RefreshTokenHint); err != nil || !ok {
 				t.Fatalf("revoke = %v, %v", ok, err)
 			}
-			check(store.GetRevokedRefreshToken(ctx, v.Refresh.Value))
+			check(store.GetRevokedRefreshToken(ctx, v.Refresh.Value.Expose()))
 		})
 	}
 }

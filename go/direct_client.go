@@ -48,7 +48,8 @@ type DirectClientOptions struct {
 	IDTokenKeys *IDTokenKeySet
 	// DPoPKey binds token and resource requests to an ES256 key.
 	DPoPKey                                                           *DPoPKey
-	Issuer, ClientID, ClientSecret                                    string
+	Issuer, ClientID                                                  string
+	ClientSecret                                                      Secret
 	TokenEndpoint, IntrospectionEndpoint, DeviceAuthorizationEndpoint string
 	TokenEndpointAuthMethod                                           ClientAuthMethod
 	Clock                                                             Clock
@@ -135,7 +136,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 		o.IDTokenKeys = &fixed
 	}
 	if o.TokenEndpointAuthMethod == "" {
-		if o.ClientSecret == "" {
+		if o.ClientSecret.IsEmpty() {
 			o.TokenEndpointAuthMethod = AuthNone
 		} else {
 			o.TokenEndpointAuthMethod = AuthClientSecretBasic
@@ -143,11 +144,11 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	}
 	switch o.TokenEndpointAuthMethod {
 	case AuthNone:
-		if o.ClientSecret != "" {
+		if !o.ClientSecret.IsEmpty() {
 			return nil, errors.New("public client must omit the secret")
 		}
 	case AuthClientSecretBasic, AuthClientSecretPost:
-		if o.ClientSecret == "" {
+		if o.ClientSecret.IsEmpty() {
 			return nil, errors.New("client authentication requires a secret")
 		}
 	default:
@@ -240,7 +241,7 @@ func (c *DirectClient) postOrGet(ctx context.Context, target string, form url.Va
 		if o := c.options; o.TokenEndpointAuthMethod != AuthClientSecretBasic {
 			form.Set("client_id", o.ClientID)
 			if o.TokenEndpointAuthMethod == AuthClientSecretPost {
-				form.Set("client_secret", o.ClientSecret)
+				form.Set("client_secret", o.ClientSecret.Expose())
 			}
 		}
 		input = strings.NewReader(form.Encode())
@@ -253,7 +254,7 @@ func (c *DirectClient) postOrGet(ctx context.Context, target string, form url.Va
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if c.options.TokenEndpointAuthMethod == AuthClientSecretBasic {
-			req.Header.Set("Authorization", BasicAuth(c.options.ClientID, c.options.ClientSecret))
+			req.Header.Set("Authorization", BasicAuth(c.options.ClientID, c.options.ClientSecret.Expose()))
 		}
 	}
 	bind := form != nil && form.Has("grant_type") && c.options.DPoPKey != nil
@@ -414,9 +415,40 @@ func validateEndpoints(fields map[string]json.RawMessage, allowLoopback bool) er
 
 // ClientToken is the credential and metadata returned by a machine grant.
 type ClientToken struct {
+	AccessToken, RefreshToken, IDToken Secret
+	TokenType                          string
+	Scope                              Scope
+	ExpiresAt                          *time.Time
+}
+
+// StoredClientToken is the JSON form of a [ClientToken], with its secrets as
+// plain text. Treat it as a credential.
+type StoredClientToken struct {
 	AccessToken, TokenType, RefreshToken, IDToken string
 	Scope                                         Scope
 	ExpiresAt                                     *time.Time
+}
+
+// Stored exposes the token's secrets for a store to write.
+func (t ClientToken) Stored() StoredClientToken {
+	return StoredClientToken{AccessToken: t.AccessToken.Expose(), TokenType: t.TokenType, RefreshToken: t.RefreshToken.Expose(), IDToken: t.IDToken.Expose(), Scope: t.Scope, ExpiresAt: t.ExpiresAt}
+}
+
+// Restore wraps the stored secrets again. It fails when a secret is
+// [SecretPlaceholder], which means the token was written without Stored.
+func (t StoredClientToken) Restore() (ClientToken, error) {
+	var out ClientToken
+	var err error
+	for _, f := range []struct {
+		dst *Secret
+		src string
+	}{{&out.AccessToken, t.AccessToken}, {&out.RefreshToken, t.RefreshToken}, {&out.IDToken, t.IDToken}} {
+		if *f.dst, err = NewSecret(f.src); err != nil {
+			return ClientToken{}, err
+		}
+	}
+	out.TokenType, out.Scope, out.ExpiresAt = t.TokenType, t.Scope, t.ExpiresAt
+	return out, nil
 }
 
 // ClientCredentialsToken exchanges confidential-client credentials. An
@@ -424,7 +456,7 @@ type ClientToken struct {
 // can present the corresponding proof.
 func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope Scope) (result *ClientToken, failure error) {
 	defer finishClientExchange(ctx, &failure)
-	if c.options.ClientSecret == "" {
+	if c.options.ClientSecret.IsEmpty() {
 		return nil, upstreamError("invalid_client", "client credentials grant requires a confidential client", nil)
 	}
 	target, err := c.endpoint(ctx, "token_endpoint", c.options.TokenEndpoint)
@@ -441,11 +473,12 @@ func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope Scope) 
 // ClientExchange carries validated tokens and the original response members.
 // Raw contains credentials and should be treated as a secret.
 type ClientExchange struct {
-	Token                     *ClientToken
-	Raw                       map[string]json.RawMessage
-	ReturnTo, ReplacesSession string
-	MaxAge                    RecordedMaxAge
-	ScopeForwarded            *bool
+	Token           *ClientToken
+	Raw             map[string]json.RawMessage
+	ReturnTo        string
+	ReplacesSession Secret
+	MaxAge          RecordedMaxAge
+	ScopeForwarded  *bool
 }
 
 func tokenOnly(result *ClientExchange, err error) (*ClientToken, error) {
@@ -476,24 +509,28 @@ func (c *DirectClient) parseIssuedToken(fields map[string]json.RawMessage) (*Cli
 	if _, ok := fields["error"]; ok {
 		return nil, errors.New("error member in successful token response")
 	}
-	t := &ClientToken{AccessToken: memberString(fields, "access_token"), TokenType: memberString(fields, "token_type")}
+	access, err := NewSecret(memberString(fields, "access_token"))
+	if err != nil {
+		return nil, errors.New("invalid access token")
+	}
+	t := &ClientToken{AccessToken: access, TokenType: memberString(fields, "token_type")}
 	wantType := "Bearer"
 	if c.options.DPoPKey != nil {
 		wantType = "DPoP"
 	}
-	if t.AccessToken == "" || !strings.EqualFold(t.TokenType, wantType) {
+	if t.AccessToken.IsEmpty() || !strings.EqualFold(t.TokenType, wantType) {
 		return nil, errors.New("unexpected access token type")
 	}
 	if raw, ok := fields["id_token"]; ok {
-		if json.Unmarshal(raw, &t.IDToken) != nil || t.IDToken == "" {
+		if json.Unmarshal(raw, &t.IDToken) != nil || t.IDToken.IsEmpty() {
 			return nil, ErrInvalidIDToken
 		}
-		if err := c.validateIssuedIDToken(t.IDToken); err != nil {
+		if err := c.validateIssuedIDToken(t.IDToken.Expose()); err != nil {
 			return nil, err
 		}
 	}
 	if raw, ok := fields["refresh_token"]; ok {
-		if err := json.Unmarshal(raw, &t.RefreshToken); err != nil || t.RefreshToken == "" {
+		if err := json.Unmarshal(raw, &t.RefreshToken); err != nil || t.RefreshToken.IsEmpty() {
 			return nil, errors.New("invalid refresh token")
 		}
 	}
@@ -525,7 +562,7 @@ func (c *DirectClient) Introspect(ctx context.Context, token string) (result map
 
 func (c *DirectClient) introspect(ctx context.Context, token string, limit int64) (result map[string]json.RawMessage, failure error) {
 	defer finishClientExchange(ctx, &failure)
-	if c.options.ClientSecret == "" {
+	if c.options.ClientSecret.IsEmpty() {
 		return nil, upstreamError("invalid_client", "introspection requires client authentication", nil)
 	}
 	target, err := c.endpoint(ctx, "introspection_endpoint", c.options.IntrospectionEndpoint)

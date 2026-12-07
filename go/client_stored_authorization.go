@@ -26,12 +26,13 @@ func (c *DirectClient) authRequestKey(browserBinding, redirect, state string) st
 // ReplacesSession are host-supplied application values. Never trust them from
 // the inbound callback URL.
 type StoredAuthorizationOptions struct {
-	Origin                    string
-	Scope                     Scope
-	Extra                     map[string]string
-	ReturnTo, ReplacesSession string
-	MaxAge                    RecordedMaxAge
-	ScopeForwarded            *bool
+	Origin          string
+	Scope           Scope
+	Extra           map[string]string
+	ReturnTo        string
+	ReplacesSession Secret
+	MaxAge          RecordedMaxAge
+	ScopeForwarded  *bool
 }
 
 // AuthorizeStored persists the verifier before returning the authorization URL.
@@ -54,7 +55,7 @@ func (c *DirectClient) AuthorizeStoredWithOptions(ctx context.Context, store Aut
 	key := c.authRequestKey(browserBinding, redirectURI, p.state)
 	row := AuthRequestRecord{
 		Binding: key, Issuer: p.issuer, AlternateIssuer: p.alternateIssuer, RequireIssuer: new(p.requireIssuer),
-		CodeVerifier: p.verifier, Scope: o.Scope.String(), MaxAge: p.maxAge, ReturnTo: o.ReturnTo, ReplacesSession: o.ReplacesSession,
+		CodeVerifier: secret(p.verifier), Scope: o.Scope.String(), MaxAge: p.maxAge, ReturnTo: o.ReturnTo, ReplacesSession: o.ReplacesSession,
 		CreatedAt: p.expires.Add(-c.options.AuthRequestTTL).UnixMilli(), ExpiresAt: new(p.expires.UnixMilli()),
 	}
 	if o.ScopeForwarded != nil {
@@ -90,10 +91,10 @@ func (c *DirectClient) CallbackStoredResult(ctx context.Context, store AuthReque
 	if err != nil {
 		return nil, err
 	}
-	if row == nil || row.Binding != key || row.Issuer == "" || strings.TrimSuffix(row.Issuer, "/") != strings.TrimSuffix(c.options.Issuer, "/") || row.RequireIssuer == nil || !ValidVerifier(row.CodeVerifier) || !row.live(c.options.Clock()) {
+	if row == nil || row.Binding != key || row.Issuer == "" || strings.TrimSuffix(row.Issuer, "/") != strings.TrimSuffix(c.options.Issuer, "/") || row.RequireIssuer == nil || !ValidVerifier(row.CodeVerifier.Expose()) || !row.live(c.options.Clock()) {
 		return nil, ErrInvalidCallback
 	}
-	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, alternateIssuer: row.AlternateIssuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: row.Expiry()}
+	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier.Expose(), redirect: redirectURI, issuer: row.Issuer, alternateIssuer: row.AlternateIssuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: row.Expiry()}
 	result, err = p.exchangeCallback(ctx, q)
 	if err != nil {
 		return nil, err

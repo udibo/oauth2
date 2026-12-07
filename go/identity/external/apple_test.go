@@ -75,7 +75,7 @@ func TestAppleSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := u.Query()
-	if u.Scheme+"://"+u.Host+u.Path != AppleAudience+"/auth/authorize" || q.Get("response_mode") != "form_post" || q.Get("scope") != "name email" || q.Get("nonce") != start.Transient.Nonce || start.Transient.CodeVerifier != "" || q.Has("code_challenge") {
+	if u.Scheme+"://"+u.Host+u.Path != AppleAudience+"/auth/authorize" || q.Get("response_mode") != "form_post" || q.Get("scope") != "name email" || q.Get("nonce") != start.Transient.Nonce || start.Transient.CodeVerifier.Expose() != "" || q.Has("code_challenge") {
 		t.Fatal("Apple authorization parameters")
 	}
 	callbackForm := url.Values{"state": {start.Transient.State}, "code": {"code"}}

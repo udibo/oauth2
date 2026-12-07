@@ -26,7 +26,7 @@ func TestGitHubProfile(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			hits := 0
-			p, err := NewGitHubProvider(GitHubOptions{ClientID: "client", ClientSecret: "secret", Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+			p, err := NewGitHubProvider(GitHubOptions{ClientID: "client", ClientSecret: oauth2.MustSecret("secret"), Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 				hits++
 				data := ""
 				status := 200

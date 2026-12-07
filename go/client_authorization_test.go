@@ -83,7 +83,7 @@ func TestBearerResourceOrigin(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called.Store(true) }))
 	defer srv.Close()
 	c := directFor(t, srv.URL)
-	token := &oauth2.ClientToken{AccessToken: "token", TokenType: "Bearer"}
+	token := &oauth2.ClientToken{AccessToken: oauth2.MustSecret("token"), TokenType: "Bearer"}
 	req, _ := http.NewRequestWithContext(context.Background(), "GET", srv.URL, nil)
 	if _, err := c.DoBearer(t.Context(), req, "https://resource.example", token); err == nil {
 		t.Fatal("sent token across origins")

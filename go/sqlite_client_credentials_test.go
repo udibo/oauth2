@@ -62,7 +62,7 @@ func TestSQLiteStoredSessionRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := c.OpenSession(ctx, open(), "browser")
-	if err != nil || b.Token().RefreshToken != "refresh-secret-1" {
+	if err != nil || b.Token().RefreshToken.Expose() != "refresh-secret-1" {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -77,7 +77,7 @@ func TestSQLiteStoredSessionRotation(t *testing.T) {
 	}
 	wg.Wait()
 	v, err := b.ReadToken(ctx)
-	if err != nil || v.RefreshToken != "refresh-secret-3" || !v.Scope.Has("read") {
+	if err != nil || v.RefreshToken.Expose() != "refresh-secret-3" || !v.Scope.Has("read") {
 		t.Fatal(v, err)
 	}
 	var wire string
@@ -88,7 +88,7 @@ func TestSQLiteStoredSessionRotation(t *testing.T) {
 		t.Fatal("missing ambiguous failure")
 	}
 	v, err = b.ReadToken(ctx)
-	if err != nil || v.RefreshToken != "" || v.AccessToken != "access-secret-3" {
+	if err != nil || v.RefreshToken.Expose() != "" || v.AccessToken.Expose() != "access-secret-3" {
 		t.Fatal(v, err)
 	}
 	if _, err = b.Refresh(ctx, oauth2.Scope{}); err == nil || hits.Load() != 4 {
@@ -118,7 +118,7 @@ func TestCredentialLeaseFencing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := owner.Replace(t.Context(), &oauth2.ClientToken{AccessToken: "one"}); err != nil {
+		if err := owner.Replace(t.Context(), &oauth2.ClientToken{AccessToken: oauth2.MustSecret("one")}); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -140,7 +140,7 @@ func TestCredentialLeaseFencing(t *testing.T) {
 		}
 		owner.Release()
 		v, err := next.Load(t.Context())
-		if err != nil || v == nil || v.AccessToken != "one" {
+		if err != nil || v == nil || v.AccessToken.Expose() != "one" {
 			t.Fatal(v, err)
 		}
 		next.Release()

@@ -471,7 +471,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	var user map[string]json.RawMessage
 	var binding *LogoutBinding
-	if token.IDToken != "" && (h.opts.ResolveUser == nil || h.opts.BackchannelLogout != nil) {
+	if !token.IDToken.IsEmpty() && (h.opts.ResolveUser == nil || h.opts.BackchannelLogout != nil) {
 		user, err = h.opts.Client.VerifyIDToken(r.Context(), token, "")
 		if errors.Is(err, oauth2.ErrInvalidIDToken) {
 			return errRequest
@@ -605,10 +605,10 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 	}
 	h.putCookie(w, pendingCookie, "", -1)
 	if s != nil {
-		if s.RefreshToken != "" {
-			err = h.opts.Client.Revoke(r.Context(), s.RefreshToken, "refresh_token")
+		if !s.RefreshToken.IsEmpty() {
+			err = h.opts.Client.Revoke(r.Context(), s.RefreshToken.Expose(), "refresh_token")
 		} else {
-			err = h.opts.Client.Revoke(r.Context(), s.Tokens.AccessToken, "access_token")
+			err = h.opts.Client.Revoke(r.Context(), s.Tokens.AccessToken.Expose(), "access_token")
 		}
 		if err != nil {
 			return err
@@ -620,7 +620,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 	}
 	target := h.opts.Origin + limitedReturnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo, h.opts.MaxReturnToLength)
 	if h.opts.RPInitiatedLogout && s != nil {
-		target, err = h.opts.Client.EndSessionURL(r.Context(), target, s.Tokens.IDToken)
+		target, err = h.opts.Client.EndSessionURL(r.Context(), target, s.Tokens.IDToken.Expose())
 		if err != nil {
 			return err
 		}

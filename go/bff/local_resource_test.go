@@ -43,7 +43,7 @@ func TestLocalResourceProtection(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			cookie, e := (bff.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: "session", TokenType: kind}})
+			cookie, e := (bff.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("session"), TokenType: kind}})
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -51,7 +51,7 @@ func TestLocalResourceProtection(t *testing.T) {
 				if access != "session" && access != "explicit" {
 					return nil, nil
 				}
-				token := &oauth2.Token{AccessToken: access, AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: oauth2.GrantSubject{Client: localClient("client")}}}
+				token := &oauth2.Token{AccessToken: oauth2.MustSecret(access), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: oauth2.GrantSubject{Client: localClient("client")}}}
 				if access == "session" && key != nil {
 					token.Confirmation = &oauth2.Confirmation{Thumbprint: key.Thumbprint()}
 				}
@@ -66,7 +66,7 @@ func TestLocalResourceProtection(t *testing.T) {
 				if !ok || tok.Client.ClientID() != "client" {
 					t.Fatal("missing verified subject")
 				}
-				if tok.AccessToken == "session" && r.Header.Get("Authorization") != "" {
+				if tok.AccessToken.Expose() == "session" && r.Header.Get("Authorization") != "" {
 					t.Fatal("session credential in route headers")
 				}
 				body, e := io.ReadAll(r.Body)

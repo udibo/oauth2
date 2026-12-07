@@ -3,6 +3,7 @@ package oauth2
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/udibo/oauth2/go/internal/formurl"
 	"io"
 	"mime"
@@ -465,7 +466,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return authorizationResult{}, err
 	}
-	return authorizationResult{code: code.Code}, nil
+	return authorizationResult{code: code.Code.Expose()}, nil
 }
 
 // GenerateAuthorizationCode saves a code after a trusted application has
@@ -552,18 +553,22 @@ func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code Authori
 	if value == "" || StoredExpired(s.options.Services.Clock(), &expiry, 0) {
 		return nil, errors.New("authorization code issuer returned an empty or expired code")
 	}
-	code.Code, code.ExpiresAt, code.Authentication = value, expiry, copyAuth(code.Authentication)
+	wrapped, err := NewSecret(value)
+	if err != nil {
+		return nil, fmt.Errorf("authorization code issuer: %w", err)
+	}
+	code.Code, code.ExpiresAt, code.Authentication = wrapped, expiry, copyAuth(code.Authentication)
 	store := s.options.Services.AuthorizationCodes
 	if err = store.SaveAuthorizationCode(ctx, code); err != nil {
 		return nil, err
 	}
 	if expectedActor != nil || code.Resource != "" || code.RedirectURIOmitted {
-		saved, err := store.GetAuthorizationCode(ctx, code.Code)
+		saved, err := store.GetAuthorizationCode(ctx, code.Code.Expose())
 		if err != nil {
 			return nil, err
 		}
 		if saved == nil || !sameActor(expectedActor, saved.Actor) || saved.Resource != code.Resource || saved.RedirectURI != code.RedirectURI || saved.RedirectURIOmitted != code.RedirectURIOmitted {
-			_, err = store.ConsumeAuthorizationCode(ctx, code.Code)
+			_, err = store.ConsumeAuthorizationCode(ctx, code.Code.Expose())
 			return nil, errors.Join(errors.New("authorization store lost the resource or redirect binding"), err)
 		}
 	}
@@ -575,6 +580,9 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 	value := r.Form.Get("code")
 	if value == "" {
 		return nil, oauthFailure("invalid_request")
+	}
+	if IsSecretPlaceholder(value) {
+		return nil, oauthFailure("invalid_grant")
 	}
 	verifier := r.Form.Get("code_verifier")
 	replay := func() error {
@@ -650,7 +658,7 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 		}
 		return refused(err)
 	}
-	t.Code = value
+	t.Code = secret(value)
 	if pkce {
 		t.CodeVerifierHash = digest(verifier)
 	}
@@ -681,7 +689,7 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 			return nil, err
 		}
 		if actor != nil {
-			read, err := store.GetToken(ctx, saved.AccessToken)
+			read, err := store.GetToken(ctx, saved.AccessToken.Expose())
 			if err != nil {
 				return nil, err
 			}
@@ -689,7 +697,7 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 				return nil, oauthFailure("invalid_grant")
 			}
 			if !sameActor(read.Actor, actor) {
-				_, err = store.Revoke(ctx, saved.AccessToken, AccessTokenHint)
+				_, err = store.Revoke(ctx, saved.AccessToken.Expose(), AccessTokenHint)
 				return nil, errors.Join(errors.New("token store lost the actor binding"), err)
 			}
 		}

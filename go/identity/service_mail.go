@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go"
 	"net/url"
 	"strings"
 	"time"
@@ -12,9 +13,10 @@ import (
 // DeliveryMessage contains a single-use credential and its intended recipient.
 // Deliver should send or enqueue the message and return an error on failure.
 type DeliveryMessage struct {
-	Purpose, To, Subject, Token string
-	URL, Binding                string
-	ExpiresAt                   time.Time
+	Purpose, To, Subject string
+	Token                oauth2.Secret
+	URL, Binding         string
+	ExpiresAt            time.Time
 }
 
 // MailOptions enables password reset and email verification. The user store
@@ -68,7 +70,7 @@ func (s *Service[P, U]) issueMail(ctx context.Context, purpose, to, subject, bin
 	message := DeliveryMessage{Purpose: purpose, To: to, Subject: subject, Token: token.Token, ExpiresAt: token.ExpiresAt}
 	message.Binding = binding
 	if m.BaseURL != "" {
-		link, err := TokenURL(m.BaseURL, actionPaths[purpose], token.Token, "token")
+		link, err := TokenURL(m.BaseURL, actionPaths[purpose], token.Token.Expose(), "token")
 		if err != nil {
 			return err
 		}
@@ -85,7 +87,7 @@ func (s *Service[P, U]) issueMail(ctx context.Context, purpose, to, subject, bin
 		message.URL = link
 	}
 	if err = m.Deliver(ctx, message); err != nil {
-		spent, invalidateErr := m.Tokens.Consume(context.WithoutCancel(ctx), purpose, token.Token)
+		spent, invalidateErr := m.Tokens.Consume(context.WithoutCancel(ctx), purpose, token.Token.Expose())
 		s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Flow: flow, Invalidated: spent != nil && invalidateErr == nil})
 		if invalidateErr != nil {
 			return errors.Join(err, invalidateErr)

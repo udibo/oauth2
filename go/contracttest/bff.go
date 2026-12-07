@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -28,7 +29,7 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 		t.Run("[contract:"+id+"]", func(t *testing.T) { s, advance := fresh(t); f(t, s, advance) })
 	}
 	value := func(user string) bff.Session {
-		return bff.Session{Tokens: bff.TokenBundle{AccessToken: "opaque", TokenType: "Bearer"}, User: map[string]json.RawMessage{"sub": json.RawMessage(`"` + user + `"`)}, CreatedAt: 1000000, UpdatedAt: 1000000}
+		return bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("opaque"), TokenType: "Bearer"}, User: map[string]json.RawMessage{"sub": json.RawMessage(`"` + user + `"`)}, CreatedAt: 1000000, UpdatedAt: 1000000}
 	}
 	create := func(t *testing.T, s BFFSessionStore, v bff.Session) string {
 		t.Helper()
@@ -66,12 +67,12 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 			case "preserves-createdat-which-carries-sessions", "update-reflects-changes-subsequent-read":
 				start := v.CreatedAt
 				v.UpdatedAt++
-				v.Tokens.AccessToken = "new"
+				v.Tokens.AccessToken = oauth2.MustSecret("new")
 				if err := s.Update(ctx, c, v); err != nil {
 					t.Fatal(err)
 				}
 				got := read(t, s, c)
-				if got == nil || got.CreatedAt != start || got.UpdatedAt != v.UpdatedAt || got.Tokens.AccessToken != "new" {
+				if got == nil || got.CreatedAt != start || got.UpdatedAt != v.UpdatedAt || got.Tokens.AccessToken.Expose() != "new" {
 					t.Fatal("session update changed birth time or lost changes")
 				}
 			case "destroy-removes-session":
@@ -163,7 +164,7 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 			var old bff.SessionLease
 			err := s.WithRefreshLock(ctx, c, func(l bff.SessionLease) error {
 				old = l
-				v.Tokens.AccessToken = "rotated"
+				v.Tokens.AccessToken = oauth2.MustSecret("rotated")
 				switch id {
 				case "withrefreshlock-lets-refresh-destroy-session", "withrefreshlocks-lease-destroys-session-only":
 					return l.Destroy(ctx)
@@ -179,7 +180,7 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 					if err != nil {
 						return err
 					}
-					if got == nil || got.Tokens.AccessToken != "opaque" {
+					if got == nil || got.Tokens.AccessToken.Expose() != "opaque" {
 						return errors.New("lease read other session")
 					}
 					return l.Update(ctx, v)
@@ -209,7 +210,7 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 					t.Fatal("session survived destruction")
 				}
 			default:
-				if got == nil || got.Tokens.AccessToken != "rotated" {
+				if got == nil || got.Tokens.AccessToken.Expose() != "rotated" {
 					t.Fatal("lease update lost")
 				}
 			}

@@ -48,26 +48,33 @@ func TestFlowCallback(t *testing.T) {
 		}
 		if p.authorization.State != out.Transient.State || !slices.Equal(p.authorization.Scopes, []string{"openid"}) ||
 			p.authorization.Nonce != out.Transient.Nonce || p.authorization.Prompt != "login" ||
-			p.authorization.CodeChallenge != oauth2.S256Challenge(out.Transient.CodeVerifier) || !oauth2.ValidVerifier(out.Transient.CodeVerifier) {
+			p.authorization.CodeChallenge != oauth2.S256Challenge(out.Transient.CodeVerifier.Expose()) || !oauth2.ValidVerifier(out.Transient.CodeVerifier.Expose()) {
 			t.Fatal("incorrect authorization binding")
 		}
 		return out
 	}
 	one, two := start(), start()
-	if one.Transient.State == two.Transient.State || one.Transient.CodeVerifier == two.Transient.CodeVerifier || one.Transient.Nonce == two.Transient.Nonce {
+	if one.Transient.State == two.Transient.State || one.Transient.CodeVerifier.Equal(two.Transient.CodeVerifier) || one.Transient.Nonce == two.Transient.Nonce {
 		t.Fatal("repeated transient secrets")
 	}
-	raw, err := json.Marshal(one.Transient)
+	raw, err := json.Marshal(one.Transient.Stored())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tr Transient
-	if err = json.Unmarshal(raw, &tr); err != nil || tr != one.Transient {
+	var stored StoredTransient
+	if err = json.Unmarshal(raw, &stored); err != nil || stored != one.Transient.Stored() {
 		t.Fatal("transient round trip", err)
+	}
+	tr, err := stored.Restore()
+	if err != nil || !tr.CodeVerifier.Equal(one.Transient.CodeVerifier) {
+		t.Fatal("transient restore", err)
+	}
+	if leaked, _ := json.Marshal(one.Transient); strings.Contains(string(leaked), one.Transient.CodeVerifier.Expose()) {
+		t.Fatal("transient JSON carried the verifier")
 	}
 	q := url.Values{"state": {tr.State}, "code": {"code"}, "iss": {"https://provider.example"}}
 	got, err := flow.Finish(t.Context(), q, tr)
-	if err != nil || got.Subject != "123" || p.exchange.Issuer == nil || *p.exchange.Issuer != q.Get("iss") || p.exchange.Nonce != tr.Nonce || p.exchange.CodeVerifier != tr.CodeVerifier || p.exchange.RedirectURI != tr.RedirectURI {
+	if err != nil || got.Subject != "123" || p.exchange.Issuer == nil || *p.exchange.Issuer != q.Get("iss") || p.exchange.Nonce != tr.Nonce || p.exchange.CodeVerifier != tr.CodeVerifier.Expose() || p.exchange.RedirectURI != tr.RedirectURI {
 		t.Fatal("exchange", err)
 	}
 	for _, tc := range []struct {
@@ -86,7 +93,7 @@ func TestFlowCallback(t *testing.T) {
 		{"multiple code", InvalidCallback, func(q url.Values, _ *Transient) { q.Add("code", "other") }},
 		{"multiple issuer", InvalidCallback, func(q url.Values, _ *Transient) { q.Add("iss", "other") }},
 		{"empty issuer", InvalidCallback, func(q url.Values, _ *Transient) { q.Set("iss", "") }},
-		{"missing verifier", InvalidCallback, func(_ url.Values, r *Transient) { r.CodeVerifier = "" }},
+		{"missing verifier", InvalidCallback, func(_ url.Values, r *Transient) { r.CodeVerifier = oauth2.MustSecret("") }},
 		{"missing nonce", InvalidCallback, func(_ url.Values, r *Transient) { r.Nonce = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -30,20 +30,20 @@ func TestTokenFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts.Data["email"][1] = 'x'
-	status, r, err := f.Inspect(ctx, opts.Purpose, issued.Token)
-	if err != nil || status != identity.TokenValid || r.Subject != "user" || string(r.Data["email"]) != `"one"` || r.TokenHash == issued.Token {
+	status, r, err := f.Inspect(ctx, opts.Purpose, issued.Token.Expose())
+	if err != nil || status != identity.TokenValid || r.Subject != "user" || string(r.Data["email"]) != `"one"` || r.TokenHash == issued.Token.Expose() {
 		t.Fatal("live record binding or ownership lost", err)
 	}
-	if r, err := f.Consume(ctx, identity.PurposeEmailVerification, issued.Token); err != nil || r != nil {
+	if r, err := f.Consume(ctx, identity.PurposeEmailVerification, issued.Token.Expose()); err != nil || r != nil {
 		t.Fatal("cross-purpose token accepted", err)
 	}
-	if found, err := store.Get(ctx, issued.Token); found != nil || err != nil {
+	if found, err := store.Get(ctx, issued.Token.Expose()); found != nil || err != nil {
 		t.Fatal("raw token stored as key", err)
 	}
-	if r, err := f.Consume(ctx, opts.Purpose, issued.Token); r == nil || err != nil {
+	if r, err := f.Consume(ctx, opts.Purpose, issued.Token.Expose()); r == nil || err != nil {
 		t.Fatal(err)
 	}
-	if status, r, err := f.Inspect(ctx, opts.Purpose, issued.Token); err != nil || r != nil || status != identity.TokenConsumed {
+	if status, r, err := f.Inspect(ctx, opts.Purpose, issued.Token.Expose()); err != nil || r != nil || status != identity.TokenConsumed {
 		t.Fatal(status, r, err)
 	}
 	second, err := f.Create(ctx, opts)
@@ -51,10 +51,10 @@ func TestTokenFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = second.ExpiresAt
-	if r, err := f.Consume(ctx, opts.Purpose, second.Token); r != nil || err != nil {
+	if r, err := f.Consume(ctx, opts.Purpose, second.Token.Expose()); r != nil || err != nil {
 		t.Fatal("accepted at expiry", err)
 	}
-	if status, _, err := f.Inspect(ctx, opts.Purpose, second.Token); err != nil || status != identity.TokenExpired {
+	if status, _, err := f.Inspect(ctx, opts.Purpose, second.Token.Expose()); err != nil || status != identity.TokenExpired {
 		t.Fatal(status, err)
 	}
 }

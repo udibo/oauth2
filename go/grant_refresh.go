@@ -25,6 +25,9 @@ func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Au
 	if value == "" {
 		return nil, oauthFailure("invalid_request")
 	}
+	if IsSecretPlaceholder(value) {
+		return nil, oauthFailure("invalid_grant")
+	}
 	bound := func(t *Token) bool {
 		return t != nil && t.Refresh != nil && t.User != nil && t.Client != nil && t.Client.ClientID() == c.Registration.Client.ClientID() && (t.Confirmation == nil || r.Confirmation != nil && t.Confirmation.Thumbprint == r.Confirmation.Thumbprint)
 	}
@@ -79,7 +82,7 @@ func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Au
 	if err != nil {
 		return nil, err
 	}
-	if next.Refresh.Value == value {
+	if next.Refresh.Value.EqualString(value) {
 		return nil, errors.New("refresh generator reused a credential")
 	}
 	if err := r.PrepareResponse(next); err != nil {

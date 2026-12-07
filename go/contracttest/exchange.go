@@ -44,7 +44,7 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 	setup := func(t *testing.T) exchangeFixture {
 		s, sub, now := fresh(t)
 		end := now().Add(time.Minute)
-		f := exchangeFixture{store: s, code: oauth2.AuthorizationCode{Code: "code", ExpiresAt: end, GrantSubject: sub, Resource: "https://api.example"}, device: oauth2.DeviceAuthorization{DeviceCode: "device", UserCode: "user-code", Authorized: true, ExpiresAt: end, GrantSubject: sub, Interval: 5 * time.Second}, token: oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Resource: "https://api.example"}, AccessToken: "access", CodeVerifierHash: "hash"}}
+		f := exchangeFixture{store: s, code: oauth2.AuthorizationCode{Code: oauth2.MustSecret("code"), ExpiresAt: end, GrantSubject: sub, Resource: "https://api.example"}, device: oauth2.DeviceAuthorization{DeviceCode: oauth2.MustSecret("device"), UserCode: oauth2.MustSecret("user-code"), Authorized: true, ExpiresAt: end, GrantSubject: sub, Interval: 5 * time.Second}, token: oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Resource: "https://api.example"}, AccessToken: oauth2.MustSecret("access"), CodeVerifierHash: "hash"}}
 		if err := s.SaveAuthorizationCode(t.Context(), f.code); err != nil {
 			t.Fatal(err)
 		}
@@ -55,12 +55,12 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 	}
 	t.Run("[contract:authorization-code-service/preserves-exact-resource-through-save]", func(t *testing.T) {
 		f := setup(t)
-		f.code.Code = "bound-code"
+		f.code.Code = oauth2.MustSecret("bound-code")
 		f.code.Resource = "https://API.example/items/%2f?id=ab"
 		if err := f.store.SaveAuthorizationCode(t.Context(), f.code); err != nil {
 			t.Fatal(err)
 		}
-		got, err := f.store.GetAuthorizationCode(t.Context(), f.code.Code)
+		got, err := f.store.GetAuthorizationCode(t.Context(), f.code.Code.Expose())
 		if err != nil || got == nil || got.Resource != f.code.Resource {
 			t.Fatal("authorization code lost its exact resource", err)
 		}
@@ -71,7 +71,7 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 		if err != nil || out.Kind != oauth2.Exchanged || out.Token == nil || out.Token.Resource != f.code.Resource {
 			t.Fatal("exchange lost the code's resource", err)
 		}
-		got, err := f.store.GetToken(t.Context(), f.token.AccessToken)
+		got, err := f.store.GetToken(t.Context(), f.token.AccessToken.Expose())
 		if err != nil || got == nil || got.Resource != f.code.Resource {
 			t.Fatal("stored token lost its resource", err)
 		}
@@ -88,13 +88,13 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 			if ok, err := f.store.RevokeCode(ctx, "code", &client, new("unrelated-verifier")); err != nil || ok {
 				t.Fatal("wrong verifier revoked token", err)
 			}
-			if token, err := f.store.GetToken(ctx, f.token.AccessToken); token == nil || err != nil {
+			if token, err := f.store.GetToken(ctx, f.token.AccessToken.Expose()); token == nil || err != nil {
 				t.Fatal("wrong verifier ended token", err)
 			}
 			if ok, err := f.store.RevokeCode(ctx, "code", &client, &f.token.CodeVerifierHash); err != nil || !ok {
 				t.Fatal("matching verifier did not revoke token", err)
 			}
-			if token, err := f.store.GetToken(ctx, f.token.AccessToken); token != nil || err != nil {
+			if token, err := f.store.GetToken(ctx, f.token.AccessToken.Expose()); token != nil || err != nil {
 				t.Fatal("token survived authorized revocation", err)
 			}
 		})
@@ -102,15 +102,15 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 	t.Run("[contract:code-exchange/does-not-hold-exchange-another]", func(t *testing.T) {
 		f := setup(t)
 		other := f.code
-		other.Code = "other-code"
+		other.Code = oauth2.MustSecret("other-code")
 		ctx := t.Context()
 		if err := f.store.SaveAuthorizationCode(ctx, other); err != nil {
 			t.Fatal(err)
 		}
 		exchange := func(c oauth2.AuthorizationCode) (bool, error) {
 			token := f.token
-			token.AccessToken = "access-" + c.Code
-			out, err := f.store.ExchangeCode(ctx, c.Code, c, token)
+			token.AccessToken = oauth2.MustSecret("access-" + c.Code.Expose())
+			out, err := f.store.ExchangeCode(ctx, c.Code.Expose(), c, token)
 			return out.Kind == oauth2.Exchanged, err
 		}
 		results := raceStoreCalls(func() (bool, error) { return exchange(f.code) }, func() (bool, error) { return exchange(other) })
@@ -120,7 +120,7 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 			}
 		}
 		for _, c := range []oauth2.AuthorizationCode{f.code, other} {
-			if got, err := f.store.GetToken(ctx, "access-"+c.Code); got == nil || err != nil {
+			if got, err := f.store.GetToken(ctx, "access-"+c.Code.Expose()); got == nil || err != nil {
 				t.Fatal("missing independently exchanged token", err)
 			}
 		}
@@ -134,10 +134,10 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			f := setup(t)
-			f.code.Code = "wrong"
-			f.device.DeviceCode = "wrong"
+			f.code.Code = oauth2.MustSecret("wrong")
+			f.device.DeviceCode = oauth2.MustSecret("wrong")
 			r, err := f.exchange(t.Context(), tc.device, f.token)
-			if err != nil || r.Kind != oauth2.Exchanged || r.Token == nil || r.Token.AccessToken != "access" {
+			if err != nil || r.Kind != oauth2.Exchanged || r.Token == nil || r.Token.AccessToken.Expose() != "access" {
 				t.Fatalf("exchange kind %v, error %v", r.Kind, err)
 			}
 			if tc.device {
@@ -183,9 +183,9 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 				go func() {
 					<-start
 					token := f.token
-					token.AccessToken = fmt.Sprintf("access-%d", i)
+					token.AccessToken = oauth2.MustSecret(fmt.Sprintf("access-%d", i))
 					r, err := f.exchange(t.Context(), tc.device, token)
-					out <- result{token.AccessToken, r.Kind, err}
+					out <- result{token.AccessToken.Expose(), r.Kind, err}
 				}()
 			}
 			close(start)
@@ -225,7 +225,7 @@ func RefreshRotation(t *testing.T, fresh func(*testing.T) (oauth2.RefreshTokenSt
 	t.Helper()
 	t.Run("[contract:token-rotation/gives-concurrent-rotations-refresh-token]", func(t *testing.T) {
 		s, sub := fresh(t)
-		current := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: "old-access", Refresh: &oauth2.RefreshCredential{Value: "old-refresh", FamilyID: "family"}}
+		current := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret("old-access"), Refresh: &oauth2.RefreshCredential{Value: oauth2.MustSecret("old-refresh"), FamilyID: "family"}}
 		if err := s.Save(t.Context(), current); err != nil {
 			t.Fatal(err)
 		}
@@ -240,10 +240,10 @@ func RefreshRotation(t *testing.T, fresh func(*testing.T) (oauth2.RefreshTokenSt
 			go func() {
 				<-gate
 				next := current
-				next.AccessToken = fmt.Sprintf("a-%d", i)
-				next.Refresh = &oauth2.RefreshCredential{Value: fmt.Sprintf("r-%d", i), FamilyID: "family"}
+				next.AccessToken = oauth2.MustSecret(fmt.Sprintf("a-%d", i))
+				next.Refresh = &oauth2.RefreshCredential{Value: oauth2.MustSecret(fmt.Sprintf("r-%d", i)), FamilyID: "family"}
 				ok, err := s.Rotate(t.Context(), "old-refresh", next)
-				out <- result{ok, err, next.Refresh.Value}
+				out <- result{ok, err, next.Refresh.Value.Expose()}
 			}()
 		}
 		close(gate)

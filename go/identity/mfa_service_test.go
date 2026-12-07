@@ -55,11 +55,11 @@ func TestMFAEnrollmentLifecycle(t *testing.T) {
 		t.Fatal("issued codes before enrollment")
 	}
 	start, err := s.StartEnrollment(ctx, "user", "Example", "User")
-	if err != nil || !strings.Contains(start.ProvisioningURI, start.Secret) {
+	if err != nil || !strings.Contains(start.ProvisioningURI.Expose(), start.Secret.Expose()) {
 		t.Fatal(err)
 	}
 	status(identity.MFAPending)
-	secret, _ := identity.DecodeTOTPSecret(start.Secret)
+	secret, _ := identity.DecodeTOTPSecret(start.Secret.Expose())
 	code, _ := options.TOTP.Code(secret, clock)
 	limiter.denied = true
 	if _, err := s.ConfirmEnrollment(ctx, "user", code); err == nil {
@@ -85,16 +85,16 @@ func TestMFAEnrollmentLifecycle(t *testing.T) {
 	}
 	verify(code, "", false, "replayed")
 	verify("abc", "", false, "invalid")
-	verify(confirm.RecoveryCodes[0], identity.FactorTOTP, false, "invalid")
-	if r := verify(confirm.RecoveryCodes[0], "", true, ""); r.Method != identity.FactorRecovery || r.RemainingRecoveryCodes != 2 {
+	verify(confirm.RecoveryCodes[0].Expose(), identity.FactorTOTP, false, "invalid")
+	if r := verify(confirm.RecoveryCodes[0].Expose(), "", true, ""); r.Method != identity.FactorRecovery || r.RemainingRecoveryCodes != 2 {
 		t.Fatal(r)
 	}
-	verify(confirm.RecoveryCodes[0], "", false, "invalid")
+	verify(confirm.RecoveryCodes[0].Expose(), "", false, "invalid")
 	newCodes, err := s.RegenerateRecoveryCodes(ctx, "user")
 	if err != nil || len(newCodes) != 3 {
 		t.Fatal(err)
 	}
-	verify(confirm.RecoveryCodes[1], identity.FactorRecovery, false, "invalid")
+	verify(confirm.RecoveryCodes[1].Expose(), identity.FactorRecovery, false, "invalid")
 	clock = clock.Add(time.Minute)
 	code, _ = options.TOTP.Code(secret, clock)
 	limiter.fail = true
@@ -118,7 +118,7 @@ func TestMFAEnrollmentLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	status(identity.MFANone)
-	verify(newCodes[0], identity.FactorRecovery, false, "invalid")
+	verify(newCodes[0].Expose(), identity.FactorRecovery, false, "invalid")
 	hashes, err := store.RecoveryHashes(ctx, "user")
 	if err != nil || len(hashes) != 0 {
 		t.Fatal("retained disabled hashes")
@@ -141,7 +141,7 @@ func TestMFAAtomicCredentialTransitions(t *testing.T) {
 		t.Fatal("partial enrollment")
 	}
 	r, _ := store.GetTOTP(ctx, "u")
-	if r.Secret != "" || r.Pending != "second" {
+	if r.Secret.Expose() != "" || r.Pending.Expose() != "second" {
 		t.Fatal("committed before validating codes")
 	}
 	if ok, err := store.ConfirmMFA(ctx, "u", "second", 5, []string{"x", "y"}); err != nil || !ok {
@@ -196,7 +196,7 @@ func TestMFAVerifyIsLimitedPerUserWithoutAConfiguredLimiter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, _ := identity.DecodeTOTPSecret(start.Secret)
+	secret, _ := identity.DecodeTOTPSecret(start.Secret.Expose())
 	code, _ := options.TOTP.Code(secret, clock)
 	if r, err := s.ConfirmEnrollment(ctx, "user", code); err != nil || !r.Confirmed {
 		t.Fatal(err)

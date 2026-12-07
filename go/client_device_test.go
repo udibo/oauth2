@@ -68,7 +68,7 @@ func TestDirectDeviceAuthorization(t *testing.T) {
 	var waits []time.Duration
 	opts := oauth2.PollDeviceTokenOptions{ExpiresAt: start.ExpiresAt, Interval: start.Interval, Wait: func(_ context.Context, d time.Duration) error { waits = append(waits, d); now = now.Add(d); return nil }}
 	token, err := c.PollDeviceToken(t.Context(), start.DeviceCode, opts)
-	if err != nil || token.AccessToken != "granted" || !slices.Equal(waits, []time.Duration{5 * time.Second, 10 * time.Second, 10 * time.Second}) {
+	if err != nil || token.AccessToken.Expose() != "granted" || !slices.Equal(waits, []time.Duration{5 * time.Second, 10 * time.Second, 10 * time.Second}) {
 		t.Fatal(waits, err)
 	}
 	polls.Store(0)

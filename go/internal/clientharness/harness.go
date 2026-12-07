@@ -41,7 +41,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Issuer, URL, Method string
 		Scope               oauth2.Scope
 		ClientID            string                  `json:"client_id"`
-		ClientSecret        string                  `json:"client_secret"`
+		ClientSecret        oauth2.Secret           `json:"client_secret"`
 		Redirect            string                  `json:"redirect_uri"`
 		AuthMethod          oauth2.ClientAuthMethod `json:"token_endpoint_auth_method"`
 		Hint                string                  `json:"token_type_hint"`
@@ -115,7 +115,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if input.Hint == "refresh_token" {
 				value = token.RefreshToken
 			}
-			err = h.client.Revoke(ctx, value, input.Hint)
+			err = h.client.Revoke(ctx, value.Expose(), input.Hint)
 		case "request":
 			var req *http.Request
 			var bodyReader io.Reader
@@ -182,7 +182,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = map[string]string{"error": code, "error_description": "client operation failed"}
 	} else if strings.HasSuffix(r.URL.Path, "/callback") || strings.HasSuffix(r.URL.Path, "/refresh") {
 		token := h.session.Token()
-		result = map[string]string{"access_token": token.AccessToken, "refresh_token": token.RefreshToken, "token_type": token.TokenType}
+		result = map[string]string{"access_token": token.AccessToken.Expose(), "refresh_token": token.RefreshToken.Expose(), "token_type": token.TokenType}
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }

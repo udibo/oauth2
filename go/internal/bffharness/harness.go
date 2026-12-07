@@ -110,14 +110,14 @@ func (h *Handler) configure(r *http.Request) error {
 	var c struct {
 		Issuer, Origin    string
 		Scope             oauth2.Scope
-		RPInitiatedLogout bool   `json:"rp_initiated_logout"`
-		DefaultReturnTo   string `json:"default_return_to"`
-		ClientID          string `json:"client_id"`
-		ClientSecret      string `json:"client_secret"`
-		Upstream          string `json:"api_upstream"`
-		Prefix            string `json:"api_prefix"`
-		RefreshSkew       *int64 `json:"refresh_skew_seconds"`
-		SessionStore      string `json:"session_store"`
+		RPInitiatedLogout bool          `json:"rp_initiated_logout"`
+		DefaultReturnTo   string        `json:"default_return_to"`
+		ClientID          string        `json:"client_id"`
+		ClientSecret      oauth2.Secret `json:"client_secret"`
+		Upstream          string        `json:"api_upstream"`
+		Prefix            string        `json:"api_prefix"`
+		RefreshSkew       *int64        `json:"refresh_skew_seconds"`
+		SessionStore      string        `json:"session_store"`
 		BackchannelLogout *struct {
 			MaxBodyBytes *int64 `json:"max_body_bytes"`
 		} `json:"backchannel_logout"`

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"reflect"
 	"strings"
@@ -47,6 +48,9 @@ func exchangeTarget(f url.Values) (string, error) {
 }
 
 func exchangeInput(ctx context.Context, s ServerServices, value string, binding *Confirmation) (*Token, error) {
+	if IsSecretPlaceholder(value) {
+		return nil, oauthFailure("invalid_grant")
+	}
 	t, err := s.Tokens.GetToken(ctx, value)
 	if err != nil {
 		return nil, err
@@ -297,7 +301,11 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if token == "" {
 		return nil, errors.New("empty exchanged credential")
 	}
-	t := &Token{AccessTokenRequest: req, AccessToken: token, ExchangedFrom: digest(value)}
+	wrapped, err := NewSecret(token)
+	if err != nil {
+		return nil, fmt.Errorf("token exchange generator: %w", err)
+	}
+	t := &Token{AccessTokenRequest: req, AccessToken: wrapped, ExchangedFrom: digest(value)}
 	if err = s.Tokens.Save(ctx, *t); err != nil {
 		return nil, err
 	}

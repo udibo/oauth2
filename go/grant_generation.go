@@ -3,6 +3,7 @@ package oauth2
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -83,15 +84,22 @@ func (s ServerServices) GenerateToken(ctx context.Context, req AccessTokenReques
 		if val == "" {
 			return nil, errors.New("empty refresh credential")
 		}
-		t.Refresh = &RefreshCredential{Value: val, FamilyID: family, FamilyCreatedAt: &anchor, ExpiresAt: copyPtr(earlier(expiry, ceiling))}
+		refresh, err := NewSecret(val)
+		if err != nil {
+			return nil, fmt.Errorf("refresh token generator: %w", err)
+		}
+		t.Refresh = &RefreshCredential{Value: refresh, FamilyID: family, FamilyCreatedAt: &anchor, ExpiresAt: copyPtr(earlier(expiry, ceiling))}
 	}
 	t.ExpiresAt = copyPtr(earlier(t.ExpiresAt, ceiling))
-	t.AccessToken, err = s.Generator.GenerateAccessToken(ctx, t.AccessTokenRequest)
+	access, err := s.Generator.GenerateAccessToken(ctx, t.AccessTokenRequest)
 	if err != nil {
 		return nil, err
 	}
-	if t.AccessToken == "" {
+	if access == "" {
 		return nil, errors.New("empty access credential")
+	}
+	if t.AccessToken, err = NewSecret(access); err != nil {
+		return nil, fmt.Errorf("access token generator: %w", err)
 	}
 	return t, nil
 }

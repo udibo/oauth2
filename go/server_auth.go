@@ -111,7 +111,7 @@ func AuthenticateClient(ctx context.Context, clients ServerClients, header http.
 		}
 		return &AuthenticatedClient{reg, AuthNone}, nil
 	}
-	if secret == "" {
+	if secret == "" || IsSecretPlaceholder(secret) {
 		return nil, oauthFailure("invalid_client")
 	}
 	valid, err := clients.VerifyClientSecret(ctx, reg.Client, secret)

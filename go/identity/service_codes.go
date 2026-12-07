@@ -3,14 +3,16 @@ package identity
 import (
 	"context"
 	"errors"
+	"github.com/udibo/oauth2/go"
 	"strings"
 	"time"
 )
 
 // CodeDeliveryMessage carries the one-time code to the stored address.
 type CodeDeliveryMessage struct {
-	To, Subject, Code string
-	ExpiresAt         time.Time
+	To, Subject string
+	Code        oauth2.Secret
+	ExpiresAt   time.Time
 }
 
 func (s *Service[P, U]) codeOptions() (*MailOptions, error) {
@@ -54,7 +56,7 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 		return ctx.Err()
 	}
 	_, err = m.OTP.request(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
-		return m.DeliverCode(ctx, CodeDeliveryMessage{To: address, Subject: u.UserID(), Code: code, ExpiresAt: issued.ExpiresAt})
+		return m.DeliverCode(ctx, CodeDeliveryMessage{To: address, Subject: u.UserID(), Code: oauth2.MustSecret(code), ExpiresAt: issued.ExpiresAt})
 	})
 	if err != nil {
 		var delivery *codeDeliveryError

@@ -162,12 +162,12 @@ func (s *ClientSession) refreshToken(ctx context.Context, old *ClientToken, scop
 		// Spending the parent in durable storage before presenting it ensures a
 		// lost response or crash cannot replay a rotated parent and revoke its family.
 		access := copyClientToken(old)
-		access.RefreshToken = ""
+		access.RefreshToken = Secret{}
 		if err := s.replace(ctx, access); err != nil {
 			return nil, err
 		}
 	}
-	return s.client.RefreshWithScope(ctx, old.RefreshToken, scope)
+	return s.client.RefreshWithScope(ctx, old.RefreshToken.Expose(), scope)
 }
 
 // CallbackStoredResult completes a browser-bound request from shared PKCE

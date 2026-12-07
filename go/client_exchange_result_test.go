@@ -60,7 +60,7 @@ func TestStoredExchangeResultAndAuthenticationAge(t *testing.T) {
 		want  bool
 	}{{int64(875), 65, true}, {int64(874), 65, false}, {int64(1060), 0, true}, {int64(1061), 0, false}, {nil, 0, false}, {"1000", 30, false}} {
 		ageClaim = tc.claim
-		target, err := c.AuthorizeStoredWithOptions(t.Context(), store, "browser", redirect, oauth2.StoredAuthorizationOptions{Scope: testScope(t, "openid"), MaxAge: oauth2.MaxAgeSeconds(tc.limit), ReturnTo: "/dashboard", ReplacesSession: "previous", ScopeForwarded: new(false)})
+		target, err := c.AuthorizeStoredWithOptions(t.Context(), store, "browser", redirect, oauth2.StoredAuthorizationOptions{Scope: testScope(t, "openid"), MaxAge: oauth2.MaxAgeSeconds(tc.limit), ReturnTo: "/dashboard", ReplacesSession: oauth2.MustSecret("previous"), ScopeForwarded: new(false)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +76,7 @@ func TestStoredExchangeResultAndAuthenticationAge(t *testing.T) {
 		if !tc.want {
 			continue
 		}
-		if got.Token.AccessToken != "access" || got.ReturnTo != "/dashboard" || got.ReplacesSession != "previous" || got.ScopeForwarded == nil || *got.ScopeForwarded || string(got.Raw["custom"]) != `{"x":true}` {
+		if got.Token.AccessToken.Expose() != "access" || got.ReturnTo != "/dashboard" || got.ReplacesSession.Expose() != "previous" || got.ScopeForwarded == nil || *got.ScopeForwarded || string(got.Raw["custom"]) != `{"x":true}` {
 			t.Fatal("callback result discarded request controls")
 		}
 		if n, ok := got.MaxAge.Seconds(); !ok || n != tc.limit {
@@ -87,7 +87,7 @@ func TestStoredExchangeResultAndAuthenticationAge(t *testing.T) {
 		}
 	}
 	r, err := c.RefreshResult(t.Context(), "old-refresh", oauth2.Scope{})
-	if err != nil || r.Token.RefreshToken != "old-refresh" || r.Raw["refresh_token"] != nil {
+	if err != nil || r.Token.RefreshToken.Expose() != "old-refresh" || r.Raw["refresh_token"] != nil {
 		t.Fatal("raw refresh response", err)
 	}
 }

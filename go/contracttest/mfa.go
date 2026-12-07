@@ -60,12 +60,12 @@ func MFA(t *testing.T, fresh func(*testing.T) identity.MFAStore) {
 				pending(t, s, "v", "another")
 			}
 			got := read(t, s, "u")
-			if got == nil || got.Pending != "new" || (got.Secret != "") != tc.active || tc.active && (got.Secret != "active" || got.LastStep != 11) {
+			if got == nil || got.Pending.Expose() != "new" || (got.Secret.Expose() != "") != tc.active || tc.active && (got.Secret.Expose() != "active" || got.LastStep != 11) {
 				t.Fatal("pending write changed unrelated state")
 			}
 			if tc.second {
 				v := read(t, s, "v")
-				if v == nil || v.Pending != "another" {
+				if v == nil || v.Pending.Expose() != "another" {
 					t.Fatal("pending records mixed")
 				}
 			}
@@ -74,7 +74,7 @@ func MFA(t *testing.T, fresh func(*testing.T) identity.MFAStore) {
 	run("activatetotp/promotes-matching-pending-secret-clears", func(t *testing.T, s identity.MFAStore) {
 		activate(t, s)
 		r := read(t, s, "u")
-		if r == nil || r.Pending != "" || r.Secret != "active" || r.LastStep != 11 {
+		if r == nil || r.Pending.Expose() != "" || r.Secret.Expose() != "active" || r.LastStep != 11 {
 			t.Fatal("wrong promoted credential")
 		}
 	})
@@ -92,7 +92,7 @@ func MFA(t *testing.T, fresh func(*testing.T) identity.MFAStore) {
 				t.Fatal("activated missing credential", err)
 			}
 			got := read(t, s, "u")
-			if tc.replaced && (got == nil || got.Pending != "new" || got.Secret != "") || !tc.replaced && got != nil {
+			if tc.replaced && (got == nil || got.Pending.Expose() != "new" || got.Secret.Expose() != "") || !tc.replaced && got != nil {
 				t.Fatal("refusal changed credential")
 			}
 		})
@@ -133,7 +133,7 @@ func MFA(t *testing.T, fresh func(*testing.T) identity.MFAStore) {
 				return s.ActivateTOTP(t.Context(), "u", secret, int64(i))
 			})
 			r := read(t, s, "u")
-			if n != 1 || r == nil || r.Secret != "new" || r.Pending != "" {
+			if n != 1 || r == nil || r.Secret.Expose() != "new" || r.Pending.Expose() != "" {
 				t.Fatal("wrong activation won")
 			}
 		})

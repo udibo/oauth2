@@ -41,7 +41,7 @@ func TestOAuth2ProviderExchange(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":"310","email":"a@example.com","verified":true,"username":"abc","avatar":"a_b"}`))
 	})
 	mux.HandleFunc("/redirect", func(http.ResponseWriter, *http.Request) { redirects.Add(1) })
-	o := OAuth2Options{ID: "example", ClientID: "client", ClientSecret: "secret", UsesPKCE: true, Issuer: server.URL, RequireIssuer: true, AuthorizationEndpoint: server.URL + "/authorize?tenant=one",
+	o := OAuth2Options{ID: "example", ClientID: "client", ClientSecret: oauth2.MustSecret("secret"), UsesPKCE: true, Issuer: server.URL, RequireIssuer: true, AuthorizationEndpoint: server.URL + "/authorize?tenant=one",
 		TokenEndpoint: server.URL + "/token", UserInfoEndpoint: server.URL + "/user", Transport: server.Client().Transport, MapProfile: discordProfile}
 	p, err := NewOAuth2Provider(o)
 	if err != nil {
@@ -93,7 +93,7 @@ func TestOAuth2ProviderExchange(t *testing.T) {
 	if err != nil || profile.Subject != "10" || profile.Raw != nil {
 		t.Fatal("token endpoint credentials retained in profile", err)
 	}
-	d, err := NewDiscordProvider(DiscordOptions{ClientID: "app", ClientSecret: "secret"})
+	d, err := NewDiscordProvider(DiscordOptions{ClientID: "app", ClientSecret: oauth2.MustSecret("secret")})
 	if err != nil || d.Info().ID != "discord" || len(d.Info().DefaultScopes) != 2 {
 		t.Fatal("Discord defaults", err)
 	}

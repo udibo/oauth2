@@ -102,6 +102,9 @@ func actorClaim(raw json.RawMessage, depth int) (*Actor, bool) {
 // GetToken returns nil for an inactive token or one with malformed claims.
 // Introspection or model lookup failures take the ordinary error channel.
 func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) (*Token, error) {
+	if IsSecretPlaceholder(access) {
+		return nil, nil
+	}
 	if r.Client == nil || (r.Lookup.Client == nil && r.Project.Client == nil) {
 		return nil, errors.New("introspection reader requires client and model lookup")
 	}
@@ -136,7 +139,7 @@ func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) 
 	if r.Audience != "" && !hasAudience(data["aud"], r.Audience) {
 		return nil, nil
 	}
-	t := &Token{AccessToken: access, Claims: data}
+	t := &Token{AccessToken: secret(access), Claims: data}
 	now := r.Client.options.Clock()
 	if v := data["exp"]; v != nil {
 		exp, ok := numericDate(v)
@@ -346,6 +349,9 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 	}
 	if !ok {
 		return nil, failure("invalid_token", len(headers) == 0)
+	}
+	if IsSecretPlaceholder(credential) {
+		return nil, failure("invalid_token", false)
 	}
 	t, err := reader.GetToken(ctx, credential)
 	if err != nil {

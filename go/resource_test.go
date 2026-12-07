@@ -17,7 +17,7 @@ import (
 func directFor(t *testing.T, endpoint string) *oauth2.DirectClient {
 	t.Helper()
 	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{TokenEndpoint: endpoint, IntrospectionEndpoint: endpoint,
-		ClientID: "service", ClientSecret: "secret", Clock: func() time.Time { return time.Unix(1000, 0) }, AllowLoopbackHTTP: true})
+		ClientID: "service", ClientSecret: oauth2.MustSecret("secret"), Clock: func() time.Time { return time.Unix(1000, 0) }, AllowLoopbackHTTP: true})
 	if err != nil {
 		t.Fatal(err)
 	}

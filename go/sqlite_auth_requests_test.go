@@ -64,7 +64,7 @@ func TestSQLiteClearIsolatesOwners(t *testing.T) {
 	}
 	stores := []oauth2.AuthRequestStorage{a, b, shared}
 	for _, s := range stores {
-		if err := s.Set(t.Context(), "same", oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), CodeVerifier: "pkce"}); err != nil {
+		if err := s.Set(t.Context(), "same", oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), CodeVerifier: oauth2.MustSecret("pkce")}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -92,7 +92,7 @@ func TestSQLitePendingLifetimeAcrossReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pending.db")
 	s, closeDB := openRequestDB(t, path, clock)
 	expiry := now.Add(20 * time.Minute).UnixMilli()
-	record := oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), ExpiresAt: &expiry, CodeVerifier: "pkce"}
+	record := oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), ExpiresAt: &expiry, CodeVerifier: oauth2.MustSecret("pkce")}
 	if err := s.Set(t.Context(), "pending", record); err != nil {
 		t.Fatal(err)
 	}
