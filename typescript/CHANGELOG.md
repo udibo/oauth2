@@ -1,3 +1,9 @@
+## [0.114.2](https://github.com/udibo/oauth2/compare/0.114.1...0.114.2) (2026-12-07)
+
+### Bug Fixes
+
+* refuse non-canonical base64url in signed tokens in every language ([#789](https://github.com/udibo/oauth2/issues/789)) ([1102b0a](https://github.com/udibo/oauth2/commit/1102b0a6cc71a5879bc949cbad49994d0e8c6ac7)), closes [#788](https://github.com/udibo/oauth2/issues/788)
+
 ## [0.114.1](https://github.com/udibo/oauth2/compare/0.114.0...0.114.1) (2026-12-07)
 
 ### Bug Fixes
