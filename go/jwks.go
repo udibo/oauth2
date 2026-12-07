@@ -28,10 +28,19 @@ type JWKSOptions struct {
 	Algorithms []string
 	// Types lists accepted access-token media types. A nil list selects at+jwt.
 	Types []string
+	// ClockSkew is the leeway applied to exp and nbf for drift between the
+	// issuer and this server. Nil selects DefaultJWKSClockSkew; it must not be
+	// negative. A resource server re-checks the token's expiry with its own
+	// ClockSkew, which defaults to none.
+	ClockSkew *time.Duration
 }
+
+// DefaultJWKSClockSkew is the JWKS token reader's leeway on exp and nbf.
+const DefaultJWKSClockSkew = 30 * time.Second
 
 type JWKSTokenReader struct {
 	options                         JWKSOptions
+	skew                            time.Duration
 	http                            *DirectClient
 	keys                            *MemoryDiscoveryCache
 	requireKeyID, refreshUnknownKey bool
@@ -53,6 +62,14 @@ func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 			return nil, err
 		}
 	}
+	skew := DefaultJWKSClockSkew
+	if o.ClockSkew != nil {
+		skew = *o.ClockSkew
+	}
+	if skew < 0 {
+		return nil, errors.New("negative JWKS clock skew")
+	}
+	o.ClockSkew = nil
 	o.Algorithms = slices.Clone(o.Algorithms)
 	if o.Algorithms == nil {
 		o.Algorithms = []string{"ES256", "RS256"}
@@ -81,7 +98,7 @@ func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 		}
 		o.Types = append(o.Types, name, "application/"+name)
 	}
-	return &JWKSTokenReader{options: o, http: &DirectClient{http: protocolHTTPClient(o.HTTPClient)}, keys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
+	return &JWKSTokenReader{options: o, skew: skew, http: &DirectClient{http: protocolHTTPClient(o.HTTPClient)}, keys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
 }
 
 func (r *JWKSTokenReader) load(ctx context.Context) (json.RawMessage, error) {
@@ -235,7 +252,7 @@ func (r *JWKSTokenReader) token(ctx context.Context, compact string, payload []b
 		}
 	}
 	now := r.options.Clock()
-	if _, ok := numericDate(data["iat"]); !ok || JWTExpired(now, data["exp"], 0, true) {
+	if _, ok := numericDate(data["iat"]); !ok || JWTExpired(now, data["exp"], r.skew, true) {
 		return nil, nil
 	}
 	exp, ok := numericDate(data["exp"])
@@ -244,7 +261,7 @@ func (r *JWKSTokenReader) token(ctx context.Context, compact string, payload []b
 	}
 	if raw := data["nbf"]; raw != nil {
 		nbf, ok := numericDate(raw)
-		if !ok || time.Unix(now.Unix(), 0).Before(nbf) {
+		if !ok || time.Unix(now.Unix(), 0).Before(nbf.Add(-r.skew)) {
 			return nil, nil
 		}
 	}

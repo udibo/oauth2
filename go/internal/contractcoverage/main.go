@@ -19,6 +19,8 @@ var tag = regexp.MustCompile(`\[contract:([a-z0-9][a-z0-9/-]*)\]$`)
 
 var vectorTag = regexp.MustCompile(`\[vector:([a-z0-9-]+\.json)\]$`)
 
+var specTag = regexp.MustCompile(`\[spec:([a-z0-9-]+\.yaml)\]$`)
+
 func readYAML(path string, dst any) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -27,7 +29,7 @@ func readYAML(path string, dst any) error {
 	return yaml.Unmarshal(b, dst)
 }
 
-func check(root string, results io.Reader) error {
+func check(root, specRoot string, results io.Reader) error {
 	files, err := filepath.Glob(filepath.Join(root, "contracts", "*.yaml"))
 	if err != nil {
 		return err
@@ -51,7 +53,7 @@ func check(root string, results io.Reader) error {
 	covered := map[string]bool{}
 	passed := map[string]map[string]bool{}
 	skipped := map[string][]string{}
-	loadedVectors := map[string]bool{}
+	loadedVectors, loadedSpecs := map[string]bool{}, map[string]bool{}
 	dec := json.NewDecoder(results)
 	for {
 		var event struct{ Action, Package, Test, Output string }
@@ -68,6 +70,9 @@ func check(root string, results io.Reader) error {
 		if event.Action == "output" && event.Test != "" {
 			if m := vectorTag.FindStringSubmatch(strings.TrimSpace(event.Output)); m != nil {
 				loadedVectors[m[1]] = true
+			}
+			if m := specTag.FindStringSubmatch(strings.TrimSpace(event.Output)); m != nil {
+				loadedSpecs[m[1]] = true
 			}
 		}
 		if event.Action != "pass" && event.Action != "skip" {
@@ -145,13 +150,30 @@ func check(root string, results io.Reader) error {
 	for name := range loadedVectors {
 		return fmt.Errorf("unknown Go vector result %s", name)
 	}
-	fmt.Printf("%d shared vector files loaded\n", len(vectors))
+	specs, err := filepath.Glob(filepath.Join(specRoot, "*.yaml"))
+	if err != nil {
+		return err
+	}
+	if len(specs) == 0 {
+		return errors.New("empty spec catalog")
+	}
+	for _, path := range specs {
+		name := filepath.Base(path)
+		if !loadedSpecs[name] {
+			return fmt.Errorf("no Go test loaded spec file %s", name)
+		}
+		delete(loadedSpecs, name)
+	}
+	for name := range loadedSpecs {
+		return fmt.Errorf("unknown Go spec result %s", name)
+	}
+	fmt.Printf("%d shared vector files and %d spec files loaded\n", len(vectors), len(specs))
 	fmt.Printf("%d shared contracts: %d passing, %d inapplicable profiles, %d untested\n", len(listed), passing, len(gaps.Inapplicable), len(gaps.IDs))
 	return nil
 }
 
 func main() {
-	if err := check("../conformance", os.Stdin); err != nil {
+	if err := check("../conformance", "../spec", os.Stdin); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

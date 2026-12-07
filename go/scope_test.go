@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"testing"
 
 	"github.com/udibo/oauth2/go"
@@ -130,7 +129,7 @@ func TestClientPreservesOmittedAndEmptyScope(t *testing.T) {
 }
 
 func TestScopeSpec(t *testing.T) {
-	body, err := os.ReadFile("../spec/scope.yaml")
+	body, err := readSpecFile(t, "scope.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

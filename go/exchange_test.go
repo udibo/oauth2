@@ -3,7 +3,6 @@ package oauth2_test
 import (
 	"errors"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/udibo/oauth2/go"
@@ -11,7 +10,7 @@ import (
 )
 
 func TestExchangeSpec(t *testing.T) {
-	body, err := os.ReadFile("../spec/exchange.yaml")
+	body, err := readSpecFile(t, "exchange.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

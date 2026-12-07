@@ -22,7 +22,7 @@ func TestJWSVectors(t *testing.T) {
 		Keys             map[string]jose.JSONWebKey
 		Sign             []struct {
 			Name, Key, Token string
-			Header           struct{ Typ, Kid string }
+			Header           struct{ Alg, Typ, Kid string }
 			Payload          json.RawMessage
 		}
 		Verify []struct {
@@ -34,6 +34,9 @@ func TestJWSVectors(t *testing.T) {
 	fixture(t, "jws", &v)
 	for _, row := range v.Sign {
 		t.Run(row.Name, func(t *testing.T) {
+			if row.Header.Alg != "RS256" || row.Header.Kid != v.Keys[row.Key].KeyID {
+				t.Fatalf("sign row %s is not an RS256 row for its key", row.Name)
+			}
 			token, err := oauthcrypto.SignRS256(v.Keys[row.Key].Key.(*rsa.PrivateKey), row.Header.Typ, row.Header.Kid, row.Payload)
 			if err != nil || token != row.Token {
 				t.Fatalf("RS256 compact signature differed, err %v", err)
@@ -62,7 +65,7 @@ func TestJWSVectors(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{public}})
 			}))
 			defer srv.Close()
-			reader, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{Issuer: v.Issuer, Audience: v.Audience, JWKSURL: srv.URL, AllowLoopbackHTTP: true, Clock: clock, Lookup: oauth2.ModelLookup{
+			reader, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{Issuer: v.Issuer, Audience: v.Audience, JWKSURL: srv.URL, AllowLoopbackHTTP: true, Clock: clock, ClockSkew: new(time.Duration(0)), Lookup: oauth2.ModelLookup{
 				Client: func(_ context.Context, id string) (oauth2.Client, error) { return registeredClient(id), nil },
 				User:   func(_ context.Context, id string) (oauth2.User, error) { return applicationUser{id: id}, nil },
 			}})
@@ -79,10 +82,16 @@ func TestJWSVectors(t *testing.T) {
 
 func TestJWKSLoadFailureAndRotation(t *testing.T) {
 	var v struct {
-		Keys             map[string]jose.JSONWebKey
-		Sign             []struct{ Token string }
+		Keys map[string]jose.JSONWebKey
+		Sign []struct {
+			Name, Key, Token string
+			// TestJWSVectors checks these; this test needs only the token.
+			Header, Payload json.RawMessage
+		}
 		Issuer, Audience string
 		Now              int64
+		// TestJWSVectors replays these.
+		Verify json.RawMessage
 	}
 	fixture(t, "jws", &v)
 	k := v.Keys["rs256-a"]

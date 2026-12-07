@@ -1,6 +1,7 @@
 package oauth2
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/udibo/oauth2/go/internal/formurl"
@@ -17,6 +18,9 @@ func TestTextVectors(t *testing.T) {
 			Name, Input string
 			Value       *int64
 		} `json:"nonNegativeInteger"`
+		// identity.TestTextVectors replays these.
+		Identifiers json.RawMessage
+		EmailFold   json.RawMessage `json:"emailFold"`
 	}
 	testvectors.Load(t, "../conformance/vectors", "text", &v)
 	for _, row := range v.FormDecode {

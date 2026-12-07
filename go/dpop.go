@@ -17,6 +17,7 @@ import (
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
+	"github.com/udibo/oauth2/go/internal/textlen"
 )
 
 // DPoPKey signs ES256 proofs. An application retains a key for the lifetime
@@ -244,7 +245,7 @@ func (v DPoPVerifier) VerifyProof(ctx context.Context, proof string, target DPoP
 	id := memberString(data, "jti")
 	issued, ok := numericDate(data["iat"])
 	now := v.Clock()
-	if id == "" || len(id) > 256 || !ok || issued.Before(now.Add(-age)) || issued.After(now.Add(future)) {
+	if id == "" || textlen.UTF16(id) > maxProofIDLength || !ok || issued.Before(now.Add(-age)) || issued.After(now.Add(future)) {
 		return nil, invalid
 	}
 	if target.AccessToken != "" && memberString(data, "ath") != tokenHash(target.AccessToken) {
@@ -287,3 +288,6 @@ func (v DPoPVerifier) VerifyProof(ctx context.Context, proof string, target DPoP
 	}
 	return &DPoPProof{Thumbprint: jkt, PublicKey: jose.JSONWebKey{Key: key.Key}}, nil
 }
+
+// maxProofIDLength counts UTF-16 code units (spec/text.yaml length-units).
+const maxProofIDLength = 256

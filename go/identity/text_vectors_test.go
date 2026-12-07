@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/udibo/oauth2/go/internal/testvectors"
@@ -15,6 +16,9 @@ func TestTextVectors(t *testing.T) {
 		EmailFold []struct {
 			Name, Input, Output string
 		} `json:"emailFold"`
+		// The root package's TestTextVectors replays these.
+		FormDecode         json.RawMessage `json:"formDecode"`
+		NonNegativeInteger json.RawMessage `json:"nonNegativeInteger"`
 	}
 	testvectors.Load(t, "../../conformance/vectors", "text", &v)
 	for _, row := range v.Identifiers {
