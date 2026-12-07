@@ -1,3 +1,20 @@
+## [0.114.0](https://github.com/udibo/oauth2/compare/0.113.5...0.114.0) (2026-12-07)
+
+### ⚠ BREAKING CHANGES
+
+* tokens, authorization and device codes, client secrets, TOTP secrets, recovery codes, sign-in link tokens and external sign-in code verifiers are Secret values. Read the value with expose(); a Secret prints and serializes as a placeholder that no store or endpoint accepts. See typescript/docs/upgrade-to-1.0.md.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZerZELqQRXqN2G7Rj1W
+
+### Features
+
+* wrap tokens, codes and secrets in a Secret type ([#775](https://github.com/udibo/oauth2/issues/775)) ([d0d61f6](https://github.com/udibo/oauth2/commit/d0d61f6bf443f85aea2a1d5ddca938d722f0ed27))
+
+### Bug Fixes
+
+* **idp:** approve prompt=consent when idp dev grants consent automatically ([#776](https://github.com/udibo/oauth2/issues/776)) ([e21911c](https://github.com/udibo/oauth2/commit/e21911c73e44c268528150bfdf1348f8d6a59292))
+
 ## [0.113.5](https://github.com/udibo/oauth2/compare/0.113.4...0.113.5) (2026-12-06)
 
 ### Bug Fixes
