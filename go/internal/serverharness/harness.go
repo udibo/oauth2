@@ -26,11 +26,13 @@ type clientID string
 func (id clientID) ClientID() string { return string(id) }
 
 type fixtureUser struct {
-	ID, Username string
-	Claims       map[string]any
+	ID     string
+	Name   string `json:"username"`
+	Claims map[string]any
 }
 
-func (u fixtureUser) UserID() string { return u.ID }
+func (u fixtureUser) UserID() string   { return u.ID }
+func (u fixtureUser) Username() string { return u.Name }
 
 type login struct {
 	Actor           *oauth2.Actor
@@ -166,7 +168,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 	var userFixtures []oauthtest.UserFixture
 	for _, u := range s.Users {
 		users[u.ID] = u.fixtureUser
-		userFixtures = append(userFixtures, oauthtest.UserFixture{User: u.fixtureUser, Username: u.Username, Password: u.Password})
+		userFixtures = append(userFixtures, oauthtest.UserFixture{User: u.fixtureUser, Username: u.Name, Password: u.Password})
 	}
 	var clientFixtures []oauthtest.ClientFixture
 	for _, c := range s.Clients {
@@ -260,6 +262,12 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 	}
 	var password *oauth2.PasswordGrant
 	var exchange *oauth2.TokenExchangeGrant
+	granted := map[oauth2.GrantType]bool{}
+	for _, c := range s.Clients {
+		for _, g := range c.Grants {
+			granted[g] = true
+		}
+	}
 	for _, c := range s.Clients {
 		if slices.Contains(c.Grants, "password") {
 			password = &oauth2.PasswordGrant{Authenticate: func(ctx context.Context, _ oauth2.Client, name, pw string) (oauth2.User, error) {
@@ -283,19 +291,21 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 			}
 			return nil
 		},
-		UserInfoClaims: func(_ context.Context, u oauth2.User, scope oauth2.Scope) (map[string]any, error) {
-			profile := users[u.UserID()].(fixtureUser)
-			out := map[string]any{}
-			for key, required := range map[string]string{"name": "profile", "email": "email", "email_verified": "email"} {
-				if v, ok := profile.Claims[key]; ok && scope.Has(required) {
-					out[key] = v
-				}
-			}
-			return out, nil
-		}, Replay: replay, Nonce: nonce, Issuer: issuer, AllowLoopbackHTTP: true, Scopes: s.Scopes,
-		Services:          oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: harnessClients{clients, faults["client_lookup"]}, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
-		DeviceCode:        &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second},
-		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: approve, PKCEOptional: s.Options.RequirePKCE != nil && !*s.Options.RequirePKCE}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{},
+		UserClaims: userClaims(users, faults["user_claims"]),
+		Replay:     replay, Nonce: nonce, Issuer: issuer, AllowLoopbackHTTP: true, Scopes: s.Scopes,
+		Services: oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: harnessClients{clients, faults["client_lookup"]}, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
+	}
+	if granted[oauth2.DeviceCodeGrantType] {
+		options.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second}
+	}
+	if granted[oauth2.AuthorizationCodeGrantType] {
+		options.AuthorizationCode = &oauth2.AuthorizationCodeGrant{Approve: approve, PKCEOptional: s.Options.RequirePKCE != nil && !*s.Options.RequirePKCE}
+	}
+	if granted[oauth2.RefreshTokenGrantType] {
+		options.RefreshToken = &oauth2.RefreshTokenGrant{}
+	}
+	if granted[oauth2.ClientCredentialsGrantType] {
+		options.ClientCredentials = &oauth2.ClientCredentialsGrant{}
 	}
 	if f := faults["can_introspect"]; f != nil {
 		options.CanIntrospect = func(context.Context, *oauth2.AuthenticatedClient, *oauth2.Token, oauth2.TokenHint) (bool, error) {
@@ -321,18 +331,8 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 			options.Services.Policy = harnessPolicy{policy, f}
 		}
 	}
-	if f := faults["user_claims"]; f != nil {
-		claims := options.UserInfoClaims
-		options.UserInfoClaims = nil
-		options.UserClaims = func(ctx context.Context, sub oauth2.GrantSubject, _ *oauth2.AuthenticationContext) (map[string]any, error) {
-			if err := f.strike(); err != nil {
-				return nil, err
-			}
-			return claims(ctx, sub.User, sub.Scope)
-		}
-	}
 	if keys == nil {
-		options.EndSession, options.UserInfoClaims = nil, nil
+		options.EndSession = nil
 	}
 	server, err := oauth2.NewAuthorizationServer(options)
 	if err != nil {
@@ -431,4 +431,30 @@ func unsupportedOption(body []byte) string {
 		}
 	}
 	return ""
+}
+
+// userClaims gives both the ID token and UserInfo the seeded profile claims
+// the scope allows, plus the recorded amr, as the TypeScript harness does.
+func userClaims(users map[string]oauth2.User, f *fault) oauth2.UserClaims {
+	return func(_ context.Context, sub oauth2.GrantSubject, auth *oauth2.AuthenticationContext) (map[string]any, error) {
+		if f != nil {
+			if err := f.strike(); err != nil {
+				return nil, err
+			}
+		}
+		out := map[string]any{}
+		if sub.User == nil {
+			return out, nil
+		}
+		profile, _ := users[sub.User.UserID()].(fixtureUser)
+		for key, required := range map[string]string{"name": "profile", "email": "email", "email_verified": "email"} {
+			if v, ok := profile.Claims[key]; ok && sub.Scope.Has(required) {
+				out[key] = v
+			}
+		}
+		if auth != nil && len(auth.AMR) > 0 {
+			out["amr"] = auth.AMR
+		}
+		return out, nil
+	}
 }

@@ -210,7 +210,6 @@ func authorizationParameters(w http.ResponseWriter, r *http.Request) (url.Values
 }
 
 func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, POST")
@@ -231,7 +230,15 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") {
-		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+		_ = authorizationError("invalid_client", "unknown client").Write(w, s.options.ErrorFormat)
+		return
+	}
+	if !slices.Contains(reg.GrantTypes, AuthorizationCodeGrantType) {
+		_ = authorizationError("unauthorized_client", "client is not authorized to use the authorization_code grant type").Write(w, s.options.ErrorFormat)
+		return
+	}
+	if len(reg.RedirectURIs) == 0 {
+		_ = authorizationError("unauthorized_client", "no authorized redirect_uri").Write(w, s.options.ErrorFormat)
 		return
 	}
 	redirect := q.Get("redirect_uri")
@@ -271,6 +278,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		}
 	} else {
 		if result.interaction != nil {
+			w.Header().Set("Cache-Control", "no-store")
 			result.interaction.ServeHTTP(w, r)
 			return
 		}
@@ -281,6 +289,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 	}
 	fixed.Set("iss", s.options.Issuer)
 	location.RawQuery = fixed.Encode()
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Location", location.String())
 	w.WriteHeader(http.StatusFound)
 }
@@ -343,6 +352,13 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if q.Has("response_mode") && q.Get("response_mode") != "query" {
 		return authorizationResult{}, oauthFailure("invalid_request")
 	}
+	scope, err := scopeParameter(q)
+	if err != nil {
+		return authorizationResult{}, err
+	}
+	if s.scopes.Present() && !s.scopes.Contains(scope) {
+		return authorizationResult{}, oauthFailure("invalid_scope")
+	}
 	challenge := q.Get("code_challenge")
 	method := q.Get("code_challenge_method")
 	if challenge == "" {
@@ -360,13 +376,6 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 		if method == "" || s.options.AuthorizationCode.ExtraChallengeMethods.Lookup(method) == nil || !ValidCodeChallenge(challenge, method) {
 			return authorizationResult{}, oauthFailure("invalid_request")
 		}
-	}
-	scope, err := scopeParameter(q)
-	if err != nil {
-		return authorizationResult{}, err
-	}
-	if s.scopes.Present() && !s.scopes.Contains(scope) {
-		return authorizationResult{}, oauthFailure("invalid_scope")
 	}
 	prompt := authenticationValues(q.Get("prompt"))
 	if !validSubset(prompt, []string{"none", "login", "consent"}) || slices.Contains(prompt, "none") && len(prompt) != 1 {

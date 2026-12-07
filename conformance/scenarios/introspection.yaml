@@ -18,6 +18,39 @@ scenarios:
           headers: { cache-control: { $includes: no-store } }
           json: { active: true, client_id: service, scope: read, exp: { $type: number }, iss: "${issuer}" }
 
+  - id: introspection.active.other-confidential-client-by-default
+    title: Without an introspection policy, any confidential client may introspect another client's token
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: web-app, password: web-app-secret }
+          form: { token: "${token}" }
+        expect: { status: 200, json: { active: true, client_id: service, scope: read } }
+
+  - id: introspection.active.user-token-reports-username
+    title: Introspecting a user's token reports the user's subject and username
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: web-app, password: web-app-secret }
+          form: { token: "${token}" }
+        expect: { status: 200, json: { active: true, client_id: web-app, sub: user-alice, username: alice@example.com, token_type: Bearer } }
+
   - id: introspection.inactive.unknown-token
     title: An unknown token is reported as only active false
     steps:

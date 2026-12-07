@@ -130,8 +130,10 @@ type AuthorizationServerOptions struct {
 	IntrospectionClaims func(context.Context, *Token) (map[string]any, error)
 	EndSession          EndSession
 	HandleEndSession    EndSessionHandler
-	// CanIntrospect authorizes a client to inspect a live token. By default a
-	// client may inspect only its own tokens.
+	// CanIntrospect authorizes a client to inspect a live token. By default
+	// every confidential client may inspect any token, for separately
+	// authorized resource servers; set it when ordinary client credentials can
+	// reach the endpoint. Public clients are refused before it runs.
 	CanIntrospect func(context.Context, *AuthenticatedClient, *Token, TokenHint) (bool, error)
 
 	ProofPolicy         DPoPProofPolicy
@@ -157,6 +159,9 @@ type AuthorizationServerOptions struct {
 	// request. Set a shared-cache policy only when the URL alone decides the
 	// document.
 	DiscoveryCacheControl string
+	// Realm names the protection space in WWW-Authenticate challenges.
+	// Empty selects "Service". It must be printable ASCII.
+	Realm string
 }
 
 type AuthorizationServer struct {
@@ -181,6 +186,14 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	}
 	if o.DiscoveryCacheControl == "" {
 		o.DiscoveryCacheControl = "no-store"
+	}
+	if o.Realm == "" {
+		o.Realm = defaultRealm
+	}
+	for _, r := range o.Realm {
+		if r < 32 || r > 126 {
+			return nil, errors.New("realm must be printable ASCII")
+		}
 	}
 	if !httpguts.ValidHeaderFieldValue(o.DiscoveryCacheControl) {
 		return nil, errors.New("invalid discovery Cache-Control")
@@ -338,7 +351,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		if o.Replay != nil {
 			verifier = &DPoPVerifier{Clock: s.Clock, Replay: o.Replay, Nonce: o.Nonce, Policy: policy}
 		}
-		server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, http.HandlerFunc(server.userInfo), "", verifier, resourceProtection{requireUser: true, realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo), format: o.ErrorFormat, formLimit: defaultMaxTokenBodyBytes})
+		server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, http.HandlerFunc(server.userInfo), "", verifier, resourceProtection{requireUser: true, realm: quoteRealm(o.Realm), requiredScope: "openid", proofTarget: server.EndpointURL(EndpointUserInfo), format: o.ErrorFormat, formLimit: defaultMaxTokenBodyBytes})
 	} else if o.endSessionEnabled() || o.UserInfoClaims != nil {
 		return nil, errors.New("OpenID endpoints require signing keys")
 	}
@@ -351,7 +364,6 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if endpoint == EndpointUserInfo && s.userInfoHandler != nil {
-		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != "GET" && r.Method != "POST" {
 			w.Header().Set("Allow", "GET, POST")
 			w.WriteHeader(405)
@@ -383,7 +395,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			w.WriteHeader(405)
 			return
 		}
-		w.Header().Set("Content-Type", "application/jwk-set+json")
+		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "public, max-age=300")
 		_, _ = w.Write(s.options.SigningKeys.public)
 		return
@@ -436,8 +448,6 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Pragma", "no-cache")
 	if r.Method != "POST" {
 		w.Header().Set("Allow", "POST")
 		w.WriteHeader(405)
@@ -449,8 +459,10 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		e := ProtocolError(err)
-		if e.Code() == "invalid_client" {
-			w.Header().Set("WWW-Authenticate", `Basic realm="oauth2"`)
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Pragma", "no-cache")
+		if e.StatusCode() == http.StatusUnauthorized && r.Header.Get("Authorization") != "" {
+			w.Header().Set("WWW-Authenticate", `Basic realm="`+quoteRealm(s.options.Realm)+`"`)
 		}
 		_ = e.Write(w, s.options.ErrorFormat)
 		return
@@ -459,6 +471,8 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		w.WriteHeader(200)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(result)
 }
@@ -518,8 +532,8 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		}
 		proofs := r.Header.Values("DPoP")
 		req := GrantRequest{Request: r, Form: form, parsedScope: &requested}
-		if len(proofs) > 0 {
-			if len(proofs) != 1 || s.options.Replay == nil {
+		if len(proofs) > 0 && s.options.Replay != nil {
+			if len(proofs) != 1 {
 				return nil, oauthFailure("invalid_dpop_proof")
 			}
 			verifier := DPoPVerifier{Clock: services.Clock, Replay: s.options.Replay, Nonce: s.options.Nonce, Policy: s.options.ProofPolicy}
@@ -569,7 +583,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		if tok.Confirmation != nil {
 			result["token_type"] = "DPoP"
 		}
-		if tok.Scope.Present() {
+		if tok.Scope.Present() && tok.Scope.String() != "" {
 			result["scope"] = tok.Scope.String()
 		}
 		if tok.ExpiresAt != nil {
@@ -651,7 +665,7 @@ func (s *AuthorizationServer) tokenStatus(ctx context.Context, client *Authentic
 	if StoredExpired(services.Clock(), expiry, 0) {
 		return map[string]any{"active": false}, nil
 	}
-	allowed := owned
+	allowed := true
 	if s.options.CanIntrospect != nil {
 		allowed, err = s.options.CanIntrospect(ctx, client, tok, hint)
 		if err != nil {
@@ -674,8 +688,11 @@ func (s *AuthorizationServer) tokenStatus(ctx context.Context, client *Authentic
 	}
 	if tok.User != nil {
 		result["sub"] = tok.User.UserID()
+		if named, ok := tok.User.(Usernamer); ok && named.Username() != "" {
+			result["username"] = named.Username()
+		}
 	}
-	if tok.Scope.Present() {
+	if tok.Scope.String() != "" {
 		result["scope"] = tok.Scope.String()
 	}
 	if tok.Resource != "" {

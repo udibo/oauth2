@@ -100,18 +100,18 @@ func NewResourceServer(o ResourceServerOptions) (*ResourceServer, error) {
 		return nil, errors.New("invalid resource verification options")
 	}
 	if o.Realm == "" {
-		o.Realm = "Service"
+		o.Realm = defaultRealm
 	}
 	for _, r := range o.Realm {
 		if r < 32 || r > 126 {
 			return nil, errors.New("resource realm must be printable ASCII")
 		}
 	}
-	realm := strings.NewReplacer("\\", "\\\\", "\"", "\\\"").Replace(o.Realm)
+	realm := quoteRealm(o.Realm)
 	if o.MaxTokenBodyBytes == 0 {
 		o.MaxTokenBodyBytes = defaultMaxTokenBodyBytes
 	}
-	settings := resourceProtection{realm: realm, format: o.ErrorFormat, skew: o.ClockSkew, formLimit: o.MaxTokenBodyBytes}
+	settings := resourceProtection{realm: realm, requiredScope: o.Scope.Required.String(), format: o.ErrorFormat, skew: o.ClockSkew, formLimit: o.MaxTokenBodyBytes}
 	build := func(s ResourceContext) (resourceCheck, error) {
 		if s.Tokens == nil {
 			return nil, errors.New("resource token reader required")
@@ -163,6 +163,7 @@ type resourceProtection struct {
 	resolveTarget func(context.Context, *http.Request) (string, error)
 	proofTarget   string
 	realm         string
+	requiredScope string
 	format        ErrorFormat
 	skew          time.Duration
 	formLimit     int64
@@ -218,3 +219,9 @@ func resourceFormToken(r *http.Request, limit int64) (string, bool) {
 
 // defaultMaxTokenBodyBytes is spec/defaults.yaml max_token_body_bytes.
 const defaultMaxTokenBodyBytes = 16 << 10
+
+const defaultRealm = "Service"
+
+func quoteRealm(realm string) string {
+	return strings.NewReplacer("\\", "\\\\", "\"", "\\\"").Replace(realm)
+}

@@ -117,7 +117,7 @@ func New(ctx context.Context, o Options) (*Tenant, error) {
 	}
 	t.sessions = newBrowserStore(store, o.Clock)
 	t.services = oauth2.ServerServices{Clients: d, Tokens: t.sessions, AuthorizationCodes: t.sessions, RefreshTokens: t.sessions, Clock: o.Clock, Policy: tenantPolicy{policy, t}, Generator: tenantGenerator{g, t}}
-	t.server, err = oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: o.Issuer, SigningKeys: keys, Services: t.services, AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: t.approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, IsPublicSuffix: oauth2.IsPublicSuffix, Scopes: []string{"openid", "profile", "email", "offline_access", "identity:organizations:read", "identity:organizations:write"}, UserClaims: t.issuedClaims, IntrospectionClaims: t.introspect, ClientCredentials: &oauth2.ClientCredentialsGrant{},
+	t.server, err = oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: o.Issuer, SigningKeys: keys, Services: t.services, AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: t.approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, IsPublicSuffix: oauth2.IsPublicSuffix, Scopes: []string{"openid", "profile", "email", "offline_access", "identity:organizations:read", "identity:organizations:write"}, UserClaims: t.issuedClaims, IntrospectionClaims: t.introspect, CanIntrospect: ownTokens, ClientCredentials: &oauth2.ClientCredentialsGrant{},
 		Endpoints:      map[oauth2.ServerEndpoint]string{oauth2.EndpointAuthorization: "/api/oauth2/authorize", oauth2.EndpointToken: "/api/oauth2/token", oauth2.EndpointRevocation: "/api/oauth2/revoke", oauth2.EndpointIntrospection: "/api/oauth2/introspect", oauth2.EndpointUserInfo: "/api/oauth2/userinfo", oauth2.EndpointJWKS: "/api/oauth2/jwks"},
 		UserInfoClaims: t.userInfo})
 	if err != nil {
@@ -469,4 +469,8 @@ func (t *Tenant) introspect(_ context.Context, token *oauth2.Token) (map[string]
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.claims(token.User.UserID(), tokenOrg(token)), nil
+}
+
+func ownTokens(_ context.Context, client *oauth2.AuthenticatedClient, tok *oauth2.Token, _ oauth2.TokenHint) (bool, error) {
+	return tok.Client != nil && tok.Client.ClientID() == client.Registration.Client.ClientID(), nil
 }

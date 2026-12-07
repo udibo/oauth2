@@ -79,7 +79,7 @@ differing path>`; the run fails on any that
 [`expected-failures/differential.json`](expected-failures/differential.json)
 does not list. Turn each diff into a scenario plus a fix, or list it there with
 the issue that tracks it. `.github/workflows/differential-nightly.yml` runs
-TypeScript against Rust every night with a new seed.
+TypeScript against Rust and against Go every night with a new seed.
 
 ## Write a scenario
 

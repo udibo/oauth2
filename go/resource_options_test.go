@@ -48,7 +48,7 @@ func TestResourceFormAndRequestOptions(t *testing.T) {
 		{"POST", "application/x-www-form-urlencoded", "access_token=abc&x=" + strings.Repeat("a", 32), "", 401},
 		{"POST", "application/json", "access_token=abc", "", 401},
 		{"GET", "application/x-www-form-urlencoded", "access_token=abc", "", 401},
-		{"POST", "application/x-www-form-urlencoded", "access_token=abc", "malformed", 401},
+		{"POST", "application/x-www-form-urlencoded", "access_token=abc", "malformed", 204},
 		{"POST", "text/plain", "route input", "Bearer abc", 204},
 	} {
 		r := httptest.NewRequest(tc.method, "https://app.example/path", strings.NewReader(tc.body))
