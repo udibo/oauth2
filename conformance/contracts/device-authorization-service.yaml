@@ -15,6 +15,9 @@ cases:
   - id: device-authorization-service/getbydevicecode-getbyusercode-return-undefined-unknown
     rule: "GetByDeviceCode / getByUserCode return undefined for unknown codes"
     kind: behavior
+  - id: device-authorization-service/getbydevicecode-getbyusercode-find-nothing-by-placeholder
+    rule: "GetByDeviceCode / getByUserCode find nothing for the placeholder a secret prints, with an authorization saved"
+    kind: behavior
   - id: device-authorization-service/approve-marks-authorization-approving-user
     rule: "Approve marks the authorization with the approving user"
     kind: behavior

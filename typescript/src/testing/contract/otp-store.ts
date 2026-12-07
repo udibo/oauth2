@@ -25,6 +25,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -419,7 +420,7 @@ export function runOtpStoreContractTests(
             email: EMAIL,
             purpose: PURPOSE,
             onDeliver: (code, _expiresAt, codeId) => {
-              codes.set(codeId, code);
+              codes.set(codeId, code.expose());
             },
           });
         }

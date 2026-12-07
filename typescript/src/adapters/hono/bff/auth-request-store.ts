@@ -37,6 +37,9 @@ import {
   type AuthRequestStorage,
   MemoryAuthRequestStorage,
   type MemoryAuthRequestStorageOptions,
+  restoreAuthRequestRecord,
+  type StoredAuthRequestRecord,
+  storedAuthRequestRecord,
 } from "../../../client/mod.ts";
 import { sealJson, unsealJson } from "../../../utils/crypto.ts";
 import {
@@ -300,14 +303,24 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
     if (!isObject(pending)) return {};
 
     const cutoff = this.#clock.now() - this.#ttlMs;
-    return Object.fromEntries(
-      Object.entries(pending).filter(
-        (entry): entry is [string, AuthRequestRecord] =>
-          isObject(entry[1]) &&
-          typeof entry[1].createdAt === "number" &&
-          entry[1].createdAt > cutoff,
-      ),
-    );
+    const records: PendingRequests = {};
+    for (const [state, stored] of Object.entries(pending)) {
+      if (
+        !isObject(stored) ||
+        typeof stored.createdAt !== "number" ||
+        stored.createdAt <= cutoff
+      ) {
+        continue;
+      }
+      try {
+        records[state] = restoreAuthRequestRecord(
+          stored as unknown as StoredAuthRequestRecord,
+        );
+      } catch {
+        continue;
+      }
+    }
+    return records;
   }
 
   async #write(
@@ -329,13 +342,23 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
     }
 
     const key = await this.#key();
-    let sealed = await sealJson(key, Object.fromEntries(entries));
+    const seal = () =>
+      sealJson(
+        key,
+        Object.fromEntries(
+          entries.map(([state, record]) => [
+            state,
+            storedAuthRequestRecord(record),
+          ]),
+        ),
+      );
+    let sealed = await seal();
     while (
       entries.length > 1 &&
       this.#name.length + 1 + sealed.length > MAX_COOKIE_NAME_VALUE_BYTES
     ) {
       entries.pop();
-      sealed = await sealJson(key, Object.fromEntries(entries));
+      sealed = await seal();
     }
 
     setCookie(

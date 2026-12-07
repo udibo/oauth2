@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../../_test_fake-time.ts";
 import { rejection } from "../../_test_assert.ts";
@@ -85,7 +86,7 @@ class StoreJudgedGraceTokenService extends MemoryTokenStore<{
     graceSeconds: number,
   ): Promise<boolean> {
     this.graceChecks.push({
-      refreshToken: tombstone.refreshToken,
+      refreshToken: tombstone.refreshToken.expose(),
       graceSeconds,
     });
     return Promise.resolve(this.verdict);
@@ -180,9 +181,9 @@ describe("RefreshTokenGrant", () => {
 
       const expiredToken: RefreshToken<{ client: TestClient; user: TestUser }> =
         {
-          accessToken: "access-123",
+          accessToken: new Secret("access-123"),
           accessTokenExpiresAt: new Date(Date.now() - 1000),
-          refreshToken: "refresh-123",
+          refreshToken: new Secret("refresh-123"),
           refreshTokenExpiresAt: new Date(Date.now() - 1000),
           client: testClient,
           user: testUser,
@@ -205,9 +206,9 @@ describe("RefreshTokenGrant", () => {
       using time = new FakeTime(Date.UTC(2030, 0, 1));
       const { grant, tokenService } = await createTestGrant();
       await tokenService.saveRefreshToken({
-        accessToken: "boundary-access",
+        accessToken: new Secret("boundary-access"),
         accessTokenExpiresAt: new Date(time.now + 60_000),
-        refreshToken: "boundary-refresh",
+        refreshToken: new Secret("boundary-refresh"),
         refreshTokenExpiresAt: new Date(time.now),
         client: testClient,
         user: testUser,
@@ -238,9 +239,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "access-123",
+        accessToken: new Secret("access-123"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: otherClient,
         user: testUser,
@@ -270,9 +271,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -286,7 +287,7 @@ describe("RefreshTokenGrant", () => {
 
       const newToken = await exchangeToken(grant, request, testClient);
 
-      expect(newToken.accessToken !== "old-access").toBe(true);
+      expect(newToken.accessToken.expose() !== "old-access").toBe(true);
       expect(newToken.client.id).toBe(testClient.id);
       expect(newToken.user?.id).toBe(testUser.id);
     });
@@ -294,13 +295,15 @@ describe("RefreshTokenGrant", () => {
     it("refreshes from a stored record that carries no access token", async () => {
       const { grant, tokenService } = await createTestGrant();
       await tokenService.saveRefreshToken({
-        accessToken: "old-access",
-        refreshToken: "refresh-123",
+        accessToken: new Secret("old-access"),
+        refreshToken: new Secret("refresh-123"),
         client: testClient,
         user: testUser,
       });
       expect(
-        (await tokenService.getRefreshToken("refresh-123"))?.accessToken,
+        (
+          await tokenService.getRefreshToken("refresh-123")
+        )?.accessToken?.expose(),
       ).toBe("");
 
       const next = await exchangeToken(
@@ -312,11 +315,11 @@ describe("RefreshTokenGrant", () => {
         testClient,
       );
 
-      expect(next.accessToken).not.toBe("");
+      expect(next.accessToken.expose()).not.toBe("");
       expect(await tokenService.getToken("old-access")).toBeUndefined();
-      expect((await tokenService.getToken(next.accessToken))?.client.id).toBe(
-        testClient.id,
-      );
+      expect(
+        (await tokenService.getToken(next.accessToken.expose()))?.client.id,
+      ).toBe(testClient.id);
     });
 
     it("should preserve scope from original token", async () => {
@@ -327,9 +330,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -354,9 +357,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -382,9 +385,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -412,9 +415,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -439,9 +442,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -466,9 +469,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -482,8 +485,10 @@ describe("RefreshTokenGrant", () => {
 
       const newToken = await exchangeToken(grant, request, testClient);
 
-      const savedToken = await tokenService.getToken(newToken.accessToken);
-      expect(savedToken?.accessToken).toBe(newToken.accessToken);
+      const savedToken = await tokenService.getToken(
+        newToken.accessToken.expose(),
+      );
+      expect(savedToken?.accessToken).toStrictEqual(newToken.accessToken);
     });
 
     it("should work with token that has no expiration", async () => {
@@ -493,9 +498,9 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }> = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         client: testClient,
         user: testUser,
       };
@@ -508,8 +513,8 @@ describe("RefreshTokenGrant", () => {
 
       const newToken = await exchangeToken(grant, request, testClient);
 
-      expect(typeof newToken.accessToken).toBe("string");
-      expect(newToken.accessToken !== "old-access").toBe(true);
+      expect(typeof newToken.accessToken.expose()).toBe("string");
+      expect(newToken.accessToken.expose() !== "old-access").toBe(true);
     });
   });
 
@@ -525,9 +530,9 @@ describe("RefreshTokenGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
       const client = (await clientService.get("client-1"))!;
       const parent: RefreshToken<{ client: TestClient; user: TestUser }> = {
-        accessToken: crypto.randomUUID(),
+        accessToken: new Secret(crypto.randomUUID()),
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-        refreshToken: crypto.randomUUID(),
+        refreshToken: new Secret(crypto.randomUUID()),
         refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
         client,
         user: testUser,
@@ -568,18 +573,19 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = await exchangeToken(
         grant,
-        refreshRequest(parent.refreshToken),
+        refreshRequest(parent.refreshToken.expose()),
         client,
       );
 
       expect(tokenService.calls).toStrictEqual(["rotate"]);
       expect(rotated.familyId).toBe(parent.familyId);
       expect(
-        (await tokenService.getRefreshToken(rotated.refreshToken))?.familyId,
+        (await tokenService.getRefreshToken(rotated.refreshToken.expose()))
+          ?.familyId,
       ).toBe(parent.familyId);
-      expect(await tokenService.getRefreshToken(parent.refreshToken)).toBe(
-        undefined,
-      );
+      expect(
+        await tokenService.getRefreshToken(parent.refreshToken.expose()),
+      ).toBe(undefined);
     });
 
     it("answers invalid_grant when rotate refuses the claim", async () => {
@@ -587,7 +593,12 @@ describe("RefreshTokenGrant", () => {
       tokenService.refuseRotation = true;
 
       await rejection(
-        () => exchangeToken(grant, refreshRequest(parent.refreshToken), client),
+        () =>
+          exchangeToken(
+            grant,
+            refreshRequest(parent.refreshToken.expose()),
+            client,
+          ),
         InvalidGrantError,
         "refresh_token was already consumed",
       );
@@ -605,9 +616,9 @@ describe("RefreshTokenGrant", () => {
     ): Promise<RefreshToken<{ client: TestClient; user: TestUser }>> {
       const client = (await clientService.get("client-1"))!;
       const token: RefreshToken<{ client: TestClient; user: TestUser }> = {
-        accessToken: crypto.randomUUID(),
+        accessToken: new Secret(crypto.randomUUID()),
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-        refreshToken: crypto.randomUUID(),
+        refreshToken: new Secret(crypto.randomUUID()),
         refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
         client,
         user: testUser,
@@ -643,12 +654,14 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         (await clientService.get("client-1"))!,
       );
       expect(rotated.familyId).toBe(original.familyId);
 
-      const stored = await tokenService.getRefreshToken(rotated.refreshToken);
+      const stored = await tokenService.getRefreshToken(
+        rotated.refreshToken.expose(),
+      );
       expect(stored?.familyId).toBe(original.familyId);
     });
 
@@ -684,25 +697,33 @@ describe("RefreshTokenGrant", () => {
       const client = (await clientService.get("client-1"))!;
       const rotated = await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         client,
       );
 
       await rejection(
         () =>
-          exchangeToken(grant, refreshRequest(original.refreshToken), client),
+          exchangeToken(
+            grant,
+            refreshRequest(original.refreshToken.expose()),
+            client,
+          ),
         InvalidGrantError,
       );
       expect(reuseEvents.length).toBe(1);
       expect(reuseEvents[0].familyId).toBe(original.familyId);
       expect(reuseEvents[0].familyRevoked).toBe(true);
 
-      expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-        undefined,
-      );
+      expect(
+        await tokenService.getRefreshToken(rotated.refreshToken.expose()),
+      ).toBe(undefined);
       await rejection(
         () =>
-          exchangeToken(grant, refreshRequest(rotated.refreshToken), client),
+          exchangeToken(
+            grant,
+            refreshRequest(rotated.refreshToken.expose()),
+            client,
+          ),
         InvalidGrantError,
       );
     });
@@ -732,11 +753,19 @@ describe("RefreshTokenGrant", () => {
 
       const original = await seedRefreshToken(tokenService, clientService);
       const client = (await clientService.get("client-1"))!;
-      await exchangeToken(grant, refreshRequest(original.refreshToken), client);
+      await exchangeToken(
+        grant,
+        refreshRequest(original.refreshToken.expose()),
+        client,
+      );
 
       const error = await rejection(
         () =>
-          exchangeToken(grant, refreshRequest(original.refreshToken), client),
+          exchangeToken(
+            grant,
+            refreshRequest(original.refreshToken.expose()),
+            client,
+          ),
         InvalidGrantError,
       );
       expect(error.status).toBe(400);
@@ -774,9 +803,9 @@ describe("RefreshTokenGrant", () => {
         );
         const client = (await clientService.get("client-1"))!;
         const original: RefreshToken<{ client: TestClient; user: TestUser }> = {
-          accessToken: crypto.randomUUID(),
+          accessToken: new Secret(crypto.randomUUID()),
           accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-          refreshToken: crypto.randomUUID(),
+          refreshToken: new Secret(crypto.randomUUID()),
           refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
           client,
           user: testUser,
@@ -785,7 +814,7 @@ describe("RefreshTokenGrant", () => {
         await tokenService.saveRefreshToken(original);
         const rotated = await exchangeToken(
           grant,
-          refreshRequest(original.refreshToken),
+          refreshRequest(original.refreshToken.expose()),
           client,
         );
         return {
@@ -804,18 +833,22 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
         expect(reuseEvents).toStrictEqual([]);
         expect(
-          await tokenService.getRefreshToken(rotated.refreshToken),
+          await tokenService.getRefreshToken(rotated.refreshToken.expose()),
           "the successor must survive a replay inside the grace",
         ).not.toBe(undefined);
         const next = await exchangeToken(
           grant,
-          refreshRequest(rotated.refreshToken),
+          refreshRequest(rotated.refreshToken.expose()),
           client,
         );
         expect(next.familyId).toBe(original.familyId);
@@ -829,14 +862,18 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
         expect(reuseEvents).toStrictEqual([original.familyId]);
-        expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-          undefined,
-        );
+        expect(
+          await tokenService.getRefreshToken(rotated.refreshToken.expose()),
+        ).toBe(undefined);
       });
 
       it("revokes the family two minutes after rotation, a whole number of minutes past", async () => {
@@ -847,24 +884,35 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
         expect(reuseEvents).toStrictEqual([original.familyId]);
-        expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-          undefined,
-        );
+        expect(
+          await tokenService.getRefreshToken(rotated.refreshToken.expose()),
+        ).toBe(undefined);
       });
 
       it("treats a replay inside the window as reuse when no successor is live", async () => {
         const { grant, tokenService, client, original, rotated, reuseEvents } =
           await graceGrant(30);
-        await tokenService.revoke(rotated.refreshToken, "refresh_token");
+        await tokenService.revoke(
+          rotated.refreshToken.expose(),
+          "refresh_token",
+        );
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
@@ -876,15 +924,22 @@ describe("RefreshTokenGrant", () => {
           await graceGrant(30);
         const sibling: RefreshToken<{ client: TestClient; user: TestUser }> = {
           ...rotated,
-          accessToken: crypto.randomUUID(),
-          refreshToken: crypto.randomUUID(),
+          accessToken: new Secret(crypto.randomUUID()),
+          refreshToken: new Secret(crypto.randomUUID()),
         };
         await tokenService.saveRefreshToken(sibling);
-        await tokenService.revoke(sibling.refreshToken, "refresh_token");
+        await tokenService.revoke(
+          sibling.refreshToken.expose(),
+          "refresh_token",
+        );
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(sibling.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(sibling.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
@@ -897,14 +952,18 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
         expect(reuseEvents).toStrictEqual([original.familyId]);
-        expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-          undefined,
-        );
+        expect(
+          await tokenService.getRefreshToken(rotated.refreshToken.expose()),
+        ).toBe(undefined);
       });
 
       it("keeps the family of a thief who rotated first when the client replays inside the window", async () => {
@@ -913,24 +972,24 @@ describe("RefreshTokenGrant", () => {
         const stolen = rotated.refreshToken;
         const thiefToken = await exchangeToken(
           grant,
-          refreshRequest(stolen),
+          refreshRequest(stolen.expose()),
           client,
         );
 
         await rejection(
-          () => exchangeToken(grant, refreshRequest(stolen), client),
+          () => exchangeToken(grant, refreshRequest(stolen.expose()), client),
           InvalidGrantError,
         );
 
         expect(reuseEvents).toStrictEqual([]);
         const thiefNext = await exchangeToken(
           grant,
-          refreshRequest(thiefToken.refreshToken),
+          refreshRequest(thiefToken.refreshToken.expose()),
           client,
         );
         expect(thiefNext.familyId).toBe(rotated.familyId);
         expect(
-          await tokenService.getRefreshToken(thiefNext.refreshToken),
+          await tokenService.getRefreshToken(thiefNext.refreshToken.expose()),
         ).not.toBe(undefined);
       });
     });
@@ -962,9 +1021,9 @@ describe("RefreshTokenGrant", () => {
         );
         const client = (await clientService.get("client-1"))!;
         const original: RefreshToken<{ client: TestClient; user: TestUser }> = {
-          accessToken: crypto.randomUUID(),
+          accessToken: new Secret(crypto.randomUUID()),
           accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-          refreshToken: crypto.randomUUID(),
+          refreshToken: new Secret(crypto.randomUUID()),
           refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
           client,
           user: testUser,
@@ -973,7 +1032,7 @@ describe("RefreshTokenGrant", () => {
         await tokenService.saveRefreshToken(original);
         const rotated = await exchangeToken(
           grant,
-          refreshRequest(original.refreshToken),
+          refreshRequest(original.refreshToken.expose()),
           client,
         );
         return { grant, tokenService, client, original, rotated, reuseEvents };
@@ -987,16 +1046,20 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
         expect(tokenService.graceChecks).toStrictEqual([
-          { refreshToken: original.refreshToken, graceSeconds: 30 },
+          { refreshToken: original.refreshToken.expose(), graceSeconds: 30 },
         ]);
         expect(reuseEvents).toStrictEqual([]);
         expect(
-          await tokenService.getRefreshToken(rotated.refreshToken),
+          await tokenService.getRefreshToken(rotated.refreshToken.expose()),
           "the store's clock decides the window, not the application's",
         ).not.toBe(undefined);
       });
@@ -1009,13 +1072,17 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
         expect(reuseEvents).toStrictEqual([original.familyId]);
         expect(
-          await tokenService.getRefreshToken(rotated.refreshToken),
+          await tokenService.getRefreshToken(rotated.refreshToken.expose()),
           "a store check that ignores elapsed time must not keep excusing " +
             "replays while the family lives",
         ).toBe(undefined);
@@ -1029,14 +1096,18 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
         expect(reuseEvents).toStrictEqual([original.familyId]);
-        expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-          undefined,
-        );
+        expect(
+          await tokenService.getRefreshToken(rotated.refreshToken.expose()),
+        ).toBe(undefined);
       });
 
       it("treats a replay as reuse when the store places it outside the window, however recent by the application clock", async () => {
@@ -1046,24 +1117,35 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
         expect(reuseEvents).toStrictEqual([original.familyId]);
-        expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-          undefined,
-        );
+        expect(
+          await tokenService.getRefreshToken(rotated.refreshToken.expose()),
+        ).toBe(undefined);
       });
 
       it("still requires a live successor when the store places the replay inside the window", async () => {
         const { grant, tokenService, client, original, rotated, reuseEvents } =
           await storeJudgedGrant(30);
-        await tokenService.revoke(rotated.refreshToken, "refresh_token");
+        await tokenService.revoke(
+          rotated.refreshToken.expose(),
+          "refresh_token",
+        );
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
@@ -1076,7 +1158,11 @@ describe("RefreshTokenGrant", () => {
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(original.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
@@ -1089,15 +1175,22 @@ describe("RefreshTokenGrant", () => {
           await storeJudgedGrant(30);
         const sibling: RefreshToken<{ client: TestClient; user: TestUser }> = {
           ...rotated,
-          accessToken: crypto.randomUUID(),
-          refreshToken: crypto.randomUUID(),
+          accessToken: new Secret(crypto.randomUUID()),
+          refreshToken: new Secret(crypto.randomUUID()),
         };
         await tokenService.saveRefreshToken(sibling);
-        await tokenService.revoke(sibling.refreshToken, "refresh_token");
+        await tokenService.revoke(
+          sibling.refreshToken.expose(),
+          "refresh_token",
+        );
 
         await rejection(
           () =>
-            exchangeToken(grant, refreshRequest(sibling.refreshToken), client),
+            exchangeToken(
+              grant,
+              refreshRequest(sibling.refreshToken.expose()),
+              client,
+            ),
           InvalidGrantError,
         );
 
@@ -1185,9 +1278,9 @@ describe("RefreshTokenGrant", () => {
       familyCreatedAt: Date | undefined,
     ): Promise<RefreshToken<{ client: TestClient; user: TestUser }>> {
       const token: RefreshToken<{ client: TestClient; user: TestUser }> = {
-        accessToken: crypto.randomUUID(),
+        accessToken: new Secret(crypto.randomUUID()),
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-        refreshToken: crypto.randomUUID(),
+        refreshToken: new Secret(crypto.randomUUID()),
         refreshTokenExpiresAt: new Date(Date.now() + 7 * DAY),
         client,
         user: testUser,
@@ -1207,7 +1300,7 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = (await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         client,
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 
@@ -1229,7 +1322,7 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = (await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         client,
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 
@@ -1251,7 +1344,11 @@ describe("RefreshTokenGrant", () => {
 
       await rejection(
         () =>
-          exchangeToken(grant, refreshRequest(original.refreshToken), client),
+          exchangeToken(
+            grant,
+            refreshRequest(original.refreshToken.expose()),
+            client,
+          ),
         InvalidGrantError,
         "refresh_token family expired",
       );
@@ -1268,7 +1365,7 @@ describe("RefreshTokenGrant", () => {
         time.tick(5 * DAY);
         current = (await exchangeToken(
           grant,
-          refreshRequest(current.refreshToken),
+          refreshRequest(current.refreshToken.expose()),
           client,
         )) as RefreshToken<{ client: TestClient; user: TestUser }>;
         expect(current.familyCreatedAt?.getTime()).toBe(START.getTime());
@@ -1281,7 +1378,11 @@ describe("RefreshTokenGrant", () => {
       time.tick(6 * DAY);
       await rejection(
         () =>
-          exchangeToken(grant, refreshRequest(current.refreshToken), client),
+          exchangeToken(
+            grant,
+            refreshRequest(current.refreshToken.expose()),
+            client,
+          ),
         InvalidGrantError,
         "invalid refresh_token",
       );
@@ -1298,7 +1399,7 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = (await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         client,
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 
@@ -1316,7 +1417,7 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = (await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         client,
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 
@@ -1335,7 +1436,7 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         client,
       );
 
@@ -1373,18 +1474,24 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = (await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         client,
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 
       expect(rotated.familyCreatedAt?.getTime()).toBe(START.getTime());
-      const stored = await tokenService.getRefreshToken(rotated.refreshToken);
+      const stored = await tokenService.getRefreshToken(
+        rotated.refreshToken.expose(),
+      );
       expect(stored?.familyCreatedAt?.getTime()).toBe(START.getTime());
 
       time.tick(31 * DAY);
       await rejection(
         () =>
-          exchangeToken(grant, refreshRequest(rotated.refreshToken), client),
+          exchangeToken(
+            grant,
+            refreshRequest(rotated.refreshToken.expose()),
+            client,
+          ),
         InvalidGrantError,
       );
     });
@@ -1403,7 +1510,7 @@ describe("RefreshTokenGrant", () => {
 
       const rotated = (await exchangeToken(
         grant,
-        refreshRequest(original.refreshToken),
+        refreshRequest(original.refreshToken.expose()),
         client,
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 

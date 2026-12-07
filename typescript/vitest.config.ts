@@ -5,6 +5,7 @@ const config: ViteUserConfig = defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     globalSetup: ["vitest.global-setup.ts"],
+    setupFiles: ["src/testing/_secret-equality.ts"],
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "lcov"],

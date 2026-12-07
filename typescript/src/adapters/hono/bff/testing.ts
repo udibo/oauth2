@@ -16,6 +16,7 @@
  * @module
  */
 
+import { Secret, type SecretInput } from "../../../models/secret.ts";
 import { systemClock } from "../../../utils/clock.ts";
 import type { OAuth2Types } from "../../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
@@ -39,10 +40,16 @@ export interface CreateTestSessionOptions {
   /**
    * Token bundle to install. Anything you don't supply gets a sensible
    * default (random access token, expires in 1 hour, no refresh token).
+   * The access and ID tokens may be given as text.
    */
-  tokens?: Partial<TokenBundle>;
+  tokens?: Partial<
+    Omit<TokenBundle, "accessToken" | "idToken"> & {
+      accessToken: SecretInput;
+      idToken: SecretInput;
+    }
+  >;
   /** Refresh token to store alongside the bundle. */
-  refreshToken?: string;
+  refreshToken?: SecretInput;
   /** Cached user claims surfaced by `GET /auth/session`. */
   user?: UserInfoClaims | null;
   /** Override `createdAt` (epoch ms). Defaults to now. */
@@ -87,14 +94,16 @@ export async function createTestSession(
   const now = bff.clock.now();
   const data: SessionData = {
     tokens: {
-      accessToken: options.tokens?.accessToken ?? crypto.randomUUID(),
+      accessToken: Secret.from(
+        options.tokens?.accessToken ?? crypto.randomUUID(),
+      ),
       accessTokenExpiresAt:
         options.tokens?.accessTokenExpiresAt ?? now + 60 * 60 * 1000,
       tokenType: options.tokens?.tokenType ?? "Bearer",
       scope: options.tokens?.scope,
-      idToken: options.tokens?.idToken,
+      idToken: Secret.optional(options.tokens?.idToken),
     },
-    refreshToken: options.refreshToken,
+    refreshToken: Secret.optional(options.refreshToken),
     user: options.user ?? null,
     createdAt: options.createdAt ?? now,
     updatedAt: options.updatedAt ?? now,
@@ -161,7 +170,7 @@ export async function createAuthenticatedTestSession<App extends OAuth2Types>(
     bff.clock.now() + (options.accessTokenLifetime ?? 60 * 60) * 1000,
   );
   await options.tokenService.save({
-    accessToken,
+    accessToken: new Secret(accessToken),
     accessTokenExpiresAt,
     client: options.client,
     user: options.user,
@@ -169,7 +178,7 @@ export async function createAuthenticatedTestSession<App extends OAuth2Types>(
   });
   return createTestSession(bff, {
     tokens: {
-      accessToken,
+      accessToken: new Secret(accessToken),
       accessTokenExpiresAt: accessTokenExpiresAt.getTime(),
     },
     user: options.claims ?? null,
@@ -364,11 +373,11 @@ export function runSessionStoreContractTests(
       const now = systemClock.now();
       return {
         tokens: {
-          accessToken: "access-1",
+          accessToken: new Secret("access-1"),
           accessTokenExpiresAt: now + 60_000,
           tokenType: "Bearer",
         },
-        refreshToken: "refresh-1",
+        refreshToken: new Secret("refresh-1"),
         user: { sub: "u1" },
         createdAt: now,
         updatedAt: now,
@@ -520,8 +529,11 @@ export function runSessionStoreContractTests(
       const value = await locking.create(sampleSession());
       const updated: SessionData = {
         ...sampleSession(),
-        tokens: { ...sampleSession().tokens, accessToken: "access-2" },
-        refreshToken: "refresh-2",
+        tokens: {
+          ...sampleSession().tokens,
+          accessToken: new Secret("access-2"),
+        },
+        refreshToken: new Secret("refresh-2"),
       };
 
       const fetched = await settlesWithin(
@@ -532,8 +544,8 @@ export function runSessionStoreContractTests(
         "read or update blocked inside withRefreshLock: HonoBff reads and " +
           "writes the session while it holds the lock, so it would deadlock",
       );
-      expect(fetched?.tokens.accessToken).toBe("access-2");
-      expect(fetched?.refreshToken).toBe("refresh-2");
+      expect(fetched?.tokens.accessToken?.expose()).toBe("access-2");
+      expect(fetched?.refreshToken?.expose()).toBe("refresh-2");
     });
 
     it("withRefreshLock lets the refresh destroy the session it locks [contract:session-store/withrefreshlock-lets-refresh-destroy-session]", async ({
@@ -623,8 +635,11 @@ export function runSessionStoreContractTests(
     function refreshedSession(): SessionData {
       return {
         ...sampleSession(),
-        tokens: { ...sampleSession().tokens, accessToken: "access-2" },
-        refreshToken: "refresh-2",
+        tokens: {
+          ...sampleSession().tokens,
+          accessToken: new Secret("access-2"),
+        },
+        refreshToken: new Secret("refresh-2"),
       };
     }
 
@@ -642,7 +657,7 @@ export function runSessionStoreContractTests(
         "a lease's update blocked on the lock its own call holds",
       );
       const fetched = await locking.read(next);
-      expect(fetched?.refreshToken).toBe("refresh-2");
+      expect(fetched?.refreshToken?.expose()).toBe("refresh-2");
     });
 
     it("withRefreshLock's lease refuses to write or destroy once its call has settled [contract:session-store/withrefreshlocks-lease-refuses-write-or]", async ({
@@ -659,10 +674,12 @@ export function runSessionStoreContractTests(
           "that stalled past its lock would overwrite the next holder's refresh",
       ).toBeInstanceOf(InvalidGrantError);
       expect(
-        await former.destroy("refresh-1"),
+        await former.destroy(new Secret("refresh-1")),
         "a holder whose lock was released destroyed the session",
       ).toBe(false);
-      expect((await locking.read(value))?.refreshToken).toBe("refresh-1");
+      expect((await locking.read(value))?.refreshToken?.expose()).toBe(
+        "refresh-1",
+      );
     });
 
     it("withRefreshLock's lease cannot act while a later call holds the lock [contract:session-store/withrefreshlocks-lease-cannot-act-later]", async ({
@@ -685,14 +702,14 @@ export function runSessionStoreContractTests(
       );
 
       const refusedWrite = await rejection(former.update(sampleSession()));
-      const refusedDestroy = await former.destroy("refresh-1");
+      const refusedDestroy = await former.destroy(new Secret("refresh-1"));
       releaseHolder.resolve();
       await holder;
 
       expect(refusedWrite).toBeInstanceOf(InvalidGrantError);
       expect(refusedDestroy).toBe(false);
       expect(
-        (await locking.read(value))?.refreshToken,
+        (await locking.read(value))?.refreshToken?.expose(),
         "the current holder's write must stand",
       ).toBe("refresh-2");
     });
@@ -707,9 +724,9 @@ export function runSessionStoreContractTests(
       const results = await locking.withRefreshLock(value, async (given) => {
         const lease = required(given);
         return [
-          await lease.destroy("refresh-0"),
+          await lease.destroy(new Secret("refresh-0")),
           (await locking.read(value)) !== null,
-          await lease.destroy("refresh-1"),
+          await lease.destroy(new Secret("refresh-1")),
         ];
       });
 

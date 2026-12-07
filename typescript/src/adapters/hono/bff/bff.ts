@@ -48,6 +48,7 @@
  * @module
  */
 
+import { sameSecret, Secret } from "../../../models/secret.ts";
 import { type Clock, systemClock } from "../../../utils/clock.ts";
 import type { OAuth2Types } from "../../../models/types.ts";
 import { Hono } from "hono";
@@ -987,8 +988,8 @@ function rotatedCookies(
 
 function refreshedSince(seen: SessionData, current: SessionData): boolean {
   return (
-    current.refreshToken !== seen.refreshToken ||
-    current.tokens.accessToken !== seen.tokens.accessToken
+    !sameSecret(current.refreshToken, seen.refreshToken) ||
+    !sameSecret(current.tokens.accessToken, seen.tokens.accessToken)
   );
 }
 
@@ -2092,7 +2093,7 @@ export class HonoBff {
         if (!existing) {
           const replaced = new Set([
             inbound,
-            exchanged.replacesSession,
+            exchanged.replacesSession?.expose(),
             this.#sessionMode === "own" ? loginState.session : undefined,
           ]);
           for (const cookieValue of replaced) {
@@ -2187,7 +2188,7 @@ export class HonoBff {
             : this.#csrfHeaderOk(c);
         if (!ok) return this.#csrfReject(c);
       }
-      let idToken: string | undefined;
+      let idToken: Secret | undefined;
       if (cookieValue) {
         const data = await this.#store.read(cookieValue);
         idToken = data?.tokens?.idToken;
@@ -2212,7 +2213,7 @@ export class HonoBff {
         if (endSession) {
           const origin = this.#appOrigin(c);
           const url = new URL(endSession, origin);
-          if (idToken) url.searchParams.set("id_token_hint", idToken);
+          if (idToken) url.searchParams.set("id_token_hint", idToken.expose());
           url.searchParams.set("client_id", this.#client.clientId);
           url.searchParams.set(
             "post_logout_redirect_uri",
@@ -2540,10 +2541,10 @@ export class HonoBff {
     if (!inbound || inbound.length > MAX_RECORDED_SESSION_ID_LENGTH) return {};
     try {
       return (await this.#store.read(inbound))
-        ? { replacesSession: inbound }
+        ? { replacesSession: new Secret(inbound) }
         : {};
     } catch {
-      return { replacesSession: inbound };
+      return { replacesSession: new Secret(inbound) };
     }
   }
 
@@ -2619,7 +2620,7 @@ export class HonoBff {
     } catch (error) {
       if (!isRevokedGrant(error)) return { status: "unavailable" };
       const current = await this.#store.read(cookieValue);
-      if (current && current.refreshToken !== refreshToken) {
+      if (current && !sameSecret(current.refreshToken, refreshToken)) {
         return { status: "refreshed", entry: { cookieValue, data: current } };
       }
       if (!lease) {
@@ -2636,11 +2637,11 @@ export class HonoBff {
 
   async #afterRefusedDestroy(
     cookieValue: string,
-    refreshToken: string,
+    refreshToken: Secret,
   ): Promise<RefreshOutcome> {
     const current = await this.#store.read(cookieValue);
     if (!current) return { status: "revoked" };
-    if (current.refreshToken !== refreshToken) {
+    if (!sameSecret(current.refreshToken, refreshToken)) {
       return { status: "refreshed", entry: { cookieValue, data: current } };
     }
     return { status: "unavailable" };
@@ -2695,7 +2696,7 @@ export class HonoBff {
       const headers = new Headers(c.req.raw.headers);
       headers.set(
         "Authorization",
-        `Bearer ${resolution.entry.data.tokens.accessToken}`,
+        `Bearer ${resolution.entry.data.tokens.accessToken.expose()}`,
       );
       c.req.raw = inboundRequestWithHeaders(c.req.raw, headers);
       await next();
@@ -2801,7 +2802,7 @@ export class HonoBff {
             const headers = new Headers(c.req.raw.headers);
             headers.set(
               "Authorization",
-              `Bearer ${resolution.entry.data.tokens.accessToken}`,
+              `Bearer ${resolution.entry.data.tokens.accessToken.expose()}`,
             );
             authRequest = new Request(c.req.raw.url, { headers });
           } else {
@@ -2961,7 +2962,7 @@ export class HonoBff {
 
       let response: Response;
       try {
-        response = await send(entry.data.tokens.accessToken, body);
+        response = await send(entry.data.tokens.accessToken.expose(), body);
       } catch (cause) {
         return this.#errorResponse(
           c,
@@ -2987,7 +2988,10 @@ export class HonoBff {
           return this.#temporarilyUnavailable(c);
         }
         try {
-          response = await send(outcome.entry.data.tokens.accessToken, null);
+          response = await send(
+            outcome.entry.data.tokens.accessToken.expose(),
+            null,
+          );
         } catch (cause) {
           return this.#errorResponse(
             c,

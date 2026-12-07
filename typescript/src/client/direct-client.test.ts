@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
@@ -329,7 +330,7 @@ describe("DirectClient", () => {
         using _exchange = vi
           .spyOn(client, "exchangeAuthorizationCode")
           .mockResolvedValue({
-            tokens: { accessToken: "at", tokenType: "Bearer" },
+            tokens: { accessToken: new Secret("at"), tokenType: "Bearer" },
             raw: { access_token: "at", token_type: "Bearer" },
             returnTo: stored,
           } as Awaited<ReturnType<DirectClient["exchangeAuthorizationCode"]>>);
@@ -552,7 +553,7 @@ describe("DirectClient", () => {
       unsubscribe();
 
       expect(result.returnTo).toBe("/dashboard");
-      expect(typeof result.tokens.accessToken).toBe("string");
+      expect(typeof result.tokens.accessToken.expose()).toBe("string");
       expect(events[0]?.type).toBe("authenticated");
     });
 
@@ -628,7 +629,7 @@ describe("DirectClient", () => {
 
     it("clears session and emits logged_out on invalid_grant", async () => {
       const refreshStore = new MemoryRefreshTokenStorage();
-      await refreshStore.set("bogus-refresh");
+      await refreshStore.set(new Secret("bogus-refresh"));
       const client = new DirectClient({
         clientId: testPublicClient.id,
         endpoints: { token: TOKEN_URL },
@@ -649,7 +650,7 @@ describe("DirectClient", () => {
 
     it("keeps a refresh token another tab rotated in while this refresh lost the race, and refreshes with it", async () => {
       const shared = new MemoryRefreshTokenStorage();
-      await shared.set("rt-1");
+      await shared.set(new Secret("rt-1"));
       const presented: string[] = [];
       const client = new DirectClient({
         clientId: "spa",
@@ -661,7 +662,7 @@ describe("DirectClient", () => {
           );
           presented.push(token);
           if (token === "rt-1") {
-            await shared.set("rt-2");
+            await shared.set(new Secret("rt-2"));
             return jsonResponse({ error: "invalid_grant" }, 400);
           }
           return jsonResponse({
@@ -675,9 +676,9 @@ describe("DirectClient", () => {
       const events: OAuth2ClientEvent[] = [];
       client.subscribe((e) => events.push(e));
 
-      expect(await client.refresh()).toBe("at-3");
+      expect((await client.refresh())?.expose()).toBe("at-3");
       expect(presented).toStrictEqual(["rt-1", "rt-2"]);
-      expect(await shared.get()).toBe("rt-3");
+      expect((await shared.get())?.expose()).toBe("rt-3");
       expect(events.map((e) => e.type)).toStrictEqual([
         "token_refreshed",
         "authenticated",
@@ -686,7 +687,7 @@ describe("DirectClient", () => {
 
     it("clears the session when the newer refresh token another tab stored is dead too", async () => {
       const shared = new MemoryRefreshTokenStorage();
-      await shared.set("rt-1");
+      await shared.set(new Secret("rt-1"));
       const client = new DirectClient({
         clientId: "spa",
         endpoints: { token: TOKEN_URL },
@@ -695,7 +696,7 @@ describe("DirectClient", () => {
           const token = new URLSearchParams(String(init?.body)).get(
             "refresh_token",
           );
-          if (token === "rt-1") await shared.set("rt-2");
+          if (token === "rt-1") await shared.set(new Secret("rt-2"));
           return jsonResponse({ error: "invalid_grant" }, 400);
         }) as typeof fetch,
       });
@@ -718,7 +719,7 @@ describe("DirectClient", () => {
         refreshTokenStorage: {
           get: () => {
             if (reads++ > 0) throw new Error("indexeddb unavailable");
-            return "rt-1";
+            return new Secret("rt-1");
           },
           set: () => {},
           clear: () => {
@@ -742,7 +743,7 @@ describe("DirectClient", () => {
     it("leaves a sign-in that starts while a dead refresh re-reads storage intact", async () => {
       let reads = 0;
       const reread = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<string | null>();
+      const release = Promise.withResolvers<Secret | null>();
       const tokens = new MemoryTokenStorage();
       const client = new DirectClient({
         clientId: testClient.id,
@@ -751,7 +752,7 @@ describe("DirectClient", () => {
         tokenStorage: tokens,
         refreshTokenStorage: {
           get: () => {
-            if (reads++ === 0) return "rt-1";
+            if (reads++ === 0) return new Secret("rt-1");
             reread.resolve();
             return release.promise;
           },
@@ -779,17 +780,17 @@ describe("DirectClient", () => {
       const refreshing = client.refresh();
       await reread.promise;
       const signingIn = client.getClientCredentialsToken();
-      release.resolve("rt-1");
+      release.resolve(new Secret("rt-1"));
 
       await rejection(() => refreshing, InvalidGrantError, "session changed");
-      expect((await signingIn).accessToken).toBe("at-signed-in");
-      expect((await tokens.get())?.accessToken).toBe("at-signed-in");
+      expect((await signingIn).accessToken.expose()).toBe("at-signed-in");
+      expect((await tokens.get())?.accessToken?.expose()).toBe("at-signed-in");
       expect(events.some((e) => e.type === "logged_out")).toBe(false);
     });
 
     it("retries a lost refresh race once, leaving a token rotated again in place", async () => {
       const shared = new MemoryRefreshTokenStorage();
-      await shared.set("rt-1");
+      await shared.set(new Secret("rt-1"));
       const presented: string[] = [];
       const client = new DirectClient({
         clientId: "spa",
@@ -800,7 +801,7 @@ describe("DirectClient", () => {
             new URLSearchParams(String(init?.body)).get("refresh_token"),
           );
           presented.push(token);
-          await shared.set(`${token}-rotated-elsewhere`);
+          await shared.set(new Secret(`${token}-rotated-elsewhere`));
           return jsonResponse({ error: "invalid_grant" }, 400);
         }) as typeof fetch,
       });
@@ -810,7 +811,7 @@ describe("DirectClient", () => {
       await rejection(() => client.refresh(), InvalidGrantError);
       expect(await shared.get()).not.toBe(null);
       expect(presented).toStrictEqual(["rt-1", "rt-1-rotated-elsewhere"]);
-      expect(await shared.get()).toBe(
+      expect((await shared.get())?.expose()).toBe(
         "rt-1-rotated-elsewhere-rotated-elsewhere",
       );
       expect(events.some((e) => e.type === "logged_out")).toBe(false);
@@ -872,7 +873,7 @@ describe("DirectClient", () => {
         fetch: fixture.fetchImpl,
       });
       const tokens = await client.getClientCredentialsToken({ scope: "read" });
-      expect(typeof tokens.accessToken).toBe("string");
+      expect(typeof tokens.accessToken.expose()).toBe("string");
       expect(tokens.scope).toBe("read");
     });
 
@@ -892,9 +893,9 @@ describe("DirectClient", () => {
 
     it("authenticates a confidential client via Basic only, never duplicating client_id (RFC 6749 §2.3.1)", async () => {
       await fixture.tokenService.saveRefreshToken({
-        accessToken: "at-conf",
+        accessToken: new Secret("at-conf"),
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
-        refreshToken: "rt-conf",
+        refreshToken: new Secret("rt-conf"),
         refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
         client: testClient,
         user: testUser,
@@ -978,7 +979,7 @@ describe("DirectClient", () => {
       });
       const { accessToken } = await client.getClientCredentialsToken();
 
-      const active = await client.introspect(accessToken);
+      const active = await client.introspect(accessToken.expose());
       expect(active.active).toBe(true);
       expect(active.client_id).toBe(testClient.id);
 
@@ -1062,7 +1063,7 @@ describe("DirectClient", () => {
       await time.tickAsync(7000);
       const tokens = await promise;
 
-      expect(tokens.accessToken).toBe("device-at");
+      expect(tokens.accessToken.expose()).toBe("device-at");
       expect(calls).toBe(3);
     });
 
@@ -1129,7 +1130,7 @@ describe("DirectClient", () => {
     it("rejects and clears a stale pending auth-request", async () => {
       const storage = new MemoryAuthRequestStorage();
       await storage.set("state-1", {
-        codeVerifier: "v".repeat(43),
+        codeVerifier: new Secret("v".repeat(43)),
         // 11 minutes old — past the 10-minute default TTL.
         createdAt: Date.now() - 11 * 60 * 1000,
       });
@@ -1189,7 +1190,7 @@ describe("DirectClient", () => {
       await client.login();
 
       const result = await client.exchangeAuthorizationCode("code-1", state);
-      expect(result.tokens.accessToken).toStrictEqual("at-1");
+      expect(result.tokens.accessToken.expose()).toStrictEqual("at-1");
     });
 
     it("keeps a pending login past 10 minutes in the default browser store when authRequestTtlMs allows it", async () => {
@@ -1210,7 +1211,7 @@ describe("DirectClient", () => {
       time.tick(11 * 60_000);
 
       const result = await client.exchangeAuthorizationCode("code-1", state);
-      expect(result.tokens.accessToken).toStrictEqual("at-1");
+      expect(result.tokens.accessToken.expose()).toStrictEqual("at-1");
     });
   });
 
@@ -1218,7 +1219,7 @@ describe("DirectClient", () => {
     it("redeems a pending auth request once when two callbacks race on one state", async () => {
       const storage = new MemoryAuthRequestStorage();
       await storage.set("state-1", {
-        codeVerifier: "v".repeat(43),
+        codeVerifier: new Secret("v".repeat(43)),
         createdAt: Date.now(),
       });
       const sink = respondingWith(() =>
@@ -1254,7 +1255,7 @@ describe("DirectClient", () => {
     it("consumes the pending auth request even when the token call fails", async () => {
       const storage = new MemoryAuthRequestStorage();
       await storage.set("state-1", {
-        codeVerifier: "v".repeat(43),
+        codeVerifier: new Secret("v".repeat(43)),
         createdAt: Date.now(),
       });
       const client = new DirectClient({
@@ -1562,7 +1563,7 @@ describe("DirectClient", () => {
     it("reports signed out for an expired token with nothing to revive it", async () => {
       const store = new MemoryTokenStorage();
       await store.set({
-        accessToken: "at-stale",
+        accessToken: new Secret("at-stale"),
         tokenType: "Bearer",
         accessTokenExpiresAt: Date.now() - 1_000,
       });
@@ -1578,12 +1579,12 @@ describe("DirectClient", () => {
     it("reports signed in for an expired token a refresh token can revive", async () => {
       const tokens = new MemoryTokenStorage();
       await tokens.set({
-        accessToken: "at-stale",
+        accessToken: new Secret("at-stale"),
         tokenType: "Bearer",
         accessTokenExpiresAt: Date.now() - 1_000,
       });
       const refresh = new MemoryRefreshTokenStorage();
-      await refresh.set("rt-live");
+      await refresh.set(new Secret("rt-live"));
       const client = new DirectClient({
         clientId: testPublicClient.id,
         endpoints: { token: TOKEN_URL },
@@ -1647,7 +1648,7 @@ describe("DirectClient", () => {
 
     it("reports signed out for a bundle with an empty accessToken", async () => {
       const store = new MemoryTokenStorage();
-      await store.set({ accessToken: "", tokenType: "Bearer" });
+      await store.set({ accessToken: new Secret(""), tokenType: "Bearer" });
       const client = new DirectClient({
         clientId: testPublicClient.id,
         endpoints: { token: TOKEN_URL },
@@ -1660,10 +1661,10 @@ describe("DirectClient", () => {
     it("reports signed out and emits error rather than rejecting on a broken id_token", async () => {
       const store = new MemoryTokenStorage();
       await store.set({
-        accessToken: "at-ok",
+        accessToken: new Secret("at-ok"),
         tokenType: "Bearer",
         accessTokenExpiresAt: Date.now() + 3600_000,
-        idToken: "not-a-jwt",
+        idToken: new Secret("not-a-jwt"),
       });
       const client = new DirectClient({
         clientId: testPublicClient.id,
@@ -1681,7 +1682,7 @@ describe("DirectClient", () => {
 
     it("stays quiet about a transport failure during a background renew", async () => {
       const refresh = new MemoryRefreshTokenStorage();
-      await refresh.set("rt-live");
+      await refresh.set(new Secret("rt-live"));
       const client = new DirectClient({
         clientId: testPublicClient.id,
         endpoints: { token: TOKEN_URL },
@@ -1707,13 +1708,13 @@ describe("DirectClient", () => {
     it("stays quiet when a background renew cannot resolve the user either", async () => {
       const tokens = new MemoryTokenStorage();
       await tokens.set({
-        accessToken: "at-ok",
+        accessToken: new Secret("at-ok"),
         tokenType: "Bearer",
         accessTokenExpiresAt: Date.now() + 3600_000,
-        idToken: "not-a-jwt",
+        idToken: new Secret("not-a-jwt"),
       });
       const refresh = new MemoryRefreshTokenStorage();
-      await refresh.set("rt-live");
+      await refresh.set(new Secret("rt-live"));
       const client = new DirectClient({
         clientId: testPublicClient.id,
         endpoints: { token: TOKEN_URL },
@@ -1759,7 +1760,7 @@ describe("DirectClient", () => {
 
     it("renewSession reports signed out when the refresh token is dead", async () => {
       const refreshStore = new MemoryRefreshTokenStorage();
-      await refreshStore.set("bogus-refresh");
+      await refreshStore.set(new Secret("bogus-refresh"));
       const client = new DirectClient({
         clientId: testPublicClient.id,
         endpoints: { token: TOKEN_URL },
@@ -1991,7 +1992,7 @@ describe("DirectClient", () => {
       );
 
       expect(result.returnTo).toBe("/home");
-      expect(typeof result.refreshToken).toBe("string");
+      expect(typeof result.refreshToken?.expose()).toBe("string");
     });
 
     it("refuses to complete a sign-in without refreshTokenStorage, leaving the pending request unclaimed", async () => {
@@ -2099,7 +2100,7 @@ describe("DirectClient", () => {
 
       const tokens = await client.getClientCredentialsToken();
 
-      expect(tokens.accessToken).toBe("machine-token");
+      expect(tokens.accessToken.expose()).toBe("machine-token");
       await expect(client.refresh()).rejects.toThrow(
         new InvalidGrantError("no refresh token available"),
       );
@@ -2139,7 +2140,7 @@ describe("DirectClient", () => {
         fetch: fixture.fetchImpl,
       });
       const { accessToken } = await client.getClientCredentialsToken();
-      const result = await client.introspect(accessToken);
+      const result = await client.introspect(accessToken.expose());
       expect(result.active).toBe(true);
     });
 
@@ -2336,7 +2337,7 @@ function publicClient(fetchImpl: typeof fetch): DirectClient {
 
 function seededRefreshStore(): MemoryRefreshTokenStorage {
   const store = new MemoryRefreshTokenStorage();
-  store.set("rt-seed");
+  store.set(new Secret("rt-seed"));
   return store;
 }
 
@@ -2437,7 +2438,7 @@ describe("DirectClient response hardening", () => {
           }),
       ).fetch,
     );
-    expect(await client.refresh()).toBe(padding);
+    expect((await client.refresh())?.expose()).toBe(padding);
   });
 
   it("still reads the OAuth2 code out of an oversized error body", async () => {
@@ -2643,10 +2644,10 @@ describe("DirectClient response hardening", () => {
     const clientAnswering = (sub: string) => {
       const tokenStorage = new MemoryTokenStorage();
       tokenStorage.set({
-        accessToken: "at-seed",
+        accessToken: new Secret("at-seed"),
         tokenType: "Bearer",
         accessTokenExpiresAt: Date.now() + 3600_000,
-        idToken,
+        idToken: new Secret(idToken),
       });
       return new DirectClient({
         clientId: "spa",
@@ -2670,7 +2671,7 @@ describe("DirectClient response hardening", () => {
 function seededTokenStore(): MemoryTokenStorage {
   const store = new MemoryTokenStorage();
   store.set({
-    accessToken: "at-seed",
+    accessToken: new Secret("at-seed"),
     tokenType: "Bearer",
     accessTokenExpiresAt: Date.now() + 3600_000,
   });
@@ -2795,7 +2796,7 @@ describe("DirectClient logout", () => {
       endpoints: { token: TOKEN_URL, revocation: REVOKE_URL },
       tokenStorage: seededTokenStore(),
       refreshTokenStorage: {
-        get: () => "rt-seed",
+        get: () => new Secret("rt-seed"),
         set: () => {},
         clear: () => Promise.reject(new Error("indexeddb clear failed")),
       },
@@ -2877,9 +2878,9 @@ describe("DirectClient logout", () => {
   it("returns the end-session URL with id_token_hint when one is configured", async () => {
     const tokens = new MemoryTokenStorage();
     await tokens.set({
-      accessToken: "at-seed",
+      accessToken: new Secret("at-seed"),
       tokenType: "Bearer",
-      idToken: "hint-token",
+      idToken: new Secret("hint-token"),
     });
     const client = new DirectClient({
       clientId: "spa",
@@ -3456,7 +3457,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
       new URL(callback).searchParams,
     );
     expect(result.returnTo).toBe("/home");
-    expect(typeof result.tokens.accessToken).toBe("string");
+    expect(typeof result.tokens.accessToken.expose()).toBe("string");
   });
 
   it("refuses a response naming another issuer without redeeming the code", async () => {
@@ -3533,7 +3534,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
         new URL(await callbackFor(client, {})).searchParams,
       );
 
-      expect(tokens.accessToken).toBe("at-issuer");
+      expect(tokens.accessToken.expose()).toBe("at-issuer");
       expect(provider.tokenCalls()).toBe(1);
     }
   });
@@ -3633,7 +3634,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     const { tokens } = await client.handleAuthorizationCallback(
       new URL(await callbackFor(client, { iss: OTHER_ISSUER })).searchParams,
     );
-    expect(tokens.accessToken).toBe("at-issuer");
+    expect(tokens.accessToken.expose()).toBe("at-issuer");
   });
 
   it("accepts the issuer at the origin the login was retargeted at when the callback names it", async () => {
@@ -3654,7 +3655,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
       },
     );
 
-    expect(tokens.accessToken).toBe("at-issuer");
+    expect(tokens.accessToken.expose()).toBe("at-issuer");
     await rejection(
       client.handleAuthorizationCallback(
         new URL(await callbackFor(client, { iss: preview })).searchParams,

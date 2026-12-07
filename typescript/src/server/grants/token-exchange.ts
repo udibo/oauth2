@@ -4,6 +4,7 @@
  * @module
  */
 
+import { isSecretPlaceholder } from "../../models/secret.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -393,7 +394,9 @@ class TokenExchangeGrantClass<
     }
     const requestedResource = this.#requestedTarget(body);
 
-    const subject = await tokenService.getToken(subjectToken);
+    const subject = isSecretPlaceholder(subjectToken)
+      ? undefined
+      : await tokenService.getToken(subjectToken);
     if (!isActive(subject, this.clock.now())) {
       throw new InvalidGrantError("subject_token is not active");
     }
@@ -408,7 +411,9 @@ class TokenExchangeGrantClass<
     let actorToken: Token<App> | undefined;
     let actor: ActorClaim;
     if (actorTokenValue !== undefined) {
-      const resolved = await tokenService.getToken(actorTokenValue);
+      const resolved = isSecretPlaceholder(actorTokenValue)
+        ? undefined
+        : await tokenService.getToken(actorTokenValue);
       if (!isActive(resolved, this.clock.now())) {
         throw new InvalidGrantError("actor_token is not active");
       }
@@ -623,7 +628,7 @@ class TokenExchangeGrantClass<
       await this.#revokeRefused(tokenService, saved);
       throw new ServerError("token storage did not preserve the exchange");
     }
-    const readBack = await tokenService.getToken(saved.accessToken);
+    const readBack = await tokenService.getToken(saved.accessToken.expose());
     if (!readBack) throw new InvalidGrantError("grant was revoked");
     if (!kept(readBack)) {
       await this.#revokeRefused(tokenService, saved);
@@ -636,7 +641,7 @@ class TokenExchangeGrantClass<
     token: Token<App>,
   ): Promise<void> {
     try {
-      await tokenService.revoke(token.accessToken, "access_token");
+      await tokenService.revoke(token.accessToken.expose(), "access_token");
     } catch (error) {
       console.error(
         "[@udibo/oauth2] could not revoke a token refused at its exchange read-back:",

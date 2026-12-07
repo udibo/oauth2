@@ -1,3 +1,4 @@
+import type { Secret } from "./secret.ts";
 import type { SigningAlgorithm } from "../server/signing-keys.ts";
 
 /**
@@ -116,5 +117,5 @@ export interface ClientCredentials {
   /** Client identifier presented by the request. */
   clientId: string;
   /** Client secret, present only for confidential clients. */
-  clientSecret?: string;
+  clientSecret?: Secret;
 }

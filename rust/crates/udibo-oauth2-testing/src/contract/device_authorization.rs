@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::models::{Client as _, DeviceAuthorization};
+use udibo_oauth2::secret::SECRET_PLACEHOLDER;
 use udibo_oauth2::services::DeviceAuthorizationKey;
 
 use super::{CONCURRENT_CALLERS, DeviceAuthorizationFixture, ServicesFixture, race};
@@ -31,6 +32,7 @@ macro_rules! run_device_authorization_service_contract_tests {
                 save_lookup_device_code,
                 save_lookup_user_code,
                 get_by_device_code_get_by_user_code_return_undefined_unknown,
+                get_by_device_code_get_by_user_code_find_nothing_by_placeholder,
                 approve_marks_authorization_approving_user,
                 deny_marks_authorization_denied,
                 update_last_polled_records_poll_time,
@@ -303,6 +305,37 @@ pub async fn get_by_device_code_get_by_user_code_return_undefined_unknown<
             .is_none()
     );
     assert!(devices.get_by_user_code("missing").await.unwrap().is_none());
+}
+
+/// Both lookups find nothing for the text a secret prints, with an
+/// authorization saved.
+/// [contract:device-authorization-service/getbydevicecode-getbyusercode-find-nothing-by-placeholder]
+pub async fn get_by_device_code_get_by_user_code_find_nothing_by_placeholder<
+    F: DeviceAuthorizationFixture,
+>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let auth = make_device_auth(fixture, &setup).await;
+    let devices = fixture.device_authorization_service();
+    devices.save(auth).await.unwrap();
+    let why = "a store that saved the placeholder instead of the exposed code keys every authorization by it";
+    assert!(
+        devices
+            .get_by_device_code(SECRET_PLACEHOLDER)
+            .await
+            .unwrap()
+            .is_none(),
+        "{why}"
+    );
+    assert!(
+        devices
+            .get_by_user_code(SECRET_PLACEHOLDER)
+            .await
+            .unwrap()
+            .is_none(),
+        "{why}"
+    );
 }
 
 /// `approve` marks the authorization approved by the user.

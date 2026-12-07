@@ -62,6 +62,8 @@
  * @module
  */
 
+import { Secret } from "../../models/secret.ts";
+import "../_secret-equality.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -69,6 +71,7 @@ import type {
   AuthRequestStorage,
 } from "../../client/storage.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
+import { expectSecretFields, secretText } from "./_secret.ts";
 
 /** Options for {@link runAuthRequestStorageContractTests}. */
 export interface AuthRequestStorageContractOptions {
@@ -135,12 +138,12 @@ function record(
   overrides: Partial<AuthRequestRecord> = {},
 ): AuthRequestRecord {
   return {
-    codeVerifier: "verifier-1",
+    codeVerifier: new Secret("verifier-1"),
     returnTo: "/dashboard",
     scope: "openid profile",
     maxAge: 300,
     scopeForwarded: true,
-    replacesSession: "session-1",
+    replacesSession: new Secret("session-1"),
     createdAt: clock.now(),
     ...overrides,
   };
@@ -185,7 +188,13 @@ export function runAuthRequestStorageContractTests(
       it("round-trips every field of a stored record [contract:auth-request-storage/set-get-delete/round-trips-every-field-stored]", async () => {
         const stored = record(clock);
         await store.set("state-1", stored);
-        expect(await store.get("state-1")).toStrictEqual(stored);
+        const found = await store.get("state-1");
+        expectSecretFields(
+          found,
+          ["codeVerifier", "replacesSession"],
+          "AuthRequestRecord",
+        );
+        expect(found).toStrictEqual(stored);
       });
 
       it("returns a recorded maxAge of null as null, not as an absent field [contract:auth-request-storage/set-get-delete/returns-recorded-maxage-null-null]", async () => {
@@ -201,14 +210,24 @@ export function runAuthRequestStorageContractTests(
       it("keeps records under different states independent [contract:auth-request-storage/set-get-delete/keeps-records-under-different-states]", async () => {
         await store.set(
           "state-1",
-          record(clock, { codeVerifier: "verifier-1" }),
+          record(clock, { codeVerifier: new Secret("verifier-1") }),
         );
         await store.set(
           "state-2",
-          record(clock, { codeVerifier: "verifier-2" }),
+          record(clock, { codeVerifier: new Secret("verifier-2") }),
         );
-        expect((await store.get("state-1"))?.codeVerifier).toBe("verifier-1");
-        expect((await store.get("state-2"))?.codeVerifier).toBe("verifier-2");
+        expect(
+          secretText(
+            (await store.get("state-1"))?.codeVerifier,
+            "codeVerifier",
+          ),
+        ).toBe("verifier-1");
+        expect(
+          secretText(
+            (await store.get("state-2"))?.codeVerifier,
+            "codeVerifier",
+          ),
+        ).toBe("verifier-2");
       });
 
       it("deletes one record and leaves the others [contract:auth-request-storage/set-get-delete/deletes-record-leaves-others]", async () => {
@@ -232,8 +251,12 @@ export function runAuthRequestStorageContractTests(
         });
       } else {
         it('leaves every in-progress record in place (clear: "scoped") [contract:auth-request-storage/set-get-delete/leaves-every-progress-record-place]', async () => {
-          const first = record(clock, { codeVerifier: "verifier-1" });
-          const second = record(clock, { codeVerifier: "verifier-2" });
+          const first = record(clock, {
+            codeVerifier: new Secret("verifier-1"),
+          });
+          const second = record(clock, {
+            codeVerifier: new Secret("verifier-2"),
+          });
           await store.set("state-1", first);
           await store.set("state-2", second);
           await store.clear();
@@ -298,18 +321,22 @@ export function runAuthRequestStorageContractTests(
         it("hands each record to its own taker when two states are taken concurrently [contract:auth-request-storage/take/hands-each-record-own-taker]", async () => {
           await store.set(
             "state-1",
-            record(clock, { codeVerifier: "verifier-1" }),
+            record(clock, { codeVerifier: new Secret("verifier-1") }),
           );
           await store.set(
             "state-2",
-            record(clock, { codeVerifier: "verifier-2" }),
+            record(clock, { codeVerifier: new Secret("verifier-2") }),
           );
           const [first, second] = await Promise.all([
             store.take("state-1"),
             store.take("state-2"),
           ]);
-          expect(first?.codeVerifier).toBe("verifier-1");
-          expect(second?.codeVerifier).toBe("verifier-2");
+          expect(secretText(first?.codeVerifier, "codeVerifier")).toBe(
+            "verifier-1",
+          );
+          expect(secretText(second?.codeVerifier, "codeVerifier")).toBe(
+            "verifier-2",
+          );
         });
       } else {
         it.skip("take is not atomic — two callbacks racing on one state can both redeem it (atomicTake: false) [contract:auth-request-storage/take-not-implemented-two-callbacks]", () => {});

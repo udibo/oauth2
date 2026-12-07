@@ -48,6 +48,8 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+
 export {
   runUserServiceContractTests,
   type UserServiceContractOptions,

@@ -9,6 +9,7 @@
  * @module
  */
 
+import { isSecretPlaceholder, Secret } from "../../models/secret.ts";
 import { isPast } from "../../utils/_expiry.ts";
 import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
 import type {
@@ -131,13 +132,11 @@ class DeviceAuthorizationGrantClass<
     const { deviceAuthorizationService } = services;
 
     const deviceAuthorization: DeviceAuthorization<App> = {
-      deviceCode: await deviceAuthorizationService.generateDeviceCode(
-        client,
-        scope,
+      deviceCode: Secret.from(
+        await deviceAuthorizationService.generateDeviceCode(client, scope),
       ),
-      userCode: await deviceAuthorizationService.generateUserCode(
-        client,
-        scope,
+      userCode: Secret.from(
+        await deviceAuthorizationService.generateUserCode(client, scope),
       ),
       expiresAt: await deviceAuthorizationService.expiresAt(client, scope),
       client,
@@ -227,6 +226,9 @@ class DeviceAuthorizationGrantClass<
     const deviceCode = body.get("device_code");
     if (typeof deviceCode !== "string") {
       throw new InvalidRequestError("device_code parameter required");
+    }
+    if (isSecretPlaceholder(deviceCode)) {
+      throw new InvalidGrantError("invalid device_code");
     }
 
     const authorization =

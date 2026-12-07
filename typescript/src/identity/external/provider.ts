@@ -10,6 +10,8 @@
  * @module
  */
 
+import { Secret } from "../../models/secret.ts";
+
 /**
  * A verified, normalized profile returned by an external provider after a
  * successful sign-in. This is the connector layer's entire output — account
@@ -59,8 +61,12 @@ export interface ExternalProfile {
 export interface ExternalAuthTransient {
   /** CSRF token echoed back by the provider as the callback `state` param. */
   state: string;
-  /** PKCE code verifier, present when the provider uses PKCE. */
-  codeVerifier?: string;
+  /**
+   * PKCE code verifier, present when the provider uses PKCE. `JSON.stringify`
+   * writes a placeholder for it: persist the transient with
+   * {@link storedExternalAuthTransient}.
+   */
+  codeVerifier?: Secret;
   /** OIDC replay-protection nonce, present when the provider uses one. */
   nonce?: string;
   /** The id of the provider the attempt was started with. */
@@ -69,6 +75,72 @@ export interface ExternalAuthTransient {
   redirectUri: string;
   /** Unix ms when the attempt started; bounds the callback window. */
   createdAt: number;
+}
+
+/**
+ * An {@link ExternalAuthTransient} with its code verifier as plain text, the
+ * form to write to a sealed cookie or session store as JSON.
+ */
+export interface StoredExternalAuthTransient extends Omit<
+  ExternalAuthTransient,
+  "codeVerifier"
+> {
+  /** The PKCE code verifier's text. */
+  codeVerifier?: string;
+}
+
+/**
+ * The JSON-safe form of a transient: its code verifier exposed. Seal or
+ * encrypt the result; it holds the verifier in plain text.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   type ExternalAuthTransient,
+ *   storedExternalAuthTransient,
+ * } from "@udibo/oauth2/identity/external";
+ *
+ * declare const transient: ExternalAuthTransient;
+ * const json = JSON.stringify(storedExternalAuthTransient(transient));
+ * ```
+ */
+export function storedExternalAuthTransient(
+  transient: ExternalAuthTransient,
+): StoredExternalAuthTransient {
+  const { codeVerifier, ...rest } = transient;
+  return codeVerifier === undefined
+    ? rest
+    : { ...rest, codeVerifier: codeVerifier.expose() };
+}
+
+/**
+ * Wraps a stored transient's code verifier again, the reverse of
+ * {@link storedExternalAuthTransient}.
+ *
+ * @throws {TypeError} When the code verifier is not a string, or is the
+ * placeholder a transient written without
+ * {@link storedExternalAuthTransient} holds.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   restoreExternalAuthTransient,
+ *   type StoredExternalAuthTransient,
+ * } from "@udibo/oauth2/identity/external";
+ *
+ * declare const json: string;
+ * const transient = restoreExternalAuthTransient(
+ *   JSON.parse(json) as StoredExternalAuthTransient,
+ * );
+ * ```
+ */
+export function restoreExternalAuthTransient(
+  stored: StoredExternalAuthTransient,
+): ExternalAuthTransient {
+  const { codeVerifier, ...rest } = stored;
+  return codeVerifier === undefined
+    ? rest
+    : { ...rest, codeVerifier: new Secret(codeVerifier) };
 }
 
 /** Input to {@link ExternalProvider.buildAuthorizationUrl}. */

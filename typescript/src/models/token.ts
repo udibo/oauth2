@@ -1,3 +1,4 @@
+import type { Secret } from "./secret.ts";
 import type { Scope } from "./scope.ts";
 import type { OAuth2Types } from "./types.ts";
 import type { AuthenticationContext } from "./authentication.ts";
@@ -12,7 +13,7 @@ import type { AuthenticationContext } from "./authentication.ts";
  */
 export interface Token<App extends OAuth2Types> {
   /** The access token string. */
-  accessToken: string;
+  accessToken: Secret;
   /** When the access token expires. */
   accessTokenExpiresAt?: Date;
   /** The client this token was issued to. */
@@ -40,7 +41,7 @@ export interface Token<App extends OAuth2Types> {
    */
   claims?: Record<string, unknown>;
   /** The authorization code used to generate this token, for replay detection per RFC 6819. */
-  code?: string;
+  code?: Secret;
   /**
    * The SHA-256 digest, as lowercase hex, of the PKCE `code_verifier` that
    * redeemed {@linkcode Token.code}. The authorization code grant sets it on a
@@ -144,7 +145,7 @@ export interface ActorClaim {
  */
 export interface RefreshToken<App extends OAuth2Types> extends Token<App> {
   /** The refresh token string. */
-  refreshToken: string;
+  refreshToken: Secret;
   /** When the refresh token expires. */
   refreshTokenExpiresAt?: Date;
   /**

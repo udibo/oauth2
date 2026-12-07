@@ -134,7 +134,7 @@ export class LockingTokenService<
   }
 
   protected claimRotated(token: RefreshToken<App>): Promise<boolean> {
-    const found = this.#byRefresh.get(token.refreshToken);
+    const found = this.#byRefresh.get(token.refreshToken.expose());
     if (!found) return Promise.resolve(false);
     this.#remove(found, new Date());
     return Promise.resolve(true);
@@ -147,7 +147,7 @@ export class LockingTokenService<
     this.checkFamilyId(current.familyId);
     this.checkFamilyId(next.familyId);
     return this.#withFamilyLock(current.familyId, async () => {
-      const parent = this.#byRefresh.get(current.refreshToken);
+      const parent = this.#byRefresh.get(current.refreshToken.expose());
       if (!parent) return undefined;
       const successor = { ...next };
       await this.#barriers.afterClaim();
@@ -161,7 +161,9 @@ export class LockingTokenService<
     tombstone: RefreshToken<App>,
     graceSeconds: number,
   ): Promise<boolean> {
-    const rotatedAt = this.#revoked.get(tombstone.refreshToken)?.rotatedAt;
+    const rotatedAt = this.#revoked.get(
+      tombstone.refreshToken.expose(),
+    )?.rotatedAt;
     return Promise.resolve(
       rotatedAt !== undefined &&
         Date.now() - rotatedAt.getTime() <= graceSeconds * 1000,
@@ -255,27 +257,29 @@ export class LockingTokenService<
   }
 
   #insert(token: AnyToken<App>): void {
-    this.#byAccess.set(token.accessToken, token);
-    if ("refreshToken" in token) this.#byRefresh.set(token.refreshToken, token);
+    this.#byAccess.set(token.accessToken.expose(), token);
+    if ("refreshToken" in token)
+      this.#byRefresh.set(token.refreshToken.expose(), token);
     if (token.code) {
-      const bucket = this.#byCode.get(token.code) ?? new Set();
-      bucket.add(token.accessToken);
-      this.#byCode.set(token.code, bucket);
-      this.#codeClients.set(token.code, token.client.id.toString());
-      this.#codeVerifierHashes.set(token.code, token.codeVerifierHash);
+      const bucket = this.#byCode.get(token.code.expose()) ?? new Set();
+      bucket.add(token.accessToken.expose());
+      this.#byCode.set(token.code.expose(), bucket);
+      this.#codeClients.set(token.code.expose(), token.client.id.toString());
+      this.#codeVerifierHashes.set(token.code.expose(), token.codeVerifierHash);
       if ("refreshToken" in token && token.familyId) {
-        const families = this.#codeFamilies.get(token.code) ?? new Set();
+        const families =
+          this.#codeFamilies.get(token.code.expose()) ?? new Set();
         families.add(token.familyId);
-        this.#codeFamilies.set(token.code, families);
+        this.#codeFamilies.set(token.code.expose(), families);
       }
     }
   }
 
   #remove(token: AnyToken<App>, rotatedAt?: Date): void {
-    this.#byAccess.delete(token.accessToken);
+    this.#byAccess.delete(token.accessToken.expose());
     if ("refreshToken" in token) {
-      this.#byRefresh.delete(token.refreshToken);
-      this.#revoked.set(token.refreshToken, { ...token, rotatedAt });
+      this.#byRefresh.delete(token.refreshToken.expose());
+      this.#revoked.set(token.refreshToken.expose(), { ...token, rotatedAt });
     }
   }
 

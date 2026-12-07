@@ -18,6 +18,7 @@
 
 import { sha256Hash } from "../../server/utils/hash.ts";
 import { timingSafeMatchIndex } from "../../utils/_timing-safe.ts";
+import { Secret } from "../../models/secret.ts";
 
 const RECOVERY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const DEFAULT_COUNT = 10;
@@ -60,9 +61,10 @@ export interface GenerateRecoveryCodesOptions {
 export interface GeneratedRecoveryCodes {
   /**
    * The plaintext codes, e.g. `"4Q7MB2XW-9ZHT3KVR"`. Show them to the user
-   * exactly once; they are not recoverable afterwards.
+   * exactly once; they are not recoverable afterwards. Call `expose()` on
+   * each for its text.
    */
-  codes: string[];
+  codes: Secret[];
   /**
    * The hash of each code, index-aligned with `codes` — persist these (see
    * {@link hashRecoveryCode}).
@@ -98,7 +100,7 @@ export async function generateRecoveryCodes(
     codes.push(`${raw.slice(0, 8)}-${raw.slice(8)}`);
   }
   const hashes = await Promise.all(codes.map(hashRecoveryCode));
-  return { codes, hashes };
+  return { codes: codes.map((code) => new Secret(code)), hashes };
 }
 
 /** Options for {@link verifyRecoveryCode}. */

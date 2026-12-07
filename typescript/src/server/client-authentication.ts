@@ -7,6 +7,7 @@
  * @module
  */
 
+import { isSecretPlaceholder, Secret } from "../models/secret.ts";
 import type { ClientCredentials, Client } from "../models/client.ts";
 import type { OAuth2Types } from "../models/types.ts";
 import {
@@ -104,7 +105,7 @@ export function extractClientCredentials(
     }
     return {
       clientId: basicAuth.name,
-      clientSecret: basicAuth.pass,
+      clientSecret: presentedClientSecret(basicAuth.pass),
       method: basicAuth.pass ? "client_secret_basic" : "none",
     };
   }
@@ -113,7 +114,7 @@ export function extractClientCredentials(
     if (typeof clientSecret === "string") {
       return {
         clientId,
-        clientSecret,
+        clientSecret: presentedClientSecret(clientSecret),
         method: clientSecret ? "client_secret_post" : "none",
       };
     }
@@ -145,7 +146,7 @@ export async function authenticateClientCredentials<App extends OAuth2Types>(
   const found = await fixedAnswer(() =>
     clientService.getAuthenticated(
       credentials.clientId,
-      credentials.clientSecret,
+      credentials.clientSecret?.expose(),
     ),
   );
   const client = found?.value;
@@ -179,4 +180,11 @@ export async function authenticateRequestClient<App extends OAuth2Types>(
     extractClientCredentials(request, body),
     clientService,
   );
+}
+
+function presentedClientSecret(value: string): Secret {
+  if (isSecretPlaceholder(value)) {
+    throw new InvalidClientError("client authentication failed");
+  }
+  return new Secret(value);
 }

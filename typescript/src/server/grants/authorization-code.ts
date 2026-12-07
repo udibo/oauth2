@@ -4,6 +4,7 @@
  * @module
  */
 
+import { isSecretPlaceholder, Secret } from "../../models/secret.ts";
 import { isPast } from "../../utils/_expiry.ts";
 import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
 import type {
@@ -449,7 +450,9 @@ class AuthorizationCodeGrantClass<
         : options.scope;
 
     const authorizationCode: AuthorizationCode<App> = {
-      code: await authorizationCodeService.generateCode(client, user, scope),
+      code: Secret.from(
+        await authorizationCodeService.generateCode(client, user, scope),
+      ),
       expiresAt: await authorizationCodeService.expiresAt(client, user, scope),
       client,
       user,
@@ -469,7 +472,7 @@ class AuthorizationCodeGrantClass<
     const saved = await authorizationCodeService.save(authorizationCode);
     const readBack =
       resource != null || actor
-        ? await authorizationCodeService.get(authorizationCode.code)
+        ? await authorizationCodeService.get(authorizationCode.code.expose())
         : undefined;
     if (
       actor &&
@@ -485,7 +488,7 @@ class AuthorizationCodeGrantClass<
       (saved.resource !== resource || readBack?.resource !== resource)
     ) {
       try {
-        await authorizationCodeService.revoke(authorizationCode.code);
+        await authorizationCodeService.revoke(authorizationCode.code.expose());
       } catch (error) {
         console.error(
           "[@udibo/oauth2] could not revoke a code whose store dropped its resource:",
@@ -557,6 +560,7 @@ class AuthorizationCodeGrantClass<
     if (typeof code !== "string") {
       throw new InvalidRequestError("code parameter required");
     }
+    if (isSecretPlaceholder(code)) throw new InvalidGrantError("invalid code");
 
     const codeVerifier = body.get("code_verifier");
     const replay: CodeReplay<App["client"]> = {
@@ -592,7 +596,7 @@ class AuthorizationCodeGrantClass<
       );
       throw error;
     }
-    token.code = code;
+    token.code = new Secret(code);
     if (replay.codeVerifier !== undefined) {
       token.codeVerifierHash = await sha256Hash(replay.codeVerifier);
     }
@@ -632,7 +636,7 @@ class AuthorizationCodeGrantClass<
     authorizationCode: AuthorizationCode<App>,
   ): Promise<void> {
     try {
-      await authorizationCodeService.revoke(authorizationCode.code);
+      await authorizationCodeService.revoke(authorizationCode.code.expose());
     } catch (error) {
       console.error(
         "[@udibo/oauth2] could not revoke a code whose store dropped its actor:",
@@ -806,12 +810,12 @@ async function assertStoredActor<App extends OAuth2Types>(
   actor: ActorClaim,
 ): Promise<void> {
   if (sameActor(saved.actor, actor)) {
-    const readBack = await tokenService.getToken(saved.accessToken);
+    const readBack = await tokenService.getToken(saved.accessToken.expose());
     if (!readBack) throw new InvalidGrantError("grant was revoked");
     if (sameActor(readBack.actor, actor)) return;
   }
   try {
-    await tokenService.revoke(saved.accessToken, "access_token");
+    await tokenService.revoke(saved.accessToken.expose(), "access_token");
   } catch (error) {
     console.error(
       "[@udibo/oauth2] could not revoke a token whose store dropped its actor:",

@@ -14,6 +14,7 @@
  * @module
  */
 
+import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import type { User } from "../../models/user.ts";
@@ -431,7 +432,7 @@ export async function generateToken<App extends OAuth2Types>(
     user === undefined
       ? undefined
       : snapshotAuthenticationContext(request.authenticationContext);
-  const token: Token<App> = { accessToken: "", client };
+  const token: Token<App> = { accessToken: new Secret(""), client };
   if (resource !== undefined) token.resource = resource;
   if (extensions?.actor) token.actor = extensions.actor;
   if (extensions?.confirmation) {
@@ -460,11 +461,9 @@ export async function generateToken<App extends OAuth2Types>(
     const familyCreatedAt = new Date(settings.clock.now());
     const withRefresh: RefreshToken<App> = {
       ...token,
-      refreshToken: await tokenGenerator.generateRefreshToken({
-        client,
-        user,
-        scope,
-      }),
+      refreshToken: Secret.from(
+        await tokenGenerator.generateRefreshToken({ client, user, scope }),
+      ),
       familyId: crypto.randomUUID(),
       familyCreatedAt,
     };
@@ -491,15 +490,17 @@ export async function generateToken<App extends OAuth2Types>(
 
   if (ceiling) capAtFamilyExpiry(result, ceiling);
 
-  result.accessToken = await tokenGenerator.generateAccessToken({
-    client,
-    user,
-    scope,
-    authenticationContext: event,
-    expiresAt: result.accessTokenExpiresAt,
-    resource,
-    extensions,
-  });
+  result.accessToken = Secret.from(
+    await tokenGenerator.generateAccessToken({
+      client,
+      user,
+      scope,
+      authenticationContext: event,
+      expiresAt: result.accessTokenExpiresAt,
+      resource,
+      extensions,
+    }),
+  );
 
   return result;
 }
@@ -533,7 +534,7 @@ export function saveIssuedToken<App extends OAuth2Types>(
 function isRefreshToken<App extends OAuth2Types>(
   token: Token<App> | RefreshToken<App>,
 ): token is RefreshToken<App> {
-  return "refreshToken" in token && typeof token.refreshToken === "string";
+  return "refreshToken" in token && Secret.is(token.refreshToken);
 }
 
 /**

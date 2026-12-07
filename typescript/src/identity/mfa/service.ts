@@ -9,6 +9,7 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
+import { Secret } from "../../models/secret.ts";
 import { IdentityError } from "../errors.ts";
 import {
   dispatchIdentityEvent,
@@ -35,6 +36,10 @@ import {
   verifyTotpCode,
 } from "./totp.ts";
 
+function hasSecret(value: Secret | undefined): value is Secret {
+  return value !== undefined && !value.isEmpty;
+}
+
 /**
  * A user's TOTP state as the store persists it. `secretBase32` is a symmetric
  * key — encrypt it at rest. A record may hold only a pending secret (enrollment
@@ -42,14 +47,14 @@ import {
  */
 export interface MfaTotpRecord {
   /** The active, confirmed secret. Absent until enrollment is confirmed. */
-  secretBase32?: string;
+  secretBase32?: Secret;
   /**
    * The highest time-step counter a code has been accepted for — the replay
    * guard. Present whenever `secretBase32` is.
    */
   lastStep?: number;
   /** A generated-but-unconfirmed secret awaiting {@link MfaService.confirmEnrollment}. */
-  pendingSecretBase32?: string;
+  pendingSecretBase32?: Secret;
 }
 
 /**
@@ -176,9 +181,9 @@ export interface StartEnrollmentOptions {
 /** The result of {@link MfaService.startEnrollment}. */
 export interface MfaEnrollmentStart {
   /** The pending secret in base32, for manual entry into an authenticator. */
-  base32: string;
+  base32: Secret;
   /** The `otpauth://` URI to render as a QR code. */
-  otpauthUri: string;
+  otpauthUri: Secret;
 }
 
 /** The result of {@link MfaService.confirmEnrollment}. */
@@ -190,7 +195,7 @@ export type MfaEnrollmentConfirmation =
        * The plaintext recovery codes. Display them to the user exactly once;
        * only their hashes are stored.
        */
-      recoveryCodes: string[];
+      recoveryCodes: Secret[];
     };
 
 /** Per-call options for {@link MfaService.verify} and {@link MfaService.confirmEnrollment}. */
@@ -331,17 +336,19 @@ export class MfaService {
   ): Promise<MfaEnrollmentStart> {
     this.#assertNotEnrolled(await this.#store.getTotp(userId));
     const { base32 } = generateTotpSecret();
-    await this.#store.setPendingTotp(userId, base32);
+    await this.#store.setPendingTotp(userId, base32.expose());
     return {
       base32,
-      otpauthUri: buildOtpauthUri({
-        secret: base32,
-        issuer: options.issuer,
-        accountName: options.accountName,
-        digits: this.#totp.digits,
-        periodSeconds: this.#totp.periodSeconds,
-        algorithm: this.#totp.algorithm,
-      }),
+      otpauthUri: new Secret(
+        buildOtpauthUri({
+          secret: base32,
+          issuer: options.issuer,
+          accountName: options.accountName,
+          digits: this.#totp.digits,
+          periodSeconds: this.#totp.periodSeconds,
+          algorithm: this.#totp.algorithm,
+        }),
+      ),
     };
   }
 
@@ -376,7 +383,7 @@ export class MfaService {
     const record = await this.#store.getTotp(userId);
     this.#assertNotEnrolled(record);
     const pending = record?.pendingSecretBase32;
-    if (!pending) return { confirmed: false };
+    if (!hasSecret(pending)) return { confirmed: false };
     const result = await verifyTotpCode({
       secret: pending,
       code,
@@ -386,11 +393,11 @@ export class MfaService {
     if (!result.valid) return { confirmed: false };
     const activated = await this.#store.activateTotp(
       userId,
-      pending,
+      pending.expose(),
       result.matchedStep,
     );
     if (!activated) return { confirmed: false };
-    let recoveryCodes: string[];
+    let recoveryCodes: Secret[];
     try {
       recoveryCodes = await this.#issueRecoveryCodes(userId);
     } catch (error) {
@@ -435,7 +442,7 @@ export class MfaService {
   ): Promise<MfaVerification> {
     await this.#throttle(userId);
     const secret = (await this.#store.getTotp(userId))?.secretBase32;
-    if (!secret) return await this.#verifyFailed(userId, "invalid");
+    if (!hasSecret(secret)) return await this.#verifyFailed(userId, "invalid");
     const method = options?.method;
     if (method !== "recovery") {
       const outcome = await this.#verifyTotp(userId, secret, code);
@@ -488,7 +495,7 @@ export class MfaService {
    * @throws {IdentityError} `mfa_not_enrolled` when the user has no active
    * TOTP enrollment.
    */
-  async regenerateRecoveryCodes(userId: string): Promise<string[]> {
+  async regenerateRecoveryCodes(userId: string): Promise<Secret[]> {
     if (!(await this.isEnrolled(userId))) {
       throw new IdentityError(
         "mfa_not_enrolled",
@@ -502,7 +509,7 @@ export class MfaService {
 
   async #verifyTotp(
     userId: string,
-    secret: string,
+    secret: Secret,
     code: string,
   ): Promise<MfaVerification | undefined> {
     const result = await verifyTotpCode({
@@ -546,7 +553,7 @@ export class MfaService {
   }
 
   #assertNotEnrolled(record: MfaTotpRecord | undefined): void {
-    if (record?.secretBase32) {
+    if (hasSecret(record?.secretBase32)) {
       throw new IdentityError(
         "mfa_already_enrolled",
         "disable MFA before enrolling a new authenticator",
@@ -554,7 +561,7 @@ export class MfaService {
     }
   }
 
-  async #issueRecoveryCodes(userId: string): Promise<string[]> {
+  async #issueRecoveryCodes(userId: string): Promise<Secret[]> {
     const { codes, hashes } = await generateRecoveryCodes({
       count: this.#recoveryCodeCount,
     });
@@ -620,7 +627,7 @@ export class MemoryMfaStore implements MfaStore {
   /** Store a pending secret, keeping any active credential. */
   setPendingTotp(userId: string, secretBase32: string): Promise<void> {
     const record = this.#totp.get(userId) ?? {};
-    record.pendingSecretBase32 = secretBase32;
+    record.pendingSecretBase32 = new Secret(secretBase32);
     this.#totp.set(userId, record);
     return Promise.resolve();
   }
@@ -632,10 +639,13 @@ export class MemoryMfaStore implements MfaStore {
     lastStep: number,
   ): Promise<boolean> {
     const record = this.#totp.get(userId);
-    if (record?.pendingSecretBase32 !== secretBase32) {
+    if (!record?.pendingSecretBase32?.equals(secretBase32)) {
       return Promise.resolve(false);
     }
-    this.#totp.set(userId, { secretBase32, lastStep });
+    this.#totp.set(userId, {
+      secretBase32: record.pendingSecretBase32,
+      lastStep,
+    });
     return Promise.resolve(true);
   }
 

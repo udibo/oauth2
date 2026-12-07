@@ -72,12 +72,14 @@ describe("ClientCredentialsGrant", () => {
 
       const token = await exchangeToken(grant, request, testClient);
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
       expect(token.client.id).toBe(testClient.id);
       expect(token.user?.id).toBe(testUser.id);
 
-      const savedToken = await tokenService.getToken(token.accessToken);
-      expect(savedToken?.accessToken).toBe(token.accessToken);
+      const savedToken = await tokenService.getToken(
+        token.accessToken.expose(),
+      );
+      expect(savedToken?.accessToken).toStrictEqual(token.accessToken);
     });
 
     it("should include scope when requested", async () => {
@@ -102,13 +104,15 @@ describe("ClientCredentialsGrant", () => {
 
       const token = await exchangeToken(grant, request, testClient);
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
       expect(token.client.id).toBe(testClient.id);
       expect(token.user).toBe(undefined);
       expect("user" in token).toBe(false);
 
-      const savedToken = await tokenService.getToken(token.accessToken);
-      expect(savedToken?.accessToken).toBe(token.accessToken);
+      const savedToken = await tokenService.getToken(
+        token.accessToken.expose(),
+      );
+      expect(savedToken?.accessToken).toStrictEqual(token.accessToken);
       expect(savedToken?.user).toBe(undefined);
     });
 
@@ -144,10 +148,12 @@ describe("ClientCredentialsGrant", () => {
 
       const token = await exchangeToken(grant, request, testClient);
 
-      expect(await tokenService.revoke(token.accessToken, "access_token")).toBe(
-        true,
+      expect(
+        await tokenService.revoke(token.accessToken.expose(), "access_token"),
+      ).toBe(true);
+      expect(await tokenService.getToken(token.accessToken.expose())).toBe(
+        undefined,
       );
-      expect(await tokenService.getToken(token.accessToken)).toBe(undefined);
     });
 
     it("should not include refresh token", async () => {

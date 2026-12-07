@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { act, type ReactNode } from "react";
@@ -62,7 +63,11 @@ function ErrorCodeProbe(): ReactNode {
 
 function directClientWithIdToken(idToken: string): DirectClient {
   const tokenStorage = new MemoryTokenStorage();
-  tokenStorage.set({ accessToken: "at", tokenType: "Bearer", idToken });
+  tokenStorage.set({
+    accessToken: new Secret("at"),
+    tokenType: "Bearer",
+    idToken: new Secret(idToken),
+  });
   return new DirectClient({
     clientId: "spa",
     endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },

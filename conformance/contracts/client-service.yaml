@@ -24,6 +24,9 @@ cases:
   - id: client-service/getauthenticated/returns-undefined-confidential-client-wrong
     rule: "getAuthenticated: returns undefined for a confidential client with a wrong secret"
     kind: behavior
+  - id: client-service/getauthenticated/returns-undefined-placeholder-secret
+    rule: "getAuthenticated: returns undefined for a confidential client presented the placeholder a secret prints"
+    kind: behavior
   - id: client-service/getauthenticated/returns-confidential-client-matching-secret
     rule: "getAuthenticated: returns the confidential client with a matching secret"
     kind: behavior

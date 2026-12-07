@@ -1,3 +1,4 @@
+import type { Secret } from "../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import type { Token } from "../models/token.ts";
 import {
@@ -379,7 +380,7 @@ describe("DPoP at the token endpoint", () => {
   });
 
   it("refuses and revokes a token whose store drops the binding", async () => {
-    let saved: { mock: { calls: { accessToken: string }[][] } } | undefined;
+    let saved: { mock: { calls: { accessToken: Secret }[][] } } | undefined;
     let readStored: ((accessToken: string) => Promise<unknown>) | undefined;
     const { post, password } = await setup({
       tokenService: (service) => {
@@ -405,12 +406,14 @@ describe("DPoP at the token endpoint", () => {
     expect(body.error).toBe("server_error");
     const calls = saved?.mock.calls ?? [];
     expect(calls).toHaveLength(1);
-    expect(await readStored?.(calls[0][0].accessToken)).toBeUndefined();
+    expect(
+      await readStored?.(calls[0][0].accessToken.expose()),
+    ).toBeUndefined();
   });
 
   it("refuses and revokes a token whose refresh-token read drops the binding", async () => {
     let readStored: ((accessToken: string) => Promise<unknown>) | undefined;
-    let saved: { mock: { calls: { accessToken: string }[][] } } | undefined;
+    let saved: { mock: { calls: { accessToken: Secret }[][] } } | undefined;
     const { post } = await setup({
       tokenService: (service) => {
         readStored = service.getToken.bind(service);
@@ -434,7 +437,9 @@ describe("DPoP at the token endpoint", () => {
     expect(status).toBe(500);
     const calls = saved?.mock.calls ?? [];
     expect(calls).toHaveLength(1);
-    expect(await readStored?.(calls[0][0].accessToken)).toBeUndefined();
+    expect(
+      await readStored?.(calls[0][0].accessToken.expose()),
+    ).toBeUndefined();
   });
 
   describe("refresh", () => {

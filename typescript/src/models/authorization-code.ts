@@ -1,3 +1,4 @@
+import type { Secret } from "./secret.ts";
 import type { Scope } from "./scope.ts";
 import type { OAuth2Types } from "./types.ts";
 import type { AuthenticationContext } from "./authentication.ts";
@@ -12,7 +13,7 @@ import type { ActorClaim } from "./token.ts";
  */
 export interface AuthorizationCode<App extends OAuth2Types> {
   /** The authorization code string. */
-  code: string;
+  code: Secret;
   /** When the code expires. */
   expiresAt: Date;
   /** The client that requested authorization. */

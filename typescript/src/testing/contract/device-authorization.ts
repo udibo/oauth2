@@ -5,6 +5,9 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+import { Secret, SECRET_PLACEHOLDER } from "../../models/secret.ts";
+import { secretText } from "./_secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
@@ -101,8 +104,10 @@ export function runDeviceAuthorizationServiceContractTests<
 
       async function makeDeviceAuth(): Promise<DeviceAuthorization<App>> {
         return {
-          deviceCode: await deviceService.generateDeviceCode(client),
-          userCode: await deviceService.generateUserCode(client),
+          deviceCode: Secret.from(
+            await deviceService.generateDeviceCode(client),
+          ),
+          userCode: Secret.from(await deviceService.generateUserCode(client)),
           expiresAt: await deviceService.expiresAt(client),
           client,
           interval: deviceService.interval,
@@ -114,28 +119,49 @@ export function runDeviceAuthorizationServiceContractTests<
         const d2 = await deviceService.generateDeviceCode(client);
         const u1 = await deviceService.generateUserCode(client);
         const u2 = await deviceService.generateUserCode(client);
-        assert(d1 !== d2, "device codes should not collide");
-        assert(u1 !== u2, "user codes should not collide");
+        assert(!Secret.from(d1).equals(d2), "device codes should not collide");
+        assert(!Secret.from(u1).equals(u2), "user codes should not collide");
       });
 
       it("save + lookup by device code [contract:device-authorization-service/save-lookup-device-code]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
-        const fetched = await deviceService.getByDeviceCode(auth.deviceCode);
-        expect(fetched?.deviceCode).toStrictEqual(auth.deviceCode);
+        const fetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
+        expect(
+          secretText(fetched?.deviceCode, "DeviceAuthorization.deviceCode"),
+        ).toBe(auth.deviceCode.expose());
         expect(fetched?.client.id).toStrictEqual(client.id);
       });
 
       it("save + lookup by user code [contract:device-authorization-service/save-lookup-user-code]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
-        const fetched = await deviceService.getByUserCode(auth.userCode);
-        expect(fetched?.userCode).toStrictEqual(auth.userCode);
+        const fetched = await deviceService.getByUserCode(
+          auth.userCode.expose(),
+        );
+        expect(
+          secretText(fetched?.userCode, "DeviceAuthorization.userCode"),
+        ).toBe(auth.userCode.expose());
       });
 
       it("getByDeviceCode / getByUserCode return undefined for unknown codes [contract:device-authorization-service/getbydevicecode-getbyusercode-return-undefined-unknown]", async () => {
         expect(await deviceService.getByDeviceCode("missing")).toBe(undefined);
         expect(await deviceService.getByUserCode("missing")).toBe(undefined);
+      });
+
+      it("getByDeviceCode / getByUserCode find nothing for the placeholder a secret prints, with an authorization saved [contract:device-authorization-service/getbydevicecode-getbyusercode-find-nothing-by-placeholder]", async () => {
+        await deviceService.save(await makeDeviceAuth());
+        const why =
+          "a store that saved String(code) instead of code.expose() keys every authorization by the placeholder";
+        expect(
+          await deviceService.getByDeviceCode(SECRET_PLACEHOLDER),
+          why,
+        ).toBe(undefined);
+        expect(await deviceService.getByUserCode(SECRET_PLACEHOLDER), why).toBe(
+          undefined,
+        );
       });
 
       it("approve marks the authorization with the approving user [contract:device-authorization-service/approve-marks-authorization-approving-user]", async () => {
@@ -147,7 +173,9 @@ export function runDeviceAuthorizationServiceContractTests<
         );
         expect(approved.authorized).toBe(true);
         expect((approved.user as MemoryUserShape).id).toStrictEqual(user.id);
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         expect(refetched?.authorized).toBe(true);
       });
 
@@ -156,7 +184,9 @@ export function runDeviceAuthorizationServiceContractTests<
         await deviceService.save(auth);
         const denied = await deviceService.deny(deviceAuthorizationKey(auth));
         expect(denied.denied).toBe(true);
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         expect(refetched?.denied).toBe(true);
       });
 
@@ -168,7 +198,9 @@ export function runDeviceAuthorizationServiceContractTests<
           auth.interval,
         );
         assert(updated.lastPolled instanceof Date);
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         assert(refetched?.lastPolled instanceof Date);
       });
 
@@ -216,9 +248,11 @@ export function runDeviceAuthorizationServiceContractTests<
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
         const byDeviceCode = await deviceService.getByDeviceCode(
-          auth.deviceCode,
+          auth.deviceCode.expose(),
         );
-        const byUserCode = await deviceService.getByUserCode(auth.userCode);
+        const byUserCode = await deviceService.getByUserCode(
+          auth.userCode.expose(),
+        );
         assert(byDeviceCode, "getByDeviceCode should resolve what was saved");
         assert(byUserCode, "getByUserCode should resolve what was saved");
         return { auth, byDeviceCode, byUserCode };
@@ -228,11 +262,11 @@ export function runDeviceAuthorizationServiceContractTests<
         auth: DeviceAuthorization<App>,
       ): Promise<void> {
         expect(
-          await deviceService.getByDeviceCode(auth.deviceCode),
+          await deviceService.getByDeviceCode(auth.deviceCode.expose()),
           "a revoked authorization must not resolve by its device code",
         ).toBe(undefined);
         expect(
-          await deviceService.getByUserCode(auth.userCode),
+          await deviceService.getByUserCode(auth.userCode.expose()),
           "a revoked authorization must not resolve by its user code",
         ).toBe(undefined);
       }
@@ -286,7 +320,7 @@ export function runDeviceAuthorizationServiceContractTests<
         await deviceService.approve(deviceAuthorizationKey(byUserCode), user);
         await deviceService.revoke(deviceAuthorizationKey(byUserCode));
         expect(
-          await deviceService.getByDeviceCode(auth.deviceCode),
+          await deviceService.getByDeviceCode(auth.deviceCode.expose()),
           "a cancelled authorization must not stay redeemable by its device code",
         ).toBe(undefined);
       });
@@ -298,7 +332,9 @@ export function runDeviceAuthorizationServiceContractTests<
           user,
         );
         expect(approved.authorized).toBe(true);
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         expect(refetched?.authorized).toBe(true);
         expect(
           (refetched?.user as MemoryUserShape | undefined)?.id,
@@ -308,7 +344,9 @@ export function runDeviceAuthorizationServiceContractTests<
       it("approve by device code [contract:device-authorization-service/approve-by-device-code]", async () => {
         const { auth, byDeviceCode } = await saveDeviceAuth();
         await deviceService.approve(deviceAuthorizationKey(byDeviceCode), user);
-        const refetched = await deviceService.getByUserCode(auth.userCode);
+        const refetched = await deviceService.getByUserCode(
+          auth.userCode.expose(),
+        );
         expect(refetched?.authorized).toBe(true);
       });
 
@@ -318,7 +356,9 @@ export function runDeviceAuthorizationServiceContractTests<
           deviceAuthorizationKey(byUserCode),
         );
         expect(denied.denied).toBe(true);
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         expect(refetched?.denied).toBe(true);
       });
 
@@ -368,7 +408,9 @@ export function runDeviceAuthorizationServiceContractTests<
           deviceService.approve(deviceAuthorizationKey(byUserCode), other),
           "a second approval must not re-bind the device to another user",
         );
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         expect(
           (refetched?.user as MemoryUserShape | undefined)?.id,
         ).toStrictEqual(user.id);
@@ -381,7 +423,9 @@ export function runDeviceAuthorizationServiceContractTests<
           deviceService.approve(deviceAuthorizationKey(byUserCode), user),
           "a decision is final: approve after deny must reject",
         );
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         expect(refetched?.denied).toBe(true);
         expect(refetched?.authorized).not.toBe(true);
       });
@@ -393,7 +437,9 @@ export function runDeviceAuthorizationServiceContractTests<
           deviceService.deny(deviceAuthorizationKey(byUserCode)),
           "a decision is final: deny after approve must reject; cancel with revoke",
         );
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         expect(refetched?.authorized).toBe(true);
         expect(refetched?.denied).not.toBe(true);
       });
@@ -404,14 +450,17 @@ export function runDeviceAuthorizationServiceContractTests<
           expiresAt: new Date(clock.now() - 1000),
         };
         await deviceService.save(auth);
-        const byUserCode = await deviceService.getByUserCode(auth.userCode);
+        const byUserCode = await deviceService.getByUserCode(
+          auth.userCode.expose(),
+        );
         assert(byUserCode, "getByUserCode should resolve what was saved");
         await expectRefused(
           deviceService.approve(deviceAuthorizationKey(byUserCode), user),
           "an expired authorization must not be approved",
         );
         expect(
-          (await deviceService.getByDeviceCode(auth.deviceCode))?.authorized,
+          (await deviceService.getByDeviceCode(auth.deviceCode.expose()))
+            ?.authorized,
         ).not.toBe(true);
       });
 
@@ -421,14 +470,17 @@ export function runDeviceAuthorizationServiceContractTests<
           expiresAt: new Date(clock.now() - 1000),
         };
         await deviceService.save(auth);
-        const byUserCode = await deviceService.getByUserCode(auth.userCode);
+        const byUserCode = await deviceService.getByUserCode(
+          auth.userCode.expose(),
+        );
         assert(byUserCode, "getByUserCode should resolve what was saved");
         await expectRefused(
           deviceService.deny(deviceAuthorizationKey(byUserCode)),
           "an expired authorization must not be denied",
         );
         expect(
-          (await deviceService.getByDeviceCode(auth.deviceCode))?.denied,
+          (await deviceService.getByDeviceCode(auth.deviceCode.expose()))
+            ?.denied,
         ).not.toBe(true);
       });
 
@@ -454,7 +506,7 @@ export function runDeviceAuthorizationServiceContractTests<
           ).toBe(1);
           const winner = approved[0]?.user as MemoryUserShape | undefined;
           const refetched = await deviceService.getByDeviceCode(
-            saved.auth.deviceCode,
+            saved.auth.deviceCode.expose(),
           );
           expect(
             (refetched?.user as MemoryUserShape | undefined)?.id,
@@ -493,11 +545,11 @@ export function runDeviceAuthorizationServiceContractTests<
             `${round}: exactly one revoke claims the authorization`,
           ).toStrictEqual(1);
           expect(
-            await deviceService.getByDeviceCode(saved.auth.deviceCode),
+            await deviceService.getByDeviceCode(saved.auth.deviceCode.expose()),
             `${round}: an approval that overlaps the claim must not bring the device code back`,
           ).toBe(undefined);
           expect(
-            await deviceService.getByUserCode(saved.auth.userCode),
+            await deviceService.getByUserCode(saved.auth.userCode.expose()),
             `${round}: an approval that overlaps the claim must not bring the user code back`,
           ).toBe(undefined);
         }
@@ -512,7 +564,9 @@ export function runDeviceAuthorizationServiceContractTests<
         );
         assert(updated.lastPolled instanceof Date);
         expect(updated.interval).toBe(slower);
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
+        const refetched = await deviceService.getByDeviceCode(
+          auth.deviceCode.expose(),
+        );
         assert(
           refetched?.lastPolled instanceof Date,
           "the poll time must be visible to the next read",

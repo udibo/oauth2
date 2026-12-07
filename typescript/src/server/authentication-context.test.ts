@@ -220,7 +220,7 @@ describe("authentication event propagation", () => {
       },
     );
     expect(token.authenticationContext).toStrictEqual(undefined);
-    const claims = await verifyJwt(token.accessToken, key.publicJwk);
+    const claims = await verifyJwt(token.accessToken.expose(), key.publicJwk);
     assert.exists(claims);
     expect(claims.sub).toStrictEqual("machine");
     for (const name of ["auth_time", "acr", "amr"]) {

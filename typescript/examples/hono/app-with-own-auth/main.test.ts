@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { Secret } from "@udibo/oauth2/server";
 
 import {
   MemoryAuthorizationCodeService,
@@ -241,12 +242,12 @@ interface AppSession {
 async function appSession(username: string): Promise<AppSession> {
   const { session, idpSession } = await signInThroughLoginForm({ username });
   const stored = await sessionStore.read(session);
-  expect(stored?.refreshToken).toBeTypeOf("string");
+  expect(stored?.refreshToken?.expose()).toBeTypeOf("string");
   return {
     session,
     idpSession,
-    accessToken: stored!.tokens.accessToken,
-    refreshToken: stored!.refreshToken!,
+    accessToken: stored!.tokens.accessToken.expose(),
+    refreshToken: stored!.refreshToken!.expose(),
   };
 }
 
@@ -1487,7 +1488,7 @@ describe("password reset flow", () => {
       .spyOn(tokenGenerator, "generateAccessToken")
       .mockImplementation(async function (this: unknown, ...args) {
         const accessToken = await generateAccessToken(...args);
-        minted.resolve(accessToken);
+        minted.resolve(Secret.from(accessToken).expose());
         await claim.promise;
         return accessToken;
       });

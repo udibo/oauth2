@@ -33,7 +33,7 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
-import type { Scope } from "@udibo/oauth2/server";
+import type { Scope, SecretInput } from "@udibo/oauth2/server";
 import {
   type AuthorizationCode,
   AuthorizationCodeGrant,
@@ -149,7 +149,7 @@ class SessionBoundCodeService implements AuthorizationCodeService<{
     client: AppClient,
     user: AppUser,
     scope?: Scope | null,
-  ): Promise<string> {
+  ): Promise<SecretInput> {
     return this.#codes.generateCode(client, user, scope);
   }
 
@@ -174,7 +174,7 @@ class SessionBoundCodeService implements AuthorizationCodeService<{
     for (const [code, entry] of pending) {
       if (entry.expiresAt.getTime() <= now) pending.delete(code);
     }
-    pending.set(authorizationCode.code, {
+    pending.set(authorizationCode.code.expose(), {
       expiresAt: authorizationCode.expiresAt,
       issuerSessionId: issuerSession.getStore(),
     });
@@ -299,7 +299,7 @@ export const bff = new HonoBff({
   resourceServer,
   defaultReturnTo: "/dashboard",
   resolveUser: async (tokens) => {
-    const token = await tokenService.getToken(tokens.accessToken);
+    const token = await tokenService.getToken(tokens.accessToken.expose());
     if (!token?.user) return null;
     return {
       sub: token.user.id,

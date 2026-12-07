@@ -185,7 +185,7 @@ describe("honoIdentityRoutes", () => {
     expect(known.status).toStrictEqual(200);
     expect(sent.length).toStrictEqual(1);
 
-    const token = sent[0].token;
+    const token = sent[0].token.expose();
     const reset = await postJson(app, "/auth/password/reset", {
       token,
       password: "newpassword1",
@@ -217,7 +217,7 @@ describe("honoIdentityRoutes", () => {
       userId: user.id,
       email: "a@b.co",
     });
-    const token = sent[0].token;
+    const token = sent[0].token.expose();
 
     const session = { [SESSION_HEADER]: user.id };
 
@@ -245,7 +245,7 @@ describe("honoIdentityRoutes", () => {
       userId: user.id,
       email: "a@b.co",
     });
-    const token = sent[0].token;
+    const token = sent[0].token.expose();
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await postJson(app, "/auth/email/verify", { token });
@@ -278,7 +278,7 @@ describe("honoIdentityRoutes", () => {
       userId: owner.id,
       email: "a@b.co",
     });
-    const token = sent[0].token;
+    const token = sent[0].token.expose();
 
     const refused = await postJson(
       app,
@@ -322,7 +322,7 @@ describe("honoIdentityRoutes", () => {
     const res = await postJson(
       app,
       "/auth/email/verify",
-      { token: sent[0].token },
+      { token: sent[0].token.expose() },
       { [SESSION_HEADER]: user.id },
     );
     expect(await res.json()).toStrictEqual({ ok: true, userId: user.id });
@@ -342,7 +342,7 @@ describe("honoIdentityRoutes", () => {
     const res = await postJson(
       app,
       "/auth/email/verify",
-      { token: sent[0].token },
+      { token: sent[0].token.expose() },
       { [SESSION_HEADER]: user.id },
     );
     expect(res.status).toStrictEqual(200);
@@ -526,7 +526,7 @@ describe("honoIdentityRoutes", () => {
     });
 
     const res = await postJson(app, "/auth/email/verify", {
-      token: sent[0].token,
+      token: sent[0].token.expose(),
     });
     expect(res.status).toStrictEqual(404);
     await res.body?.cancel();

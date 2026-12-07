@@ -657,6 +657,9 @@ where
             code_verifier: form.get("code_verifier"),
         };
 
+        if crate::secret::is_secret_placeholder(code) {
+            return Err(invalid_grant("invalid code"));
+        }
         let Some(authorization_code) = context.authorization_code_service().get(code).await? else {
             return Err(self
                 .refuse_claimed_code(&replay, context, Some("invalid code"))

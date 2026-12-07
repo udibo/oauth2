@@ -169,7 +169,10 @@ export async function confirmEnrollment(
 ): Promise<{ ok: boolean; recoveryCodes?: string[] }> {
   const result = await mfa.confirmEnrollment(userId, code);
   if (!result.confirmed) return { ok: false };
-  return { ok: true, recoveryCodes: result.recoveryCodes };
+  return {
+    ok: true,
+    recoveryCodes: result.recoveryCodes.map((code) => code.expose()),
+  };
 }
 ```
 

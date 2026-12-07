@@ -505,7 +505,9 @@ describe("authorization request with resourceIndicators", () => {
     expect(revoke).toHaveBeenCalledOnce();
     const stored = f.savedCodes.mock.calls[0]?.[0];
     assert(stored);
-    expect(await f.authorizationCodeService.get(stored.code)).toBeUndefined();
+    expect(
+      await f.authorizationCodeService.get(stored.code.expose()),
+    ).toBeUndefined();
   });
 
   it("refuses a code store that returns its input from save but loses the resource on get", async () => {
@@ -523,7 +525,7 @@ describe("authorization request with resourceIndicators", () => {
     expectRedirectError(await f.authorize([RESOURCE]), "server_error");
     const stored = f.savedCodes.mock.calls[0]?.[0];
     assert(stored);
-    expect(await realGet(stored.code)).toBeUndefined();
+    expect(await realGet(stored.code.expose())).toBeUndefined();
   });
 });
 
@@ -615,7 +617,7 @@ describe("authorization code exchange with resourceIndicators", () => {
     expect(body.access_token).toBeUndefined();
     const saved = f.savedTokens.mock.calls[0]?.[0];
     assert(saved);
-    expect(await realGet(saved.accessToken)).toBeUndefined();
+    expect(await realGet(saved.accessToken.expose())).toBeUndefined();
   });
 
   it("refuses a token store that drops the binding from refresh-token reads", async () => {
@@ -650,8 +652,8 @@ describe("authorization code exchange with resourceIndicators", () => {
       expect(body.refresh_token).toBeUndefined();
       const saved = f.savedTokens.mock.calls[0]?.[0] as BoundRefresh;
       assert(saved);
-      expect(await realGet(saved.accessToken)).toBeUndefined();
-      expect(await realGetRefresh(saved.refreshToken)).toBeUndefined();
+      expect(await realGet(saved.accessToken.expose())).toBeUndefined();
+      expect(await realGetRefresh(saved.refreshToken.expose())).toBeUndefined();
     });
   }
 
@@ -677,7 +679,7 @@ describe("authorization code exchange with resourceIndicators", () => {
     expect(f.savedTokens).toHaveBeenCalledTimes(1);
     const saved = f.savedTokens.mock.calls[0][0];
     expect(saved.resource).toBe(RESOURCE);
-    expect(await realGet(saved.accessToken)).toBeUndefined();
+    expect(await realGet(saved.accessToken.expose())).toBeUndefined();
   });
 
   it("revokes the token a matching exchange was issued when its code is replayed after the read-back", async () => {
@@ -811,7 +813,7 @@ describe("refresh with resourceIndicators", () => {
     expect(response.status).toBe(500);
     const saved = f.rotate.mock.calls[0]?.[1];
     assert(saved);
-    expect(await realGet(saved.refreshToken)).toBeUndefined();
+    expect(await realGet(saved.refreshToken.expose())).toBeUndefined();
   });
 });
 
@@ -1011,7 +1013,7 @@ describe("additional resource binding cases", () => {
     const live = (
       await Promise.all(
         f.savedTokens.mock.calls.map(([saved]) =>
-          f.tokenService.getToken(saved.accessToken),
+          f.tokenService.getToken(saved.accessToken.expose()),
         ),
       )
     ).filter((token) => token !== undefined);
@@ -1041,7 +1043,7 @@ describe("additional resource binding cases", () => {
     const live = (
       await Promise.all(
         f.rotate.mock.calls.map(([, next]) =>
-          f.tokenService.getRefreshToken(next.refreshToken),
+          f.tokenService.getRefreshToken(next.refreshToken.expose()),
         ),
       )
     ).filter((token) => token !== undefined);
@@ -1076,7 +1078,7 @@ describe("additional resource binding cases", () => {
     const successor = f.rotate.mock.calls[0][1];
     expect(successor.resource).toBe(RESOURCE);
     expect(
-      await f.tokenService.getRefreshToken(successor.refreshToken),
+      await f.tokenService.getRefreshToken(successor.refreshToken.expose()),
     ).toBeUndefined();
   });
 
@@ -1102,8 +1104,10 @@ describe("additional resource binding cases", () => {
       expect(body.refresh_token).toBeUndefined();
       const successor = f.rotate.mock.calls[0]?.[1];
       assert(successor);
-      expect(await realGet(successor.accessToken)).toBeUndefined();
-      expect(await realGetRefresh(successor.refreshToken)).toBeUndefined();
+      expect(await realGet(successor.accessToken.expose())).toBeUndefined();
+      expect(
+        await realGetRefresh(successor.refreshToken.expose()),
+      ).toBeUndefined();
     });
   }
 

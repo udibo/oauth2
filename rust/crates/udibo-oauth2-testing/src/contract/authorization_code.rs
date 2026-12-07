@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::models::{ActorClaim, AuthorizationCode, Client as _};
+use udibo_oauth2::secret::SECRET_PLACEHOLDER;
 
 use super::{AuthorizationCodeFixture, race};
 
@@ -31,6 +32,7 @@ macro_rules! run_authorization_code_service_contract_tests {
                 preserves_exact_resource_through_save,
                 preserves_actor_through_save,
                 get_returns_undefined_unknown_code,
+                get_finds_nothing_by_placeholder_code,
                 revoke_deletes_code_string,
                 revoke_returns_false_unknown_code,
                 revoke_answers_false_code_already,
@@ -198,6 +200,19 @@ pub async fn get_returns_undefined_unknown_code<F: AuthorizationCodeFixture>(fix
             .await
             .unwrap()
             .is_none()
+    );
+}
+
+/// `get` finds nothing for the text a secret prints, with a code saved.
+/// [contract:authorization-code-service/get-finds-nothing-by-placeholder-code]
+pub async fn get_finds_nothing_by_placeholder_code<F: AuthorizationCodeFixture>(fixture: &F) {
+    let setup = setup(fixture).await;
+    let code = new_code(fixture, &setup).await;
+    let codes = fixture.authorization_code_service();
+    codes.save(code).await.unwrap();
+    assert!(
+        codes.get(SECRET_PLACEHOLDER).await.unwrap().is_none(),
+        "a store that saved the placeholder instead of the exposed code keys every code by it"
     );
 }
 

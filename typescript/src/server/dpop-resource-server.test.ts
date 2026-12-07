@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import type { Token } from "../models/token.ts";
 import {
@@ -72,7 +73,7 @@ async function setup(
   async function issue(key?: ProofKey): Promise<string> {
     const accessToken = crypto.randomUUID();
     const token: Token<{ client: TestClient; user: TestUser }> = {
-      accessToken,
+      accessToken: new Secret(accessToken),
       accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
       client,
       user,

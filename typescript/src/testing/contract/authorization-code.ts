@@ -5,6 +5,8 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+import { Secret, SECRET_PLACEHOLDER } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -115,10 +117,10 @@ export function runAuthorizationCodeServiceContractTests<
     });
 
     it("save + get round-trips an authorization code [contract:authorization-code-service/save-get-round-trips-authorization]", async () => {
-      const code = await codeService.generateCode(client, user);
+      const code = Secret.from(await codeService.generateCode(client, user));
       const expiresAt = await codeService.expiresAt(client, user);
       const ac: AuthorizationCode<App> = {
-        code,
+        code: code,
         expiresAt,
         client,
         user,
@@ -128,7 +130,7 @@ export function runAuthorizationCodeServiceContractTests<
         nonce: "nonce-1",
       };
       await codeService.save(ac);
-      const fetched = await codeService.get(code);
+      const fetched = await codeService.get(code.expose());
       expect(fetched?.code).toStrictEqual(code);
       expect(fetched?.client.id).toStrictEqual(client.id);
       expect(fetched?.redirectUri).toStrictEqual("http://app/cb");
@@ -139,9 +141,9 @@ export function runAuthorizationCodeServiceContractTests<
     if (options.supportedResource !== undefined) {
       it("preserves the exact resource through save and get [contract:authorization-code-service/preserves-exact-resource-through-save]", async () => {
         const resource = options.supportedResource!;
-        const code = await codeService.generateCode(client, user);
+        const code = Secret.from(await codeService.generateCode(client, user));
         const saved = await codeService.save({
-          code,
+          code: code,
           expiresAt: await codeService.expiresAt(client, user),
           client,
           user,
@@ -149,7 +151,7 @@ export function runAuthorizationCodeServiceContractTests<
         });
         expect(saved.resource).toBe(resource);
         expect(
-          (await codeService.get(code))?.resource,
+          (await codeService.get(code.expose()))?.resource,
           "a store must retain the accepted resource, not just return its input from save",
         ).toBe(resource);
       });
@@ -162,9 +164,9 @@ export function runAuthorizationCodeServiceContractTests<
           client_id: "support-console",
           act: { sub: "agent", client_id: "agent-client" },
         };
-        const code = await codeService.generateCode(client, user);
+        const code = Secret.from(await codeService.generateCode(client, user));
         const saved = await codeService.save({
-          code,
+          code: code,
           expiresAt: await codeService.expiresAt(client, user),
           client,
           user,
@@ -172,7 +174,7 @@ export function runAuthorizationCodeServiceContractTests<
         });
         expect(saved.actor).toStrictEqual(actor);
         expect(
-          (await codeService.get(code))?.actor,
+          (await codeService.get(code.expose()))?.actor,
           "a store must retain the actor, not just return its input from save",
         ).toStrictEqual(actor);
       });
@@ -182,17 +184,30 @@ export function runAuthorizationCodeServiceContractTests<
       expect(await codeService.get("missing")).toBe(undefined);
     });
 
-    it("revoke deletes the code by string [contract:authorization-code-service/revoke-deletes-code-string]", async () => {
-      const code = await codeService.generateCode(client, user);
+    it("get finds nothing for the placeholder a secret prints, with a code saved [contract:authorization-code-service/get-finds-nothing-by-placeholder-code]", async () => {
       await codeService.save({
-        code,
+        code: Secret.from(await codeService.generateCode(client, user)),
         expiresAt: await codeService.expiresAt(client, user),
         client,
         user,
       });
-      const ok = await codeService.revoke(code);
+      expect(
+        await codeService.get(SECRET_PLACEHOLDER),
+        "a store that saved String(code) instead of code.expose() keys every code by the placeholder",
+      ).toBe(undefined);
+    });
+
+    it("revoke deletes the code by string [contract:authorization-code-service/revoke-deletes-code-string]", async () => {
+      const code = Secret.from(await codeService.generateCode(client, user));
+      await codeService.save({
+        code: code,
+        expiresAt: await codeService.expiresAt(client, user),
+        client,
+        user,
+      });
+      const ok = await codeService.revoke(code.expose());
       expect(ok).toBe(true);
-      expect(await codeService.get(code)).toBe(undefined);
+      expect(await codeService.get(code.expose())).toBe(undefined);
     });
 
     it("revoke returns false for an unknown code [contract:authorization-code-service/revoke-returns-false-unknown-code]", async () => {
@@ -200,41 +215,41 @@ export function runAuthorizationCodeServiceContractTests<
     });
 
     it("revoke answers false for a code it already revoked [contract:authorization-code-service/revoke-answers-false-code-already]", async () => {
-      const code = await codeService.generateCode(client, user);
+      const code = Secret.from(await codeService.generateCode(client, user));
       await codeService.save({
-        code,
+        code: code,
         expiresAt: await codeService.expiresAt(client, user),
         client,
         user,
       });
-      const saved = await codeService.get(code);
+      const saved = await codeService.get(code.expose());
       expect(saved).not.toBe(undefined);
-      expect(await codeService.revoke(saved!.code)).toBe(true);
+      expect(await codeService.revoke(saved!.code.expose())).toBe(true);
       expect(
-        await codeService.revoke(saved!.code),
+        await codeService.revoke(saved!.code.expose()),
         "a token request without exchangeCode claims the code by revoking " +
           "it; a second true lets a replay mint another token",
       ).toBe(false);
     });
 
     it(`revoke claims a saved code for exactly one of ${CONCURRENT_CALLERS} concurrent callers [contract:authorization-code-service/revoke-claims-saved-code-exactly]`, async () => {
-      const code = await codeService.generateCode(client, user);
+      const code = Secret.from(await codeService.generateCode(client, user));
       await codeService.save({
-        code,
+        code: code,
         expiresAt: await codeService.expiresAt(client, user),
         client,
         user,
       });
-      const saved = await codeService.get(code);
+      const saved = await codeService.get(code.expose());
       expect(saved).not.toBe(undefined);
-      const claims = await race(() => codeService.revoke(saved!.code));
+      const claims = await race(() => codeService.revoke(saved!.code.expose()));
       expect(
         claims.filter(Boolean).length,
         "overlapping exchanges of one code must not each be told they " +
           "claimed it; a revoke that reads then deletes answers true to " +
           "every caller and each mints a live access token",
       ).toBe(1);
-      expect(await codeService.get(code)).toBe(undefined);
+      expect(await codeService.get(code.expose())).toBe(undefined);
     });
   });
 }

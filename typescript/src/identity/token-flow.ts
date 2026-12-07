@@ -15,6 +15,18 @@
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { randomToken } from "../utils/crypto.ts";
+import {
+  isSecretPlaceholder,
+  Secret,
+  type SecretInput,
+} from "../models/secret.ts";
+
+function presentedText(token: SecretInput): string | undefined {
+  const text = Secret.is(token) ? token.expose() : token;
+  return typeof text !== "string" || isSecretPlaceholder(text)
+    ? undefined
+    : text;
+}
 
 /** Common token purposes. `purpose` is a free string; these are conventions. */
 export const TokenPurpose = {
@@ -123,8 +135,11 @@ export interface CreateTokenOptions {
 
 /** The raw token to deliver, available only at creation time. */
 export interface CreatedToken {
-  /** The raw token — send it to the user; it is never stored or recoverable. */
-  token: string;
+  /**
+   * The raw token — send it to the user; it is never stored or recoverable.
+   * Call `token.expose()` for its text.
+   */
+  token: Secret;
   /** When the token expires, epoch ms. */
   expiresAt: number;
 }
@@ -215,7 +230,7 @@ export class TokenFlowService {
     } else {
       await this.#store.save(record);
     }
-    return { token, expiresAt };
+    return { token: new Secret(token), expiresAt };
   }
 
   /**
@@ -225,7 +240,7 @@ export class TokenFlowService {
    */
   async validate(
     purpose: string,
-    token: string,
+    token: SecretInput,
   ): Promise<ResolvedToken | null> {
     const status = await this.inspect(purpose, token);
     return status.status === "valid"
@@ -240,8 +255,13 @@ export class TokenFlowService {
    * first, since only the caller whose {@link TokenFlowStore.markConsumed}
    * claimed the record is handed the token.
    */
-  async consume(purpose: string, token: string): Promise<ResolvedToken | null> {
-    const tokenHash = await sha256Hash(token);
+  async consume(
+    purpose: string,
+    token: SecretInput,
+  ): Promise<ResolvedToken | null> {
+    const text = presentedText(token);
+    if (text === undefined) return null;
+    const tokenHash = await sha256Hash(text);
     const status = this.#statusOf(await this.#store.get(tokenHash), purpose);
     if (status.status !== "valid") return null;
     if (!(await this.#store.markConsumed(tokenHash, this.#clock.now())))
@@ -256,9 +276,11 @@ export class TokenFlowService {
    * "expired" apart from "invalid" (e.g. an email-verification page that offers
    * to resend). {@link validate} is the `null`-returning shorthand.
    */
-  async inspect(purpose: string, token: string): Promise<TokenStatus> {
+  async inspect(purpose: string, token: SecretInput): Promise<TokenStatus> {
+    const text = presentedText(token);
+    if (text === undefined) return { status: "invalid" };
     return this.#statusOf(
-      await this.#store.get(await sha256Hash(token)),
+      await this.#store.get(await sha256Hash(text)),
       purpose,
     );
   }

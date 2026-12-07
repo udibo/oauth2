@@ -1,3 +1,4 @@
+import { Secret } from "../../../models/secret.ts";
 import { assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../../../_test_fake-time.ts";
 import { rejection, thrown } from "../../../_test_assert.ts";
@@ -15,13 +16,18 @@ import {
   type RefreshLease,
   type SessionData,
   sessionStoreMaxAgeMs,
+  storedSessionData,
 } from "./session-store.ts";
 
 function makeSessionData(overrides: Partial<SessionData> = {}): SessionData {
   const now = Date.now();
   return {
-    tokens: { accessToken: "abc", tokenType: "Bearer", scope: "read" },
-    refreshToken: "r1",
+    tokens: {
+      accessToken: new Secret("abc"),
+      tokenType: "Bearer",
+      scope: "read",
+    },
+    refreshToken: new Secret("r1"),
     user: { sub: "u1" },
     createdAt: now,
     updatedAt: now,
@@ -162,7 +168,9 @@ describe("EncryptedCookieSessionStore bounded lifetime", () => {
     const cookie = await store.create(makeSessionData());
 
     time.tick(59_999);
-    expect((await store.read(cookie))?.tokens.accessToken).toStrictEqual("abc");
+    expect(
+      (await store.read(cookie))?.tokens.accessToken?.expose(),
+    ).toStrictEqual("abc");
 
     time.tick(2);
     expect(await store.read(cookie)).toBe(null);
@@ -176,7 +184,9 @@ describe("EncryptedCookieSessionStore bounded lifetime", () => {
     const cookie = await store.create(makeSessionData());
 
     time.tick(DEFAULT_SESSION_MAX_AGE_MS - 1);
-    expect((await store.read(cookie))?.tokens.accessToken).toStrictEqual("abc");
+    expect(
+      (await store.read(cookie))?.tokens.accessToken?.expose(),
+    ).toStrictEqual("abc");
 
     time.tick(2);
     expect(await store.read(cookie)).toBe(null);
@@ -204,7 +214,7 @@ describe("EncryptedCookieSessionStore cookie shape", () => {
     const secret = crypto.getRandomValues(new Uint8Array(32));
     const key = await deriveCookieKey(secret, SESSION_COOKIE_KEY_INFO);
     const store = new EncryptedCookieSessionStore({ secret });
-    const data = makeSessionData();
+    const data = storedSessionData(makeSessionData());
     const payloads: unknown[] = [
       data,
       { issuedAt: String(Date.now()), data },
@@ -228,7 +238,7 @@ describe("EncryptedCookieSessionStore cookie shape", () => {
     const store = new EncryptedCookieSessionStore({ secret });
     const sealed = await sealJson(
       await deriveCookieKey(secret, AUTH_REQUEST_COOKIE_KEY_INFO),
-      { issuedAt: Date.now(), data: makeSessionData() },
+      { issuedAt: Date.now(), data: storedSessionData(makeSessionData()) },
     );
     expect(await store.read(sealed)).toBe(null);
   });
@@ -245,7 +255,7 @@ describe("EncryptedCookieSessionStore cookie shape", () => {
     );
     const sealed = await sealJson(bareSha256Key, {
       issuedAt: Date.now(),
-      data: makeSessionData(),
+      data: storedSessionData(makeSessionData()),
     });
     expect(await store.read(sealed)).toBe(null);
   });
@@ -263,8 +273,12 @@ describe("EncryptedCookieSessionStore keyContext", () => {
     expect(
       await store.read(COOKIE_SEALED_BEFORE_KEY_CONTEXT_EXISTED),
     ).toStrictEqual({
-      tokens: { accessToken: "abc", tokenType: "Bearer", scope: "read" },
-      refreshToken: "r1",
+      tokens: {
+        accessToken: new Secret("abc"),
+        tokenType: "Bearer",
+        scope: "read",
+      },
+      refreshToken: new Secret("r1"),
       user: { sub: "u1" },
       createdAt: FIXTURE_SEALED_AT,
       updatedAt: FIXTURE_SEALED_AT,
@@ -277,7 +291,7 @@ describe("EncryptedCookieSessionStore keyContext", () => {
     const data = makeSessionData();
     const sealed = await sealJson(
       await deriveSealKey(secret, "udibo:oauth2:bff:session-cookie:v1"),
-      { issuedAt: Date.now(), data },
+      { issuedAt: Date.now(), data: storedSessionData(data) },
     );
     expect(await store.read(sealed)).toStrictEqual(data);
   });
@@ -409,22 +423,22 @@ describe("MemorySessionStore", () => {
     const store = new MemorySessionStore();
     const a = await store.create(
       makeSessionData({
-        tokens: { accessToken: "a", tokenType: "Bearer" },
+        tokens: { accessToken: new Secret("a"), tokenType: "Bearer" },
       }),
     );
     const b = await store.create(
       makeSessionData({
-        tokens: { accessToken: "b", tokenType: "Bearer" },
+        tokens: { accessToken: new Secret("b"), tokenType: "Bearer" },
       }),
     );
 
     expect(a).not.toBe(b);
-    expect((await store.read(a))?.tokens.accessToken).toBe("a");
-    expect((await store.read(b))?.tokens.accessToken).toBe("b");
+    expect((await store.read(a))?.tokens.accessToken?.expose()).toBe("a");
+    expect((await store.read(b))?.tokens.accessToken?.expose()).toBe("b");
 
     await store.destroy(a);
     expect(await store.read(a)).toBe(null);
-    expect((await store.read(b))?.tokens.accessToken).toBe("b");
+    expect((await store.read(b))?.tokens.accessToken?.expose()).toBe("b");
   });
 });
 
@@ -473,7 +487,9 @@ describe("MemorySessionStore refresh lease", () => {
   it("loses a lease that lapsed: another call takes the lock, and the lapsed lease can neither write nor destroy", async () => {
     using time = new FakeTime();
     const store = new MemorySessionStore({ refreshLeaseMs: LEASE_MS });
-    const value = await store.create(makeSessionData({ refreshToken: "r1" }));
+    const value = await store.create(
+      makeSessionData({ refreshToken: new Secret("r1") }),
+    );
     const stalled = Promise.withResolvers<void>();
     const holding = Promise.withResolvers<void>();
 
@@ -483,14 +499,16 @@ describe("MemorySessionStore refresh lease", () => {
       await stalled.promise;
       return {
         write: await rejection(
-          lease.update(makeSessionData({ refreshToken: "lapsed" })),
+          lease.update(makeSessionData({ refreshToken: new Secret("lapsed") })),
         ),
-        destroyed: await lease.destroy("r2"),
+        destroyed: await lease.destroy(new Secret("r2")),
       };
     });
     await time.settle(holding.promise);
     const takeover = store.withRefreshLock(value, (given) =>
-      leaseOf(given).update(makeSessionData({ refreshToken: "r2" })),
+      leaseOf(given).update(
+        makeSessionData({ refreshToken: new Secret("r2") }),
+      ),
     );
     vi.setSystemTime(time.now + 3 * LEASE_MS);
 
@@ -506,7 +524,7 @@ describe("MemorySessionStore refresh lease", () => {
       outcome.destroyed,
       "a holder whose lease lapsed ended the session the next holder refreshed",
     ).toBe(false);
-    expect((await store.read(value))?.refreshToken).toBe("r2");
+    expect((await store.read(value))?.refreshToken?.expose()).toBe("r2");
     expect(vi.getTimerCount(), "a settled lease left a timer running").toBe(0);
   });
 
@@ -516,14 +534,16 @@ describe("MemorySessionStore refresh lease", () => {
       refreshLeaseMs: LEASE_MS,
       refreshLockWaitMs: 2 * LEASE_MS,
     });
-    const value = await store.create(makeSessionData({ refreshToken: "r1" }));
+    const value = await store.create(
+      makeSessionData({ refreshToken: new Secret("r1") }),
+    );
     const exchange = Promise.withResolvers<void>();
     const holding = Promise.withResolvers<void>();
     const holder = store.withRefreshLock(value, async (given) => {
       holding.resolve();
       await exchange.promise;
       return await leaseOf(given).update(
-        makeSessionData({ refreshToken: "r2" }),
+        makeSessionData({ refreshToken: new Secret("r2") }),
       );
     });
     await time.settle(holding.promise);
@@ -540,7 +560,7 @@ describe("MemorySessionStore refresh lease", () => {
       "the waiter took the lock from a holder whose refresh was still running",
     ).toBeInstanceOf(Error);
     expect(await time.settle(holder)).toBe(value);
-    expect((await store.read(value))?.refreshToken).toBe("r2");
+    expect((await store.read(value))?.refreshToken?.expose()).toBe("r2");
     expect(vi.getTimerCount()).toBe(0);
   });
 

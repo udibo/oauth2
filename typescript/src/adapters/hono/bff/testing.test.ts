@@ -1,3 +1,4 @@
+import { Secret } from "../../../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 
@@ -86,13 +87,13 @@ describe("createTestSession", () => {
       },
     );
     await oauth.services.tokenService.save({
-      accessToken,
+      accessToken: Secret.from(accessToken),
       client: (await oauth.services.clientService.get("spa"))!,
       user: (await oauth.services.userService.get("u1"))!,
     });
 
     const cookie = await createTestSession(bff, {
-      tokens: { accessToken },
+      tokens: { accessToken: new Secret(Secret.from(accessToken).expose()) },
       user: { sub: "u1", name: "Alice" },
     });
 
@@ -110,13 +111,13 @@ describe("createTestSession", () => {
   it("readTestSession returns the data we just stored", async () => {
     const { bff } = await buildBff();
     const cookie = await createTestSession(bff, {
-      tokens: { accessToken: "tok-1" },
+      tokens: { accessToken: new Secret("tok-1") },
       refreshToken: "ref-1",
       user: { sub: "u9" },
     });
     const data = await readTestSession(bff, cookie);
-    expect(data?.tokens.accessToken).toStrictEqual("tok-1");
-    expect(data?.refreshToken).toStrictEqual("ref-1");
+    expect(data?.tokens.accessToken?.expose()).toStrictEqual("tok-1");
+    expect(data?.refreshToken?.expose()).toStrictEqual("ref-1");
     expect(data?.user).toStrictEqual({ sub: "u9" });
   });
 });
@@ -160,17 +161,17 @@ describe("forceTokenExpiry", () => {
         user,
       });
     await oauth.services.tokenService.saveRefreshToken({
-      accessToken,
+      accessToken: Secret.from(accessToken),
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      refreshToken,
+      refreshToken: Secret.from(refreshToken),
       refreshTokenExpiresAt: new Date(Date.now() + 600_000),
       client,
       user,
     });
 
     const cookie = await createTestSession(bff, {
-      tokens: { accessToken },
-      refreshToken,
+      tokens: { accessToken: new Secret(Secret.from(accessToken).expose()) },
+      refreshToken: Secret.from(refreshToken).expose(),
     });
 
     const aged = await forceTokenExpiry(bff, cookie);
@@ -195,7 +196,7 @@ describe("forceTokenExpiry", () => {
     const authHeader = inboundTokensSeen[0];
     expect(authHeader.startsWith("Bearer ")).toStrictEqual(true);
     expect(
-      authHeader === `Bearer ${accessToken}`,
+      authHeader === `Bearer ${Secret.from(accessToken).expose()}`,
       "expected attachToken to swap the expired token for the refreshed one",
     ).toStrictEqual(false);
   });

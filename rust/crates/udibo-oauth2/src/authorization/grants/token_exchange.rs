@@ -417,7 +417,11 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         let requested_resource = requested_target(form)?;
 
         let subject = self
-            .is_active(store.get_token(subject_token).await?)
+            .is_active(if crate::secret::is_secret_placeholder(subject_token) {
+                None
+            } else {
+                store.get_token(subject_token).await?
+            })
             .ok_or_else(|| invalid_grant("subject_token is not active"))?;
         record.subject_client_id = Some(subject.client.id().to_owned());
         let exchanged_from = sha256_hash(subject_token);
@@ -432,7 +436,11 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         let mut actor = match actor_token_value {
             Some(value) => {
                 let resolved = self
-                    .is_active(store.get_token(value).await?)
+                    .is_active(if crate::secret::is_secret_placeholder(value) {
+                        None
+                    } else {
+                        store.get_token(value).await?
+                    })
                     .ok_or_else(|| invalid_grant("actor_token is not active"))?;
                 if resolved.client.id() != client.id() {
                     return Err(invalid_grant("actor_token was not issued to this client"));

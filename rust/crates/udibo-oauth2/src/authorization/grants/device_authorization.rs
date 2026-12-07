@@ -242,6 +242,9 @@ where
         let device_code = request.form.get("device_code").ok_or_else(|| {
             OAuth2Error::new(ErrorCode::InvalidRequest, "device_code parameter required")
         })?;
+        if crate::secret::is_secret_placeholder(device_code) {
+            return Err(invalid_grant("invalid device_code"));
+        }
         let mut authorization = service
             .get_by_device_code(device_code)
             .await?

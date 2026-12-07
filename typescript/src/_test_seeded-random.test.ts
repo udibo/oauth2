@@ -10,8 +10,10 @@ async function draw(
   using _random = new SeededRandom(seed);
   return {
     uuid: crypto.randomUUID(),
-    codes: (await generateRecoveryCodes({ count: 3 })).codes,
-    secret: generateTotpSecret().base32,
+    codes: (await generateRecoveryCodes({ count: 3 })).codes.map((code) =>
+      code.expose(),
+    ),
+    secret: generateTotpSecret().base32.expose(),
   };
 }
 

@@ -8,6 +8,7 @@
  * @module
  */
 
+import { Secret, type SecretInput } from "../../models/secret.ts";
 import {
   defaultFetch,
   packageDeadlineSignal,
@@ -31,8 +32,11 @@ import type {
 
 /** The token-endpoint response fields the mapper may read. */
 export interface OAuth2TokenResult {
-  /** The bearer access token issued by the token endpoint. */
-  accessToken: string;
+  /**
+   * The bearer access token issued by the token endpoint. Call
+   * `accessToken.expose()` for its text.
+   */
+  accessToken: Secret;
   /** The token endpoint's full JSON body, for provider-specific fields. */
   raw: Record<string, unknown>;
 }
@@ -89,7 +93,7 @@ export interface OAuth2ProviderOptions {
   /** The client id registered with the provider. */
   clientId: string;
   /** The matching client secret (sent as `client_secret` in the token body). */
-  clientSecret: string;
+  clientSecret: SecretInput;
   /** Turns the raw profile into normalized fields. */
   mapProfile: OAuth2ProfileMapper;
   /** Scopes requested when the caller passes none. */
@@ -180,6 +184,7 @@ export function oauth2Provider(
   const fetchImpl: typeof fetch = (input, init) =>
     (options.fetch ?? defaultFetch)(input, init);
   const scopeSeparator = options.scopeSeparator ?? " ";
+  const clientSecret = Secret.from(options.clientSecret);
 
   async function exchangeCode(
     input: ExternalProfileInput,
@@ -189,7 +194,7 @@ export function oauth2Provider(
       code: input.code,
       redirect_uri: input.redirectUri,
       client_id: options.clientId,
-      client_secret: options.clientSecret,
+      client_secret: clientSecret.expose(),
     });
     if (input.codeVerifier) body.set("code_verifier", input.codeVerifier);
 
@@ -205,17 +210,17 @@ export function oauth2Provider(
         `match the ${options.displayName} app registration, then try again.`,
       tokenErrorHint: oauth2TokenErrorHint,
     });
-    return { accessToken: value, raw };
+    return { accessToken: new Secret(value), raw };
   }
 
   async function fetchUserInfo(
-    accessToken: string,
+    accessToken: Secret,
   ): Promise<Record<string, unknown>> {
     let res: Response;
     try {
       res = await fetchImpl(options.userInfoEndpoint!, {
         headers: {
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${accessToken.expose()}`,
           Accept: "application/json",
         },
         signal: packageDeadlineSignal(

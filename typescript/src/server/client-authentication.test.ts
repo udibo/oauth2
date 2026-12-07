@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { rejection } from "../_test_assert.ts";
 import { InvalidClientError, ServerError } from "../errors.ts";
@@ -29,7 +30,7 @@ describe("authenticateClientCredentials", () => {
       await authenticateClientCredentials(
         {
           clientId: "client-1",
-          clientSecret: "secret",
+          clientSecret: new Secret("secret"),
           method: "client_secret_basic",
         },
         clientServiceReturning(client),

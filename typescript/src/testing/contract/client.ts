@@ -49,6 +49,8 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+import { SECRET_PLACEHOLDER } from "../../models/secret.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OAuth2Types } from "../../models/types.ts";
 import type { Client } from "../../models/client.ts";
@@ -169,6 +171,15 @@ export function runClientServiceContractTests<
         expect(await clientService.getAuthenticated(client.id, "wrong")).toBe(
           undefined,
         );
+      });
+
+      it("returns undefined for a confidential client presented the placeholder a secret prints [contract:client-service/getauthenticated/returns-undefined-placeholder-secret]", async () => {
+        const client = makeClient(15);
+        await options.addClient(clientService, client, "correct");
+        expect(
+          await clientService.getAuthenticated(client.id, SECRET_PLACEHOLDER),
+          "a store that saved String(secret) instead of secret.expose() accepts the placeholder as every client's secret",
+        ).toBe(undefined);
       });
 
       it("returns the confidential client with a matching secret [contract:client-service/getauthenticated/returns-confidential-client-matching-secret]", async () => {

@@ -37,6 +37,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import type { OAuth2Types } from "../../models/types.ts";
 import type { TokenReader } from "../../server/services/token.ts";
@@ -96,7 +97,7 @@ export function runTokenReaderContractTests<App extends OAuth2Types>(
 
     it("echoes back the access token it was given [contract:token-reader/echoes-back-access-token-was]", async () => {
       const token = await fixture.reader.getToken(fixture.validAccessToken);
-      expect(token?.accessToken).toBe(fixture.validAccessToken);
+      expect(token?.accessToken?.expose()).toBe(fixture.validAccessToken);
     });
 
     it("projects the client the token was issued to [contract:token-reader/projects-client-token-was-issued]", async () => {

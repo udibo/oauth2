@@ -4,6 +4,7 @@
  * @module
  */
 
+import type { SecretInput } from "../../models/secret.ts";
 import { oauth2Provider } from "./oauth2.ts";
 import type { ExternalProvider } from "./provider.ts";
 
@@ -16,7 +17,7 @@ export interface DiscordProviderOptions {
   /** Client ID of the Discord application (OAuth2 tab). */
   clientId: string;
   /** The matching client secret. */
-  clientSecret: string;
+  clientSecret: SecretInput;
   /** Scopes requested by default. Defaults to `["identify", "email"]`. */
   scopes?: string[];
   /**

@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 
-import { Scope } from "@udibo/oauth2/server";
+import { Scope, Secret } from "@udibo/oauth2/server";
 
 import app from "./main.ts";
 import { CLIENT_ID, CLIENT_SECRET, tokenReader } from "./oauth2/server.ts";
@@ -45,7 +45,7 @@ describe("api-service example", () => {
         const claims = activeTokens[token];
         if (!claims) return Promise.resolve(undefined);
         return Promise.resolve({
-          accessToken: token,
+          accessToken: new Secret(token),
           client: { id: claims.client },
           user: { id: claims.user },
           scope: claims.scope ? new Scope(claims.scope) : undefined,

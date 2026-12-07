@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import { rejection } from "../_test_assert.ts";
 import { Hono } from "hono";
@@ -74,7 +75,7 @@ async function createFixture(
     ],
   };
   await clientService.add(client, "fixture-secret");
-  await tokenService.save({ client, accessToken: "fixture-token" });
+  await tokenService.save({ client, accessToken: new Secret("fixture-token") });
   const services = {
     clientService,
     tokenService,
@@ -298,8 +299,9 @@ describe("singleton protocol form parameters", () => {
             await assertRefusal(await fixture.send(endpoint, fields));
             fixture.assertNoWork();
             expect(
-              (await fixture.tokenService.getToken("fixture-token"))
-                ?.accessToken,
+              (
+                await fixture.tokenService.getToken("fixture-token")
+              )?.accessToken?.expose(),
             ).toBe("fixture-token");
           });
         }

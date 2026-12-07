@@ -8,6 +8,7 @@
 //! resource owner (RFC 6749 section 4.4).
 
 use udibo_oauth2::models::Client as _;
+use udibo_oauth2::secret::SECRET_PLACEHOLDER;
 
 use super::ServicesFixture;
 
@@ -32,6 +33,7 @@ macro_rules! run_client_service_contract_tests {
                 get_authenticated_returns_public_client_presented_secret,
                 get_authenticated_returns_undefined_confidential_client_no,
                 get_authenticated_returns_undefined_confidential_client_wrong,
+                get_authenticated_returns_undefined_placeholder_secret,
                 get_authenticated_returns_confidential_client_matching_secret,
                 get_user_resolves_nothing_client_registered_without,
                 get_user_returns_associated_user_was_registered,
@@ -123,6 +125,18 @@ pub async fn get_authenticated_returns_undefined_confidential_client_wrong<F: Se
     fixture: &F,
 ) {
     assert!(!authenticate(fixture, 4, Some("correct"), Some("wrong")).await);
+}
+
+/// `get_authenticated` returns nothing for a confidential client presented the
+/// text a secret prints.
+/// [contract:client-service/getauthenticated/returns-undefined-placeholder-secret]
+pub async fn get_authenticated_returns_undefined_placeholder_secret<F: ServicesFixture>(
+    fixture: &F,
+) {
+    assert!(
+        !authenticate(fixture, 15, Some("correct"), Some(SECRET_PLACEHOLDER)).await,
+        "a store that saved the placeholder instead of the exposed secret accepts it for every client"
+    );
 }
 
 /// `get_authenticated` returns a confidential client with its secret.

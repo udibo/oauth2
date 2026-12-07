@@ -5,6 +5,7 @@
  * @module
  */
 
+import { Secret, type SecretInput } from "../../models/secret.ts";
 import {
   defaultFetch,
   packageDeadlineSignal,
@@ -34,7 +35,7 @@ export interface GithubProviderOptions {
   /** Client ID of the GitHub OAuth App (or GitHub App). */
   clientId: string;
   /** The matching client secret. */
-  clientSecret: string;
+  clientSecret: SecretInput;
   /** Scopes requested by default. Defaults to `["read:user", "user:email"]`. */
   scopes?: string[];
   /**
@@ -82,14 +83,16 @@ export function githubProvider(
   const fetchImpl: typeof fetch = (input, init) =>
     (options.fetch ?? defaultFetch)(input, init);
 
-  async function exchangeCode(input: ExternalProfileInput): Promise<string> {
+  const clientSecret = Secret.from(options.clientSecret);
+
+  async function exchangeCode(input: ExternalProfileInput): Promise<Secret> {
     const { value } = await runTokenExchange({
       provider: id,
       displayName: "GitHub",
       endpoint: GITHUB_TOKEN_URL,
       body: new URLSearchParams({
         client_id: options.clientId,
-        client_secret: options.clientSecret,
+        client_secret: clientSecret.expose(),
         code: input.code,
         redirect_uri: input.redirectUri,
         ...(input.codeVerifier ? { code_verifier: input.codeVerifier } : {}),
@@ -101,18 +104,18 @@ export function githubProvider(
         `OAuth App and try again.`,
       tokenErrorHint: githubTokenErrorHint,
     });
-    return value;
+    return new Secret(value);
   }
 
   async function getJson(
     url: string,
-    accessToken: string,
+    accessToken: Secret,
   ): Promise<unknown | null> {
     let res: Response;
     try {
       res = await fetchImpl(url, {
         headers: {
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${accessToken.expose()}`,
           Accept: "application/vnd.github+json",
         },
         signal: packageDeadlineSignal(

@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
@@ -62,7 +63,10 @@ runCodeExchangeContractTests<App>({
         await services.authorizationCodeService.revoke(code);
         return {
           kind: "exchanged" as const,
-          token: await services.tokenService.save({ ...token, code }),
+          token: await services.tokenService.save({
+            ...token,
+            code: new Secret(code),
+          }),
         };
       },
     }),

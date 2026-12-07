@@ -1,3 +1,4 @@
+import type { Secret } from "../../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
 import { InvalidGrantError, InvalidRequestError } from "../../errors.ts";
@@ -77,13 +78,15 @@ describe("PasswordGrant", () => {
 
       const token = await exchangeToken(grant, request, testClient);
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
       expect(token.client.id).toBe(testClient.id);
       expect(token.user?.id).toBe(testUser.id);
       expect(token.user?.username).toBe(testUser.username);
 
-      const savedToken = await tokenService.getToken(token.accessToken);
-      expect(savedToken?.accessToken).toBe(token.accessToken);
+      const savedToken = await tokenService.getToken(
+        token.accessToken.expose(),
+      );
+      expect(savedToken?.accessToken).toStrictEqual(token.accessToken);
     });
 
     it("should include scope when requested", async () => {
@@ -231,7 +234,9 @@ describe("PasswordGrant", () => {
 
       expect("refreshToken" in token).toBe(true);
       expect(
-        typeof (token as unknown as { refreshToken: string }).refreshToken,
+        typeof (
+          token as unknown as { refreshToken: Secret }
+        ).refreshToken.expose(),
       ).toBe("string");
     });
 

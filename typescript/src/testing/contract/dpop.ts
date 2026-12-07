@@ -18,6 +18,8 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -186,9 +188,9 @@ export function runDpopTokenStorageContractTests<
 
     async function save(jkt?: string): Promise<RefreshToken<App>> {
       const token: RefreshToken<App> = {
-        accessToken: crypto.randomUUID(),
+        accessToken: new Secret(crypto.randomUUID()),
         accessTokenExpiresAt: new Date(clock.now() + 3_600_000),
-        refreshToken: crypto.randomUUID(),
+        refreshToken: new Secret(crypto.randomUUID()),
         refreshTokenExpiresAt: new Date(clock.now() + 3_600_000),
         client,
         user,
@@ -203,10 +205,11 @@ export function runDpopTokenStorageContractTests<
       const token = await save(jkt);
 
       expect(
-        (await tokenService.getToken(token.accessToken))?.confirmation,
+        (await tokenService.getToken(token.accessToken.expose()))?.confirmation,
       ).toEqual({ jkt });
       expect(
-        (await tokenService.getRefreshToken(token.refreshToken))?.confirmation,
+        (await tokenService.getRefreshToken(token.refreshToken.expose()))
+          ?.confirmation,
       ).toEqual({ jkt });
     });
 
@@ -214,7 +217,7 @@ export function runDpopTokenStorageContractTests<
       const token = await save();
 
       expect(
-        (await tokenService.getToken(token.accessToken))?.confirmation,
+        (await tokenService.getToken(token.accessToken.expose()))?.confirmation,
       ).toBeUndefined();
     });
   });

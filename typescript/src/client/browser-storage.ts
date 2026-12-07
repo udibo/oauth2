@@ -10,11 +10,15 @@
  * @module
  */
 
+import { Secret } from "../models/secret.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
-import type {
-  AuthRequestRecord,
-  AuthRequestStorage,
-  RefreshTokenStorage,
+import {
+  type AuthRequestRecord,
+  type AuthRequestStorage,
+  type RefreshTokenStorage,
+  restoreAuthRequestRecord,
+  type StoredAuthRequestRecord,
+  storedAuthRequestRecord,
 } from "./storage.ts";
 
 /** Options for {@link IndexedDBRefreshTokenStorage}. */
@@ -96,16 +100,17 @@ export class IndexedDBRefreshTokenStorage implements RefreshTokenStorage {
    * @throws {DOMException} when IndexedDB rejects the read, or when another
    * open connection (another tab) blocks the store's creation.
    */
-  async get(): Promise<string | null> {
+  async get(): Promise<Secret | null> {
     const db = await this.#openDb();
     if (!db) return null;
-    return await new Promise<string | null>((resolve, reject) => {
+    const value = await new Promise<string | null>((resolve, reject) => {
       const tx = db.transaction(this.#storeName, "readonly");
       const req = tx.objectStore(this.#storeName).get(this.#key);
       req.onsuccess = () => resolve((req.result as string | undefined) ?? null);
       req.onerror = () => reject(req.error);
       tx.oncomplete = () => db.close();
     });
+    return value === null ? null : new Secret(value);
   }
 
   /**
@@ -116,12 +121,14 @@ export class IndexedDBRefreshTokenStorage implements RefreshTokenStorage {
    * open connection (another tab) blocks the store's creation — the token was
    * not persisted.
    */
-  async set(value: string): Promise<void> {
+  async set(value: Secret): Promise<void> {
     const db = await this.#openDb();
     if (!db) return;
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(this.#storeName, "readwrite");
-      const req = tx.objectStore(this.#storeName).put(value, this.#key);
+      const req = tx
+        .objectStore(this.#storeName)
+        .put(value.expose(), this.#key);
       req.onerror = () => reject(req.error);
       tx.oncomplete = () => {
         db.close();
@@ -242,7 +249,9 @@ export class SessionStorageAuthRequestStorage implements AuthRequestStorage {
     const raw = storage.getItem(this.#keyPrefix + state);
     if (!raw) return null;
     try {
-      const parsed = JSON.parse(raw) as AuthRequestRecord;
+      const parsed = restoreAuthRequestRecord(
+        JSON.parse(raw) as StoredAuthRequestRecord,
+      );
       if (this.#clock.now() - parsed.createdAt > this.#ttlMs) {
         storage.removeItem(this.#keyPrefix + state);
         return null;
@@ -272,7 +281,10 @@ export class SessionStorageAuthRequestStorage implements AuthRequestStorage {
   set(state: string, value: AuthRequestRecord): void {
     const storage = this.#storage();
     if (!storage) return;
-    storage.setItem(this.#keyPrefix + state, JSON.stringify(value));
+    storage.setItem(
+      this.#keyPrefix + state,
+      JSON.stringify(storedAuthRequestRecord(value)),
+    );
   }
 
   /**

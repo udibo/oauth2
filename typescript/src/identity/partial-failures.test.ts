@@ -230,7 +230,7 @@ function harness(options?: { withoutSessions?: boolean }) {
 
   async function resetLink(): Promise<string> {
     await service.requestPasswordReset(EMAIL);
-    return resets.at(-1)!.token;
+    return resets.at(-1)!.token.expose();
   }
 
   async function signsInWith(password: string): Promise<boolean> {
@@ -296,10 +296,13 @@ describe("password reset partial failures", () => {
     ).toStrictEqual({ userId: user.id });
 
     expect(
-      await h.service.verifySignInCode({ email: EMAIL, code: h.codes[0].code }),
+      await h.service.verifySignInCode({
+        email: EMAIL,
+        code: h.codes[0].code.expose(),
+      }),
     ).toStrictEqual({ status: "invalid" });
     expect(
-      await h.service.consumeSignInLink(h.links[0].token),
+      await h.service.consumeSignInLink(h.links[0].token.expose()),
       "the link outlives the reset until it expires",
     ).toStrictEqual({ status: "success", userId: user.id, email: EMAIL });
     expect(h.sessionsOf(user.id)).toStrictEqual([]);
@@ -321,11 +324,16 @@ describe("password reset partial failures", () => {
       await h.service.resetPassword({ token, password: NEW_PASSWORD }),
     ).toStrictEqual({ userId: user.id });
 
-    expect(await h.service.consumeSignInLink(h.links[0].token)).toStrictEqual({
+    expect(
+      await h.service.consumeSignInLink(h.links[0].token.expose()),
+    ).toStrictEqual({
       status: "invalid",
     });
     expect(
-      await h.service.verifySignInCode({ email: EMAIL, code: h.codes[0].code }),
+      await h.service.verifySignInCode({
+        email: EMAIL,
+        code: h.codes[0].code.expose(),
+      }),
       "the code outlives the reset until it expires",
     ).toStrictEqual({ status: "success", userId: user.id });
     expect(consoleError.mock.calls.length).toStrictEqual(1);
@@ -352,7 +360,7 @@ describe("password reset with an atomic resetCredential store", () => {
     ]);
     expect(await h.signsInWith(NEW_PASSWORD)).toBe(true);
     expect(
-      await h.service.consumeSignInLink(h.links[0].token),
+      await h.service.consumeSignInLink(h.links[0].token.expose()),
       "the atomic path still voids pending sign-in links",
     ).toStrictEqual({ status: "invalid" });
   });
@@ -478,7 +486,7 @@ describe("email verification partial failures", () => {
     await rejection(
       () =>
         h.service.verifyEmail({
-          token: h.verifications[0].token,
+          token: h.verifications[0].token.expose(),
           sessionUserId: user.id,
         }),
       Error,
@@ -490,7 +498,7 @@ describe("email verification partial failures", () => {
     expect(
       (
         await h.service.verifyEmail({
-          token: h.verifications[0].token,
+          token: h.verifications[0].token.expose(),
           sessionUserId: user.id,
         })
       ).status,
@@ -506,7 +514,7 @@ describe("email verification partial failures", () => {
     await rejection(
       () =>
         h.service.verifyEmail({
-          token: h.verifications[0].token,
+          token: h.verifications[0].token.expose(),
           sessionUserId: user.id,
         }),
       Error,
@@ -520,7 +528,7 @@ describe("email verification partial failures", () => {
     ).toBe(false);
     expect(
       await h.service.verifyEmail({
-        token: h.verifications[0].token,
+        token: h.verifications[0].token.expose(),
         sessionUserId: user.id,
       }),
     ).toStrictEqual({ status: "success", userId: user.id, email: EMAIL });
@@ -538,7 +546,10 @@ describe("passwordless sign-in partial failures", () => {
     h.faults.add("signInCodeThrottleReset");
 
     expect(
-      await h.service.verifySignInCode({ email: EMAIL, code: h.codes[0].code }),
+      await h.service.verifySignInCode({
+        email: EMAIL,
+        code: h.codes[0].code.expose(),
+      }),
     ).toStrictEqual({ status: "success", userId: user.id });
     expect(consoleError.mock.calls.length).toStrictEqual(1);
   });
@@ -547,16 +558,20 @@ describe("passwordless sign-in partial failures", () => {
     const h = harness();
     const user = await h.signUp();
     await h.service.requestSignInLink(EMAIL);
-    const consumed = await h.service.consumeSignInLink(h.links[0].token);
+    const consumed = await h.service.consumeSignInLink(
+      h.links[0].token.expose(),
+    );
     assert(consumed.status === "success");
     expect(consumed.userId).toStrictEqual(user.id);
 
     expect(
-      await h.service.consumeSignInLink(h.links[0].token),
+      await h.service.consumeSignInLink(h.links[0].token.expose()),
       "a session-start failure after success needs a fresh link",
     ).toStrictEqual({ status: "invalid" });
     await h.service.requestSignInLink(EMAIL);
-    expect(await h.service.consumeSignInLink(h.links[1].token)).toStrictEqual({
+    expect(
+      await h.service.consumeSignInLink(h.links[1].token.expose()),
+    ).toStrictEqual({
       status: "success",
       userId: user.id,
       email: EMAIL,

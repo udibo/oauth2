@@ -1,3 +1,4 @@
+import { Secret } from "../../../models/secret.ts";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../../../_test_assert.ts";
 import { Hono } from "hono";
@@ -15,7 +16,12 @@ import {
   type TestClient,
   type TestUser,
 } from "../../../testing/_test_fixtures.ts";
-import type { AuthRequestRecord } from "../../../client/mod.ts";
+import {
+  type AuthRequestRecord,
+  restoreAuthRequestRecord,
+  type StoredAuthRequestRecord,
+  storedAuthRequestRecord,
+} from "../../../client/mod.ts";
 import { DirectClient } from "../../../client/mod.ts";
 
 import {
@@ -58,7 +64,7 @@ const REDIRECT_URI = `${ISSUER}/auth/callback`;
 
 function record(overrides: Partial<AuthRequestRecord> = {}): AuthRequestRecord {
   return {
-    codeVerifier: "verifier",
+    codeVerifier: new Secret("verifier"),
     returnTo: "/home",
     createdAt: Date.now(),
     ...overrides,
@@ -79,14 +85,18 @@ function storageApp(options: EncryptedCookieAuthRequestStorageOptions) {
   const app = new Hono();
   app.post("/set", async (c) => {
     const body = await c.req.json();
-    await store.forRequest(c).set(body.state, body.value);
+    await store
+      .forRequest(c)
+      .set(body.state, restoreAuthRequestRecord(body.value));
     return c.body(null, 204);
   });
   app.get("/get", async (c) => {
-    return c.json(await store.forRequest(c).get(c.req.query("state")!));
+    const found = await store.forRequest(c).get(c.req.query("state")!);
+    return c.json(found ? storedAuthRequestRecord(found) : null);
   });
   app.post("/take", async (c) => {
-    return c.json(await store.forRequest(c).take(c.req.query("state")!));
+    const found = await store.forRequest(c).take(c.req.query("state")!);
+    return c.json(found ? storedAuthRequestRecord(found) : null);
   });
   app.post("/delete", async (c) => {
     await store.forRequest(c).delete(c.req.query("state")!);
@@ -111,7 +121,7 @@ async function seal(
         "content-type": "application/json",
         ...(cookie ? { cookie } : {}),
       },
-      body: JSON.stringify({ state, value }),
+      body: JSON.stringify({ state, value: storedAuthRequestRecord(value) }),
     });
     expect(response.status).toBe(204);
     cookie = cookieHeader(response, COOKIE_NAME) ?? cookie;
@@ -127,7 +137,8 @@ async function readBack(
   const response = await app.request(`/get?state=${state}`, {
     headers: cookie ? { cookie } : {},
   });
-  return await response.json();
+  const stored: StoredAuthRequestRecord | null = await response.json();
+  return stored ? restoreAuthRequestRecord(stored) : null;
 }
 
 describe("encryptedCookieAuthRequestStorage", () => {
@@ -160,7 +171,7 @@ describe("EncryptedCookieAuthRequestStorage", () => {
       });
 
     const taken = await take(cookie);
-    expect(await taken.json()).toStrictEqual(value);
+    expect(restoreAuthRequestRecord(await taken.json())).toStrictEqual(value);
     const remaining = cookieHeader(taken, COOKIE_NAME);
     expect(await readBack(app, remaining, "state-1")).toBe(null);
     expect(await readBack(app, remaining, "state-2")).toStrictEqual(other);
@@ -182,7 +193,10 @@ describe("EncryptedCookieAuthRequestStorage", () => {
     const response = await app.request("/set", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ state: "state-1", value: record() }),
+      body: JSON.stringify({
+        state: "state-1",
+        value: storedAuthRequestRecord(record()),
+      }),
     });
     const setCookie = response.headers.get("set-cookie") ?? "";
     expect(/HttpOnly/i.test(setCookie)).toBe(true);
@@ -208,7 +222,7 @@ describe("EncryptedCookieAuthRequestStorage", () => {
     expect(
       await readBack(unbound, sealedBeforeKeyContextExisted, "state-1"),
     ).toStrictEqual({
-      codeVerifier: "verifier",
+      codeVerifier: new Secret("verifier"),
       returnTo: "/home",
       createdAt: 1_800_000_000_000,
     });
@@ -505,7 +519,10 @@ describe("EncryptedCookieAuthRequestStorage", () => {
       const response = await storageApp(options).request("/set", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ state: "state-1", value: record() }),
+        body: JSON.stringify({
+          state: "state-1",
+          value: storedAuthRequestRecord(record()),
+        }),
       });
       return response.headers.get("set-cookie") ?? "";
     }
@@ -551,7 +568,10 @@ describe("EncryptedCookieAuthRequestStorage", () => {
       const response = await secureApp.request("/set", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ state: "state-1", value }),
+        body: JSON.stringify({
+          state: "state-1",
+          value: storedAuthRequestRecord(value),
+        }),
       });
       const cookie = cookieHeader(response, "__Host-oauth2_auth_request");
       expect(await readBack(secureApp, cookie, "state-1")).toStrictEqual(value);
@@ -799,8 +819,8 @@ describe("one secret given to both encrypted-cookie stores", () => {
 
   function sessionCookie(): Promise<string> {
     return new EncryptedCookieSessionStore({ secret: SECRET }).create({
-      tokens: { accessToken: "access", tokenType: "Bearer" },
-      refreshToken: "refresh",
+      tokens: { accessToken: new Secret("access"), tokenType: "Bearer" },
+      refreshToken: new Secret("refresh"),
       user: { sub: testUser.id },
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -892,8 +912,8 @@ describe("one secret and one keyContext given to both encrypted-cookie stores", 
       secret: SECRET,
       keyContext: KEY_CONTEXT,
     }).create({
-      tokens: { accessToken: "access", tokenType: "Bearer" },
-      refreshToken: "refresh",
+      tokens: { accessToken: new Secret("access"), tokenType: "Bearer" },
+      refreshToken: new Secret("refresh"),
       user: { sub: "u1" },
       createdAt: Date.now(),
       updatedAt: Date.now(),

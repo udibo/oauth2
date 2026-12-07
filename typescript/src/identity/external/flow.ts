@@ -7,6 +7,7 @@
  * @module
  */
 
+import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { DUPLICATE_ISS_PROBLEM } from "../../client/_issuer-refusal.ts";
 import { timingSafeEqualString } from "../../utils/crypto.ts";
@@ -140,7 +141,9 @@ export class ExternalAuthFlow {
       url,
       transient: {
         state,
-        codeVerifier,
+        ...(codeVerifier === undefined
+          ? {}
+          : { codeVerifier: new Secret(codeVerifier) }),
         nonce,
         provider: this.provider.id,
         redirectUri: input.redirectUri,
@@ -173,6 +176,19 @@ export class ExternalAuthFlow {
           `"${transient.provider}" — the app routed the callback to the ` +
           `wrong flow. Route each provider's callback to the flow built ` +
           `with that provider.`,
+      );
+    }
+    if (
+      transient.codeVerifier !== undefined &&
+      !Secret.is(transient.codeVerifier)
+    ) {
+      throw new ExternalAuthError(
+        providerId,
+        "configuration",
+        `the transient's codeVerifier is not a Secret — the app saved the ` +
+          `transient as JSON without storedExternalAuthTransient. Persist it ` +
+          `with storedExternalAuthTransient and read it back with ` +
+          `restoreExternalAuthTransient.`,
       );
     }
     if (this.#clock.now() - transient.createdAt > this.#maxTransientAgeMs) {
@@ -241,7 +257,7 @@ export class ExternalAuthFlow {
     return await this.provider.fetchProfile({
       code,
       redirectUri: transient.redirectUri,
-      codeVerifier: transient.codeVerifier,
+      codeVerifier: transient.codeVerifier?.expose(),
       nonce: transient.nonce,
       ...(issValues.length === 1 ? { iss: issValues[0] } : {}),
     });

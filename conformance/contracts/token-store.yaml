@@ -18,6 +18,9 @@ cases:
   - id: token-store/save-gettoken/returns-undefined-unknown-access-token
     rule: "save + getToken: returns undefined for an unknown access token"
     kind: behavior
+  - id: token-store/save-gettoken/finds-nothing-by-placeholder-access-token
+    rule: "save + getToken: finds nothing for the placeholder a secret prints, with a token saved"
+    kind: behavior
   - id: token-store/tokens-no-user/round-trips-token-no-user
     rule: "tokens with no user: round-trips a token with no user"
     kind: behavior
@@ -29,6 +32,9 @@ cases:
     kind: behavior
   - id: token-store/save-getrefreshtoken/returns-undefined-unknown-refresh-token
     rule: "save + getRefreshToken: returns undefined for an unknown refresh token"
+    kind: behavior
+  - id: token-store/save-getrefreshtoken/finds-nothing-by-placeholder-refresh-token
+    rule: "save + getRefreshToken: finds nothing for the placeholder a secret prints, with a refresh token saved"
     kind: behavior
   - id: token-store/revoke/revokes-access-token-string
     rule: "revoke: revokes by access token value"

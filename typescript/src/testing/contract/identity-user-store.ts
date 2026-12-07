@@ -5,6 +5,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import type {
   IdentityUser,

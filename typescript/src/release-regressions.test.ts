@@ -1,3 +1,4 @@
+import { Secret } from "./models/secret.ts";
 import { withServices } from "./testing/_test_fixtures.ts";
 import { expect, it, vi } from "vitest";
 import { rejection } from "./_test_assert.ts";
@@ -81,7 +82,9 @@ async function refreshFixture() {
   if (!("refreshToken" in token)) {
     throw new Error("fixture needs a refresh token");
   }
-  const refreshToken = token.refreshToken;
+  const refreshToken = Secret.is(token.refreshToken)
+    ? token.refreshToken.expose()
+    : undefined;
   if (typeof refreshToken !== "string") {
     throw new Error("fixture needs refresh token text");
   }
@@ -126,13 +129,13 @@ it("release: another client cannot revoke a replayed token's family", async () =
     }),
   );
   expect(
-    Boolean(await tokenService.getToken(successor.accessToken)),
+    Boolean(await tokenService.getToken(successor.accessToken.expose())),
   ).toStrictEqual(true);
 });
 
 it("release: a fresh login clears the previous grant's refresh token", async () => {
   const refreshTokenStorage = new MemoryRefreshTokenStorage();
-  await refreshTokenStorage.set("alice-refresh");
+  await refreshTokenStorage.set(new Secret("alice-refresh"));
   const client = new DirectClient({
     authRequestStorage: new MemoryAuthRequestStorage(),
     clientId: "app",
@@ -162,7 +165,7 @@ it("release: an email code succeeds only once under concurrency", async () => {
     email,
     purpose: "signin",
     onDeliver: (value) => {
-      code = value;
+      code = value.expose();
     },
   });
   const results = await Promise.all(
@@ -174,7 +177,7 @@ it("release: an email code succeeds only once under concurrency", async () => {
 it("release: a session update cannot restore a destroyed session", async () => {
   const store = new MemorySessionStore();
   const data: SessionData = {
-    tokens: { accessToken: "access", tokenType: "Bearer" },
+    tokens: { accessToken: new Secret("access"), tokenType: "Bearer" },
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
@@ -225,15 +228,15 @@ it("release: revoking a hydrated refresh record removes its paired access token"
   const { tokenService, token } = await refreshFixture();
   const hydrated = await tokenService.getRefreshToken(token.refreshToken);
   if (!hydrated) throw new Error("missing fixture token");
-  await tokenService.revoke(hydrated.refreshToken, "refresh_token");
-  expect(await tokenService.getToken(token.accessToken)).toStrictEqual(
+  await tokenService.revoke(hydrated.refreshToken.expose(), "refresh_token");
+  expect(await tokenService.getToken(token.accessToken.expose())).toStrictEqual(
     undefined,
   );
 });
 
 it("release: an outstanding refresh cannot reverse logout", async () => {
   const refreshTokenStorage = new MemoryRefreshTokenStorage();
-  await refreshTokenStorage.set("refresh");
+  await refreshTokenStorage.set(new Secret("refresh"));
   const pending = Promise.withResolvers<Response>();
   const started = Promise.withResolvers<void>();
   const client = new DirectClient({
@@ -339,7 +342,7 @@ for (const legacy of [false, true]) {
     await started.promise;
     try {
       await identity.resetPassword({
-        token: reset.token,
+        token: reset.token.expose(),
         password: "new-password",
       });
     } finally {
@@ -365,7 +368,10 @@ it("release: backchannel logout wins against an in-flight BFF refresh", async ()
       started.resolve();
       await resume.promise;
       return {
-        tokens: { accessToken: "renewed", tokenType: "Bearer" as const },
+        tokens: {
+          accessToken: new Secret("renewed"),
+          tokenType: "Bearer" as const,
+        },
         raw: { access_token: "renewed", token_type: "Bearer" as const },
       };
     });
@@ -383,11 +389,11 @@ it("release: backchannel logout wins against an in-flight BFF refresh", async ()
   const now = Date.now();
   const cookie = await store.create({
     tokens: {
-      accessToken: "old",
+      accessToken: new Secret("old"),
       tokenType: "Bearer",
       accessTokenExpiresAt: now - 1,
     },
-    refreshToken: "refresh",
+    refreshToken: new Secret("refresh"),
     user: { sub: "victim" },
     createdAt: now,
     updatedAt: now,
@@ -416,7 +422,7 @@ for (const fails of [false, true]) {
   it(`release: a refresh started during replacement cannot ${fails ? "clear" : "overwrite"} the new login`, async () => {
     const refreshTokenStorage = new MemoryRefreshTokenStorage();
     const tokenStorage = new MemoryTokenStorage();
-    await refreshTokenStorage.set("alice-refresh");
+    await refreshTokenStorage.set(new Secret("alice-refresh"));
     const codeStarted = Promise.withResolvers<void>();
     const refreshStarted = Promise.withResolvers<void>();
     const codeResponse = Promise.withResolvers<Response>();
@@ -469,8 +475,12 @@ for (const fails of [false, true]) {
           }),
     );
     await rejected;
-    expect((await tokenStorage.get())?.accessToken).toStrictEqual("bob-access");
-    expect(await refreshTokenStorage.get()).toStrictEqual("bob-refresh");
+    expect((await tokenStorage.get())?.accessToken?.expose()).toStrictEqual(
+      "bob-access",
+    );
+    expect((await refreshTokenStorage.get())?.expose()).toStrictEqual(
+      "bob-refresh",
+    );
   });
 }
 
@@ -478,9 +488,9 @@ it("release: refresh waits for an asynchronous login save to finish", async () =
   const written = Promise.withResolvers<void>();
   const finishSet = Promise.withResolvers<void>();
   class PausedRefreshStorage extends MemoryRefreshTokenStorage {
-    override async set(value: string): Promise<void> {
+    override async set(value: Secret): Promise<void> {
       await super.set(value);
-      if (value === "bob-refresh") {
+      if (value.expose() === "bob-refresh") {
         written.resolve();
         await finishSet.promise;
       }
@@ -520,10 +530,12 @@ it("release: refresh waits for an asynchronous login save to finish", async () =
   const refreshing = client.refresh();
   finishSet.resolve();
   const [, accessToken] = await Promise.all([loggingIn, refreshing]);
-  expect(accessToken).toStrictEqual("bob-new-access");
+  expect(accessToken.expose()).toStrictEqual("bob-new-access");
   expect(requests).toStrictEqual(["bob-refresh"]);
-  expect(await refreshTokenStorage.get()).toStrictEqual("bob-new-refresh");
-  expect((await tokenStorage.get())?.accessToken).toStrictEqual(
+  expect((await refreshTokenStorage.get())?.expose()).toStrictEqual(
+    "bob-new-refresh",
+  );
+  expect((await tokenStorage.get())?.accessToken.expose()).toStrictEqual(
     "bob-new-access",
   );
 });
@@ -539,16 +551,16 @@ it("release: refresh queued behind login remains single-flight", async () => {
       this.storage.clear();
     }
     reads = 0;
-    async get(): Promise<string | null> {
+    async get(): Promise<Secret | null> {
       if (++this.reads === 1) {
         readStarted.resolve();
         await finishRead.promise;
       }
       return this.storage.get();
     }
-    async set(value: string): Promise<void> {
+    async set(value: Secret): Promise<void> {
       this.storage.set(value);
-      if (value === "bob-refresh") {
+      if (value.expose() === "bob-refresh") {
         written.resolve();
         await finishSet.promise;
       }
@@ -597,10 +609,12 @@ it("release: refresh queued behind login remains single-flight", async () => {
     await Promise.allSettled([refreshing, second]);
   }
   const accessToken = await refreshing;
-  expect(accessToken).toStrictEqual("bob-new-access");
+  expect(accessToken.expose()).toStrictEqual("bob-new-access");
   expect(requests).toStrictEqual(["bob-refresh"]);
-  expect(await refreshTokenStorage.get()).toStrictEqual("bob-new-refresh");
-  expect((await tokenStorage.get())?.accessToken).toStrictEqual(
+  expect((await refreshTokenStorage.get())?.expose()).toStrictEqual(
+    "bob-new-refresh",
+  );
+  expect((await tokenStorage.get())?.accessToken.expose()).toStrictEqual(
     "bob-new-access",
   );
 });

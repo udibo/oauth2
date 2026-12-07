@@ -31,6 +31,12 @@ export type { User } from "../models/user.ts";
 export type { OAuth2Types } from "../models/types.ts";
 export { Scope, ScopeSyntaxError } from "../models/scope.ts";
 export {
+  isSecretPlaceholder,
+  Secret,
+  SECRET_PLACEHOLDER,
+  type SecretInput,
+} from "../models/secret.ts";
+export {
   Authorization,
   authorizationFromClaims,
 } from "../models/authorization.ts";

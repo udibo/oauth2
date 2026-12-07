@@ -29,6 +29,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";

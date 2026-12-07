@@ -93,7 +93,7 @@ export async function assertStoredResource<App extends OAuth2Types>(
   const stored = await storedResource(tokenService, saved, resource);
   if (stored === "kept") return;
   try {
-    await tokenService.revoke(saved.accessToken, "access_token");
+    await tokenService.revoke(saved.accessToken.expose(), "access_token");
   } catch (error) {
     console.error(
       "[@udibo/oauth2] could not revoke a token refused at its resource read-back:",
@@ -112,12 +112,12 @@ async function storedResource<App extends OAuth2Types>(
 ): Promise<"kept" | "changed" | "gone"> {
   if ((saved.resource ?? undefined) !== resource) return "changed";
   if (resource === undefined) return "kept";
-  const access = await tokenService.getToken(saved.accessToken);
+  const access = await tokenService.getToken(saved.accessToken.expose());
   if (!access) return "gone";
   if (access.resource !== resource) return "changed";
   const refreshToken = "refreshToken" in saved ? saved.refreshToken : undefined;
   if (!refreshToken) return "kept";
-  const refresh = await tokenService.getRefreshToken(refreshToken);
+  const refresh = await tokenService.getRefreshToken(refreshToken.expose());
   if (!refresh) return "gone";
   return refresh.resource === resource ? "kept" : "changed";
 }

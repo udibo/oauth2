@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import type { AccessTokenFormat } from "../models/client.ts";
 import { decodeBase64Url } from "../utils/_encoding.ts";
@@ -53,11 +54,17 @@ describe("per-client JWT access token algorithm", () => {
     });
     const fallback = await generate({ client: { id: "plain-client" } });
 
-    expect(headerOf(rs256)).toMatchObject({ alg: "RS256", typ: "at+jwt" });
-    expect(headerOf(fallback)).toMatchObject({ alg: "ES256", typ: "at+jwt" });
+    expect(headerOf(Secret.from(rs256).expose())).toMatchObject({
+      alg: "RS256",
+      typ: "at+jwt",
+    });
+    expect(headerOf(Secret.from(fallback).expose())).toMatchObject({
+      alg: "ES256",
+      typ: "at+jwt",
+    });
     const jwks = await signingKeys.getPublicJwks();
     const rsaJwk = jwks.keys.find((key) => key.kty === "RSA")!;
-    expect(await verifyJwt(rs256, rsaJwk)).toMatchObject({
+    expect(await verifyJwt(Secret.from(rs256).expose(), rsaJwk)).toMatchObject({
       client_id: "rs256-client",
     });
   });
@@ -78,7 +85,7 @@ describe("per-client JWT access token algorithm", () => {
         client: { id: "pq-api", accessTokenSignedResponseAlg: "ML-DSA-65" },
       });
 
-      expect(headerOf(token).alg).toBe("ML-DSA-65");
+      expect(headerOf(Secret.from(token).expose()).alg).toBe("ML-DSA-65");
     },
   );
 
@@ -105,13 +112,15 @@ describe("per-client access token format", () => {
       issuer: "https://auth.example.com",
     });
 
-    const opaque = await generate({
+    const generateText = async (request: Parameters<typeof generate>[0]) =>
+      Secret.from(await generate(request)).expose();
+    const opaque = await generateText({
       client: { id: "opaque-client", accessTokenFormat: "opaque" },
     });
-    const jwt = await generate({
+    const jwt = await generateText({
       client: { id: "jwt-client", accessTokenFormat: "jwt" },
     });
-    const unset = await generate({ client: { id: "unset-client" } });
+    const unset = await generateText({ client: { id: "unset-client" } });
 
     expect(opaque).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(jwt.split(".")).toHaveLength(3);

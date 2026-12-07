@@ -20,6 +20,8 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
@@ -267,9 +269,9 @@ export function runTokenRotationContractTests<
 
     async function member(familyId: string): Promise<RefreshToken<App>> {
       return {
-        accessToken: crypto.randomUUID(),
+        accessToken: new Secret(crypto.randomUUID()),
         accessTokenExpiresAt: new Date(clock.now() + 60_000),
-        refreshToken: crypto.randomUUID(),
+        refreshToken: new Secret(crypto.randomUUID()),
         refreshTokenExpiresAt: new Date(clock.now() + 600_000),
         familyId,
         familyCreatedAt: new Date(clock.now() - 60_000),
@@ -290,8 +292,8 @@ export function runTokenRotationContractTests<
       const found: RefreshToken<App>[] = [];
       for (const token of tokens) {
         if (
-          (await tokenService.getRefreshToken(token.refreshToken)) ||
-          (await tokenService.getToken(token.accessToken))
+          (await tokenService.getRefreshToken(token.refreshToken.expose())) ||
+          (await tokenService.getToken(token.accessToken.expose()))
         ) {
           found.push(token);
         }
@@ -299,11 +301,11 @@ export function runTokenRotationContractTests<
       return found;
     }
 
-    async function liveOf(refreshTokens: string[]): Promise<string[]> {
-      const found: string[] = [];
+    async function liveOf(refreshTokens: string[]): Promise<Secret[]> {
+      const found: Secret[] = [];
       for (const refreshToken of refreshTokens) {
         if (await tokenService.getRefreshToken(refreshToken)) {
-          found.push(refreshToken);
+          found.push(new Secret(refreshToken));
         }
       }
       return found;
@@ -381,7 +383,7 @@ export function runTokenRotationContractTests<
         generateAccessToken: (request) => opaque.generateAccessToken(request),
         generateRefreshToken: async (request) => {
           const value = await opaque.generateRefreshToken(request);
-          issued.push(value);
+          issued.push(Secret.from(value).expose());
           return value;
         },
       };
@@ -480,7 +482,7 @@ export function runTokenRotationContractTests<
 
     it("leaves no live member when the code that issued the family is replayed while a rotation is in flight [contract:token-rotation/leaves-no-live-member-code]", async () => {
       const code = "replayed-while-rotating";
-      const parent = { ...(await member(family)), code };
+      const parent = { ...(await member(family)), code: new Secret(code) };
       await tokenService.saveRefreshToken(parent);
       const next = await member(family);
 
@@ -581,13 +583,13 @@ export function runTokenRotationContractTests<
       const reuseEvents: TokenReuseEvent<App>[] = [];
       const grant = refreshGrant(observed, tokenGenerator, reuseEvents);
 
-      const first = refresh(grant, parent.refreshToken);
+      const first = refresh(grant, parent.refreshToken.expose());
       await untilHeld(
         { reached: held },
         first,
         "the refresh grant settled without calling rotate",
       );
-      const second = await refresh(grant, parent.refreshToken);
+      const second = await refresh(grant, parent.refreshToken.expose());
       release.resolve();
       const firstOutcome = await Promise.allSettled([first]);
 
@@ -597,7 +599,10 @@ export function runTokenRotationContractTests<
         reuseEvents,
         "losing the claim is a race, not a replay of a rotated-out token",
       ).toStrictEqual([]);
-      const liveRefreshTokens = await liveOf([parent.refreshToken, ...issued]);
+      const liveRefreshTokens = await liveOf([
+        parent.refreshToken.expose(),
+        ...issued,
+      ]);
       expect(liveRefreshTokens).toStrictEqual([second.refreshToken]);
     });
 
@@ -611,9 +616,9 @@ export function runTokenRotationContractTests<
       const grant = refreshGrant(observed, tokenGenerator, reuseEvents);
 
       const hold = arm();
-      const first = refresh(grant, parent.refreshToken);
+      const first = refresh(grant, parent.refreshToken.expose());
       await untilHeld(hold, first);
-      const replay = refresh(grant, parent.refreshToken);
+      const replay = refresh(grant, parent.refreshToken.expose());
       await settledWithin(replay, blockedAfterMs);
       hold.release.resolve();
       const [firstOutcome, replayOutcome] = await Promise.allSettled([
@@ -629,7 +634,10 @@ export function runTokenRotationContractTests<
         "a replay inside the claim-to-insert gap found no live successor " +
           "and was taken for theft",
       ).toStrictEqual([]);
-      const liveRefreshTokens = await liveOf([parent.refreshToken, ...issued]);
+      const liveRefreshTokens = await liveOf([
+        parent.refreshToken.expose(),
+        ...issued,
+      ]);
       expect(liveRefreshTokens).toStrictEqual([
         firstOutcome.value.refreshToken,
       ]);
@@ -681,12 +689,12 @@ export function runTokenRotationContractTests<
         expect(outcome[0].value).toBe(undefined);
       }
       expect(
-        await tokenService.getRefreshToken(parent.refreshToken),
+        await tokenService.getRefreshToken(parent.refreshToken.expose()),
         "a failed rotation must not spend its parent",
       ).not.toBe(undefined);
-      expect(await tokenService.getToken(unpersistable.accessToken)).toBe(
-        undefined,
-      );
+      expect(
+        await tokenService.getToken(unpersistable.accessToken.expose()),
+      ).toBe(undefined);
       const retry = await member(family);
       expect((await rotate(parent, retry))?.refreshToken).toBe(
         retry.refreshToken,
@@ -710,13 +718,13 @@ export function runTokenRotationContractTests<
         expect(outcome[0].value).toBe(undefined);
       }
       expect(
-        await tokenService.getRefreshToken(parent.refreshToken),
+        await tokenService.getRefreshToken(parent.refreshToken.expose()),
         "the claim and the insert are one step: a failed insert must " +
           "leave the parent live",
       ).not.toBe(undefined);
       expect(await live([next])).toStrictEqual([]);
       expect(
-        await tokenService.getRevokedRefreshToken!(next.refreshToken),
+        await tokenService.getRevokedRefreshToken!(next.refreshToken.expose()),
       ).toBe(undefined);
       const retry = await member(family);
       expect(
@@ -767,7 +775,10 @@ export function runTokenRotationContractTests<
           "a refresh token must outlive the worker connection that saved it",
         ).toBe(successor.refreshToken);
         expect(
-          await liveOf([parent.refreshToken, successor.refreshToken]),
+          await liveOf([
+            parent.refreshToken.expose(),
+            successor.refreshToken.expose(),
+          ]),
         ).toStrictEqual([successor.refreshToken]);
       });
 

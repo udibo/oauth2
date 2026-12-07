@@ -22,6 +22,8 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
@@ -268,7 +270,7 @@ export function runCodeExchangeContractTests<
       token: Token<App>,
     ): Promise<Token<App> | undefined> {
       const exchange = await tokenService.exchangeCode(
-        authorizationCode.code,
+        authorizationCode.code.expose(),
         authorizationCode,
         token,
       );
@@ -282,7 +284,7 @@ export function runCodeExchangeContractTests<
     }
 
     function verifierOf(authorizationCode: AuthorizationCode<App>): string {
-      const verifier = verifiers.get(authorizationCode.code);
+      const verifier = verifiers.get(authorizationCode.code.expose());
       assert(verifier, "the suite saved no verifier for this code");
       return verifier;
     }
@@ -290,14 +292,14 @@ export function runCodeExchangeContractTests<
     async function savedCode(): Promise<AuthorizationCode<App>> {
       const verifier = generateCodeVerifier();
       const authorizationCode: AuthorizationCode<App> = {
-        code: await codeService.generateCode(client, user),
+        code: Secret.from(await codeService.generateCode(client, user)),
         expiresAt: await codeService.expiresAt(client, user),
         client,
         user,
         challenge: await generateCodeChallenge(verifier),
         challengeMethod: "S256",
       };
-      verifiers.set(authorizationCode.code, verifier);
+      verifiers.set(authorizationCode.code.expose(), verifier);
       await codeService.save(authorizationCode);
       return authorizationCode;
     }
@@ -306,21 +308,21 @@ export function runCodeExchangeContractTests<
       authorizationCode: AuthorizationCode<App>,
     ): Promise<Token<App>> {
       const token: Token<App> = {
-        accessToken: crypto.randomUUID(),
+        accessToken: new Secret(crypto.randomUUID()),
         accessTokenExpiresAt: new Date(clock.now() + 60_000),
         client,
         user,
         code: authorizationCode.code,
       };
-      const verifier = verifiers.get(authorizationCode.code);
+      const verifier = verifiers.get(authorizationCode.code.expose());
       if (verifier) token.codeVerifierHash = await sha256Hash(verifier);
       return token;
     }
 
-    async function live(tokens: Token<App>[]): Promise<string[]> {
-      const found: string[] = [];
+    async function live(tokens: Token<App>[]): Promise<Secret[]> {
+      const found: Secret[] = [];
       for (const token of tokens) {
-        if (await tokenService.getToken(token.accessToken)) {
+        if (await tokenService.getToken(token.accessToken.expose())) {
           found.push(token.accessToken);
         }
       }
@@ -330,7 +332,9 @@ export function runCodeExchangeContractTests<
     async function claimable(
       authorizationCode: AuthorizationCode<App>,
     ): Promise<boolean> {
-      return (await codeService.get(authorizationCode.code)) !== undefined;
+      return (
+        (await codeService.get(authorizationCode.code.expose())) !== undefined
+      );
     }
 
     function arm(): Hold {
@@ -379,7 +383,7 @@ export function runCodeExchangeContractTests<
     ): Promise<Token<App>> {
       const body = new FormData();
       body.set("grant_type", "authorization_code");
-      body.set("code", authorizationCode.code);
+      body.set("code", authorizationCode.code.expose());
       body.set("client_id", client.id.toString());
       body.set("code_verifier", verifierOf(authorizationCode));
       return grant.token(
@@ -409,10 +413,12 @@ export function runCodeExchangeContractTests<
         await claimable(authorizationCode),
         "an exchanged code must be spent",
       ).toBe(false);
-      expect(await codeService.revoke(authorizationCode.code)).toBe(false);
+      expect(await codeService.revoke(authorizationCode.code.expose())).toBe(
+        false,
+      );
       expect(await live([token])).toStrictEqual([token.accessToken]);
       expect(
-        await tokenService.revokeCode(authorizationCode.code, client),
+        await tokenService.revokeCode(authorizationCode.code.expose(), client),
         "revokeCode must find the token exchangeCode saved by its code",
       ).toBe(true);
       expect(await live([token])).toStrictEqual([]);
@@ -429,7 +435,7 @@ export function runCodeExchangeContractTests<
 
         expect(saved?.resource).toBe(resource);
         expect(
-          (await tokenService.getToken(token.accessToken))?.resource,
+          (await tokenService.getToken(token.accessToken.expose()))?.resource,
           "a store must retain the binding, not just return its input",
         ).toBe(resource);
       });
@@ -442,7 +448,7 @@ export function runCodeExchangeContractTests<
 
       expect(
         await tokenService.revokeCode(
-          authorizationCode.code,
+          authorizationCode.code.expose(),
           client,
           token.codeVerifierHash,
         ),
@@ -460,7 +466,7 @@ export function runCodeExchangeContractTests<
 
         expect(
           await tokenService.revokeCode(
-            authorizationCode.code,
+            authorizationCode.code.expose(),
             client,
             await sha256Hash(generateCodeVerifier()),
           ),
@@ -470,7 +476,7 @@ export function runCodeExchangeContractTests<
         expect(await live([token])).toStrictEqual([token.accessToken]);
         expect(
           await tokenService.revokeCode(
-            authorizationCode.code,
+            authorizationCode.code.expose(),
             client,
             token.codeVerifierHash,
           ),
@@ -485,19 +491,27 @@ export function runCodeExchangeContractTests<
 
     it("refuses a code that was already claimed or never stored, persisting nothing [contract:code-exchange/refuses-code-was-already-claimed]", async () => {
       const claimed = await savedCode();
-      await codeService.revoke(claimed.code);
+      await codeService.revoke(claimed.code.expose());
       const afterClaim = await tokenFor(claimed);
       const unknown: AuthorizationCode<App> = {
         ...claimed,
-        code: await codeService.generateCode(client, user),
+        code: Secret.from(await codeService.generateCode(client, user)),
       };
       const forUnknown = await tokenFor(unknown);
 
       expect(
-        await tokenService.exchangeCode(claimed.code, claimed, afterClaim),
+        await tokenService.exchangeCode(
+          claimed.code.expose(),
+          claimed,
+          afterClaim,
+        ),
       ).toStrictEqual({ kind: "claimed" });
       expect(
-        await tokenService.exchangeCode(unknown.code, unknown, forUnknown),
+        await tokenService.exchangeCode(
+          unknown.code.expose(),
+          unknown,
+          forUnknown,
+        ),
       ).toStrictEqual({ kind: "claimed" });
       expect(await live([afterClaim, forUnknown])).toStrictEqual([]);
     });
@@ -508,7 +522,7 @@ export function runCodeExchangeContractTests<
       const token = await tokenFor(presented);
 
       const exchange = await tokenService.exchangeCode(
-        presented.code,
+        presented.code.expose(),
         { ...presented, code: other.code },
         { ...token, code: other.code },
       );
@@ -522,11 +536,11 @@ export function runCodeExchangeContractTests<
         "a code the record names but nobody presented stays claimable",
       ).toBe(true);
       expect(
-        await tokenService.revokeCode(presented.code, client),
+        await tokenService.revokeCode(presented.code.expose(), client),
         "revokeCode must find the token by the presented code",
       ).toBe(true);
       expect(
-        await tokenService.getToken(token.accessToken),
+        await tokenService.getToken(token.accessToken.expose()),
         "the token is revoked with the presented code",
       ).toBe(undefined);
     });
@@ -675,7 +689,7 @@ export function runCodeExchangeContractTests<
         await claimable(authorizationCode),
         "a failed exchange must not spend its code",
       ).toBe(true);
-      expect(await tokenService.getToken(accessToken)).toBe(undefined);
+      expect(await tokenService.getToken(accessToken.expose())).toBe(undefined);
       const retry = await tokenFor(authorizationCode);
       expect((await exchangeCode(authorizationCode, retry))?.accessToken).toBe(
         retry.accessToken,
@@ -742,9 +756,8 @@ export function runCodeExchangeContractTests<
       > {
         return await withHandles(1, async ([writer]) => {
           const authorizationCode: AuthorizationCode<App> = {
-            code: await writer!.authorizationCodeService.generateCode(
-              client,
-              user,
+            code: Secret.from(
+              await writer!.authorizationCodeService.generateCode(client, user),
             ),
             expiresAt: await writer!.authorizationCodeService.expiresAt(
               client,
@@ -763,7 +776,7 @@ export function runCodeExchangeContractTests<
         const token = await tokenFor(authorizationCode);
         const exchange = await withHandles(1, ([reader]) =>
           reader!.tokenService.exchangeCode(
-            authorizationCode.code,
+            authorizationCode.code.expose(),
             authorizationCode,
             token,
           ),
@@ -786,7 +799,7 @@ export function runCodeExchangeContractTests<
           Promise.all(
             handles.map((handle, index) =>
               handle.tokenService.exchangeCode(
-                authorizationCode.code,
+                authorizationCode.code.expose(),
                 authorizationCode,
                 tokens[index]!,
               ),
