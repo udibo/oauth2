@@ -296,7 +296,10 @@ describe("password reset partial failures", () => {
     ).toStrictEqual({ userId: user.id });
 
     expect(
-      await h.service.verifySignInCode({ email: EMAIL, code: h.codes[0].code.expose() }),
+      await h.service.verifySignInCode({
+        email: EMAIL,
+        code: h.codes[0].code.expose(),
+      }),
     ).toStrictEqual({ status: "invalid" });
     expect(
       await h.service.consumeSignInLink(h.links[0].token.expose()),
@@ -321,11 +324,16 @@ describe("password reset partial failures", () => {
       await h.service.resetPassword({ token, password: NEW_PASSWORD }),
     ).toStrictEqual({ userId: user.id });
 
-    expect(await h.service.consumeSignInLink(h.links[0].token.expose())).toStrictEqual({
+    expect(
+      await h.service.consumeSignInLink(h.links[0].token.expose()),
+    ).toStrictEqual({
       status: "invalid",
     });
     expect(
-      await h.service.verifySignInCode({ email: EMAIL, code: h.codes[0].code.expose() }),
+      await h.service.verifySignInCode({
+        email: EMAIL,
+        code: h.codes[0].code.expose(),
+      }),
       "the code outlives the reset until it expires",
     ).toStrictEqual({ status: "success", userId: user.id });
     expect(consoleError.mock.calls.length).toStrictEqual(1);
@@ -538,7 +546,10 @@ describe("passwordless sign-in partial failures", () => {
     h.faults.add("signInCodeThrottleReset");
 
     expect(
-      await h.service.verifySignInCode({ email: EMAIL, code: h.codes[0].code.expose() }),
+      await h.service.verifySignInCode({
+        email: EMAIL,
+        code: h.codes[0].code.expose(),
+      }),
     ).toStrictEqual({ status: "success", userId: user.id });
     expect(consoleError.mock.calls.length).toStrictEqual(1);
   });
@@ -547,7 +558,9 @@ describe("passwordless sign-in partial failures", () => {
     const h = harness();
     const user = await h.signUp();
     await h.service.requestSignInLink(EMAIL);
-    const consumed = await h.service.consumeSignInLink(h.links[0].token.expose());
+    const consumed = await h.service.consumeSignInLink(
+      h.links[0].token.expose(),
+    );
     assert(consumed.status === "success");
     expect(consumed.userId).toStrictEqual(user.id);
 
@@ -556,7 +569,9 @@ describe("passwordless sign-in partial failures", () => {
       "a session-start failure after success needs a fresh link",
     ).toStrictEqual({ status: "invalid" });
     await h.service.requestSignInLink(EMAIL);
-    expect(await h.service.consumeSignInLink(h.links[1].token.expose())).toStrictEqual({
+    expect(
+      await h.service.consumeSignInLink(h.links[1].token.expose()),
+    ).toStrictEqual({
       status: "success",
       userId: user.id,
       email: EMAIL,

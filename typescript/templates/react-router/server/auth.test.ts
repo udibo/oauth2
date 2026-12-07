@@ -9,6 +9,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
+import { Secret } from "@udibo/oauth2/server";
 
 import {
   MemoryAuthorizationCodeService,
@@ -174,11 +175,11 @@ interface AppSession extends SessionCookies {
 async function appSession(identityRes: Response): Promise<AppSession> {
   const cookies = await followToSession(identityRes);
   const stored = await sessionStore.read(cookies.bffSession);
-  expect(stored?.refreshToken).toBeTypeOf("string");
+  expect(stored?.refreshToken?.expose()).toBeTypeOf("string");
   return {
     ...cookies,
-    accessToken: stored!.tokens.accessToken,
-    refreshToken: stored!.refreshToken!,
+    accessToken: stored!.tokens.accessToken.expose(),
+    refreshToken: stored!.refreshToken!.expose(),
   };
 }
 
@@ -839,7 +840,7 @@ describe("password reset", () => {
       .spyOn(tokenGenerator, "generateAccessToken")
       .mockImplementation(async function (this: unknown, ...args) {
         const accessToken = await generateAccessToken(...args);
-        minted.resolve(accessToken);
+        minted.resolve(Secret.from(accessToken).expose());
         await claim.promise;
         return accessToken;
       });

@@ -14,14 +14,19 @@ describe("generateRecoveryCodes", () => {
     expect(hashes.length).toStrictEqual(10);
     expect(new Set(codes).size).toStrictEqual(10);
     for (const code of codes) {
-      assert(/^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$/.test(code.expose()), code.expose());
+      assert(
+        /^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$/.test(code.expose()),
+        code.expose(),
+      );
     }
   });
 
   it("aligns each hash with its code", async () => {
     const { codes, hashes } = await generateRecoveryCodes({ count: 3 });
     for (let i = 0; i < codes.length; i++) {
-      expect(hashes[i]).toStrictEqual(await hashRecoveryCode(codes[i].expose()));
+      expect(hashes[i]).toStrictEqual(
+        await hashRecoveryCode(codes[i].expose()),
+      );
     }
   });
 
@@ -71,7 +76,9 @@ describe("hashRecoveryCode", () => {
 describe("verifyRecoveryCode", () => {
   it("matches a stored hash and reports its index for burning", async () => {
     const { codes, hashes } = await generateRecoveryCodes({ count: 5 });
-    expect(await verifyRecoveryCode({ code: codes[3].expose(), hashes })).toStrictEqual({
+    expect(
+      await verifyRecoveryCode({ code: codes[3].expose(), hashes }),
+    ).toStrictEqual({
       valid: true,
       index: 3,
     });

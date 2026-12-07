@@ -339,14 +339,16 @@ export class MfaService {
     await this.#store.setPendingTotp(userId, base32.expose());
     return {
       base32,
-      otpauthUri: new Secret(buildOtpauthUri({
-        secret: base32,
-        issuer: options.issuer,
-        accountName: options.accountName,
-        digits: this.#totp.digits,
-        periodSeconds: this.#totp.periodSeconds,
-        algorithm: this.#totp.algorithm,
-      })),
+      otpauthUri: new Secret(
+        buildOtpauthUri({
+          secret: base32,
+          issuer: options.issuer,
+          accountName: options.accountName,
+          digits: this.#totp.digits,
+          periodSeconds: this.#totp.periodSeconds,
+          algorithm: this.#totp.algorithm,
+        }),
+      ),
     };
   }
 

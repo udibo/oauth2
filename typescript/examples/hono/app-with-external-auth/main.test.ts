@@ -18,7 +18,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { Scope } from "@udibo/oauth2/server";
+import { Scope, Secret } from "@udibo/oauth2/server";
 import { createTestSession } from "@udibo/oauth2/hono/bff/testing";
 
 import app from "./main.ts";
@@ -63,7 +63,7 @@ function stubTokenReader() {
       const claims = activeTokens[token];
       if (!claims) return Promise.resolve(undefined);
       return Promise.resolve({
-        accessToken: token,
+        accessToken: new Secret(token),
         client: { id: claims.client },
         user: { id: claims.user, username: claims.user },
         scope: claims.scope ? new Scope(claims.scope) : undefined,

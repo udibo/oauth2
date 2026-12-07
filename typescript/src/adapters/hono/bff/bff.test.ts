@@ -712,7 +712,10 @@ describe("HonoBff", () => {
         });
         const bff = encryptedCookieBff({ resourceServer });
         const cookie = await createTestSession(bff, {
-          tokens: { ...sizedBundle(sizedTokens(ES256)), accessTokenExpiresAt: 0 },
+          tokens: {
+            ...sizedBundle(sizedTokens(ES256)),
+            accessTokenExpiresAt: 0,
+          },
           refreshToken: "refresh-1",
         });
         using _refresh = vi
@@ -1877,7 +1880,11 @@ describe("HonoBff", () => {
 
     function seed(bff: HonoBff, idToken?: string): Promise<string> {
       return bff.sessionStore.create({
-        tokens: { accessToken: new Secret("at"), tokenType: "Bearer", idToken: Secret.optional(idToken) },
+        tokens: {
+          accessToken: new Secret("at"),
+          tokenType: "Bearer",
+          idToken: Secret.optional(idToken),
+        },
         refreshToken: new Secret("rt"),
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -5003,7 +5010,9 @@ describe("HonoBff", () => {
         "the app's cookie is unchanged, so re-stamping it would only replace the app's attributes",
       ).toBe(undefined);
       const stored = await sharedStore.read(loginSessionId);
-      expect((stored?.tokens.accessToken?.expose().length ?? 0) > 0).toStrictEqual(true);
+      expect(
+        (stored?.tokens.accessToken?.expose().length ?? 0) > 0,
+      ).toStrictEqual(true);
     });
 
     it("keeps a remember-me cookie's attributes by never re-setting an unchanged value", async () => {
@@ -5041,7 +5050,9 @@ describe("HonoBff", () => {
         "a token refresh that keeps the cookie value must not re-stamp the cookie either",
       ).toBe(null);
       const stored = await sharedStore.read(loginSessionId);
-      expect((stored?.tokens.accessToken?.expose().length ?? 0) > 0).toStrictEqual(true);
+      expect(
+        (stored?.tokens.accessToken?.expose().length ?? 0) > 0,
+      ).toStrictEqual(true);
     });
 
     it("falls back to creating a session when no cookie is present at callback", async () => {
@@ -5541,9 +5552,9 @@ describe("HonoBff", () => {
         "a stateful store keeps the cookie value, so nothing needs re-setting",
       ).toBe(null);
       const refreshed = await bff.sessionStore.read(sess);
-      expect((refreshed?.tokens.accessToken?.expose().length ?? 0) > 0).toStrictEqual(
-        true,
-      );
+      expect(
+        (refreshed?.tokens.accessToken?.expose().length ?? 0) > 0,
+      ).toStrictEqual(true);
     });
 
     it("re-sets the cookie when a stateless store rotates its value on refresh", async () => {
@@ -5917,8 +5928,10 @@ describe("HonoBff", () => {
       app.get("/api/me", (c) => c.json(resourceServer.getContext(c).user));
 
       const cookie = await protectedSession(bff);
-      const accessToken = (await readTestSession(bff, cookie))!.tokens
-        .accessToken.expose();
+      const accessToken = (await readTestSession(
+        bff,
+        cookie,
+      ))!.tokens.accessToken.expose();
 
       const res = await app.request("/api/me", {
         headers: { authorization: `Bearer ${accessToken}` },
@@ -5956,8 +5969,10 @@ describe("HonoBff", () => {
         app.use("/api/*", bff.protect());
         app.get("/api/me", (c) => c.text(new URL(c.req.url).host));
         const cookie = await protectedSession(bff);
-        const accessToken = (await readTestSession(bff, cookie))!.tokens
-          .accessToken.expose();
+        const accessToken = (await readTestSession(
+          bff,
+          cookie,
+        ))!.tokens.accessToken.expose();
         const listening = await serve(app.fetch);
         return { listening, resolved, cookie, accessToken };
       }
@@ -6507,9 +6522,9 @@ describe("HonoBff", () => {
           "request must carry them instead of failing",
       ).toBe("Bearer peer-access-token");
       expect(sessionCookieCleared(res)).toStrictEqual(false);
-      expect((await store.read(cookie.split("=")[1]))?.refreshToken?.expose()).toBe(
-        "peer-refresh-token",
-      );
+      expect(
+        (await store.read(cookie.split("=")[1]))?.refreshToken?.expose(),
+      ).toBe("peer-refresh-token");
     });
   });
 
@@ -6650,7 +6665,9 @@ describe("HonoBff", () => {
       assert(session !== null, "the session must survive the race");
       assert(session.refreshToken !== undefined);
       expect(
-        await fixture.tokenService.getRefreshToken(session.refreshToken.expose()),
+        await fixture.tokenService.getRefreshToken(
+          session.refreshToken.expose(),
+        ),
         "the stored refresh token must still be live at the server",
       ).not.toBe(undefined);
     }

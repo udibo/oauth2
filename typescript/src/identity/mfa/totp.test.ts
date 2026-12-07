@@ -131,13 +131,17 @@ describe("generateTotpSecret", () => {
 describe("decodeTotpSecret", () => {
   it("tolerates lowercase, whitespace, and missing padding", () => {
     const { secret, base32 } = generateTotpSecret();
-    expect(decodeTotpSecret(base32.expose().toLowerCase())).toStrictEqual(secret);
-    expect(
-      decodeTotpSecret(`${base32.expose().slice(0, 4)} ${base32.expose().slice(4)}`),
-    ).toStrictEqual(secret);
-    expect(decodeTotpSecret(`${base32.expose()}========`.slice(0, 40))).toStrictEqual(
+    expect(decodeTotpSecret(base32.expose().toLowerCase())).toStrictEqual(
       secret,
     );
+    expect(
+      decodeTotpSecret(
+        `${base32.expose().slice(0, 4)} ${base32.expose().slice(4)}`,
+      ),
+    ).toStrictEqual(secret);
+    expect(
+      decodeTotpSecret(`${base32.expose()}========`.slice(0, 40)),
+    ).toStrictEqual(secret);
   });
 
   it("rejects values that are not base32", () => {

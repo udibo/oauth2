@@ -84,14 +84,16 @@ async function tokenResponse(
   const bundle = await session.tokens.get();
   const refreshToken = await session.refreshTokens.get();
   return {
-    access_token: bundle?.accessToken,
+    access_token: bundle?.accessToken.expose(),
     token_type: bundle?.tokenType,
     ...(bundle?.scope !== undefined ? { scope: bundle.scope } : {}),
-    ...(bundle?.idToken !== undefined ? { id_token: bundle.idToken } : {}),
+    ...(bundle?.idToken !== undefined
+      ? { id_token: bundle.idToken.expose() }
+      : {}),
     ...(bundle?.accessTokenExpiresAt !== undefined
       ? { expires_at: Math.floor(bundle.accessTokenExpiresAt / 1000) }
       : {}),
-    ...(refreshToken ? { refresh_token: refreshToken } : {}),
+    ...(refreshToken ? { refresh_token: refreshToken.expose() } : {}),
   };
 }
 

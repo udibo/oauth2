@@ -64,7 +64,10 @@ async function exchange(
   options: { issuer?: boolean; origin?: string } = {},
 ) {
   const { client, storage } = clientAnswering(idToken, options);
-  await storage.set("s-1", { codeVerifier: new Secret("v".repeat(43)), createdAt: NOW_MS });
+  await storage.set("s-1", {
+    codeVerifier: new Secret("v".repeat(43)),
+    createdAt: NOW_MS,
+  });
   return await client.exchangeAuthorizationCode("code", "s-1", {
     ...(options.origin ? { origin: options.origin } : {}),
   });

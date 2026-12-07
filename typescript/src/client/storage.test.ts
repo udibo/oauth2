@@ -9,10 +9,16 @@ describe("MemoryAuthRequestStorage", () => {
   it("prunes records past the TTL when a new one is written", () => {
     using time = new FakeTime();
     const storage = new MemoryAuthRequestStorage();
-    storage.set("abandoned", { codeVerifier: new Secret("v1"), createdAt: Date.now() });
+    storage.set("abandoned", {
+      codeVerifier: new Secret("v1"),
+      createdAt: Date.now(),
+    });
 
     time.tick(TEN_MINUTES + 1);
-    storage.set("fresh", { codeVerifier: new Secret("v2"), createdAt: Date.now() });
+    storage.set("fresh", {
+      codeVerifier: new Secret("v2"),
+      createdAt: Date.now(),
+    });
 
     expect(storage.get("abandoned")).toBe(null);
     expect(storage.get("fresh")?.codeVerifier?.expose()).toStrictEqual("v2");
@@ -21,10 +27,16 @@ describe("MemoryAuthRequestStorage", () => {
   it("keeps records still inside the TTL when a new one is written", () => {
     using time = new FakeTime();
     const storage = new MemoryAuthRequestStorage();
-    storage.set("pending", { codeVerifier: new Secret("v1"), createdAt: Date.now() });
+    storage.set("pending", {
+      codeVerifier: new Secret("v1"),
+      createdAt: Date.now(),
+    });
 
     time.tick(TEN_MINUTES);
-    storage.set("fresh", { codeVerifier: new Secret("v2"), createdAt: Date.now() });
+    storage.set("fresh", {
+      codeVerifier: new Secret("v2"),
+      createdAt: Date.now(),
+    });
 
     expect(storage.get("pending")?.codeVerifier?.expose()).toStrictEqual("v1");
   });
@@ -32,10 +44,16 @@ describe("MemoryAuthRequestStorage", () => {
   it("honours a configured TTL", () => {
     using time = new FakeTime();
     const storage = new MemoryAuthRequestStorage({ ttlMs: 1000 });
-    storage.set("abandoned", { codeVerifier: new Secret("v1"), createdAt: Date.now() });
+    storage.set("abandoned", {
+      codeVerifier: new Secret("v1"),
+      createdAt: Date.now(),
+    });
 
     time.tick(1001);
-    storage.set("fresh", { codeVerifier: new Secret("v2"), createdAt: Date.now() });
+    storage.set("fresh", {
+      codeVerifier: new Secret("v2"),
+      createdAt: Date.now(),
+    });
 
     expect(storage.get("abandoned")).toBe(null);
   });
@@ -43,10 +61,16 @@ describe("MemoryAuthRequestStorage", () => {
   it("never prunes with an infinite TTL", () => {
     using time = new FakeTime();
     const storage = new MemoryAuthRequestStorage({ ttlMs: Infinity });
-    storage.set("pending", { codeVerifier: new Secret("v1"), createdAt: Date.now() });
+    storage.set("pending", {
+      codeVerifier: new Secret("v1"),
+      createdAt: Date.now(),
+    });
 
     time.tick(365 * 24 * 60 * 60 * 1000);
-    storage.set("fresh", { codeVerifier: new Secret("v2"), createdAt: Date.now() });
+    storage.set("fresh", {
+      codeVerifier: new Secret("v2"),
+      createdAt: Date.now(),
+    });
 
     expect(storage.get("pending")?.codeVerifier?.expose()).toStrictEqual("v1");
   });
@@ -71,7 +95,10 @@ describe("MemoryAuthRequestStorage", () => {
     for (let i = 0; i < 100; i++) storage.set(`fresh-${i}`, countedRecord("v"));
 
     visits = 0;
-    storage.set("next", { codeVerifier: new Secret("v"), createdAt: Date.now() });
+    storage.set("next", {
+      codeVerifier: new Secret("v"),
+      createdAt: Date.now(),
+    });
 
     expect(visits).toStrictEqual(1);
     expect(storage.get("expired-1")).toBe(null);
@@ -81,16 +108,30 @@ describe("MemoryAuthRequestStorage", () => {
   it("prunes a record rewritten under an existing state by its newest write", () => {
     using time = new FakeTime();
     const storage = new MemoryAuthRequestStorage();
-    storage.set("rewritten", { codeVerifier: new Secret("v1"), createdAt: Date.now() });
-    storage.set("abandoned", { codeVerifier: new Secret("v2"), createdAt: Date.now() });
+    storage.set("rewritten", {
+      codeVerifier: new Secret("v1"),
+      createdAt: Date.now(),
+    });
+    storage.set("abandoned", {
+      codeVerifier: new Secret("v2"),
+      createdAt: Date.now(),
+    });
 
     time.tick(60_000);
-    storage.set("rewritten", { codeVerifier: new Secret("v3"), createdAt: Date.now() });
+    storage.set("rewritten", {
+      codeVerifier: new Secret("v3"),
+      createdAt: Date.now(),
+    });
     time.tick(TEN_MINUTES - 60_000 + 1);
-    storage.set("fresh", { codeVerifier: new Secret("v4"), createdAt: Date.now() });
+    storage.set("fresh", {
+      codeVerifier: new Secret("v4"),
+      createdAt: Date.now(),
+    });
 
     expect(storage.get("abandoned")).toBe(null);
-    expect(storage.get("rewritten")?.codeVerifier?.expose()).toStrictEqual("v3");
+    expect(storage.get("rewritten")?.codeVerifier?.expose()).toStrictEqual(
+      "v3",
+    );
   });
 
   it("keeps at most maxEntries records under a burst, evicting the oldest write first", () => {
@@ -111,12 +152,17 @@ describe("MemoryAuthRequestStorage", () => {
   it("caps the store at 1000 records by default", () => {
     const storage = new MemoryAuthRequestStorage();
     for (let i = 0; i <= 1000; i++) {
-      storage.set(`state-${i}`, { codeVerifier: new Secret("v"), createdAt: Date.now() });
+      storage.set(`state-${i}`, {
+        codeVerifier: new Secret("v"),
+        createdAt: Date.now(),
+      });
     }
 
     expect(storage.get("state-0")).toBe(null);
     expect(storage.get("state-1")?.codeVerifier?.expose()).toStrictEqual("v");
-    expect(storage.get("state-1000")?.codeVerifier?.expose()).toStrictEqual("v");
+    expect(storage.get("state-1000")?.codeVerifier?.expose()).toStrictEqual(
+      "v",
+    );
   });
 
   it("evicts nothing when a write replaces a record already at the cap", () => {
@@ -144,7 +190,10 @@ describe("MemoryAuthRequestStorage", () => {
   it("never evicts by count with an infinite maxEntries", () => {
     const storage = new MemoryAuthRequestStorage({ maxEntries: Infinity });
     for (let i = 0; i <= 1000; i++) {
-      storage.set(`state-${i}`, { codeVerifier: new Secret("v"), createdAt: Date.now() });
+      storage.set(`state-${i}`, {
+        codeVerifier: new Secret("v"),
+        createdAt: Date.now(),
+      });
     }
 
     expect(storage.get("state-0")?.codeVerifier?.expose()).toStrictEqual("v");
@@ -161,7 +210,10 @@ describe("MemoryAuthRequestStorage", () => {
 
   it("take returns a record once and removes it", () => {
     const storage = new MemoryAuthRequestStorage();
-    storage.set("state-1", { codeVerifier: new Secret("v1"), createdAt: Date.now() });
+    storage.set("state-1", {
+      codeVerifier: new Secret("v1"),
+      createdAt: Date.now(),
+    });
 
     expect(storage.take("state-1")?.codeVerifier?.expose()).toStrictEqual("v1");
     expect(storage.take("state-1")).toBe(null);

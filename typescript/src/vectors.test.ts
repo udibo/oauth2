@@ -496,7 +496,9 @@ describe("recovery-codes.json", () => {
     const { generateRecoveryCodes } =
       await import("./identity/mfa/recovery-codes.ts");
     const { codes } = await generateRecoveryCodes({ count: 50 });
-    for (const code of codes) expect(code).toMatch(new RegExp(file.format));
+    for (const code of codes) {
+      expect(code.expose()).toMatch(new RegExp(file.format));
+    }
   });
 });
 

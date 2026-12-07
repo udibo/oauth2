@@ -81,8 +81,10 @@ export interface ExternalAuthTransient {
  * An {@link ExternalAuthTransient} with its code verifier as plain text, the
  * form to write to a sealed cookie or session store as JSON.
  */
-export interface StoredExternalAuthTransient
-  extends Omit<ExternalAuthTransient, "codeVerifier"> {
+export interface StoredExternalAuthTransient extends Omit<
+  ExternalAuthTransient,
+  "codeVerifier"
+> {
   /** The PKCE code verifier's text. */
   codeVerifier?: string;
 }

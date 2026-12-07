@@ -33,7 +33,7 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
-import { Scope } from "@udibo/oauth2/server";
+import { Scope, type SecretInput } from "@udibo/oauth2/server";
 import {
   type AuthorizationCode,
   AuthorizationCodeGrant,
@@ -180,7 +180,7 @@ class SessionBoundCodeService implements AuthorizationCodeService<{
     client: DemoClient,
     user: DemoUser,
     scope?: Scope | null,
-  ): Promise<string> {
+  ): Promise<SecretInput> {
     return this.#codes.generateCode(client, user, scope);
   }
 
@@ -205,7 +205,7 @@ class SessionBoundCodeService implements AuthorizationCodeService<{
     for (const [code, entry] of pending) {
       if (entry.expiresAt.getTime() <= now) pending.delete(code);
     }
-    pending.set(authorizationCode.code, {
+    pending.set(authorizationCode.code.expose(), {
       expiresAt: authorizationCode.expiresAt,
       issuerSessionId: issuerSession.getStore(),
     });
@@ -288,11 +288,14 @@ class SessionBoundDeviceService implements DeviceAuthorizationService<{
   generateDeviceCode(
     client: DemoClient,
     scope?: Scope | null,
-  ): Promise<string> {
+  ): Promise<SecretInput> {
     return this.#devices.generateDeviceCode(client, scope);
   }
 
-  generateUserCode(client: DemoClient, scope?: Scope | null): Promise<string> {
+  generateUserCode(
+    client: DemoClient,
+    scope?: Scope | null,
+  ): Promise<SecretInput> {
     return this.#devices.generateUserCode(client, scope);
   }
 
@@ -311,9 +314,14 @@ class SessionBoundDeviceService implements DeviceAuthorizationService<{
         this.#issuedByUserCode.delete(issued.userCode);
       }
     }
-    const { deviceCode, userCode, expiresAt } = authorization;
+    const deviceCode = authorization.deviceCode.expose();
+    const userCode = authorization.userCode.expose();
     if (deviceCode && userCode) {
-      const issued = { deviceCode, userCode, expiresAt };
+      const issued = {
+        deviceCode,
+        userCode,
+        expiresAt: authorization.expiresAt,
+      };
       this.#issuedByDeviceCode.set(deviceCode, issued);
       this.#issuedByUserCode.set(userCode, issued);
     }
@@ -362,7 +370,12 @@ class SessionBoundDeviceService implements DeviceAuthorizationService<{
     for (const [userCode, entry] of pending) {
       if (entry.expiresAt.getTime() <= now) pending.delete(userCode);
     }
-    pending.set(approved.userCode || approved.deviceCode, approved);
+    pending.set(
+      approved.userCode.isEmpty
+        ? approved.deviceCode.expose()
+        : approved.userCode.expose(),
+      approved,
+    );
     return approved;
   }
 
@@ -503,7 +516,7 @@ export const bff = new HonoBff({
   defaultReturnTo: "/",
   scope: "read write admin",
   resolveUser: async (tokens) => {
-    const token = await tokenService.getToken(tokens.accessToken);
+    const token = await tokenService.getToken(tokens.accessToken.expose());
     if (!token?.user) return null;
     return {
       sub: token.user.id,

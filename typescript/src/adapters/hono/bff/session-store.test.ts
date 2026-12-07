@@ -22,7 +22,11 @@ import {
 function makeSessionData(overrides: Partial<SessionData> = {}): SessionData {
   const now = Date.now();
   return {
-    tokens: { accessToken: new Secret("abc"), tokenType: "Bearer", scope: "read" },
+    tokens: {
+      accessToken: new Secret("abc"),
+      tokenType: "Bearer",
+      scope: "read",
+    },
     refreshToken: new Secret("r1"),
     user: { sub: "u1" },
     createdAt: now,
@@ -164,7 +168,9 @@ describe("EncryptedCookieSessionStore bounded lifetime", () => {
     const cookie = await store.create(makeSessionData());
 
     time.tick(59_999);
-    expect((await store.read(cookie))?.tokens.accessToken?.expose()).toStrictEqual("abc");
+    expect(
+      (await store.read(cookie))?.tokens.accessToken?.expose(),
+    ).toStrictEqual("abc");
 
     time.tick(2);
     expect(await store.read(cookie)).toBe(null);
@@ -178,7 +184,9 @@ describe("EncryptedCookieSessionStore bounded lifetime", () => {
     const cookie = await store.create(makeSessionData());
 
     time.tick(DEFAULT_SESSION_MAX_AGE_MS - 1);
-    expect((await store.read(cookie))?.tokens.accessToken?.expose()).toStrictEqual("abc");
+    expect(
+      (await store.read(cookie))?.tokens.accessToken?.expose(),
+    ).toStrictEqual("abc");
 
     time.tick(2);
     expect(await store.read(cookie)).toBe(null);
@@ -479,7 +487,9 @@ describe("MemorySessionStore refresh lease", () => {
   it("loses a lease that lapsed: another call takes the lock, and the lapsed lease can neither write nor destroy", async () => {
     using time = new FakeTime();
     const store = new MemorySessionStore({ refreshLeaseMs: LEASE_MS });
-    const value = await store.create(makeSessionData({ refreshToken: new Secret("r1") }));
+    const value = await store.create(
+      makeSessionData({ refreshToken: new Secret("r1") }),
+    );
     const stalled = Promise.withResolvers<void>();
     const holding = Promise.withResolvers<void>();
 
@@ -496,7 +506,9 @@ describe("MemorySessionStore refresh lease", () => {
     });
     await time.settle(holding.promise);
     const takeover = store.withRefreshLock(value, (given) =>
-      leaseOf(given).update(makeSessionData({ refreshToken: new Secret("r2") })),
+      leaseOf(given).update(
+        makeSessionData({ refreshToken: new Secret("r2") }),
+      ),
     );
     vi.setSystemTime(time.now + 3 * LEASE_MS);
 
@@ -522,7 +534,9 @@ describe("MemorySessionStore refresh lease", () => {
       refreshLeaseMs: LEASE_MS,
       refreshLockWaitMs: 2 * LEASE_MS,
     });
-    const value = await store.create(makeSessionData({ refreshToken: new Secret("r1") }));
+    const value = await store.create(
+      makeSessionData({ refreshToken: new Secret("r1") }),
+    );
     const exchange = Promise.withResolvers<void>();
     const holding = Promise.withResolvers<void>();
     const holder = store.withRefreshLock(value, async (given) => {

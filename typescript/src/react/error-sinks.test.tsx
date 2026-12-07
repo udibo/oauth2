@@ -63,7 +63,11 @@ function ErrorCodeProbe(): ReactNode {
 
 function directClientWithIdToken(idToken: string): DirectClient {
   const tokenStorage = new MemoryTokenStorage();
-  tokenStorage.set({ accessToken: new Secret("at"), tokenType: "Bearer", idToken: new Secret(idToken) });
+  tokenStorage.set({
+    accessToken: new Secret("at"),
+    tokenType: "Bearer",
+    idToken: new Secret(idToken),
+  });
   return new DirectClient({
     clientId: "spa",
     endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },

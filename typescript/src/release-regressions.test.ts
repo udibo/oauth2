@@ -475,8 +475,12 @@ for (const fails of [false, true]) {
           }),
     );
     await rejected;
-    expect((await tokenStorage.get())?.accessToken?.expose()).toStrictEqual("bob-access");
-    expect((await refreshTokenStorage.get())?.expose()).toStrictEqual("bob-refresh");
+    expect((await tokenStorage.get())?.accessToken?.expose()).toStrictEqual(
+      "bob-access",
+    );
+    expect((await refreshTokenStorage.get())?.expose()).toStrictEqual(
+      "bob-refresh",
+    );
   });
 }
 
@@ -528,7 +532,9 @@ it("release: refresh waits for an asynchronous login save to finish", async () =
   const [, accessToken] = await Promise.all([loggingIn, refreshing]);
   expect(accessToken.expose()).toStrictEqual("bob-new-access");
   expect(requests).toStrictEqual(["bob-refresh"]);
-  expect((await refreshTokenStorage.get())?.expose()).toStrictEqual("bob-new-refresh");
+  expect((await refreshTokenStorage.get())?.expose()).toStrictEqual(
+    "bob-new-refresh",
+  );
   expect((await tokenStorage.get())?.accessToken.expose()).toStrictEqual(
     "bob-new-access",
   );
@@ -605,7 +611,9 @@ it("release: refresh queued behind login remains single-flight", async () => {
   const accessToken = await refreshing;
   expect(accessToken.expose()).toStrictEqual("bob-new-access");
   expect(requests).toStrictEqual(["bob-refresh"]);
-  expect((await refreshTokenStorage.get())?.expose()).toStrictEqual("bob-new-refresh");
+  expect((await refreshTokenStorage.get())?.expose()).toStrictEqual(
+    "bob-new-refresh",
+  );
   expect((await tokenStorage.get())?.accessToken.expose()).toStrictEqual(
     "bob-new-access",
   );

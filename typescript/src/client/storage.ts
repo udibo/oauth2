@@ -299,8 +299,10 @@ export class MemoryAuthRequestStorage implements AuthRequestStorage {
  * A {@linkcode TokenBundle} with its secrets as plain strings, for a storage
  * that writes it somewhere that keeps only data, such as JSON.
  */
-export interface StoredTokenBundle
-  extends Omit<TokenBundle, "accessToken" | "idToken"> {
+export interface StoredTokenBundle extends Omit<
+  TokenBundle,
+  "accessToken" | "idToken"
+> {
   /** The access token's value. */
   accessToken: string;
   /** The ID token's value. */
@@ -362,8 +364,10 @@ export function restoreTokenBundle(stored: StoredTokenBundle): TokenBundle {
  * An {@linkcode AuthRequestRecord} with its secrets as plain strings, for a
  * storage that writes it somewhere that keeps only data, such as JSON.
  */
-export interface StoredAuthRequestRecord
-  extends Omit<AuthRequestRecord, "codeVerifier" | "replacesSession"> {
+export interface StoredAuthRequestRecord extends Omit<
+  AuthRequestRecord,
+  "codeVerifier" | "replacesSession"
+> {
   /** The PKCE code verifier's value. */
   codeVerifier: string;
   /** The replaced session's value. */

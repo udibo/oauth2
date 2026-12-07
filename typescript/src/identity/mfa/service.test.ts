@@ -992,9 +992,9 @@ describe("MemoryMfaStore", () => {
     await store.setPendingTotp("u1", "SECRET");
     const record = await store.getTotp("u1");
     record!.pendingSecretBase32 = new Secret("TAMPERED");
-    expect((await store.getTotp("u1"))?.pendingSecretBase32?.expose()).toStrictEqual(
-      "SECRET",
-    );
+    expect(
+      (await store.getTotp("u1"))?.pendingSecretBase32?.expose(),
+    ).toStrictEqual("SECRET");
 
     await store.setRecoveryHashes("u1", ["a", "b"]);
     const hashes = await store.getRecoveryHashes("u1");

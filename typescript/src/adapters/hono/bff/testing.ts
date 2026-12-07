@@ -40,8 +40,14 @@ export interface CreateTestSessionOptions {
   /**
    * Token bundle to install. Anything you don't supply gets a sensible
    * default (random access token, expires in 1 hour, no refresh token).
+   * The access and ID tokens may be given as text.
    */
-  tokens?: Partial<TokenBundle>;
+  tokens?: Partial<
+    Omit<TokenBundle, "accessToken" | "idToken"> & {
+      accessToken: SecretInput;
+      idToken: SecretInput;
+    }
+  >;
   /** Refresh token to store alongside the bundle. */
   refreshToken?: SecretInput;
   /** Cached user claims surfaced by `GET /auth/session`. */
@@ -88,12 +94,14 @@ export async function createTestSession(
   const now = bff.clock.now();
   const data: SessionData = {
     tokens: {
-      accessToken: options.tokens?.accessToken ?? new Secret(crypto.randomUUID()),
+      accessToken: Secret.from(
+        options.tokens?.accessToken ?? crypto.randomUUID(),
+      ),
       accessTokenExpiresAt:
         options.tokens?.accessTokenExpiresAt ?? now + 60 * 60 * 1000,
       tokenType: options.tokens?.tokenType ?? "Bearer",
       scope: options.tokens?.scope,
-      idToken: options.tokens?.idToken,
+      idToken: Secret.optional(options.tokens?.idToken),
     },
     refreshToken: Secret.optional(options.refreshToken),
     user: options.user ?? null,
@@ -521,7 +529,10 @@ export function runSessionStoreContractTests(
       const value = await locking.create(sampleSession());
       const updated: SessionData = {
         ...sampleSession(),
-        tokens: { ...sampleSession().tokens, accessToken: new Secret("access-2") },
+        tokens: {
+          ...sampleSession().tokens,
+          accessToken: new Secret("access-2"),
+        },
         refreshToken: new Secret("refresh-2"),
       };
 
@@ -624,7 +635,10 @@ export function runSessionStoreContractTests(
     function refreshedSession(): SessionData {
       return {
         ...sampleSession(),
-        tokens: { ...sampleSession().tokens, accessToken: new Secret("access-2") },
+        tokens: {
+          ...sampleSession().tokens,
+          accessToken: new Secret("access-2"),
+        },
         refreshToken: new Secret("refresh-2"),
       };
     }
@@ -663,7 +677,9 @@ export function runSessionStoreContractTests(
         await former.destroy(new Secret("refresh-1")),
         "a holder whose lock was released destroyed the session",
       ).toBe(false);
-      expect((await locking.read(value))?.refreshToken?.expose()).toBe("refresh-1");
+      expect((await locking.read(value))?.refreshToken?.expose()).toBe(
+        "refresh-1",
+      );
     });
 
     it("withRefreshLock's lease cannot act while a later call holds the lock [contract:session-store/withrefreshlocks-lease-cannot-act-later]", async ({

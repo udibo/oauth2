@@ -337,7 +337,9 @@ describe("DirectClient with dpop", () => {
 
     const accessToken = await client.refresh();
 
-    expect((await tokenService.getToken(accessToken.expose()))?.confirmation).toEqual({
+    expect(
+      (await tokenService.getToken(accessToken.expose()))?.confirmation,
+    ).toEqual({
       jkt: await jwkThumbprint(key.publicJwk),
     });
   });

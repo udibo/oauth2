@@ -2424,7 +2424,9 @@ export class DirectClient implements OAuth2Client {
       const bundle = responseToBundle(response, this.#clock.now());
       await this.#tokenStorage.set(bundle);
       if (response.refresh_token) {
-        await this.#refreshTokenStorage?.set(new Secret(response.refresh_token));
+        await this.#refreshTokenStorage?.set(
+          new Secret(response.refresh_token),
+        );
       } else if (!preserveRefreshToken) {
         await this.#refreshTokenStorage?.clear();
       }

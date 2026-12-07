@@ -1051,7 +1051,9 @@ describe("HonoBff.proxy", () => {
       }
       expect(idp.refreshTokensSeen).toStrictEqual(["refresh-1"]);
       expect([...seen]).toStrictEqual(["Bearer access-2"]);
-      expect((await store.read(cookie))?.tokens.accessToken?.expose()).toBe("access-2");
+      expect((await store.read(cookie))?.tokens.accessToken?.expose()).toBe(
+        "access-2",
+      );
     });
 
     it("keeps the session alive when the IdP cannot answer the refresh", async () => {
@@ -1078,7 +1080,9 @@ describe("HonoBff.proxy", () => {
 
         expect(res.status).toBe(502);
         expect((await res.json()).error).toBe("temporarily_unavailable");
-        expect((await store.read(cookie))?.tokens.accessToken?.expose()).toBe("access-1");
+        expect((await store.read(cookie))?.tokens.accessToken?.expose()).toBe(
+          "access-1",
+        );
         expect(res.headers.get("set-cookie")).toBe(null);
       }
     });
@@ -1127,7 +1131,9 @@ describe("HonoBff.proxy", () => {
       expect(res.status).toBe(200);
       await res.text();
       expect(authorization(upstream.calls[1])).toBe("Bearer access-9");
-      expect((await store.read(cookie))?.refreshToken?.expose()).toBe("refresh-9");
+      expect((await store.read(cookie))?.refreshToken?.expose()).toBe(
+        "refresh-9",
+      );
     });
 
     it("passes a 401 that is not an invalid_token challenge straight through", async () => {
@@ -1240,7 +1246,9 @@ describe("HonoBff.proxy", () => {
       expect(setCookie.startsWith(`${COOKIE_NAME}=`)).toStrictEqual(true);
       expect(setCookie.includes(cookie)).toStrictEqual(false);
       const rotated = /oauth2_session=([^;]+)/.exec(setCookie)![1];
-      expect((await store.read(rotated))?.tokens.accessToken?.expose()).toBe("access-2");
+      expect((await store.read(rotated))?.tokens.accessToken?.expose()).toBe(
+        "access-2",
+      );
     });
 
     it("keeps the OP session id across a refresh", async () => {

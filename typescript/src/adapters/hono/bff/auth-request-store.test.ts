@@ -193,7 +193,10 @@ describe("EncryptedCookieAuthRequestStorage", () => {
     const response = await app.request("/set", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ state: "state-1", value: storedAuthRequestRecord(record()) }),
+      body: JSON.stringify({
+        state: "state-1",
+        value: storedAuthRequestRecord(record()),
+      }),
     });
     const setCookie = response.headers.get("set-cookie") ?? "";
     expect(/HttpOnly/i.test(setCookie)).toBe(true);
@@ -516,7 +519,10 @@ describe("EncryptedCookieAuthRequestStorage", () => {
       const response = await storageApp(options).request("/set", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ state: "state-1", value: storedAuthRequestRecord(record()) }),
+        body: JSON.stringify({
+          state: "state-1",
+          value: storedAuthRequestRecord(record()),
+        }),
       });
       return response.headers.get("set-cookie") ?? "";
     }
@@ -562,7 +568,10 @@ describe("EncryptedCookieAuthRequestStorage", () => {
       const response = await secureApp.request("/set", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ state: "state-1", value: storedAuthRequestRecord(value) }),
+        body: JSON.stringify({
+          state: "state-1",
+          value: storedAuthRequestRecord(value),
+        }),
       });
       const cookie = cookieHeader(response, "__Host-oauth2_auth_request");
       expect(await readBack(secureApp, cookie, "state-1")).toStrictEqual(value);

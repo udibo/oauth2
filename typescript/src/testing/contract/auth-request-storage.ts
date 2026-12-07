@@ -217,10 +217,16 @@ export function runAuthRequestStorageContractTests(
           record(clock, { codeVerifier: new Secret("verifier-2") }),
         );
         expect(
-          secretText((await store.get("state-1"))?.codeVerifier, "codeVerifier"),
+          secretText(
+            (await store.get("state-1"))?.codeVerifier,
+            "codeVerifier",
+          ),
         ).toBe("verifier-1");
         expect(
-          secretText((await store.get("state-2"))?.codeVerifier, "codeVerifier"),
+          secretText(
+            (await store.get("state-2"))?.codeVerifier,
+            "codeVerifier",
+          ),
         ).toBe("verifier-2");
       });
 
@@ -245,8 +251,12 @@ export function runAuthRequestStorageContractTests(
         });
       } else {
         it('leaves every in-progress record in place (clear: "scoped") [contract:auth-request-storage/set-get-delete/leaves-every-progress-record-place]', async () => {
-          const first = record(clock, { codeVerifier: new Secret("verifier-1") });
-          const second = record(clock, { codeVerifier: new Secret("verifier-2") });
+          const first = record(clock, {
+            codeVerifier: new Secret("verifier-1"),
+          });
+          const second = record(clock, {
+            codeVerifier: new Secret("verifier-2"),
+          });
           await store.set("state-1", first);
           await store.set("state-2", second);
           await store.clear();
@@ -321,7 +331,9 @@ export function runAuthRequestStorageContractTests(
             store.take("state-1"),
             store.take("state-2"),
           ]);
-          expect(secretText(first?.codeVerifier, "codeVerifier")).toBe("verifier-1");
+          expect(secretText(first?.codeVerifier, "codeVerifier")).toBe(
+            "verifier-1",
+          );
           expect(secretText(second?.codeVerifier, "codeVerifier")).toBe(
             "verifier-2",
           );

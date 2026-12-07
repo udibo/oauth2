@@ -572,8 +572,10 @@ function isSealedSession(value: unknown): value is SealedSession {
  * {@linkcode SessionData} with its secrets as plain strings, for a session
  * store that writes it somewhere that keeps only data, such as JSON.
  */
-export interface StoredSessionData
-  extends Omit<SessionData, "tokens" | "refreshToken"> {
+export interface StoredSessionData extends Omit<
+  SessionData,
+  "tokens" | "refreshToken"
+> {
   /** The token bundle with its secrets exposed. */
   tokens: StoredTokenBundle;
   /** The refresh token's value. */

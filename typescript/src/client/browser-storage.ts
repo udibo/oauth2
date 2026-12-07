@@ -126,7 +126,9 @@ export class IndexedDBRefreshTokenStorage implements RefreshTokenStorage {
     if (!db) return;
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(this.#storeName, "readwrite");
-      const req = tx.objectStore(this.#storeName).put(value.expose(), this.#key);
+      const req = tx
+        .objectStore(this.#storeName)
+        .put(value.expose(), this.#key);
       req.onerror = () => reject(req.error);
       tx.oncomplete = () => {
         db.close();
