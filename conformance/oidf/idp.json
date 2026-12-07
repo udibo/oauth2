@@ -44,20 +44,26 @@
   "clients": [
     {
       "id": "conformance-client",
-      "secret": "conformance-client-secret",
+      "secret": "conformance-client-secret-for-hs256-hints",
       "idTokenSignedResponseAlg": "RS256",
       "redirectUris": [
         "https://localhost.emobix.co.uk:8443/test/a/udibo-oauth2/callback"
       ],
-      "grants": ["authorization_code", "refresh_token"]
+      "grants": ["authorization_code", "refresh_token"],
+      "postLogoutRedirectUris": [
+        "https://localhost.emobix.co.uk:8443/test/a/udibo-oauth2/post_logout_redirect"
+      ]
     },
     {
       "id": "conformance-client-2",
-      "secret": "conformance-client-2-secret",
+      "secret": "conformance-client-2-secret-for-hs256-hints",
       "redirectUris": [
         "https://localhost.emobix.co.uk:8443/test/a/udibo-oauth2/callback"
       ],
-      "grants": ["authorization_code", "refresh_token"]
+      "grants": ["authorization_code", "refresh_token"],
+      "postLogoutRedirectUris": [
+        "https://localhost.emobix.co.uk:8443/test/a/udibo-oauth2/post_logout_redirect"
+      ]
     }
   ]
 }

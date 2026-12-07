@@ -6,15 +6,15 @@
   },
   "client": {
     "client_id": "conformance-client",
-    "client_secret": "conformance-client-secret"
+    "client_secret": "conformance-client-secret-for-hs256-hints"
   },
   "client_secret_post": {
     "client_id": "conformance-client",
-    "client_secret": "conformance-client-secret"
+    "client_secret": "conformance-client-secret-for-hs256-hints"
   },
   "client2": {
     "client_id": "conformance-client-2",
-    "client_secret": "conformance-client-2-secret"
+    "client_secret": "conformance-client-2-secret-for-hs256-hints"
   },
   "browser": [
     {
@@ -34,6 +34,15 @@
           "task": "Verify complete",
           "match": "*/test/a/udibo-oauth2/callback*",
           "commands": [["wait", "id", "submission_complete", 10]]
+        }
+      ]
+    },
+    {
+      "match": "https://idp/end_session*",
+      "tasks": [
+        {
+          "task": "Verify complete",
+          "match": "*/test/a/udibo-oauth2/post_logout_redirect*"
         }
       ]
     }
@@ -141,6 +150,350 @@
                   "//*",
                   10,
                   "redirect_uri not authorized",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-rp-initiated-logout-bad-post-logout-redirect-uri": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        },
+        {
+          "match": "https://idp/end_session*",
+          "tasks": [
+            {
+              "task": "Capture the end session page",
+              "match": "https://idp/end_session*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Invalid logout request",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        },
+        {
+          "match": "https://idp/end_session*",
+          "tasks": [
+            {
+              "task": "Capture the end session page",
+              "match": "https://idp/end_session*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Invalid logout request",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-rp-initiated-logout-no-id-token-hint": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        },
+        {
+          "match": "https://idp/end_session*",
+          "tasks": [
+            {
+              "task": "Capture the end session page",
+              "match": "https://idp/end_session*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Invalid logout request",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-rp-initiated-logout-modified-id-token-hint": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        },
+        {
+          "match": "https://idp/end_session*",
+          "tasks": [
+            {
+              "task": "Capture the end session page",
+              "match": "https://idp/end_session*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Invalid logout request",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-rp-initiated-logout-bad-id-token-hint": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        },
+        {
+          "match": "https://idp/end_session*",
+          "tasks": [
+            {
+              "task": "Capture the end session page",
+              "match": "https://idp/end_session*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Invalid logout request",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-rp-initiated-logout-no-params": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        },
+        {
+          "match": "https://idp/end_session*",
+          "tasks": [
+            {
+              "task": "Capture the end session page",
+              "match": "https://idp/end_session*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Signed out",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-rp-initiated-logout-no-post-logout-redirect-uri": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        },
+        {
+          "match": "https://idp/end_session*",
+          "tasks": [
+            {
+              "task": "Capture the end session page",
+              "match": "https://idp/end_session*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Signed out",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-rp-initiated-logout-only-state": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        },
+        {
+          "match": "https://idp/end_session*",
+          "tasks": [
+            {
+              "task": "Capture the end session page",
+              "match": "https://idp/end_session*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Signed out",
                   "update-image-placeholder"
                 ]
               ]

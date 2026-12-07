@@ -27,6 +27,33 @@
     "comment": "idp dev records no authentication assurance level, so acr_values gets no acr claim (SHOULD)"
   },
   {
+    "test-name": "oidcc-rp-initiated-logout-bad-id-token-hint",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "",
+    "condition": "oidcc-rp-initiated-logout-bad-id-token-hint",
+    "expected-result": "failure",
+    "comment": "idp dev lets a request that names no client, or whose id_token_hint does not verify, return to a post_logout_redirect_uri any configured client registered; the suite requires no redirect without a valid hint. The library itself does not do this."
+  },
+  {
+    "test-name": "oidcc-rp-initiated-logout-modified-id-token-hint",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "",
+    "condition": "oidcc-rp-initiated-logout-modified-id-token-hint",
+    "expected-result": "failure",
+    "comment": "idp dev lets a request that names no client, or whose id_token_hint does not verify, return to a post_logout_redirect_uri any configured client registered; the suite requires no redirect without a valid hint. The library itself does not do this."
+  },
+  {
+    "test-name": "oidcc-rp-initiated-logout-no-id-token-hint",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "",
+    "condition": "oidcc-rp-initiated-logout-no-id-token-hint",
+    "expected-result": "failure",
+    "comment": "idp dev lets a request that names no client, or whose id_token_hint does not verify, return to a post_logout_redirect_uri any configured client registered; the suite requires no redirect without a valid hint. The library itself does not do this."
+  },
+  {
     "test-name": "oidcc-scope-email",
     "variant": "*",
     "configuration-filename": "*/suite-config.json",
