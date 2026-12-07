@@ -34,6 +34,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.113.5 | [Endpoints answer 405 for a method they do not serve](#endpoints-answer-405-for-a-method-they-do-not-serve) |
 | 0.114.0 | [Tokens, codes and secrets are `Secret` values](#tokens-codes-and-secrets-are-secret-values) |
 | 0.114.1 | [The development identity provider redirects after logout only for a named client](#the-development-identity-provider-redirects-after-logout-only-for-a-named-client) |
+| 0.114.2 | [Signed tokens must use canonical base64url](#signed-tokens-must-use-canonical-base64url) |
 
 ## Error responses carry only the headers the spec allows
 
