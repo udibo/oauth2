@@ -1,6 +1,7 @@
 package oauth2
 
 import (
+	"container/list"
 	"context"
 	"errors"
 	"sync"
@@ -20,19 +21,33 @@ type AuthRequestStorage interface {
 	Clear(context.Context) error
 }
 
+// DefaultMaxAuthRequests is the capacity the BFF gives its default store.
+const DefaultMaxAuthRequests = 1000
+
 // MemoryAuthRequestStorage is a bounded, process-local store with scoped Clear.
+// Every write first drops expired records, then evicts the oldest-written
+// records beyond its capacity, so an anonymous burst of sign-in starts can
+// neither grow the process nor block new sign-ins. An evicted sign-in fails
+// at the callback with an unknown state. Deployments with more than one
+// instance, or more pending sign-ins than the capacity, need shared storage.
 type MemoryAuthRequestStorage struct {
 	mu       sync.Mutex
 	now      Clock
 	capacity int
-	rows     map[string]AuthRequestRecord
+	rows     map[string]*list.Element
+	order    *list.List
+}
+
+type memoryAuthRequest struct {
+	key string
+	row AuthRequestRecord
 }
 
 func NewMemoryAuthRequestStorage(now Clock, capacity int) (*MemoryAuthRequestStorage, error) {
 	if now == nil || capacity < 1 {
 		return nil, errors.New("clock and positive authorization request capacity required")
 	}
-	return &MemoryAuthRequestStorage{now: now, capacity: capacity, rows: make(map[string]AuthRequestRecord)}, nil
+	return &MemoryAuthRequestStorage{now: now, capacity: capacity, rows: make(map[string]*list.Element), order: list.New()}, nil
 }
 
 // Expiry returns the recorded deadline. Older records use ten minutes after creation.
@@ -56,11 +71,18 @@ func (r AuthRequestRecord) clone() AuthRequestRecord {
 	return r
 }
 
+func (s *MemoryAuthRequestStorage) remove(e *list.Element) {
+	delete(s.rows, e.Value.(*memoryAuthRequest).key)
+	s.order.Remove(e)
+}
+
 func (s *MemoryAuthRequestStorage) prune(now time.Time) {
-	for key, row := range s.rows {
-		if !row.live(now) {
-			delete(s.rows, key)
+	for e := s.order.Front(); e != nil; {
+		next := e.Next()
+		if !e.Value.(*memoryAuthRequest).row.live(now) {
+			s.remove(e)
 		}
+		e = next
 	}
 }
 
@@ -73,13 +95,16 @@ func (s *MemoryAuthRequestStorage) Set(ctx context.Context, key string, row Auth
 	if key == "" {
 		return errors.New("empty authorization request key")
 	}
-	if _, exists := s.rows[key]; !exists && len(s.rows) >= s.capacity {
-		s.prune(s.now())
-		if len(s.rows) >= s.capacity {
-			return errors.New("authorization request store is full")
-		}
+	if e, exists := s.rows[key]; exists {
+		s.remove(e)
 	}
-	s.rows[key] = row.clone()
+	if len(s.rows) >= s.capacity {
+		s.prune(s.now())
+	}
+	for len(s.rows) >= s.capacity {
+		s.remove(s.order.Front())
+	}
+	s.rows[key] = s.order.PushBack(&memoryAuthRequest{key, row.clone()})
 	return nil
 }
 func (s *MemoryAuthRequestStorage) read(ctx context.Context, key string, take bool) (*AuthRequestRecord, error) {
@@ -88,16 +113,17 @@ func (s *MemoryAuthRequestStorage) read(ctx context.Context, key string, take bo
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	r, ok := s.rows[key]
+	e, ok := s.rows[key]
 	if !ok {
 		return nil, nil
 	}
+	r := e.Value.(*memoryAuthRequest).row
 	if !r.live(s.now()) {
-		delete(s.rows, key)
+		s.remove(e)
 		return nil, nil
 	}
 	if take {
-		delete(s.rows, key)
+		s.remove(e)
 	}
 	result := r.clone()
 	return &result, nil
@@ -114,7 +140,9 @@ func (s *MemoryAuthRequestStorage) Delete(ctx context.Context, key string) error
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	delete(s.rows, key)
+	if e, ok := s.rows[key]; ok {
+		s.remove(e)
+	}
 	return nil
 }
 func (s *MemoryAuthRequestStorage) Clear(ctx context.Context) error {

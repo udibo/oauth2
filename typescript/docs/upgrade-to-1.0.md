@@ -35,6 +35,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.0 | [Tokens, codes and secrets are `Secret` values](#tokens-codes-and-secrets-are-secret-values) |
 | 0.114.1 | [The development identity provider redirects after logout only for a named client](#the-development-identity-provider-redirects-after-logout-only-for-a-named-client) |
 | 0.114.2 | [Signed tokens must use canonical base64url](#signed-tokens-must-use-canonical-base64url) |
+| 0.114.3 | [The BFF proxy refuses dot segments](#the-bff-proxy-refuses-dot-segments) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -402,3 +403,20 @@ by re-spelling it. Go and Rust refuse the same spellings
 
 **What to do:** nothing, unless something re-encodes tokens after they are
 issued. Standard JOSE libraries already produce canonical tokens.
+
+## The BFF proxy refuses dot segments
+
+Released in 0.114.3.
+
+`resolveProxyUrl`, and so the BFF proxy, now refuses a request whose path has
+a `.` or `..` segment, percent-encoded (`%2e%2e`) or split by a backslash too,
+instead of resolving it. A router that matches the raw path, as Go's and
+Rust's do, would otherwise send `/api/../admin` to the upstream as `/admin`
+when the mount prefix is kept, carrying the session's access token outside the
+mount. Hono matches the resolved path, so this package was not exposed, but
+the rule is now the same in all three languages
+(`conformance/vectors/bff-proxy-url.json`).
+
+**What to do:** nothing for browser traffic, since browsers resolve dot
+segments before they send a request. A client that sends them on purpose now
+gets `400 invalid_request`.

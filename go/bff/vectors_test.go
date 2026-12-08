@@ -47,8 +47,8 @@ func TestProxyURL(t *testing.T) {
 		t.Run(v.Name, func(t *testing.T) {
 			u, err := bff.ResolveProxyURL(v.Base, v.Request, v.Prefix)
 			if v.Error != "" {
-				if err == nil {
-					t.Fatal("expected refusal")
+				if err == nil || err.Error() != v.Error {
+					t.Fatalf("want refusal %q, got %v", v.Error, err)
 				}
 				return
 			}

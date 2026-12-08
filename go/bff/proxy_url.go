@@ -22,25 +22,26 @@ func ResolveProxyURL(base, request, stripPrefix string) (*url.URL, error) {
 		raw += "?" + tail
 	}
 	inbound, err := url.Parse(raw)
+	if parseErr, ok := err.(*url.Error); ok {
+		if _, malformed := parseErr.Err.(url.EscapeError); malformed {
+			return nil, errors.New("proxy path segment has a malformed escape sequence")
+		}
+	}
 	if err != nil || inbound == nil || inbound.Host == "" {
 		return nil, errors.New("invalid inbound URL")
 	}
 	path := inbound.EscapedPath()
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	stack := make([]string, 0, len(parts))
-	for i, p := range parts {
+	for _, p := range parts {
 		decoded, err := url.PathUnescape(p)
 		if err != nil || !utf8.ValidString(decoded) {
 			return nil, errors.New("proxy path segment has a malformed escape sequence")
 		}
+		// A router that matched the raw path would forward a resolved one that
+		// climbs out of the mount, so dot segments are refused, not resolved.
 		if decoded == "." || decoded == ".." {
-			if decoded == ".." && len(stack) > 0 {
-				stack = stack[:len(stack)-1]
-			}
-			if i == len(parts)-1 {
-				stack = append(stack, "")
-			}
-			continue
+			return nil, errors.New("proxy path has a dot segment")
 		}
 		for _, component := range strings.FieldsFunc(decoded, func(r rune) bool { return r == '/' || r == '\\' }) {
 			if component == ".." {
