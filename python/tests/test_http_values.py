@@ -41,9 +41,11 @@ def test_a_mapping_becomes_pairs() -> None:
     assert normalize_headers({"Content-Type": "text/plain"}) == (("content-type", "text/plain"),)
 
 
-@pytest.mark.parametrize("value", ["a\r\nInjected: 1", "a\nb", "a\x00b"])
-def test_refuses_a_value_that_would_split_the_message(value: str) -> None:
-    with pytest.raises(ValueError, match="CR, LF or NUL"):
+@pytest.mark.parametrize(
+    "value", ["a\r\nInjected: 1", "a\nb", "a\x00b", "a\x01b", "a\x7fb", "\u20ac", "\ud800"]
+)
+def test_refuses_a_control_character_or_a_value_outside_latin1(value: str) -> None:
+    with pytest.raises(ValueError, match="control character"):
         Request(method="GET", url="https://example.com/", headers=(("x", value),))
 
 
@@ -64,10 +66,14 @@ def test_refuses_a_method_that_is_not_a_token(method: str) -> None:
         Request(method=method, url="https://example.com/")
 
 
-@pytest.mark.parametrize("status", [99, 600, True])
-def test_refuses_a_status_out_of_range(status: int) -> None:
+def test_keeps_tabs_and_latin1_in_values() -> None:
+    assert normalize_headers((("x", "a\tb \xe9"),)) == (("x", "a\tb \xe9"),)
+
+
+@pytest.mark.parametrize("status", [99, 600, True, 200.0])
+def test_refuses_a_status_out_of_range(status: float) -> None:
     with pytest.raises(ValueError, match="status"):
-        Response(status=status)
+        Response(status=cast("int", status))
 
 
 def test_values_are_frozen_and_copy_a_mutable_body() -> None:

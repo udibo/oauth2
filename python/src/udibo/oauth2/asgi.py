@@ -8,9 +8,11 @@ it claims and passes every other request through untouched.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any, Final, TypeAlias
 
+from udibo.oauth2._url import parse_url
 from udibo.oauth2.defaults import DEFAULT_MAX_REQUEST_BODY_BYTES
 from udibo.oauth2.http import Request, Response
 
@@ -18,6 +20,7 @@ __all__ = [
     "AsgiApp",
     "AsgiMiddleware",
     "Handler",
+    "MalformedRequestError",
     "Message",
     "OptionalHandler",
     "Receive",
@@ -43,6 +46,18 @@ _TOO_LARGE: Final = Response(
 )
 
 
+_BAD_REQUEST: Final = Response(
+    status=400,
+    headers=(("content-type", "text/plain;charset=UTF-8"),),
+    body=b"malformed request",
+)
+_HOST: Final = re.compile(r"(?:[A-Za-z0-9\-._~!$&'()*+,;=%]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?")
+
+
+class MalformedRequestError(ValueError):
+    """The request cannot be read as one: a bad ``Host``, path, method or header."""
+
+
 class RequestBodyTooLargeError(ValueError):
     """The request body was larger than the adapter reads."""
 
@@ -56,35 +71,58 @@ class _Disconnected(Exception):  # noqa: N818 - control flow, never raised to ca
     pass
 
 
+def _host(scope: Scope, scheme: str) -> str:
+    hosts = [value for name, value in scope.get("headers", ()) if name == b"host"]
+    if len(hosts) > 1:
+        raise MalformedRequestError("the request has more than one Host header")
+    if hosts:
+        host = bytes(hosts[0]).decode("latin-1")
+    else:
+        server = scope.get("server")
+        if server is None:
+            return "localhost"
+        name, port = str(server[0]), server[1]
+        default = 443 if scheme == "https" else 80
+        host = name if port in {None, default} else f"{name}:{port}"
+        if ":" in name and not name.startswith("["):
+            host = f"[{name}]" if port in {None, default} else f"[{name}]:{port}"
+    if _HOST.fullmatch(host) is None:
+        raise MalformedRequestError(f"{host!r} is not a valid Host")
+    return host
+
+
+def _path(scope: Scope) -> str:
+    raw_path = scope.get("raw_path")
+    if raw_path:
+        path = bytes(raw_path).decode("latin-1")
+    else:
+        root, path = str(scope.get("root_path", "")), str(scope.get("path", "/"))
+        if root and not path.startswith(root):
+            path = root + path
+    if not path.startswith("/"):
+        raise MalformedRequestError("the request target is not an origin-form path")
+    return path
+
+
 def _url(scope: Scope) -> str:
     scheme = scope.get("scheme", "http")
-    host = next(
-        (value.decode("latin-1") for name, value in scope.get("headers", ()) if name == b"host"),
-        None,
-    )
-    if host is None:
-        server = scope.get("server")
-        default = 443 if scheme == "https" else 80
-        if server is None:
-            host = "localhost"
-        else:
-            name, port = server[0], server[1]
-            host = name if port in {None, default} else f"{name}:{port}"
-    raw_path = scope.get("raw_path")
-    path = (
-        raw_path.decode("latin-1")
-        if raw_path
-        else scope.get("root_path", "") + scope.get("path", "/")
-    )
+    if scheme not in {"http", "https"}:
+        raise MalformedRequestError(f"{scheme!r} is not an http scheme")
+    host = _host(scope, scheme)
+    path = _path(scope)
     query = scope.get("query_string", b"").decode("latin-1")
-    return f"{scheme}://{host}{path}" + (f"?{query}" if query else "")
+    url = f"{scheme}://{host}{path}" + (f"?{query}" if query else "")
+    parsed = parse_url(url)
+    if parsed is None or parsed.username or parsed.password:
+        raise MalformedRequestError("the request URL does not parse as it was sent")
+    return url
 
 
 async def _read_body(receive: Receive, limit: int) -> bytes:
     body = bytearray()
     while True:
         message = await receive()
-        if message["type"] == "http.disconnect":
+        if message["type"] != "http.request":
             raise _Disconnected
         body.extend(message.get("body", b""))
         if len(body) > limit:
@@ -101,23 +139,31 @@ async def request_from_asgi(
     The URL is rebuilt from the scheme, the ``Host`` header (or the server
     address) and the raw path, so the handler sees what the client sent.
 
+    The ``Host`` header must be one host and optional port: a value that
+    would move the path, add userinfo or repeat is refused.
+
     Raises:
         RequestBodyTooLargeError: When the body passes ``max_body_bytes``.
+        MalformedRequestError: When the host, path, method or a header is malformed.
         ValueError: When ``scope`` is not an HTTP scope.
 
     """
     if scope.get("type") != "http":
         raise ValueError("request_from_asgi needs an http scope")
+    url = _url(scope)
     body = await _read_body(receive, max_body_bytes)
-    return Request(
-        method=scope["method"],
-        url=_url(scope),
-        headers=tuple(
-            (name.decode("latin-1"), value.decode("latin-1"))
-            for name, value in scope.get("headers", ())
-        ),
-        body=body,
-    )
+    try:
+        return Request(
+            method=scope["method"],
+            url=url,
+            headers=tuple(
+                (name.decode("latin-1"), value.decode("latin-1"))
+                for name, value in scope.get("headers", ())
+            ),
+            body=body,
+        )
+    except ValueError as error:
+        raise MalformedRequestError(str(error)) from error
 
 
 async def send_asgi_response(send: Send, response: Response, /) -> None:
@@ -152,6 +198,8 @@ async def _serve(
         request = await request_from_asgi(scope, receive, max_body_bytes=limit)
     except RequestBodyTooLargeError:
         return _TOO_LARGE, b""
+    except MalformedRequestError:
+        return _BAD_REQUEST, b""
     return await handler(request), request.body
 
 
@@ -190,12 +238,20 @@ class AsgiApp:
         await send_asgi_response(send, response)
 
 
-class AsgiMiddleware:
-    """Answer the paths ``claims`` accepts with ``handler``; pass the rest to ``app``.
+def _claimed_path(scope: Scope) -> str:
+    raw_path = scope.get("raw_path")
+    return bytes(raw_path).decode("latin-1") if raw_path else str(scope.get("path", "/"))
 
-    A request the middleware claims has its body read; when ``handler``
-    answers ``None``, ``app`` gets the request with that body replayed.
-    Requests outside the claimed paths reach ``app`` without being read.
+
+class AsgiMiddleware:
+    """Offer the requests ``claims`` accepts to ``handler``; pass the rest to ``app``.
+
+    ``claims`` only decides which bodies the middleware reads: it gets the
+    raw, still percent-encoded request path, the one the handler's URL has.
+    The handler decides: when it answers ``None``, ``app`` gets the request
+    with its body replayed. Requests outside the claimed paths reach ``app``
+    without being read. A claimed request that is malformed or too large is
+    answered 400 or 413 and never reaches ``app``.
     """
 
     __slots__ = ("_app", "_claims", "_handler", "_max_body_bytes")
@@ -216,7 +272,7 @@ class AsgiMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Handle one ASGI connection."""
-        if scope["type"] != "http" or not self._claims(scope.get("path", "/")):
+        if scope["type"] != "http" or not self._claims(_claimed_path(scope)):
             await self._app(scope, receive, send)
             return
         try:

@@ -9,6 +9,7 @@ import pytest
 from udibo.oauth2.asgi import (
     AsgiApp,
     AsgiMiddleware,
+    MalformedRequestError,
     Message,
     RequestBodyTooLargeError,
     Scope,
@@ -174,7 +175,9 @@ async def test_middleware_replays_the_body_when_the_handler_passes() -> None:
 
 async def test_middleware_passes_other_paths_unread() -> None:
     downstream, wire = _Downstream(), _Wire(b"take")
-    await _middleware(downstream)(_scope(path="/other"), wire.receive, wire.send)
+    await _middleware(downstream)(
+        _scope(path="/other", raw_path=b"/other"), wire.receive, wire.send
+    )
     assert downstream.bodies == [b"take"]
 
 
@@ -198,3 +201,71 @@ async def test_middleware_stops_when_the_client_disconnects() -> None:
     await _middleware(downstream)(_scope(), wire.receive, wire.send)
     assert wire.sent == []
     assert downstream.calls == 0
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"headers": [(b"host", b"evil.com/x?")]},
+        {"headers": [(b"host", b"a@evil.com")]},
+        {"headers": [(b"host", b"good.com\\@evil")]},
+        {"headers": [(b"host", b"good.com evil")]},
+        {"headers": [(b"host", b"good.com#x")]},
+        {"headers": [(b"host", b"a.example"), (b"host", b"b.example")]},
+        {"raw_path": b"*"},
+        {"raw_path": b"http://evil/x"},
+        {"scheme": "ws"},
+        {"method": "GE T"},
+        {"headers": [(b"host", b"login.example.com"), (b"x", b"a\x00b")]},
+    ],
+)
+async def test_refuses_a_malformed_request(overrides: dict[str, Any]) -> None:
+    with pytest.raises(MalformedRequestError):
+        await request_from_asgi(_scope(**overrides), _Wire().receive)
+
+
+async def test_app_answers_400_to_a_malformed_request() -> None:
+    wire = _Wire()
+    await AsgiApp(_echo)(_scope(headers=[(b"host", b"evil.com/x?")]), wire.receive, wire.send)
+    assert wire.sent[0]["status"] == 400
+
+
+async def test_middleware_answers_400_to_a_malformed_claimed_request() -> None:
+    downstream, wire = _Downstream(), _Wire()
+    await _middleware(downstream)(_scope(headers=[(b"host", b"a@evil")]), wire.receive, wire.send)
+    assert wire.sent[0]["status"] == 400
+    assert downstream.calls == 0
+
+
+async def test_claims_sees_the_raw_path_the_handler_sees() -> None:
+    seen: list[str] = []
+    downstream, wire = _Downstream(), _Wire(b"take")
+
+    def claims(path: str) -> bool:
+        seen.append(path)
+        return True
+
+    middleware = AsgiMiddleware(downstream, _only_token, claims=claims)
+    await middleware(
+        _scope(path="/oauth/token", raw_path=b"/oauth%2Ftoken"), wire.receive, wire.send
+    )
+    assert seen == ["/oauth%2Ftoken"]
+
+
+async def test_an_unexpected_message_ends_the_body() -> None:
+    wire = _Wire()
+    wire.incoming = [{"type": "http.response.start"}]
+    await AsgiApp(_echo)(_scope(), wire.receive, wire.send)
+    assert wire.sent == []
+
+
+async def test_app_round_trips_repeated_request_headers() -> None:
+    wire = _Wire()
+    seen: list[tuple[str, ...]] = []
+
+    async def handler(request: Request) -> Response:
+        seen.append(request.header_values("cookie"))
+        return Response(status=204)
+
+    await AsgiApp(handler)(_scope(), wire.receive, wire.send)
+    assert seen == [("a=1", "b=2")]

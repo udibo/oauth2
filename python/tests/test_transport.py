@@ -99,7 +99,56 @@ async def test_connects_a_name_only_through_its_public_addresses() -> None:
     resolved = await public.resolve("mixed.example", 443)
     assert [result["host"] for result in resolved] == ["8.8.8.8", "2606:4700:4700::1111"]
     await public.close()
+    assert not inner.closed, "a resolver the caller passed in is the caller's to close"
+    owning = _PublicAddressResolver(inner, owns_inner=True)
+    await owning.close()
     assert inner.closed
+
+
+async def test_refuses_scoped_link_local_answers() -> None:
+    public = _PublicAddressResolver(_FixedResolver("fe80::1%eth0", "169.254.1.1"))
+    with pytest.raises(OSError, match="no public address"):
+        await public.resolve("link.example")
+
+
+@pytest.mark.parametrize(
+    "name", ["Content-Length", "transfer-encoding", "Host", "connection", "te", "upgrade"]
+)
+async def test_refuses_framing_headers(name: str) -> None:
+    async with AiohttpTransport() as transport:
+        with pytest.raises(RequestRefusedError, match="sets"):
+            await transport.send(
+                Request(method="GET", url="https://example.com/", headers=((name, "0"),)),
+                HttpLimits(),
+            )
+
+
+async def test_leaves_a_caller_resolver_open() -> None:
+    resolver = _FixedResolver("8.8.8.8")
+    transport = AiohttpTransport(resolver=resolver)
+    transport._open()  # pyright: ignore[reportPrivateUsage]
+    await transport.aclose()
+    assert not resolver.closed
+
+
+def test_refuses_a_session_from_another_event_loop() -> None:
+    transport = AiohttpTransport(allow_private_network=True)
+
+    async def open_session() -> None:
+        transport._open()  # pyright: ignore[reportPrivateUsage]
+
+    first = asyncio.new_event_loop()
+    try:
+        first.run_until_complete(open_session())
+        second = asyncio.new_event_loop()
+        try:
+            with pytest.raises(TransportError, match="another event loop"):
+                second.run_until_complete(open_session())
+        finally:
+            second.close()
+        first.run_until_complete(transport.aclose())
+    finally:
+        first.close()
 
 
 @pytest.fixture
@@ -129,6 +178,22 @@ async def server() -> AsyncIterator[str]:
         await response.write_eof()
         return response
 
+    async def gzip(_: web.Request) -> web.Response:
+        import gzip as gz  # noqa: PLC0415
+
+        return web.Response(body=gz.compress(b"z" * 100_000), headers={"Content-Encoding": "gzip"})
+
+    async def trickle(request: web.Request) -> web.StreamResponse:
+        response = web.StreamResponse()
+        response.enable_chunked_encoding()
+        await response.prepare(request)
+        await response.write(b"a")
+        await stop.wait()
+        return response
+
+    async def echo_headers(request: web.Request) -> web.Response:
+        return web.Response(text=request.headers.get("Accept-Encoding", ""))
+
     async def slow(_: web.Request) -> web.Response:
         await stop.wait()
         return web.Response()
@@ -141,6 +206,9 @@ async def server() -> AsyncIterator[str]:
             web.get("/big", big),
             web.get("/chunked", chunked),
             web.get("/slow", slow),
+            web.get("/gzip", gzip),
+            web.get("/trickle", trickle),
+            web.get("/headers", echo_headers),
         ]
     )
     runner = web.AppRunner(app)
@@ -252,3 +320,31 @@ async def test_reopens_after_close(server: str) -> None:
 def test_refuses_limits_that_are_not_positive(timeout: float, size: int) -> None:
     with pytest.raises(ValueError, match="must be"):
         HttpLimits(timeout=timeout, max_response_bytes=size)
+
+
+async def test_never_decompresses_so_headers_match_the_body(server: str) -> None:
+    async with AiohttpTransport(allow_private_network=True) as transport:
+        response = await transport.send(Request(method="GET", url=f"{server}/gzip"), HttpLimits())
+    assert response.header("content-encoding") == "gzip"
+    assert len(response.body) < 1000, "the compressed bytes, not 100,000 inflated ones"
+
+
+async def test_asks_for_an_uncompressed_body(server: str) -> None:
+    async with AiohttpTransport(allow_private_network=True) as transport:
+        response = await transport.send(
+            Request(method="GET", url=f"{server}/headers"), HttpLimits()
+        )
+        named = await transport.send(
+            Request(method="GET", url=f"{server}/headers", headers=(("accept-encoding", "gzip"),)),
+            HttpLimits(),
+        )
+    assert response.body == b"identity"
+    assert named.body == b"gzip"
+
+
+async def test_times_out_while_the_body_trickles(server: str) -> None:
+    async with AiohttpTransport(allow_private_network=True) as transport:
+        with pytest.raises(TransportTimeoutError):
+            await transport.send(
+                Request(method="GET", url=f"{server}/trickle"), HttpLimits(timeout=0.2)
+            )

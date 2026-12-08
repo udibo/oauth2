@@ -22,7 +22,7 @@ HeadersInput: TypeAlias = Iterable[tuple[str, str]] | Mapping[str, str]
 """What a value accepts as headers: pairs, or a mapping of one value per name."""
 
 _TOKEN: Final = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
-_FIELD_VALUE: Final = re.compile(r"[^\x00\r\n]*")
+_FIELD_VALUE: Final = re.compile(r"[\t\x20-\x7e\x80-\xff]*")
 _SET_COOKIE: Final = "set-cookie"
 
 
@@ -31,8 +31,9 @@ def normalize_headers(headers: HeadersInput, /) -> Headers:
 
     Raises:
         TypeError: When a name or value is not a ``str``.
-        ValueError: When a name is not an HTTP token, or a value holds a CR,
-            LF or NUL, which would split the message.
+        ValueError: When a name is not an HTTP token, or a value holds a
+            control character (CR and LF would split the message) or a
+            character outside Latin-1 (RFC 9110 field values).
 
     """
     pairs: Iterable[tuple[str, str]] = (
@@ -45,7 +46,9 @@ def normalize_headers(headers: HeadersInput, /) -> Headers:
         if _TOKEN.fullmatch(name) is None:
             raise ValueError(f"{name!r} is not a valid header name")
         if _FIELD_VALUE.fullmatch(value) is None:
-            raise ValueError(f"the {name} header value holds a CR, LF or NUL")
+            raise ValueError(
+                f"the {name} header value holds a control character or a character outside Latin-1"
+            )
         normalized.append((name.lower(), value.strip(" \t")))
     return tuple(normalized)
 
@@ -111,7 +114,7 @@ class Response(_HeaderAccess):
             ValueError: When the status is not between 100 and 599.
 
         """
-        if isinstance(self.status, bool) or not 100 <= self.status <= 599:
+        if type(self.status) is not int or not 100 <= self.status <= 599:
             raise ValueError(f"{self.status!r} is not an HTTP status")
         object.__setattr__(self, "headers", normalize_headers(self.headers))
         object.__setattr__(self, "body", bytes(self.body))

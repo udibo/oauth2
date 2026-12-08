@@ -140,6 +140,20 @@ def is_public_address(address: IPAddress, /) -> bool:
     )
 
 
+_FRAMING_HEADERS: Final = frozenset(
+    {
+        "connection",
+        "content-length",
+        "host",
+        "keep-alive",
+        "proxy-connection",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+    }
+)
+
 _NAT64_PREFIX: Final = bytes.fromhex("0064ff9b0000000000000000")
 
 
@@ -175,8 +189,9 @@ class _NoPublicAddressError(OSError):
 class _PublicAddressResolver(AbstractResolver):
     """Resolves with ``inner`` and keeps only the public addresses."""
 
-    def __init__(self, inner: AbstractResolver) -> None:
+    def __init__(self, inner: AbstractResolver, *, owns_inner: bool = False) -> None:
         self._inner = inner
+        self._owns_inner = owns_inner
 
     async def resolve(
         self, host: str, port: int = 0, family: socket.AddressFamily = socket.AF_INET
@@ -193,20 +208,26 @@ class _PublicAddressResolver(AbstractResolver):
         return public
 
     async def close(self) -> None:
-        await self._inner.close()
+        if self._owns_inner:
+            await self._inner.close()
 
 
 class AiohttpTransport:
     """The default transport, over an aiohttp session it owns.
 
-    It follows no redirects, ignores proxy settings from the environment, and,
+    It follows no redirects, ignores proxy settings from the environment,
+    asks for an uncompressed body (``Accept-Encoding: identity`` unless the
+    request names one) and never decompresses, so the body it returns is the
+    one its headers describe and the size cap counts what was sent. It refuses
+    a request carrying framing headers (``Content-Length``, ``Host``,
+    ``Transfer-Encoding`` and the hop-by-hop ones), which it sets itself. And,
     unless ``allow_private_network`` is set, refuses a private IP literal
     before connecting and connects to a name only through the public
     addresses it resolves to. Use it as an async context manager, or call
     :meth:`aclose` when done.
     """
 
-    __slots__ = ("_allow_private_network", "_resolver", "_session")
+    __slots__ = ("_allow_private_network", "_loop", "_owned_resolver", "_resolver", "_session")
 
     def __init__(
         self, *, allow_private_network: bool = False, resolver: AbstractResolver | None = None
@@ -222,6 +243,8 @@ class AiohttpTransport:
         self._allow_private_network = allow_private_network
         self._resolver = resolver
         self._session: aiohttp.ClientSession | None = None
+        self._owned_resolver: AbstractResolver | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def __aenter__(self) -> Self:
         """Return the transport."""
@@ -237,20 +260,40 @@ class AiohttpTransport:
         await self.aclose()
 
     async def aclose(self) -> None:
-        """Close the session; a later send opens a new one."""
+        """Close the session and the resolver it created; a later send opens new ones.
+
+        A resolver passed to the constructor is the caller's to close.
+        """
         session, self._session = self._session, None
+        resolver, self._owned_resolver = self._owned_resolver, None
+        self._loop = None
         if session is not None:
             await session.close()
+        if resolver is not None:
+            await resolver.close()
 
     def _open(self) -> aiohttp.ClientSession:
-        if self._session is None or self._session.closed:
-            resolver: AbstractResolver = self._resolver or aiohttp.DefaultResolver()
-            if not self._allow_private_network:
-                resolver = _PublicAddressResolver(resolver)
-            connector = aiohttp.TCPConnector(resolver=resolver)
-            self._session = aiohttp.ClientSession(
-                connector=connector, trust_env=False, timeout=aiohttp.ClientTimeout(total=None)
-            )
+        loop = asyncio.get_running_loop()
+        if self._session is not None and not self._session.closed:
+            if self._loop is not loop:
+                raise TransportError(
+                    "the transport's session belongs to another event loop: use one transport"
+                    " per loop, or close it before switching"
+                )
+            return self._session
+        resolver = self._resolver
+        if resolver is None:
+            resolver = self._owned_resolver = aiohttp.DefaultResolver()
+        if not self._allow_private_network:
+            resolver = _PublicAddressResolver(resolver)
+        connector = aiohttp.TCPConnector(resolver=resolver)
+        self._session = aiohttp.ClientSession(
+            connector=connector,
+            trust_env=False,
+            auto_decompress=False,
+            timeout=aiohttp.ClientTimeout(total=None),
+        )
+        self._loop = loop
         return self._session
 
     def _target(self, request: Request) -> str:
@@ -266,6 +309,12 @@ class AiohttpTransport:
     async def send(self, request: Request, limits: HttpLimits, /) -> Response:
         """Send ``request`` within ``limits``."""
         target = self._target(request)
+        framing = sorted({name for name, _ in request.headers} & _FRAMING_HEADERS)
+        if framing:
+            raise RequestRefusedError(
+                f"the transport sets {', '.join(framing)} itself: a caller's value could desync"
+                " a pooled connection"
+            )
         try:
             async with asyncio.timeout(limits.timeout):
                 return await self._exchange(target, request, limits.max_response_bytes)
@@ -275,10 +324,13 @@ class AiohttpTransport:
     async def _exchange(self, target: str, request: Request, limit: int) -> Response:
         session = self._open()
         try:
+            headers = list(request.headers)
+            if not any(name == "accept-encoding" for name, _ in headers):
+                headers.append(("accept-encoding", "identity"))
             async with session.request(
                 request.method,
                 target,
-                headers=list(request.headers),
+                headers=headers,
                 data=request.body or None,
                 allow_redirects=False,
             ) as answer:
@@ -299,6 +351,8 @@ class AiohttpTransport:
                     raise TransportError(f"malformed response: {error}") from error
         except aiohttp.ClientError as error:
             raise _classified(error) from error
+        except (ValueError, UnicodeError) as error:
+            raise TransportError(f"request failed: {error}") from error
 
 
 def _decoded(raw: Sequence[tuple[bytes, bytes]]) -> tuple[tuple[str, str], ...]:
