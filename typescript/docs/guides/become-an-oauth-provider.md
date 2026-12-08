@@ -664,7 +664,8 @@ configuration, and check the host against a list you trust before keying
 anything on it.
 
 The Hono adapters answer `400 invalid_request`, before `resolve` runs, when the
-URL names another host than the `Host` header, and, under `@hono/node-server`,
+URL names another host than the `Host` header or a host name ending in `.`,
+and, under `@hono/node-server`,
 when an absolute-form target arrives with no `Host` header, as HTTP/1.0
 allows. They compare the host and port, never the scheme. A request your own
 code builds, such as `app.request("/path")`, carries no `Host` header and is
