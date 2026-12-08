@@ -213,7 +213,8 @@ attempt against it spend seconds of CPU or gigabytes of memory. Returning
 `false` declines the hash, which reads to the user as a wrong password, the
 same as the built-in PBKDF2 verifier's caps. The ceilings below match the Rust
 port's built-in verifiers; lower them to the largest cost your old system
-actually stored.
+actually stored. The Rust and Go verifiers also run at most four checks at once;
+put a similar limit around a verifier that can use this much CPU or memory.
 
 ### bcrypt (the common case)
 
@@ -236,33 +237,61 @@ const bcryptVerifier: LegacyPasswordVerifier = {
 };
 ```
 
+### A strict PHC reader for argon2 and scrypt
+
+`parsePhc` is lenient: it keeps the last of a repeated parameter and puts no
+limit on the salt or hash. Before trusting a cost, read the string strictly.
+Accept only the parameters you expect, each exactly once, as plain decimals,
+with the same size limits the built-in PBKDF2 verifier uses:
+
+```ts ignore
+import { parsePhc } from "@udibo/oauth2/identity/migration";
+
+function strictPhc(phc: string, id: RegExp, names: string[]) {
+  if (phc.length > 2048) return null;
+  const parsed = parsePhc(phc);
+  if (!parsed || !id.test(parsed.id) || !parsed.salt || !parsed.hash) {
+    return null;
+  }
+  if (parsed.salt.length > 1024) return null;
+  if (parsed.hash.length < 16 || parsed.hash.length > 64) return null;
+  const segment = phc
+    .split("$")
+    .find((field) => field.includes("=") && !field.startsWith("v="));
+  const pairs = segment?.split(",") ?? [];
+  if (pairs.length !== names.length) return null;
+  const params: Record<string, number> = {};
+  for (const pair of pairs) {
+    const match = /^([a-z]+)=(0|[1-9]\d{0,8})$/i.exec(pair);
+    if (!match || !names.includes(match[1]) || match[1] in params) return null;
+    params[match[1]] = Number(match[2]);
+  }
+  return { salt: parsed.salt, hash: parsed.hash, params };
+}
+```
+
 ### argon2
 
 ```ts ignore
 import { verify as argon2Verify } from "@node-rs/argon2";
-import {
-  type LegacyPasswordVerifier,
-  parsePhc,
-} from "@udibo/oauth2/identity/migration";
+import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
 
 const MAX_ARGON2_MEMORY_KIB = 262_144;
 const MAX_ARGON2_ITERATIONS = 10;
 const MAX_ARGON2_PARALLELISM = 16;
 
-function withinBound(value: string | undefined, max: number): boolean {
-  return value !== undefined && /^\d{1,9}$/.test(value) && Number(value) <= max;
-}
-
 const argon2Verifier: LegacyPasswordVerifier = {
   id: "argon2",
   canVerify: (phc) => {
-    const parsed = parsePhc(phc);
+    const parsed = strictPhc(phc, /^argon2(id|i|d)$/, ["m", "t", "p"]);
+    if (!parsed) return false;
+    const { m, t, p } = parsed.params;
     return (
-      parsed !== null &&
-      /^argon2(id|i|d)$/.test(parsed.id) &&
-      withinBound(parsed.params.m, MAX_ARGON2_MEMORY_KIB) &&
-      withinBound(parsed.params.t, MAX_ARGON2_ITERATIONS) &&
-      withinBound(parsed.params.p, MAX_ARGON2_PARALLELISM)
+      m <= MAX_ARGON2_MEMORY_KIB &&
+      t >= 1 &&
+      t <= MAX_ARGON2_ITERATIONS &&
+      p >= 1 &&
+      p <= MAX_ARGON2_PARALLELISM
     );
   },
   verify: (password, phc) => argon2Verify(phc, password).catch(() => false),
@@ -271,32 +300,26 @@ const argon2Verifier: LegacyPasswordVerifier = {
 
 ### scrypt
 
-`parsePhc` gives you the parameters and salt/hash bytes; feed them to your
-scrypt dependency and compare. scrypt needs about `128 × N × r` bytes, and `p`
-multiplies its CPU time:
+Feed the strictly read parameters and salt/hash bytes to your scrypt dependency
+and compare. scrypt needs about `128 × N × r` bytes, and `r × p` multiplies
+its CPU time:
 
 ```ts ignore
 import { scrypt, timingSafeEqual } from "node:crypto";
-import {
-  type LegacyPasswordVerifier,
-  parsePhc,
-} from "@udibo/oauth2/identity/migration";
+import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
 
 const MAX_SCRYPT_MEMORY_BYTES = 256 * 1024 * 1024;
+const MAX_SCRYPT_BLOCK_SIZE = 32;
 const MAX_SCRYPT_PARALLELISM = 4;
 
 function scryptParams(phc: string) {
-  const parsed = parsePhc(phc);
-  if (parsed?.id !== "scrypt" || !parsed.salt || !parsed.hash) return null;
-  if (parsed.hash.length < 16 || parsed.hash.length > 64) return null;
-  const N = parsed.params.ln
-    ? 2 ** Number(parsed.params.ln)
-    : Number(parsed.params.N);
-  const r = Number(parsed.params.r);
-  const p = Number(parsed.params.p);
-  if (![N, r, p].every((n) => Number.isSafeInteger(n) && n > 0)) return null;
+  const parsed = strictPhc(phc, /^scrypt$/, ["ln", "r", "p"]);
+  if (!parsed) return null;
+  const { ln, r, p } = parsed.params;
+  if (ln < 1 || ln > 30 || r < 1 || p < 1) return null;
+  if (r > MAX_SCRYPT_BLOCK_SIZE || p > MAX_SCRYPT_PARALLELISM) return null;
+  const N = 2 ** ln;
   if (128 * N * r > MAX_SCRYPT_MEMORY_BYTES) return null;
-  if (p > MAX_SCRYPT_PARALLELISM) return null;
   return { salt: parsed.salt, hash: parsed.hash, N, r, p };
 }
 
@@ -312,7 +335,7 @@ const scryptVerifier: LegacyPasswordVerifier = {
         password,
         salt,
         hash.length,
-        { N, r, p, maxmem: MAX_SCRYPT_MEMORY_BYTES + 1024 * 1024 },
+        { N, r, p, maxmem: 128 * r * (N + p + 2) },
         (err, dk) => {
           resolve(!err && timingSafeEqual(dk, hash));
         },
