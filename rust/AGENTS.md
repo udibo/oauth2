@@ -78,8 +78,12 @@ build; set it locally to match.
 - Releases are automatic, like TypeScript's: after Rust CI passes on main,
   `.github/workflows/rust-release.yml` bumps each crate with a `feat`, `fix`,
   `perf`, `revert`, `chore(deps)` or breaking commit since its last release
-  (`release-plz.toml`), commits the versions and `CHANGELOG.md` files, and
-  publishes. `test:`, `ci:`, `docs:` and other `chore:` commits release
+  (`release-plz.toml`), commits the versions and `CHANGELOG.md` files, then
+  starts itself again by `workflow_dispatch`, and that run publishes:
+  crates.io trusted publishing refuses the `workflow_run` trigger. If a
+  publish fails, running the workflow on main (on request) publishes what is
+  unpublished.
+  `test:`, `ci:`, `docs:` and other `chore:` commits release
   nothing. Releases stay off unless the repository variable
   `RUST_RELEASE_ENABLED` is `true`. Never publish by hand or change that
   variable without an explicit request. Rust commits never cut a TypeScript
