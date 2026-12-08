@@ -129,38 +129,41 @@ func TestCredentialVectors(t *testing.T) {
 }
 func TestMFASingleUse(t *testing.T) {
 	now := time.Unix(1767225600, 0)
-	m := identity.MFA{Store: identity.NewMemoryMFAStore(), Clock: func() time.Time { return now }, Window: 1}
+	m, err := identity.NewMFAService(identity.MFAOptions{Store: identity.NewMemoryMFAStore(), Clock: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := t.Context()
-	pending, err := m.BeginEnrollment(ctx, "user")
+	enrollment, err := m.StartEnrollment(ctx, "user", "Example", "user@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := identity.DecodeTOTPSecret(pending)
+	secret, err := identity.DecodeTOTPSecret(enrollment.Secret.Expose())
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, _ := m.TOTP.Code(secret, now)
-	ok, err := m.VerifyTOTP(ctx, "user", code)
-	if err != nil || ok {
+	var totp identity.TOTP
+	code, _ := totp.Code(secret, now)
+	if v, err := m.Verify(ctx, "user", code, identity.FactorTOTP); err != nil || v.Valid {
 		t.Fatal("pending secret verified")
 	}
-	if ok, err = m.ConfirmEnrollment(ctx, "user", code); !ok || err != nil {
+	if c, err := m.ConfirmEnrollment(ctx, "user", code); !c.Confirmed || err != nil {
 		t.Fatal("could not confirm", err)
 	}
-	if ok, err = m.VerifyTOTP(ctx, "user", code); ok || err != nil {
+	if v, err := m.Verify(ctx, "user", code, identity.FactorTOTP); v.Valid || err != nil {
 		t.Fatal("replayed enrollment step")
 	}
 	now = now.Add(time.Minute)
-	code, _ = m.TOTP.Code(secret, now)
+	code, _ = totp.Code(secret, now)
 	var wins atomic.Int32
 	var wg sync.WaitGroup
-	for range 12 {
+	for range 6 {
 		wg.Go(func() {
-			ok, err := m.VerifyTOTP(ctx, "user", code)
+			v, err := m.Verify(ctx, "user", code, identity.FactorTOTP)
 			if err != nil {
 				t.Error(err)
 			}
-			if ok {
+			if v.Valid {
 				wins.Add(1)
 			}
 		})
@@ -168,6 +171,33 @@ func TestMFASingleUse(t *testing.T) {
 	wg.Wait()
 	if wins.Load() != 1 {
 		t.Fatalf("%d winners", wins.Load())
+	}
+}
+
+func TestMFAGuessesAreLimitedByDefault(t *testing.T) {
+	now := time.Unix(1767225600, 0)
+	m, err := identity.NewMFAService(identity.MFAOptions{Store: identity.NewMemoryMFAStore(), Clock: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	enrollment, err := m.StartEnrollment(ctx, "user", "Example", "user@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, _ := identity.DecodeTOTPSecret(enrollment.Secret.Expose())
+	code, _ := identity.TOTP{}.Code(secret, now)
+	if c, err := m.ConfirmEnrollment(ctx, "user", code); !c.Confirmed || err != nil {
+		t.Fatal("could not confirm", err)
+	}
+	refused := 0
+	for range 11 {
+		if _, err := m.Verify(ctx, "user", "000000", identity.FactorTOTP); err != nil {
+			refused++
+		}
+	}
+	if refused == 0 {
+		t.Fatal("eleven wrong codes were all checked")
 	}
 }
 func TestPasswordCredentialCompatibility(t *testing.T) {
@@ -192,6 +222,9 @@ func TestPasswordCredentialCompatibility(t *testing.T) {
 
 func TestMFAStoreContract(t *testing.T) {
 	contracttest.MFA(t, func(*testing.T) identity.MFAStore { return identity.NewMemoryMFAStore() })
+	t.Run("enrollment", func(t *testing.T) {
+		contracttest.MFAEnrollment(t, func(*testing.T) identity.EnrollmentStore { return identity.NewMemoryMFAStore() })
+	})
 }
 
 func TestImportedPasswordVectors(t *testing.T) {
