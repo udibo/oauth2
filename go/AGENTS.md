@@ -30,5 +30,5 @@ CI (`.github/workflows/go.yml`) runs these; run the ones your change reaches bef
 
 - Tokens, codes and secrets are `oauth2.Secret`. Wrap library-generated values with the unexported `secret()`, never `MustSecret` on remote, store or request input; stores persist `Stored` forms.
 - A guide's Go code block is marked `<!-- example: <file>/<Decl> -->` and must equal that declaration's source; edit the example, then copy it.
-- Releases are tagged automatically from Conventional Commits when the module changes; never tag by hand. Test, CI and docs-only commits use `test:`, `ci:` or `docs:` so they release nothing.
+- Releases are tagged automatically from Conventional Commits when the module changes, and the release job adds each one to `CHANGELOG.md`; never tag or edit the changelog by hand. Test, CI and docs-only commits use `test:`, `ci:` or `docs:` so they release nothing.
 - Docs and examples must not explain how to build multi-tenant identity-as-a-service on this module.

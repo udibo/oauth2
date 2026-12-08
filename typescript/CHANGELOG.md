@@ -1,3 +1,9 @@
+## [0.114.3](https://github.com/udibo/oauth2/compare/0.114.2...0.114.3) (2026-12-08)
+
+### Bug Fixes
+
+* refuse dot segments in BFF proxy paths and evict the oldest pending sign-in ([#797](https://github.com/udibo/oauth2/issues/797)) ([7a45ac5](https://github.com/udibo/oauth2/commit/7a45ac578d84be44b6695df77ec65e6e40dd2998))
+
 ## [0.114.2](https://github.com/udibo/oauth2/compare/0.114.1...0.114.2) (2026-12-07)
 
 ### Bug Fixes

@@ -279,27 +279,48 @@ function assertSafeSegment(segment: string): void {
   }
 }
 
+// A router that matched the raw path would forward a resolved one that climbs
+// out of its mount, so dot segments are refused before `URL` resolves them.
+function assertNoDotSegments(requestUrl: string): void {
+  const path = requestUrl
+    .replace(/^[a-z][a-z\d+.-]*:[/\\]*[^/\\?#]*/i, "")
+    .split(/[?#]/, 1)[0] as string;
+  for (const segment of path.split(/[/\\]/)) {
+    let decoded = segment;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      continue;
+    }
+    if (decoded === "." || decoded === "..") {
+      throw new TypeError("proxy path has a dot segment");
+    }
+  }
+}
+
 /**
  * Maps an inbound request URL onto the configured upstream base.
  *
  * The base is fixed at configuration time and only the path and query travel
- * with the request, so the target can never be steered by the caller. `URL`
- * resolves dot segments (percent-encoded ones included) while parsing, so what
- * remains to defend against is a segment that only becomes `../` once an
- * upstream server decodes it again — see {@link assertSafeSegment}.
+ * with the request, so the target can never be steered by the caller. A path
+ * segment that is `.` or `..` (percent-encoded too) is refused rather than
+ * resolved, and so is a segment that only becomes `../` once an upstream
+ * server decodes it again — see {@link assertSafeSegment}.
  *
  * Query strings are merged rather than replaced: a parameter pinned on the
  * target survives every request and **wins** over an inbound parameter of the
  * same name, so a browser cannot override what the mount configured.
  *
  * @param stripPrefix Mount prefix removed from the path before joining.
- * @throws {TypeError} If a path segment has a malformed escape or hides `..`.
+ * @throws {TypeError} If a path segment is `.` or `..`, has a malformed
+ *   escape, or hides `..`.
  */
 export function resolveProxyUrl(
   base: URL,
   requestUrl: string,
   stripPrefix?: string,
 ): URL {
+  assertNoDotSegments(requestUrl);
   const inbound = new URL(requestUrl);
   let path = inbound.pathname;
 

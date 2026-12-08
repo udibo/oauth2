@@ -175,7 +175,7 @@ func New(o Options) (*Handler, error) {
 		return nil, errors.New("BFF return path must stay on its origin")
 	}
 	if o.AuthRequests == nil && o.EncryptedCookies == nil && o.ResolveAuthRequests == nil {
-		o.AuthRequests, err = oauth2.NewMemoryAuthRequestStorage(o.Clock, 10000)
+		o.AuthRequests, err = oauth2.NewMemoryAuthRequestStorage(o.Clock, oauth2.DefaultMaxAuthRequests)
 		if err != nil {
 			return nil, err
 		}

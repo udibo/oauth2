@@ -141,6 +141,8 @@ pub enum ProxyPathError {
     MalformedEscape,
     /// A segment decodes to a separator next to `..`.
     HiddenDotSegment,
+    /// A segment is `.` or `..` (percent-encoded too).
+    DotSegment,
 }
 
 impl fmt::Display for ProxyPathError {
@@ -149,6 +151,7 @@ impl fmt::Display for ProxyPathError {
             Self::InvalidUrl => "proxy request URL is not a valid URL",
             Self::MalformedEscape => "proxy path segment has a malformed escape sequence",
             Self::HiddenDotSegment => "proxy path segment hides a dot segment",
+            Self::DotSegment => "proxy path has a dot segment",
         })
     }
 }
@@ -393,22 +396,44 @@ fn assert_safe_segment(segment: &str) -> Result<(), ProxyPathError> {
     Ok(())
 }
 
+// A router that matched the raw path would forward a resolved one that climbs
+// out of its mount, so dot segments are refused before the URL parser
+// resolves them.
+fn assert_no_dot_segments(request_url: &str) -> Result<(), ProxyPathError> {
+    let after_scheme = request_url
+        .find("://")
+        .map_or(request_url, |index| &request_url[index + 3..]);
+    let Some(path_start) = after_scheme.find(['/', '\\', '?', '#']) else {
+        return Ok(());
+    };
+    let rest = &after_scheme[path_start..];
+    let path = rest.split(['?', '#']).next().unwrap_or("");
+    for segment in path.split(['/', '\\']) {
+        let decoded = decode_segment(segment).unwrap_or_default();
+        if decoded == "." || decoded == ".." {
+            return Err(ProxyPathError::DotSegment);
+        }
+    }
+    Ok(())
+}
+
 /// Maps an inbound request URL onto the proxy's upstream `base`. Only the
-/// path and query travel, so the caller cannot steer the target; the URL
-/// parser resolves dot segments (encoded ones too), and a segment that
-/// would become `..` once an upstream decodes it again is refused. The
+/// path and query travel, so the caller cannot steer the target; a `.` or
+/// `..` segment (encoded too) is refused rather than resolved, and so is a
+/// segment that would become `..` once an upstream decodes it again. The
 /// base's query parameters replace inbound ones of the same name.
 /// `conformance/vectors/bff-proxy-url.json` pins it.
 ///
 /// # Errors
 ///
-/// A [`ProxyPathError`] for an unparsable URL, a malformed escape or a
-/// hidden dot segment.
+/// A [`ProxyPathError`] for an unparsable URL, a dot segment, a malformed
+/// escape or a hidden dot segment.
 pub fn resolve_proxy_url(
     base: &Url,
     request_url: &str,
     strip_prefix: Option<&str>,
 ) -> Result<Url, ProxyPathError> {
+    assert_no_dot_segments(request_url)?;
     let inbound = Url::parse(request_url).map_err(|_| ProxyPathError::InvalidUrl)?;
     let mut path = inbound.path();
     if let Some(prefix) = strip_prefix {

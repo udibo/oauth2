@@ -71,6 +71,27 @@ func TestProxyPolicy(t *testing.T) {
 			t.Fatalf("%s reached upstream", k)
 		}
 	}
+	kept := opts
+	kept.Proxy.KeepPrefix = true
+	kept.Proxy.ForwardHeaders = nil
+	keptHandler, err := bff.New(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/docs/../admin", "/docs/%2e%2e/admin", "/docs/..\\admin", "/docs/./doc"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		keptHandler.ServeHTTP(w, r)
+		if w.Code != 400 {
+			t.Fatal(path, w.Code, w.Body)
+		}
+	}
+	select {
+	case r := <-observed:
+		t.Fatal("dot segment reached upstream", r.URL.Path)
+	default:
+	}
 	for _, path := range []string{"/auth", "/docs/../api", "//other", "/"} {
 		opts.Proxy.MountPath = path
 		if _, err := bff.New(opts); err == nil {

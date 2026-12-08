@@ -50,6 +50,18 @@ fn refuses_an_unparsable_request_url() {
     );
 }
 
+#[test]
+fn refuses_an_origin_form_target_that_climbs_out_of_its_mount() {
+    let base = Url::parse("https://api.example.com").unwrap();
+    for target in ["/api/../admin", "/api/%2E%2E/admin", "/api/.\\x", "/api/."] {
+        assert_eq!(
+            resolve_proxy_url(&base, target, None),
+            Err(ProxyPathError::DotSegment),
+            "{target}"
+        );
+    }
+}
+
 fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
     let mut map = HeaderMap::new();
     for (name, value) in pairs {

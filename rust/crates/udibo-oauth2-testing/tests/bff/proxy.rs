@@ -453,14 +453,21 @@ fn forwards_the_request_body() {
 }
 
 #[test]
-fn keeps_encoded_dot_segments_under_the_target_base() {
+fn refuses_dot_segments_before_they_reach_the_target() {
     let s = setup(IdpMode::Issues);
     let upstream = Upstream::ok();
     let proxied = Proxied::api(&s.bff, &upstream);
+    let value = seed(s.store.as_ref());
 
-    proxied.send(get("/api/things/%2e%2e/secret", &seed(s.store.as_ref())));
-
-    assert_eq!(first_url(&upstream), "https://api.example.test/v1/secret");
+    for path in [
+        "/api/things/%2e%2e/secret",
+        "/api/../admin",
+        "/api/./things",
+    ] {
+        let response = proxied.send(get(path, &value));
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
+    }
+    assert!(upstream.calls().is_empty());
 }
 
 #[test]

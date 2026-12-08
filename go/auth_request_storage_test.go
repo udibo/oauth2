@@ -38,9 +38,6 @@ func TestAuthRequestIsolationAndExpiry(t *testing.T) {
 		t.Fatal("write aliases caller")
 	}
 	got.MaxAge = oauth2.MaxAgeSeconds(2)
-	if err = s.Set(ctx, "b", row); err == nil {
-		t.Fatal("evicted live login")
-	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err = s.Take(cancelled, "a"); !errors.Is(err, context.Canceled) {
@@ -57,5 +54,11 @@ func TestAuthRequestIsolationAndExpiry(t *testing.T) {
 	row.CreatedAt = at.UnixMilli()
 	if err = s.Set(ctx, "b", row); err != nil {
 		t.Fatal(err)
+	}
+	if err = s.Set(ctx, "c", row); err != nil {
+		t.Fatal("a full store refused a sign-in", err)
+	}
+	if got, err = s.Get(ctx, "b"); err != nil || got != nil {
+		t.Fatal("kept the oldest record beyond capacity")
 	}
 }

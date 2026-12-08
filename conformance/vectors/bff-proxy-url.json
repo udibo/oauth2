@@ -1,5 +1,5 @@
 {
-  "description": "How a BFF proxy maps an inbound request URL onto its upstream base (TypeScript: resolveProxyUrl; Rust: resolve_proxy_url). Only the inbound path and query travel: strip_prefix is removed when the path equals it or continues past it with a slash, dot segments (encoded ones too) resolve as the URL parser resolves them, and a segment that decodes to a separator around '..' or holds a malformed or non-UTF-8 escape is refused (error). The base's path is the root, its query parameters replace inbound ones of the same name and are appended after the rest (the query is then form-serialized), and the fragment is dropped. url is the WHATWG href.",
+  "description": "How a BFF proxy maps an inbound request URL onto its upstream base (TypeScript: resolveProxyUrl; Rust: resolve_proxy_url). Only the inbound path and query travel: strip_prefix is removed when the path equals it or continues past it with a slash, a path segment that is '.' or '..' (percent-encoded, or split by a backslash, too) is refused rather than resolved, since a router that matched the raw path would otherwise forward a request that climbs out of its mount, and a segment that decodes to a separator around '..' or holds a malformed or non-UTF-8 escape is refused (error). The base's path is the root, its query parameters replace inbound ones of the same name and are appended after the rest (the query is then form-serialized), and the fragment is dropped. url is the WHATWG href.",
   "cases": [
     {
       "name": "maps path and query under the base",
@@ -50,39 +50,39 @@
       "url": "https://api.example.com/things"
     },
     {
-      "name": "dot segments resolve before mapping",
+      "name": "dot segments are refused",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/a/../b",
       "strip_prefix": "/api",
-      "url": "https://api.example.com/v1/b"
+      "error": "proxy path has a dot segment"
     },
     {
-      "name": "dot segments cannot climb above the request root",
+      "name": "dot segments cannot climb above the mount",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/../../etc/passwd",
       "strip_prefix": "/api",
-      "url": "https://api.example.com/v1/etc/passwd"
+      "error": "proxy path has a dot segment"
     },
     {
-      "name": "encoded dot segments resolve before mapping",
+      "name": "encoded dot segments are refused",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/a/%2e%2e/b",
       "strip_prefix": "/api",
-      "url": "https://api.example.com/v1/b"
+      "error": "proxy path has a dot segment"
     },
     {
-      "name": "mixed-case encoded dot segments resolve",
+      "name": "mixed-case encoded dot segments are refused",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/a/%2E%2e/b",
       "strip_prefix": "/api",
-      "url": "https://api.example.com/v1/b"
+      "error": "proxy path has a dot segment"
     },
     {
-      "name": "single encoded dot resolves",
+      "name": "single encoded dot is refused",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/a/%2e/b",
       "strip_prefix": "/api",
-      "url": "https://api.example.com/v1/a/b"
+      "error": "proxy path has a dot segment"
     },
     {
       "name": "leading double slash stays a path",
@@ -105,11 +105,45 @@
       "url": "https://api.example.com/v1/things/1"
     },
     {
-      "name": "backslash dot segments resolve",
+      "name": "backslash dot segments are refused",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/a\\..\\b",
       "strip_prefix": "/api",
-      "url": "https://api.example.com/v1/b"
+      "error": "proxy path has a dot segment"
+    },
+    {
+      "name": "raw single dot is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/./x",
+      "strip_prefix": "/api",
+      "error": "proxy path has a dot segment"
+    },
+    {
+      "name": "dot segment that climbs out of a kept prefix is refused",
+      "base": "https://api.example.com",
+      "request_url": "http://localhost/api/../admin",
+      "error": "proxy path has a dot segment"
+    },
+    {
+      "name": "trailing dot segment is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a/..",
+      "strip_prefix": "/api",
+      "error": "proxy path has a dot segment"
+    },
+    {
+      "name": "dots inside a segment are forwarded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a..b/.well/...",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/a..b/.well/..."
+    },
+    {
+      "name": "a dot segment in the query is forwarded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/x?p=../y",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/x?p=../y"
     },
     {
       "name": "absolute-form request target keeps only path and query",
