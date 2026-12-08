@@ -57,6 +57,7 @@ from udibo.oauth2.client._checks import (
 from udibo.oauth2.client._http import upstream
 from udibo.oauth2.client.base import (
     SIGNED_OUT,
+    LoginRedirect,
     LogoutRedirect,
     SessionState,
     UserInfoClaims,
@@ -181,10 +182,9 @@ class AuthorizationServerEndpoints:
 
 
 @dataclass(frozen=True, slots=True)
-class AuthorizationRedirect:
+class AuthorizationRedirect(LoginRedirect):
     """Where to send the browser to sign in, and the ``state`` the callback must carry."""
 
-    url: str
     state: str
 
 
@@ -424,7 +424,17 @@ class DirectClient:
     # Lifetime ---------------------------------------------------------------
 
     async def aclose(self) -> None:
-        """Close the HTTP transport this client created; one it was given stays open."""
+        """Let shared exchanges in flight finish, then close the transport this client created.
+
+        A transport the client was given stays open.
+        """
+        flights: list[asyncio.Future[Any]] = [
+            flight
+            for flight in (self._discovery, self._refresh, *self._callbacks.values())
+            if flight is not None
+        ]
+        if flights:
+            await asyncio.gather(*flights, return_exceptions=True)
         self._closed = True
         owned, self._owned_transport = self._owned_transport, None
         if owned is not None:
@@ -785,7 +795,7 @@ class DirectClient:
         if refusal is not None:
             self._emit(ErrorEvent(refusal))
             raise refusal
-        result = await self.exchange_authorization_code(code, state)
+        result = await self.exchange_authorization_code(code, state, origin=origin)
         tokens = await self._save_tokens(result.raw, version)
         self._emit(AuthenticatedEvent(tokens))
         return AuthorizationCallbackResult(tokens, _in_app_return_to(result.return_to))
@@ -1272,7 +1282,7 @@ class DirectClient:
         async def authorized() -> Response:
             added = self._authorization_headers(tokens, request.method.upper(), request.url)
             names = {name for name, _ in added}
-            headers = (*((n, v) for n, v in request.headers if n not in names), *added)
+            headers = (*((n, v) for n, v in request.headers if n.lower() not in names), *added)
             response = await send(
                 Request(method=request.method, url=request.url, headers=headers, body=request.body)
             )
@@ -1725,6 +1735,10 @@ def _in_app_return_to(value: str | None) -> str | None:
 
 def _callback_pairs(params: CallbackParams) -> list[tuple[str, str]]:
     if isinstance(params, str):
+        if "://" in params.split("?", 1)[0]:
+            raise TypeError(
+                "pass the callback's query string or its (name, value) pairs, not its URL"
+            )
         return list(URLSearchParams(params).items())
     if isinstance(params, Mapping):
         raise TypeError(
@@ -1747,13 +1761,16 @@ def _first(pairs: list[tuple[str, str]], name: str) -> str | None:
 
 
 def _authorization_response_error(code: str, pairs: list[tuple[str, str]]) -> OAuth2Error:
-    description = _first(pairs, "error_description")
+    error = _http.build_reported_error(
+        code, _first(pairs, "error_description"), _first(pairs, "error_uri")
+    )
+    if error.detail:
+        return error
     return upstream(
         OAuth2Error(
-            description if description is not None else "authorization error",
-            code=code,
-            detail=description,
-            error_uri=_first(pairs, "error_uri") or None,
+            "authorization error",
+            code=error.code,
+            error_uri=error.error_uri,
         )
     )
 
@@ -1777,18 +1794,7 @@ def _refresh_token_of(response: Mapping[str, object]) -> Secret | None:
 
 def _response_to_bundle(response: Mapping[str, object], now: datetime) -> TokenBundle:
     token_type = response.get("token_type")
-    expires_in = response.get("expires_in")
-    expires_at: datetime | None = None
-    if (
-        not isinstance(expires_in, bool)
-        and isinstance(expires_in, (int, float))
-        and math.isfinite(expires_in)
-        and expires_in != 0
-    ):
-        try:
-            expires_at = now + timedelta(seconds=expires_in)
-        except OverflowError:
-            expires_at = None
+    expires_at = _expires_at(response.get("expires_in"), now)
     scope = response.get("scope")
     id_token = response.get("id_token")
     return TokenBundle(
@@ -1800,3 +1806,29 @@ def _response_to_bundle(response: Mapping[str, object], now: datetime) -> TokenB
         scope=scope if isinstance(scope, str) else None,
         id_token=Secret(id_token) if isinstance(id_token, str) else None,
     )
+
+
+_DECIMAL_SECONDS: Final = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+
+
+def _expires_at(expires_in: object, now: datetime) -> datetime | None:
+    """When a token expires, or ``None`` unless ``expires_in`` is a positive number of seconds.
+
+    A JSON number or a decimal string counts, as in TypeScript; anything else,
+    zero, a negative value or a deadline past what a ``datetime`` holds leaves
+    the expiry unknown.
+    """
+    if isinstance(expires_in, bool):
+        return None
+    if isinstance(expires_in, (int, float)) or (
+        isinstance(expires_in, str) and _DECIMAL_SECONDS.fullmatch(expires_in)
+    ):
+        seconds = float(expires_in)
+    else:
+        return None
+    if not (seconds > 0 and math.isfinite(seconds * 1000)):
+        return None
+    try:
+        return now + timedelta(seconds=seconds)
+    except OverflowError:
+        return None

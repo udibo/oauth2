@@ -27,18 +27,21 @@ _P256_BYTES = 32
 class DpopKey:
     """A P-256 key pair a client proves possession of.
 
+    Build one with :func:`generate_dpop_key`, or from a P-256 private key the
+    application keeps: ``DpopKey(private_key)``.
+
     Attributes:
         private_key: The private key proofs are signed with.
         public_jwk: The public key as a JWK (``kty``, ``crv``, ``x``, ``y``),
-            sent in each proof's header.
+            derived from ``private_key`` and sent in each proof's header.
 
     """
 
     private_key: ec.EllipticCurvePrivateKey = field(repr=False)
-    public_jwk: Mapping[str, str]
+    public_jwk: Mapping[str, str] = field(init=False)
 
     def __post_init__(self) -> None:
-        """Refuse a key that is not P-256, and derive nothing else.
+        """Refuse a key that is not P-256 and derive the public JWK.
 
         Raises:
             TypeError: When ``private_key`` is not a P-256 private key.
@@ -49,22 +52,19 @@ class DpopKey:
             key.curve, ec.SECP256R1
         ):
             raise TypeError("a DPoP key must be a P-256 (ES256) private key")
-        object.__setattr__(self, "public_jwk", MappingProxyType(dict(self.public_jwk)))
-
-
-def generate_dpop_key() -> DpopKey:
-    """Generate a fresh P-256 key pair for DPoP."""
-    private = ec.generate_private_key(ec.SECP256R1())
-    numbers = private.public_key().public_numbers()
-    return DpopKey(
-        private_key=private,
-        public_jwk={
+        numbers = key.public_key().public_numbers()
+        jwk = {
             "kty": "EC",
             "crv": "P-256",
             "x": encode_base64url(numbers.x.to_bytes(_P256_BYTES, "big")),
             "y": encode_base64url(numbers.y.to_bytes(_P256_BYTES, "big")),
-        },
-    )
+        }
+        object.__setattr__(self, "public_jwk", MappingProxyType(jwk))
+
+
+def generate_dpop_key() -> DpopKey:
+    """Generate a fresh P-256 key pair for DPoP."""
+    return DpopKey(ec.generate_private_key(ec.SECP256R1()))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, eq=False)
