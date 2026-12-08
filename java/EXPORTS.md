@@ -284,7 +284,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `BffEndpoints` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `AuthorizationCallbackResult` | CodeExchange, from DirectClient.callback | Available |
 | `AuthorizationRedirect` | the String URL DirectClient.authorize returns; state stays in AuthRequestStorage | Available |
-| `AuthorizedRequest` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `AuthorizedRequest` | an http.HttpRequest passed to DirectClient.authorizeResourceRequest or sendResource | Available |
 | `AuthorizationServerEndpoints` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `DeviceAuthorizationOptions` | the Scope argument of DirectClient.startDeviceAuthorization | Available |
 | `DirectClient` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |

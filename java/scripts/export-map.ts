@@ -74,6 +74,7 @@ const implemented: Record<string, string> = {
   generateDpopKey: "DpopKey.generate()",
   createDpopProof: "DpopKey.proof(method, target, accessToken, nonce, clock)",
   DpopProofClaims: "the arguments of DpopKey.proof",
+  AuthorizedRequest: "an http.HttpRequest passed to DirectClient.authorizeResourceRequest or sendResource",
   AuthRequestRecord: "AuthRequestRecord (record; maxAge is a Presence<Long>, createdAt an Instant)",
   AuthRequestStorage: "AuthRequestStorage (interface; methods throw Exception)",
   MemoryAuthRequestStorage: "MemoryAuthRequestStorage (clear() removes only expired records, as Go's does)",

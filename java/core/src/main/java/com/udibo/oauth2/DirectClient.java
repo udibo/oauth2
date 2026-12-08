@@ -818,6 +818,120 @@ public final class DirectClient {
         && !Expiry.isJwtExpired(exp, true, clock.instant(), Duration.ZERO);
   }
 
+  /** Default cap on a protected resource's response body, 1 MiB. */
+  public static final int DEFAULT_MAX_RESOURCE_RESPONSE_BYTES = 1 << 20;
+
+  /**
+   * Adds a token to a request for a trusted resource origin: {@code Authorization: Bearer} for a
+   * bearer token on a client without a DPoP key, or {@code Authorization: DPoP} with a fresh proof
+   * for a DPoP token on a client with one.
+   *
+   * @param request the request, which must target {@code resourceOrigin}
+   * @param resourceOrigin the resource's origin, such as {@code https://api.example}
+   * @param token the token
+   * @return the request with its credentials
+   * @throws IllegalArgumentException when the token is expired, the origin is unsafe or not an
+   *     origin, the request targets another origin, or the token's type does not match the client
+   */
+  public HttpRequest authorizeResourceRequest(
+      HttpRequest request, String resourceOrigin, ClientToken token) {
+    return authorizeResourceRequest(request, resourceOrigin, token, null);
+  }
+
+  private HttpRequest authorizeResourceRequest(
+      HttpRequest request, String resourceOrigin, ClientToken token, @Nullable String nonce) {
+    Instant expiresAt = token.expiresAt();
+    if (token.accessToken().isEmpty()
+        || (expiresAt != null && !clock.instant().isBefore(expiresAt))) {
+      throw new IllegalArgumentException("the access token is missing or expired");
+    }
+    checkEndpoint(resourceOrigin, allowLoopbackHttp);
+    URI origin = URI.create(resourceOrigin);
+    URI target = request.uri();
+    if ((origin.getRawPath() != null
+            && !origin.getRawPath().isEmpty()
+            && !origin.getRawPath().equals("/"))
+        || origin.getRawQuery() != null
+        || !origin.getScheme().equals(target.getScheme())
+        || !java.util.Objects.equals(origin.getRawAuthority(), target.getRawAuthority())
+        || target.getRawFragment() != null) {
+      throw new IllegalArgumentException("the request does not target the resource origin");
+    }
+    HttpHeaders.Builder headers = request.headers().toBuilder().remove("DPoP");
+    DpopKey key = dpopKey;
+    if (token.tokenType().equalsIgnoreCase("DPoP") && key != null) {
+      headers.set(
+          "DPoP",
+          key.proof(request.method(), target.toString(), token.accessToken(), nonce, clock));
+      headers.set("Authorization", "DPoP " + token.accessToken().expose());
+    } else if (token.tokenType().equalsIgnoreCase("Bearer") && key == null) {
+      headers.set("Authorization", "Bearer " + token.accessToken().expose());
+    } else {
+      throw new IllegalArgumentException("the token's type does not match the client's binding");
+    }
+    return request.toBuilder().headers(headers.build()).build();
+  }
+
+  /**
+   * Sends a request to a trusted resource origin with the token's credentials. A DPoP client
+   * answered {@code 401} with {@code use_dpop_nonce} and one {@code DPoP-Nonce} retries once with a
+   * fresh proof carrying the nonce. Redirects are not followed.
+   *
+   * @param request the request, which must target {@code resourceOrigin}
+   * @param resourceOrigin the resource's origin
+   * @param token the token
+   * @return the resource's response, read up to {@link #DEFAULT_MAX_RESOURCE_RESPONSE_BYTES}
+   * @throws IllegalArgumentException as {@link #authorizeResourceRequest} does
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the transport fails
+   */
+  public HttpResponse sendResource(HttpRequest request, String resourceOrigin, ClientToken token)
+      throws Exception {
+    HttpLimits limits = new HttpLimits(requestTimeout, DEFAULT_MAX_RESOURCE_RESPONSE_BYTES);
+    HttpResponse response =
+        transport.send(authorizeResourceRequest(request, resourceOrigin, token), limits);
+    if (dpopKey == null
+        || response.status() != 401
+        || !Challenges.reportsError(
+            response.headers().all("WWW-Authenticate"), "DPoP", "use_dpop_nonce")) {
+      return response;
+    }
+    List<String> nonces = response.headers().all("DPoP-Nonce");
+    if (nonces.size() != 1 || nonces.get(0).isEmpty()) {
+      return response;
+    }
+    return transport.send(
+        authorizeResourceRequest(request, resourceOrigin, token, nonces.get(0)), limits);
+  }
+
+  /**
+   * Sends a request like {@link #sendResource}, and when the resource answers {@code 401} with an
+   * {@code invalid_token} challenge for the token's scheme and the token has a refresh token,
+   * refreshes once and retries with the new token. The caller persists the returned token even when
+   * the retried response is an error, and serializes refreshes for each session.
+   *
+   * @param request the request, which must target {@code resourceOrigin}
+   * @param resourceOrigin the resource's origin
+   * @param token the token
+   * @return the response and the token to keep
+   * @throws UpstreamOAuth2Exception when the refresh fails
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the transport fails
+   */
+  public ResourceResponse sendResourceWithRefresh(
+      HttpRequest request, String resourceOrigin, ClientToken token) throws Exception {
+    HttpResponse response = sendResource(request, resourceOrigin, token);
+    Secret refreshToken = token.refreshToken();
+    if (response.status() != 401
+        || refreshToken == null
+        || !Challenges.reportsError(
+            response.headers().all("WWW-Authenticate"), token.tokenType(), "invalid_token")) {
+      return new ResourceResponse(response, token);
+    }
+    ClientToken rotated = refresh(refreshToken, null);
+    return new ResourceResponse(sendResource(request, resourceOrigin, rotated), rotated);
+  }
+
   /** Waits between device token polls. */
   @FunctionalInterface
   public interface Sleeper {
