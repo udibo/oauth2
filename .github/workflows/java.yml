@@ -40,6 +40,11 @@ jobs:
       # coverage floors, and Javadoc with doclint. Dependency verification and
       # locking apply to every resolution.
       - run: ./gradlew build spotlessCheck --no-configuration-cache
+      - name: Build a clean consumer against the locally staged artifacts
+        run: |
+          ./gradlew -p build-deps/http-error/java publishAllPublicationsToStagingRepository --no-configuration-cache
+          ./gradlew publishAllPublicationsToStagingRepository --no-configuration-cache
+          ./gradlew -p consumer run
   export-map:
     runs-on: ubuntu-latest
     timeout-minutes: 5

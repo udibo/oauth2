@@ -35,6 +35,10 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
 
 - `./gradlew build spotlessCheck`: Error Prone, NullAway (JSpecify mode),
   `-Xlint:all -Werror`, tests, JaCoCo floors and Javadoc with doclint.
+- The clean-consumer check: stage udibo-http-error and every udibo-oauth2
+  artifact to local Maven layouts, then `./gradlew -p consumer run` builds a
+  small JPMS application from them (`consumer/settings.gradle.kts` has the
+  commands). Nothing is uploaded anywhere.
 - `node scripts/export-map.ts --check`.
 - `java scripts/ReleaseAge.java . */` and OSV-Scanner over every lockfile.
 
