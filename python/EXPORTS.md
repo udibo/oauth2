@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 217 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 223 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -423,11 +423,11 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `AccountLockout` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `AccountLockoutOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `LockoutFailureResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `LockoutRecord` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `LockoutRecord` | `udibo.oauth2.identity.LockoutRecord` | Available |
 | `LockoutStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `LockoutStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryLockoutStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryLockoutStoreOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `LockoutStore` | `udibo.oauth2.identity.LockoutStore` | Available |
+| `MemoryLockoutStore` | `udibo.oauth2.identity.MemoryLockoutStore` | Available |
+| `MemoryLockoutStoreOptions` | keyword arguments of `udibo.oauth2.identity.MemoryLockoutStore` | Available |
 | `IdentityEvent` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `IdentityEventHook` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `SignInCodeFailureReason` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -918,8 +918,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runOtpStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `RateLimitStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.RateLimitStoreContract` | Available |
 | `runRateLimitStoreContractTests` | subclass `udibo.oauth2.testing.contract.RateLimitStoreContract` as a pytest class | Available |
-| `LockoutStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runLockoutStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `LockoutStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.LockoutStoreContract` | Available |
+| `runLockoutStoreContractTests` | subclass `udibo.oauth2.testing.contract.LockoutStoreContract` as a pytest class | Available |
 | `AuthRequestStorageContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.AuthRequestStorageContract` | Available |
 | `runAuthRequestStorageContractTests` | subclass `udibo.oauth2.testing.contract.AuthRequestStorageContract` as a pytest class | Available |
 | `DiscoveryCacheContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DiscoveryCacheContract` | Available |

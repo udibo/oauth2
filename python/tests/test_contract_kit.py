@@ -1086,3 +1086,72 @@ def test_fails_a_rate_limit_store_that_reads_then_writes(pytester: pytest.Pytest
         """,
         ["test_gives_every_concurrent_hit_its_own_count"],
     )
+
+
+def test_fails_a_lockout_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.identity import LockoutRecord
+        from udibo.oauth2.testing.contract import LockoutStoreContract
+
+        class ReadThenWrite:
+            def __init__(self):
+                self.records = {}
+
+            async def get(self, user_id, now, /):
+                return self.records.get(user_id)
+
+            async def increment(self, user_id, now, /):
+                record = self.records.get(user_id)
+                await asyncio.sleep(0)
+                if record is None or (record.locked_until is not None and record.locked_until <= now):
+                    following = LockoutRecord(1)
+                else:
+                    following = LockoutRecord(record.failures + 1, record.locked_until)
+                self.records[user_id] = following
+                return following
+
+            async def set(self, user_id, record, /):
+                self.records[user_id] = record
+
+            async def lock(self, user_id, record, now, /):
+                current = self.records.get(user_id)
+                await asyncio.sleep(0)
+                if current is None or current.failures < record.failures:
+                    return None
+                if current.locked_until is not None and current.locked_until > now:
+                    return current.locked_until
+                self.records[user_id] = LockoutRecord(current.failures, record.locked_until)
+                return record.locked_until
+
+            async def release(self, user_id, max_attempts, now, /):
+                current = self.records.get(user_id)
+                await asyncio.sleep(0)
+                if current is None:
+                    return
+                if current.locked_until is not None and current.locked_until <= now:
+                    return
+                failures = current.failures - 1
+                if failures <= 0:
+                    self.records.pop(user_id, None)
+                elif current.locked_until is not None and failures >= max_attempts:
+                    self.records[user_id] = LockoutRecord(failures, current.locked_until)
+                else:
+                    self.records[user_id] = LockoutRecord(failures)
+
+            async def clear(self, user_id, /):
+                self.records.pop(user_id, None)
+
+        class TestBroken(LockoutStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        [
+            "test_increment_gives_concurrent_failures_their_own_count",
+            "test_increment_gives_concurrent_attempts_on_a_lock_their_own_count",
+            "test_lock_gives_concurrent_locks_one_end",
+            "test_release_takes_back_one_per_release_among_attempts",
+            "test_release_takes_back_one_per_concurrent_release",
+        ],
+    )

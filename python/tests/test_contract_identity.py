@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
-from udibo.oauth2.identity import MemoryRateLimitStore, RateLimitStore
-from udibo.oauth2.testing.contract import RateLimitStoreContract
+from udibo.oauth2.identity import (
+    LockoutStore,
+    MemoryLockoutStore,
+    MemoryRateLimitStore,
+    RateLimitStore,
+)
+from udibo.oauth2.testing.contract import LockoutStoreContract, RateLimitStoreContract
 
 
 class TestMemoryRateLimitStore(RateLimitStoreContract):
     async def make_store(self) -> RateLimitStore:
         return MemoryRateLimitStore()
+
+
+class TestMemoryLockoutStore(LockoutStoreContract):
+    async def make_store(self) -> LockoutStore:
+        return MemoryLockoutStore()
