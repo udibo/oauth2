@@ -63,6 +63,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: release-plz update --manifest-path rust/Cargo.toml --config rust/release-plz.toml
+      - name: Move the agent skill to the released version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --manifest-path rust/Cargo.toml \
+            | jq -r '.packages[] | select(.name == "udibo-oauth2") | .version')
+          sed -i -E \
+            -e "s/^  version: \"[^\"]*\"\$/  version: \"$version\"/" \
+            -e "s/^  targets: \"udibo-oauth2@[^\"]*\"\$/  targets: \"udibo-oauth2@$version\"/" \
+            -e "s/version = \"=[^\"]*\"/version = \"=$version\"/g" \
+            rust/crates/udibo-oauth2/skills/udibo-oauth2-rust/SKILL.md
       # [skip ci] keeps the release commit from starting another run. The
       # TypeScript and Go releases often commit to main while this job runs,
       # so the commit is rebased onto them; a newer commit that changes rust/

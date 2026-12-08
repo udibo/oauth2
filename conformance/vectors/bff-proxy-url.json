@@ -1,5 +1,5 @@
 {
-  "description": "How a BFF proxy maps an inbound request URL onto its upstream base (TypeScript: resolveProxyUrl; Rust: resolve_proxy_url). Only the inbound path and query travel: strip_prefix is removed when the path equals it or continues past it with a slash, a path segment that is '.' or '..' (percent-encoded, or split by a backslash, too) is refused rather than resolved, since a router that matched the raw path would otherwise forward a request that climbs out of its mount, and a segment that decodes to a separator around '..' or holds a malformed or non-UTF-8 escape is refused (error). The base's path is the root, its query parameters replace inbound ones of the same name and are appended after the rest (the query is then form-serialized), and the fragment is dropped. url is the WHATWG href.",
+  "description": "How a BFF proxy maps an inbound request URL onto its upstream base (TypeScript: resolveProxyUrl; Rust: resolve_proxy_url). Only the inbound path and query travel: strip_prefix is removed when the path equals it or continues past it with a slash, a path segment that is '.' or '..' (percent-encoded, or split by a backslash, too) is refused rather than resolved, since a router that matched the raw path would otherwise forward a request that climbs out of its mount, and a segment that decodes to a separator around '..', to '..' before a ';' path parameter, or to '..' after a second decode, or holds a malformed or non-UTF-8 escape is refused (error). A request URL with any C0 control character or DEL is refused rather than having tabs and newlines stripped, and so is one whose scheme is not followed by '//'. The base's path is the root, its query parameters replace inbound ones of the same name and are appended after the rest (the query is then form-serialized), and the fragment is dropped. url is the WHATWG href.",
   "cases": [
     {
       "name": "maps path and query under the base",
@@ -181,11 +181,18 @@
       "error": "proxy path segment hides a dot segment"
     },
     {
-      "name": "double-encoded dot segment stays encoded",
+      "name": "double-encoded dot segment is refused",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/%252e%252e/secret",
       "strip_prefix": "/api",
-      "url": "https://api.example.com/v1/%252e%252e/secret"
+      "error": "proxy path segment hides a dot segment"
+    },
+    {
+      "name": "a segment that does not decode twice is forwarded encoded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a%25zz",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/a%25zz"
     },
     {
       "name": "malformed escape is refused",
@@ -284,6 +291,55 @@
       "request_url": "http://localhost/api/x",
       "strip_prefix": "/api",
       "url": "http://127.0.0.1:8080/v1/x"
+    },
+    {
+      "name": "a tab inside a dot segment is refused, not stripped",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/.\t./admin",
+      "strip_prefix": "/api",
+      "error": "proxy path has a control character"
+    },
+    {
+      "name": "a line feed inside a dot segment is refused, not stripped",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/.\n./admin",
+      "strip_prefix": "/api",
+      "error": "proxy path has a control character"
+    },
+    {
+      "name": "a carriage return in the path is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a\rb",
+      "strip_prefix": "/api",
+      "error": "proxy path has a control character"
+    },
+    {
+      "name": "a NUL in the path is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a\u0000b",
+      "strip_prefix": "/api",
+      "error": "proxy path has a control character"
+    },
+    {
+      "name": "a request URL without // after the scheme is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http:/localhost/api/../admin?x=://",
+      "strip_prefix": "/api",
+      "error": "invalid inbound URL"
+    },
+    {
+      "name": "a dot segment with a path parameter is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/..;x/admin",
+      "strip_prefix": "/api",
+      "error": "proxy path segment hides a dot segment"
+    },
+    {
+      "name": "an encoded dot segment with a path parameter is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/%2e%2e;x/admin",
+      "strip_prefix": "/api",
+      "error": "proxy path segment hides a dot segment"
     }
   ]
 }

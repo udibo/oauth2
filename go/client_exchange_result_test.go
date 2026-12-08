@@ -58,7 +58,7 @@ func TestStoredExchangeResultAndAuthenticationAge(t *testing.T) {
 		claim any
 		limit uint64
 		want  bool
-	}{{int64(875), 65, true}, {int64(874), 65, false}, {int64(1060), 0, true}, {int64(1061), 0, false}, {nil, 0, false}, {"1000", 30, false}} {
+	}{{int64(875), 65, true}, {int64(874), 65, false}, {int64(1060), 0, true}, {int64(1061), 0, false}, {int64(340), 0, true}, {int64(339), 0, false}, {nil, 0, false}, {"1000", 30, false}} {
 		ageClaim = tc.claim
 		target, err := c.AuthorizeStoredWithOptions(t.Context(), store, "browser", redirect, oauth2.StoredAuthorizationOptions{Scope: testScope(t, "openid"), MaxAge: oauth2.MaxAgeSeconds(tc.limit), ReturnTo: "/dashboard", ReplacesSession: oauth2.MustSecret("previous"), ScopeForwarded: new(false)})
 		if err != nil {

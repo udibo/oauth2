@@ -275,6 +275,21 @@ scenarios:
         server: upstream
         expect: { count: 0 }
 
+  - id: bff.proxy.csrf-on-safe-method
+    title: With CSRF at the library default, a proxied GET without the x-csrf header is refused with 403 and never reaches the upstream
+    steps:
+      - *sign-in
+      - *items
+      - browser: GET /api/items
+        kind: fetch
+        initiator: same-origin
+        expect:
+          status: 403
+          json: { error: csrf_validation_failed }
+      - received: GET /v1/items
+        server: upstream
+        expect: { count: 0 }
+
   - id: bff.proxy.forwards-body
     title: A proxied POST with the x-csrf header reaches the upstream with its body and content type, and the upstream's status comes back
     steps:

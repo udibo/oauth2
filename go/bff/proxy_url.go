@@ -14,6 +14,9 @@ func ResolveProxyURL(base, request, stripPrefix string) (*url.URL, error) {
 	if err != nil || target == nil || target.Host == "" || target.User != nil || target.Scheme != "https" && target.Scheme != "http" {
 		return nil, errors.New("invalid upstream base")
 	}
+	if strings.ContainsFunc(request, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return nil, errors.New("proxy path has a control character")
+	}
 	// For HTTP(S) special URLs the browser treats raw backslashes in the path
 	// as separators. Never apply that transform to the query.
 	pathPart, tail, hasQuery := strings.Cut(request, "?")
@@ -43,10 +46,8 @@ func ResolveProxyURL(base, request, stripPrefix string) (*url.URL, error) {
 		if decoded == "." || decoded == ".." {
 			return nil, errors.New("proxy path has a dot segment")
 		}
-		for _, component := range strings.FieldsFunc(decoded, func(r rune) bool { return r == '/' || r == '\\' }) {
-			if component == ".." {
-				return nil, errors.New("proxy path segment hides a dot segment")
-			}
+		if hidesDotSegment(decoded) {
+			return nil, errors.New("proxy path segment hides a dot segment")
 		}
 		stack = append(stack, p)
 	}
@@ -120,4 +121,23 @@ func ResolveProxyURL(base, request, stripPrefix string) (*url.URL, error) {
 	}
 	target.RawQuery = strings.Join(query, "&")
 	return target, nil
+}
+
+// hidesDotSegment reports a decoded segment that an upstream could still
+// read as "..": around a decoded separator, before a ";" path parameter, or
+// after decoding it once more.
+func hidesDotSegment(decoded string) bool {
+	climbs := func(s string) bool {
+		for _, component := range strings.FieldsFunc(s, func(r rune) bool { return r == '/' || r == '\\' }) {
+			if before, _, _ := strings.Cut(component, ";"); before == ".." {
+				return true
+			}
+		}
+		return false
+	}
+	if climbs(decoded) {
+		return true
+	}
+	again, err := url.PathUnescape(decoded)
+	return err == nil && again != decoded && climbs(again)
 }

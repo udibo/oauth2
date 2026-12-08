@@ -195,8 +195,9 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 	if err != nil || !canonicalCompactJWS(compact) {
 		return nil, nil
 	}
+	load := r.load
 	for attempt := 0; attempt < 2; attempt++ {
-		entry, err := r.keys.Resolve(ctx, r.options.Issuer, r.load)
+		entry, err := r.keys.Resolve(ctx, r.options.Issuer, load)
 		if err != nil {
 			e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
 			return nil, e
@@ -213,6 +214,17 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 			return nil, nil
 		}
 		r.keys.forget(r.options.Issuer, entry)
+		// A failed refetch keeps the known keys cached for another TTL, so
+		// tokens with unknown kids do not each start a fetch while the key
+		// endpoint is down.
+		previous := entry.Metadata
+		load = func(ctx context.Context) (json.RawMessage, error) {
+			fetched, err := r.load(ctx)
+			if err != nil && ctx.Err() == nil {
+				return previous, nil
+			}
+			return fetched, err
+		}
 	}
 	return nil, nil
 }

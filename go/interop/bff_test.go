@@ -87,7 +87,7 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 	send := func(method, path, site string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, browser+path, nil)
-		if path == "/auth/session" || method == "POST" {
+		if path == "/auth/session" || strings.HasPrefix(path, "/api/") || method == "POST" {
 			r.Header.Set("x-csrf", "1")
 		}
 		if site != "" {

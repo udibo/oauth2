@@ -119,6 +119,7 @@ func TestSignedInBrowserReachesEachRouteByScope(t *testing.T) {
 		{"/api/admin", true, 403},
 		{"/api/me", false, 403},
 		{"/remote-api/items", true, 200},
+		{"/remote-api/items", false, 403},
 	} {
 		got := b.call(http.MethodGet, origin+tc.path, tc.csrf)
 		if got.Code != tc.want {

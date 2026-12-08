@@ -215,23 +215,23 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DeviceAuthorizationResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
 | `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |
-| `challengeMethods` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `CODE_VERIFIER_MAX_LENGTH` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `CODE_VERIFIER_MIN_LENGTH` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `CODE_VERIFIER_PATTERN` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `generateCodeChallenge` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `generateCodeVerifier` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `generateState` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `getChallengeMethod` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `validateCodeChallenge` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `validateCodeVerifier` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `verifyCodeChallenge` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ChallengeMethod` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ChallengeMethods` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `encodeBasicAuth` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `parseBasicAuth` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `tryParseBasicAuth` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `BasicAuth` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `challengeMethods` | Pkce.CHALLENGE_METHODS | Available |
+| `CODE_VERIFIER_MAX_LENGTH` | Pkce.CODE_VERIFIER_MAX_LENGTH | Available |
+| `CODE_VERIFIER_MIN_LENGTH` | Pkce.CODE_VERIFIER_MIN_LENGTH | Available |
+| `CODE_VERIFIER_PATTERN` | Pkce.isValidCodeVerifier(String) (no regex is exported) | Available |
+| `generateCodeChallenge` | Pkce.codeChallenge(Secret) | Available |
+| `generateCodeVerifier` | Pkce.generateCodeVerifier() (returns a Secret) | Available |
+| `generateState` | Pkce.generateState() | Available |
+| `getChallengeMethod` | Pkce.challengeMethod(Map, String) | Available |
+| `validateCodeChallenge` | Pkce.isValidCodeChallenge(String, String) | Available |
+| `validateCodeVerifier` | Pkce.isValidCodeVerifier(String) | Available |
+| `verifyCodeChallenge` | Pkce.verifyCodeChallenge(Secret, String, String) (constant time) | Available |
+| `ChallengeMethod` | Pkce.ChallengeMethod | Available |
+| `ChallengeMethods` | Map<String, Pkce.ChallengeMethod> | Available |
+| `encodeBasicAuth` | BasicAuth.encode(String, Secret) and BasicAuth.encode(String, String) | Available |
+| `parseBasicAuth` | BasicAuth.parse(String) | Available |
+| `tryParseBasicAuth` | BasicAuth.tryParse(String) | Available |
+| `BasicAuth` | BasicAuth (record; pass is a Secret) | Available |
 | `checkRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `isRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `matchRedirectUri` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |

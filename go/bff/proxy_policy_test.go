@@ -53,8 +53,10 @@ func TestProxyPolicy(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	if w := send("POST", "/docs/doc", false); w.Code != 403 {
-		t.Fatal(w.Code)
+	for _, method := range []string{"GET", "HEAD", "POST"} {
+		if w := send(method, "/docs/doc", false); w.Code != 403 {
+			t.Fatal(method, "without the CSRF header:", w.Code)
+		}
 	}
 	if w := send("GET", "/api/doc", true); w.Code != 404 {
 		t.Fatal(w.Code)
@@ -81,6 +83,7 @@ func TestProxyPolicy(t *testing.T) {
 	for _, path := range []string{"/docs/../admin", "/docs/%2e%2e/admin", "/docs/..\\admin", "/docs/./doc"} {
 		r := httptest.NewRequest("GET", path, nil)
 		r.AddCookie(cookie)
+		r.Header.Set("X-Check", "ok")
 		w := httptest.NewRecorder()
 		keptHandler.ServeHTTP(w, r)
 		if w.Code != 400 {

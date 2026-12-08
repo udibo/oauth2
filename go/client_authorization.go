@@ -231,7 +231,13 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 			return nil, ErrAuthenticationAge
 		}
 		age := float64(p.client.options.Clock().Unix()) - (float64(at.Unix()) + float64(at.Nanosecond())/1e9)
-		if age < -60 || limit > 0 && age > float64(limit)+60 {
+		// max_age=0 asks for a sign-in during this request, which lives at
+		// most authRequestLifetime; an older auth_time shows the issuer
+		// reused a session.
+		if limit == 0 {
+			limit = uint64(authRequestLifetime / time.Second)
+		}
+		if age < -60 || age > float64(limit)+60 {
 			return nil, ErrAuthenticationAge
 		}
 	}
