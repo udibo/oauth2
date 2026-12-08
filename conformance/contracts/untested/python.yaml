@@ -1,39 +1,9 @@
 # Contract cases Python lists but has not tagged yet, by the work that ports them.
 # The Python gate (pytest --contract-coverage) also requires every tagged case to pass.
 ids:
-  # auth-request-storage
-  - auth-request-storage/set-get-delete/returns-null-unknown-state
-  - auth-request-storage/set-get-delete/round-trips-every-field-stored
-  - auth-request-storage/set-get-delete/returns-recorded-maxage-null-null
-  - auth-request-storage/set-get-delete/keeps-records-under-different-states
-  - auth-request-storage/set-get-delete/deletes-record-leaves-others
-  - auth-request-storage/set-get-delete/clears-every-record
-  - auth-request-storage/set-get-delete/leaves-every-progress-record-place
-  - auth-request-storage/set-get-delete/removes-record-past-any-lifetime
-  - auth-request-storage/take/implemented
-  - auth-request-storage/take/returns-record-removes
-  - auth-request-storage/take/returns-null-unknown-state
-  - auth-request-storage/take/hands-record-exactly-n-concurrent
-  - auth-request-storage/take/hands-each-record-own-taker
-  - auth-request-storage/take-not-implemented-two-callbacks
-  - auth-request-storage/independent-handles/keeps-record-after-writer-closes
-  - auth-request-storage/independent-handles/hands-record-exactly-n-handles
-  - auth-request-storage/independent-handles-not-covered
   # code-exchange
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code
-  # discovery-cache
-  - discovery-cache/serves-fresh-entry-without-loading
-  - discovery-cache/does-not-keep-failed-load
-  - discovery-cache/gives-overlapping-caller-loads-metadata
-  - discovery-cache/gives-overlapping-caller-failed-loads
-  - discovery-cache/cancelling-follower-preserves-load
-  - discovery-cache/loads-not-coalesced-overlapping-callers
-  # dpop-replay-store
-  - dpop-replay-store/spends-key-once
-  - dpop-replay-store/spends-distinct-keys-independently
-  - dpop-replay-store/lets-exactly-concurrent-spends-key
-  - dpop-replay-store/spends-key-again-once-record
   # identity-user-store
   - identity-user-store/returns-undefined-unknown-lookup-keys
   - identity-user-store/creates-distinct-users-resolves-each
@@ -209,13 +179,6 @@ ids:
   - token-flow-store/deletebysubject/leaves-other-subjects-other-purposes
   - token-flow-store/deletebysubject/no-op-pair-has-no
   - token-flow-store/deletebysubject/keeps-already-consumed-record-so
-  # token-reader
-  - token-reader/echoes-back-access-token-was
-  - token-reader/projects-client-token-was-issued
-  - token-reader/projects-user-token-was-issued
-  - token-reader/exposes-granted-scope
-  - token-reader/exposes-expiry-date-token-carries
-  - token-reader/resolves-undefined-tokens-cannot-validate
   # token-rotation
   - token-rotation/answers-refresh-loses-claim-concurrent
   - token-rotation/answers-replay-arrives-rotation-held
@@ -255,3 +218,20 @@ inapplicable:
     requires:
       - token-rotation/independent-handles/rotates-token-after-writer-closes
       - token-rotation/independent-handles/one-successor-n-handles
+  - id: discovery-cache/loads-not-coalesced-overlapping-callers
+    reason: MemoryDiscoveryCache shares one load among overlapping callers.
+    requires:
+      - discovery-cache/gives-overlapping-caller-loads-metadata
+      - discovery-cache/gives-overlapping-caller-failed-loads
+      - discovery-cache/cancelling-follower-preserves-load
+  - id: auth-request-storage/take-not-implemented-two-callbacks
+    reason: Python's auth request stores take atomically.
+    requires:
+      - auth-request-storage/take/hands-record-exactly-n-concurrent
+      - auth-request-storage/take/hands-each-record-own-taker
+      - auth-request-storage/independent-handles/hands-record-exactly-n-handles
+  - id: auth-request-storage/independent-handles-not-covered
+    reason: The tests' sqlite3 reference store runs these cases, with a separate connection per handle.
+    requires:
+      - auth-request-storage/independent-handles/keeps-record-after-writer-closes
+      - auth-request-storage/independent-handles/hands-record-exactly-n-handles

@@ -24,6 +24,7 @@ Race cases start concurrent tasks on one event loop.
 """
 
 from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS
+from udibo.oauth2.testing.contract.auth_request_storage import AuthRequestStorageContract
 from udibo.oauth2.testing.contract.authorization_code import (
     AuthorizationCodeServiceContract,
     AuthorizationCodeServices,
@@ -43,6 +44,8 @@ from udibo.oauth2.testing.contract.device_code_exchange import (
     DeviceCodeExchangeContract,
     DeviceCodeExchangeServices,
 )
+from udibo.oauth2.testing.contract.discovery_cache import DiscoveryCacheContract
+from udibo.oauth2.testing.contract.dpop_replay_store import DpopReplayStoreContract
 from udibo.oauth2.testing.contract.dpop_token_storage import (
     DpopTokenStorageContract,
     DpopTokenStorageServices,
@@ -52,6 +55,7 @@ from udibo.oauth2.testing.contract.token_exchange import (
     TokenExchangeServices,
 )
 from udibo.oauth2.testing.contract.token_policy import TokenGeneratorContract, TokenPolicyContract
+from udibo.oauth2.testing.contract.token_reader import TokenReaderContract, TokenReaderFixture
 from udibo.oauth2.testing.contract.token_rotation import (
     TokenRotationBarriers,
     TokenRotationContract,
@@ -66,6 +70,7 @@ from udibo.oauth2.testing.contract.user import UserServiceContract
 
 __all__ = [
     "CONCURRENT_CALLERS",
+    "AuthRequestStorageContract",
     "AuthorizationCodeServiceContract",
     "AuthorizationCodeServices",
     "ClientServiceContract",
@@ -79,12 +84,16 @@ __all__ = [
     "DeviceCodeExchangeBarriers",
     "DeviceCodeExchangeContract",
     "DeviceCodeExchangeServices",
+    "DiscoveryCacheContract",
+    "DpopReplayStoreContract",
     "DpopTokenStorageContract",
     "DpopTokenStorageServices",
     "TokenExchangeContract",
     "TokenExchangeServices",
     "TokenGeneratorContract",
     "TokenPolicyContract",
+    "TokenReaderContract",
+    "TokenReaderFixture",
     "TokenRotationBarriers",
     "TokenRotationContract",
     "TokenRotationServices",

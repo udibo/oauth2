@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 183 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 213 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -74,13 +74,13 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `satisfiesAuthenticationRequest` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `TokenReader` | `udibo.oauth2.server.TokenReader` | Available |
 | `DPOP_SIGNING_ALGORITHMS` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `MemoryDpopReplayStore` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
+| `MemoryDpopReplayStore` | `udibo.oauth2.server.MemoryDpopReplayStore` | Available |
 | `verifyDpopProof` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `DpopNonceOptions` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `DpopOptions` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `DpopProof` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `DpopProofTarget` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `DpopReplayStore` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
+| `DpopReplayStore` | `udibo.oauth2.server.DpopReplayStore` | Available |
 | `checkRedirectUriPattern` | `udibo.oauth2.server.check_redirect_uri_pattern` | Available |
 | `isRedirectUriPattern` | `udibo.oauth2.server.is_redirect_uri_pattern` | Available |
 | `matchRedirectUri` | `udibo.oauth2.server.match_redirect_uri` | Available |
@@ -301,29 +301,29 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `DpopKey` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `DpopProofClaims` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `generateDpopKey` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `DEFAULT_DISCOVERY_TTL_MS` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `DiscoveryCache` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `DiscoveryCacheEntry` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `MemoryDiscoveryCache` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `MemoryDiscoveryCacheOptions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `udibo.oauth2.client.DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Available |
+| `DEFAULT_DISCOVERY_TTL_MS` | `udibo.oauth2.client.DEFAULT_DISCOVERY_TTL` (a `timedelta`) | Available |
+| `DiscoveryCache` | `udibo.oauth2.client.DiscoveryCache` | Available |
+| `DiscoveryCacheEntry` | `udibo.oauth2.client.DiscoveryCacheEntry` | Available |
+| `MemoryDiscoveryCache` | `udibo.oauth2.client.MemoryDiscoveryCache` | Available |
+| `MemoryDiscoveryCacheOptions` | keyword arguments of `udibo.oauth2.client.MemoryDiscoveryCache` | Available |
 | `AuthenticatedEvent` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `ErrorEvent` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `LoggedOutEvent` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `OAuth2ClientEvent` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `OAuth2ClientEventListener` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `TokenRefreshedEvent` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `AuthRequestRecord` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `AuthRequestStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `MemoryAuthRequestStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `MemoryAuthRequestStorageOptions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `AuthRequestRecord` | `udibo.oauth2.client.AuthRequestRecord` | Available |
+| `AuthRequestStorage` | `udibo.oauth2.client.AuthRequestStorage` | Available |
+| `MemoryAuthRequestStorage` | `udibo.oauth2.client.MemoryAuthRequestStorage` | Available |
+| `MemoryAuthRequestStorageOptions` | keyword arguments of `udibo.oauth2.client.MemoryAuthRequestStorage` | Available |
 | `MemoryRefreshTokenStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `MemoryTokenStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `RefreshTokenStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `restoreAuthRequestRecord` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `restoreAuthRequestRecord` | `udibo.oauth2.client.restore_auth_request_record` | Available |
 | `restoreTokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `StoredAuthRequestRecord` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `storedAuthRequestRecord` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `StoredAuthRequestRecord` | `udibo.oauth2.client.StoredAuthRequestRecord` | Available |
+| `storedAuthRequestRecord` | `udibo.oauth2.client.stored_auth_request_record` | Available |
 | `StoredTokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `storedTokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `TokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
@@ -481,12 +481,12 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `oidcProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `OidcProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `AzpPolicy` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `DEFAULT_DISCOVERY_TTL_MS` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `DiscoveryCache` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `DiscoveryCacheEntry` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryDiscoveryCache` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryDiscoveryCacheOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `udibo.oauth2.client.DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Available |
+| `DEFAULT_DISCOVERY_TTL_MS` | `udibo.oauth2.client.DEFAULT_DISCOVERY_TTL` (a `timedelta`) | Available |
+| `DiscoveryCache` | `udibo.oauth2.client.DiscoveryCache` | Available |
+| `DiscoveryCacheEntry` | `udibo.oauth2.client.DiscoveryCacheEntry` | Available |
+| `MemoryDiscoveryCache` | `udibo.oauth2.client.MemoryDiscoveryCache` | Available |
+| `MemoryDiscoveryCacheOptions` | keyword arguments of `udibo.oauth2.client.MemoryDiscoveryCache` | Available |
 | `googleProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `GoogleProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `githubProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
@@ -882,9 +882,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `TokenPolicyContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenPolicyContract` | Available |
 | `runTokenExchangeContractTests` | subclass `udibo.oauth2.testing.contract.TokenExchangeContract` as a pytest class | Available |
 | `TokenExchangeContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenExchangeContract` | Available |
-| `DpopReplayStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `DpopReplayStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DpopReplayStoreContract` | Available |
 | `DpopTokenStorageContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DpopTokenStorageContract` | Available |
-| `runDpopReplayStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runDpopReplayStoreContractTests` | subclass `udibo.oauth2.testing.contract.DpopReplayStoreContract` as a pytest class | Available |
 | `runDpopTokenStorageContractTests` | subclass `udibo.oauth2.testing.contract.DpopTokenStorageContract` as a pytest class | Available |
 | `RotationTokenStore` | `udibo.oauth2.testing.contract.ContractTokenStore` | Available |
 | `runTokenRotationContractTests` | subclass `udibo.oauth2.testing.contract.TokenRotationContract` as a pytest class | Available |
@@ -899,9 +899,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `DeviceCodeExchangeContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DeviceCodeExchangeContract` | Available |
 | `DeviceCodeExchangeContractServices` | `udibo.oauth2.testing.contract.DeviceCodeExchangeServices` | Available |
 | `runDeviceCodeExchangeContractTests` | subclass `udibo.oauth2.testing.contract.DeviceCodeExchangeContract` as a pytest class | Available |
-| `runTokenReaderContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenReaderContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenReaderContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runTokenReaderContractTests` | subclass `udibo.oauth2.testing.contract.TokenReaderContract` as a pytest class | Available |
+| `TokenReaderContractFixture` | `udibo.oauth2.testing.contract.TokenReaderFixture` | Available |
+| `TokenReaderContractOptions` | methods of `udibo.oauth2.testing.contract.TokenReaderContract` | Available |
 | `AuthorizationCodeServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.AuthorizationCodeServiceContract` | Available |
 | `runAuthorizationCodeServiceContractTests` | subclass `udibo.oauth2.testing.contract.AuthorizationCodeServiceContract` as a pytest class | Available |
 | `DeviceAuthorizationServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DeviceAuthorizationServiceContract` | Available |
@@ -920,10 +920,10 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runRateLimitStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `LockoutStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runLockoutStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthRequestStorageContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runAuthRequestStorageContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DiscoveryCacheContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runDiscoveryCacheContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AuthRequestStorageContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.AuthRequestStorageContract` | Available |
+| `runAuthRequestStorageContractTests` | subclass `udibo.oauth2.testing.contract.AuthRequestStorageContract` as a pytest class | Available |
+| `DiscoveryCacheContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DiscoveryCacheContract` | Available |
+| `runDiscoveryCacheContractTests` | subclass `udibo.oauth2.testing.contract.DiscoveryCacheContract` as a pytest class | Available |
 | `runTenantContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TenantContractClient` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TenantContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |

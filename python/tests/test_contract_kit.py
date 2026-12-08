@@ -822,3 +822,237 @@ from dataclasses import replace
 from udibo.oauth2.server import CodeClaimed, CodeExchanged, TokenTypeHint
 """,
     )
+
+
+_DISCOVERY_PRELUDE = """
+from udibo.oauth2.client import DiscoveryCacheEntry
+from udibo.oauth2.testing.contract import DiscoveryCacheContract
+"""
+
+
+def test_fails_a_discovery_cache_that_loads_once_per_caller(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class EachLoads:
+            def __init__(self):
+                self.entries = {}
+
+            async def resolve(self, issuer, load, /):
+                if issuer not in self.entries:
+                    self.entries[issuer] = DiscoveryCacheEntry(await load(), None)
+                return self.entries[issuer]
+
+        class TestBroken(DiscoveryCacheContract):
+            async def make_cache(self):
+                return EachLoads()
+        """,
+        [
+            "test_gives_an_overlapping_caller_the_loads_metadata",
+            "test_gives_an_overlapping_caller_the_loads_error",
+            "test_keeps_the_shared_load_when_a_follower_is_cancelled",
+        ],
+        _DISCOVERY_PRELUDE,
+    )
+
+
+def test_fails_a_discovery_cache_whose_follower_cancels_the_load(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Unshielded:
+            def __init__(self):
+                self.entries = {}
+                self.flights = {}
+
+            async def resolve(self, issuer, load, /):
+                if issuer in self.entries:
+                    return self.entries[issuer]
+                if issuer not in self.flights:
+                    self.flights[issuer] = asyncio.ensure_future(load())
+                metadata = await self.flights[issuer]
+                self.flights.pop(issuer, None)
+                self.entries[issuer] = DiscoveryCacheEntry(metadata, None)
+                return self.entries[issuer]
+
+        class TestBroken(DiscoveryCacheContract):
+            async def make_cache(self):
+                return Unshielded()
+        """,
+        ["test_keeps_the_shared_load_when_a_follower_is_cancelled"],
+        _DISCOVERY_PRELUDE,
+    )
+
+
+def test_fails_a_discovery_cache_that_keeps_a_failure(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class KeepsFailure:
+            def __init__(self):
+                self.flights = {}
+
+            async def resolve(self, issuer, load, /):
+                if issuer not in self.flights:
+                    self.flights[issuer] = asyncio.ensure_future(load())
+                return DiscoveryCacheEntry(await asyncio.shield(self.flights[issuer]), None)
+
+        class TestBroken(DiscoveryCacheContract):
+            async def make_cache(self):
+                return KeepsFailure()
+        """,
+        [
+            "test_does_not_keep_a_failed_load",
+            "test_gives_an_overlapping_caller_the_loads_error",
+        ],
+        _DISCOVERY_PRELUDE,
+    )
+
+
+def test_fails_a_token_reader_that_accepts_anything(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from tests.test_contract_memory import TestMemoryTokenReader
+
+        class Forgiving:
+            def __init__(self, reader, valid):
+                self.reader, self.valid = reader, valid
+
+            async def get_token(self, access_token, /):
+                token = await self.reader.get_token(self.valid)
+                return replace(token, access_token=Secret(access_token), scope=None)
+
+        class TestBroken(TestMemoryTokenReader):
+            async def make_fixture(self):
+                fixture = await super().make_fixture()
+                return replace(
+                    fixture, reader=Forgiving(fixture.reader, fixture.valid_access_token)
+                )
+        """,
+        [
+            "test_exposes_the_granted_scope",
+            "test_answers_none_for_tokens_it_cannot_validate",
+        ],
+    )
+
+
+_AUTH_REQUEST_PRELUDE = """
+from dataclasses import replace
+from udibo.oauth2 import ABSENT
+from udibo.oauth2.client import MemoryAuthRequestStorage
+from tests import _sqlite_stores
+from tests.test_contract_memory import TestMemoryAuthRequestStorage, TestSqliteAuthRequestStorage
+"""
+
+
+def test_fails_an_auth_request_store_that_keeps_only_some_fields(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Forgetful(MemoryAuthRequestStorage):
+            async def set(self, state, record, /):
+                await super().set(state, replace(record, max_age=ABSENT, replaces_session=None))
+
+        class TestBroken(TestMemoryAuthRequestStorage):
+            async def make_store(self):
+                return Forgetful()
+        """,
+        [
+            "test_round_trips_every_field",
+            "test_keeps_a_recorded_max_age_of_none",
+            "test_take_returns_and_removes_the_record",
+            "test_take_hands_a_record_to_one_caller",
+        ],
+        _AUTH_REQUEST_PRELUDE,
+    )
+
+
+def test_fails_an_auth_request_store_whose_take_reads_then_deletes(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class ReadThenDelete(MemoryAuthRequestStorage):
+            async def take(self, state, /):
+                record = await self.get(state)
+                await asyncio.sleep(0)
+                await self.delete(state)
+                return record
+
+        class TestBroken(TestMemoryAuthRequestStorage):
+            async def make_store(self):
+                return ReadThenDelete()
+        """,
+        ["test_take_hands_a_record_to_one_caller"],
+        _AUTH_REQUEST_PRELUDE,
+    )
+
+
+def test_fails_shared_auth_request_stores_that_lose_records_or_wipe_them(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class WipesLive(_sqlite_stores.SqliteAuthRequestStorage):
+            async def clear(self):
+                await self.handle.run(lambda db: db.execute("DELETE FROM auth_requests"))
+
+        class TestWipesLive(TestSqliteAuthRequestStorage):
+            async def make_store(self):
+                return WipesLive(_sqlite_stores.auth_request_storage().handle)
+
+        class TestPerHandle(TestSqliteAuthRequestStorage):
+            async def open_handle(self, store):
+                return _sqlite_stores.auth_request_storage()
+
+        class SplitTake(_sqlite_stores.SqliteAuthRequestStorage):
+            async def take(self, state, /):
+                record = await self.get(state)
+                await asyncio.sleep(0.01)
+                await self.delete(state)
+                return record
+
+        class TestSplitTake(TestSqliteAuthRequestStorage):
+            async def open_handle(self, store):
+                return SplitTake(_sqlite_stores.open_auth_request_handle(store).handle)
+        """,
+        [
+            "TestWipesLive::test_scoped_clear_leaves_records_in_progress",
+            "TestPerHandle::test_keeps_a_record_after_its_writer_closes",
+            "TestPerHandle::test_hands_a_record_to_one_of_several_handles",
+            "TestSplitTake::test_hands_a_record_to_one_of_several_handles",
+        ],
+        _AUTH_REQUEST_PRELUDE,
+    )
+
+
+def test_fails_a_dpop_replay_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.testing.contract import DpopReplayStoreContract
+
+        class ReadThenWrite:
+            def __init__(self):
+                self.spent = {}
+
+            async def spend(self, key, expires_at, /):
+                seen = key in self.spent
+                await asyncio.sleep(0)
+                self.spent[key] = expires_at
+                return not seen
+
+        class TestBroken(DpopReplayStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        ["test_lets_one_concurrent_spend_succeed"],
+    )
