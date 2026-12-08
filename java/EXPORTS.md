@@ -295,7 +295,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `IntrospectionResult` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `LoginOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `PollDeviceTokenOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `PrivateNetworkRefusedError` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
 | `VerifyIssuerOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `createDpopProof` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `DpopKey` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
