@@ -117,6 +117,16 @@ const implemented: Record<string, string> = {
   DpopReplayStore: "DpopReplayStore (interface; spend throws Exception)",
   runDpopReplayStoreContractTests: "udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface)",
   DpopReplayStoreContractOptions: "DpopReplayStoreContract.newStore() and clock()",
+  BEARER_TOKEN: "ResourceServer.BEARER_TOKEN (Pattern)",
+  DPOP_TOKEN: "ResourceServer.DPOP_TOKEN (Pattern)",
+  ResourceServer: "ResourceServer<C, U> (framework-neutral; authenticate(HttpRequest) returns the Token or throws OAuth2Exception with its challenge)",
+  ResourceServerOptions: "ResourceServer.Builder",
+  ResourceServerConstructor: "ResourceServer.builder(TokenReader)",
+  ResourceServerServices: "the TokenReader passed to ResourceServer.builder",
+  ResourceServerContext: "ResourceServer.Builder.origin; per-request services are separate ResourceServer instances",
+  AuthenticatedContext: "the Token<C, U> ResourceServer.authenticate returns",
+  CombinedTokenReader: "CombinedTokenReader<C, U>",
+  CombinedTokenReaderOptions: "the CombinedTokenReader constructor arguments",
   IntrospectionTokenReaderOptions: "IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient)",
 };
 
@@ -165,6 +175,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
     return ["Pending", issue(834)];
   }
   if (/^Bff/.test(name) || name === "VerifyIssuerOptions") return ["Pending", issue(748)];
+  if (/^(AuthorizationServer|AuthorizationCode)/.test(name)) return ["Pending", issue(742)];
   if (/^(Authorization|authorizationFromClaims|Organization)/.test(name)) return ["Pending", issue(739)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];
   if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
