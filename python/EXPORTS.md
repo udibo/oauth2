@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 325 available in Python, 8 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 329 available in Python, 8 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -279,9 +279,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `SessionState` | `udibo.oauth2.client.SessionState` | Available |
 | `SIGNED_OUT` | `udibo.oauth2.client.SIGNED_OUT` | Available |
 | `UserInfoClaims` | `udibo.oauth2.client.UserInfoClaims` | Available |
-| `BffClient` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `BffClientOptions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `BffEndpoints` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `BffClient` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `BffClientOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `BffEndpoints` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
 | `AuthorizationCallbackResult` | `udibo.oauth2.client.AuthorizationCallbackResult` | Available |
 | `AuthorizationRedirect` | `udibo.oauth2.client.AuthorizationRedirect` | Available |
 | `AuthorizedRequest` | arguments of `udibo.oauth2.client.DirectClient.get_authorization_headers` | Available |
@@ -332,10 +332,10 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `Secret` | `udibo.oauth2.Secret` | Available |
 | `SECRET_PLACEHOLDER` | `udibo.oauth2.SECRET_PLACEHOLDER` | Available |
 | `SecretInput` | A parameter that takes a secret accepts a str or a Secret; no alias is needed. | Not ported |
-| `checkPermissions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `CheckPermissionsOptions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `CheckPermissionsResult` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `CheckResource` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `checkPermissions` | `udibo.oauth2.client.check_permissions` | Available |
+| `CheckPermissionsOptions` | keyword arguments of `udibo.oauth2.client.check_permissions` | Available |
+| `CheckPermissionsResult` | `udibo.oauth2.client.CheckPermissionsResult` | Available |
+| `CheckResource` | `udibo.oauth2.client.CheckResource` | Available |
 | `Authorization` | udibo.oauth2.Authorization | Available |
 | `authorizationFromClaims` | udibo.oauth2.authorization_from_claims | Available |
 | `OrganizationContext` | udibo.oauth2.OrganizationContext | Available |

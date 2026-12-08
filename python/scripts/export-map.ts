@@ -49,7 +49,11 @@ const implemented: Record<string, string> = {
   ChallengeMethod: "`udibo.oauth2.pkce.ChallengeMethod`",
   ChallengeMethods: "a mapping of names to `udibo.oauth2.pkce.ChallengeMethod`",
   challengeMethods: "`udibo.oauth2.pkce.CHALLENGE_METHODS`",
+  checkPermissions: "`udibo.oauth2.client.check_permissions`",
+  CheckPermissionsOptions: "keyword arguments of `udibo.oauth2.client.check_permissions`",
+  CheckPermissionsResult: "`udibo.oauth2.client.CheckPermissionsResult`",
   checkRedirectUriPattern: "`udibo.oauth2.server.check_redirect_uri_pattern`",
+  CheckResource: "`udibo.oauth2.client.CheckResource`",
   Client: "`udibo.oauth2.Client`",
   ClientCredentials: "`udibo.oauth2.ClientCredentials`",
   ClientService: "`udibo.oauth2.server.ClientService`",
@@ -341,6 +345,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/identity/passkeys")) return ["Planned", issue(704)];
   if (/identity\/(external|providers)/.test(file)) return ["Planned", issue(704)];
   if (specifier.includes("/identity")) return ["Planned", issue(703)];
+  if (/^Bff/.test(name) && file.startsWith("client/")) return ["Planned", issue(705)];
   if (specifier.includes("/client")) return ["Planned", issue(699)];
   if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
     return ["Planned", issue(698)];

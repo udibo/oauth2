@@ -8,6 +8,7 @@ from udibo.oauth2.client.base import (
     SessionState,
     UserInfoClaims,
 )
+from udibo.oauth2.client.check import CheckPermissionsResult, CheckResource, check_permissions
 from udibo.oauth2.client.direct_client import (
     AuthorizationCallbackResult,
     AuthorizationRedirect,
@@ -68,6 +69,8 @@ __all__ = [
     "AuthorizationRedirect",
     "AuthorizationServerEndpoints",
     "CallbackParams",
+    "CheckPermissionsResult",
+    "CheckResource",
     "DirectClient",
     "DiscoveryCache",
     "DiscoveryCacheEntry",
@@ -97,6 +100,7 @@ __all__ = [
     "TokenRefreshedEvent",
     "TokenStorage",
     "UserInfoClaims",
+    "check_permissions",
     "create_dpop_proof",
     "generate_dpop_key",
     "restore_auth_request_record",
