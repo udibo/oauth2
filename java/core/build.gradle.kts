@@ -2,7 +2,7 @@ description = "OAuth 2.0 and OpenID Connect: models, client, resource server and
 
 dependencies {
     api(libs.udibo.http.error)
-    testImplementation(libs.jackson.core)
+    implementation(libs.jackson.core)
     testImplementation(libs.snakeyaml.engine)
 }
 
