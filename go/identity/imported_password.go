@@ -36,7 +36,7 @@ func VerifyImportedPassword(ctx context.Context, password, encoded string) (bool
 		}
 		// bcrypt counts UTF-8 bytes, including when the boundary splits a rune.
 		match = bcrypt.CompareHashAndPassword([]byte(encoded), []byte(password[:min(72, len(password))])) == nil
-	case strings.HasPrefix(encoded, "pbkdf2_"), strings.HasPrefix(encoded, "$pbkdf2-"):
+	case strings.HasPrefix(encoded, "pbkdf2_"), strings.HasPrefix(encoded, "$pbkdf2-"), strings.HasPrefix(encoded, "$pbkdf2$"):
 		return (PBKDF2Verifier{}).Verify(ctx, password, encoded)
 	case Argon2Verifier.CanVerify(encoded):
 		match = verifyArgon2(password, encoded)

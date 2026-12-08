@@ -624,7 +624,7 @@ host session. An explicit public origin supports TLS-terminating proxies.
 The handler accepts JSON and URL-encoded forms up to 64 KiB by default and
 rejects ambiguous fields. Additional allowed browser origins are exact strings.
 
-`identity.VerifyImportedPassword` verifies bcrypt, PHC scrypt and Argon2, and Django or PHC
+`identity.VerifyImportedPassword` verifies bcrypt, PHC scrypt and Argon2, and Django, PHC or passlib
 PBKDF2 during migration. The pure-Go `argon2crypto` verifier supports
 Argon2d, Argon2i and Argon2id versions 16 and 19. An omitted version means
 16. Before allocating memory the verifier caps memory at 64 MiB, parallelism

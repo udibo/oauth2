@@ -79,6 +79,9 @@ That single constraint decides what can be built-in:
 | **scrypt**                 | BYO          | Not exposed by Web Crypto (Node has `node:crypto` `scrypt`); memory-hard (Salsa20/8 core).             |
 | **MD5-crypt / SHA-crypt**  | BYO          | `$1$` / `$5$` / `$6$` use custom multi-round mixing, not a single digest.                              |
 
+`pbkdf2Verifier()` reads Django (`pbkdf2_sha256$…`), PHC (`$pbkdf2-sha256$i=…`)
+and passlib (`$pbkdf2-sha256$29000$…`, `$pbkdf2$…` for SHA-1) hashes.
+
 `pbkdf2Verifier()` declines a hash it would be expensive to check, and a
 declined hash reads to your app as a wrong password. It declines a stored string
 longer than 2,048 characters, a checksum shorter than 16 or longer than 64

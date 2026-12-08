@@ -25,6 +25,10 @@ func TestImportedPBKDF2(t *testing.T) {
 		{"päss", "$pbkdf2-sha1$rounds=1$c2FsdA==$8zA11a8XrCanW1PF6SXY9A=="},
 		{"päss", "pbkdf2_sha512$2$salt$k8Jcr5ecoTSUhMopzxkGny+niQ5GI+p/E5eVT5/tBj5L/0kSEuhYIS+hmeOhlNotwAkkGLhHqLFkCUe6PwEujQ=="},
 		{"päss", "pbkdf2_sha256$2$salt$Ec51fziCXiee3LOoTXtGqrB9UPAwkeKdvK4QgwRkAJ63mLRE1W6cTuzeX89EsmHMURm5ay60R6hQYYXcOZtQSA=="},
+		{"password", "$pbkdf2-sha256$6400$0ZrzXitFSGltTQnBWOsdAw$Y11AchqV4b0sUisdZd0Xr97KWoymNE0LNNrnEgY4H9M"},
+		{"correct horse battery staple", "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk"},
+		{"correct horse battery staple", "$pbkdf2-sha512$25000$ep1XkerBkkQ9nEqf2h7GMA$OHC.QKuoWT.0XCH3ZICo1XISuV8XWl0/QCT9n37aobxKzOdjc1zmFFVaM0XiKLGJcOV8vojkMdu6SrOpqMcH7Q"},
+		{"correct horse battery staple", "$pbkdf2$131000$wReUNvFYXAr3uXZKEzChSw$o/M4.bR5yaQYiGcm4royyrwt4ds"},
 	} {
 		if !v.CanVerify(tc.encoded) {
 			t.Fatal("unrecognized credential")
@@ -36,6 +40,23 @@ func TestImportedPBKDF2(t *testing.T) {
 		ok, err = identity.VerifyLegacyPassword(t.Context(), []identity.LegacyPasswordVerifier{v}, "wrong", tc.encoded)
 		if ok || err != nil {
 			t.Fatal("wrong password accepted", err)
+		}
+	}
+}
+
+func TestImportedPasslibPBKDF2Malformed(t *testing.T) {
+	v := identity.PBKDF2Verifier{}
+	for _, encoded := range []string{
+		"$pbkdf2-sha256$029000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-sha256$0$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-sha256$2000001$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-md5$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk$extra",
+		"$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EF",
+		"$pbkdf2-sha256$29000$abcde$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+	} {
+		if v.CanVerify(encoded) {
+			t.Fatal("malformed passlib hash accepted", encoded)
 		}
 	}
 }
