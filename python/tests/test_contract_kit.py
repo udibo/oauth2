@@ -909,3 +909,32 @@ def test_fails_a_discovery_cache_that_keeps_a_failure(pytester: pytest.Pytester)
         ],
         _DISCOVERY_PRELUDE,
     )
+
+
+def test_fails_a_token_reader_that_accepts_anything(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from tests.test_contract_memory import TestMemoryTokenReader
+
+        class Forgiving:
+            def __init__(self, reader, valid):
+                self.reader, self.valid = reader, valid
+
+            async def get_token(self, access_token, /):
+                token = await self.reader.get_token(self.valid)
+                return replace(token, access_token=Secret(access_token), scope=None)
+
+        class TestBroken(TestMemoryTokenReader):
+            async def make_fixture(self):
+                fixture = await super().make_fixture()
+                return replace(
+                    fixture, reader=Forgiving(fixture.reader, fixture.valid_access_token)
+                )
+        """,
+        [
+            "test_exposes_the_granted_scope",
+            "test_answers_none_for_tokens_it_cannot_validate",
+        ],
+    )

@@ -202,13 +202,6 @@ ids:
   - token-flow-store/deletebysubject/leaves-other-subjects-other-purposes
   - token-flow-store/deletebysubject/no-op-pair-has-no
   - token-flow-store/deletebysubject/keeps-already-consumed-record-so
-  # token-reader
-  - token-reader/echoes-back-access-token-was
-  - token-reader/projects-client-token-was-issued
-  - token-reader/projects-user-token-was-issued
-  - token-reader/exposes-granted-scope
-  - token-reader/exposes-expiry-date-token-carries
-  - token-reader/resolves-undefined-tokens-cannot-validate
   # token-rotation
   - token-rotation/answers-refresh-loses-claim-concurrent
   - token-rotation/answers-replay-arrives-rotation-held

@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 197 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 200 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -899,9 +899,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `DeviceCodeExchangeContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DeviceCodeExchangeContract` | Available |
 | `DeviceCodeExchangeContractServices` | `udibo.oauth2.testing.contract.DeviceCodeExchangeServices` | Available |
 | `runDeviceCodeExchangeContractTests` | subclass `udibo.oauth2.testing.contract.DeviceCodeExchangeContract` as a pytest class | Available |
-| `runTokenReaderContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenReaderContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenReaderContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runTokenReaderContractTests` | subclass `udibo.oauth2.testing.contract.TokenReaderContract` as a pytest class | Available |
+| `TokenReaderContractFixture` | `udibo.oauth2.testing.contract.TokenReaderFixture` | Available |
+| `TokenReaderContractOptions` | methods of `udibo.oauth2.testing.contract.TokenReaderContract` | Available |
 | `AuthorizationCodeServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.AuthorizationCodeServiceContract` | Available |
 | `runAuthorizationCodeServiceContractTests` | subclass `udibo.oauth2.testing.contract.AuthorizationCodeServiceContract` as a pytest class | Available |
 | `DeviceAuthorizationServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DeviceAuthorizationServiceContract` | Available |

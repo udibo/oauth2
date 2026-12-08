@@ -11,13 +11,15 @@ from tests._locking_stores import (
     locking_device_code_exchange_services,
     locking_rotation_services,
 )
-from udibo.oauth2 import Client, User
+from udibo.oauth2 import Client, Secret, Token, User
 from udibo.oauth2.client import DiscoveryCache, MemoryDiscoveryCache
-from udibo.oauth2.clock import Clock
+from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
+from udibo.oauth2.scope import Scope
 from udibo.oauth2.server import (
     ClientService,
     TokenGenerator,
     TokenPolicy,
+    TokenTypeHint,
     UserService,
     default_token_policy,
     opaque_token_generator,
@@ -50,6 +52,8 @@ from udibo.oauth2.testing.contract import (
     TokenExchangeServices,
     TokenGeneratorContract,
     TokenPolicyContract,
+    TokenReaderContract,
+    TokenReaderFixture,
     TokenRotationBarriers,
     TokenRotationContract,
     TokenRotationServices,
@@ -309,3 +313,35 @@ class TestSqliteTokenRotation(_MemoryRegistration, TokenRotationContract[Client,
 class TestMemoryDiscoveryCache(DiscoveryCacheContract):
     async def make_cache(self) -> DiscoveryCache:
         return MemoryDiscoveryCache()
+
+
+class TestMemoryTokenReader(TokenReaderContract[Client, User]):
+    """MemoryTokenStore as a reader: a saved token, plus unknown, revoked and empty ones."""
+
+    async def make_fixture(self) -> TokenReaderFixture[Client, User]:
+        users, clients = _services()
+        user, client = User(id="user-1", username="user-1"), Client(id="client-1")
+        await users.add(user, "pw")
+        await clients.add(client)
+        store = MemoryTokenStore[Client, User](client_service=clients, user_service=users)
+        later = SYSTEM_CLOCK.now() + timedelta(hours=1)
+        valid, revoked = "valid-access-token", "revoked-access-token"
+        for value in (valid, revoked):
+            await store.save(
+                Token(
+                    access_token=Secret(value),
+                    access_token_expires_at=later,
+                    client=client,
+                    user=user,
+                    scope=Scope("read write"),
+                )
+            )
+        await store.revoke(revoked, TokenTypeHint.ACCESS_TOKEN)
+        return TokenReaderFixture(
+            reader=store,
+            valid_access_token=valid,
+            client_id="client-1",
+            user_id="user-1",
+            scope="read write",
+            invalid_access_tokens=("unknown-access-token", revoked, ""),
+        )

@@ -53,6 +53,7 @@ from udibo.oauth2.testing.contract.token_exchange import (
     TokenExchangeServices,
 )
 from udibo.oauth2.testing.contract.token_policy import TokenGeneratorContract, TokenPolicyContract
+from udibo.oauth2.testing.contract.token_reader import TokenReaderContract, TokenReaderFixture
 from udibo.oauth2.testing.contract.token_rotation import (
     TokenRotationBarriers,
     TokenRotationContract,
@@ -87,6 +88,8 @@ __all__ = [
     "TokenExchangeServices",
     "TokenGeneratorContract",
     "TokenPolicyContract",
+    "TokenReaderContract",
+    "TokenReaderFixture",
     "TokenRotationBarriers",
     "TokenRotationContract",
     "TokenRotationServices",
