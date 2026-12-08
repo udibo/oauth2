@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.5.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.0) (2026-12-08)
+
+### Breaking changes
+
+- remove the MFA wrapper that left TOTP guessing unlimited (#800) (f71693b3)
+
+### Bug fixes
+
+- refuse dot segments in BFF proxy paths and evict the oldest pending sign-in (#797) (7a45ac57)
+- throttle mail flows by default and close the remaining round-1 review findings (#799) (07526d6c)
+
 ## [v0.4.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.4.2) (2026-12-07)
 
 ### Bug fixes
