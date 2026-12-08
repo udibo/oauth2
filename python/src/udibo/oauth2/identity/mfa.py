@@ -36,13 +36,15 @@ class MfaStore(Protocol):
         """Return the user's TOTP record, or ``None`` when there is none."""
         ...
 
-    async def set_pending_totp(self, user_id: str, secret_base32: str | Secret, /) -> None:
-        """Start an enrollment, replacing any pending secret and keeping an active one."""
+    async def set_pending_totp(self, user_id: str, secret_base32: Secret, /) -> None:
+        """Start an enrollment, replacing any pending secret and keeping an active one.
+
+        Store ``secret_base32.expose()``, never ``str(secret_base32)``, which
+        is the placeholder, and read it back wrapped in a :class:`Secret`.
+        """
         ...
 
-    async def activate_totp(
-        self, user_id: str, secret_base32: str | Secret, last_step: int, /
-    ) -> bool:
+    async def activate_totp(self, user_id: str, secret_base32: Secret, last_step: int, /) -> bool:
         """Promote the pending secret to active, in one step, if it is ``secret_base32``.
 
         The pending secret is cleared and ``last_step`` recorded. Answer
@@ -89,14 +91,12 @@ class MemoryMfaStore:
         """Return the user's TOTP record, or ``None``."""
         return self._totp.get(user_id)
 
-    async def set_pending_totp(self, user_id: str, secret_base32: str | Secret, /) -> None:
+    async def set_pending_totp(self, user_id: str, secret_base32: Secret, /) -> None:
         """Start an enrollment."""
         record = self._totp.get(user_id, MfaTotpRecord())
-        self._totp[user_id] = replace(record, pending_secret_base32=Secret.of(secret_base32))
+        self._totp[user_id] = replace(record, pending_secret_base32=secret_base32)
 
-    async def activate_totp(
-        self, user_id: str, secret_base32: str | Secret, last_step: int, /
-    ) -> bool:
+    async def activate_totp(self, user_id: str, secret_base32: Secret, last_step: int, /) -> bool:
         """Promote the matching pending secret in one step."""
         record = self._totp.get(user_id)
         pending = None if record is None else record.pending_secret_base32

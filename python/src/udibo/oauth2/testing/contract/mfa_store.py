@@ -7,16 +7,19 @@ from typing import ClassVar
 
 from udibo.oauth2.identity.mfa import MfaStore, MfaTotpRecord
 from udibo.oauth2.secret import Secret
-from udibo.oauth2.testing.contract._base import contract_suite, race
+from udibo.oauth2.testing.contract._base import contract_suite, race, secret_text
 
 __all__ = ["MfaStoreContract"]
 
-_SECRET_A = "AAAAAAAAAAAAAAAA"
-_SECRET_B = "BBBBBBBBBBBBBBBB"
+_SECRET_A = Secret("AAAAAAAAAAAAAAAA")
+_SECRET_B = Secret("BBBBBBBBBBBBBBBB")
+_TEXT_A = _SECRET_A.expose()
+_TEXT_B = _SECRET_B.expose()
 
 
-def _exposed(secret: Secret | None) -> str | None:
-    return None if secret is None else secret.expose()
+def _exposed(secret: object, field: str) -> str:
+    # Activation compares a fresh Secret, so a store matching by identity fails.
+    return secret_text(secret, field)
 
 
 @contract_suite
@@ -42,7 +45,7 @@ class MfaStoreContract:
     async def _active(self, store: MfaStore, step: int) -> None:
         for user_id in (self.user_id, self.other_user_id):
             await store.set_pending_totp(user_id, _SECRET_A)
-            assert await store.activate_totp(user_id, _SECRET_A, step) is True
+            assert await store.activate_totp(user_id, Secret(_TEXT_A), step) is True
 
     # get_totp / set_pending_totp
 
@@ -56,7 +59,7 @@ class MfaStoreContract:
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
         record = await self._record(store)
-        assert _exposed(record.pending_secret_base32) == _SECRET_A
+        assert _exposed(record.pending_secret_base32, "pending_secret_base32") == _TEXT_A
         assert record.secret_base32 is None
 
     async def test_set_pending_replaces_the_previous_pending_secret(self) -> None:
@@ -64,18 +67,21 @@ class MfaStoreContract:
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
         await store.set_pending_totp(self.user_id, _SECRET_B)
-        assert _exposed((await self._record(store)).pending_secret_base32) == _SECRET_B
+        assert (
+            _exposed((await self._record(store)).pending_secret_base32, "pending_secret_base32")
+            == _TEXT_B
+        )
 
     async def test_set_pending_keeps_an_active_credential(self) -> None:
         """Keeps an active credential when a new enrollment starts [contract:mfa-store/gettotp-setpendingtotp/keeps-active-credential-new-enrollment]."""
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
-        await store.activate_totp(self.user_id, _SECRET_A, 100)
+        await store.activate_totp(self.user_id, Secret(_TEXT_A), 100)
         await store.set_pending_totp(self.user_id, _SECRET_B)
         record = await self._record(store)
-        assert _exposed(record.secret_base32) == _SECRET_A
+        assert _exposed(record.secret_base32, "secret_base32") == _TEXT_A
         assert record.last_step == 100
-        assert _exposed(record.pending_secret_base32) == _SECRET_B
+        assert _exposed(record.pending_secret_base32, "pending_secret_base32") == _TEXT_B
 
     async def test_keeps_each_users_totp_record_apart(self) -> None:
         """Keeps each user's record separate [contract:mfa-store/gettotp-setpendingtotp/keeps-each-users-record-separate]."""
@@ -89,16 +95,16 @@ class MfaStoreContract:
         """Promotes the matching pending secret and clears it [contract:mfa-store/activatetotp/promotes-matching-pending-secret-clears]."""
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
-        assert await store.activate_totp(self.user_id, _SECRET_A, 42) is True
+        assert await store.activate_totp(self.user_id, Secret(_TEXT_A), 42) is True
         record = await self._record(store)
-        assert _exposed(record.secret_base32) == _SECRET_A
+        assert _exposed(record.secret_base32, "secret_base32") == _TEXT_A
         assert record.last_step == 42
         assert record.pending_secret_base32 is None
 
     async def test_activate_refuses_without_a_pending_secret(self) -> None:
         """Refuses when the user has no pending secret [contract:mfa-store/activatetotp/refuses-user-has-no-pending]."""
         store = await self.make_store()
-        assert await store.activate_totp(self.user_id, _SECRET_A, 42) is False
+        assert await store.activate_totp(self.user_id, Secret(_TEXT_A), 42) is False
         assert await store.get_totp(self.user_id) is None
 
     async def test_activate_refuses_a_replaced_secret(self) -> None:
@@ -106,24 +112,24 @@ class MfaStoreContract:
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
         await store.set_pending_totp(self.user_id, _SECRET_B)
-        assert await store.activate_totp(self.user_id, _SECRET_A, 42) is False
+        assert await store.activate_totp(self.user_id, Secret(_TEXT_A), 42) is False
         record = await self._record(store)
         assert record.secret_base32 is None
-        assert _exposed(record.pending_secret_base32) == _SECRET_B
+        assert _exposed(record.pending_secret_base32, "pending_secret_base32") == _TEXT_B
 
     async def test_activate_admits_one_of_concurrent_confirmations(self) -> None:
         """Activates for exactly one of N concurrent confirmations [contract:mfa-store/activatetotp/activates-exactly-n-concurrent-confirmations]."""
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
         results = await race(
-            lambda caller: store.activate_totp(self.user_id, _SECRET_A, 10 + caller)
+            lambda caller: store.activate_totp(self.user_id, Secret(_TEXT_A), 10 + caller)
         )
         assert results.count(True) == 1, (
             "the pending secret must be claimable once: a second concurrent confirmation finds"
             " it already spent"
         )
         record = await self._record(store)
-        assert _exposed(record.secret_base32) == _SECRET_A
+        assert _exposed(record.secret_base32, "secret_base32") == _TEXT_A
         assert record.pending_secret_base32 is None
 
     async def test_activate_admits_one_of_two_concurrent_enrollments(self) -> None:
@@ -131,11 +137,11 @@ class MfaStoreContract:
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_B)
         results = await asyncio.gather(
-            store.activate_totp(self.user_id, _SECRET_A, 10),
-            store.activate_totp(self.user_id, _SECRET_B, 20),
+            store.activate_totp(self.user_id, Secret(_TEXT_A), 10),
+            store.activate_totp(self.user_id, Secret(_TEXT_B), 20),
         )
         assert list(results).count(True) == 1
-        assert _exposed((await self._record(store)).secret_base32) == _SECRET_B, (
+        assert _exposed((await self._record(store)).secret_base32, "secret_base32") == _TEXT_B, (
             "only the secret that was actually pending may become active"
         )
 
@@ -145,7 +151,7 @@ class MfaStoreContract:
         """Removes the active credential and any pending secret [contract:mfa-store/cleartotp/removes-active-credential-any-pending]."""
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
-        await store.activate_totp(self.user_id, _SECRET_A, 5)
+        await store.activate_totp(self.user_id, Secret(_TEXT_A), 5)
         await store.set_pending_totp(self.user_id, _SECRET_B)
         await store.clear_totp(self.user_id)
         assert await store.get_totp(self.user_id) is None
@@ -161,7 +167,7 @@ class MfaStoreContract:
     async def _stepped(self) -> MfaStore:
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
-        await store.activate_totp(self.user_id, _SECRET_A, 100)
+        await store.activate_totp(self.user_id, Secret(_TEXT_A), 100)
         return store
 
     async def test_advance_moves_to_a_higher_step(self) -> None:

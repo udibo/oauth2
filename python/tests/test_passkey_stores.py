@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import cast
 
 from udibo.oauth2.identity import (
     MemoryPasskeyChallengeStore,
@@ -50,3 +51,25 @@ async def test_put_drops_expired_challenges() -> None:
     await store.put("live", challenge(timedelta(minutes=1)))
     assert await store.take("expired") is None
     assert await store.take("live") is not None
+
+
+def test_copies_a_mutable_key_and_transports() -> None:
+    key = bytearray(b"\x01\x02")
+    transports = ["usb"]
+    passkey = Passkey(
+        credential_id="c",
+        user_id="u",
+        rp_id="rp",
+        public_key=cast("bytes", key),
+        sign_count=0,
+        transports=cast("tuple[str, ...]", transports),
+        aaguid="a",
+        multi_device=False,
+        backed_up=False,
+        name="n",
+        created_at=_NOW,
+    )
+    key[0] = 9
+    transports.append("nfc")
+    assert passkey.public_key == b"\x01\x02"
+    assert passkey.transports == ("usb",)

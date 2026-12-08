@@ -16,7 +16,7 @@ from udibo.oauth2.identity.passkeys import (
     PasskeyStore,
     PasskeyUse,
 )
-from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS, contract_suite, race
+from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS, contract_suite, race, store_time
 
 __all__ = ["PasskeyChallengeStoreContract", "PasskeyStoreContract"]
 
@@ -59,7 +59,7 @@ class PasskeyStoreContract:
         raise NotImplementedError
 
     def _use(self, previous: int, count: int, *, backed_up: bool = True) -> PasskeyUse:
-        return PasskeyUse(previous, count, backed_up, self.clock.now())
+        return PasskeyUse(previous, count, backed_up, store_time(self.clock))
 
     async def test_round_trips_every_field(self) -> None:
         """Stores and returns a passkey with its fields intact [contract:passkey-store/stores-returns-passkey-fields-intact]."""
@@ -203,7 +203,7 @@ class PasskeyChallengeStoreContract:
             ceremony=PasskeyCeremony.AUTHENTICATION,
             rp_id=_RP_ID,
             user_id="user-1",
-            expires_at=self.clock.now() + timedelta(minutes=1),
+            expires_at=store_time(self.clock) + timedelta(minutes=1),
         )
 
     async def test_returns_a_challenge_once(self) -> None:

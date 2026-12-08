@@ -19,8 +19,8 @@ async def test_accepts_a_secret_and_keeps_it_redacted() -> None:
 
 async def test_activate_refuses_a_different_secret() -> None:
     store = MemoryMfaStore()
-    await store.set_pending_totp("user", "AAAA")
-    assert await store.activate_totp("user", "AAAB", 1) is False
+    await store.set_pending_totp("user", Secret("AAAA"))
+    assert await store.activate_totp("user", Secret("AAAB"), 1) is False
 
 
 def test_records_refuse_equality_on_their_secrets() -> None:
@@ -32,8 +32,8 @@ def test_records_refuse_equality_on_their_secrets() -> None:
 
 async def test_the_first_step_may_be_zero() -> None:
     store = MemoryMfaStore()
-    await store.set_pending_totp("user", "AAAA")
-    await store.activate_totp("user", "AAAA", 0)
+    await store.set_pending_totp("user", Secret("AAAA"))
+    await store.activate_totp("user", Secret("AAAA"), 0)
     assert await store.advance_last_step("user", 0) is False
     assert await store.advance_last_step("user", 1) is True
 

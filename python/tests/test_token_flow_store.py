@@ -46,3 +46,9 @@ def test_purposes_compare_equal_to_their_strings() -> None:
     assert isinstance(TokenPurpose.SIGN_IN, str)
     assert TokenPurpose.SIGN_IN.value == "signin"
     assert TokenPurpose("account-unlock") is TokenPurpose.ACCOUNT_UNLOCK
+
+
+def test_repr_leaves_out_the_hash_and_data() -> None:
+    text = repr(_record({"email": "user@example.com"}))
+    assert "hash" not in text.replace("token_hash", "")
+    assert "user@example.com" not in text

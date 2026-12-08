@@ -10,7 +10,7 @@ from typing import ClassVar
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.identity.token_flow import TokenFlowRecord, TokenFlowStore
-from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS, contract_suite, race
+from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS, contract_suite, race, store_time
 
 __all__ = ["TokenFlowStoreContract"]
 
@@ -50,7 +50,7 @@ class TokenFlowStoreContract:
         purpose: str = _PURPOSE,
         expires_in: timedelta = timedelta(minutes=1),
     ) -> TokenFlowRecord:
-        now = self.clock.now()
+        now = store_time(self.clock)
         return TokenFlowRecord(
             token_hash=token_hash,
             purpose=purpose,
@@ -119,7 +119,7 @@ class TokenFlowStoreContract:
         store, run = await self._setup()
         token_hash = f"hash-1-{run}"
         await store.save(self._record(token_hash))
-        consumed_at = self.clock.now()
+        consumed_at = store_time(self.clock)
         assert await store.mark_consumed(token_hash, consumed_at) is True
         assert await self._consumed_at(store, token_hash) == consumed_at
 
@@ -128,7 +128,7 @@ class TokenFlowStoreContract:
         store, run = await self._setup()
         token_hash = f"hash-1-{run}"
         await store.save(self._record(token_hash))
-        first = self.clock.now()
+        first = store_time(self.clock)
         await store.mark_consumed(token_hash, first)
         assert await store.mark_consumed(token_hash, first + timedelta(seconds=5)) is False
         assert await self._consumed_at(store, token_hash) == first, (
@@ -138,14 +138,14 @@ class TokenFlowStoreContract:
     async def test_mark_consumed_refuses_an_unknown_hash(self) -> None:
         """Refuses an unknown token hash [contract:token-flow-store/markconsumed/refuses-unknown-token-hash]."""
         store, run = await self._setup()
-        assert await store.mark_consumed(f"hash-unknown-{run}", self.clock.now()) is False
+        assert await store.mark_consumed(f"hash-unknown-{run}", store_time(self.clock)) is False
 
     async def test_mark_consumed_claims_once_among_racers(self) -> None:
         """Claims a token for exactly one of N concurrent redemptions [contract:token-flow-store/markconsumed/claims-token-exactly-n-concurrent]."""
         store, run = await self._setup()
         token_hash = f"hash-1-{run}"
         await store.save(self._record(token_hash))
-        now = self.clock.now()
+        now = store_time(self.clock)
         results = await race(
             lambda caller: store.mark_consumed(token_hash, now + timedelta(milliseconds=caller))
         )
@@ -159,7 +159,7 @@ class TokenFlowStoreContract:
         first, second = f"hash-1-{run}", f"hash-2-{run}"
         await store.save(self._record(first))
         await store.save(self._record(second))
-        now = self.clock.now()
+        now = store_time(self.clock)
         results = await asyncio.gather(
             store.mark_consumed(first, now), store.mark_consumed(second, now)
         )
@@ -177,7 +177,7 @@ class TokenFlowStoreContract:
         """Round-trips every field of the new record [contract:token-flow-store/replacepending/round-trips-every-field-new]."""
         store, run = await self._setup()
         await store.save(self._record(f"hash-old-{run}"))
-        now = self.clock.now()
+        now = store_time(self.clock)
         replacement = replace(
             self._record(f"hash-new-{run}"),
             expires_at=now + timedelta(minutes=2),
@@ -201,7 +201,7 @@ class TokenFlowStoreContract:
         store, run = await self._setup()
         used = f"hash-used-{run}"
         await store.save(self._record(used))
-        assert await store.mark_consumed(used, self.clock.now()) is True
+        assert await store.mark_consumed(used, store_time(self.clock)) is True
         other_subject, other_purpose = f"hash-other-subject-{run}", f"hash-other-purpose-{run}"
         await store.save(self._record(other_subject, subject=self.other_subject))
         await store.save(self._record(other_purpose, purpose=_OTHER_PURPOSE))
@@ -267,7 +267,7 @@ class TokenFlowStoreContract:
         used, pending = f"hash-used-{run}", f"hash-pending-{run}"
         await store.save(self._record(used))
         await store.save(self._record(pending))
-        assert await store.mark_consumed(used, self.clock.now()) is True
+        assert await store.mark_consumed(used, store_time(self.clock)) is True
         await store.delete_by_subject(_PURPOSE, self.subject)
         assert await store.get(pending) is None, "the pending token must be dropped"
         record = await store.get(used)

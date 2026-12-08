@@ -43,6 +43,11 @@ class Passkey:
     created_at: datetime
     last_used_at: datetime | None = None
 
+    def __post_init__(self) -> None:
+        """Copy a mutable key or transport list, so the passkey cannot change after the fact."""
+        object.__setattr__(self, "public_key", bytes(self.public_key))
+        object.__setattr__(self, "transports", tuple(self.transports))
+
 
 class PasskeyAddResult(enum.StrEnum):
     """What :meth:`PasskeyStore.add_passkey` did."""

@@ -8,7 +8,7 @@ from typing import ClassVar
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.identity.lockout import LockoutRecord, LockoutStore
-from udibo.oauth2.testing.contract._base import contract_suite
+from udibo.oauth2.testing.contract._base import contract_suite, store_time
 
 __all__ = ["LockoutStoreContract"]
 
@@ -34,7 +34,7 @@ class LockoutStoreContract:
         raise NotImplementedError
 
     async def _setup(self) -> tuple[LockoutStore, datetime]:
-        return await self.make_store(), self.clock.now()
+        return await self.make_store(), store_time(self.clock)
 
     async def _failures(self, store: LockoutStore, user_id: str, now: datetime) -> int | None:
         record = await store.get(user_id, now)

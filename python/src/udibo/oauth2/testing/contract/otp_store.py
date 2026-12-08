@@ -12,7 +12,7 @@ import pytest
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.identity.otp import OtpRecord, OtpStore
-from udibo.oauth2.testing.contract._base import contract_suite, race
+from udibo.oauth2.testing.contract._base import contract_suite, race, store_time
 
 __all__ = ["OtpStoreContract"]
 
@@ -51,7 +51,7 @@ class OtpStoreContract:
         code_hash: str = "hash",
         max_attempts: int = 5,
     ) -> OtpRecord:
-        now = self.clock.now()
+        now = store_time(self.clock)
         return OtpRecord(
             id=str(uuid.uuid4()),
             email=email,

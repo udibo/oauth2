@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import enum
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Protocol
 
@@ -29,15 +29,16 @@ class TokenFlowRecord:
     """One issued token, kept by the hash of its value, never the value itself.
 
     ``data`` must survive a JSON round trip: it carries what the flow binds
-    to the token, such as the address it was sent to.
+    to the token, such as the address it was sent to. Neither it nor the
+    hash shows in ``repr``, and a record with ``data`` is not hashable.
     """
 
-    token_hash: str
+    token_hash: str = field(repr=False)
     purpose: str
     subject: str
     expires_at: datetime
     created_at: datetime
-    data: Mapping[str, object] | None = None
+    data: Mapping[str, object] | None = field(default=None, repr=False)
     consumed_at: datetime | None = None
 
 
@@ -82,7 +83,11 @@ class TokenFlowStore(Protocol):
 
 
 class MemoryTokenFlowStore:
-    """Records in memory, for one process, tests and local development."""
+    """Records in memory, for one process, tests and local development.
+
+    Like TypeScript's, it keeps consumed records so they read as consumed,
+    so it grows with every token issued.
+    """
 
     __slots__ = ("_records",)
 
