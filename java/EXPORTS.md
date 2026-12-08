@@ -253,8 +253,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ResourceServer` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `CombinedTokenReader` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `CombinedTokenReaderOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `IntrospectionTokenReader` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `IntrospectionTokenReaderOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `IntrospectionTokenReader` | IntrospectionTokenReader<C, U> (over a confidential DirectClient) | Available |
+| `IntrospectionTokenReaderOptions` | IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient) | Available |
 | `JwksTokenReader` | JwksTokenReader<C, U> | Available |
 | `JwksTokenReaderOptions` | JwksTokenReader.Builder (client and user take a ClaimProjection) | Available |
 | `JwtAccessTokenClaims` | Map<String, @Nullable Object> passed to a ClaimProjection | Available |

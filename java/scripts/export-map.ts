@@ -108,6 +108,8 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "udibo-oauth2-testing: implement testing.contract.TokenReaderContract (JUnit test interface)",
   TokenReaderContractFixture: "TokenReaderContract.Fixture (record)",
   TokenReaderContractOptions: "TokenReaderContract.newFixture()",
+  IntrospectionTokenReader: "IntrospectionTokenReader<C, U> (over a confidential DirectClient)",
+  IntrospectionTokenReaderOptions: "IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient)",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
