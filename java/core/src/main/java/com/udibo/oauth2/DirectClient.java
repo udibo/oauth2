@@ -1055,7 +1055,7 @@ public final class DirectClient {
     return value;
   }
 
-  private void checkRedirectUri(String redirectUri) {
+  void checkRedirectUri(String redirectUri) {
     checkEndpoint(redirectUri, allowLoopbackHttp);
   }
 
@@ -1285,6 +1285,15 @@ public final class DirectClient {
     }
     ClientToken rotated = refresh(refreshToken, null);
     return new ResourceResponse(sendResource(request, resourceOrigin, rotated), rotated);
+  }
+
+  /** The endpoint the application configured under {@code name}, or {@code null}. */
+  @Nullable String configuredEndpoint(String name) {
+    return endpoints.get(name);
+  }
+
+  boolean allowsLoopbackHttp() {
+    return allowLoopbackHttp;
   }
 
   Clock clock() {

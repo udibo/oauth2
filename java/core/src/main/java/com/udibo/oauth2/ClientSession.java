@@ -241,6 +241,19 @@ public final class ClientSession {
   }
 
   /**
+   * This session as an {@link OAuth2Client}: sign-ins use {@code login} (its {@code returnTo} is
+   * replaced by each {@link OAuth2Client#login} call's), and requests go to {@code resourceOrigin}.
+   *
+   * @param login the sign-in request
+   * @param resourceOrigin the trusted resource origin, {@code scheme://host[:port]}
+   * @return the application client
+   * @throws IllegalArgumentException when the redirect URI or the origin is unsafe
+   */
+  public DirectApplicationClient applicationClient(AuthorizeOptions login, String resourceOrigin) {
+    return new DirectApplicationClient(this, login, resourceOrigin);
+  }
+
+  /**
    * Signs out locally: forgets the pending sign-in and clears the credential, then revokes the old
    * refresh token. The local sign-out stands when revocation fails.
    *
