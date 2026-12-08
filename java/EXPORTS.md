@@ -212,7 +212,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DeviceAuthorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthorizationServerMetadata` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `DeviceAuthorizationResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
 | `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |
 | `challengeMethods` | Pkce.CHALLENGE_METHODS | Available |
@@ -286,15 +286,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthorizationRedirect` | the String URL DirectClient.authorize returns; state stays in AuthRequestStorage | Available |
 | `AuthorizedRequest` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `AuthorizationServerEndpoints` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `DeviceAuthorizationOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `DeviceAuthorizationOptions` | the Scope argument of DirectClient.startDeviceAuthorization | Available |
 | `DirectClient` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `DirectClientOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `ExchangeOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `RefreshExchangeOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `RefreshExchangeOptions` | the Scope argument of DirectClient.refresh | Available |
 | `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
 | `IntrospectionResult` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize) | Available |
-| `PollDeviceTokenOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
 | `VerifyIssuerOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `createDpopProof` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
