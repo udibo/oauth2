@@ -44,6 +44,14 @@ const implemented: Record<string, string> = {
   ClientCredentials: "ClientCredentials (record; clientSecret is a Secret)",
   AccessTokenFormat: "AccessTokenFormat (enum)",
   epochSeconds: "Expiry.epochSeconds(java.time.Clock)",
+  timingSafeEqualString: "crypto.Crypto.timingSafeEqual(String, String)",
+  base64urlEncode: "crypto.Crypto.base64urlEncode(byte[])",
+  base64urlDecode: "crypto.Crypto.base64urlDecode(String)",
+  randomToken: "crypto.Crypto.randomToken() and randomToken(int)",
+  sha256Hash: "crypto.Crypto.sha256Hex(String)",
+  deriveSealKey: "crypto.SealKey.derive(Secret or byte[], String)",
+  seal: "crypto.Seal.seal(SealKey, byte[])",
+  unseal: "crypto.Seal.unseal(SealKey, String) (Optional)",
   TokenTypeHint: "TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints)",
 };
 
@@ -54,6 +62,9 @@ const languageSpecific: Record<string, string> = {
   OAuth2Types: "Type parameters TClient extends Client and TUser extends User (rule 5)",
   Clock: "java.time.Clock (rule 13)",
   systemClock: "java.time.Clock.systemUTC()",
+  toArrayBuffer: "Java passes byte[] directly",
+  sealJson: "Seal.seal over the bytes of the application's own JSON serializer; core has no object mapper",
+  unsealJson: "Seal.unseal, then the application's own JSON deserializer; core has no object mapper",
 };
 
 function issue(n: number): string {

@@ -949,17 +949,17 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `timingSafeEqualString` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `base64urlEncode` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `base64urlDecode` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `randomToken` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `deriveSealKey` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `seal` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `unseal` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `sealJson` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `unsealJson` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `sha256Hash` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
-| `toArrayBuffer` | Pending | [#733](https://github.com/udibo/oauth2/issues/733) |
+| `timingSafeEqualString` | crypto.Crypto.timingSafeEqual(String, String) | Available |
+| `base64urlEncode` | crypto.Crypto.base64urlEncode(byte[]) | Available |
+| `base64urlDecode` | crypto.Crypto.base64urlDecode(String) | Available |
+| `randomToken` | crypto.Crypto.randomToken() and randomToken(int) | Available |
+| `deriveSealKey` | crypto.SealKey.derive(Secret or byte[], String) | Available |
+| `seal` | crypto.Seal.seal(SealKey, byte[]) | Available |
+| `unseal` | crypto.Seal.unseal(SealKey, String) (Optional) | Available |
+| `sealJson` | Seal.seal over the bytes of the application's own JSON serializer; core has no object mapper | Language-specific |
+| `unsealJson` | Seal.unseal, then the application's own JSON deserializer; core has no object mapper | Language-specific |
+| `sha256Hash` | crypto.Crypto.sha256Hex(String) | Available |
+| `toArrayBuffer` | Java passes byte[] directly | Language-specific |
 
 ## `@udibo/oauth2/clock`
 

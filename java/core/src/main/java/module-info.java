@@ -10,4 +10,5 @@ module com.udibo.oauth2 {
   requires static transitive org.jspecify;
 
   exports com.udibo.oauth2;
+  exports com.udibo.oauth2.crypto;
 }
