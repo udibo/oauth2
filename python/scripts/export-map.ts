@@ -9,10 +9,89 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
-const implemented: Record<string, string> = {};
+const implemented: Record<string, string> = {
+  AccessDeniedError: "`udibo.oauth2.AccessDeniedError`",
+  AccountSelectionRequiredError: "`udibo.oauth2.AccountSelectionRequiredError`",
+  AuthorizationPendingError: "`udibo.oauth2.AuthorizationPendingError`",
+  BasicAuth: "`udibo.oauth2.BasicAuth`",
+  CODE_VERIFIER_MAX_LENGTH: "`udibo.oauth2.pkce.CODE_VERIFIER_MAX_LENGTH`",
+  CODE_VERIFIER_MIN_LENGTH: "`udibo.oauth2.pkce.CODE_VERIFIER_MIN_LENGTH`",
+  CODE_VERIFIER_PATTERN: "`udibo.oauth2.pkce.CODE_VERIFIER_PATTERN`",
+  ChallengeMethod: "`udibo.oauth2.pkce.ChallengeMethod`",
+  ChallengeMethods: "a mapping of names to `udibo.oauth2.pkce.ChallengeMethod`",
+  Clock: "`udibo.oauth2.Clock`",
+  ConsentRequiredError: "`udibo.oauth2.ConsentRequiredError`",
+  DEFAULT_MAX_RETURN_TO_LENGTH: "`udibo.oauth2.url.DEFAULT_MAX_RETURN_TO_LENGTH`",
+  ErrorResponse: "the dict from `udibo.oauth2.OAuth2Error.to_oauth2_dict`",
+  ExpiredTokenError: "`udibo.oauth2.ExpiredTokenError`",
+  InsufficientPermissionsError: "`udibo.oauth2.InsufficientPermissionsError`",
+  InsufficientScopeError: "`udibo.oauth2.InsufficientScopeError`",
+  InteractionRequiredError: "`udibo.oauth2.InteractionRequiredError`",
+  InvalidClientError: "`udibo.oauth2.InvalidClientError`",
+  InvalidDpopProofError: "`udibo.oauth2.InvalidDpopProofError`",
+  InvalidGrantError: "`udibo.oauth2.InvalidGrantError`",
+  InvalidRequestError: "`udibo.oauth2.InvalidRequestError`",
+  InvalidScopeError: "`udibo.oauth2.InvalidScopeError`",
+  InvalidTargetError: "`udibo.oauth2.InvalidTargetError`",
+  InvalidTokenError: "`udibo.oauth2.InvalidTokenError`",
+  IsPublicSuffix: "`udibo.oauth2.server.IsPublicSuffix`",
+  LoginContinuationOptions: "keyword arguments of `udibo.oauth2.url.login_continuation`",
+  LoginRequiredError: "`udibo.oauth2.LoginRequiredError`",
+  ManualClock: "`udibo.oauth2.testing.ManualClock`",
+  OAuth2Error: "`udibo.oauth2.OAuth2Error`",
+  OAuth2ErrorCode: "`udibo.oauth2.ErrorCode`",
+  OAuth2ErrorOptions: "keyword arguments of `udibo.oauth2.OAuth2Error`",
+  RedirectUriPatternRule: "`udibo.oauth2.server.RedirectUriPatternRule`",
+  RedirectUriPatternViolation: "`udibo.oauth2.server.RedirectUriPatternViolation`",
+  RequestNotSupportedError: "`udibo.oauth2.RequestNotSupportedError`",
+  RequestUriNotSupportedError: "`udibo.oauth2.RequestUriNotSupportedError`",
+  SECRET_PLACEHOLDER: "`udibo.oauth2.SECRET_PLACEHOLDER`",
+  SafeReturnToOptions: "keyword arguments of `udibo.oauth2.url.safe_return_to`",
+  Scope: "`udibo.oauth2.Scope`",
+  ScopeSyntaxError: "`udibo.oauth2.ScopeSyntaxError`",
+  Secret: "`udibo.oauth2.Secret`",
+  ServerError: "`udibo.oauth2.ServerError`",
+  SlowDownError: "`udibo.oauth2.SlowDownError`",
+  TemporarilyUnavailableError: "`udibo.oauth2.TemporarilyUnavailableError`",
+  UnauthorizedClientError: "`udibo.oauth2.UnauthorizedClientError`",
+  UnsupportedGrantTypeError: "`udibo.oauth2.UnsupportedGrantTypeError`",
+  UnsupportedResponseTypeError: "`udibo.oauth2.UnsupportedResponseTypeError`",
+  UnsupportedTokenTypeError: "`udibo.oauth2.UnsupportedTokenTypeError`",
+  UseDpopNonceError: "`udibo.oauth2.UseDpopNonceError`",
+  challengeMethods: "`udibo.oauth2.pkce.CHALLENGE_METHODS`",
+  checkRedirectUriPattern: "`udibo.oauth2.server.check_redirect_uri_pattern`",
+  encodeBasicAuth: "`udibo.oauth2.encode_basic_auth`",
+  epochSeconds: "`udibo.oauth2.clock.epoch_seconds`",
+  generateCodeChallenge: "`udibo.oauth2.pkce.s256_challenge`",
+  generateCodeVerifier: "`udibo.oauth2.pkce.generate_code_verifier`",
+  generateState: "`udibo.oauth2.pkce.generate_state`",
+  getChallengeMethod: "`udibo.oauth2.pkce.get_challenge_method`",
+  isLocalOAuth2Error: "`udibo.oauth2.is_local_oauth2_error`",
+  isOAuth2Error: "isinstance with `udibo.oauth2.OAuth2Error`",
+  isPublicSuffix: "`udibo.oauth2.server.public_suffix.is_public_suffix`",
+  isRedirectUriPattern: "`udibo.oauth2.server.is_redirect_uri_pattern`",
+  isSecretPlaceholder: "`udibo.oauth2.is_secret_placeholder`",
+  isUpstreamOAuth2Error: "`udibo.oauth2.is_upstream_error`",
+  loginContinuation: "`udibo.oauth2.url.login_continuation`",
+  matchRedirectUri: "`udibo.oauth2.server.match_redirect_uri`",
+  parseBasicAuth: "`udibo.oauth2.parse_basic_auth`",
+  publicSuffixListInfo: "`udibo.oauth2.server.public_suffix.PUBLIC_SUFFIX_LIST_INFO`",
+  safeReturnTo: "`udibo.oauth2.url.safe_return_to`",
+  systemClock: "`udibo.oauth2.SYSTEM_CLOCK`",
+  toOAuth2Error: "`udibo.oauth2.to_oauth2_error`",
+  tryParseBasicAuth: "`udibo.oauth2.try_parse_basic_auth`",
+  validateCodeChallenge: "`udibo.oauth2.pkce.validate_code_challenge`",
+  validateCodeVerifier: "`udibo.oauth2.pkce.validate_code_verifier`",
+  verifyCodeChallenge: "`udibo.oauth2.pkce.verify_code_challenge`",
+};
 
 // Exports Python does not port, with the reason.
-const notPorted: Record<string, string> = {};
+const notPorted: Record<string, string> = {
+  OAuth2ErrorClass: "Python names an error class as type[OAuth2Error].",
+  OAuth2ProblemDetailsExtensions: "OAuth2Error.to_dict returns a plain dict; the extension members are documented on OAuth2Error.",
+  SecretInput: "A parameter that takes a secret accepts a str or a Secret; no alias is needed.",
+  toArrayBuffer: "Python uses bytes throughout.",
+};
 
 function issue(n: number): string {
   return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
@@ -38,6 +117,8 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (file.includes("/grants/")) return ["Planned", issue(701)];
   if (/oidc|signing|userinfo|id-token/i.test(file)) return ["Planned", issue(702)];
   if (file.startsWith("server/services/")) return ["Planned", issue(696)];
+  if (file === "models/authorization.ts") return ["Planned", issue(698)];
+  if (file.startsWith("models/")) return ["Planned", issue(696)];
   if (file.startsWith("server/")) return ["Planned", issue(700)];
   if (specifier.includes("/testing")) return ["Planned", issue(708)];
   if (/crypto|jwt|jws|jwk|seal|pbkdf2|totp/i.test(file)) return ["Planned", issue(695)];
