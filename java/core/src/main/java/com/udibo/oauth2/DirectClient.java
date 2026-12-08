@@ -64,6 +64,7 @@ public final class DirectClient {
   private final boolean allowLoopbackHttp;
   private final Duration requestTimeout;
   private final boolean requireResponseIssuer;
+  private final Sleeper sleeper;
   private volatile @Nullable DiscoveryEntry discovered;
 
   private DirectClient(Builder b) {
@@ -78,6 +79,7 @@ public final class DirectClient {
     this.allowLoopbackHttp = b.allowLoopbackHttp;
     this.requestTimeout = b.requestTimeout;
     this.requireResponseIssuer = b.requireResponseIssuer;
+    this.sleeper = b.sleeper;
   }
 
   /**
@@ -107,6 +109,7 @@ public final class DirectClient {
     private boolean allowPrivateNetwork;
     private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
     private boolean requireResponseIssuer = true;
+    private Sleeper sleeper = Thread::sleep;
 
     private Builder(String clientId) {
       this.clientId = clientId;
@@ -229,6 +232,18 @@ public final class DirectClient {
      */
     public Builder requestTimeout(Duration timeout) {
       this.requestTimeout = timeout;
+      return this;
+    }
+
+    /**
+     * How {@link DirectClient#pollDeviceToken} waits between polls. {@link Thread#sleep} by
+     * default; a test can pass one that advances its own clock.
+     *
+     * @param sleeper the wait
+     * @return this builder
+     */
+    public Builder sleeper(Sleeper sleeper) {
+      this.sleeper = sleeper;
       return this;
     }
 
@@ -786,6 +801,212 @@ public final class DirectClient {
         && !Expiry.isJwtExpired(exp, true, clock.instant(), Duration.ZERO);
   }
 
+  /** Waits between device token polls. */
+  @FunctionalInterface
+  public interface Sleeper {
+    /**
+     * Waits for {@code duration}.
+     *
+     * @param duration how long to wait
+     * @throws InterruptedException when the wait is cancelled
+     */
+    void sleep(Duration duration) throws InterruptedException;
+  }
+
+  /** Default polling interval for the device flow, five seconds (RFC 8628 section 3.2). */
+  public static final Duration DEFAULT_DEVICE_INTERVAL = Duration.ofSeconds(5);
+
+  /** How long polling lasts when the caller gives no expiry, thirty minutes. */
+  public static final Duration DEFAULT_DEVICE_POLL_LIFETIME = Duration.ofMinutes(30);
+
+  /**
+   * Exchanges a refresh token (RFC 6749 section 6). When the response carries no new refresh token,
+   * the returned token keeps {@code refreshToken}. The caller commits the result to its session,
+   * and serializes refreshes for one session.
+   *
+   * @param refreshToken the refresh token
+   * @param scope a narrower scope to request, or {@code null}
+   * @return the validated token response
+   * @throws IllegalArgumentException when the refresh token is empty
+   * @throws UpstreamOAuth2Exception when the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken refresh(Secret refreshToken, @Nullable Scope scope)
+      throws InterruptedException {
+    if (refreshToken.isEmpty()) {
+      throw new IllegalArgumentException("a refresh token is required");
+    }
+    Map<String, String> form = new LinkedHashMap<>();
+    form.put("grant_type", "refresh_token");
+    form.put("refresh_token", refreshToken.expose());
+    if (scope != null && !scope.isEmpty()) {
+      form.put("scope", scope.toString());
+    }
+    ClientToken token = issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES));
+    if (token.refreshToken() != null) {
+      return token;
+    }
+    return new ClientToken(
+        token.accessToken(),
+        token.tokenType(),
+        refreshToken,
+        token.idToken(),
+        token.scope(),
+        token.expiresAt());
+  }
+
+  /**
+   * Revokes a token at the issuer's revocation endpoint (RFC 7009). Only HTTP 200 counts as
+   * success.
+   *
+   * @param token the token to revoke
+   * @param hint the token's type, or {@code null}
+   * @throws IllegalArgumentException when the token is empty
+   * @throws UpstreamOAuth2Exception when the endpoint refuses or the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public void revoke(Secret token, @Nullable TokenTypeHint hint) throws InterruptedException {
+    if (token.isEmpty()) {
+      throw new IllegalArgumentException("a token is required");
+    }
+    Map<String, String> form = new LinkedHashMap<>();
+    form.put("token", token.expose());
+    if (hint != null) {
+      form.put("token_type_hint", hint.value());
+    }
+    HttpResponse response = send(endpoint("revocation_endpoint"), form, MAX_RESPONSE_BYTES);
+    if (response.status() != 200) {
+      throw statusError(response);
+    }
+  }
+
+  /**
+   * Starts the device authorization grant (RFC 8628 section 3.1).
+   *
+   * @param scope the scope to request, or {@code null}
+   * @return the codes to show and poll with
+   * @throws UpstreamOAuth2Exception when the exchange fails or the response is not valid
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public DeviceAuthorizationResponse startDeviceAuthorization(@Nullable Scope scope)
+      throws InterruptedException {
+    Map<String, String> form = new LinkedHashMap<>();
+    if (scope != null && !scope.isEmpty()) {
+      form.put("scope", scope.toString());
+    }
+    String target = endpoint("device_authorization_endpoint");
+    Instant started = clock.instant();
+    Map<String, @Nullable Object> fields = request(target, form, MAX_RESPONSE_BYTES);
+    Long lifetime = positiveSeconds(fields.get("expires_in"));
+    if (fields.containsKey("error")
+        || !(fields.get("device_code") instanceof String deviceCode)
+        || deviceCode.isEmpty()
+        || !(fields.get("user_code") instanceof String userCode)
+        || userCode.isEmpty()
+        || !(fields.get("verification_uri") instanceof String verificationUri)
+        || !safeEndpoint(verificationUri)
+        || lifetime == null) {
+      throw serverError("the device authorization response is not valid", null);
+    }
+    Duration interval = DEFAULT_DEVICE_INTERVAL;
+    if (fields.containsKey("interval")) {
+      Long seconds = positiveSeconds(fields.get("interval"));
+      if (seconds == null) {
+        throw serverError("the device authorization response has an invalid interval", null);
+      }
+      interval = Duration.ofSeconds(seconds);
+    }
+    String complete = null;
+    if (fields.containsKey("verification_uri_complete")) {
+      if (!(fields.get("verification_uri_complete") instanceof String value)
+          || !safeEndpoint(value)) {
+        throw serverError("the device authorization response has an invalid complete URI", null);
+      }
+      complete = value;
+    }
+    Instant expiresAt;
+    try {
+      expiresAt = started.plusSeconds(lifetime);
+    } catch (java.time.DateTimeException | ArithmeticException e) {
+      throw serverError("the device authorization response has an invalid expires_in", e);
+    }
+    return new DeviceAuthorizationResponse(
+        secret(deviceCode), userCode, verificationUri, complete, expiresAt, interval);
+  }
+
+  /**
+   * Polls the token endpoint with a device code until the user approves or denies, the code
+   * expires, or the thread is interrupted (RFC 8628 section 3.4). It polls at once, waits {@code
+   * interval} (at least one second) after {@code authorization_pending}, and five seconds longer
+   * after each {@code slow_down}.
+   *
+   * @param deviceCode the device code
+   * @param interval the least time between polls, from the authorization response
+   * @param expiresAt when to give up, or {@code null} for {@link #DEFAULT_DEVICE_POLL_LIFETIME}
+   *     from now
+   * @return the validated token response
+   * @throws IllegalArgumentException when the device code is empty or the interval negative
+   * @throws UpstreamOAuth2Exception when the user denies, the code expires ({@code invalid_grant}
+   *     when it expires locally) or the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken pollDeviceToken(
+      Secret deviceCode, Duration interval, @Nullable Instant expiresAt)
+      throws InterruptedException {
+    if (deviceCode.isEmpty() || interval.isNegative()) {
+      throw new IllegalArgumentException("a device code and a non-negative interval are required");
+    }
+    Duration wait = interval.isZero() ? DEFAULT_DEVICE_INTERVAL : interval;
+    if (wait.compareTo(Duration.ofSeconds(1)) < 0) {
+      wait = Duration.ofSeconds(1);
+    }
+    Instant deadline =
+        expiresAt != null ? expiresAt : clock.instant().plus(DEFAULT_DEVICE_POLL_LIFETIME);
+    String target = endpoint("token_endpoint");
+    Map<String, String> form = new LinkedHashMap<>();
+    form.put("grant_type", GrantType.Standard.DEVICE_CODE.value());
+    form.put("device_code", deviceCode.expose());
+    while (true) {
+      if (Thread.interrupted()) {
+        throw new InterruptedException();
+      }
+      if (!clock.instant().isBefore(deadline)) {
+        throw new UpstreamOAuth2Exception(
+            ErrorCode.Standard.INVALID_GRANT,
+            "the device code expired before approval",
+            null,
+            null);
+      }
+      try {
+        return issuedToken(request(target, form, MAX_RESPONSE_BYTES));
+      } catch (UpstreamOAuth2Exception e) {
+        if (e.code() == ErrorCode.Standard.SLOW_DOWN) {
+          wait = wait.plusSeconds(5);
+        } else if (e.code() != ErrorCode.Standard.AUTHORIZATION_PENDING) {
+          throw e;
+        }
+      }
+      Duration left = Duration.between(clock.instant(), deadline);
+      Duration delay = left.compareTo(wait) < 0 ? left : wait;
+      if (!delay.isNegative() && !delay.isZero()) {
+        sleeper.sleep(delay);
+      }
+    }
+  }
+
+  private static @Nullable Long positiveSeconds(@Nullable Object value) {
+    return value instanceof Long seconds && seconds > 0 ? seconds : null;
+  }
+
+  private boolean safeEndpoint(String url) {
+    try {
+      checkEndpoint(url, allowLoopbackHttp);
+      return true;
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+  }
+
   /** Validates a successful token response (RFC 6749 section 5.1). */
   ClientToken issuedToken(Map<String, @Nullable Object> fields) {
     if (fields.containsKey("error")) {
@@ -851,6 +1072,24 @@ public final class DirectClient {
    */
   Map<String, @Nullable Object> request(
       String target, @Nullable Map<String, String> form, int limit) throws InterruptedException {
+    HttpResponse response = send(target, form, limit);
+    int status = response.status();
+    if (status >= 200 && status < 300) {
+      Map<String, @Nullable Object> fields = jsonObject(response);
+      if (fields == null) {
+        throw serverError("the response is not a JSON object", null);
+      }
+      return fields;
+    }
+    throw statusError(response);
+  }
+
+  /**
+   * Sends a form POST (or a GET when {@code form} is {@code null}), with client authentication on
+   * every form request, and maps transport failures.
+   */
+  HttpResponse send(String target, @Nullable Map<String, String> form, int limit)
+      throws InterruptedException {
     URI uri;
     try {
       uri = new URI(target);
@@ -874,9 +1113,8 @@ public final class DirectClient {
       }
       builder.header("Content-Type", "application/x-www-form-urlencoded").body(encodeForm(body));
     }
-    HttpResponse response;
     try {
-      response = transport.send(builder.build(), new HttpLimits(requestTimeout, limit));
+      return transport.send(builder.build(), new HttpLimits(requestTimeout, limit));
     } catch (InterruptedException e) {
       throw e;
     } catch (HttpTransportException e) {
@@ -890,29 +1128,30 @@ public final class DirectClient {
       throw new UpstreamOAuth2Exception(
           ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "the request failed", null, e);
     }
-    int status = response.status();
-    Map<String, @Nullable Object> fields;
+  }
+
+  private static @Nullable Map<String, @Nullable Object> jsonObject(HttpResponse response) {
     try {
-      fields = Json.parseObject(response.body());
+      return Json.parseObject(response.body());
     } catch (IllegalArgumentException e) {
-      fields = null;
+      return null;
     }
-    if (status >= 200 && status < 300) {
-      if (fields == null) {
-        throw serverError("the response is not a JSON object", null);
-      }
-      return fields;
-    }
+  }
+
+  /** The error for a response that is not a success: a reported error, or the status. */
+  static UpstreamOAuth2Exception statusError(HttpResponse response) {
+    int status = response.status();
+    Map<String, @Nullable Object> fields = jsonObject(response);
     UpstreamOAuth2Exception reported =
         status >= 400 && status < 500 && fields != null ? reportedError(fields) : null;
     if (reported != null) {
-      throw reported;
+      return reported;
     }
     if (status >= 500) {
-      throw new UpstreamOAuth2Exception(
+      return new UpstreamOAuth2Exception(
           ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "HTTP " + status, null, null);
     }
-    throw serverError(
+    return serverError(
         status >= 300 && status < 400 ? "the endpoint answered with a redirect" : "HTTP " + status,
         null);
   }
