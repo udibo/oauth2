@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.5.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.1) (2026-12-08)
+
+### Bug fixes
+
+- harden BFF proxy paths, bound max_age=0 and limit passkey ceremonies (#806) (4fbd874d)
+
 ## [v0.5.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.0) (2026-12-08)
 
 ### Breaking changes
