@@ -58,6 +58,25 @@ describe("assertRequestAuthority", () => {
     expect(error.status).toBe(400);
   });
 
+  it.each([
+    ["http://app.example./a", "app.example."],
+    ["http://app.example.:8080/a", "app.example.:8080"],
+    ["http://app.example./a", undefined],
+  ])(
+    "refuses the URL %s, whose host ends in a dot, for the Host %j",
+    (url, host) => {
+      const error = thrown(
+        () =>
+          assertRequestAuthority(
+            new Request(url, host === undefined ? {} : { headers: { host } }),
+          ),
+        InvalidRequestError,
+        "request host ends in a dot",
+      );
+      expect(error.status).toBe(400);
+    },
+  );
+
   it("refuses an absolute-form wire target that arrives with no Host header", () => {
     thrown(
       () =>

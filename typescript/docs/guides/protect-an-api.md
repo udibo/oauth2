@@ -658,7 +658,8 @@ yourself:
 - **A request target that names another host** → `400 invalid_request` from
   the Hono adapter, before `resolve` runs, when the request URL's host differs
   from the `Host` header, as an absolute-form target
-  (`GET http://other.example/… HTTP/1.1`) produces, and, under
+  (`GET http://other.example/… HTTP/1.1`) produces, when that host name ends
+  in `.`, and, under
   `@hono/node-server`, when an absolute-form target arrives with no `Host`
   header. A request your code builds with `app.request("/path")` has no `Host`
   and is not refused. The check for a missing `Host` reads the raw target from
