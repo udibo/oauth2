@@ -190,9 +190,9 @@
     {
       "name": "a segment that does not decode twice is forwarded encoded",
       "base": "https://api.example.com/v1",
-      "request_url": "http://localhost/api/a%2525zz",
+      "request_url": "http://localhost/api/a%25zz",
       "strip_prefix": "/api",
-      "url": "https://api.example.com/v1/a%2525zz"
+      "url": "https://api.example.com/v1/a%25zz"
     },
     {
       "name": "malformed escape is refused",
