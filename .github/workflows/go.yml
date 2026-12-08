@@ -120,9 +120,9 @@ jobs:
             echo "tag=$(jq -r .tag "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
             jq -r .notes "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/notes.md"
           fi
-      # [skip ci] keeps the changelog commit from starting another release. If
-      # main moved since this run started, the push fails and the next push to
-      # main releases instead, as with TypeScript.
+      # [skip ci] keeps the changelog commit from starting another release.
+      # Release commits from the other languages are rebased over; a newer
+      # commit that changes go/ stops this run, and that commit's run releases.
       - name: Commit the changelog
         id: commit
         if: steps.plan.outputs.tag != ''
@@ -133,10 +133,22 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add CHANGELOG.md
           git commit -m "chore(release): $TAG [skip ci]"
-          git push origin HEAD:main
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            if [ -n "$(git log --format=%H "$GITHUB_SHA..origin/main" -- .)" ]; then
+              echo "::notice::main has newer Go changes; their release run tags them"
+              exit 0
+            fi
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          exit 1
       - name: Tag and publish the GitHub release
-        if: steps.plan.outputs.tag != ''
+        if: steps.commit.outputs.sha != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.plan.outputs.tag }}
@@ -146,7 +158,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Go ${TAG#go/}" \
             -F body=@"$RUNNER_TEMP/notes.md" -f make_latest=false > /dev/null
       - name: Ask the Go module proxy to fetch the release
-        if: steps.plan.outputs.tag != ''
+        if: steps.commit.outputs.sha != ''
         env:
           TAG: ${{ steps.plan.outputs.tag }}
         working-directory: ${{ runner.temp }}
