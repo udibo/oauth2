@@ -1,3 +1,9 @@
+## [0.114.9](https://github.com/udibo/oauth2/compare/0.114.8...0.114.9) (2026-12-08)
+
+### Bug Fixes
+
+* **server:** keep scp out of JWT access tokens built with user claims ([#848](https://github.com/udibo/oauth2/issues/848)) ([376bcbe](https://github.com/udibo/oauth2/commit/376bcbe8832dce2e7ac21bcb188d19a3c29be84a))
+
 ## [0.114.8](https://github.com/udibo/oauth2/compare/0.114.7...0.114.8) (2026-12-08)
 
 ### Bug Fixes
