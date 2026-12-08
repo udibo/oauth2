@@ -94,3 +94,18 @@ func TestChangelogPutsTheNewReleaseFirst(t *testing.T) {
 		t.Fatalf("second entry %q", second)
 	}
 }
+
+func TestSkillFollowsTheRelease(t *testing.T) {
+	skill := "---\nmetadata:\n  version: \"0.4.2\"\n  targets: \"github.com/udibo/oauth2/go@v0.4.2\"\n---\ngo get github.com/udibo/oauth2/go@v0.4.2\ngo run github.com/udibo/oauth2/go/cmd/udibo-oauth2@v0.4.2 idp dev\nother/module@v0.4.2\n"
+	got := skillAtVersion(skill, &plan{Tag: "go/v0.5.0"})
+	want := "---\nmetadata:\n  version: \"0.5.0\"\n  targets: \"github.com/udibo/oauth2/go@v0.5.0\"\n---\ngo get github.com/udibo/oauth2/go@v0.5.0\ngo run github.com/udibo/oauth2/go/cmd/udibo-oauth2@v0.5.0 idp dev\nother/module@v0.4.2\n"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestExamplesDoNotShip(t *testing.T) {
+	if shipped("go/examples/api-service/main.go") {
+		t.Error("an example program counts as a module change")
+	}
+}

@@ -115,7 +115,7 @@ jobs:
       - name: Decide the next version
         id: plan
         run: |
-          go run ./internal/release -changelog CHANGELOG.md "$GITHUB_SHA" > "$RUNNER_TEMP/plan.json"
+          go run ./internal/release -changelog CHANGELOG.md -skill skills/udibo-oauth2-go/SKILL.md "$GITHUB_SHA" > "$RUNNER_TEMP/plan.json"
           if [ -s "$RUNNER_TEMP/plan.json" ]; then
             echo "tag=$(jq -r .tag "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
             jq -r .notes "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/notes.md"
@@ -131,7 +131,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add CHANGELOG.md
+          git add CHANGELOG.md skills/udibo-oauth2-go/SKILL.md
           git commit -m "chore(release): $TAG [skip ci]"
           git push origin HEAD:main
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
