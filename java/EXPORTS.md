@@ -282,8 +282,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `BffClient` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `BffClientOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `BffEndpoints` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `AuthorizationCallbackResult` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `AuthorizationRedirect` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `AuthorizationCallbackResult` | CodeExchange, from DirectClient.callback | Available |
+| `AuthorizationRedirect` | the String URL DirectClient.authorize returns; state stays in AuthRequestStorage | Available |
 | `AuthorizedRequest` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `AuthorizationServerEndpoints` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `DeviceAuthorizationOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
@@ -291,9 +291,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DirectClientOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `ExchangeOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `RefreshExchangeOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `ExchangeResult` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
 | `IntrospectionResult` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `LoginOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize) | Available |
 | `PollDeviceTokenOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
 | `VerifyIssuerOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |

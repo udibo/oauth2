@@ -63,6 +63,7 @@ public final class DirectClient {
   private final HttpTransport transport;
   private final boolean allowLoopbackHttp;
   private final Duration requestTimeout;
+  private final boolean requireResponseIssuer;
   private volatile @Nullable DiscoveryEntry discovered;
 
   private DirectClient(Builder b) {
@@ -76,6 +77,7 @@ public final class DirectClient {
     this.transport = b.transport;
     this.allowLoopbackHttp = b.allowLoopbackHttp;
     this.requestTimeout = b.requestTimeout;
+    this.requireResponseIssuer = b.requireResponseIssuer;
   }
 
   /**
@@ -104,6 +106,7 @@ public final class DirectClient {
     private boolean allowLoopbackHttp;
     private boolean allowPrivateNetwork;
     private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
+    private boolean requireResponseIssuer = true;
 
     private Builder(String clientId) {
       this.clientId = clientId;
@@ -226,6 +229,19 @@ public final class DirectClient {
      */
     public Builder requestTimeout(Duration timeout) {
       this.requestTimeout = timeout;
+      return this;
+    }
+
+    /**
+     * Whether an authorization response must carry {@code iss} (RFC 9207) when the authorization
+     * endpoint is configured with {@link #endpoint}. {@code true} by default. With discovery, the
+     * issuer's {@code authorization_response_iss_parameter_supported} decides instead.
+     *
+     * @param require whether {@code iss} is required
+     * @return this builder
+     */
+    public Builder requireAuthorizationResponseIssuer(boolean require) {
+      this.requireResponseIssuer = require;
       return this;
     }
 
@@ -442,6 +458,334 @@ public final class DirectClient {
         request(endpoint("introspection_endpoint"), form, MAX_RESPONSE_BYTES));
   }
 
+  /**
+   * Starts an authorization code sign-in with PKCE: stores an {@link AuthRequestRecord} and returns
+   * the URL to send the browser to.
+   *
+   * <p>The record is stored under a key derived from {@code browserBinding}, the redirect URI and
+   * the {@code state}, so only the browser that started the sign-in can redeem it, whichever
+   * instance serves the callback. {@code browserBinding} is a high-entropy secret from that
+   * browser's session (a session id, or a random value in a sealed cookie); pass the same value to
+   * {@link #callback}. Keep it out of URLs and logs.
+   *
+   * <p>A {@code max_age} is refused for now: checking {@code auth_time} needs ID token signature
+   * verification, which this client gains with the JWT access token reader.
+   *
+   * @param storage where pending sign-ins live
+   * @param browserBinding the initiating browser's binding secret
+   * @param options the request
+   * @return the authorization URL
+   * @throws IllegalArgumentException when the binding is empty, the redirect URI is unsafe or
+   *     carries a response parameter, or {@code max_age} is set
+   * @throws UpstreamOAuth2Exception when discovery fails or reports no authorization endpoint
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the storage fails
+   */
+  public String authorize(
+      AuthRequestStorage storage, Secret browserBinding, AuthorizeOptions options)
+      throws Exception {
+    if (browserBinding.isEmpty()) {
+      throw new IllegalArgumentException("a browser binding is required");
+    }
+    String redirectUri = options.redirectUri();
+    checkRedirectUri(redirectUri);
+    String redirectQuery = URI.create(redirectUri).getRawQuery();
+    for (Map.Entry<String, String> pair :
+        FormUrl.parse(redirectQuery == null ? "" : redirectQuery)) {
+      if (RESPONSE_PARAMS.contains(pair.getKey())) {
+        throw new IllegalArgumentException("the redirect URI includes a response parameter");
+      }
+    }
+    if (options.maxAge() instanceof Presence.Value<Long>) {
+      throw new IllegalArgumentException(
+          "max_age needs ID token signature verification, which this client does not have yet");
+    }
+    String target = endpoint("authorization_endpoint");
+    URI endpointUri = URI.create(target);
+    StringBuilder query = new StringBuilder();
+    String existing = endpointUri.getRawQuery();
+    for (Map.Entry<String, String> pair : FormUrl.parse(existing == null ? "" : existing)) {
+      String name = pair.getKey();
+      if (AuthorizeOptions.RESERVED_PARAMS.contains(name.toLowerCase(java.util.Locale.ROOT))
+          || options.params().containsKey(name)) {
+        if (name.equals("max_age")) {
+          throw serverError(
+              "the authorization endpoint pins a max_age this client cannot check", null);
+        }
+        continue;
+      }
+      appendParam(query, name, pair.getValue());
+    }
+    options.params().forEach((name, value) -> appendParam(query, name, value));
+    Secret verifier = Pkce.generateCodeVerifier();
+    String state = com.udibo.oauth2.crypto.Crypto.randomToken();
+    appendParam(query, "response_type", "code");
+    appendParam(query, "client_id", clientId);
+    appendParam(query, "redirect_uri", redirectUri);
+    appendParam(query, "state", state);
+    appendParam(query, "code_challenge_method", Pkce.S256);
+    appendParam(query, "code_challenge", Pkce.codeChallenge(verifier));
+    Scope scope = options.scope();
+    if (scope != null && !scope.isEmpty()) {
+      appendParam(query, "scope", scope.toString());
+    }
+    AuthRequestRecord record =
+        new AuthRequestRecord(
+            verifier,
+            options.returnTo(),
+            scope == null || scope.isEmpty() ? null : scope.toString(),
+            Presence.ofNull(),
+            options.scopeForwarded(),
+            options.replacesSession(),
+            clock.instant());
+    storage.set(authRequestKey(browserBinding, redirectUri, state), record);
+    int cut = target.indexOf('?');
+    return (cut < 0 ? target : target.substring(0, cut)) + "?" + query;
+  }
+
+  /**
+   * Completes a sign-in from the browser's return to the redirect URI: checks the response, claims
+   * the pending request with {@link AuthRequestStorage#take} before calling the token endpoint, and
+   * redeems the code.
+   *
+   * <p>The callback must arrive at {@code redirectUri} exactly, with one {@code state}, from the
+   * browser that started the sign-in ({@code browserBinding}), within the record's lifetime. An
+   * {@code iss} must name the issuer, and is required when the issuer advertises RFC 9207 support
+   * (or the authorization endpoint is configured and {@link
+   * Builder#requireAuthorizationResponseIssuer} is left on).
+   *
+   * @param storage where pending sign-ins live
+   * @param browserBinding the binding passed to {@link #authorize}
+   * @param redirectUri the redirect URI passed to {@link #authorize}
+   * @param callbackUrl the full URL the browser returned to
+   * @return the token response and the values recorded at sign-in
+   * @throws UpstreamOAuth2Exception when the callback is malformed or reports an error ({@code
+   *     invalid_request} for a malformed or mismatched response, the reported code for an
+   *     authorization error, {@code invalid_grant} for an unknown, spent or expired request), or
+   *     the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the storage fails
+   */
+  public CodeExchange callback(
+      AuthRequestStorage storage, Secret browserBinding, String redirectUri, String callbackUrl)
+      throws Exception {
+    if (browserBinding.isEmpty()) {
+      throw new IllegalArgumentException("a browser binding is required");
+    }
+    Map<String, List<String>> query = callbackQuery(redirectUri, callbackUrl);
+    String state = single(query, "state");
+    if (state == null || state.isEmpty()) {
+      throw invalidCallback("the callback has no state");
+    }
+    AuthRequestRecord record = storage.take(authRequestKey(browserBinding, redirectUri, state));
+    if (record == null || !record.isLive(clock.instant())) {
+      throw new UpstreamOAuth2Exception(
+          ErrorCode.Standard.INVALID_GRANT, "unknown or expired authorization request", null, null);
+    }
+    if (!Pkce.isValidCodeVerifier(record.codeVerifier().expose())) {
+      throw invalidCallback("the stored authorization request is not valid");
+    }
+    List<String> iss = query.getOrDefault("iss", List.of());
+    if ((!iss.isEmpty() || responseIssuerRequired())
+        && (iss.size() != 1 || !iss.get(0).equals(issuer))) {
+      throw invalidCallback("the callback's iss does not name the issuer");
+    }
+    String error = single(query, "error");
+    if (error != null) {
+      if (query.containsKey("code")) {
+        throw invalidCallback("the callback carries both code and error");
+      }
+      Map<String, @Nullable Object> fields = new LinkedHashMap<>();
+      fields.put("error", error);
+      fields.put("error_description", single(query, "error_description"));
+      fields.put("error_uri", single(query, "error_uri"));
+      UpstreamOAuth2Exception reported = reportedError(fields);
+      throw reported != null
+          ? reported
+          : invalidCallback("the authorization endpoint refused the request");
+    }
+    String code = single(query, "code");
+    if (code == null || code.isEmpty()) {
+      throw invalidCallback("the callback has no code");
+    }
+    if (record.maxAge() instanceof Presence.Value<Long>) {
+      throw serverError("the request recorded a max_age this client cannot check", null);
+    }
+    ClientToken token = exchangeAuthorizationCode(code, redirectUri, record.codeVerifier());
+    return new CodeExchange(
+        token,
+        record.maxAge(),
+        record.returnTo(),
+        record.replacesSession(),
+        record.scopeForwarded());
+  }
+
+  /**
+   * Redeems an authorization code with its PKCE verifier. {@link #callback} calls it after checking
+   * the response; a caller managing its own flow must check the callback's state, issuer, lifetime
+   * and browser binding first.
+   *
+   * @param code the authorization code
+   * @param redirectUri the redirect URI the authorization request carried
+   * @param verifier the PKCE code verifier
+   * @return the validated token response
+   * @throws IllegalArgumentException when the code is empty, the verifier is not valid or the
+   *     redirect URI is unsafe
+   * @throws UpstreamOAuth2Exception when the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken exchangeAuthorizationCode(String code, String redirectUri, Secret verifier)
+      throws InterruptedException {
+    if (code.isEmpty() || !Pkce.isValidCodeVerifier(verifier.expose())) {
+      throw new IllegalArgumentException("invalid authorization code or code verifier");
+    }
+    checkRedirectUri(redirectUri);
+    Map<String, String> form = new LinkedHashMap<>();
+    form.put("grant_type", "authorization_code");
+    form.put("code", code);
+    form.put("redirect_uri", redirectUri);
+    form.put("code_verifier", verifier.expose());
+    return issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES));
+  }
+
+  private static final java.util.Set<String> RESPONSE_PARAMS =
+      java.util.Set.of("code", "state", "iss", "error", "error_description", "error_uri");
+
+  private boolean responseIssuerRequired() throws InterruptedException {
+    if (endpoints.containsKey("authorization_endpoint")) {
+      return requireResponseIssuer;
+    }
+    Object supported = discover().get("authorization_response_iss_parameter_supported");
+    if (supported == null) {
+      return false;
+    }
+    if (!(supported instanceof Boolean value)) {
+      throw serverError("authorization_response_iss_parameter_supported is not a boolean", null);
+    }
+    return value;
+  }
+
+  private void checkRedirectUri(String redirectUri) {
+    checkEndpoint(redirectUri, allowLoopbackHttp);
+  }
+
+  private static void appendParam(StringBuilder query, String name, String value) {
+    if (query.length() > 0) {
+      query.append('&');
+    }
+    query.append(FormUrl.encode(name)).append('=').append(FormUrl.encode(value));
+  }
+
+  /** The storage key: SHA-256 over the length-prefixed client, redirect, binding and state. */
+  private String authRequestKey(Secret browserBinding, String redirectUri, String state) {
+    java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+    for (String field :
+        List.of(
+            issuer == null ? "" : issuer,
+            clientId,
+            endpoints.getOrDefault("token_endpoint", ""),
+            redirectUri,
+            browserBinding.expose(),
+            state)) {
+      byte[] bytes = field.getBytes(StandardCharsets.UTF_8);
+      raw.write(bytes.length >>> 24);
+      raw.write(bytes.length >>> 16);
+      raw.write(bytes.length >>> 8);
+      raw.write(bytes.length);
+      raw.writeBytes(bytes);
+    }
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException("every Java platform has SHA-256", e);
+    }
+  }
+
+  /**
+   * The callback's query, after checking it arrived at the redirect URI: same scheme, authority and
+   * path, the redirect URI's own query parameters unchanged, no fragment or user info, and no
+   * response parameter repeated.
+   */
+  private static Map<String, List<String>> callbackQuery(String redirectUri, String callbackUrl) {
+    URI expected = URI.create(redirectUri);
+    URI actual;
+    try {
+      actual = new URI(callbackUrl);
+    } catch (URISyntaxException e) {
+      throw invalidCallback("the callback URL is not valid");
+    }
+    if (actual.isOpaque()
+        || actual.getRawUserInfo() != null
+        || callbackUrl.indexOf('#') >= 0
+        || !java.util.Objects.equals(expected.getScheme(), actual.getScheme())
+        || !java.util.Objects.equals(expected.getRawAuthority(), actual.getRawAuthority())
+        || !java.util.Objects.equals(expected.getRawPath(), actual.getRawPath())) {
+      throw invalidCallback("the callback did not arrive at the redirect URI");
+    }
+    Map<String, List<String>> query = queryValues(actual.getRawQuery());
+    for (Map.Entry<String, List<String>> fixed : queryValues(expected.getRawQuery()).entrySet()) {
+      if (!fixed.getValue().equals(query.get(fixed.getKey()))) {
+        throw invalidCallback("the callback changed the redirect URI's query");
+      }
+    }
+    for (String name : RESPONSE_PARAMS) {
+      if (query.getOrDefault(name, List.of()).size() > 1) {
+        throw invalidCallback("the callback repeats " + name);
+      }
+    }
+    return query;
+  }
+
+  private static Map<String, List<String>> queryValues(@Nullable String rawQuery) {
+    Map<String, List<String>> values = new LinkedHashMap<>();
+    for (Map.Entry<String, String> pair : FormUrl.parse(rawQuery == null ? "" : rawQuery)) {
+      values.computeIfAbsent(pair.getKey(), k -> new java.util.ArrayList<>()).add(pair.getValue());
+    }
+    return values;
+  }
+
+  private static @Nullable String single(Map<String, List<String>> query, String name) {
+    List<String> values = query.get(name);
+    return values == null ? null : values.get(0);
+  }
+
+  private static UpstreamOAuth2Exception invalidCallback(String description) {
+    return new UpstreamOAuth2Exception(ErrorCode.Standard.INVALID_REQUEST, description, null, null);
+  }
+
+  /**
+   * Checks an ID token from the token endpoint (OpenID Connect Core 1.0 section 3.1.3.7, the checks
+   * that need no signature, since TLS to the configured endpoint authenticates it): a compact JWS
+   * whose {@code iss} is the issuer, whose {@code aud} names this client and whose {@code exp} has
+   * not passed. Signature verification, needed before the claims identify a user, lands with the
+   * JWT access token reader.
+   */
+  private boolean validIssuedIdToken(String raw) {
+    String[] parts = raw.split("\\.", -1);
+    if (issuer == null || parts.length != 3 || raw.indexOf('\r') >= 0 || raw.indexOf('\n') >= 0) {
+      return false;
+    }
+    Map<String, @Nullable Object> claims;
+    try {
+      claims = Json.parseObject(com.udibo.oauth2.internal.Base64Url.decodeStrict(parts[1]));
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+    Object aud = claims.get("aud");
+    boolean audience =
+        aud instanceof String one
+            ? one.equals(clientId)
+            : aud instanceof List<?> many && many.contains(clientId);
+    Presence<Object> exp =
+        claims.containsKey("exp")
+            ? (claims.get("exp") == null ? Presence.ofNull() : Presence.of(claims.get("exp")))
+            : Presence.absent();
+    return issuer.equals(claims.get("iss"))
+        && audience
+        && !Expiry.isJwtExpired(exp, true, clock.instant(), Duration.ZERO);
+  }
+
   /** Validates a successful token response (RFC 6749 section 5.1). */
   ClientToken issuedToken(Map<String, @Nullable Object> fields) {
     if (fields.containsKey("error")) {
@@ -453,9 +797,12 @@ public final class DirectClient {
     if (!(fields.get("token_type") instanceof String type) || !type.equalsIgnoreCase("Bearer")) {
       throw serverError("the token response has an unexpected token_type", null);
     }
+    Secret idToken = null;
     if (fields.containsKey("id_token")) {
-      // ID token validation lands with the code flow; until then an ID token is refused unread.
-      throw serverError("the token response carries an ID token this client cannot validate", null);
+      if (!(fields.get("id_token") instanceof String raw) || !validIssuedIdToken(raw)) {
+        throw serverError("the token response carries an invalid ID token", null);
+      }
+      idToken = secret(raw);
     }
     Secret refresh = null;
     if (fields.containsKey("refresh_token")) {
@@ -487,7 +834,7 @@ public final class DirectClient {
         throw serverError("the token response has an invalid expires_in", e);
       }
     }
-    return new ClientToken(secret(access), type, refresh, null, scope, expiresAt);
+    return new ClientToken(secret(access), type, refresh, idToken, scope, expiresAt);
   }
 
   private static Secret secret(String value) {
