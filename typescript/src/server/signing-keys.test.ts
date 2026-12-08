@@ -513,6 +513,7 @@ describe("jwtTokenGenerator userClaims", () => {
           exp: 9999999999999,
           jti: "forged",
           scope: "identity:users:write",
+          scp: ["identity:users:write"],
         }),
       },
       user,
@@ -526,6 +527,7 @@ describe("jwtTokenGenerator userClaims", () => {
     assert(typeof claims.exp === "number" && claims.exp < 9999999999999);
     assert(claims.jti !== "forged");
     expect(claims.scope).toStrictEqual(undefined);
+    expect(claims.scp).toStrictEqual(undefined);
   });
 
   it("never invokes userClaims for a machine token", async () => {

@@ -730,7 +730,7 @@ fn epoch_seconds_of(time: SystemTime) -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-const ACCESS_TOKEN_PROTOCOL_CLAIMS: &[&str] = &["scope", "act", "cnf"];
+const ACCESS_TOKEN_PROTOCOL_CLAIMS: &[&str] = &["scope", "scp", "act", "cnf"];
 
 /// A [`TokenGenerator`] that issues signed JWT access tokens (RFC 9068
 /// `at+jwt`), which resource servers can verify offline against the JWKS
@@ -843,8 +843,9 @@ impl<T: OAuth2Types> JwtTokenGenerator<T> {
 
     /// Extra claims for a user's tokens; a client credentials token has no
     /// user and never carries them. The protocol claims (`iss`, `sub`, `aud`,
-    /// `client_id`, `iat`, `exp`, `jti`, `scope`, `act`, `cnf`) always win:
-    /// a returned claim of one of those names is dropped.
+    /// `client_id`, `iat`, `exp`, `jti`, `scope`, `act`, `cnf`) always win,
+    /// and `scp`, which readers take as the scope, is never emitted: a
+    /// returned claim of one of those names is dropped.
     #[must_use]
     pub fn with_user_claims(mut self, claims: impl UserClaims<T> + 'static) -> Self {
         self.user_claims = Some(Arc::new(claims));

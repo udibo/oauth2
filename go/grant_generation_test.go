@@ -26,7 +26,7 @@ func TestCustomGrantGeneration(t *testing.T) {
 			if a != nil {
 				a.AMR[0] = "changed"
 			}
-			return map[string]any{"sub": "other", "scope": "extra", "act": true, "cnf": false, "exp": 0, "dept": "sales"}, nil
+			return map[string]any{"sub": "other", "scope": "extra", "scp": []string{"extra"}, "act": true, "cnf": false, "exp": 0, "dept": "sales"}, nil
 		}}
 	g, err := oauth2.NewJWTTokenGenerator(opts)
 	if err != nil {
@@ -61,7 +61,7 @@ func TestCustomGrantGeneration(t *testing.T) {
 		return result
 	}
 	c := verify(tok.AccessToken.Expose())
-	if calls != 1 || tok.Refresh == nil || !tok.Refresh.ExpiresAt.Equal(deadline) || !tok.ExpiresAt.Equal(deadline) || c["exp"] != "1030" || c["aud"] != `"https://documents.example"` || c["sub"] != `"u1"` || c["dept"] != `"sales"` || c["act"] != "" || c["cnf"] != `{"jkt":"key"}` || c["scope"] == `"extra"` || req.Authentication.AMR[0] != "otp" {
+	if calls != 1 || tok.Refresh == nil || !tok.Refresh.ExpiresAt.Equal(deadline) || !tok.ExpiresAt.Equal(deadline) || c["exp"] != "1030" || c["aud"] != `"https://documents.example"` || c["sub"] != `"u1"` || c["dept"] != `"sales"` || c["act"] != "" || c["cnf"] != `{"jkt":"key"}` || c["scope"] == `"extra"` || c["scp"] != "" || req.Authentication.AMR[0] != "otp" {
 		t.Fatal(tok.ExpiresAt, c, calls)
 	}
 	if got, err := store.GetToken(t.Context(), tok.AccessToken.Expose()); err != nil || got != nil {
