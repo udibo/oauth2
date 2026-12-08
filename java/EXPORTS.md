@@ -8,9 +8,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `AccessTokenFormat` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ClientCredentials` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `Client` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `AccessTokenFormat` | AccessTokenFormat (enum) | Available |
+| `ClientCredentials` | ClientCredentials (record; clientSecret is a Secret) | Available |
+| `Client` | Client (interface; safe defaults for everything but id()) | Available |
 | `AuthorizeAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthenticationContext` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationRequest` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
@@ -20,8 +20,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Token` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `TokenConfirmation` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `TokenResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `User` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OAuth2Types` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `User` | User (interface) | Available |
+| `OAuth2Types` | Type parameters TClient extends Client and TUser extends User (rule 5) | Language-specific |
 | `Scope` | Scope | Available |
 | `ScopeSyntaxError` | ScopeSyntaxException (extends IllegalArgumentException) | Available |
 | `isSecretPlaceholder` | Secret.isPlaceholder(String) | Available |
@@ -332,10 +332,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
 | `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
-| `checkPermissions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `CheckPermissionsOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `CheckPermissionsResult` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `CheckResource` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `checkPermissions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `CheckPermissionsOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `CheckPermissionsResult` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `CheckResource` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `Authorization` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `authorizationFromClaims` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `OrganizationContext` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
@@ -965,9 +965,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `Clock` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `systemClock` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `epochSeconds` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `Clock` | java.time.Clock (rule 13) | Language-specific |
+| `systemClock` | java.time.Clock.systemUTC() | Language-specific |
+| `epochSeconds` | Expiry.epochSeconds(java.time.Clock) | Available |
 
 ## `@udibo/oauth2/url`
 
