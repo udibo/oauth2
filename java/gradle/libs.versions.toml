@@ -12,12 +12,19 @@ google-java-format = "2.0.0"
 jacoco = "0.8.16"
 snakeyaml-engine = "3.2"
 nimbus-jose-jwt = "10.11"
+spring-boot = "4.2.0"
 
 [libraries]
 udibo-http-error = { module = "com.udibo:udibo-http-error", version = "0.1.0-SNAPSHOT" }
 jackson-core = { module = "tools.jackson.core:jackson-core", version.ref = "jackson" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
+spring-boot-test = { module = "org.springframework.boot:spring-boot-test" }
+spring-security-config = { module = "org.springframework.security:spring-security-config" }
+spring-security-web = { module = "org.springframework.security:spring-security-web" }
+spring-test = { module = "org.springframework:spring-test" }
 servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version.ref = "servlet" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
