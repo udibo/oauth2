@@ -1,0 +1,134 @@
+name: Python CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: python
+    shell: bash
+concurrency:
+  group: python-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  UV_LOCKED: '1'
+  UV_PYTHON_DOWNLOADS: automatic
+jobs:
+  # A pull request that changes nothing the Python package reads skips every
+  # job below; skipped jobs still satisfy the required gate.
+  changes:
+    name: Detect Python changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.diff.outputs.python }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          # A new or moved TypeScript export needs a row in the Python export map.
+          if grep -qE '^(python/|spec/|conformance/|typescript/src/|typescript/jsr\.json|typescript/scripts/(_exports|contract-coverage)\.ts|\.github/workflows/python)' <<< "$changed"; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "python=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    name: Lint, types, audit, exports and package
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+          enable-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: The lock matches pyproject.toml and the 3-day release age
+        run: uv lock --check
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src tests
+      - run: uv run pyright
+      - name: Every TypeScript export has a Python row
+        run: node scripts/export-map.ts --check
+      - name: Audit the locked dependencies
+        run: |
+          uv export --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"
+          # The git-pinned udibo-http-error has no PyPI advisories to look up.
+          grep -v '^udibo-http-error @ git' "$RUNNER_TEMP/requirements.txt" > "$RUNNER_TEMP/audited.txt"
+          uv run pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/audited.txt"
+      - name: Build and install the wheel and sdist in a clean consumer
+        run: bash scripts/check-consumer.sh
+
+  test:
+    name: Test on Python ${{ matrix.python }} (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        include:
+          - { os: macos-latest, python: '3.15' }
+          - { os: windows-latest, python: '3.15' }
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+      - name: Tests, doc tests, vectors and spec checks with the coverage floor
+        run: uv run --python ${{ matrix.python }} pytest --cov
+
+  gate:
+    name: Python CI
+    needs: [changes, check, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail when a Python job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac

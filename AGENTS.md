@@ -7,6 +7,7 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
 | `typescript/` | The published `@udibo/oauth2` package. Read `typescript/AGENTS.md` before working there. |
 | `rust/` | The Rust port (Cargo workspace). Read `rust/AGENTS.md` before working there. |
 | `go/` | The Go port (module `github.com/udibo/oauth2/go`). Read `go/AGENTS.md` before working there. |
+| `python/` | The Python port (distribution `udibo-oauth2`, import `udibo.oauth2`), in progress under #692. Read `python/AGENTS.md` before working there. |
 | `docs/` | Operator guides every language shares: deployment, hardening, known limitations, key rotation, failure recovery. Rust code blocks are doc-tested by `rust/crates/udibo-oauth2-docs`, TypeScript ones by `typescript/scripts/doc-check.ts`. |
 | `spec/` | Language-neutral facts every implementation agrees on: error codes, endpoints, defaults, metadata. |
 | `conformance/` | The protocol suite that every implementation passes; `conformance/oidf/` is the OpenID Foundation certification run. |
