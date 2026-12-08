@@ -41,11 +41,39 @@ def _parse_float(text: str) -> float:
     return value
 
 
+def _check_depth(text: str) -> None:
+    """Refuse nesting deeper than ``_MAX_DEPTH`` before the parser recurses.
+
+    CPython's recursion limit for its C scanner differs between versions, so
+    the limit is enforced here rather than left to ``RecursionError``.
+    """
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > _MAX_DEPTH:
+                raise ValueError("JSON nested too deeply")
+        elif char in "]}":
+            depth -= 1
+
+
 def loads(text: str) -> object:
     """Parse JSON text, raising :class:`ValueError` for anything ``JSON.parse`` refuses."""
+    _check_depth(text)
     try:
         return json.loads(text, parse_constant=_refuse_constant, parse_float=_parse_float)
-    except RecursionError:
+    except RecursionError:  # pragma: no cover - _check_depth refuses deep nesting first
         raise ValueError("JSON nested too deeply") from None
 
 

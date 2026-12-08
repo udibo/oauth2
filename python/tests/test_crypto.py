@@ -575,9 +575,15 @@ def test_seeded_random_is_hmac_over_a_counter() -> None:
 def test_json_matches_json_parse_and_stringify() -> None:
     assert _json.dumps({"a": [1, "ü", None], "b": "\ud800"}) == '{"a":[1,"ü",null],"b":"\\ud800"}'
     assert _json.loads("[1, 12345678901234567890]") == [1, 12345678901234567890]
-    for bad in ("NaN", "Infinity", "-Infinity", "[" * 100_000):
+    for bad in ("NaN", "Infinity", "-Infinity", "[" * 100_000, "[" * 501 + "]" * 501):
         with pytest.raises(ValueError, match="JSON"):
             _json.loads(bad)
+    nested = "[" * 500 + "]" * 500
+    assert _json.dumps(_json.loads(nested)) == nested
+    # Brackets inside strings, escaped quotes included, do not count.
+    assert _json.loads(json.dumps(["[" * 600 + '\\"' + "{" * 600])) == [
+        "[" * 600 + '\\"' + "{" * 600
+    ]
     # CPython's message for a syntax error changes between versions.
     with pytest.raises(json.JSONDecodeError):
         _json.loads("[1,]")
