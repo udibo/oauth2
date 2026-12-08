@@ -42,7 +42,13 @@ public final class Jwk {
 
   private Jwk() {}
 
-  /** A key ready to sign or verify, with the JWS algorithm it is for. */
+  /**
+   * A key ready to sign or verify, with the JWS algorithm it is for.
+   *
+   * @param alg the JWS algorithm
+   * @param kid the key id, or {@code null}
+   * @param key the JDK key: private to sign, public to verify
+   */
   public record JwsKey(String alg, @Nullable String kid, Key key) {}
 
   /**

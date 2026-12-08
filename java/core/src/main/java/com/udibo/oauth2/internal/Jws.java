@@ -23,7 +23,12 @@ public final class Jws {
 
   private Jws() {}
 
-  /** A verified token's protected header and payload. */
+  /**
+   * A verified token's protected header and payload.
+   *
+   * @param header the protected header
+   * @param payload the claims
+   */
   public record Verified(
       Map<String, @Nullable Object> header, Map<String, @Nullable Object> payload) {}
 
