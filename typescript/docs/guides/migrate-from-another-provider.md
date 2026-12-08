@@ -249,6 +249,10 @@ import { parsePhc } from "@udibo/oauth2/identity/migration";
 
 function strictPhc(phc: string, id: RegExp, names: string[]) {
   if (phc.length > 2048) return null;
+  const versions = phc.split("$").filter((field) => field.startsWith("v="));
+  if (versions.length > 1 || !versions.every((v) => /^v=\d{1,3}$/.test(v))) {
+    return null;
+  }
   const parsed = parsePhc(phc);
   if (!parsed || !id.test(parsed.id) || !parsed.salt || !parsed.hash) {
     return null;
@@ -301,7 +305,8 @@ const argon2Verifier: LegacyPasswordVerifier = {
 ### scrypt
 
 Feed the strictly read parameters and salt/hash bytes to your scrypt dependency
-and compare. scrypt needs about `128 × N × r` bytes, and `r × p` multiplies
+and compare. passlib writes its scrypt salt and hash in a base64 variant with
+`.` in place of `+`, so translate that first. scrypt needs about `128 × N × r` bytes, and `r × p` multiplies
 its CPU time:
 
 ```ts ignore
@@ -313,7 +318,11 @@ const MAX_SCRYPT_BLOCK_SIZE = 32;
 const MAX_SCRYPT_PARALLELISM = 4;
 
 function scryptParams(phc: string) {
-  const parsed = strictPhc(phc, /^scrypt$/, ["ln", "r", "p"]);
+  const parsed = strictPhc(phc.replaceAll(".", "+"), /^scrypt$/, [
+    "ln",
+    "r",
+    "p",
+  ]);
   if (!parsed) return null;
   const { ln, r, p } = parsed.params;
   if (ln < 1 || ln > 30 || r < 1 || p < 1) return null;
