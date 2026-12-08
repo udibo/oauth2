@@ -48,10 +48,58 @@ subprojects {
     fun lib(name: String) = libs.findLibrary(name).get()
 
     published[name]?.let { artifact ->
+        apply(plugin = "maven-publish")
+        apply(plugin = "signing")
         extensions.configure<BasePluginExtension> { archivesName = artifact }
         extensions.configure<JavaPluginExtension> {
             withSourcesJar()
             withJavadocJar()
+        }
+        val publishing = extensions.getByType<PublishingExtension>()
+        publishing.publications.create<MavenPublication>("maven") {
+            artifactId = artifact
+            from(components["java"])
+            pom {
+                this.name = artifact
+                description = provider { project.description }
+                url = "https://github.com/udibo/oauth2"
+                licenses {
+                    license {
+                        this.name = "MIT"
+                        url = "https://github.com/udibo/oauth2/blob/main/LICENSE"
+                    }
+                }
+                developers {
+                    developer {
+                        id = "udibo"
+                        this.name = "Udibo"
+                        url = "https://udibo.com"
+                    }
+                }
+                scm {
+                    url = "https://github.com/udibo/oauth2"
+                    connection = "scm:git:https://github.com/udibo/oauth2.git"
+                    developerConnection = "scm:git:ssh://git@github.com/udibo/oauth2.git"
+                }
+                issueManagement {
+                    system = "GitHub"
+                    url = "https://github.com/udibo/oauth2/issues"
+                }
+            }
+        }
+        // A local Maven layout shared by every artifact: the clean-consumer build reads it, and
+        // a release workflow would zip it for the Central Publisher Portal. Nothing uploads.
+        publishing.repositories.maven {
+            this.name = "staging"
+            url = uri(rootProject.layout.buildDirectory.dir("staging-deploy"))
+        }
+        // Signing runs only when a release workflow supplies a key; local and CI builds are unsigned.
+        val key = providers.environmentVariable("JAVA_SIGNING_KEY").orNull
+        if (key != null) {
+            extensions.configure<SigningExtension> {
+                useInMemoryPgpKeys(key, providers.environmentVariable("JAVA_SIGNING_PASSWORD").orNull)
+                sign(publishing.publications["maven"])
+            }
         }
     }
 
