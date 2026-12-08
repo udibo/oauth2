@@ -313,7 +313,6 @@ class ResourceServerStarterTest {
 
   /** An application chain that permits everything. */
   @Configuration(proxyBeanMethods = false)
-  @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
   static class OwnChain {
     @Bean
     org.springframework.security.web.SecurityFilterChain own(
