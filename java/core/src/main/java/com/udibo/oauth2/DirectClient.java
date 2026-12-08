@@ -632,6 +632,72 @@ public final class DirectClient {
     return Collections.unmodifiableMap(claims);
   }
 
+  /** The cap on a UserInfo response, 256 KiB. */
+  static final int MAX_USERINFO_BYTES = 262144;
+
+  /**
+   * Fetches the OpenID Connect UserInfo claims (Go's {@code UserInfo}) from the configured or
+   * discovered {@code userinfo_endpoint}, sending the access token as {@link #sendResource} does.
+   * When the token carries an ID token, or a nonce is given, the ID token is verified first and the
+   * UserInfo {@code sub} must equal its {@code sub}; it must be a non-empty string either way.
+   *
+   * @param token the token response
+   * @param nonce the {@code nonce} sent at authorization, or {@code null} when none was sent
+   * @return the claims, unmodifiable
+   * @throws IllegalArgumentException when the token has no access token, or as {@link
+   *     #authorizeResourceRequest} does
+   * @throws InvalidIdTokenException when the ID token is refused
+   * @throws UpstreamOAuth2Exception when discovery fails, there is no UserInfo endpoint, the
+   *     request fails, or the answer is not a JSON object with the right subject
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public Map<String, @Nullable Object> userInfo(ClientToken token, @Nullable String nonce)
+      throws InterruptedException {
+    if (token.accessToken().isEmpty()) {
+      throw new IllegalArgumentException("UserInfo needs an access token");
+    }
+    String subject = null;
+    Secret idToken = token.idToken();
+    if ((idToken != null && !idToken.isEmpty()) || (nonce != null && !nonce.isEmpty())) {
+      subject = (String) verifyIdToken(token, nonce).get("sub");
+    }
+    String target = endpoint("userinfo_endpoint");
+    URI uri = URI.create(target);
+    String origin =
+        uri.getScheme() + "://" + uri.getHost() + (uri.getPort() < 0 ? "" : ":" + uri.getPort());
+    HttpResponse response;
+    try {
+      response =
+          sendResource(
+              HttpRequest.builder("GET", uri).header("Accept", "application/json").build(),
+              origin,
+              token);
+    } catch (InterruptedException | RuntimeException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new UpstreamOAuth2Exception(
+          ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "the UserInfo request failed", null, e);
+    }
+    if (response.status() < 200 || response.status() >= 300) {
+      throw serverError("UserInfo answered HTTP " + response.status(), null);
+    }
+    if (response.body().length > MAX_USERINFO_BYTES) {
+      throw serverError("the UserInfo response is too large", null);
+    }
+    Map<String, @Nullable Object> claims;
+    try {
+      claims = Json.parseObject(response.body());
+    } catch (IllegalArgumentException e) {
+      throw serverError("the UserInfo response is not a JSON object", null);
+    }
+    if (!(claims.get("sub") instanceof String got)
+        || got.isEmpty()
+        || (subject != null && !subject.equals(got))) {
+      throw serverError("the UserInfo subject is missing or does not match the ID token", null);
+    }
+    return Collections.unmodifiableMap(claims);
+  }
+
   /** {@code at_hash} is the left half of the access token's SHA-256, for RS256 and ES256 only. */
   private static boolean atHashMatches(
       String compact, Secret accessToken, Map<String, @Nullable Object> claims) {

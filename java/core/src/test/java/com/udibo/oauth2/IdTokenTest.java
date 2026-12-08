@@ -93,6 +93,7 @@ class IdTokenTest {
             + "\"authorization_endpoint\":\""
             + ISSUER
             + "/authorize\","
+            + "\"userinfo_endpoint\":\"https://as.example/userinfo\","
             + "\"jwks_uri\":\""
             + ISSUER
             + "/jwks\"}");
@@ -435,5 +436,81 @@ class IdTokenTest {
           assertThrows(UpstreamOAuth2Exception.class, () -> signIn(bad, openid), query);
       assertEquals(ErrorCode.Standard.SERVER_ERROR, e.code());
     }
+  }
+
+  private static ClientToken live(@org.jspecify.annotations.Nullable String idToken) {
+    return new ClientToken(
+        Secret.of("at-1"),
+        "Bearer",
+        null,
+        idToken == null ? null : Secret.of(idToken),
+        null,
+        Instant.ofEpochSecond(NOW + 60));
+  }
+
+  @Test
+  void userInfoMatchesTheVerifiedSubject() throws Exception {
+    server.documents.put(ISSUER + "/userinfo", "{\"sub\":\"user-1\",\"email\":\"a@b.example\"}");
+    DirectClient client = client();
+    assertEquals("a@b.example", client.userInfo(live(sign(claims())), null).get("email"));
+    assertEquals("user-1", client.userInfo(live(null), null).get("sub"));
+    assertSame(
+        InvalidIdTokenException.Reason.INVALID,
+        assertThrows(InvalidIdTokenException.class, () -> client.userInfo(live(null), "n-1"))
+            .reason(),
+        "a nonce without an ID token");
+    assertThrows(
+        InvalidIdTokenException.class,
+        () -> client.userInfo(live(sign(with(c -> c.put("iss", "x")))), null));
+
+    server.documents.put(ISSUER + "/userinfo", "{\"sub\":\"user-2\"}");
+    assertEquals(
+        ErrorCode.Standard.SERVER_ERROR,
+        assertThrows(
+                UpstreamOAuth2Exception.class, () -> client.userInfo(live(sign(claims())), null))
+            .code());
+    for (String body : List.of("{\"sub\":\"\"}", "{}", "[1]", "not json")) {
+      server.documents.put(ISSUER + "/userinfo", body);
+      assertThrows(UpstreamOAuth2Exception.class, () -> client.userInfo(live(null), null), body);
+    }
+    server.documents.put(
+        ISSUER + "/userinfo", "{\"sub\":\"user-1\",\"pad\":\"" + "x".repeat(262144) + "\"}");
+    assertThrows(UpstreamOAuth2Exception.class, () -> client.userInfo(live(null), null));
+    server.documents.remove(ISSUER + "/userinfo");
+    assertEquals(
+        ErrorCode.Standard.SERVER_ERROR,
+        assertThrows(UpstreamOAuth2Exception.class, () -> client.userInfo(live(null), null))
+            .code());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            client.userInfo(
+                new ClientToken(Secret.of(""), "Bearer", null, null, null, null), null));
+  }
+
+  @Test
+  void userInfoTransportFailuresAreTemporarilyUnavailable() {
+    HttpTransport failing =
+        new HttpTransport() {
+          @Override
+          public HttpResponse send(HttpRequest request, HttpLimits limits)
+              throws HttpTransportException {
+            if (request.uri().getPath().equals("/userinfo")) {
+              throw new HttpTransportException(HttpTransportException.Kind.FAILED, "down");
+            }
+            return server.send(request, limits);
+          }
+        };
+    DirectClient client =
+        DirectClient.builder("app")
+            .issuer(ISSUER)
+            .endpoint("userinfo_endpoint", "https://as.example:8443/userinfo")
+            .clock(CLOCK)
+            .transport(failing)
+            .build();
+    assertEquals(
+        ErrorCode.Standard.TEMPORARILY_UNAVAILABLE,
+        assertThrows(UpstreamOAuth2Exception.class, () -> client.userInfo(live(null), null))
+            .code());
   }
 }
