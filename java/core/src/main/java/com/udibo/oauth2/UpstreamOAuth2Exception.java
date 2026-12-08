@@ -1,0 +1,79 @@
+package com.udibo.oauth2;
+
+import java.io.Serial;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * An OAuth error that describes the library client's exchange with another server, not the caller's
+ * request: an error response from an issuer, token, introspection or revocation endpoint, an
+ * authorization callback's {@code error}, or a failure the client found in that exchange (a
+ * malformed response, an issuer or state mismatch, a refused address, a timeout).
+ *
+ * <p>It is deliberately not an {@link OAuth2Exception} or an {@link
+ * com.udibo.httperror.HttpException}: a server boundary answers it as an unexposed {@code
+ * server_error} and never relays its code, description, URI or headers (rule 8 of the repository's
+ * {@code PORTING.md}). Its text can come from the upstream server, so treat {@link #getMessage()}
+ * as untrusted in logs.
+ */
+public class UpstreamOAuth2Exception extends RuntimeException {
+  @Serial private static final long serialVersionUID = 1L;
+
+  /** The code the upstream server sent, or {@code server_error} for a failure the client found. */
+  @SuppressWarnings("serial") // ErrorCode values are an enum and a record of a String.
+  private final ErrorCode code;
+
+  /** The upstream {@code error_description}. */
+  private final @Nullable String description;
+
+  /** The upstream {@code error_uri}. */
+  private final @Nullable String uri;
+
+  /**
+   * Creates an upstream error. The library's client builds every one through this constructor.
+   *
+   * @param code the code the upstream server sent, or {@code server_error} for a failure the client
+   *     found itself
+   * @param description the upstream {@code error_description}, or a description of the failure
+   * @param uri the upstream {@code error_uri}
+   * @param cause the underlying failure
+   */
+  public UpstreamOAuth2Exception(
+      ErrorCode code,
+      @Nullable String description,
+      @Nullable String uri,
+      @Nullable Throwable cause) {
+    super("upstream " + code.value() + (description == null ? "" : ": " + description), cause);
+    this.code = code;
+    this.description = description;
+    this.uri = uri;
+  }
+
+  /**
+   * The code the upstream server sent; an {@link ErrorCode.Other} when it sent one {@code
+   * spec/errors.yaml} does not list.
+   *
+   * @return the code
+   */
+  public ErrorCode code() {
+    return code;
+  }
+
+  /**
+   * The upstream {@code error_description}, untrusted text.
+   *
+   * @return the description, or empty
+   */
+  public Optional<String> description() {
+    return Optional.ofNullable(description);
+  }
+
+  /**
+   * The upstream {@code error_uri}, untrusted text.
+   *
+   * @return the URI, or empty
+   */
+  public Optional<String> uri() {
+    return Optional.ofNullable(uri);
+  }
+}

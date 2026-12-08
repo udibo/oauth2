@@ -36,40 +36,40 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OrganizationMatch` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `OrganizationRequirement` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `RequireConditions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AccessDeniedError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AccountSelectionRequiredError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AuthorizationPendingError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ConsentRequiredError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ExpiredTokenError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InsufficientPermissionsError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InsufficientScopeError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InteractionRequiredError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InvalidClientError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InvalidDpopProofError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InvalidGrantError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InvalidRequestError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InvalidScopeError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InvalidTokenError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `InvalidTargetError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `isLocalOAuth2Error` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `isOAuth2Error` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `isUpstreamOAuth2Error` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `LoginRequiredError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OAuth2Error` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `RequestNotSupportedError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `RequestUriNotSupportedError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ServerError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `SlowDownError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `TemporarilyUnavailableError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `toOAuth2Error` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `UnauthorizedClientError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `UnsupportedGrantTypeError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `UnsupportedResponseTypeError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `UnsupportedTokenTypeError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `UseDpopNonceError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OAuth2ErrorClass` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OAuth2ErrorOptions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OAuth2ProblemDetailsExtensions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `AccessDeniedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `AccountSelectionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `AuthorizationPendingError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `ConsentRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `ExpiredTokenError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InsufficientPermissionsError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InsufficientScopeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InteractionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InvalidClientError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InvalidDpopProofError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InvalidGrantError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InvalidRequestError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InvalidScopeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InvalidTokenError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `InvalidTargetError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `isLocalOAuth2Error` | instanceof OAuth2Exception | Available |
+| `isOAuth2Error` | instanceof OAuth2Exception or UpstreamOAuth2Exception | Available |
+| `isUpstreamOAuth2Error` | instanceof UpstreamOAuth2Exception | Available |
+| `LoginRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `OAuth2Error` | OAuth2Exception (extends udibo-http-error's HttpException) | Available |
+| `RequestNotSupportedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `RequestUriNotSupportedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `ServerError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `SlowDownError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `TemporarilyUnavailableError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `toOAuth2Error` | OAuth2Exception.from(Throwable) | Available |
+| `UnauthorizedClientError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `UnsupportedGrantTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `UnsupportedResponseTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `UnsupportedTokenTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `UseDpopNonceError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `OAuth2ErrorClass` | OAuth2Exception.builder(ErrorCode.Standard) | Available |
+| `OAuth2ErrorOptions` | OAuth2Exception.Builder | Available |
+| `OAuth2ProblemDetailsExtensions` | OAuth2Exception.code(), description() and uri(); OAuth2Exception.Builder.extension | Available |
 | `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenReader` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
@@ -213,8 +213,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DeviceAuthorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthorizationServerMetadata` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `DeviceAuthorizationResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ErrorResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OAuth2ErrorCode` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
+| `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |
 | `challengeMethods` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `CODE_VERIFIER_MAX_LENGTH` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `CODE_VERIFIER_MIN_LENGTH` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
@@ -341,10 +341,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OrganizationContext` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `OrganizationMatch` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `OrganizationRequirement` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `isLocalOAuth2Error` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `isOAuth2Error` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `isUpstreamOAuth2Error` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `OAuth2Error` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `isLocalOAuth2Error` | instanceof OAuth2Exception | Available |
+| `isOAuth2Error` | instanceof OAuth2Exception or UpstreamOAuth2Exception | Available |
+| `isUpstreamOAuth2Error` | instanceof UpstreamOAuth2Exception | Available |
+| `OAuth2Error` | OAuth2Exception (extends udibo-http-error's HttpException) | Available |
 | `IndexedDBRefreshTokenStorage` | Browser API | TypeScript |
 | `IndexedDBRefreshTokenStorageOptions` | Browser API | TypeScript |
 | `SessionStorageAuthRequestStorage` | Browser API | TypeScript |

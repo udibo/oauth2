@@ -2,6 +2,8 @@ description = "OAuth 2.0 and OpenID Connect: models, client, resource server and
 
 dependencies {
     api(libs.udibo.http.error)
+    testImplementation(libs.jackson.core)
+    testImplementation(libs.snakeyaml.engine)
 }
 
 // The floor rises as code lands; it applies only once the project has classes.
