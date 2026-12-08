@@ -7,6 +7,7 @@ bundled Public Suffix List, kept separate so a server that never accepts
 wildcard redirect URIs does not load it.
 """
 
+from udibo.oauth2.server.dpop import DpopReplayStore, MemoryDpopReplayStore
 from udibo.oauth2.server.redirect_uri import (
     IsPublicSuffix,
     RedirectUriPatternRule,
@@ -67,8 +68,10 @@ __all__ = [
     "DeviceAuthorizationService",
     "DeviceCodeKey",
     "DeviceCodeTokenStore",
+    "DpopReplayStore",
     "GrantScope",
     "IsPublicSuffix",
+    "MemoryDpopReplayStore",
     "RedirectUriPatternRule",
     "RedirectUriPatternViolation",
     "RefreshTokenRequest",

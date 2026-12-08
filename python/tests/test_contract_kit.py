@@ -1032,3 +1032,27 @@ def test_fails_shared_auth_request_stores_that_lose_records_or_wipe_them(
         ],
         _AUTH_REQUEST_PRELUDE,
     )
+
+
+def test_fails_a_dpop_replay_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.testing.contract import DpopReplayStoreContract
+
+        class ReadThenWrite:
+            def __init__(self):
+                self.spent = {}
+
+            async def spend(self, key, expires_at, /):
+                seen = key in self.spent
+                await asyncio.sleep(0)
+                self.spent[key] = expires_at
+                return not seen
+
+        class TestBroken(DpopReplayStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        ["test_lets_one_concurrent_spend_succeed"],
+    )

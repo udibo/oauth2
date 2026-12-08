@@ -22,6 +22,8 @@ from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.server import (
     ClientService,
+    DpopReplayStore,
+    MemoryDpopReplayStore,
     TokenGenerator,
     TokenPolicy,
     TokenTypeHint,
@@ -52,6 +54,7 @@ from udibo.oauth2.testing.contract import (
     DeviceCodeExchangeContract,
     DeviceCodeExchangeServices,
     DiscoveryCacheContract,
+    DpopReplayStoreContract,
     DpopTokenStorageContract,
     DpopTokenStorageServices,
     TokenExchangeContract,
@@ -371,3 +374,8 @@ class TestSqliteAuthRequestStorage(AuthRequestStorageContract):
 
     async def close_handle(self, store: AuthRequestStorage) -> None:
         _sqlite_stores.close_auth_request_handle(store)
+
+
+class TestMemoryDpopReplayStore(DpopReplayStoreContract):
+    async def make_store(self) -> DpopReplayStore:
+        return MemoryDpopReplayStore()

@@ -45,6 +45,7 @@ from udibo.oauth2.testing.contract.device_code_exchange import (
     DeviceCodeExchangeServices,
 )
 from udibo.oauth2.testing.contract.discovery_cache import DiscoveryCacheContract
+from udibo.oauth2.testing.contract.dpop_replay_store import DpopReplayStoreContract
 from udibo.oauth2.testing.contract.dpop_token_storage import (
     DpopTokenStorageContract,
     DpopTokenStorageServices,
@@ -84,6 +85,7 @@ __all__ = [
     "DeviceCodeExchangeContract",
     "DeviceCodeExchangeServices",
     "DiscoveryCacheContract",
+    "DpopReplayStoreContract",
     "DpopTokenStorageContract",
     "DpopTokenStorageServices",
     "TokenExchangeContract",

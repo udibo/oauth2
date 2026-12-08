@@ -4,11 +4,6 @@ ids:
   # code-exchange
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code
-  # dpop-replay-store
-  - dpop-replay-store/spends-key-once
-  - dpop-replay-store/spends-distinct-keys-independently
-  - dpop-replay-store/lets-exactly-concurrent-spends-key
-  - dpop-replay-store/spends-key-again-once-record
   # identity-user-store
   - identity-user-store/returns-undefined-unknown-lookup-keys
   - identity-user-store/creates-distinct-users-resolves-each
