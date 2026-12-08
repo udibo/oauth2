@@ -880,7 +880,11 @@ async def test_asgi_middleware_passes_other_scopes_and_refuses_malformed_request
     status, _, answer = await call_asgi(
         app, headers=[(b"host", b"a"), (b"authorization", b"Bearer token-1")]
     )
-    assert (status, answer) == (400, b"malformed request")
+    assert status == 400
+    assert json.loads(answer) == {
+        "error": "invalid_request",
+        "error_description": "malformed request",
+    }
 
 
 async def test_asgi_middleware_stops_on_disconnect() -> None:
@@ -904,3 +908,154 @@ async def test_asgi_middleware_stops_on_disconnect() -> None:
     }
     await app(scope, receive, send)
     assert sent == []
+
+
+async def test_asgi_middleware_answers_in_problem_details() -> None:
+    app = server(token(), error_format="problem-details").asgi_middleware(echo_app([]))
+    status, headers, answer = await call_asgi(app, headers=[(b"authorization", b"Bearer x")])
+    assert status == 401
+    assert headers["content-type"] == "application/problem+json"
+    assert json.loads(answer)["error"] == "invalid_token"
+
+
+async def test_asgi_middleware_reads_a_form_body_exactly_at_the_cap() -> None:
+    seen: list[Any] = []
+    form_type = [(b"content-type", b"application/x-www-form-urlencoded")]
+    prefix = b"access_token=token-1&pad="
+    exact = prefix + b"a" * (100 - len(prefix))
+    app = server(token(), max_token_body_bytes=100).asgi_middleware(echo_app(seen))
+    status, _, _ = await call_asgi(app, method="POST", headers=form_type, chunks=[exact])
+    assert status == 200
+    assert seen[-1][1] == exact
+    status, _, _ = await call_asgi(app, method="POST", headers=form_type, chunks=[exact + b"a"])
+    assert status == 401
+
+
+async def test_asgi_middleware_refuses_a_replayed_dpop_proof_and_asks_for_a_nonce() -> None:
+    key = generate_proof_key()
+    bound = token("bound", confirmation=TokenConfirmation(jkt=key.jkt))
+    rs = dpop_server(bound)
+    app = rs.asgi_middleware(echo_app([]))
+    proof = create_proof(key, {"htm": "GET", "htu": URL, "ath": ath("bound")}).encode()
+    headers = [(b"authorization", b"DPoP bound"), (b"dpop", proof)]
+    assert (await call_asgi(app, headers=headers))[0] == 200
+    status, answer_headers, _ = await call_asgi(app, headers=headers)
+    assert status == 401
+    assert 'error="invalid_dpop_proof"' in answer_headers["www-authenticate"]
+    nonce = DpopNonceOptions(issue=lambda: "n2", check=lambda _: False)
+    noncing = dpop_server(
+        bound,
+        dpop=DpopOptions(replay_store=MemoryDpopReplayStore(), nonce=nonce, clock=ManualClock(NOW)),
+    ).asgi_middleware(echo_app([]))
+    fresh = create_proof(key, {"htm": "GET", "htu": URL, "ath": ath("bound")}).encode()
+    status, answer_headers, _ = await call_asgi(
+        noncing, headers=[(b"authorization", b"DPoP bound"), (b"dpop", fresh)]
+    )
+    assert status == 401
+    assert answer_headers["dpop-nonce"] == "n2"
+
+
+async def websocket_call(
+    app: Any, headers: list[tuple[bytes, bytes]], *, extension: bool
+) -> tuple[list[Message], list[Any]]:
+    sent: list[Message] = []
+    seen: list[Any] = []
+    incoming: list[Message] = [{"type": "websocket.connect"}]
+
+    async def receive() -> Message:
+        return incoming.pop(0) if incoming else {"type": "websocket.disconnect"}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope: dict[str, Any] = {
+        "type": "websocket",
+        "scheme": "wss",
+        "path": "/ws",
+        "raw_path": b"/ws",
+        "query_string": b"",
+        "headers": [(b"host", b"api.example.com"), *headers],
+        "server": ("api.example.com", 443),
+        "extensions": {"websocket.http.response": {}} if extension else {},
+    }
+    await app(scope, receive, send)
+    return sent, seen
+
+
+def websocket_app(seen: list[Any]) -> Any:
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        message = await receive()
+        seen.append((message["type"], scope.get(ASGI_CONTEXT_KEY)))
+        await send({"type": "websocket.accept"})
+
+    return app
+
+
+async def test_asgi_middleware_authenticates_websocket_handshakes() -> None:
+    seen: list[Any] = []
+    app = server(token()).asgi_middleware(websocket_app(seen))
+    sent, _ = await websocket_call(app, [], extension=True)
+    assert sent[0]["type"] == "websocket.http.response.start"
+    assert sent[0]["status"] == 401
+    assert (b"www-authenticate", b'Bearer realm="Service"') in sent[0]["headers"]
+    assert sent[1]["type"] == "websocket.http.response.body"
+    sent, _ = await websocket_call(app, [(b"authorization", b"Bearer nope")], extension=False)
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+    assert seen == []
+    sent, _ = await websocket_call(app, [(b"authorization", b"Bearer token-1")], extension=False)
+    assert sent == [{"type": "websocket.accept"}]
+    assert seen[0][0] == "websocket.connect"
+    assert isinstance(seen[0][1], AuthenticatedContext)
+
+
+async def test_asgi_middleware_ignores_a_websocket_that_disconnects_first() -> None:
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {"type": "websocket.disconnect"}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    app = server(token()).asgi_middleware(websocket_app([]))
+    await app({"type": "websocket", "headers": []}, receive, send)
+    assert sent == []
+
+
+async def test_refuses_coroutine_scope_satisfies_and_dpop_url() -> None:
+    async def predicate(_granted: Scope, _required: Scope) -> bool:
+        return True
+
+    rs = server(token(), scope_satisfies=predicate)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError, match="plain function"):
+        rs.scope_satisfies(Scope("a"), Scope("b"))
+    key = generate_proof_key()
+
+    async def url(_req: Request, _ctx: Any) -> str:
+        return URL
+
+    dpop = dpop_server(
+        token("bound", confirmation=TokenConfirmation(jkt=key.jkt)),
+        origin=None,
+        dpop_url=url,
+    )
+    proof = create_proof(key, {"htm": "GET", "htu": URL, "ath": ath("bound")})
+    with pytest.raises(TypeError, match="plain function"):
+        await dpop.authenticate(request("DPoP bound", headers=(("dpop", proof),)))
+
+
+async def test_accepts_a_plain_resolve() -> None:
+    services = ResourceServerServices(token_service=Tokens({"token-1": token()}))
+    rs = ResourceServer(
+        resolve=lambda _: ResourceServerContext(services=services), clock=ManualClock(NOW)
+    )
+    assert await rs.authenticate(request())
+
+
+def test_authorization_refuses_a_single_string() -> None:
+    with pytest.raises(TypeError, match="not one string"):
+        Authorization(roles="admin")  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError, match="not one string"):
+        Authorization(permissions="p")  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError, match="not one string"):
+        OrganizationContext(id="o", roles="owner")  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]

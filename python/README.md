@@ -26,6 +26,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI
 
+from udibo.oauth2 import Client, User
 from udibo.oauth2.fastapi import install_error_handler, protect
 from udibo.oauth2.server import (
     AuthenticatedContext,
@@ -43,12 +44,14 @@ resource_server = ResourceServer(services=ResourceServerServices(token_service=t
 
 app = FastAPI()
 install_error_handler(app)
-Reader = Annotated[AuthenticatedContext, Depends(protect(resource_server, "notes:read"))]
+Reader = Annotated[
+    AuthenticatedContext[Client, User], Depends(protect(resource_server, "notes:read"))
+]
 
 
 @app.get("/notes")
 async def notes(auth: Reader) -> list[str]:
-    return await list_notes(auth.token.claims["sub"])
+    return await list_notes(auth.client, auth.user)
 ```
 
 A request without a token is answered 401 with an RFC 6750 challenge, one

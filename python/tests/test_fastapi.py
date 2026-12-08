@@ -125,3 +125,48 @@ def test_exception_carries_the_response() -> None:
     error = OAuth2HTTPException(server().handle_auth_error(ValueError("x")))
     assert error.status_code == 500
     assert error.response.status == 500
+
+
+def test_a_context_from_another_server_is_not_reused() -> None:
+    first = server(token("only-first"), clock=ManualClock(NOW))
+    second = server(token(), clock=ManualClock(NOW))
+    app = FastAPI()
+    install_error_handler(app)
+
+    @app.get("/both")
+    async def both(
+        a: Annotated[Context, Depends(protect(first))],
+        b: Annotated[Context, Depends(protect(second))],
+    ) -> str:
+        return "ok"
+
+    client = TestClient(first.asgi_middleware(app), base_url="https://api.example.com")
+    refused = client.get("/both", headers={"authorization": "Bearer only-first"})
+    assert refused.status_code == 401
+
+
+def test_the_default_handler_keeps_the_dpop_nonce_header() -> None:
+    from udibo.oauth2 import UseDpopNonceError  # noqa: PLC0415
+
+    rs = server()
+    response = rs.handle_auth_error(UseDpopNonceError("x", headers={"dpop-nonce": "n"}))
+    error = OAuth2HTTPException(response)
+    assert error.headers is not None
+    assert error.headers["dpop-nonce"] == "n"
+    assert "content-type" not in error.headers
+
+
+def test_a_malformed_request_is_invalid_request() -> None:
+    client = make_app()
+    answer = client.get("/me", headers={"authorization": "Bearer token-1", "host": "bad host"})
+    assert answer.json()["error"] == "invalid_request"
+
+
+def test_reads_the_first_access_token_of_a_parsed_form() -> None:
+    client = make_app()
+    answer = client.post(
+        "/form",
+        content=b"access_token=token-1&access_token=nope&note=hi",
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    assert answer.status_code == 200

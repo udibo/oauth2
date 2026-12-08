@@ -17,8 +17,14 @@
 A refusal raises :class:`OAuth2HTTPException`, a FastAPI ``HTTPException``
 carrying the exact RFC 6750 or RFC 9457 response. Register
 :func:`install_error_handler` so the response is sent as built; without it
-FastAPI's default handler still answers with the right status and
-``WWW-Authenticate`` challenge, in its own ``{"detail": ...}`` body.
+FastAPI's default handler still answers with the right status and headers
+(the ``WWW-Authenticate`` challenge, ``DPoP-Nonce``), in its own
+``{"detail": ...}`` body.
+
+A context the resource server's ASGI middleware stored is reused only by
+dependencies of that same server. With ``throw_on_error`` the server raises
+the bare :class:`~udibo.oauth2.OAuth2Error` instead, which FastAPI answers
+500 unless the application handles it.
 """
 
 from __future__ import annotations
@@ -30,14 +36,17 @@ from urllib.parse import urlencode
 from fastapi import FastAPI, HTTPException
 from fastapi import Request as FastAPIRequest
 from fastapi.responses import Response as FastAPIResponse
+from starlette.requests import ClientDisconnect
 
 from udibo.oauth2.asgi import MalformedRequestError, request_from_asgi
 from udibo.oauth2.authorization import RequireConditions
+from udibo.oauth2.errors import InvalidRequestError
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.models import ClientT, UserT
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.server.resource_server import (
     ASGI_CONTEXT_KEY,
+    ASGI_SERVER_KEY,
     AuthenticatedContext,
     ResourceServer,
 )
@@ -48,23 +57,24 @@ if TYPE_CHECKING:
 __all__ = ["OAuth2HTTPException", "install_error_handler", "protect", "require"]
 
 _FORM_TYPE: Final = "application/x-www-form-urlencoded"
-_MALFORMED: Final = Response(
-    status=400,
-    headers=(("content-type", "text/plain;charset=UTF-8"),),
-    body=b"malformed request",
-)
+_BODY_HEADERS: Final = frozenset({"content-type", "content-length"})
 
 
 class OAuth2HTTPException(HTTPException):
     """A resource server refusal, with the response the resource server built for it."""
 
     def __init__(self, response: Response) -> None:
-        """Carry ``response``; FastAPI's default handler sees its status and challenge."""
-        challenge = {name: value for name, value in response.headers if name == "www-authenticate"}
+        """Carry ``response``; FastAPI's default handler keeps its status and headers.
+
+        Every header but the body's own (such as ``WWW-Authenticate``,
+        ``DPoP-Nonce`` and ``Cache-Control``) is passed to FastAPI; repeated
+        names keep their last value there.
+        """
+        headers = {name: value for name, value in response.headers if name not in _BODY_HEADERS}
         super().__init__(
             status_code=response.status,
             detail=response.body.decode("utf-8", "replace"),
-            headers=challenge or None,
+            headers=headers or None,
         )
         self.response = response
 
@@ -93,18 +103,24 @@ async def _token_body(request: FastAPIRequest, limit: int) -> bytes:
         return b""
     try:
         return await request.body()
+    except ClientDisconnect:
+        return b""
     except RuntimeError:
-        # FastAPI parsed the form for a Form() parameter first, consuming the
-        # stream; Starlette keeps the parsed form, so read the token from it.
-        form = await request.form()
-        value = form.get("access_token")
-        return urlencode({"access_token": value}).encode() if isinstance(value, str) else b""
+        pass
+    # FastAPI parsed the form for a Form() parameter first, consuming the
+    # stream; Starlette keeps the parsed form, so read the first token from it.
+    try:
+        values = (await request.form()).getlist("access_token")
+    except Exception:  # noqa: BLE001 - an unreadable form presents no token
+        return b""
+    first = values[0] if values else None
+    return urlencode({"access_token": first}).encode() if isinstance(first, str) else b""
 
 
 async def _authenticate(
     server: ResourceServer[Any, Any], request: FastAPIRequest, required_scope: Scope | None
 ) -> AuthenticatedContext[Any, Any]:
-    if ASGI_CONTEXT_KEY in request.scope:
+    if ASGI_CONTEXT_KEY in request.scope and request.scope.get(ASGI_SERVER_KEY) is server:
         context = cast("AuthenticatedContext[Any, Any]", request.scope[ASGI_CONTEXT_KEY])
         if required_scope is not None:
             try:
@@ -121,13 +137,15 @@ async def _authenticate(
         converted: Request = await request_from_asgi(
             request.scope, once, max_body_bytes=max(len(body), 1)
         )
-    except MalformedRequestError:
-        raise OAuth2HTTPException(_MALFORMED) from None
+    except MalformedRequestError as error:
+        refusal = InvalidRequestError("malformed request")
+        raise OAuth2HTTPException(server.handle_auth_error(refusal)) from error
     try:
         context = await server.authenticate(converted, required_scope)
     except Exception as error:
         raise OAuth2HTTPException(server.handle_auth_error(error)) from error
     request.scope[ASGI_CONTEXT_KEY] = context
+    request.scope[ASGI_SERVER_KEY] = server
     return context
 
 

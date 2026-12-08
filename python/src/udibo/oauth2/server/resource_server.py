@@ -11,6 +11,7 @@ put it in front of an application.
 
 from __future__ import annotations
 
+import inspect
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ from udibo.oauth2.errors import (
     InsufficientPermissionsError,
     InsufficientScopeError,
     InvalidDpopProofError,
+    InvalidRequestError,
     InvalidTokenError,
     OAuth2Error,
     ServerError,
@@ -71,6 +73,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ASGI_CONTEXT_KEY",
+    "ASGI_SERVER_KEY",
     "BEARER_TOKEN",
     "DPOP_TOKEN",
     "AuthenticatedContext",
@@ -88,6 +91,11 @@ DPOP_TOKEN: Final = re.compile(r" *(?:[Dd][Pp][Oo][Pp]) +([\w\-.~+/]+=*) *", re.
 ASGI_CONTEXT_KEY: Final = "udibo.oauth2"
 """The ASGI scope key :meth:`ResourceServer.asgi_middleware` stores the
 :class:`AuthenticatedContext` under."""
+
+ASGI_SERVER_KEY: Final = "udibo.oauth2.resource_server"
+"""The ASGI scope key naming the :class:`ResourceServer` that stored the context."""
+
+_MAX_REPLAYED: Final = 2**53 - 1
 
 ErrorFormat = Literal["oauth2", "problem-details"]
 
@@ -266,9 +274,9 @@ class ResourceServer(Generic[ClientT, UserT]):
             origin: The resource's public origin, beside ``services``.
             resolve: Picks the services and origin for a request, in place of
                 ``services``; it may be a plain or a coroutine function.
-            scope_satisfies: Decides whether a granted scope satisfies a
-                required one, for a scope hierarchy; only ``True`` passes.
-                It is never asked about an empty or absent grant.
+            scope_satisfies: Decides, synchronously, whether a granted scope
+                satisfies a required one, for a scope hierarchy; only ``True``
+                passes. It is never asked about an empty or absent grant.
             realm: The ``realm`` of the ``WWW-Authenticate`` challenge.
             clock_skew: Leeway for a token's stored expiry.
             clock: The clock expiry and DPoP proofs are judged on.
@@ -277,8 +285,8 @@ class ResourceServer(Generic[ClientT, UserT]):
             error_format: ``"oauth2"`` (RFC 6749 body) or
                 ``"problem-details"`` (RFC 9457).
             dpop: Accept DPoP-bound tokens (RFC 9449) with these options.
-            dpop_url: The URL a DPoP proof must name; by default the origin
-                plus the request's path.
+            dpop_url: Returns, synchronously, the URL a DPoP proof must name;
+                by default the origin plus the request's path.
             throw_on_error: Raise the refusal from :meth:`handle_error`
                 instead of answering it.
 
@@ -540,6 +548,9 @@ class ResourceServer(Generic[ClientT, UserT]):
         if token.confirmation is None:
             raise InvalidTokenError("token is not DPoP-bound")
         url = self._dpop_url(request, context)
+        if inspect.isawaitable(url):
+            _close(url)
+            raise TypeError("dpop_url must be a plain function, not a coroutine one")
         if not url:
             raise ServerError("DPoP needs the resource's origin")
         nonce_required = False
@@ -623,7 +634,13 @@ class ResourceServer(Generic[ClientT, UserT]):
         if not granted:
             return False
         if self._scope_satisfies is not None:
-            return self._scope_satisfies(granted, required) is True
+            answer = self._scope_satisfies(granted, required)
+            if inspect.isawaitable(answer):
+                _close(answer)
+                raise TypeError(
+                    "scope_satisfies must be a plain function, not a coroutine function"
+                )
+            return answer is True
         return granted >= required
 
     def has_scope(self, context: AuthenticatedContext[ClientT, UserT], required: Scope) -> bool:
@@ -651,10 +668,19 @@ class ResourceServer(Generic[ClientT, UserT]):
         reaches ``app``. An accepted one reaches it with its
         :class:`AuthenticatedContext` in the ASGI scope under
         :data:`ASGI_CONTEXT_KEY` and its body replayed. Only a form POST's
-        body is read here, up to ``max_token_body_bytes``. Lifespan and
-        WebSocket connections pass through untouched.
+        body is read here, up to ``max_token_body_bytes``. A WebSocket
+        handshake must authenticate too: a refused one is answered with the
+        challenge where the server supports the ASGI ``websocket.http.response``
+        extension, and closed (code 1008) otherwise. Lifespan events pass
+        through.
         """
         return _ProtectMiddleware(self, app, scope, self.max_token_body_bytes)
+
+
+def _close(awaitable: object) -> None:
+    close = getattr(awaitable, "close", None)
+    if callable(close):
+        close()
 
 
 def _with_clock(options: DpopOptions, clock: Clock) -> DpopOptions:
@@ -683,6 +709,9 @@ class _ProtectMiddleware(Generic[ClientT, UserT]):
         self._required_scope = required_scope
 
     async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            await self._websocket(scope, receive, send)
+            return
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
@@ -693,27 +722,68 @@ class _ProtectMiddleware(Generic[ClientT, UserT]):
         async def once() -> Message:
             return {"type": "http.request", "body": body, "more_body": False}
 
-        try:
-            request = await request_from_asgi(scope, once, max_body_bytes=max(len(body), 1))
-            scope[ASGI_CONTEXT_KEY] = await self._server.authenticate(request, self._required_scope)
-        except MalformedRequestError:
-            await send_asgi_response(
-                send,
-                Response(
-                    status=400,
-                    headers=(("content-type", "text/plain;charset=UTF-8"),),
-                    body=b"malformed request",
-                ),
-            )
-            return
-        except Exception as error:  # noqa: BLE001 - every refusal is answered
-            await send_asgi_response(send, self._server.handle_auth_error(error))
+        refusal = await self._authenticate(scope, once)
+        if refusal is not None:
+            await send_asgi_response(send, refusal)
             return
         pending = list(buffered)
 
         async def replay() -> Message:
             if pending:
                 return pending.pop(0)
+            return await receive()
+
+        await self._app(scope, replay, send)
+
+    async def _authenticate(self, scope: AsgiScope, receive: Receive) -> Response | None:
+        try:
+            try:
+                request = await request_from_asgi(scope, receive, max_body_bytes=_MAX_REPLAYED)
+            except MalformedRequestError as error:
+                raise InvalidRequestError("malformed request") from error
+            context = await self._server.authenticate(request, self._required_scope)
+        except Exception as error:  # noqa: BLE001 - every refusal is answered
+            return self._server.handle_auth_error(error)
+        scope[ASGI_CONTEXT_KEY] = context
+        scope[ASGI_SERVER_KEY] = self._server
+        return None
+
+    async def _websocket(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
+        connect = await receive()
+        if connect.get("type") != "websocket.connect":
+            return
+        scheme = {"ws": "http", "wss": "https"}.get(str(scope.get("scheme", "ws")), "")
+        handshake = {**scope, "type": "http", "method": "GET", "scheme": scheme}
+
+        async def no_body() -> Message:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        refusal = await self._authenticate(handshake, no_body)
+        if refusal is not None:
+            if "websocket.http.response" in scope.get("extensions", {}):
+                await send(
+                    {
+                        "type": "websocket.http.response.start",
+                        "status": refusal.status,
+                        "headers": [
+                            (name.encode("latin-1"), value.encode("latin-1"))
+                            for name, value in refusal.headers
+                        ],
+                    }
+                )
+                await send({"type": "websocket.http.response.body", "body": refusal.body})
+            else:
+                await send({"type": "websocket.close", "code": 1008})
+            return
+        scope[ASGI_CONTEXT_KEY] = handshake[ASGI_CONTEXT_KEY]
+        scope[ASGI_SERVER_KEY] = self._server
+        replayed = False
+
+        async def replay() -> Message:
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return connect
             return await receive()
 
         await self._app(scope, replay, send)

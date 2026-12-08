@@ -50,8 +50,16 @@ class OrganizationContext:
     roles: frozenset[str] = field(default_factory=frozenset[str])
 
     def __post_init__(self) -> None:
-        """Freeze ``roles`` given as any iterable of strings."""
-        object.__setattr__(self, "roles", frozenset(self.roles))
+        """Freeze ``roles`` given as any iterable of strings.
+
+        Raises:
+            TypeError: When ``roles`` is a single string.
+
+        """
+        roles: object = self.roles
+        if isinstance(roles, str):
+            raise TypeError("roles must be an iterable of strings, not one string")
+        object.__setattr__(self, "roles", frozenset(cast("Iterable[str]", roles)))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -159,9 +167,17 @@ class Authorization:
     organization: OrganizationContext | None = None
 
     def __post_init__(self) -> None:
-        """Freeze ``roles`` and ``permissions`` given as any iterable of strings."""
-        object.__setattr__(self, "roles", frozenset(self.roles))
-        object.__setattr__(self, "permissions", frozenset(self.permissions))
+        """Freeze ``roles`` and ``permissions`` given as any iterable of strings.
+
+        Raises:
+            TypeError: When either is a single string, which would split into characters.
+
+        """
+        for name in ("roles", "permissions"):
+            value: object = getattr(self, name)
+            if isinstance(value, str):
+                raise TypeError(f"{name} must be an iterable of strings, not one string")
+            object.__setattr__(self, name, frozenset(cast("Iterable[str]", value)))
 
     def has_scope(self, scope: str) -> bool:
         """Whether the granted scope holds every token of ``scope``, literally."""

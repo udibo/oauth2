@@ -43,6 +43,7 @@ from udibo.oauth2.server.redirect_uri import (
 )
 from udibo.oauth2.server.resource_server import (
     ASGI_CONTEXT_KEY,
+    ASGI_SERVER_KEY,
     BEARER_TOKEN,
     DPOP_TOKEN,
     AuthenticatedContext,
@@ -88,6 +89,7 @@ from udibo.oauth2.server.services import (
 
 __all__ = [
     "ASGI_CONTEXT_KEY",
+    "ASGI_SERVER_KEY",
     "BEARER_TOKEN",
     "DEFAULT_INTROSPECTION_TIMEOUT",
     "DEFAULT_JWKS_CACHE_MAX_AGE",
