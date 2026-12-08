@@ -4,8 +4,8 @@ description: Build an OAuth2 authorization server for a Rust application with th
 license: MIT
 compatibility: Rust 1.88 or later. The axum adapters need Tokio.
 metadata:
-  version: "0.1.1"
-  targets: "udibo-oauth2@0.1.1"
+  version: "0.1.2"
+  targets: "udibo-oauth2@0.1.2"
 ---
 
 # Build authorization with udibo-oauth2 (Rust)
@@ -66,8 +66,8 @@ only the features the app uses:
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "=0.1.1", features = ["bff", "resource", "reqwest"] }
-udibo-oauth2-axum = { version = "=0.1.1", features = ["bff", "resource"] }
+udibo-oauth2 = { version = "=0.1.2", features = ["bff", "resource", "reqwest"] }
+udibo-oauth2-axum = { version = "=0.1.2", features = ["bff", "resource"] }
 ```
 
 - `udibo-oauth2`: `resource` (check access tokens), `client` (server-side
