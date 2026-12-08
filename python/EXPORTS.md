@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 0 available in Python, 0 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 86 available in Python, 5 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -8,68 +8,68 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `AccessTokenFormat` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ClientCredentials` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `Client` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
+| `AccessTokenFormat` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `ClientCredentials` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `Client` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `AuthorizeAuthenticationRequest` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `AuthenticationContext` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AuthenticationRequest` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ActorClaim` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `IntrospectionResponse` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `RefreshToken` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `Token` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `TokenConfirmation` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `TokenResponse` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `User` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OAuth2Types` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `Scope` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ScopeSyntaxError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `isSecretPlaceholder` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `Secret` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `SECRET_PLACEHOLDER` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `SecretInput` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `Authorization` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `authorizationFromClaims` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AuthorizationFailure` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AuthorizationInit` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OrganizationContext` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OrganizationMatch` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OrganizationRequirement` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `RequireConditions` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AccessDeniedError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AccountSelectionRequiredError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AuthorizationPendingError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ConsentRequiredError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ExpiredTokenError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InsufficientPermissionsError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InsufficientScopeError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InteractionRequiredError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InvalidClientError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InvalidDpopProofError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InvalidGrantError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InvalidRequestError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InvalidScopeError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InvalidTokenError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `InvalidTargetError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `isLocalOAuth2Error` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `isOAuth2Error` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `isUpstreamOAuth2Error` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `LoginRequiredError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OAuth2Error` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `RequestNotSupportedError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `RequestUriNotSupportedError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ServerError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `SlowDownError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `TemporarilyUnavailableError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `toOAuth2Error` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `UnauthorizedClientError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `UnsupportedGrantTypeError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `UnsupportedResponseTypeError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `UnsupportedTokenTypeError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `UseDpopNonceError` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OAuth2ErrorClass` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OAuth2ErrorOptions` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OAuth2ProblemDetailsExtensions` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
+| `AuthenticationContext` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AuthenticationRequest` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `ActorClaim` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `IntrospectionResponse` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `RefreshToken` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `Token` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `TokenConfirmation` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `TokenResponse` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `User` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `OAuth2Types` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `Scope` | `udibo.oauth2.Scope` | Available |
+| `ScopeSyntaxError` | `udibo.oauth2.ScopeSyntaxError` | Available |
+| `isSecretPlaceholder` | `udibo.oauth2.is_secret_placeholder` | Available |
+| `Secret` | `udibo.oauth2.Secret` | Available |
+| `SECRET_PLACEHOLDER` | `udibo.oauth2.SECRET_PLACEHOLDER` | Available |
+| `SecretInput` | A parameter that takes a secret accepts a str or a Secret; no alias is needed. | Not ported |
+| `Authorization` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `authorizationFromClaims` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `AuthorizationFailure` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `AuthorizationInit` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `OrganizationContext` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `OrganizationMatch` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `OrganizationRequirement` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `RequireConditions` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `AccessDeniedError` | `udibo.oauth2.AccessDeniedError` | Available |
+| `AccountSelectionRequiredError` | `udibo.oauth2.AccountSelectionRequiredError` | Available |
+| `AuthorizationPendingError` | `udibo.oauth2.AuthorizationPendingError` | Available |
+| `ConsentRequiredError` | `udibo.oauth2.ConsentRequiredError` | Available |
+| `ExpiredTokenError` | `udibo.oauth2.ExpiredTokenError` | Available |
+| `InsufficientPermissionsError` | `udibo.oauth2.InsufficientPermissionsError` | Available |
+| `InsufficientScopeError` | `udibo.oauth2.InsufficientScopeError` | Available |
+| `InteractionRequiredError` | `udibo.oauth2.InteractionRequiredError` | Available |
+| `InvalidClientError` | `udibo.oauth2.InvalidClientError` | Available |
+| `InvalidDpopProofError` | `udibo.oauth2.InvalidDpopProofError` | Available |
+| `InvalidGrantError` | `udibo.oauth2.InvalidGrantError` | Available |
+| `InvalidRequestError` | `udibo.oauth2.InvalidRequestError` | Available |
+| `InvalidScopeError` | `udibo.oauth2.InvalidScopeError` | Available |
+| `InvalidTokenError` | `udibo.oauth2.InvalidTokenError` | Available |
+| `InvalidTargetError` | `udibo.oauth2.InvalidTargetError` | Available |
+| `isLocalOAuth2Error` | `udibo.oauth2.is_local_oauth2_error` | Available |
+| `isOAuth2Error` | isinstance with `udibo.oauth2.OAuth2Error` | Available |
+| `isUpstreamOAuth2Error` | `udibo.oauth2.is_upstream_error` | Available |
+| `LoginRequiredError` | `udibo.oauth2.LoginRequiredError` | Available |
+| `OAuth2Error` | `udibo.oauth2.OAuth2Error` | Available |
+| `RequestNotSupportedError` | `udibo.oauth2.RequestNotSupportedError` | Available |
+| `RequestUriNotSupportedError` | `udibo.oauth2.RequestUriNotSupportedError` | Available |
+| `ServerError` | `udibo.oauth2.ServerError` | Available |
+| `SlowDownError` | `udibo.oauth2.SlowDownError` | Available |
+| `TemporarilyUnavailableError` | `udibo.oauth2.TemporarilyUnavailableError` | Available |
+| `toOAuth2Error` | `udibo.oauth2.to_oauth2_error` | Available |
+| `UnauthorizedClientError` | `udibo.oauth2.UnauthorizedClientError` | Available |
+| `UnsupportedGrantTypeError` | `udibo.oauth2.UnsupportedGrantTypeError` | Available |
+| `UnsupportedResponseTypeError` | `udibo.oauth2.UnsupportedResponseTypeError` | Available |
+| `UnsupportedTokenTypeError` | `udibo.oauth2.UnsupportedTokenTypeError` | Available |
+| `UseDpopNonceError` | `udibo.oauth2.UseDpopNonceError` | Available |
+| `OAuth2ErrorClass` | Python names an error class as type[OAuth2Error]. | Not ported |
+| `OAuth2ErrorOptions` | keyword arguments of `udibo.oauth2.OAuth2Error` | Available |
+| `OAuth2ProblemDetailsExtensions` | OAuth2Error.to_dict returns a plain dict; the extension members are documented on OAuth2Error. | Not ported |
 | `AuthenticationOutcome` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `satisfiesAuthenticationRequest` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `TokenReader` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
@@ -81,12 +81,12 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `DpopProof` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `DpopProofTarget` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `DpopReplayStore` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `checkRedirectUriPattern` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `isRedirectUriPattern` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `matchRedirectUri` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `IsPublicSuffix` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `RedirectUriPatternRule` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `RedirectUriPatternViolation` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
+| `checkRedirectUriPattern` | `udibo.oauth2.server.check_redirect_uri_pattern` | Available |
+| `isRedirectUriPattern` | `udibo.oauth2.server.is_redirect_uri_pattern` | Available |
+| `matchRedirectUri` | `udibo.oauth2.server.match_redirect_uri` | Available |
+| `IsPublicSuffix` | `udibo.oauth2.server.IsPublicSuffix` | Available |
+| `RedirectUriPatternRule` | `udibo.oauth2.server.RedirectUriPatternRule` | Available |
+| `RedirectUriPatternViolation` | `udibo.oauth2.server.RedirectUriPatternViolation` | Available |
 
 ## `@udibo/oauth2/server/authorization`
 
@@ -205,39 +205,39 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `DeviceAuthorizationService` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `deviceAuthorizationKey` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `UserService` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizationCode` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AuthorizeParameters` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AuthenticationRequest` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
+| `AuthorizationCode` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AuthorizeParameters` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AuthenticationRequest` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `AuthenticationOutcome` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `satisfiesAuthenticationRequest` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `DeviceAuthorization` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `AuthorizationServerMetadata` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `DeviceAuthorizationResponse` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ErrorResponse` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `OAuth2ErrorCode` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `challengeMethods` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `CODE_VERIFIER_MAX_LENGTH` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `CODE_VERIFIER_MIN_LENGTH` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `CODE_VERIFIER_PATTERN` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `generateCodeChallenge` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `generateCodeVerifier` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `generateState` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `getChallengeMethod` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `validateCodeChallenge` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `validateCodeVerifier` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `verifyCodeChallenge` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ChallengeMethod` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `ChallengeMethods` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `encodeBasicAuth` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `parseBasicAuth` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `tryParseBasicAuth` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `BasicAuth` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `checkRedirectUriPattern` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `isRedirectUriPattern` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `matchRedirectUri` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `IsPublicSuffix` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `RedirectUriPatternRule` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `RedirectUriPatternViolation` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
+| `DeviceAuthorization` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AuthorizationServerMetadata` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `DeviceAuthorizationResponse` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `ErrorResponse` | the dict from `udibo.oauth2.OAuth2Error.to_oauth2_dict` | Available |
+| `OAuth2ErrorCode` | `udibo.oauth2.ErrorCode` | Available |
+| `challengeMethods` | `udibo.oauth2.pkce.CHALLENGE_METHODS` | Available |
+| `CODE_VERIFIER_MAX_LENGTH` | `udibo.oauth2.pkce.CODE_VERIFIER_MAX_LENGTH` | Available |
+| `CODE_VERIFIER_MIN_LENGTH` | `udibo.oauth2.pkce.CODE_VERIFIER_MIN_LENGTH` | Available |
+| `CODE_VERIFIER_PATTERN` | `udibo.oauth2.pkce.CODE_VERIFIER_PATTERN` | Available |
+| `generateCodeChallenge` | `udibo.oauth2.pkce.s256_challenge` | Available |
+| `generateCodeVerifier` | `udibo.oauth2.pkce.generate_code_verifier` | Available |
+| `generateState` | `udibo.oauth2.pkce.generate_state` | Available |
+| `getChallengeMethod` | `udibo.oauth2.pkce.get_challenge_method` | Available |
+| `validateCodeChallenge` | `udibo.oauth2.pkce.validate_code_challenge` | Available |
+| `validateCodeVerifier` | `udibo.oauth2.pkce.validate_code_verifier` | Available |
+| `verifyCodeChallenge` | `udibo.oauth2.pkce.verify_code_challenge` | Available |
+| `ChallengeMethod` | `udibo.oauth2.pkce.ChallengeMethod` | Available |
+| `ChallengeMethods` | a mapping of names to `udibo.oauth2.pkce.ChallengeMethod` | Available |
+| `encodeBasicAuth` | `udibo.oauth2.encode_basic_auth` | Available |
+| `parseBasicAuth` | `udibo.oauth2.parse_basic_auth` | Available |
+| `tryParseBasicAuth` | `udibo.oauth2.try_parse_basic_auth` | Available |
+| `BasicAuth` | `udibo.oauth2.BasicAuth` | Available |
+| `checkRedirectUriPattern` | `udibo.oauth2.server.check_redirect_uri_pattern` | Available |
+| `isRedirectUriPattern` | `udibo.oauth2.server.is_redirect_uri_pattern` | Available |
+| `matchRedirectUri` | `udibo.oauth2.server.match_redirect_uri` | Available |
+| `IsPublicSuffix` | `udibo.oauth2.server.IsPublicSuffix` | Available |
+| `RedirectUriPatternRule` | `udibo.oauth2.server.RedirectUriPatternRule` | Available |
+| `RedirectUriPatternViolation` | `udibo.oauth2.server.RedirectUriPatternViolation` | Available |
 
 ## `@udibo/oauth2/server/resource`
 
@@ -263,8 +263,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `isPublicSuffix` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `publicSuffixListInfo` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
+| `isPublicSuffix` | `udibo.oauth2.server.public_suffix.is_public_suffix` | Available |
+| `publicSuffixListInfo` | `udibo.oauth2.server.public_suffix.PUBLIC_SUFFIX_LIST_INFO` | Available |
 
 ## `@udibo/oauth2/client`
 
@@ -328,10 +328,10 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `storedTokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `TokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `TokenStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `isSecretPlaceholder` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `Secret` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `SECRET_PLACEHOLDER` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `SecretInput` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `isSecretPlaceholder` | `udibo.oauth2.is_secret_placeholder` | Available |
+| `Secret` | `udibo.oauth2.Secret` | Available |
+| `SECRET_PLACEHOLDER` | `udibo.oauth2.SECRET_PLACEHOLDER` | Available |
+| `SecretInput` | A parameter that takes a secret accepts a str or a Secret; no alias is needed. | Not ported |
 | `checkPermissions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `CheckPermissionsOptions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `CheckPermissionsResult` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
@@ -341,10 +341,10 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `OrganizationContext` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `OrganizationMatch` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `OrganizationRequirement` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `isLocalOAuth2Error` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `isOAuth2Error` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `isUpstreamOAuth2Error` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `OAuth2Error` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `isLocalOAuth2Error` | `udibo.oauth2.is_local_oauth2_error` | Available |
+| `isOAuth2Error` | isinstance with `udibo.oauth2.OAuth2Error` | Available |
+| `isUpstreamOAuth2Error` | `udibo.oauth2.is_upstream_error` | Available |
+| `OAuth2Error` | `udibo.oauth2.OAuth2Error` | Available |
 | `IndexedDBRefreshTokenStorage` | Browser API | TypeScript |
 | `IndexedDBRefreshTokenStorageOptions` | Browser API | TypeScript |
 | `SessionStorageAuthRequestStorage` | Browser API | TypeScript |
@@ -826,7 +826,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `ManualClock` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
+| `ManualClock` | `udibo.oauth2.testing.ManualClock` | Available |
 | `MemoryAuthorizationCodeService` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `MemoryAuthorizationCodeServiceOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `MemoryClientService` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
@@ -959,22 +959,22 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `sealJson` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
 | `unsealJson` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
 | `sha256Hash` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `toArrayBuffer` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
+| `toArrayBuffer` | Python uses bytes throughout. | Not ported |
 
 ## `@udibo/oauth2/clock`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `Clock` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `systemClock` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `epochSeconds` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
+| `Clock` | `udibo.oauth2.Clock` | Available |
+| `systemClock` | `udibo.oauth2.SYSTEM_CLOCK` | Available |
+| `epochSeconds` | `udibo.oauth2.clock.epoch_seconds` | Available |
 
 ## `@udibo/oauth2/url`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `DEFAULT_MAX_RETURN_TO_LENGTH` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `SafeReturnToOptions` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `safeReturnTo` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `LoginContinuationOptions` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
-| `loginContinuation` | Planned | [#694](https://github.com/udibo/oauth2/issues/694) |
+| `DEFAULT_MAX_RETURN_TO_LENGTH` | `udibo.oauth2.url.DEFAULT_MAX_RETURN_TO_LENGTH` | Available |
+| `SafeReturnToOptions` | keyword arguments of `udibo.oauth2.url.safe_return_to` | Available |
+| `safeReturnTo` | `udibo.oauth2.url.safe_return_to` | Available |
+| `LoginContinuationOptions` | keyword arguments of `udibo.oauth2.url.login_continuation` | Available |
+| `loginContinuation` | `udibo.oauth2.url.login_continuation` | Available |

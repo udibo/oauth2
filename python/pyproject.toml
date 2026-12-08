@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Udibo" }]
 requires-python = ">=3.11"
 dependencies = [
+  "ada-url>=4.1",
   "aiohttp>=3.12",
   "cryptography>=48",
   "typing-extensions>=4.12",
@@ -72,10 +73,10 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "S", "PT", "PL", "TRY", "D", "ASYNC", "BLE"]
-ignore = ["D105", "D107", "D203", "D213", "D401", "PLR0913", "TRY003", "TRY004", "S101", "PLR2004", "RUF036"]
+ignore = ["D105", "D107", "D203", "D213", "D401", "PLR0913", "TRY003", "TRY004", "S101", "PLR2004", "RUF036", "S105"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "S", "PLR", "N818", "TRY301", "PT017"]
+"tests/**" = ["D", "S", "PLR", "N818", "TRY301", "PT017", "E501"]
 
 [tool.mypy]
 strict = true
