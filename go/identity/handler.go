@@ -23,6 +23,9 @@ import (
 // whether the account exists. ResetPassword must consume its token atomically.
 // VerifyEmail must validate purpose, expiry and session ownership before
 // atomically spending its token, returning the verified account ID on success.
+// SignUp receives every submitted field except password, straight from the
+// request: copy only the profile fields a visitor may set, never a role, a
+// verified flag or another field your application trusts.
 type PasswordAccounts interface {
 	SignUp(ctx context.Context, password string, profile map[string]json.RawMessage) (string, error)
 	SignIn(ctx context.Context, identifier, password string) (string, error)
