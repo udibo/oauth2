@@ -1,5 +1,6 @@
 package com.udibo.oauth2;
 
+import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
@@ -65,6 +66,7 @@ public final class DirectClient {
   private final Duration requestTimeout;
   private final boolean requireResponseIssuer;
   private final Sleeper sleeper;
+  private final @Nullable DpopKey dpopKey;
   private volatile @Nullable DiscoveryEntry discovered;
 
   private DirectClient(Builder b) {
@@ -80,6 +82,7 @@ public final class DirectClient {
     this.requestTimeout = b.requestTimeout;
     this.requireResponseIssuer = b.requireResponseIssuer;
     this.sleeper = b.sleeper;
+    this.dpopKey = b.dpopKey;
   }
 
   /**
@@ -110,6 +113,7 @@ public final class DirectClient {
     private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
     private boolean requireResponseIssuer = true;
     private Sleeper sleeper = Thread::sleep;
+    private @Nullable DpopKey dpopKey;
 
     private Builder(String clientId) {
       this.clientId = clientId;
@@ -232,6 +236,19 @@ public final class DirectClient {
      */
     public Builder requestTimeout(Duration timeout) {
       this.requestTimeout = timeout;
+      return this;
+    }
+
+    /**
+     * Binds tokens to a DPoP key (RFC 9449): every token request carries a proof, a {@code
+     * use_dpop_nonce} answer is retried once with the server's nonce, and only {@code DPoP} tokens
+     * are accepted.
+     *
+     * @param key the key
+     * @return this builder
+     */
+    public Builder dpopKey(DpopKey key) {
+      this.dpopKey = key;
       return this;
     }
 
@@ -1015,7 +1032,9 @@ public final class DirectClient {
     if (!(fields.get("access_token") instanceof String access) || access.isEmpty()) {
       throw serverError("the token response has no access_token", null);
     }
-    if (!(fields.get("token_type") instanceof String type) || !type.equalsIgnoreCase("Bearer")) {
+    String expectedType = dpopKey != null ? "DPoP" : "Bearer";
+    if (!(fields.get("token_type") instanceof String type)
+        || !type.equalsIgnoreCase(expectedType)) {
       throw serverError("the token response has an unexpected token_type", null);
     }
     Secret idToken = null;
@@ -1096,9 +1115,9 @@ public final class DirectClient {
     } catch (URISyntaxException e) {
       throw serverError("an endpoint URL is not valid", e);
     }
+    String method = form == null ? "GET" : "POST";
     HttpRequest.Builder builder =
-        HttpRequest.builder(form == null ? "GET" : "POST", uri)
-            .header("Accept", "application/json");
+        HttpRequest.builder(method, uri).header("Accept", "application/json");
     if (form != null) {
       Map<String, String> body = new LinkedHashMap<>(form);
       Secret secret = clientSecret;
@@ -1113,8 +1132,33 @@ public final class DirectClient {
       }
       builder.header("Content-Type", "application/x-www-form-urlencoded").body(encodeForm(body));
     }
+    DpopKey key = form != null && form.containsKey("grant_type") ? dpopKey : null;
+    HttpHeaders headers = builder.build().headers();
+    String nonce = null;
+    for (int attempt = 0; ; attempt++) {
+      if (key != null) {
+        builder.headers(
+            headers.toBuilder().set("DPoP", key.proof(method, target, null, nonce, clock)).build());
+      }
+      HttpResponse response = transmit(builder.build(), limit);
+      if (key != null && attempt == 0 && (response.status() == 400 || response.status() == 401)) {
+        List<String> nonces = response.headers().all("DPoP-Nonce");
+        Map<String, @Nullable Object> fields = jsonObject(response);
+        if (nonces.size() == 1
+            && !nonces.get(0).isEmpty()
+            && fields != null
+            && "use_dpop_nonce".equals(fields.get("error"))) {
+          nonce = nonces.get(0);
+          continue;
+        }
+      }
+      return response;
+    }
+  }
+
+  private HttpResponse transmit(HttpRequest request, int limit) throws InterruptedException {
     try {
-      return transport.send(builder.build(), new HttpLimits(requestTimeout, limit));
+      return transport.send(request, new HttpLimits(requestTimeout, limit));
     } catch (InterruptedException e) {
       throw e;
     } catch (HttpTransportException e) {
