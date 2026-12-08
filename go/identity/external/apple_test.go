@@ -140,10 +140,26 @@ func TestAppleSignIn(t *testing.T) {
 	active.Store(&jose.JSONWebKey{Key: second.Public(), KeyID: "two", Algorithm: "RS256", Use: "sig"})
 	claims["email_verified"] = true
 	sign(second, "two")
+	reject(ProviderError)
+	if keyCalls.Load() != 1 {
+		t.Fatal("an unknown kid refetched keys loaded moments ago")
+	}
+	later := func(seconds int64) {
+		now = now.Add(time.Duration(seconds) * time.Second)
+		claims["iat"], claims["exp"] = now.Unix()-1, now.Unix()+5
+	}
+	later(31)
+	sign(second, "two")
 	accept()
 	if keyCalls.Load() != 2 {
 		t.Fatal("did not refresh keys for a new kid")
 	}
+	sign(second, "unpublished")
+	reject(ProviderError)
+	if keyCalls.Load() != 2 {
+		t.Fatal("unknown kid refetched within the interval", keyCalls.Load())
+	}
+	later(31)
 	sign(second, "unpublished")
 	reject(ProviderError)
 	if keyCalls.Load() != 3 {
@@ -158,6 +174,6 @@ func TestAppleSignIn(t *testing.T) {
 	reject(ProviderError)
 	claims["azp"] = "web"
 	sign(second, "two")
-	now = time.Unix(1005, 0)
+	later(5)
 	reject(ProviderError)
 }

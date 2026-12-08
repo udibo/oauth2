@@ -60,6 +60,10 @@ type sessionRow struct {
 	id, user string
 	lock     chan struct{}
 }
+
+// MemorySessionStore is a process-local SessionStore for one instance in
+// development and tests. Sessions are lost on restart and visible to no other
+// instance; use a shared store in production.
 type MemorySessionStore struct {
 	mu     sync.Mutex
 	rows   map[[32]byte]*sessionRow

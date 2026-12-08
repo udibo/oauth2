@@ -581,3 +581,29 @@ func TestEmailRequestsForUnknownAndKnownAddressesAreHeldToTheFloor(t *testing.T)
 		}
 	}
 }
+
+func TestMailFlowsAreLimitedPerAddressByDefault(t *testing.T) {
+	f := identityUserFixture(t)
+	now := func() time.Time { return time.Unix(100, 0) }
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{
+		Users: f.Store, Clock: now, Passwords: identity.PasswordHasher{Iterations: 10},
+		Wait: func(context.Context, time.Duration) error { return nil },
+		Mail: &identity.MailOptions{Tokens: identity.TokenFlow{Clock: now, Store: identity.NewMemoryTokenFlowStore()}, Deliver: func(context.Context, identity.DeliveryMessage) error { return nil }},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.Profile(1)
+	if _, err := s.SignUp(t.Context(), "🙂🙂🙂🙂", p.Profile); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 11 {
+		err := s.RequestPasswordReset(t.Context(), p.Identifier)
+		if (err != nil) != (i == 10) {
+			t.Fatal("request", i+1, err)
+		}
+	}
+	if err := s.RequestPasswordReset(t.Context(), "other@example.com"); err != nil {
+		t.Fatal("another address shares the bound", err)
+	}
+}

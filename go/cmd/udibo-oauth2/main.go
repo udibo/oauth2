@@ -158,7 +158,7 @@ func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration
 		lockPath := dest + ".lock"
 		lock, err := os.OpenFile(lockPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if err != nil {
-			return errors.New("unable to acquire output file lock")
+			return fmt.Errorf("unable to acquire output file lock %s: another rotation is writing this file, or one that crashed left the lock behind; remove it once no rotation is running", lockPath)
 		}
 		defer os.Remove(lockPath)
 		if err = lock.Close(); err != nil {

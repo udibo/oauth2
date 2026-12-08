@@ -46,6 +46,11 @@ type JWKSTokenReader struct {
 	requireKeyID, refreshUnknownKey bool
 }
 
+// unknownKeyRefetchInterval is the shortest gap between key set fetches that
+// an unknown kid can force, so a flood of forged kids cannot turn the reader
+// into an amplifier against the key endpoint.
+const unknownKeyRefetchInterval = 30 * time.Second
+
 func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 	if o.Clock == nil || (o.Lookup.Client == nil && o.Project.Client == nil) || o.Audience == "" {
 		return nil, errors.New("JWKS reader requires clock, client lookup and audience")
@@ -203,6 +208,9 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 		payload, found := verifyWithKeys(keys, jws, kid, alg)
 		if found || !r.refreshUnknownKey || kid == "" || attempt == 1 {
 			return payload, nil
+		}
+		if r.keys.loadedWithin(r.options.Issuer, entry, unknownKeyRefetchInterval) {
+			return nil, nil
 		}
 		r.keys.forget(r.options.Issuer, entry)
 	}

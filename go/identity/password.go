@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -31,6 +32,9 @@ type PasswordCredential struct {
 
 // PasswordHasher mints the reference PBKDF2 format. MaxIterations can
 // bound the work spent on stored credentials. It defaults to ten million.
+// At most GOMAXPROCS hashes run at once in a process; the rest wait their
+// turn or give up when their context ends, so a burst of sign-ins cannot
+// take every CPU.
 type PasswordHasher struct{ Iterations, MaxIterations int }
 
 func (h PasswordHasher) limits() (int, int, error) {
@@ -60,6 +64,19 @@ func NewPasswordSalt(size int) (string, error) {
 	rand.Read(salt)
 	return hex.EncodeToString(salt), nil
 }
+
+var hashSlots = make(chan struct{}, runtime.GOMAXPROCS(0))
+
+func boundedPasswordHash(ctx context.Context, password, salt string, iterations int) ([]byte, error) {
+	select {
+	case hashSlots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-hashSlots }()
+	return oauthcrypto.PasswordHash(password, salt, iterations)
+}
+
 func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCredential, error) {
 	var c PasswordCredential
 	if err := ctx.Err(); err != nil {
@@ -73,7 +90,7 @@ func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCred
 	if err != nil {
 		return c, err
 	}
-	raw, err := oauthcrypto.PasswordHash(password, s, n)
+	raw, err := boundedPasswordHash(ctx, password, s, n)
 	if err != nil {
 		return c, err
 	}
@@ -104,7 +121,7 @@ func (h PasswordHasher) Verify(ctx context.Context, password string, c PasswordC
 	if err != nil {
 		return false, nil
 	}
-	got, err := oauthcrypto.PasswordHash(password, c.Salt, n)
+	got, err := boundedPasswordHash(ctx, password, c.Salt, n)
 	if err != nil {
 		return false, err
 	}

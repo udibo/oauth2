@@ -21,7 +21,10 @@ type ListableSessions interface {
 
 // RecentlyAuthenticated checks the inclusive freshness window. An unknown
 // time is never recent. A time after now, from another instance's clock, is
-// recent only while it is within maxAge of now.
+// recent only while it is within maxAge of now and no more than a minute
+// ahead, so a skewed or corrupted timestamp cannot stay fresh for longer
+// than maxAge.
 func RecentlyAuthenticated(authenticatedAt time.Time, maxAge time.Duration, now time.Time) bool {
-	return authenticatedAt.After(time.Unix(0, 0)) && now.Sub(authenticatedAt).Abs() <= maxAge
+	age := now.Sub(authenticatedAt)
+	return authenticatedAt.After(time.Unix(0, 0)) && age <= maxAge && -age <= min(maxAge, time.Minute)
 }

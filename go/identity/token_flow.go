@@ -130,6 +130,10 @@ func (f TokenFlow) Consume(ctx context.Context, purpose, raw string) (*TokenFlow
 	return r, nil
 }
 
+// MemoryTokenFlowStore is a process-local TokenFlowStore for development and
+// tests. Consumed records are kept so Inspect can still answer consumed, and
+// nothing is reclaimed. A database-backed store should purge records that are
+// both consumed and past their expiry.
 type MemoryTokenFlowStore struct {
 	mu      sync.Mutex
 	records map[string]TokenFlowRecord

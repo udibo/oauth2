@@ -90,15 +90,15 @@ func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], e
 	if m := o.Mail; m != nil {
 		m = new(*m)
 		o.Mail = m
-		m.SignInCodeLimiter = cmp.Or(m.SignInCodeLimiter, o.RateLimiter)
-		if m.SignInCodeLimiter == nil && m.OTP != nil {
-			// A new code resets its own guess count, so codes need a per-address bound.
-			m.SignInCodeLimiter = &RateLimiter{Store: NewMemoryRateLimitStore(), Clock: o.Clock}
-		}
-		m.SignInLinkLimiter = cmp.Or(m.SignInLinkLimiter, o.RateLimiter)
-		m.AccountUnlockLimiter = cmp.Or(m.AccountUnlockLimiter, o.RateLimiter)
-		m.PasswordResetLimiter = cmp.Or(m.PasswordResetLimiter, o.RateLimiter)
-		m.EmailVerificationLimiter = cmp.Or(m.EmailVerificationLimiter, o.RateLimiter)
+		// Every mail flow sends to an address the caller names, and a new code
+		// resets its own guess count, so each flow is bounded per address even
+		// when the application configures no limiter.
+		local := cmp.Or(o.RateLimiter, &RateLimiter{Store: NewMemoryRateLimitStore(), Clock: o.Clock})
+		m.SignInCodeLimiter = cmp.Or(m.SignInCodeLimiter, local)
+		m.SignInLinkLimiter = cmp.Or(m.SignInLinkLimiter, local)
+		m.AccountUnlockLimiter = cmp.Or(m.AccountUnlockLimiter, local)
+		m.PasswordResetLimiter = cmp.Or(m.PasswordResetLimiter, local)
+		m.EmailVerificationLimiter = cmp.Or(m.EmailVerificationLimiter, local)
 	}
 	o.LegacyVerifiers = boundBuiltInVerifiers(o.LegacyVerifiers)
 	return &Service[P, U]{o: o, floor: floor}, nil

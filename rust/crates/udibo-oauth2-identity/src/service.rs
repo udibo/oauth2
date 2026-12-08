@@ -616,9 +616,9 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
 
     /// Enables one-time sign-in codes over `store`. Requesting and checking a
     /// code are throttled together per email under the `sign_in_code`
-    /// limiter, or the shared one; with neither, the service counts 10 per
-    /// email per 15 minutes in its own memory, because a new code resets the
-    /// per-code guess cap and nothing else would bound guessing. Behind a
+    /// limiter, or the shared one; with neither, in the process-local limiter
+    /// every mail flow falls back to, because a new code resets the per-code
+    /// guess cap and nothing else would bound guessing. Behind a
     /// load balancer, pass a limiter over a store every instance shares.
     #[must_use]
     pub fn sign_in_codes(mut self, store: Arc<dyn OtpStore>, codes: SignInCodes) -> Self {
@@ -635,7 +635,14 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
     }
 
     /// One limiter for every flow that has no limiter of its own in
-    /// [`rate_limiters`](Self::rate_limiters).
+    /// [`rate_limiters`](Self::rate_limiters). With neither, the five mail
+    /// flows (password reset, email verification, account unlock, sign-in
+    /// links and codes) still count 10 per address or user per 15 minutes in
+    /// one process-local limiter, so no configuration drives unbounded sends;
+    /// behind a load balancer, pass a limiter over a shared store. Sign-in
+    /// stays unthrottled without one, because a per-identifier limit lets
+    /// anyone hold a known account out and the service has no client address
+    /// to key on: throttle it here or at the route.
     #[must_use]
     pub fn rate_limiter(mut self, limiter: Arc<dyn RateLimiter>) -> Self {
         self.rate_limiter = Some(limiter);
@@ -725,8 +732,17 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
         let enforce = self.protection_mode == ProtectionMode::Enforce;
         let shared = self.rate_limiter;
         let pick = |own: Option<Arc<dyn RateLimiter>>| own.or_else(|| shared.clone());
+        // Every mail flow sends to an address the caller names, and a new code
+        // resets its own guess count, so each is bounded per address by default.
+        let mail_default: Arc<dyn RateLimiter> = shared.clone().unwrap_or_else(|| {
+            let limiter = DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new()));
+            Arc::new(match &self.clock {
+                Some(clock) => limiter.with_clock(Arc::clone(clock)),
+                None => limiter,
+            })
+        });
+        let mail = |own: Option<Arc<dyn RateLimiter>>| own.or_else(|| Some(mail_default.clone()));
         let limiters = self.rate_limiters;
-        let otp_configured = self.sign_in_codes.is_some();
         let otp = self.sign_in_codes.map(|(store, codes)| {
             let service = EmailOtpService::new(store)
                 .with_digits(codes.digits)
@@ -756,21 +772,11 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
             password_policy: self.password_policy,
             limiters: Limiters {
                 sign_in: pick(limiters.sign_in),
-                password_reset: pick(limiters.password_reset),
-                email_verification: pick(limiters.email_verification),
-                account_unlock: pick(limiters.account_unlock),
-                sign_in_link: pick(limiters.sign_in_link),
-                sign_in_code: pick(limiters.sign_in_code).or_else(|| {
-                    otp_configured.then(|| {
-                        let limiter =
-                            DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new()));
-                        let limiter = match &self.clock {
-                            Some(clock) => limiter.with_clock(Arc::clone(clock)),
-                            None => limiter,
-                        };
-                        Arc::new(limiter) as Arc<dyn RateLimiter>
-                    })
-                }),
+                password_reset: mail(limiters.password_reset),
+                email_verification: mail(limiters.email_verification),
+                account_unlock: mail(limiters.account_unlock),
+                sign_in_link: mail(limiters.sign_in_link),
+                sign_in_code: mail(limiters.sign_in_code),
             },
             lockout: self.lockout,
             enforce,

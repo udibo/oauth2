@@ -907,6 +907,22 @@ describe("IdentityService", () => {
     assert.exists(result);
   });
 
+  it("bounds the mail flows per address when no limiter is configured", async () => {
+    const { service, sent } = makeService();
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "a@b.co" },
+    });
+    for (let i = 0; i < 10; i++) await service.requestPasswordReset("a@b.co");
+    const err = await rejection(
+      () => service.requestPasswordReset("A@B.co"),
+      IdentityError,
+    );
+    expect((err as IdentityError).code).toStrictEqual("rate_limited");
+    expect(sent.filter((m) => m.hook === "reset")).toHaveLength(10);
+    await service.requestPasswordReset("other@b.co");
+  });
+
   it("throttles signIn per identifier (429 + retryAfterMs)", async () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({

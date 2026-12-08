@@ -173,6 +173,10 @@ func (s *EmailOTP) verify(ctx context.Context, email, purpose, subject, code str
 }
 
 type otpPair struct{ email, purpose string }
+
+// MemoryOTPStore is a process-local OTPStore for development and tests.
+// Records are lost on restart and spent or expired ones are never reclaimed;
+// back the contract with a database in production.
 type MemoryOTPStore struct {
 	oneActive bool
 	mu        sync.Mutex
