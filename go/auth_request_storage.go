@@ -25,11 +25,15 @@ type AuthRequestStorage interface {
 const DefaultMaxAuthRequests = 1000
 
 // MemoryAuthRequestStorage is a bounded, process-local store with scoped Clear.
-// Every write first drops expired records, then evicts the oldest-written
-// records beyond its capacity, so an anonymous burst of sign-in starts can
-// neither grow the process nor block new sign-ins. An evicted sign-in fails
-// at the callback with an unknown state. Deployments with more than one
-// instance, or more pending sign-ins than the capacity, need shared storage.
+// A write at capacity drops expired records, then evicts the oldest-written
+// ones, so a burst of sign-in starts can neither grow the process nor block
+// new sign-ins. The cap protects memory, not sign-in: about capacity
+// anonymous starts evict every real user's pending sign-in, whose callback
+// then fails with an unknown state. Use it for one process, tests and local
+// development. An internet-facing or multi-instance BFF uses
+// bff.Options.EncryptedCookies, where each browser carries its own pending
+// requests, or shared storage with its own cap, and rate-limits the login
+// route (docs/known-limitations.md, "Pending sign-in limits").
 type MemoryAuthRequestStorage struct {
 	mu       sync.Mutex
 	now      Clock

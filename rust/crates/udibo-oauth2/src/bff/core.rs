@@ -58,6 +58,7 @@ const LOGIN_STATE_SEPARATOR: char = '.';
 const LOGIN_STATE_SESSION_PREFIX: &str = "s";
 const MAX_RECORDED_SESSION_ID_LENGTH: usize = 512;
 const AUTH_TIME_LEEWAY_SECONDS: i64 = 60;
+const MAX_AGE_ZERO_WINDOW_SECONDS: u64 = 600;
 const MAX_ROTATED_COOKIE_HOPS: usize = 4;
 const DEFAULT_MAX_RETURN_TO_LENGTH: usize = 2048;
 const DEFAULT_REFRESH_SKEW: Duration = Duration::from_secs(30);
@@ -2021,7 +2022,15 @@ fn auth_time_shortfall(
     if age < -(AUTH_TIME_LEEWAY_SECONDS as f64) {
         return Some("the ID token's auth_time is in the future");
     }
-    if max_age > 0 && age > max_age as f64 + AUTH_TIME_LEEWAY_SECONDS as f64 {
+    // max_age=0 asks for a sign-in during this request, which lives at most
+    // MAX_AGE_ZERO_WINDOW_SECONDS; an older auth_time shows the issuer reused
+    // a session.
+    let limit = if max_age == 0 {
+        MAX_AGE_ZERO_WINDOW_SECONDS
+    } else {
+        max_age
+    };
+    if age > limit as f64 + AUTH_TIME_LEEWAY_SECONDS as f64 {
         return Some("the ID token's auth_time is older than the max_age this sign-in requested");
     }
     None

@@ -181,8 +181,12 @@ fn reads_a_max_age_pinned_under_another_letter_case() {
 }
 
 #[test]
-fn treats_max_age_0_as_prompt_login_checking_only_that_auth_time_is_present() {
+fn treats_max_age_0_as_a_sign_in_within_the_pending_request_lifetime() {
     expect_signed_in(&sign_in(auth_time_ago(300), pinned("0")));
+    expect_refused(
+        &sign_in(auth_time_ago(3600), pinned("0")),
+        "older than the max_age",
+    );
     expect_refused(
         &sign_in(Some(id_token_with(json!({}))), pinned("0")),
         "auth_time",

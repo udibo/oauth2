@@ -159,6 +159,16 @@ because another reset landed in between or the store's `lock` never writes,
 the attempt reports the account unlocked and reaches the password check: no
 lock exists to enforce, and `DefaultAccountLockout` does not retry further.
 
+The mail flows (password reset, email verification, account unlock, sign-in
+links and sign-in codes) count 10 requests per address per 15 minutes by
+default, even without a limiter, so a script cannot flood one inbox. The same
+count lets anyone who knows an address spend its budget and hold back that
+address's mail for up to 15 minutes. That is the usual trade against mail
+bombing. To shift it, pass a limiter for those flows with a larger budget, or
+combine the address with the caller's network address in your own
+`RateLimiter` key, accepting that a distributed sender then gets more mail
+through.
+
 ## DirectClient storage outside a browser
 
 In a browser document `DirectClient` keeps pending sign-ins in
@@ -560,9 +570,9 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `max_age` pinned in `extraParams`, with 60 seconds of clock-skew allowance.
   It does not check a token response without an ID token, unless
   `forwardedParams` names `scope` (a browser could then drop `openid` to skip
-  the check, so a missing ID token is refused), and for `max_age=0`
-  it requires `auth_time` but no particular age, since that value means
-  `prompt=login`. Both rules come from the instance that served
+  the check, so a missing ID token is refused), and for `max_age=0`,
+  which means `prompt=login`, it accepts an `auth_time` up to ten minutes
+  (the pending request's lifetime) plus the 60 seconds old. Both rules come from the instance that served
   `/auth/login`, recorded on the pending authorization request. A callback
   reads the record, whichever instance serves it. Its own options apply only
   to a record without them: one from an earlier release, or from an

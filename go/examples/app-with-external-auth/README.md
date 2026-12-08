@@ -21,7 +21,7 @@ tokens stay on the server.
   session's access token in place of the cookie. With the default settings it
   reaches the [`api-service`](../api-service/README.md) example.
 - **CSRF protection.** The protected routes, `/auth/session` and every
-  unsafe proxied request need the `X-CSRF` header, which a cross-site form
+  proxied request need the `X-CSRF` header, which a cross-site form or link
   cannot send. Unsafe requests also need a matching `Origin`.
 - A one-file page at `/` that calls each route with `fetch`.
 - A test that signs a browser in against an in-memory `oauthtest` issuer and
