@@ -8,8 +8,10 @@
 module com.udibo.oauth2 {
   requires transitive com.udibo.httperror;
   requires static transitive org.jspecify;
+  requires java.net.http;
   requires tools.jackson.core;
 
   exports com.udibo.oauth2;
   exports com.udibo.oauth2.crypto;
+  exports com.udibo.oauth2.http;
 }
