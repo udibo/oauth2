@@ -15,7 +15,12 @@ from collections.abc import Generator
 
 import pytest
 
-from tests._contract_coverage import coverage_problems, ledger_ids, listed_contract_ids
+from tests._contract_coverage import (
+    coverage_problems,
+    inapplicable_entries,
+    ledger_ids,
+    listed_contract_ids,
+)
 
 _PASSED = pytest.StashKey[set[str]]()
 _SEEN = pytest.StashKey[set[str]]()
@@ -58,7 +63,11 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if not config.getoption("--contract-coverage"):
         return
     problems = coverage_problems(
-        listed_contract_ids(), ledger_ids(), config.stash[_PASSED], config.stash[_SEEN]
+        listed_contract_ids(),
+        ledger_ids(),
+        config.stash[_PASSED],
+        config.stash[_SEEN],
+        inapplicable_entries(),
     )
     reporter = config.pluginmanager.get_plugin("terminalreporter")
     for problem in problems:

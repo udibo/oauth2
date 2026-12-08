@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import ClassVar
 
 from udibo.oauth2 import Client, User
+from udibo.oauth2.clock import Clock
 from udibo.oauth2.server import (
     ClientService,
     TokenGenerator,
@@ -14,9 +16,11 @@ from udibo.oauth2.server import (
     opaque_token_generator,
 )
 from udibo.oauth2.testing import (
+    ManualClock,
     MemoryAuthorizationCodeService,
     MemoryClientService,
     MemoryDeviceAuthorizationService,
+    MemoryTokenStore,
     MemoryUserService,
 )
 from udibo.oauth2.testing.contract import (
@@ -28,6 +32,8 @@ from udibo.oauth2.testing.contract import (
     DeviceAuthorizationServices,
     TokenGeneratorContract,
     TokenPolicyContract,
+    TokenStoreContract,
+    TokenStoreServices,
     UserServiceContract,
 )
 
@@ -101,5 +107,27 @@ class TestMemoryDeviceAuthorizationService(
             client_service=clients,
             device_authorization_service=MemoryDeviceAuthorizationService(
                 client_service=clients, user_service=users
+            ),
+        )
+
+
+_TOKEN_CLOCK = ManualClock()
+
+
+class TestMemoryTokenStore(_MemoryRegistration, TokenStoreContract[Client, User]):
+    clock: ClassVar[Clock] = _TOKEN_CLOCK
+    supported_resource: ClassVar[str | None] = "https://api.example.com/"
+    supported_refresh_resource: ClassVar[str | None] = "https://api.example.com/"
+
+    async def advance(self, seconds: float) -> None:
+        _TOKEN_CLOCK.advance(timedelta(seconds=seconds))
+
+    async def make_services(self) -> TokenStoreServices[Client, User]:
+        users, clients = _services()
+        return TokenStoreServices(
+            user_service=users,
+            client_service=clients,
+            token_store=MemoryTokenStore(
+                client_service=clients, user_service=users, clock=_TOKEN_CLOCK
             ),
         )
