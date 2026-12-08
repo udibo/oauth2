@@ -17,11 +17,19 @@ const implemented: Record<string, string> = {
   isOAuth2Error: "instanceof OAuth2Exception or UpstreamOAuth2Exception",
   isLocalOAuth2Error: "instanceof OAuth2Exception",
   isUpstreamOAuth2Error: "instanceof UpstreamOAuth2Exception",
+  Scope: "Scope",
+  ScopeSyntaxError: "ScopeSyntaxException (extends IllegalArgumentException)",
+  Secret: "Secret",
+  SECRET_PLACEHOLDER: "Secret.PLACEHOLDER",
+  isSecretPlaceholder: "Secret.isPlaceholder(String)",
+  TokenTypeHint: "TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints)",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
 // the port leaves out"), with the reason.
-const languageSpecific: Record<string, string> = {};
+const languageSpecific: Record<string, string> = {
+  SecretInput: "Java overloads take String or Secret where TypeScript takes either",
+};
 
 function issue(n: number): string {
   return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;

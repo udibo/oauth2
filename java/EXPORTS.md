@@ -22,12 +22,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `User` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `OAuth2Types` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `Scope` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ScopeSyntaxError` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `isSecretPlaceholder` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `Secret` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `SECRET_PLACEHOLDER` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `SecretInput` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `Scope` | Scope | Available |
+| `ScopeSyntaxError` | ScopeSyntaxException (extends IllegalArgumentException) | Available |
+| `isSecretPlaceholder` | Secret.isPlaceholder(String) | Available |
+| `Secret` | Secret | Available |
+| `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
+| `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
 | `Authorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `authorizationFromClaims` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthorizationFailure` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
@@ -195,7 +195,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenGenerator` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenPolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenTypeHint` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
 | `ClientService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `AuthorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `authorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
@@ -328,10 +328,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `storedTokenBundle` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `TokenBundle` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `TokenStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `isSecretPlaceholder` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `Secret` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `SECRET_PLACEHOLDER` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `SecretInput` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `isSecretPlaceholder` | Secret.isPlaceholder(String) | Available |
+| `Secret` | Secret | Available |
+| `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
+| `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
 | `checkPermissions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `CheckPermissionsOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `CheckPermissionsResult` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
