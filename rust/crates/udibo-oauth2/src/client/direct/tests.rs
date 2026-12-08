@@ -2027,6 +2027,15 @@ fn keeps_no_expiry_for_an_expires_in_that_is_not_a_positive_number_of_seconds() 
         json!([]),
         json!({}),
         Value::Null,
+        json!("1e308"),
+        json!("3600."),
+        json!(".5"),
+        json!("1e3"),
+        json!(" 3600"),
+        json!("0x10"),
+        json!("+60"),
+        json!("-60"),
+        json!("Infinity"),
     ] {
         assert_eq!(expires_at(expires_in.clone()), None, "{expires_in}");
     }

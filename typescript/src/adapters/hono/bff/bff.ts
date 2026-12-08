@@ -2325,7 +2325,7 @@ export class HonoBff {
   }
 
   #signedInState(data: SessionData): SessionState {
-    const expiresAt = data.tokens.accessTokenExpiresAt;
+    const expiresAt = finiteExpiry(data.tokens.accessTokenExpiresAt);
     return {
       isAuthenticated: true,
       user: data.user ?? null,
@@ -2428,10 +2428,9 @@ export class HonoBff {
     if (!data) return { status: "anonymous" };
 
     const skew = (this.#options.refreshSkewSeconds ?? 30) * 1000;
+    const expiresAt = finiteExpiry(data.tokens.accessTokenExpiresAt);
     const needsRefresh =
-      data.tokens.accessTokenExpiresAt !== undefined
-        ? data.tokens.accessTokenExpiresAt - skew < this.#clock.now()
-        : false;
+      expiresAt !== undefined ? expiresAt - skew < this.#clock.now() : false;
     if (!needsRefresh || !data.refreshToken) {
       return { status: "active", entry: { cookieValue, data } };
     }
@@ -3034,4 +3033,10 @@ function assertOptionsObject(value: unknown, name: string): void {
       `${name} must be an options object; pass { enabled: false } to turn it off`,
     );
   }
+}
+
+function finiteExpiry(expiresAt: unknown): number | undefined {
+  return typeof expiresAt === "number" && Number.isFinite(expiresAt)
+    ? expiresAt
+    : undefined;
 }

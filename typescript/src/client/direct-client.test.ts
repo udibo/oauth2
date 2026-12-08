@@ -2359,7 +2359,26 @@ describe("DirectClient response hardening", () => {
       return (await client.getClientCredentialsToken()).accessTokenExpiresAt;
     };
 
-    for (const expiresIn of ["soon", "", -60, 0, true, [], {}, null]) {
+    for (const expiresIn of [
+      "soon",
+      "",
+      -60,
+      0,
+      true,
+      [],
+      {},
+      null,
+      1e306,
+      "1e308",
+      "3600.",
+      ".5",
+      "1e3",
+      " 3600",
+      "0x10",
+      "+60",
+      "-60",
+      "Infinity",
+    ]) {
       expect(await issued(expiresIn), JSON.stringify(expiresIn)).toBe(
         undefined,
       );
