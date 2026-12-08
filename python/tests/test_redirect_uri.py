@@ -11,6 +11,7 @@ import pytest
 
 from tests._shared import vector
 from udibo.oauth2 import InvalidTargetError
+from udibo.oauth2._url import parse_url
 from udibo.oauth2.server import (
     RedirectUriPatternRule,
     check_redirect_uri_pattern,
@@ -178,3 +179,38 @@ def test_public_suffix_snapshot_matches_typescript() -> None:
         == len(module.render().split("RULES")[1].splitlines()) - 2
     )
     assert len(PUBLIC_SUFFIX_LIST_INFO.sha256) == 64
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://xn--*.myorg.example.com/cb",
+        "https://xn--zz.x.com/",
+        "https://*.xn--.com/",
+        "https://xn--a.com/",
+    ],
+)
+def test_invalid_punycode_hosts_are_refused_as_node_does(url: str) -> None:
+    assert parse_url(url) is None
+
+
+def test_valid_ace_labels_still_parse() -> None:
+    for url in (
+        "https://xn--p1ai.x.com/",
+        "https://xn--abc-.x.com/",
+        "https://xn--bcher-kva.example/",
+    ):
+        assert parse_url(url) is not None, url
+    # Only special schemes have domain hosts.
+    assert parse_url("foo://xn--zz/") is not None
+
+
+def test_invalid_punycode_patterns_never_register_or_match() -> None:
+    violation = check_redirect_uri_pattern("https://xn--*.myorg.example.com/cb", is_public_suffix)
+    assert violation is not None
+    assert violation.rule is RedirectUriPatternRule.SYNTAX
+    registered = ["https://xn--*.myorg.example.com/cb"]
+    assert (
+        match_redirect_uri(registered, "https://xn--p1ai.myorg.example.com/cb", is_public_suffix)
+        is None
+    )

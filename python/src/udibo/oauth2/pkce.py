@@ -68,7 +68,7 @@ def validate_code_challenge(challenge: str, method: str | None = None) -> bool:
 
     A challenge for another method is left to that method to judge.
     """
-    if (method or "S256") not in ("S256", "plain"):
+    if ("S256" if method is None else method) not in ("S256", "plain"):
         return True
     return validate_code_verifier(challenge)
 
@@ -77,7 +77,7 @@ def get_challenge_method(
     methods: Mapping[str, ChallengeMethod], method: str | None = None
 ) -> ChallengeMethod | None:
     """Look up ``method`` (``S256`` when not given) in ``methods``."""
-    return methods.get(method or "S256")
+    return methods.get("S256" if method is None else method)
 
 
 def verify_code_challenge(verifier: str, challenge: str, method: str = "S256") -> bool:

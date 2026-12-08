@@ -25,9 +25,43 @@ def _usv(value: str) -> str:
     return _LONE_SURROGATE.sub("�", value)
 
 
-def parse_url(value: str, base: str | None = None) -> URL | None:
-    """Parse ``value`` as the WHATWG URL parser does, or return ``None``."""
+_SPECIAL_SCHEMES: Final = frozenset({"ftp:", "file:", "http:", "https:", "ws:", "wss:"})
+
+
+def _valid_ace_label(label: str) -> bool:
+    try:
+        decoded = label[4:].encode("ascii").decode("punycode")
+    except (UnicodeError, ValueError):
+        return False
+    if not decoded:
+        return False
+    if decoded.isascii():
+        return True
+    again = _parse(f"http://{decoded}/")
+    return again is not None and again.hostname == label
+
+
+def _parse(value: str, base: str | None = None) -> URL | None:
     try:
         return URL(_usv(value), None if base is None else _usv(base))
     except ValueError:
         return None
+
+
+def parse_url(value: str, base: str | None = None) -> URL | None:
+    """Parse ``value`` as the WHATWG URL parser does, or return ``None``.
+
+    The ``ada-url`` wheel accepts a domain label that is already ASCII and
+    starts with ``xn--`` without decoding it, where Node's ``URL`` refuses one
+    that is not valid punycode (``xn--*``, ``xn--zz``). Such a host is refused
+    here, so both languages read the same hosts.
+    """
+    url = _parse(value, base)
+    if url is None:
+        return None
+    if url.protocol in _SPECIAL_SCHEMES and any(
+        label.startswith("xn--") and not _valid_ace_label(label)
+        for label in url.hostname.split(".")
+    ):
+        return None
+    return url

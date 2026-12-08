@@ -250,7 +250,8 @@ def test_secret_construction_and_comparison() -> None:
     assert secret.equals(oauth2.Secret("abc"))
     assert not secret.equals("abd")
     assert not secret.equals("ab")
-    assert secret != oauth2.Secret("abc")  # no equality beyond identity
+    with pytest.raises(TypeError):
+        _ = secret != oauth2.Secret("abc")  # == and != are refused
     assert oauth2.Secret.of(secret) is secret
     assert oauth2.Secret.of("x").expose() == "x"
     empty = oauth2.Secret("")
@@ -425,3 +426,52 @@ def test_lone_surrogates_never_raise_in_comparisons() -> None:
     assert pkce.s256_challenge("\ud800") == pkce.s256_challenge("\ufffd")
     assert oauth2.Secret("\ud800").equals("\ud800") is True
     assert oauth2.Secret("\ud800").equals("\ufffd") is False
+
+
+def test_review_parity_fixes() -> None:
+    verifier = pkce.generate_code_verifier()
+    challenge = pkce.s256_challenge(verifier)
+    # An empty method is a method name, not the S256 default.
+    assert pkce.verify_code_challenge(verifier, challenge, "") is False
+    assert pkce.get_challenge_method(pkce.CHALLENGE_METHODS, "") is None
+    assert pkce.get_challenge_method(pkce.CHALLENGE_METHODS) is pkce.s256_challenge
+    assert pkce.validate_code_challenge("x", "") is True
+    assert pkce.validate_code_challenge("x") is False
+    # Numbers too large for a float are Infinity in JavaScript, which has expired.
+    now = ManualClock().now()
+    assert is_jwt_expired(10**400, now) is True
+    assert is_jwt_expired(1, now, skew_seconds=10**400) is True
+    assert is_past(10**400, now) is True
+    assert is_past(0, now, skew_seconds=10**400) is True
+    # One U+FFFD per lone surrogate, as a USVString gives.
+    assert text.decode_form("a=\ud800") == [("a", "\ufffd")]
+
+
+def test_secret_refuses_equality_and_placeholder_never_matches() -> None:
+    secret = oauth2.Secret("x")
+    with pytest.raises(TypeError, match="equals"):
+        _ = secret == oauth2.Secret("x")
+    assert secret.equals("[REDACTED]") is False
+    assert oauth2.Secret("").equals("[REDACTED]") is False
+    assert hash(secret) == hash(secret)
+
+
+def test_scope_operators_and_equality() -> None:
+    a = oauth2.Scope("read write")
+    union: oauth2.Scope = a | {"admin"}
+    common: oauth2.Scope = a & {"read"}
+    rest: oauth2.Scope = a - {"read"}
+    either: oauth2.Scope = a ^ oauth2.Scope("write admin")
+    assert (str(union), str(common), str(rest), str(either)) == (
+        "read write admin",
+        "read",
+        "write",
+        "read admin",
+    )
+    assert str(a ^ ["admin"]) == "read write admin"
+    assert a == {"write", "read"}
+    assert a == frozenset({"read", "write"})
+    assert hash(a) == hash(frozenset({"read", "write"}))
+    assert a != ["read", "write"]
+    with pytest.raises(TypeError):
+        oauth2.Scope.from_tokens("read")

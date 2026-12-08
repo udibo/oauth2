@@ -118,7 +118,8 @@ def decode_form(body: str) -> list[tuple[str, str]]:
     UTF-8 becomes U+FFFD per maximal subpart. ``;`` is an ordinary character.
     """
     pairs: list[tuple[str, str]] = []
-    for piece in body.split("&"):
+    # The body is a USVString in TypeScript: each lone surrogate is one U+FFFD.
+    for piece in _SURROGATE.sub("\ufffd", body).split("&"):
         if not piece:
             continue
         name, _, value = piece.partition("=")

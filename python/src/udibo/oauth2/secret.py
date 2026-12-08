@@ -75,11 +75,13 @@ class Secret:
         """Compare with ``other`` in constant time.
 
         This is plain equality, as in TypeScript. A credential check refuses an
-        empty stored or presented secret before it compares.
+        empty stored or presented secret before it compares. A presented
+        string is compared as given, so ``"[REDACTED]"`` simply does not match.
         """
         # surrogatepass keeps every distinct string distinct and never raises.
         mine = self.expose().encode("utf-8", "surrogatepass")
-        theirs = Secret.of(other).expose().encode("utf-8", "surrogatepass")
+        presented = other.expose() if isinstance(other, Secret) else other
+        theirs = presented.encode("utf-8", "surrogatepass")
         return hmac.compare_digest(mine, theirs)
 
     def __repr__(self) -> str:
@@ -99,6 +101,12 @@ class Secret:
 
     def __delattr__(self, name: str) -> NoReturn:
         raise AttributeError("Secret is immutable")
+
+    def __eq__(self, other: object) -> bool:
+        """Refuse ``==``: compare with :meth:`equals`, which runs in constant time."""
+        raise TypeError("compare secrets with Secret.equals() or same_secret()")
+
+    __hash__ = object.__hash__
 
     def __copy__(self) -> Secret:
         return self

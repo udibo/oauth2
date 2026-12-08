@@ -43,9 +43,10 @@ class Scope(Set[str]):
     :class:`ScopeSyntaxError`.
 
     A scope behaves as a set of strings: ``in``, ``len``, iteration in
-    first-seen order, ``<=`` and ``>=`` for containment, and ``|``, ``&`` and
-    ``-``, which return new scopes. Two scopes are equal when they hold the
-    same tokens in any order. ``str()`` joins the tokens with single spaces.
+    first-seen order, ``<=`` and ``>=`` for containment, and ``|``, ``&``, ``-``
+    and ``^``, which return new scopes. Two scopes are equal when they hold the
+    same tokens in any order, and a scope equals any set of the same strings.
+    ``str()`` joins the tokens with single spaces.
     """
 
     __slots__ = ("_cached_hash", "_text", "_tokens")
@@ -64,7 +65,13 @@ class Scope(Set[str]):
 
     @classmethod
     def from_tokens(cls, tokens: Iterable[str]) -> Scope:
-        """Build a scope from individual tokens, refusing any that is not one NQCHAR token."""
+        """Build a scope from individual tokens, refusing any that is not one NQCHAR token.
+
+        A bare string is refused rather than read as its characters; parse a
+        scope string with ``Scope(text)``.
+        """
+        if isinstance(tokens, str):
+            raise TypeError("from_tokens takes an iterable of tokens; use Scope(text) for a string")
         listed = list(tokens)
         for token in listed:
             if not isinstance(token, str) or not _TOKEN.fullmatch(token):  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -94,7 +101,22 @@ class Scope(Set[str]):
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Scope):
             return self._tokens.keys() == other._tokens.keys()
+        if isinstance(other, Set):
+            return self._tokens.keys() == other
         return NotImplemented
+
+    def __or__(self, other: Iterable[str]) -> Scope:  # type: ignore[override]
+        return self.union(other)
+
+    def __and__(self, other: Iterable[str]) -> Scope:
+        return self.intersection(other)
+
+    def __sub__(self, other: Iterable[str]) -> Scope:
+        return self.difference(other)
+
+    def __xor__(self, other: Iterable[str]) -> Scope:  # type: ignore[override]
+        theirs = Scope.from_tokens(other) if not isinstance(other, Scope) else other
+        return self.difference(theirs).union(theirs.difference(self))
 
     def __str__(self) -> str:
         return self._text

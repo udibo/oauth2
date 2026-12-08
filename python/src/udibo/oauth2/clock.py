@@ -78,11 +78,13 @@ def is_jwt_expired(
         return required
     if isinstance(exp, bool) or not isinstance(exp, (int, float)):
         return True
+    # Compare as JavaScript numbers: an integer too large for a float is
+    # Infinity there, and a non-finite deadline has expired.
     try:
-        deadline = exp + skew_seconds
+        deadline = float(exp) + float(skew_seconds)
     except OverflowError:
         return True
-    if isinstance(deadline, float) and not math.isfinite(deadline):
+    if not math.isfinite(deadline):
         return True
     return epoch_milliseconds(now) // 1000 >= deadline
 
@@ -99,8 +101,14 @@ def is_past(expires_at: datetime | int, now: datetime, *, skew_seconds: float = 
             return True
         deadline: float = epoch_milliseconds(expires_at)
     else:
-        deadline = expires_at
-    deadline += skew_seconds * 1000
+        try:
+            deadline = float(expires_at)
+        except OverflowError:
+            return True
+    try:
+        deadline += float(skew_seconds) * 1000
+    except OverflowError:
+        return True
     if not math.isfinite(deadline):
         return True
     return epoch_milliseconds(now) >= deadline

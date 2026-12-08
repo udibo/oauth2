@@ -19,13 +19,13 @@ from udibo.oauth2.errors import InvalidClientError
 from udibo.oauth2.secret import Secret, is_secret_placeholder
 from udibo.oauth2.text import forgiving_base64_decode, form_url_decode_strict, form_url_encode
 
-__all__ = ["BasicAuth", "encode_basic_auth", "parse_basic_auth"]
+__all__ = ["BasicAuth", "encode_basic_auth", "parse_basic_auth", "try_parse_basic_auth"]
 
 _CREDENTIALS: Final = re.compile(r" *[Bb][Aa][Ss][Ii][Cc] +([A-Za-z0-9+/]+=*) *")
 _NAME_PASS: Final = re.compile(r"([^:]+):([^\n\r]*)", re.DOTALL)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class BasicAuth:
     """A client id and secret read from an ``Authorization: Basic`` header."""
 
@@ -80,6 +80,12 @@ def try_parse_basic_auth(authorization: str | None) -> BasicAuth | None:
 
 
 def encode_basic_auth(client_id: str, client_secret: str) -> str:
-    """Build the ``Authorization`` header value for client credentials."""
+    """Build the ``Authorization`` header value for client credentials.
+
+    Raises:
+        UnicodeEncodeError: When either value holds a lone surrogate, which
+            cannot be encoded (TypeScript's ``encodeURIComponent`` throws too).
+
+    """
     raw = f"{form_url_encode(client_id)}:{form_url_encode(client_secret)}"
     return "Basic " + base64.b64encode(raw.encode("ascii")).decode("ascii")

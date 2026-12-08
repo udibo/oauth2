@@ -1,7 +1,7 @@
 """Helpers for testing applications that use ``udibo.oauth2``.
 
-This module imports nothing beyond the package itself; the pytest contract
-kit lives in :mod:`udibo.oauth2.testing.contract`.
+This module imports nothing beyond the package itself. The pytest contract
+kit for stores will join it.
 """
 
 from __future__ import annotations
