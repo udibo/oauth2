@@ -12,6 +12,7 @@ from tests._locking_stores import (
     locking_rotation_services,
 )
 from udibo.oauth2 import Client, User
+from udibo.oauth2.client import DiscoveryCache, MemoryDiscoveryCache
 from udibo.oauth2.clock import Clock
 from udibo.oauth2.server import (
     ClientService,
@@ -42,6 +43,7 @@ from udibo.oauth2.testing.contract import (
     DeviceCodeExchangeBarriers,
     DeviceCodeExchangeContract,
     DeviceCodeExchangeServices,
+    DiscoveryCacheContract,
     DpopTokenStorageContract,
     DpopTokenStorageServices,
     TokenExchangeContract,
@@ -302,3 +304,8 @@ class TestSqliteTokenRotation(_MemoryRegistration, TokenRotationContract[Client,
 
     async def close_handle(self, services: TokenRotationServices[Client, User]) -> None:
         _sqlite_stores.close(services)
+
+
+class TestMemoryDiscoveryCache(DiscoveryCacheContract):
+    async def make_cache(self) -> DiscoveryCache:
+        return MemoryDiscoveryCache()

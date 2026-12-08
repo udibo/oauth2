@@ -822,3 +822,90 @@ from dataclasses import replace
 from udibo.oauth2.server import CodeClaimed, CodeExchanged, TokenTypeHint
 """,
     )
+
+
+_DISCOVERY_PRELUDE = """
+from udibo.oauth2.client import DiscoveryCacheEntry
+from udibo.oauth2.testing.contract import DiscoveryCacheContract
+"""
+
+
+def test_fails_a_discovery_cache_that_loads_once_per_caller(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class EachLoads:
+            def __init__(self):
+                self.entries = {}
+
+            async def resolve(self, issuer, load, /):
+                if issuer not in self.entries:
+                    self.entries[issuer] = DiscoveryCacheEntry(await load(), None)
+                return self.entries[issuer]
+
+        class TestBroken(DiscoveryCacheContract):
+            async def make_cache(self):
+                return EachLoads()
+        """,
+        [
+            "test_gives_an_overlapping_caller_the_loads_metadata",
+            "test_gives_an_overlapping_caller_the_loads_error",
+            "test_keeps_the_shared_load_when_a_follower_is_cancelled",
+        ],
+        _DISCOVERY_PRELUDE,
+    )
+
+
+def test_fails_a_discovery_cache_whose_follower_cancels_the_load(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Unshielded:
+            def __init__(self):
+                self.entries = {}
+                self.flights = {}
+
+            async def resolve(self, issuer, load, /):
+                if issuer in self.entries:
+                    return self.entries[issuer]
+                if issuer not in self.flights:
+                    self.flights[issuer] = asyncio.ensure_future(load())
+                metadata = await self.flights[issuer]
+                self.flights.pop(issuer, None)
+                self.entries[issuer] = DiscoveryCacheEntry(metadata, None)
+                return self.entries[issuer]
+
+        class TestBroken(DiscoveryCacheContract):
+            async def make_cache(self):
+                return Unshielded()
+        """,
+        ["test_keeps_the_shared_load_when_a_follower_is_cancelled"],
+        _DISCOVERY_PRELUDE,
+    )
+
+
+def test_fails_a_discovery_cache_that_keeps_a_failure(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class KeepsFailure:
+            def __init__(self):
+                self.flights = {}
+
+            async def resolve(self, issuer, load, /):
+                if issuer not in self.flights:
+                    self.flights[issuer] = asyncio.ensure_future(load())
+                return DiscoveryCacheEntry(await asyncio.shield(self.flights[issuer]), None)
+
+        class TestBroken(DiscoveryCacheContract):
+            async def make_cache(self):
+                return KeepsFailure()
+        """,
+        [
+            "test_does_not_keep_a_failed_load",
+            "test_gives_an_overlapping_caller_the_loads_error",
+        ],
+        _DISCOVERY_PRELUDE,
+    )

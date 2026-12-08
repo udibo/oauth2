@@ -22,13 +22,6 @@ ids:
   # code-exchange
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code
-  # discovery-cache
-  - discovery-cache/serves-fresh-entry-without-loading
-  - discovery-cache/does-not-keep-failed-load
-  - discovery-cache/gives-overlapping-caller-loads-metadata
-  - discovery-cache/gives-overlapping-caller-failed-loads
-  - discovery-cache/cancelling-follower-preserves-load
-  - discovery-cache/loads-not-coalesced-overlapping-callers
   # dpop-replay-store
   - dpop-replay-store/spends-key-once
   - dpop-replay-store/spends-distinct-keys-independently
@@ -255,3 +248,9 @@ inapplicable:
     requires:
       - token-rotation/independent-handles/rotates-token-after-writer-closes
       - token-rotation/independent-handles/one-successor-n-handles
+  - id: discovery-cache/loads-not-coalesced-overlapping-callers
+    reason: MemoryDiscoveryCache shares one load among overlapping callers.
+    requires:
+      - discovery-cache/gives-overlapping-caller-loads-metadata
+      - discovery-cache/gives-overlapping-caller-failed-loads
+      - discovery-cache/cancelling-follower-preserves-load
