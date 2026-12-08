@@ -33,10 +33,14 @@ func (s *SQLiteAuthRequestStorage) Sealed(key *oauthcrypto.SealKey) (*SQLiteAuth
 	return &v, nil
 }
 
+// sealedAuthRequestSecrets holds the whole stored record, so a row's issuer,
+// return path, browser binding and expiry cannot be changed without the key.
+// Records sealed before Record existed carry only the two secrets.
 type sealedAuthRequestSecrets struct {
-	Binding         string `json:"k"`
-	CodeVerifier    string `json:"v"`
-	ReplacesSession string `json:"s,omitempty"`
+	Binding         string          `json:"k"`
+	Record          json.RawMessage `json:"r,omitempty"`
+	CodeVerifier    string          `json:"v,omitempty"`
+	ReplacesSession string          `json:"s,omitempty"`
 }
 
 func (s *SQLiteAuthRequestStorage) binding(state string) string {
@@ -77,23 +81,21 @@ func (s *SQLiteAuthRequestStorage) Set(ctx context.Context, key string, r AuthRe
 	var b []byte
 	var err error
 	if s.seal != nil {
-		secrets, err := json.Marshal(sealedAuthRequestSecrets{Binding: s.binding(key), CodeVerifier: stored.CodeVerifier, ReplacesSession: stored.ReplacesSession})
+		record, err := json.Marshal(stored)
 		if err != nil {
 			return err
 		}
-		stored.CodeVerifier, stored.ReplacesSession = "", ""
-		plain, err := json.Marshal(stored)
+		secrets, err := json.Marshal(sealedAuthRequestSecrets{Binding: s.binding(key), Record: record})
 		if err != nil {
 			return err
 		}
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(plain, &fields); err != nil {
-			return err
-		}
-		if fields["sealed"], err = json.Marshal(s.seal.Seal(secrets)); err != nil {
-			return err
-		}
-		if b, err = json.Marshal(fields); err != nil {
+		// Only what the prune query reads stays readable, and decode
+		// ignores it.
+		if b, err = json.Marshal(struct {
+			CreatedAt int64  `json:"createdAt"`
+			ExpiresAt *int64 `json:"expiresAt,omitempty"`
+			Sealed    string `json:"sealed"`
+		}{stored.CreatedAt, stored.ExpiresAt, s.seal.Seal(secrets)}); err != nil {
 			return err
 		}
 	} else if b, err = json.Marshal(stored); err != nil {
@@ -147,7 +149,14 @@ func (s *SQLiteAuthRequestStorage) decode(row *sql.Row, state string) (*AuthRequ
 		if err := json.Unmarshal(plain, &secrets); err != nil || secrets.Binding != s.binding(state) {
 			return nil, errors.New("authorization request record is not sealed with this key")
 		}
-		stored.CodeVerifier, stored.ReplacesSession = secrets.CodeVerifier, secrets.ReplacesSession
+		if len(secrets.Record) > 0 {
+			stored = StoredAuthRequestRecord{}
+			if err := json.Unmarshal(secrets.Record, &stored); err != nil {
+				return nil, err
+			}
+		} else {
+			stored.CodeVerifier, stored.ReplacesSession = secrets.CodeVerifier, secrets.ReplacesSession
+		}
 	}
 	r, err := stored.Restore()
 	if err != nil {

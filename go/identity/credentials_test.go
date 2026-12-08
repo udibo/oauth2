@@ -190,14 +190,24 @@ func TestMFAGuessesAreLimitedByDefault(t *testing.T) {
 	if c, err := m.ConfirmEnrollment(ctx, "user", code); !c.Confirmed || err != nil {
 		t.Fatal("could not confirm", err)
 	}
-	refused := 0
-	for range 11 {
-		if _, err := m.Verify(ctx, "user", "000000", identity.FactorTOTP); err != nil {
-			refused++
+	wrong := "000000"
+	if wrong == code {
+		wrong = "111111"
+	}
+	for i := range 11 {
+		result, err := m.Verify(ctx, "user", wrong, identity.FactorTOTP)
+		if i < 10 && (err != nil || result.Valid) {
+			t.Fatal("wrong code", i+1, result, err)
+		}
+		if i == 10 {
+			refused, ok := err.(*identity.AccountError)
+			if !ok || refused.Code != "rate_limited" {
+				t.Fatalf("wrong code 11: got %v %v, want rate_limited", result, err)
+			}
 		}
 	}
-	if refused == 0 {
-		t.Fatal("eleven wrong codes were all checked")
+	if result, err := m.Verify(ctx, "user", code, identity.FactorTOTP); err == nil && result.Valid {
+		t.Fatal("the right code passed while the limit was spent")
 	}
 }
 func TestPasswordCredentialCompatibility(t *testing.T) {

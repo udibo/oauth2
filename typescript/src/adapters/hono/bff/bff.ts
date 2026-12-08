@@ -717,8 +717,9 @@ export interface HonoBffOptions {
    * more than 60 seconds in the future, or older than `max_age` plus those
    * 60 seconds (an allowance for clock skew between the BFF and the
    * authorization server) fails with
-   * `login_required`. `max_age=0` means `prompt=login`, so it needs
-   * `auth_time` but no particular age. A token response without an ID token
+   * `login_required`. `max_age=0` means `prompt=login`: the sign-in must
+   * fall within the pending request's ten-minute lifetime, so `auth_time` may
+   * be at most ten minutes (plus the 60 seconds) old. A token response without an ID token
    * is not checked, unless {@link HonoBffOptions.forwardedParams} names
    * `scope`: the browser could then leave out `openid` to skip the check, so
    * a missing ID token fails with `login_required` too.
@@ -1087,6 +1088,7 @@ interface ResolvedExtraAuthorizeParams {
 }
 
 const AUTH_TIME_LEEWAY_SECONDS = 60;
+const MAX_AGE_ZERO_WINDOW_SECONDS = 600;
 
 function pinnedMaxAge(fixed: Record<string, string>): number | undefined {
   let strictest: number | undefined;
@@ -1173,7 +1175,11 @@ function authTimeShortfall(
   if (age < -AUTH_TIME_LEEWAY_SECONDS) {
     return "the ID token's auth_time is in the future";
   }
-  if (maxAge > 0 && age > maxAge + AUTH_TIME_LEEWAY_SECONDS) {
+  // max_age=0 asks for a sign-in during this request, which lives at most
+  // MAX_AGE_ZERO_WINDOW_SECONDS; an older auth_time shows the issuer reused a
+  // session.
+  const limit = maxAge === 0 ? MAX_AGE_ZERO_WINDOW_SECONDS : maxAge;
+  if (age > limit + AUTH_TIME_LEEWAY_SECONDS) {
     return "the ID token's auth_time is older than the max_age this sign-in requested";
   }
   return undefined;

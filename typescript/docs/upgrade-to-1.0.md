@@ -37,6 +37,8 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.2 | [Signed tokens must use canonical base64url](#signed-tokens-must-use-canonical-base64url) |
 | 0.114.3 | [The BFF proxy refuses dot segments](#the-bff-proxy-refuses-dot-segments) |
 | 0.114.4 | [Mail flows are throttled by default](#mail-flows-are-throttled-by-default) |
+| 0.114.5 | [The BFF proxy refuses control characters and more hidden dot segments](#the-bff-proxy-refuses-control-characters-and-more-hidden-dot-segments) |
+| 0.114.5 | [A pinned `max_age=0` refuses an old `auth_time`](#a-pinned-max_age0-refuses-an-old-auth_time) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -441,3 +443,33 @@ Rust apply the same defaults.
 limiters. Behind a load balancer, pass a limiter over a shared store so every
 instance counts together. A test that sends more than ten requests for one
 address now needs its own limiter.
+
+## The BFF proxy refuses control characters and more hidden dot segments
+
+Released in 0.114.5.
+
+`resolveProxyUrl`, which the `HonoBff` proxy uses, now refuses a request URL
+that holds a C0 control character or DEL ("proxy path has a control
+character") or whose scheme is not followed by `//` ("invalid inbound URL").
+Before, the URL parser stripped tabs and newlines after the dot-segment check,
+so `/api/.<TAB>./admin` resolved to `/admin`. It also refuses a segment that
+an upstream could still read as `..`: `..` before a `;` path parameter
+(`..;x`) and a double-encoded `%252e%252e`. Go and Rust refuse the same inputs
+(`conformance/vectors/bff-proxy-url.json`).
+
+**What to do:** nothing for browser traffic. A client that sends such paths on
+purpose now gets `400 invalid_request`.
+
+## A pinned `max_age=0` refuses an old `auth_time`
+
+Released in 0.114.5.
+
+With `max_age=0` pinned in `extraParams`, `/auth/callback` used to accept any
+past `auth_time`, so an issuer that ignored `max_age` and reused an old session
+passed the check. It now accepts an `auth_time` at most ten minutes, the
+pending sign-in's lifetime, plus the 60-second allowance old, and refuses an
+older one with `login_required`. Go and Rust match.
+
+**What to do:** nothing if your issuer honors `max_age`. If it does not, users
+now see `login_required` instead of a silent pass.
+

@@ -32,7 +32,7 @@ defaults:
     checked_by: [bff.sign-in.login-state-cookie, bff.callback.login-state-crosses-sites]
   - name: csrf_enabled
     value: true
-    checked_by: [bff.session.csrf-header-required, bff.proxy.csrf-on-unsafe-method]
+    checked_by: [bff.session.csrf-header-required, bff.proxy.csrf-on-safe-method, bff.proxy.csrf-on-unsafe-method]
   - name: csrf_header
     value: x-csrf
     checked_by: [bff.session.signed-in, bff.proxy.forwards-body]
@@ -148,6 +148,7 @@ rules:
     checked_by:
       - bff.session.csrf-header-required
       - bff.session.csrf-signed-out
+      - bff.proxy.csrf-on-safe-method
       - bff.proxy.csrf-on-unsafe-method
       - bff.logout.cross-site-get-refused
       - bff.logout.cross-site-origin-refused

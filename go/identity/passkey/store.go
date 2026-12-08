@@ -184,6 +184,11 @@ func (s *MemoryStore) Remove(ctx context.Context, user, id string) (bool, error)
 	delete(s.credentials, id)
 	return true, nil
 }
+
+// memoryChallengeCap bounds pending ceremonies. Expired ones are swept only
+// when the store is full, so an insert does not scan every challenge.
+const memoryChallengeCap = 10000
+
 func (s *MemoryStore) Put(ctx context.Context, id string, c Challenge) error {
 	if id == "" || c.Value == "" {
 		return errors.New("missing ceremony ID or challenge")
@@ -193,10 +198,15 @@ func (s *MemoryStore) Put(ctx context.Context, id string, c Challenge) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	now := s.clock().UnixMilli()
-	for key, old := range s.challenges {
-		if now >= old.ExpiresAt.UnixMilli() {
-			delete(s.challenges, key)
+	if len(s.challenges) >= memoryChallengeCap {
+		now := s.clock().UnixMilli()
+		for key, old := range s.challenges {
+			if now >= old.ExpiresAt.UnixMilli() {
+				delete(s.challenges, key)
+			}
+		}
+		if len(s.challenges) >= memoryChallengeCap {
+			return errors.New("too many pending passkey ceremonies")
 		}
 	}
 	if _, ok := s.challenges[id]; ok {

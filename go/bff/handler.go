@@ -269,7 +269,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	unsafe := r.Method != "GET" && r.Method != "HEAD"
 	proxy := h.opts.ProxyBase != "" && h.opts.Proxy.matches(r.URL.EscapedPath())
-	protected := r.URL.Path == h.opts.Paths.Session || unsafe && (proxy || r.URL.Path == h.opts.Paths.Logout)
+	protected := r.URL.Path == h.opts.Paths.Session || proxy || unsafe && r.URL.Path == h.opts.Paths.Logout
 	if protected && h.readBrowserCookie(r, sessionCookie) != "" && !h.csrfOK(r) {
 		writeJSON(w, 403, map[string]string{"error": "csrf_validation_failed"})
 		return

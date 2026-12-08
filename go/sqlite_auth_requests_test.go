@@ -146,7 +146,7 @@ func TestSQLiteSealedAuthRequests(t *testing.T) {
 	clock := func() time.Time { return now }
 	s := sealed(t, clock, key)
 	verifier, replaces := oauth2.MustSecret("verifier-value-that-stays-private"), oauth2.MustSecret("session-id-that-stays-private")
-	if err := s.Set(t.Context(), "state", oauth2.AuthRequestRecord{CodeVerifier: verifier, ReplacesSession: replaces, CreatedAt: now.UnixMilli()}); err != nil {
+	if err := s.Set(t.Context(), "state", oauth2.AuthRequestRecord{CodeVerifier: verifier, ReplacesSession: replaces, ReturnTo: "/dashboard", CreatedAt: now.UnixMilli()}); err != nil {
 		t.Fatal(err)
 	}
 	db, err := sql.Open("sqlite3", path)
@@ -160,6 +160,20 @@ func TestSQLiteSealedAuthRequests(t *testing.T) {
 	}
 	if strings.Contains(raw, "verifier-value") || strings.Contains(raw, "session-id") {
 		t.Fatal("secrets stored in the clear", raw)
+	}
+	if strings.Contains(raw, "dashboard") {
+		t.Fatal("the return path is stored in the clear", raw)
+	}
+	// Editing the readable expiry cannot extend the sealed record.
+	if _, err := db.Exec(`UPDATE udibo_oauth2_auth_requests SET record=json_set(CAST(record AS TEXT),'$.expiresAt',9999999999999,'$.returnTo','/evil') WHERE state='state'`); err != nil {
+		t.Fatal(err)
+	}
+	later := sealed(t, func() time.Time { return now.Add(11 * time.Minute) }, key)
+	if r, err := later.Get(t.Context(), "state"); r != nil || err != nil {
+		t.Fatal("an edited expiry kept the record alive", r, err)
+	}
+	if r, err := s.Get(t.Context(), "state"); err != nil || r == nil || r.ReturnTo != "/dashboard" {
+		t.Fatal("an edited readable field reached the record", r, err)
 	}
 	if _, err := db.Exec(`INSERT INTO udibo_oauth2_auth_requests(namespace,owner,state,created,record) SELECT namespace,owner,'moved',created,record FROM udibo_oauth2_auth_requests WHERE state='state'`); err != nil {
 		t.Fatal(err)
