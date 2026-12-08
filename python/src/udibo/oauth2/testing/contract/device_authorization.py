@@ -386,28 +386,35 @@ class DeviceAuthorizationServiceContract(ModelFactory[ClientT, UserT]):
         assert refetched.authorized is True
         assert refetched.denied is not True
 
-    async def _expired(self, fixture: _Fixture[ClientT, UserT]) -> _Saved[ClientT, UserT]:
+    async def _expired(
+        self, fixture: _Fixture[ClientT, UserT]
+    ) -> tuple[DeviceAuthorization[ClientT, UserT], DeviceAuthorization[ClientT, UserT]]:
+        # Only the user code lookup must resolve an expired record, as a
+        # verification page needs it to show "expired".
         auth = replace(await self._new(fixture), expires_at=self.clock.now() - timedelta(seconds=1))
-        return await self._save(fixture, auth)
+        await fixture.devices.save(auth)
+        by_user_code = await fixture.devices.get_by_user_code(auth.user_code.expose())
+        assert by_user_code is not None, "get_by_user_code should resolve what was saved"
+        return auth, by_user_code
 
     async def test_approve_refuses_expired(self) -> None:
         """Approve refuses an expired authorization [contract:device-authorization-service/approve-refuses-expired-authorization]."""
         fixture = await self._fixture()
-        saved = await self._expired(fixture)
+        auth, by_user_code = await self._expired(fixture)
         assert await _refused(
-            fixture.devices.approve(device_authorization_key(saved.by_user_code), fixture.user)
+            fixture.devices.approve(device_authorization_key(by_user_code), fixture.user)
         ), "an expired authorization must not be approved"
-        refetched = await fixture.devices.get_by_device_code(saved.auth.device_code.expose())
+        refetched = await fixture.devices.get_by_device_code(auth.device_code.expose())
         assert refetched is None or refetched.authorized is not True
 
     async def test_deny_refuses_expired(self) -> None:
         """Deny refuses an expired authorization [contract:device-authorization-service/deny-refuses-expired-authorization]."""
         fixture = await self._fixture()
-        saved = await self._expired(fixture)
-        assert await _refused(fixture.devices.deny(device_authorization_key(saved.by_user_code))), (
+        auth, by_user_code = await self._expired(fixture)
+        assert await _refused(fixture.devices.deny(device_authorization_key(by_user_code))), (
             "an expired authorization must not be denied"
         )
-        refetched = await fixture.devices.get_by_device_code(saved.auth.device_code.expose())
+        refetched = await fixture.devices.get_by_device_code(auth.device_code.expose())
         assert refetched is None or refetched.denied is not True
 
     async def test_approve_takes_effect_once_under_concurrency(self) -> None:

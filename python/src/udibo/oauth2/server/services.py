@@ -73,6 +73,8 @@ __all__ = [
 ]
 
 _T = TypeVar("_T")
+_T_co = TypeVar("_T_co", covariant=True)
+_ClientT_co = TypeVar("_ClientT_co", bound=Client, covariant=True, default=Client)
 _UserT_co = TypeVar("_UserT_co", bound=User, covariant=True, default=User)
 _ClientT_contra = TypeVar("_ClientT_contra", bound=Client, contravariant=True, default=Client)
 _UserT_contra = TypeVar("_UserT_contra", bound=User, contravariant=True, default=User)
@@ -130,10 +132,10 @@ class TokenTypeHint(enum.StrEnum):
     REFRESH_TOKEN = "refresh_token"
 
 
-class TokenReader(Protocol[ClientT, UserT]):
+class TokenReader(Protocol[_ClientT_co, _UserT_co]):
     """Resolves an access token, as a resource server needs."""
 
-    async def get_token(self, access_token: str, /) -> Token[ClientT, UserT] | None:
+    async def get_token(self, access_token: str, /) -> Token[_ClientT_co, _UserT_co] | None:
         """Return the live token for ``access_token``, or ``None``."""
         ...
 
@@ -208,10 +210,10 @@ class TokenStore(TokenReader[ClientT, UserT], Protocol[ClientT, UserT]):
 
 
 @dataclass(frozen=True, slots=True)
-class CodeExchanged(Generic[_T]):
+class CodeExchanged(Generic[_T_co]):
     """The store claimed the code and saved ``token``."""
 
-    token: _T
+    token: _T_co
 
 
 @dataclass(frozen=True, slots=True)
@@ -343,11 +345,11 @@ class AccessTokenExtensions:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class AccessTokenRequest(Generic[ClientT, UserT]):
+class AccessTokenRequest(Generic[_ClientT_co, _UserT_co]):
     """What a token generator is asked to issue an access token for."""
 
-    client: ClientT
-    user: UserT | None = None
+    client: _ClientT_co
+    user: _UserT_co | None = None
     scope: Scope | None = None
     authentication_context: AuthenticationContext | None = None
     expires_at: datetime | None = None
@@ -356,25 +358,25 @@ class AccessTokenRequest(Generic[ClientT, UserT]):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RefreshTokenRequest(Generic[ClientT, UserT]):
+class RefreshTokenRequest(Generic[_ClientT_co, _UserT_co]):
     """What a token generator is asked to issue a refresh token for."""
 
-    client: ClientT
-    user: UserT
+    client: _ClientT_co
+    user: _UserT_co
     scope: Scope | None = None
 
 
-class TokenGenerator(Protocol[ClientT, UserT]):
+class TokenGenerator(Protocol[_ClientT_contra, _UserT_contra]):
     """Generates access and refresh token values."""
 
     async def generate_access_token(
-        self, request: AccessTokenRequest[ClientT, UserT], /
+        self, request: AccessTokenRequest[_ClientT_contra, _UserT_contra], /
     ) -> str | Secret:
         """Return a new access token value."""
         ...
 
     async def generate_refresh_token(
-        self, request: RefreshTokenRequest[ClientT, UserT], /
+        self, request: RefreshTokenRequest[_ClientT_contra, _UserT_contra], /
     ) -> str | Secret:
         """Return a new refresh token value."""
         ...

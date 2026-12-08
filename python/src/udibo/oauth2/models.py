@@ -19,10 +19,10 @@ they are JSON objects that may carry extension members.
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Generic, Literal, NotRequired, TypedDict
+from typing import Generic, Literal, NotRequired, Required, TypedDict, cast
 
 from typing_extensions import TypeVar
 
@@ -61,6 +61,16 @@ class AccessTokenFormat(enum.StrEnum):
     OPAQUE = "opaque"
 
 
+def _strings(name: str, value: object) -> tuple[str, ...]:
+    if isinstance(value, str | bytes) or not isinstance(value, Iterable):
+        raise TypeError(f"Client.{name} must be a tuple of strings, not {type(value).__name__}")
+    items = tuple(cast("Iterable[object]", value))
+    for item in items:
+        if not isinstance(item, str):
+            raise TypeError(f"Client.{name} must hold only strings")
+    return cast("tuple[str, ...]", items)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Client:
     """An OAuth 2.0 client: the fields the library reads.
@@ -91,13 +101,18 @@ class Client:
     """
 
     id: str
-    grants: Sequence[GrantType | str] = ()
-    redirect_uris: Sequence[str] = ()
-    post_logout_redirect_uris: Sequence[str] = ()
+    grants: tuple[GrantType | str, ...] = ()
+    redirect_uris: tuple[str, ...] = ()
+    post_logout_redirect_uris: tuple[str, ...] = ()
     dpop_bound_access_tokens: bool = False
     id_token_signed_response_alg: SigningAlgorithm | None = None
     access_token_signed_response_alg: SigningAlgorithm | None = None
     access_token_format: AccessTokenFormat = AccessTokenFormat.JWT
+
+    def __post_init__(self) -> None:
+        # A bare string would make every membership test a substring test.
+        for name in ("grants", "redirect_uris", "post_logout_redirect_uris"):
+            object.__setattr__(self, name, _strings(name, getattr(self, name)))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -121,8 +136,13 @@ ClientT = TypeVar("ClientT", bound=Client, default=Client)
 UserT = TypeVar("UserT", bound=User, default=User)
 """The application's user type."""
 
+# Frozen models only read their client and user, so a model of an
+# application's subclasses is also a model of the bases.
+_ClientT_co = TypeVar("_ClientT_co", bound=Client, covariant=True, default=Client)
+_UserT_co = TypeVar("_UserT_co", bound=User, covariant=True, default=User)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, eq=False)
 class ClientCredentials:
     """The client credentials a request presented."""
 
@@ -178,8 +198,8 @@ class AuthenticationRequest:
     actor: ActorClaim | None = None
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Token(Generic[ClientT, UserT]):
+@dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class Token(Generic[_ClientT_co, _UserT_co]):
     """An access token, as the token services and the resource server see it.
 
     Attributes:
@@ -206,12 +226,12 @@ class Token(Generic[ClientT, UserT]):
     """
 
     access_token: Secret
-    client: ClientT
+    client: _ClientT_co
     access_token_expires_at: datetime | None = None
-    user: UserT | None = None
+    user: _UserT_co | None = None
     resource: str | None = None
     scope: Scope | None = None
-    claims: Mapping[str, object] | None = field(default=None, compare=False)
+    claims: Mapping[str, object] | None = None
     code: Secret | None = None
     code_verifier_hash: str | None = None
     nonce: str | None = None
@@ -221,8 +241,8 @@ class Token(Generic[ClientT, UserT]):
     confirmation: TokenConfirmation | None = None
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RefreshToken(Token[ClientT, UserT]):
+@dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class RefreshToken(Token[_ClientT_co, _UserT_co]):
     """A token with a refresh token.
 
     ``access_token`` may be empty on a record a store returns from
@@ -247,14 +267,14 @@ class RefreshToken(Token[ClientT, UserT]):
     rotated_at: datetime | None = None
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class AuthorizationCode(Generic[ClientT, UserT]):
+@dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class AuthorizationCode(Generic[_ClientT_co, _UserT_co]):
     """An issued authorization code and what it authorizes."""
 
     code: Secret
     expires_at: datetime
-    client: ClientT
-    user: UserT
+    client: _ClientT_co
+    user: _UserT_co
     scope: Scope | None = None
     redirect_uri: str | None = None
     challenge: str | None = None
@@ -282,8 +302,8 @@ class AuthorizeParameters:
     nonce: str | None = None
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class DeviceAuthorization(Generic[ClientT, UserT]):
+@dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class DeviceAuthorization(Generic[_ClientT_co, _UserT_co]):
     """A device authorization (RFC 8628) and its decision so far.
 
     A record looked up by user code has an empty ``device_code``, and one
@@ -293,11 +313,11 @@ class DeviceAuthorization(Generic[ClientT, UserT]):
     device_code: Secret
     user_code: Secret
     expires_at: datetime
-    client: ClientT
+    client: _ClientT_co
     interval: int
     scope: Scope | None = None
     authorized: bool = False
-    user: UserT | None = None
+    user: _UserT_co | None = None
     denied: bool = False
     last_polled: datetime | None = None
 
@@ -330,7 +350,7 @@ class IntrospectionResponse(TypedDict, total=False):
     A server may add extension members; read those from the response mapping.
     """
 
-    active: bool
+    active: Required[bool]
     act: _ActorClaimJson
     cnf: _ConfirmationJson
     scope: str
@@ -349,7 +369,7 @@ class IntrospectionResponse(TypedDict, total=False):
 class AuthorizationServerMetadata(TypedDict, total=False):
     """RFC 8414 authorization server metadata (``issuer`` is always present)."""
 
-    issuer: str
+    issuer: Required[str]
     authorization_endpoint: str
     token_endpoint: str
     token_endpoint_auth_methods_supported: list[str]

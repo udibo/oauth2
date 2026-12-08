@@ -163,3 +163,120 @@ def test_fails_a_device_approve_that_is_not_atomic(pytester: pytest.Pytester) ->
         """,
         ["test_approve_takes_effect_once_under_concurrency"],
     )
+
+
+_DEVICE_SUITE = """
+        class TestBroken(_MemoryRegistration, DeviceAuthorizationServiceContract[Client, User]):
+            async def make_services(self):
+                users, clients = _services()
+                return DeviceAuthorizationServices(
+                    user_service=users,
+                    client_service=clients,
+                    device_authorization_service=Broken(client_service=clients, user_service=users),
+                )
+"""
+
+
+def test_fails_a_device_revoke_that_is_not_atomic(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(MemoryDeviceAuthorizationService[Client, User]):
+            async def revoke(self, key, /):
+                stored = self._find(key)
+                if stored is None:
+                    return False
+                await asyncio.sleep(0)
+                self._by_device.pop(stored.device_code_hash, None)
+                self._by_user.pop(stored.user_code_hash, None)
+                return True
+        """
+        + _DEVICE_SUITE,
+        ["test_revoke_true_for_exactly_one_concurrent_claim"],
+    )
+
+
+def test_fails_a_device_approve_that_restores_a_claimed_record(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(MemoryDeviceAuthorizationService[Client, User]):
+            async def approve(self, key, user, scope=None, /):
+                stored = self._find_pending(key, "approve")
+                await asyncio.sleep(0)
+                stored.authorized = True
+                stored.user_id = user.id
+                self._by_device[stored.device_code_hash] = stored
+                self._by_user[stored.user_code_hash] = stored
+                return await self._hydrate_for(stored, key)
+        """
+        + _DEVICE_SUITE,
+        ["test_approve_racing_claim_never_restores"],
+    )
+
+
+def test_fails_a_device_store_that_lets_a_decision_change(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(MemoryDeviceAuthorizationService[Client, User]):
+            def _find_pending(self, key, method):
+                stored = self._find(key)
+                if stored is None:
+                    raise LookupError(method)
+                return stored
+        """
+        + _DEVICE_SUITE,
+        [
+            "test_approve_refuses_second_approval",
+            "test_approve_refuses_denied",
+            "test_deny_refuses_approved",
+            "test_approve_refuses_expired",
+            "test_deny_refuses_expired",
+        ],
+    )
+
+
+def test_fails_a_code_store_that_saves_the_placeholder(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(MemoryAuthorizationCodeService[Client, User]):
+            async def save(self, authorization_code, /):
+                await super().save(authorization_code)
+                code_hash = sha256_hash(authorization_code.code.expose())
+                self._codes[sha256_hash(str(authorization_code.code))] = self._codes.pop(code_hash)
+                return authorization_code
+
+        class TestBroken(_MemoryRegistration, AuthorizationCodeServiceContract[Client, User]):
+            async def make_services(self):
+                users, clients = _services()
+                return AuthorizationCodeServices(
+                    user_service=users,
+                    client_service=clients,
+                    authorization_code_service=Broken(client_service=clients, user_service=users),
+                )
+        """,
+        ["test_save_and_get_round_trip", "test_get_finds_nothing_by_placeholder"],
+    )
+
+
+def test_fails_a_token_generator_that_returns_bytes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        import uuid
+
+        class Bytes:
+            async def generate_access_token(self, request, /):
+                return uuid.uuid4().bytes
+
+            async def generate_refresh_token(self, request, /):
+                return uuid.uuid4().bytes
+
+        class TestBroken(TokenGeneratorContract[Client, User]):
+            async def make_generator(self):
+                return Bytes()
+        """,
+        ["test_*unique_access*", "test_*unique_refresh*", "test_access_token_without_user"],
+    )

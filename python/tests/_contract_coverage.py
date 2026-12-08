@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import io
+import subprocess
+import sys
+import tarfile
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -56,3 +61,44 @@ def coverage_problems(
         for case in sorted(untested - known)
     )
     return problems
+
+
+def grown_ledger(base_listed: list[str], base_ledger: list[str], ledger: list[str]) -> list[str]:
+    """Ids the ledger gained that the base already listed: coverage that went away.
+
+    A case new to the shared suites may join the ledger, as a shared change
+    lands with an entry in each language's ledger; any other addition means a
+    passing test was dropped.
+    """
+    known, untested = set(base_listed), set(base_ledger)
+    return [case for case in ledger if case in known and case not in untested]
+
+
+def _ids_at(revision: str, root: Path = ROOT) -> tuple[list[str], list[str] | None]:
+    with tempfile.TemporaryDirectory() as directory:
+        target = Path(directory)
+        archive = subprocess.run(
+            ["git", "-C", str(root), "archive", revision, "conformance/contracts"],
+            check=True,
+            capture_output=True,
+        ).stdout
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(target, filter="data")
+        ledger = target / "conformance" / "contracts" / "untested" / "python.yaml"
+        return listed_contract_ids(target), ledger_ids(target) if ledger.exists() else None
+
+
+def main(argv: list[str]) -> int:
+    """``python -m tests._contract_coverage <base>``: fail when the ledger grew since ``base``."""
+    base_listed, base_ledger = _ids_at(argv[0])
+    if base_ledger is None:
+        print("contract-coverage: the base has no Python ledger yet")
+        return 0
+    grown = grown_ledger(base_listed, base_ledger, ledger_ids())
+    for case in grown:
+        print(f"contract-coverage: {case} has a test on the base branch; keep it passing")
+    return 1 if grown else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

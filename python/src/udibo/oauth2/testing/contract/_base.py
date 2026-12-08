@@ -55,9 +55,14 @@ def secret_text(value: object, field: str) -> str:
     return text
 
 
-def text_of(value: str | Secret) -> str:
-    """Return the text of a value a generator returned as ``str`` or ``Secret``."""
-    return value.expose() if isinstance(value, Secret) else value
+def text_of(value: object) -> str:
+    """Return the text of a value a generator returned, failing unless it is ``str`` or ``Secret``."""
+    text = value.expose() if isinstance(value, Secret) else value
+    assert isinstance(text, str), (
+        f"a generated value must be str or Secret, not {type(value).__name__}"
+    )
+    assert text, "a generated value must not be empty"
+    return text
 
 
 class ModelFactory(Generic[ClientT, UserT]):

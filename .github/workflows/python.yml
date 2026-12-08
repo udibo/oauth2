@@ -79,6 +79,15 @@ jobs:
       - run: uv run pyright
       - name: Every TypeScript export has a Python row
         run: node scripts/export-map.ts --check
+      # A case may join conformance/contracts/untested/python.yaml only when it
+      # is new to the shared suites; otherwise a passing test was dropped.
+      - name: The Python contract ledger only shrinks
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          uv run python -m tests._contract_coverage "$BASE"
       - name: Audit the locked dependencies
         run: |
           uv export --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"

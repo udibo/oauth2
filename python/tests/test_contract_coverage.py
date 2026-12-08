@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from tests._contract_coverage import coverage_problems, ledger_ids, listed_contract_ids
+from tests._contract_coverage import (
+    coverage_problems,
+    grown_ledger,
+    ledger_ids,
+    listed_contract_ids,
+    main,
+)
 
 LISTED = ["s/a", "s/b", "s/c"]
 
@@ -46,3 +52,16 @@ def test_reads_the_shared_suites_and_the_ledger() -> None:
     listed = listed_contract_ids()
     assert "token-policy/grants-supported-scope-client-user" in listed
     assert set(ledger_ids()) <= set(listed)
+
+
+def test_the_ledger_may_not_regain_a_case_the_base_covered() -> None:
+    assert grown_ledger(LISTED, ["s/c"], ["s/c", "s/a"]) == ["s/a"]
+
+
+def test_the_ledger_may_gain_a_case_new_to_the_suites() -> None:
+    assert grown_ledger(LISTED, ["s/c"], ["s/c", "s/new"]) == []
+    assert grown_ledger(LISTED, ["s/c"], []) == []
+
+
+def test_reads_the_suites_and_ledger_at_a_revision() -> None:
+    assert main(["HEAD"]) == 0

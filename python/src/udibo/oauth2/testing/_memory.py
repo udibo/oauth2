@@ -11,7 +11,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Generic, final
+from typing import Generic
 
 from udibo.oauth2._crypto.password import PasswordCredential, PasswordHasher, Pbkdf2PasswordHasher
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, is_past
@@ -51,7 +51,6 @@ def _username(user: User) -> str:
     return user.username
 
 
-@final
 class MemoryUserService(Generic[UserT]):
     """Users and their password hashes, in memory.
 
@@ -65,8 +64,10 @@ class MemoryUserService(Generic[UserT]):
         self._by_id: dict[str, UserT] = {}
         self._by_username: dict[str, UserT] = {}
         self._credentials: dict[str, PasswordCredential] = {}
-        self._passwords: PasswordHasher = passwords or Pbkdf2PasswordHasher(
-            iterations=_FIXTURE_PBKDF2_ITERATIONS
+        self._passwords: PasswordHasher = (
+            Pbkdf2PasswordHasher(iterations=_FIXTURE_PBKDF2_ITERATIONS)
+            if passwords is None
+            else passwords
         )
 
     async def add(self, user: UserT, password: str) -> None:
@@ -122,7 +123,6 @@ class MemoryUserService(Generic[UserT]):
         self._credentials[user_id] = credential
 
 
-@final
 class MemoryClientService(Generic[ClientT, UserT]):
     """Clients and their secret digests, in memory.
 
@@ -195,7 +195,6 @@ class _StoredCode:
     actor: ActorClaim | None
 
 
-@final
 class MemoryAuthorizationCodeService(Generic[ClientT, UserT]):
     """Authorization codes, keyed by digest, in memory."""
 
@@ -291,7 +290,6 @@ class _StoredDevice:
     last_polled: datetime | None
 
 
-@final
 class MemoryDeviceAuthorizationService(Generic[ClientT, UserT]):
     """Device authorizations, keyed by the digests of both codes, in memory."""
 
