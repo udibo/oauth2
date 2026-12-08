@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.5.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.2) (2026-12-08)
+
+### Bug fixes
+
+- accept current Django PBKDF2 iteration counts in imported hashes (#836) (f7642d34)
+
 ## [v0.5.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.1) (2026-12-08)
 
 ### Bug fixes
