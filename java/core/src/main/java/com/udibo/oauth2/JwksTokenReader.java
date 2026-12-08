@@ -405,7 +405,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     return path.substring(0, end);
   }
 
-  private static String normalizeType(String typ) {
+  static String normalizeType(String typ) {
     String name = typ.trim().toLowerCase(Locale.ROOT);
     if (name.startsWith("application/")) {
       name = name.substring("application/".length());

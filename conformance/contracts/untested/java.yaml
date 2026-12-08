@@ -83,11 +83,6 @@ ids:
   - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
   - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
   - device-code-exchange/independent-handles-not-covered
-  # dpop-replay-store: udibo/oauth2#739
-  - dpop-replay-store/spends-key-once
-  - dpop-replay-store/spends-distinct-keys-independently
-  - dpop-replay-store/lets-exactly-concurrent-spends-key
-  - dpop-replay-store/spends-key-again-once-record
   # dpop-token-storage: udibo/oauth2#742 (server TokenStore, with token-store)
   - dpop-token-storage/keeps-bound-tokens-confirmation-through
   - dpop-token-storage/reads-token-saved-without-confirmation

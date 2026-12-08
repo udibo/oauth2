@@ -28,14 +28,14 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
 | `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
-| `Authorization` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `authorizationFromClaims` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationFailure` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationInit` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationMatch` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationRequirement` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `RequireConditions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `Authorization` | Authorization (record; Authorization.of(Token) on the resource server) | Available |
+| `authorizationFromClaims` | Authorization.fromClaims(Map, Scope) | Available |
+| `AuthorizationFailure` | AuthorizationFailure (sealed: Organization and Missing with Kind ROLE, ORG_ROLE, PERMISSION) | Available |
+| `AuthorizationInit` | the Authorization record's constructor | Available |
+| `OrganizationContext` | OrganizationContext (record) | Available |
+| `OrganizationMatch` | OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug) | Available |
+| `OrganizationRequirement` | OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is) | Available |
+| `RequireConditions` | RequireConditions (record with a builder); ResourceServer.authenticate(HttpRequest, RequireConditions) and ResourceServer.authorize | Available |
 | `AccessDeniedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
 | `AccountSelectionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
 | `AuthorizationPendingError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
@@ -73,14 +73,14 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenReader` | TokenReader<C, U> (interface; getToken throws Exception, null refuses) | Available |
-| `DPOP_SIGNING_ALGORITHMS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `MemoryDpopReplayStore` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `verifyDpopProof` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `DPOP_SIGNING_ALGORITHMS` | DpopVerifier.SIGNING_ALGORITHMS | Available |
+| `MemoryDpopReplayStore` | MemoryDpopReplayStore (refuses new proofs when full rather than forgetting live ones) | Available |
+| `verifyDpopProof` | DpopVerifier.verify(proof, Target); the caller reads the DPoP header | Available |
 | `DpopNonceOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DpopOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DpopProof` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DpopProofTarget` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DpopReplayStore` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `DpopProof` | DpopProof (record: thumbprint, publicJwk) | Available |
+| `DpopProofTarget` | DpopVerifier.Target (record; the nonce requirement is the verifier's NoncePolicy) | Available |
+| `DpopReplayStore` | DpopReplayStore (interface; spend throws Exception) | Available |
 | `checkRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `isRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `matchRedirectUri` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -97,10 +97,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `EndSessionFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `UncheckedServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ServedBy` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerGrants` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationServerServices` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationServerContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationServerOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationServerGrants` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServerServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServerContext` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServerOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `RotatedOutRevocationEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizeAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthenticateUserFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -111,8 +111,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `isGrantType` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ENDPOINT_PATHS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ENDPOINT_METHODS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerConstructor` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationServer` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationServerConstructor` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthenticatedClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `authenticateRequestClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -133,9 +133,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `saveIssuedToken` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenRequestBinding` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationCodeGrant` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationCodeGrantOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationCodeGrantServices` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationCodeGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationCodeGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationCodeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `CodeReuseEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `GenerateAuthorizationCodeOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ClientCredentialsGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -181,7 +181,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenExchangeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AccessTokenExtensions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `AccessTokenRequest` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeTokenStore` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationCodeTokenStore` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `CodeExchange` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `defaultTokenPolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DefaultTokenPolicyOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
@@ -197,21 +197,21 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
 | `ClientService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeServiceDefaults` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationCodeServiceDefaults` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `authorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeServiceDefaultsOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationCodeService` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationCodeServiceDefaultsOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationCodeService` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DeviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DeviceAuthorizationService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `deviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `UserService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCode` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationCode` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizeParameters` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationRequest` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DeviceAuthorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AuthorizationServerMetadata` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationServerMetadata` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
 | `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |
@@ -243,16 +243,16 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `BEARER_TOKEN` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `DPOP_TOKEN` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ResourceServerServices` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ResourceServerContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ResourceServerOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthenticatedContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ResourceServerConstructor` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ResourceServer` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `CombinedTokenReader` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `CombinedTokenReaderOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `BEARER_TOKEN` | ResourceServer.BEARER_TOKEN (Pattern) | Available |
+| `DPOP_TOKEN` | ResourceServer.DPOP_TOKEN (Pattern) | Available |
+| `ResourceServerServices` | the TokenReader passed to ResourceServer.builder | Available |
+| `ResourceServerContext` | ResourceServer.Builder.origin; per-request services are separate ResourceServer instances | Available |
+| `ResourceServerOptions` | ResourceServer.Builder | Available |
+| `AuthenticatedContext` | the Token<C, U> ResourceServer.authenticate returns | Available |
+| `ResourceServerConstructor` | ResourceServer.builder(TokenReader) | Available |
+| `ResourceServer` | ResourceServer<C, U> (framework-neutral; authenticate(HttpRequest) returns the Token or throws OAuth2Exception with its challenge) | Available |
+| `CombinedTokenReader` | CombinedTokenReader<C, U> | Available |
+| `CombinedTokenReaderOptions` | the CombinedTokenReader constructor arguments | Available |
 | `IntrospectionTokenReader` | IntrospectionTokenReader<C, U> (over a confidential DirectClient) | Available |
 | `IntrospectionTokenReaderOptions` | IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient) | Available |
 | `JwksTokenReader` | JwksTokenReader<C, U> | Available |
@@ -332,15 +332,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
 | `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
-| `checkPermissions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `CheckPermissionsOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `CheckPermissionsResult` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `CheckResource` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `Authorization` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `authorizationFromClaims` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationMatch` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationRequirement` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `checkPermissions` | PermissionChecker.check(Secret accessToken, List<String> permissions, CheckResource resource) | Available |
+| `CheckPermissionsOptions` | PermissionChecker.builder(endpoint) (transport, timeout) and the arguments of PermissionChecker.check | Available |
+| `CheckPermissionsResult` | CheckPermissionsResult (record; allowed(String)) | Available |
+| `CheckResource` | CheckResource (record) | Available |
+| `Authorization` | Authorization (record; Authorization.of(Token) on the resource server) | Available |
+| `authorizationFromClaims` | Authorization.fromClaims(Map, Scope) | Available |
+| `OrganizationContext` | OrganizationContext (record) | Available |
+| `OrganizationMatch` | OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug) | Available |
+| `OrganizationRequirement` | OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is) | Available |
 | `isLocalOAuth2Error` | instanceof OAuth2Exception | Available |
 | `isOAuth2Error` | instanceof OAuth2Exception or UpstreamOAuth2Exception | Available |
 | `isUpstreamOAuth2Error` | instanceof UpstreamOAuth2Exception | Available |
@@ -882,9 +882,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenPolicyContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runTokenExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `DpopReplayStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `DpopReplayStoreContractOptions` | DpopReplayStoreContract.newStore() and clock() | Available |
 | `DpopTokenStorageContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runDpopReplayStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runDpopReplayStoreContractTests` | udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface) | Available |
 | `runDpopTokenStorageContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `RotationTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runTokenRotationContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |

@@ -109,6 +109,36 @@ const implemented: Record<string, string> = {
   TokenReaderContractFixture: "TokenReaderContract.Fixture (record)",
   TokenReaderContractOptions: "TokenReaderContract.newFixture()",
   IntrospectionTokenReader: "IntrospectionTokenReader<C, U> (over a confidential DirectClient)",
+  DPOP_SIGNING_ALGORITHMS: "DpopVerifier.SIGNING_ALGORITHMS",
+  MemoryDpopReplayStore: "MemoryDpopReplayStore (refuses new proofs when full rather than forgetting live ones)",
+  verifyDpopProof: "DpopVerifier.verify(proof, Target); the caller reads the DPoP header",
+  DpopProof: "DpopProof (record: thumbprint, publicJwk)",
+  DpopProofTarget: "DpopVerifier.Target (record; the nonce requirement is the verifier's NoncePolicy)",
+  DpopReplayStore: "DpopReplayStore (interface; spend throws Exception)",
+  runDpopReplayStoreContractTests: "udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface)",
+  DpopReplayStoreContractOptions: "DpopReplayStoreContract.newStore() and clock()",
+  BEARER_TOKEN: "ResourceServer.BEARER_TOKEN (Pattern)",
+  DPOP_TOKEN: "ResourceServer.DPOP_TOKEN (Pattern)",
+  ResourceServer: "ResourceServer<C, U> (framework-neutral; authenticate(HttpRequest) returns the Token or throws OAuth2Exception with its challenge)",
+  ResourceServerOptions: "ResourceServer.Builder",
+  ResourceServerConstructor: "ResourceServer.builder(TokenReader)",
+  ResourceServerServices: "the TokenReader passed to ResourceServer.builder",
+  ResourceServerContext: "ResourceServer.Builder.origin; per-request services are separate ResourceServer instances",
+  AuthenticatedContext: "the Token<C, U> ResourceServer.authenticate returns",
+  Authorization: "Authorization (record; Authorization.of(Token) on the resource server)",
+  authorizationFromClaims: "Authorization.fromClaims(Map, Scope)",
+  AuthorizationInit: "the Authorization record's constructor",
+  AuthorizationFailure: "AuthorizationFailure (sealed: Organization and Missing with Kind ROLE, ORG_ROLE, PERMISSION)",
+  OrganizationContext: "OrganizationContext (record)",
+  OrganizationMatch: "OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug)",
+  OrganizationRequirement: "OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is)",
+  RequireConditions: "RequireConditions (record with a builder); ResourceServer.authenticate(HttpRequest, RequireConditions) and ResourceServer.authorize",
+  checkPermissions: "PermissionChecker.check(Secret accessToken, List<String> permissions, CheckResource resource)",
+  CheckPermissionsOptions: "PermissionChecker.builder(endpoint) (transport, timeout) and the arguments of PermissionChecker.check",
+  CheckPermissionsResult: "CheckPermissionsResult (record; allowed(String))",
+  CheckResource: "CheckResource (record)",
+  CombinedTokenReader: "CombinedTokenReader<C, U>",
+  CombinedTokenReaderOptions: "the CombinedTokenReader constructor arguments",
   IntrospectionTokenReaderOptions: "IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient)",
 };
 
@@ -157,7 +187,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
     return ["Pending", issue(834)];
   }
   if (/^Bff/.test(name) || name === "VerifyIssuerOptions") return ["Pending", issue(748)];
-  if (/^(Authorization|authorizationFromClaims|Organization)/.test(name)) return ["Pending", issue(739)];
+  if (/^(AuthorizationServer|AuthorizationCode)/.test(name)) return ["Pending", issue(742)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];
   if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
     return ["Pending", issue(739)];
