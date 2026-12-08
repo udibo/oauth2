@@ -62,6 +62,12 @@ const implemented: Record<string, string> = {
   PrivateNetworkRefusedError: "UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED",
   runDiscoveryCacheContractTests: "udibo-oauth2-testing: implement testing.contract.DiscoveryCacheContract (JUnit test interface)",
   DiscoveryCacheContractOptions: "DiscoveryCacheContract.newCache() and coalescesLoads()",
+  AuthRequestRecord: "AuthRequestRecord (record; maxAge is a Presence<Long>, createdAt an Instant)",
+  AuthRequestStorage: "AuthRequestStorage (interface; methods throw Exception)",
+  MemoryAuthRequestStorage: "MemoryAuthRequestStorage (clear() removes only expired records, as Go's does)",
+  MemoryAuthRequestStorageOptions: "MemoryAuthRequestStorage.Builder (lifetime is AuthRequestRecord.LIFETIME)",
+  runAuthRequestStorageContractTests: "udibo-oauth2-testing: implement testing.contract.AuthRequestStorageContract (JUnit test interface)",
+  AuthRequestStorageContractOptions: "AuthRequestStorageContract.newStorage(), atomicTake(), clearScope(), independentHandles(), openHandle(), closeHandle() and clock()",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What

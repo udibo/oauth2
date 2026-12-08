@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 
 /** Runs race-case callers on virtual threads and waits for them to block. */
 final class Races {
@@ -16,9 +17,9 @@ final class Races {
   private Races() {}
 
   /** A caller running on its own virtual thread. */
-  record Caller<T>(Thread thread, CompletableFuture<T> result) {}
+  record Caller<T extends @Nullable Object>(Thread thread, CompletableFuture<T> result) {}
 
-  static <T> Caller<T> start(Callable<T> call) {
+  static <T extends @Nullable Object> Caller<T> start(Callable<T> call) {
     CompletableFuture<T> result = new CompletableFuture<>();
     Thread thread =
         Thread.ofVirtual()
