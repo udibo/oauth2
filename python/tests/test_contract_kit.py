@@ -386,3 +386,46 @@ def test_fails_a_code_exchange_that_reads_then_claims(pytester: pytest.Pytester)
         ["test_concurrent_exchanges_give_one_token"],
         _CODE_EXCHANGE_PRELUDE,
     )
+
+
+def test_fails_a_device_code_exchange_whose_claim_survives_a_failed_insert(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.server import CodeClaimed, CodeExchanged
+        from udibo.oauth2.testing.contract import (
+            DeviceCodeExchangeContract,
+            DeviceCodeExchangeServices,
+        )
+        from tests._locking_stores import (
+            LockingDeviceAuthorizationService,
+            LockingDeviceCodeExchangeStore,
+        )
+        from tests.test_contract_memory import _CodeExchangeRegistration
+
+        class Broken(LockingDeviceCodeExchangeStore):
+            async def exchange_device_code(self, device_code, authorization, token, /):
+                stored = self._prepare(token)
+                if not self.held_devices.claim_held(device_code):
+                    return CodeClaimed()
+                await self.barriers.after_claim()
+                self._store(stored)
+                return CodeExchanged(token)
+
+        class TestBroken(_CodeExchangeRegistration, DeviceCodeExchangeContract[Client, User]):
+            async def make_services(self, barriers):
+                users, clients = _services()
+                devices = LockingDeviceAuthorizationService(client_service=clients, user_service=users)
+                return DeviceCodeExchangeServices(
+                    user_service=users,
+                    client_service=clients,
+                    device_authorization_service=devices,
+                    token_store=Broken(
+                        devices=devices, barriers=barriers, client_service=clients, user_service=users
+                    ),
+                )
+        """,
+        ["test_rolls_the_claim_back_when_the_insert_fails"],
+    )

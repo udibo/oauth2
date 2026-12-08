@@ -38,6 +38,11 @@ from udibo.oauth2.testing.contract.device_authorization import (
     DeviceAuthorizationServiceContract,
     DeviceAuthorizationServices,
 )
+from udibo.oauth2.testing.contract.device_code_exchange import (
+    DeviceCodeExchangeBarriers,
+    DeviceCodeExchangeContract,
+    DeviceCodeExchangeServices,
+)
 from udibo.oauth2.testing.contract.token_policy import TokenGeneratorContract, TokenPolicyContract
 from udibo.oauth2.testing.contract.token_store import (
     ContractTokenStore,
@@ -58,6 +63,9 @@ __all__ = [
     "ContractTokenStore",
     "DeviceAuthorizationServiceContract",
     "DeviceAuthorizationServices",
+    "DeviceCodeExchangeBarriers",
+    "DeviceCodeExchangeContract",
+    "DeviceCodeExchangeServices",
     "TokenGeneratorContract",
     "TokenPolicyContract",
     "TokenStoreContract",

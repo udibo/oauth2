@@ -5,7 +5,10 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import ClassVar
 
-from tests._locking_stores import locking_code_exchange_services
+from tests._locking_stores import (
+    locking_code_exchange_services,
+    locking_device_code_exchange_services,
+)
 from udibo.oauth2 import Client, User
 from udibo.oauth2.clock import Clock
 from udibo.oauth2.server import (
@@ -34,6 +37,9 @@ from udibo.oauth2.testing.contract import (
     CodeExchangeServices,
     DeviceAuthorizationServiceContract,
     DeviceAuthorizationServices,
+    DeviceCodeExchangeBarriers,
+    DeviceCodeExchangeContract,
+    DeviceCodeExchangeServices,
     TokenGeneratorContract,
     TokenPolicyContract,
     TokenStoreContract,
@@ -172,3 +178,36 @@ class TestLockingCodeExchange(_CodeExchangeRegistration, CodeExchangeContract[Cl
         self, barriers: CodeExchangeBarriers
     ) -> CodeExchangeServices[Client, User]:
         return locking_code_exchange_services(barriers)
+
+
+class TestMemoryDeviceCodeExchange(
+    _CodeExchangeRegistration, DeviceCodeExchangeContract[Client, User]
+):
+    """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
+
+    exchange_awaits_barrier: ClassVar[bool] = False
+
+    async def make_services(
+        self, barriers: DeviceCodeExchangeBarriers
+    ) -> DeviceCodeExchangeServices[Client, User]:
+        users, clients = _services()
+        devices = MemoryDeviceAuthorizationService(client_service=clients, user_service=users)
+        return DeviceCodeExchangeServices(
+            user_service=users,
+            client_service=clients,
+            device_authorization_service=devices,
+            token_store=MemoryTokenStore(
+                client_service=clients, user_service=users, device_authorization_service=devices
+            ),
+        )
+
+
+class TestLockingDeviceCodeExchange(
+    _CodeExchangeRegistration, DeviceCodeExchangeContract[Client, User]
+):
+    """A store that awaits between its claim and its insert, held there by the barrier."""
+
+    async def make_services(
+        self, barriers: DeviceCodeExchangeBarriers
+    ) -> DeviceCodeExchangeServices[Client, User]:
+        return locking_device_code_exchange_services(barriers)

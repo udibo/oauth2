@@ -12,16 +12,22 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 
-from udibo.oauth2 import AuthorizationCode, Client, Secret, Token, User
+from udibo.oauth2 import AuthorizationCode, Client, DeviceAuthorization, Secret, Token, User
 from udibo.oauth2.crypto import sha256_hash
-from udibo.oauth2.server import CodeClaimed, CodeExchange, CodeExchanged
+from udibo.oauth2.server import CodeClaimed, CodeExchange, CodeExchanged, DeviceAuthorizationKey
 from udibo.oauth2.testing import (
     MemoryAuthorizationCodeService,
     MemoryClientService,
+    MemoryDeviceAuthorizationService,
     MemoryTokenStore,
     MemoryUserService,
 )
-from udibo.oauth2.testing.contract import CodeExchangeBarriers, CodeExchangeServices
+from udibo.oauth2.testing.contract import (
+    CodeExchangeBarriers,
+    CodeExchangeServices,
+    DeviceCodeExchangeBarriers,
+    DeviceCodeExchangeServices,
+)
 
 
 class CodeLocks:
@@ -108,5 +114,70 @@ def locking_code_exchange_services(
         authorization_code_service=codes,
         token_store=LockingCodeExchangeStore(
             codes=codes, barriers=barriers, client_service=clients, user_service=users
+        ),
+    )
+
+
+class LockingDeviceAuthorizationService(MemoryDeviceAuthorizationService[Client, User]):
+    """Takes one lock for every claim, as a store that locks the authorization row does."""
+
+    def __init__(self, **kwargs: object) -> None:
+        super().__init__(**kwargs)  # type: ignore[arg-type]
+        self.lock = asyncio.Lock()
+
+    async def revoke(self, key: DeviceAuthorizationKey, /) -> bool:
+        async with self.lock:
+            return await super().revoke(key)
+
+    def claim_held(self, device_code: str) -> bool:
+        return self._claim(sha256_hash(device_code))
+
+
+class LockingDeviceCodeExchangeStore(MemoryTokenStore[Client, User]):
+    def __init__(
+        self,
+        *,
+        devices: LockingDeviceAuthorizationService,
+        barriers: DeviceCodeExchangeBarriers,
+        client_service: MemoryClientService[Client, User],
+        user_service: MemoryUserService[User],
+    ) -> None:
+        super().__init__(
+            client_service=client_service,
+            user_service=user_service,
+            device_authorization_service=devices,
+        )
+        self.held_devices = devices
+        self.barriers = barriers
+
+    async def exchange_device_code(
+        self,
+        device_code: str,
+        authorization: DeviceAuthorization[Client, User],
+        token: Token[Client, User],
+        /,
+    ) -> CodeExchange[Token[Client, User]]:
+        async with self.held_devices.lock:
+            stored = self._prepare(token)  # pyright: ignore[reportPrivateUsage]
+            if await self.held_devices.get_by_device_code(device_code) is None:
+                return CodeClaimed()
+            await self.barriers.after_claim()
+            self._store(stored)  # pyright: ignore[reportPrivateUsage]
+            self.held_devices.claim_held(device_code)
+            return CodeExchanged(token)
+
+
+def locking_device_code_exchange_services(
+    barriers: DeviceCodeExchangeBarriers,
+) -> DeviceCodeExchangeServices[Client, User]:
+    users = MemoryUserService[User]()
+    clients = MemoryClientService[Client, User](user_service=users)
+    devices = LockingDeviceAuthorizationService(client_service=clients, user_service=users)
+    return DeviceCodeExchangeServices(
+        user_service=users,
+        client_service=clients,
+        device_authorization_service=devices,
+        token_store=LockingDeviceCodeExchangeStore(
+            devices=devices, barriers=barriers, client_service=clients, user_service=users
         ),
     )

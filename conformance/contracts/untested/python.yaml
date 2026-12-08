@@ -26,13 +26,6 @@ ids:
   - code-exchange/independent-handles/hands-code-exactly-n-handles
   - code-exchange/independent-handles-not-covered
   # device-code-exchange
-  - device-code-exchange/claims-authorization-both-codes-saves
-  - device-code-exchange/refuses-authorization-was-already-claimed
-  - device-code-exchange/keys-claim-presented-device-code
-  - device-code-exchange/persists-exactly-token-n-concurrent
-  - device-code-exchange/refuses-second-exchange-starts-first
-  - device-code-exchange/leaves-authorization-claimable-persists-nothing
-  - device-code-exchange/rolls-claim-back-insert-fails
   - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
   - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
   - device-code-exchange/independent-handles-not-covered
