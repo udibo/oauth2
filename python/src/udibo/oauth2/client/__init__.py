@@ -1,9 +1,22 @@
-"""The OAuth 2.0 client.
+"""The OAuth 2.0 client: :class:`DirectClient`, its stores, events and DPoP proofs."""
 
-The stores a client is built from are here; the client itself follows in
-later releases.
-"""
-
+from udibo.oauth2.client.base import (
+    SIGNED_OUT,
+    LoginRedirect,
+    LogoutRedirect,
+    OAuth2Client,
+    SessionState,
+    UserInfoClaims,
+)
+from udibo.oauth2.client.direct_client import (
+    AuthorizationCallbackResult,
+    AuthorizationRedirect,
+    AuthorizationServerEndpoints,
+    CallbackParams,
+    DirectClient,
+    ExchangeResult,
+    PrivateNetworkRefusedError,
+)
 from udibo.oauth2.client.discovery_cache import (
     DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES,
     DEFAULT_DISCOVERY_TTL,
@@ -12,15 +25,34 @@ from udibo.oauth2.client.discovery_cache import (
     DiscoveryLoader,
     MemoryDiscoveryCache,
 )
+from udibo.oauth2.client.dpop import DpopKey, DpopProofClaims, create_dpop_proof, generate_dpop_key
+from udibo.oauth2.client.events import (
+    AuthenticatedEvent,
+    ErrorEvent,
+    LoggedOutEvent,
+    LoggedOutReason,
+    OAuth2ClientEvent,
+    OAuth2ClientEventListener,
+    Subscription,
+    TokenRefreshedEvent,
+)
 from udibo.oauth2.client.storage import (
     DEFAULT_AUTH_REQUEST_TTL,
     DEFAULT_MAX_AUTH_REQUESTS,
     AuthRequestRecord,
     AuthRequestStorage,
     MemoryAuthRequestStorage,
+    MemoryRefreshTokenStorage,
+    MemoryTokenStorage,
+    RefreshTokenStorage,
     StoredAuthRequestRecord,
+    StoredTokenBundle,
+    TokenBundle,
+    TokenStorage,
     restore_auth_request_record,
+    restore_token_bundle,
     stored_auth_request_record,
+    stored_token_bundle,
 )
 
 __all__ = [
@@ -28,14 +60,47 @@ __all__ = [
     "DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES",
     "DEFAULT_DISCOVERY_TTL",
     "DEFAULT_MAX_AUTH_REQUESTS",
+    "SIGNED_OUT",
     "AuthRequestRecord",
     "AuthRequestStorage",
+    "AuthenticatedEvent",
+    "AuthorizationCallbackResult",
+    "AuthorizationRedirect",
+    "AuthorizationServerEndpoints",
+    "CallbackParams",
+    "DirectClient",
     "DiscoveryCache",
     "DiscoveryCacheEntry",
     "DiscoveryLoader",
+    "DpopKey",
+    "DpopProofClaims",
+    "ErrorEvent",
+    "ExchangeResult",
+    "LoggedOutEvent",
+    "LoggedOutReason",
+    "LoginRedirect",
+    "LogoutRedirect",
     "MemoryAuthRequestStorage",
     "MemoryDiscoveryCache",
+    "MemoryRefreshTokenStorage",
+    "MemoryTokenStorage",
+    "OAuth2Client",
+    "OAuth2ClientEvent",
+    "OAuth2ClientEventListener",
+    "PrivateNetworkRefusedError",
+    "RefreshTokenStorage",
+    "SessionState",
     "StoredAuthRequestRecord",
+    "StoredTokenBundle",
+    "Subscription",
+    "TokenBundle",
+    "TokenRefreshedEvent",
+    "TokenStorage",
+    "UserInfoClaims",
+    "create_dpop_proof",
+    "generate_dpop_key",
     "restore_auth_request_record",
+    "restore_token_bundle",
     "stored_auth_request_record",
+    "stored_token_bundle",
 ]
