@@ -188,6 +188,13 @@
       "error": "proxy path segment hides a dot segment"
     },
     {
+      "name": "a segment that does not decode twice is forwarded encoded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a%2525zz",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/a%2525zz"
+    },
+    {
       "name": "malformed escape is refused",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/a%zz",
