@@ -8430,7 +8430,7 @@ limit on the salt or hash. Before trusting a cost, read the string strictly.
 Accept only the parameters you expect, each exactly once, as plain decimals,
 with the same size limits the built-in PBKDF2 verifier uses:
 
-```ts ignore
+```ts
 import { parsePhc } from "@udibo/oauth2/identity/migration";
 
 function strictPhc(phc: string, id: RegExp, names: string[]) {
