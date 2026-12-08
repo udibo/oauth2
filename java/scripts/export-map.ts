@@ -1,0 +1,76 @@
+// Build the Java inventory from the same public TypeScript declarations used by
+// the reference documentation and the Rust and Go export maps.
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
+
+// TypeScript export name to the Java API that provides it. Add an entry in the
+// PR that implements it; the check below refuses names TypeScript no longer exports.
+const implemented: Record<string, string> = {};
+
+// Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
+// the port leaves out"), with the reason.
+const languageSpecific: Record<string, string> = {};
+
+function issue(n: number): string {
+  return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
+}
+
+function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
+  if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
+  if (Object.hasOwn(implemented, name)) return [implemented[name]!, "Available"];
+  if (Object.hasOwn(languageSpecific, name)) return [languageSpecific[name]!, "Language-specific"];
+  if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
+    return ["Browser API", "TypeScript"];
+  }
+  if (specifier.includes("/hono/bff")) return ["Pending", issue(748)];
+  if (specifier.includes("/hono/identity")) return ["Pending", issue(745)];
+  if (specifier.includes("/resource-server")) return ["Pending", issue(739)];
+  if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Pending", issue(744)];
+  if (specifier.includes("/testing/contract")) return ["Pending", issue(737)];
+  if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
+  if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
+  if (specifier.includes("/identity")) return ["Pending", issue(745)];
+  if (specifier.includes("/client")) return ["Pending", issue(738)];
+  if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
+    return ["Pending", issue(739)];
+  }
+  if (specifier.endsWith("/crypto")) return ["Pending", issue(733)];
+  if (file.includes("/grants/")) return ["Pending", issue(742)];
+  if (file.startsWith("server/services/")) return ["Pending", issue(737)];
+  if (file.startsWith("server/")) return ["Pending", issue(742)];
+  if (specifier.includes("/testing")) return ["Pending", issue(750)];
+  return ["Pending", issue(731)];
+}
+
+const root = fileURLToPath(new URL("../../typescript/", import.meta.url));
+const symbols = publicSymbols(root);
+const names = new Set(symbols.map((s) => s.name));
+for (const name of [...Object.keys(implemented), ...Object.keys(languageSpecific)]) {
+  if (!names.has(name)) throw new Error(`Java mapping refers to an unknown TypeScript export: ${name}`);
+}
+const lines = [
+  "# TypeScript to Java export map", "",
+  `This inventory covers ${symbols.length} public TypeScript exports, grouped by import path. Java names are ` +
+    "in the `com.udibo.oauth2` module unless another package or artifact is named. " +
+    "Browser components use the TypeScript implementation. A Pending row names the issue that ports it.", "",
+  "Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.", "",
+];
+for (const entry of new Set(symbols.map((s) => s.specifier))) {
+  lines.push(`## \`${entry}\``, "", "| TypeScript export | Java API | Status |", "| --- | --- | --- |");
+  for (const symbol of symbols.filter((s) => s.specifier === entry)) {
+    const [target, status] = disposition(symbol);
+    lines.push(`| \`${symbol.name}\` | ${target} | ${status} |`);
+  }
+  lines.push("");
+}
+const target = new URL("../EXPORTS.md", import.meta.url);
+const output = lines.join("\n");
+if (process.argv.includes("--check")) {
+  if (readFileSync(target, "utf8") !== output) {
+    process.stderr.write("Java export inventory is stale. Run node java/scripts/export-map.ts.\n");
+    process.exitCode = 1;
+  }
+} else {
+  writeFileSync(target, output);
+}
