@@ -1,13 +1,37 @@
 """The authorization server and resource server, and the checks they share.
 
 The service protocols an authorization server is built from are here, with
-redirect URI registration and matching; the servers follow in later
-releases. :mod:`udibo.oauth2.server.public_suffix` holds the
+redirect URI registration and matching, the resource server's token readers
+(JWT access tokens against a JWKS, introspection, or both) and DPoP proof
+verification; the servers follow in later releases.
+:mod:`udibo.oauth2.server.public_suffix` holds the
 bundled Public Suffix List, kept separate so a server that never accepts
 wildcard redirect URIs does not load it.
 """
 
-from udibo.oauth2.server.dpop import DpopReplayStore, MemoryDpopReplayStore
+from udibo.oauth2.server.combined_token_reader import CombinedTokenReader
+from udibo.oauth2.server.dpop import (
+    DPOP_SIGNING_ALGORITHMS,
+    DpopNonceOptions,
+    DpopOptions,
+    DpopProof,
+    DpopProofTarget,
+    DpopReplayStore,
+    MemoryDpopReplayStore,
+    verify_dpop_proof,
+)
+from udibo.oauth2.server.introspection_token_reader import (
+    DEFAULT_INTROSPECTION_TIMEOUT,
+    IntrospectionTokenReader,
+)
+from udibo.oauth2.server.jwks_token_reader import (
+    DEFAULT_JWKS_CACHE_MAX_AGE,
+    DEFAULT_JWKS_FETCH_TIMEOUT,
+    DEFAULT_JWKS_MIN_FETCH_INTERVAL,
+    JwksTokenReader,
+    JwtAccessTokenClaims,
+    normalize_type,
+)
 from udibo.oauth2.server.redirect_uri import (
     IsPublicSuffix,
     RedirectUriPatternRule,
@@ -53,6 +77,11 @@ from udibo.oauth2.server.services import (
 )
 
 __all__ = [
+    "DEFAULT_INTROSPECTION_TIMEOUT",
+    "DEFAULT_JWKS_CACHE_MAX_AGE",
+    "DEFAULT_JWKS_FETCH_TIMEOUT",
+    "DEFAULT_JWKS_MIN_FETCH_INTERVAL",
+    "DPOP_SIGNING_ALGORITHMS",
     "AcceptScope",
     "AccessTokenExtensions",
     "AccessTokenRequest",
@@ -64,13 +93,21 @@ __all__ = [
     "CodeExchange",
     "CodeExchanged",
     "CodeRefused",
+    "CombinedTokenReader",
     "DeviceAuthorizationKey",
     "DeviceAuthorizationService",
     "DeviceCodeKey",
     "DeviceCodeTokenStore",
+    "DpopNonceOptions",
+    "DpopOptions",
+    "DpopProof",
+    "DpopProofTarget",
     "DpopReplayStore",
     "GrantScope",
+    "IntrospectionTokenReader",
     "IsPublicSuffix",
+    "JwksTokenReader",
+    "JwtAccessTokenClaims",
     "MemoryDpopReplayStore",
     "RedirectUriPatternRule",
     "RedirectUriPatternViolation",
@@ -93,5 +130,7 @@ __all__ = [
     "device_authorization_key",
     "is_redirect_uri_pattern",
     "match_redirect_uri",
+    "normalize_type",
     "opaque_token_generator",
+    "verify_dpop_proof",
 ]

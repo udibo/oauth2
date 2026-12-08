@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
-from tests._shared import VECTORS, vector
+from tests._shared import vector
 from udibo.oauth2 import _json, crypto
 from udibo.oauth2._crypto import encoding, jose, password, recovery_codes, totp
 from udibo.oauth2._crypto.seeded_random import SeededRandom
@@ -30,9 +30,8 @@ PHC = vector("phc.json")
 TOTP = vector("totp.json")
 RECOVERY = vector("recovery-codes.json")
 LEGACY = vector("legacy-password-hashes.json")
-# jws.json's `accepted` column needs the access token reader (#698); until it
-# lands the file stays pending in VECTORS.md, so it is read without recording.
-JWS: Any = json.loads((VECTORS / "jws.json").read_text(encoding="utf-8"))
+# jws.json's `accepted` column is replayed by tests/test_token_readers.py.
+JWS: Any = vector("jws.json")
 PRIVATE_MEMBERS = {"d", "p", "q", "dp", "dq", "qi", "priv"}
 
 
