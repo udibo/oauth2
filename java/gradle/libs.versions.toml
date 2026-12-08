@@ -1,0 +1,30 @@
+# Every version is pinned. Never take a release younger than three days:
+# `java scripts/ReleaseAge.java` checks the lockfiles in CI.
+[versions]
+jackson = "3.3.0"
+jspecify = "1.0.0"
+slf4j = "2.0.17"
+servlet = "6.0.0"
+junit = "6.1.3"
+errorprone = "2.53.0"
+nullaway = "0.14.4"
+google-java-format = "2.0.0"
+jacoco = "0.8.16"
+snakeyaml-engine = "3.2"
+
+[libraries]
+udibo-http-error = { module = "com.udibo:udibo-http-error", version = "0.1.0-SNAPSHOT" }
+jackson-core = { module = "tools.jackson.core:jackson-core", version.ref = "jackson" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version.ref = "servlet" }
+snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+
+[plugins]
+spotless = { id = "com.diffplug.spotless", version = "8.12.0" }
+errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }
