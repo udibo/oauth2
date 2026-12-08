@@ -332,10 +332,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
 | `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
-| `checkPermissions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `CheckPermissionsOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `CheckPermissionsResult` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `CheckResource` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `checkPermissions` | PermissionChecker.check(Secret accessToken, List<String> permissions, CheckResource resource) | Available |
+| `CheckPermissionsOptions` | PermissionChecker.builder(endpoint) (transport, timeout) and the arguments of PermissionChecker.check | Available |
+| `CheckPermissionsResult` | CheckPermissionsResult (record; allowed(String)) | Available |
+| `CheckResource` | CheckResource (record) | Available |
 | `Authorization` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `authorizationFromClaims` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `OrganizationContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
