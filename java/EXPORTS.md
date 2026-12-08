@@ -922,8 +922,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runLockoutStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `AuthRequestStorageContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runAuthRequestStorageContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `DiscoveryCacheContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runDiscoveryCacheContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `DiscoveryCacheContractOptions` | DiscoveryCacheContract.newCache() and coalescesLoads() | Available |
+| `runDiscoveryCacheContractTests` | udibo-oauth2-testing: implement testing.contract.DiscoveryCacheContract (JUnit test interface) | Available |
 | `runTenantContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TenantContractClient` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TenantContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
