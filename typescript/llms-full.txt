@@ -2727,8 +2727,9 @@ The generator's `userClaims` option is the same seam the server's `userClaims`
 option gives the id_token, so one claims computation (roles, permissions, an
 organization) can feed both. It runs only when a resource owner is behind the
 token — a client-credentials token never carries user claims — and the protocol
-claims (`iss`, `sub`, `aud`, `client_id`, `iat`, `exp`, `jti`, `scope`) always
-win over anything it returns.
+claims (`iss`, `sub`, `aud`, `client_id`, `iat`, `exp`, `jti`, `scope`, `act`,
+`cnf`) always win over anything it returns. An `scp` it returns is dropped,
+since token readers take `scp` as the scope.
 
 ### Preserve the authentication event
 
