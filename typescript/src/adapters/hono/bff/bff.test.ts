@@ -972,6 +972,27 @@ describe("HonoBff", () => {
       expect("accessToken" in body).toStrictEqual(false);
     });
 
+    it("reports no session expiry when the stored expiry is not a number", async () => {
+      const { bff, app } = csrfApp();
+      const now = bff.clock.now();
+      const cookie = `${bff.cookieName}=${await bff.sessionStore.create({
+        tokens: {
+          accessToken: new Secret("session-token"),
+          accessTokenExpiresAt: null as unknown as number,
+          tokenType: "Bearer",
+        },
+        user: null,
+        createdAt: now,
+        updatedAt: now,
+      })}`;
+      const res = await app.request("/auth/session", {
+        headers: { cookie, ...CSRF },
+      });
+      const body = await res.json();
+      expect(body.isAuthenticated).toBe(true);
+      expect(body.sessionExpiresIn).toBe(null);
+    });
+
     it("keeps the anonymous payload minimal (backward compatible)", async () => {
       const { app } = csrfApp();
       const res = await app.request("/auth/session");
