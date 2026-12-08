@@ -109,6 +109,14 @@ const implemented: Record<string, string> = {
   TokenReaderContractFixture: "TokenReaderContract.Fixture (record)",
   TokenReaderContractOptions: "TokenReaderContract.newFixture()",
   IntrospectionTokenReader: "IntrospectionTokenReader<C, U> (over a confidential DirectClient)",
+  DPOP_SIGNING_ALGORITHMS: "DpopVerifier.SIGNING_ALGORITHMS",
+  MemoryDpopReplayStore: "MemoryDpopReplayStore (refuses new proofs when full rather than forgetting live ones)",
+  verifyDpopProof: "DpopVerifier.verify(proof, Target); the caller reads the DPoP header",
+  DpopProof: "DpopProof (record: thumbprint, publicJwk)",
+  DpopProofTarget: "DpopVerifier.Target (record; the nonce requirement is the verifier's NoncePolicy)",
+  DpopReplayStore: "DpopReplayStore (interface; spend throws Exception)",
+  runDpopReplayStoreContractTests: "udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface)",
+  DpopReplayStoreContractOptions: "DpopReplayStoreContract.newStore() and clock()",
   IntrospectionTokenReaderOptions: "IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient)",
 };
 

@@ -73,14 +73,14 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenReader` | TokenReader<C, U> (interface; getToken throws Exception, null refuses) | Available |
-| `DPOP_SIGNING_ALGORITHMS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `MemoryDpopReplayStore` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `verifyDpopProof` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `DPOP_SIGNING_ALGORITHMS` | DpopVerifier.SIGNING_ALGORITHMS | Available |
+| `MemoryDpopReplayStore` | MemoryDpopReplayStore (refuses new proofs when full rather than forgetting live ones) | Available |
+| `verifyDpopProof` | DpopVerifier.verify(proof, Target); the caller reads the DPoP header | Available |
 | `DpopNonceOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DpopOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DpopProof` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DpopProofTarget` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DpopReplayStore` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `DpopProof` | DpopProof (record: thumbprint, publicJwk) | Available |
+| `DpopProofTarget` | DpopVerifier.Target (record; the nonce requirement is the verifier's NoncePolicy) | Available |
+| `DpopReplayStore` | DpopReplayStore (interface; spend throws Exception) | Available |
 | `checkRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `isRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `matchRedirectUri` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -882,9 +882,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenPolicyContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runTokenExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `DpopReplayStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `DpopReplayStoreContractOptions` | DpopReplayStoreContract.newStore() and clock() | Available |
 | `DpopTokenStorageContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runDpopReplayStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runDpopReplayStoreContractTests` | udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface) | Available |
 | `runDpopTokenStorageContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `RotationTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runTokenRotationContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
