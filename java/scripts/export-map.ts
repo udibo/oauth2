@@ -92,6 +92,11 @@ const implemented: Record<string, string> = {
   RefreshTokenStorage: "ClientCredentialStore and ClientCredentialLease (the lease holds the whole ClientToken)",
   MemoryTokenStorage: "MemoryClientCredentialStore, or DirectClient.newSession for a session kept in memory",
   MemoryRefreshTokenStorage: "MemoryClientCredentialStore",
+  DirectClient: "DirectClient (holds no user's tokens; ClientSession holds one user's)",
+  DirectClientOptions: "DirectClient.Builder",
+  AuthorizationServerEndpoints: "DirectClient.Builder.endpoint(name, url)",
+  ExchangeOptions: "the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback",
+  IntrospectionResult: "Map<String, @Nullable Object> from DirectClient.introspect",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
@@ -135,6 +140,11 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
   if (specifier.includes("/identity")) return ["Pending", issue(745)];
   if (file === "client/check.ts") return ["Pending", issue(739)];
+  if (/^(OAuth2Client|SessionState|SIGNED_OUT|UserInfoClaims|BaseLoginOptions|BaseOptions|LoginRedirect|LogoutOptions|LogoutRedirect)$/.test(name)) {
+    return ["Pending", issue(834)];
+  }
+  if (/^Bff/.test(name) || name === "VerifyIssuerOptions") return ["Pending", issue(748)];
+  if (/^(Authorization|authorizationFromClaims|Organization)/.test(name)) return ["Pending", issue(739)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];
   if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
     return ["Pending", issue(739)];
