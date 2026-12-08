@@ -18,7 +18,8 @@ import hashlib
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Final, NamedTuple, cast
+from types import MappingProxyType
+from typing import Final, Literal, NamedTuple, TypeGuard, cast
 
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes
@@ -129,8 +130,22 @@ VERIFY_ALGORITHMS: Final[Mapping[str, _Algorithm]] = {
 }
 """Every algorithm a JWS may be verified with, and the key each needs."""
 
-SIGNING_ALGORITHMS: Final = ("ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
+SigningAlgorithm = Literal["ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]
+"""An algorithm this library signs with."""
+
+SIGNING_ALGORITHMS: Final[tuple[SigningAlgorithm, ...]] = (
+    "ES256",
+    "RS256",
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87",
+)
 """The algorithms this library signs with, in TypeScript's order."""
+
+
+def _is_signing_algorithm(value: object) -> TypeGuard[SigningAlgorithm]:
+    return isinstance(value, str) and value in SIGNING_ALGORITHMS
+
 
 _MINIMUM_RSA_MODULUS_BYTES: Final = 256
 _THUMBPRINT_MEMBERS: Final[Mapping[str, tuple[str, ...]]] = {
@@ -177,7 +192,7 @@ def jwk_thumbprint(jwk: Jwk) -> str:
     return encode_base64url(hashlib.sha256(utf8_encode(_json.dumps(canonical))).digest())
 
 
-def algorithm_of_jwk(jwk: Jwk) -> str:
+def algorithm_of_jwk(jwk: Jwk) -> SigningAlgorithm:
     """Return the signing algorithm a JWK is for: its ``alg``, or RS256 or ES256 by key type.
 
     Raises:
@@ -188,7 +203,7 @@ def algorithm_of_jwk(jwk: Jwk) -> str:
     alg = jwk.get("alg", ABSENT)
     if alg is ABSENT:
         alg = "RS256" if jwk.get("kty") == "RSA" else "ES256"
-    if not isinstance(alg, str) or alg not in SIGNING_ALGORITHMS:
+    if not _is_signing_algorithm(alg):
         raise JwkError(f"unsupported signing key algorithm: {alg!r}")
     kty = VERIFY_ALGORITHMS[alg].kty
     if jwk.get("kty") != kty:
@@ -199,7 +214,8 @@ def algorithm_of_jwk(jwk: Jwk) -> str:
             modulus = decode_base64url(n) if isinstance(n, str) else b""
         except ValueError:
             modulus = b""
-        if len(modulus) < _MINIMUM_RSA_MODULUS_BYTES:
+        # Count bits, not bytes: leading zero bytes must not pad a short modulus.
+        if int.from_bytes(modulus, "big").bit_length() < _MINIMUM_RSA_MODULUS_BYTES * 8:
             raise JwkError("an RS256 signing key needs a modulus of at least 2048 bits")
     return alg
 
@@ -209,8 +225,15 @@ def _check_use(jwk: Jwk, operation: str) -> None:
     if use is not ABSENT and use != "sig":
         raise JwkError('the JWK\'s "use" is not "sig"')
     key_ops = jwk.get("key_ops", ABSENT)
-    if key_ops is not ABSENT and (
-        not isinstance(key_ops, list) or operation not in cast("list[object]", key_ops)
+    if key_ops is ABSENT:
+        return
+    ops = cast("list[object]", key_ops) if isinstance(key_ops, list) else None
+    # Web Crypto refuses a key_ops that is not a list of distinct strings.
+    if (
+        ops is None
+        or operation not in ops
+        or not all(isinstance(op, str) for op in ops)
+        or len(set(cast("list[str]", ops))) != len(ops)
     ):
         raise JwkError(f'the JWK\'s "key_ops" does not allow {operation}')
 
@@ -297,9 +320,12 @@ class SigningKey:
     """A private key the library signs with, and the public JWK it publishes."""
 
     kid: str
-    alg: str
+    alg: SigningAlgorithm
     private_key: PrivateKey = field(repr=False)
     public_jwk: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "public_jwk", MappingProxyType(dict(self.public_jwk)))
 
 
 def _public_jwk_of(key: PrivateKey, kid: str, alg: str) -> dict[str, str]:
@@ -370,6 +396,11 @@ def verify_jwt(  # noqa: PLR0911 - one return per refusal
     header_part, payload_part, signature_part = jwt.split(".")
     try:
         alg = algorithm_of_jwk(public_jwk)
+        # As Web Crypto's importKey for "verify": the key must allow verifying
+        # and must be a public key, not a private one.
+        _check_use(public_jwk, "verify")
+        if "d" in public_jwk or "priv" in public_jwk:
+            return None
         header = _json.loads(utf8_decode(decode_canonical_base64url(header_part)))
         if not isinstance(header, dict) or cast("dict[str, object]", header).get("alg") != alg:
             return None
@@ -410,15 +441,22 @@ def import_signing_key_jwk(jwk: Jwk) -> SigningKey:
 
     """
     alg = algorithm_of_jwk(jwk)
+    # The checks Web Crypto's importKey makes for an extractable "sign" key.
+    _check_use(jwk, "sign")
+    if jwk.get("ext", ABSENT) is False:
+        raise JwkError('the JWK\'s "ext" is false, so it cannot be exported again')
     private: PrivateKey
     try:
         if alg == "ES256":
             if jwk.get("crv") != "P-256":
                 raise JwkError("an ES256 key must be on P-256")
+            x, y, d = _member(jwk, "x"), _member(jwk, "y"), _member(jwk, "d")
+            if len(x) != 32 or len(y) != 32 or len(d) != 32:
+                raise JwkError("the EC key members have the wrong length")
             public = ec.EllipticCurvePublicNumbers(
-                _integer(jwk, "x"), _integer(jwk, "y"), ec.SECP256R1()
+                int.from_bytes(x, "big"), int.from_bytes(y, "big"), ec.SECP256R1()
             )
-            private = ec.EllipticCurvePrivateNumbers(_integer(jwk, "d"), public).private_key()
+            private = ec.EllipticCurvePrivateNumbers(int.from_bytes(d, "big"), public).private_key()
         elif alg == "RS256":
             rsa_public = rsa.RSAPublicNumbers(_integer(jwk, "e"), _integer(jwk, "n"))
             private = rsa.RSAPrivateNumbers(
@@ -461,15 +499,15 @@ def generate_signing_key(alg: str = "ES256") -> SigningKey:
         JwkError: For an algorithm outside :data:`SIGNING_ALGORITHMS`.
 
     """
+    if not _is_signing_algorithm(alg):
+        raise JwkError(f"unsupported signing key algorithm: {alg!r}")
     private: PrivateKey
     if alg == "ES256":
         private = ec.generate_private_key(ec.SECP256R1())
     elif alg == "RS256":
         private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    elif alg in _MLDSA_GENERATE:
-        private = _MLDSA_GENERATE[alg]()
     else:
-        raise JwkError(f"unsupported signing key algorithm: {alg!r}")
+        private = _MLDSA_GENERATE[alg]()
     kid = str(uuid.uuid4())
     return SigningKey(
         kid=kid, alg=alg, private_key=private, public_jwk=_public_jwk_of(private, kid, alg)

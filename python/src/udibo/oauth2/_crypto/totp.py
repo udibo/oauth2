@@ -54,7 +54,11 @@ def decode_totp_secret(base32: str) -> bytes:
         ValueError: When it is not base32.
 
     """
-    normalized = _strip(base32.upper(), "=")
+    stripped = _strip(base32, "=")
+    # Refuse non-ASCII before upper-casing: dotless i and long s upper-case to ASCII.
+    if not stripped.isascii():
+        raise ValueError("invalid character")
+    normalized = stripped.upper()
     return decode_base32(normalized + "=" * ((8 - len(normalized) % 8) % 8))
 
 
@@ -73,7 +77,10 @@ def generate_totp_secret() -> GeneratedTotpSecret:
 
 
 def _hotp(key: bytes, counter: int, digits: int, algorithm: TotpAlgorithm) -> str:
-    mac = hmac.digest(key, counter.to_bytes(8, "big"), _DIGESTS[algorithm])
+    digest = _DIGESTS.get(algorithm)
+    if digest is None:
+        raise ValueError(f"unsupported totp algorithm: {algorithm!r}")
+    mac = hmac.digest(key, counter.to_bytes(8, "big"), digest)
     offset = mac[-1] & 0x0F
     binary = (
         ((mac[offset] & 0x7F) << 24)
@@ -117,7 +124,7 @@ def verify_totp_code(
     period_seconds: int = DEFAULT_PERIOD_SECONDS,
     algorithm: TotpAlgorithm = DEFAULT_ALGORITHM,
 ) -> int | None:
-    """Return the matched time step, or ``None``.
+    """Return the matched time step, or ``None`` (test with ``is not None``).
 
     Whitespace in ``code`` is ignored; it must then be exactly ``digits``
     ASCII digits. Every candidate step within ``windows`` is compared in

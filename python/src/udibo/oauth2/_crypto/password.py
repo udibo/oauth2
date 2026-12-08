@@ -7,7 +7,9 @@ import hmac
 import math
 import re
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Final
 
 from udibo.oauth2._crypto.encoding import decode_base64, encode_hex
@@ -43,7 +45,7 @@ class PhcHash:
     """A parsed PHC string: ``$id[$v=version][$params][$salt[$hash]]``."""
 
     id: str
-    params: dict[str, str] = field(default_factory=dict[str, str])
+    params: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     version: float | None = None
     salt: bytes | None = None
     hash: bytes | None = None
@@ -112,4 +114,6 @@ def parse_phc(phc: str) -> PhcHash | None:
         digest = _decode_segment(hash_segment) if hash_segment else None
     except ValueError:
         return None
-    return PhcHash(id=fields[0], params=params, version=version, salt=salt, hash=digest)
+    return PhcHash(
+        id=fields[0], params=MappingProxyType(params), version=version, salt=salt, hash=digest
+    )

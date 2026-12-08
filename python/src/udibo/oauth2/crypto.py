@@ -44,11 +44,18 @@ __all__ = [
 ]
 
 _IV_BYTES: Final = 12
+_CONSTRUCT: Final = object()
 
 
 def timing_safe_equal_string(a: str, b: str) -> bool:
-    """Compare two strings' UTF-8 bytes in constant time for equal lengths."""
-    return hmac.compare_digest(utf8_encode(a), utf8_encode(b))
+    """Compare two strings' UTF-8 bytes in constant time for equal lengths.
+
+    A lone surrogate is encoded as itself rather than replaced, so two
+    different strings never compare equal.
+    """
+    return hmac.compare_digest(
+        a.encode("utf-8", "surrogatepass"), b.encode("utf-8", "surrogatepass")
+    )
 
 
 def base64url_encode(data: bytes) -> str:
@@ -66,9 +73,9 @@ def base64url_decode(value: str) -> bytes:
     return decode_base64url(value)
 
 
-def random_token(size: int = 32) -> str:
-    """Return ``size`` random bytes as unpadded base64url (43 characters by default)."""
-    return encode_base64url(secrets.token_bytes(size))
+def random_token(nbytes: int = 32) -> str:
+    """Return ``nbytes`` random bytes as unpadded base64url (43 characters by default)."""
+    return encode_base64url(secrets.token_bytes(nbytes))
 
 
 def sha256_hash(value: str) -> str:
@@ -88,7 +95,9 @@ class SealKey:
 
     _aead: AESGCM
 
-    def __init__(self, aead: AESGCM) -> None:
+    def __init__(self, token: object, aead: AESGCM) -> None:
+        if token is not _CONSTRUCT:
+            raise TypeError("create a SealKey with derive_seal_key()")
         object.__setattr__(self, "_aead", aead)
 
     def __setattr__(self, name: str, value: object) -> None:
@@ -107,17 +116,24 @@ def derive_seal_key(secret: str | bytes, info: str) -> SealKey:
     Use a different ``info`` for each purpose, so a value sealed for one
     purpose does not open for another.
     """
-    material = utf8_encode(secret) if isinstance(secret, str) else bytes(secret)
+    if isinstance(secret, str):
+        material = utf8_encode(secret)
+    elif isinstance(secret, bytes):  # pyright: ignore[reportUnnecessaryIsInstance] - checked at runtime
+        material = secret
+    else:
+        raise TypeError("a seal key secret must be str or bytes")
     key = HKDF(algorithm=hashes.SHA256(), length=32, salt=b"", info=utf8_encode(info)).derive(
         material
     )
-    return SealKey(AESGCM(key))
+    return SealKey(_CONSTRUCT, AESGCM(key))
 
 
 def seal(key: SealKey, plaintext: bytes) -> str:
     """Encrypt and authenticate ``plaintext`` under a fresh random IV."""
+    if not isinstance(plaintext, bytes):  # pyright: ignore[reportUnnecessaryIsInstance] - checked at runtime
+        raise TypeError("seal() takes bytes; use seal_json() for other values")
     iv = secrets.token_bytes(_IV_BYTES)
-    return encode_base64url(iv + key._aead.encrypt(iv, bytes(plaintext), None))  # pyright: ignore[reportPrivateUsage]
+    return encode_base64url(iv + key._aead.encrypt(iv, plaintext, None))  # pyright: ignore[reportPrivateUsage]
 
 
 def unseal(key: SealKey, sealed: str) -> bytes | None:
@@ -138,7 +154,14 @@ def unseal(key: SealKey, sealed: str) -> bytes | None:
 
 
 def seal_json(key: SealKey, value: object) -> str:
-    """Seal ``value`` serialized as ``JSON.stringify`` would."""
+    """Seal ``value`` as JSON.
+
+    Raises:
+        ValueError: For a value JSON (as ``JSON.stringify`` writes it) cannot
+            represent, such as a non-finite float or an integer outside the
+            I-JSON range.
+
+    """
     return seal(key, utf8_encode(_json.dumps(value)))
 
 

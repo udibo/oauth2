@@ -65,7 +65,7 @@ def test_seal_round_trip_and_wire_format() -> None:
     assert crypto.unseal_json(key, crypto.seal(key, b"NaN")) is None
     assert crypto.unseal_json(key, crypto.seal(key, b"{")) is None
     assert crypto.unseal_json(key, "***") is None
-    with pytest.raises(ValueError, match="not JSON compliant"):
+    with pytest.raises(ValueError, match="does not allow nan"):
         crypto.seal_json(key, float("nan"))
 
 
@@ -81,7 +81,9 @@ def test_seal_key_does_not_leak() -> None:
 
 
 def test_crypto_helpers() -> None:
-    assert crypto.timing_safe_equal_string("a\ud800", "a�") is True
+    # Fail closed: a lone surrogate is not equal to its replacement character.
+    assert crypto.timing_safe_equal_string("a\ud800", "a\ufffd") is False
+    assert crypto.timing_safe_equal_string("a\ud800", "a\ud800") is True
     assert crypto.timing_safe_equal_string("a", "ab") is False
     assert len(crypto.random_token()) == 43
     assert crypto.random_token() != crypto.random_token()
@@ -174,7 +176,7 @@ def test_every_signing_algorithm_round_trips(alg: str) -> None:
 def test_verify_jwt_refuses_tampering_and_never_raises() -> None:
     key = jose.import_signing_key_jwk(JWS["keys"]["es256-a"])
     jwk = key.public_jwk
-    token = jose.sign_jwt(key, {"sub": "x", "exp": 10**400})
+    token = jose.sign_jwt(key, {"sub": "x"})
     head, body, sig = token.split(".")
     header_none = encoding.encode_base64url(b'{"alg":"none"}')
     header_array = encoding.encode_base64url(b'["ES256"]')
@@ -194,14 +196,43 @@ def test_verify_jwt_refuses_tampering_and_never_raises() -> None:
         "\ud800.\ud800.\ud800",
     ]:
         assert jose.verify_jwt(bad, jwk) is None, bad
-    # The payload's exp is too large for a float: Infinity in JavaScript, expired.
-    assert jose.verify_jwt(token, jwk) is None
-    assert jose.verify_jwt(token, jwk, ignore_expiration=True) is not None
+    assert jose.verify_jwt(token, jwk) == {"sub": "x"}
+    # An exp too large for a float is Infinity in JavaScript: expired. Written
+    # as a float literal that overflows, the payload does not parse at all.
+    huge = _signed(key, b'{"sub":"x","exp":' + b"9" * 400 + b"}")
+    assert jose.verify_jwt(huge, jwk) is None
+    assert jose.verify_jwt(huge, jwk, ignore_expiration=True) is not None
+    overflow = _signed(key, b'{"sub":"x","exp":1e400}')
+    assert jose.verify_jwt(overflow, jwk, ignore_expiration=True) is None
+    with pytest.raises(ValueError, match="I-JSON"):
+        jose.sign_jwt(key, {"exp": 2**53})
     # A key the library would not sign with is refused outright.
     assert jose.verify_jwt(token, {**jwk, "alg": "ES384"}) is None
     assert jose.verify_jwt(token, {**jwk, "alg": "HS256"}) is None
     assert jose.verify_jwt(token, {"kty": "oct", "k": "AAAA"}) is None
-    assert jose.verify_jwt(token, {**jwk, "use": "enc"}) is None
+    # As Web Crypto's importKey: the key must allow verifying and be public.
+    for refused in (
+        {"use": "enc"},
+        {"key_ops": ["sign"]},
+        {"key_ops": "verify"},
+        {"key_ops": ["verify", "verify"]},
+        {"key_ops": ["verify", 1]},
+        {"d": JWS["keys"]["es256-a"]["d"]},
+        {"priv": "AA"},
+    ):
+        assert jose.verify_jwt(token, {**jwk, **refused}) is None, refused
+    assert jose.verify_jwt(token, {**jwk, "key_ops": ["verify"]}) is not None
+
+
+def _signed(key: jose.SigningKey, payload: bytes) -> str:
+    header = encoding.encode_base64url(b'{"alg":"ES256","typ":"JWT"}')
+    signing_input = f"{header}.{encoding.encode_base64url(payload)}"
+    private = key.private_key
+    assert isinstance(private, ec.EllipticCurvePrivateKey)
+    der = private.sign(signing_input.encode(), ec.ECDSA(hashes.SHA256()))
+    r, s = decode_dss_signature(der)
+    signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    return f"{signing_input}.{encoding.encode_base64url(signature)}"
 
 
 def test_verify_jwt_checks_expiry_against_the_clock() -> None:
@@ -223,7 +254,11 @@ def test_verify_jwt_checks_expiry_against_the_clock() -> None:
         ({"kty": "RSA", "n": "AQAB", "e": "AQAB"}, "2048"),
         ({"kty": "RSA", "n": "***", "e": "AQAB"}, "2048"),
         ({"kty": "EC", "crv": "P-384", "x": "AA", "y": "AA", "d": "AA"}, "P-256"),
-        ({"kty": "EC", "crv": "P-256", "x": "AA", "y": "AA", "d": "AA"}, "not a valid"),
+        ({"kty": "EC", "crv": "P-256", "x": "AA", "y": "AA", "d": "AA"}, "wrong length"),
+        ({**JWS["keys"]["es256-a"], "d": "AAAA" + JWS["keys"]["es256-a"]["d"]}, "wrong length"),
+        ({**JWS["keys"]["es256-a"], "use": "enc"}, '"use"'),
+        ({**JWS["keys"]["es256-a"], "key_ops": ["verify"]}, "key_ops"),
+        ({**JWS["keys"]["es256-a"], "ext": False}, '"ext"'),
         ({"kty": "EC", "crv": "P-256"}, 'no "x"'),
         ({"kty": "AKP", "alg": "ML-DSA-44", "priv": "AA", "pub": "AA"}, "not a valid"),
     ],
@@ -552,3 +587,127 @@ def test_utf8_decode_matches_text_decoder() -> None:
     assert utf8_decode(b"\xf0\x9f\x98") == "�"
     assert utf8_decode(b"\xe0\x80\x80") == "���"
     assert utf8_decode(b"a\xffb") == "a�b"
+
+
+# Review follow-ups: refusals that each need a test of their own
+
+
+def test_rsa_floor_counts_bits_not_bytes() -> None:
+    short = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+    numbers = short.public_key().public_numbers()
+    padded = {
+        "kty": "RSA",
+        "n": encoding.encode_base64url(numbers.n.to_bytes(256, "big")),
+        "e": "AQAB",
+    }
+    with pytest.raises(jose.JwkError, match="2048"):
+        jose.algorithm_of_jwk(padded)
+    token = jose.sign_jwt(jose.generate_signing_key("RS256"), {})
+    assert jose.verify_jwt(token, padded) is None
+
+
+def test_rsa_signature_variants_are_refused() -> None:
+    key = jose.generate_signing_key("RS256")
+    data = b"data"
+    signature = jose._sign(key, data)  # pyright: ignore[reportPrivateUsage]
+    public = jose.public_key_from_jwk(dict(key.public_jwk), "RS256")
+    assert jose.verify_signature("RS256", public, data, signature) is True
+    assert jose.verify_signature("PS256", public, data, signature) is False
+    stripped = signature.lstrip(b"\x00")
+    assert jose.verify_signature("RS256", public, data, b"\x00" + signature) is False
+    if stripped != signature:  # pragma: no cover - only when the signature starts with zero
+        assert jose.verify_signature("RS256", public, data, stripped) is False
+    private = key.private_key
+    assert isinstance(private, rsa.RSAPrivateKey)
+    wrong_salt = private.sign(
+        data, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=0), hashes.SHA256()
+    )
+    assert jose.verify_signature("PS256", public, data, wrong_salt) is False
+
+
+def test_unseal_refuses_short_and_tampered_values() -> None:
+    key = crypto.derive_seal_key("s" * 32, "test")
+    sealed = encoding.decode_base64url(crypto.seal(key, b"hello"))
+    for size in (0, 1, 12, 13, 27, 28):
+        assert crypto.unseal(key, encoding.encode_base64url(sealed[:size])) is None, size
+    for index in (0, 11, 12, len(sealed) - 1):
+        flipped = bytearray(sealed)
+        flipped[index] ^= 1
+        assert crypto.unseal(key, encoding.encode_base64url(bytes(flipped))) is None, index
+    assert crypto.unseal(key, encoding.encode_base64(sealed)) in (None, b"hello")
+    assert crypto.unseal(key, encoding.encode_base64url(sealed)) == b"hello"
+
+
+def test_seal_refuses_values_that_are_not_bytes() -> None:
+    with pytest.raises(TypeError, match="str or bytes"):
+        crypto.derive_seal_key(0, "i")  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError, match="str or bytes"):
+        crypto.derive_seal_key(bytearray(b"x" * 32), "i")  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+    key = crypto.derive_seal_key(b"x" * 32, "i")
+    with pytest.raises(TypeError, match="takes bytes"):
+        crypto.seal(key, 5)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError, match="derive_seal_key"):
+        crypto.SealKey(object(), key._aead)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_json_writes_numbers_as_javascript_does() -> None:
+    cases = {
+        1.0: "1",
+        -0.0: "0",
+        0.5: "0.5",
+        1e-7: "1e-7",
+        1.5e-7: "1.5e-7",
+        0.000001: "0.000001",
+        1e16: "10000000000000000",
+        1e21: "1e+21",
+        1.25e22: "1.25e+22",
+        123.456: "123.456",
+        -2.5: "-2.5",
+        5e-324: "5e-324",
+        1.7976931348623157e308: "1.7976931348623157e+308",
+    }
+    for value, text in cases.items():
+        assert _json.dumps(value) == text, value
+    assert _json.dumps(2**53 - 1) == "9007199254740991"
+    assert _json.dumps(-(2**53 - 1)) == "-9007199254740991"
+    assert _json.dumps(("a", True, False)) == '["a",true,false]'
+    assert _json.dumps('\x00\x1f\x7f"\\\b\f\n\r\t') == '"\\u0000\\u001f\x7f\\"\\\\\\b\\f\\n\\r\\t"'
+    for bad in (2**53, -(2**53), float("inf"), float("nan"), {1: "a"}, {"a": b"x"}, object()):
+        with pytest.raises(ValueError, match="JSON"):
+            _json.dumps(bad)
+    deep: list[object] = []
+    for _ in range(2000):
+        deep = [deep]
+    with pytest.raises(ValueError, match="nested"):
+        _json.dumps(deep)
+
+
+def test_json_reads_as_json_parse_does() -> None:
+    assert _json.loads('{"a":1,"a":2}') == {"a": 2}
+    assert _json.loads("[1.5,-0.0]") == [1.5, -0.0]
+    assert _json.loads("12345678901234567890") == 12345678901234567890
+    with pytest.raises(ValueError, match="too large"):
+        _json.loads("1e400")
+    with pytest.raises(ValueError, match="BOM"):
+        _json.loads("﻿{}")
+
+
+def test_strict_decoders_refuse_odd_input() -> None:
+    for bad in ("ab cd", "ab+d", "ab/d", "a=bc", "ab\n"):
+        with pytest.raises(ValueError, match="invalid"):
+            crypto.base64url_decode(bad)
+    for bad in (chr(0x131) * 16, chr(0x17F) * 16):
+        with pytest.raises(ValueError, match="invalid character"):
+            totp.decode_totp_secret(bad)
+    with pytest.raises(ValueError, match="unsupported totp algorithm"):
+        totp.generate_totp_code("A" * 16, timestamp_ms=0, algorithm="MD5")  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+
+
+def test_signing_key_and_phc_values_are_read_only() -> None:
+    key = jose.generate_signing_key()
+    with pytest.raises(TypeError):
+        key.public_jwk["kid"] = "x"  # type: ignore[index]  # pyright: ignore[reportIndexIssue]
+    parsed = password.parse_phc("$scrypt$ln=1,r=8,p=1$c2FsdA$aGFzaA")
+    assert parsed is not None
+    with pytest.raises(TypeError):
+        parsed.params["ln"] = "2"  # type: ignore[index]  # pyright: ignore[reportIndexIssue]

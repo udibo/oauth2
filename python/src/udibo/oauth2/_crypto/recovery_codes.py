@@ -49,7 +49,10 @@ def generate_recovery_codes(count: int = DEFAULT_COUNT) -> GeneratedRecoveryCode
 
 
 def verify_recovery_code(code: str, hashes: Sequence[str]) -> int | None:
-    """Return the index of the stored hash ``code`` matches, in constant time."""
+    """Return the index of the stored hash ``code`` matches, in constant time.
+
+    Index 0 is a match, so test the result with ``is not None``.
+    """
     submitted = hash_recovery_code(code)
     index: int | None = None
     for i, stored in enumerate(hashes):
