@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 200 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 209 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -313,17 +313,17 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `OAuth2ClientEvent` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `OAuth2ClientEventListener` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `TokenRefreshedEvent` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `AuthRequestRecord` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `AuthRequestStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `MemoryAuthRequestStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `MemoryAuthRequestStorageOptions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `AuthRequestRecord` | `udibo.oauth2.client.AuthRequestRecord` | Available |
+| `AuthRequestStorage` | `udibo.oauth2.client.AuthRequestStorage` | Available |
+| `MemoryAuthRequestStorage` | `udibo.oauth2.client.MemoryAuthRequestStorage` | Available |
+| `MemoryAuthRequestStorageOptions` | keyword arguments of `udibo.oauth2.client.MemoryAuthRequestStorage` | Available |
 | `MemoryRefreshTokenStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `MemoryTokenStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `RefreshTokenStorage` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `restoreAuthRequestRecord` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `restoreAuthRequestRecord` | `udibo.oauth2.client.restore_auth_request_record` | Available |
 | `restoreTokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `StoredAuthRequestRecord` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `storedAuthRequestRecord` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `StoredAuthRequestRecord` | `udibo.oauth2.client.StoredAuthRequestRecord` | Available |
+| `storedAuthRequestRecord` | `udibo.oauth2.client.stored_auth_request_record` | Available |
 | `StoredTokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `storedTokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `TokenBundle` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
@@ -920,8 +920,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runRateLimitStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `LockoutStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runLockoutStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthRequestStorageContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runAuthRequestStorageContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AuthRequestStorageContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.AuthRequestStorageContract` | Available |
+| `runAuthRequestStorageContractTests` | subclass `udibo.oauth2.testing.contract.AuthRequestStorageContract` as a pytest class | Available |
 | `DiscoveryCacheContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DiscoveryCacheContract` | Available |
 | `runDiscoveryCacheContractTests` | subclass `udibo.oauth2.testing.contract.DiscoveryCacheContract` as a pytest class | Available |
 | `runTenantContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |

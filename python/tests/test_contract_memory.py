@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from tests import _sqlite_stores
 from tests._locking_stores import (
@@ -12,7 +12,12 @@ from tests._locking_stores import (
     locking_rotation_services,
 )
 from udibo.oauth2 import Client, Secret, Token, User
-from udibo.oauth2.client import DiscoveryCache, MemoryDiscoveryCache
+from udibo.oauth2.client import (
+    AuthRequestStorage,
+    DiscoveryCache,
+    MemoryAuthRequestStorage,
+    MemoryDiscoveryCache,
+)
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.server import (
@@ -35,6 +40,7 @@ from udibo.oauth2.testing import (
 from udibo.oauth2.testing.contract import (
     AuthorizationCodeServiceContract,
     AuthorizationCodeServices,
+    AuthRequestStorageContract,
     ClientServiceContract,
     ClientServices,
     CodeExchangeBarriers,
@@ -345,3 +351,23 @@ class TestMemoryTokenReader(TokenReaderContract[Client, User]):
             scope="read write",
             invalid_access_tokens=("unknown-access-token", revoked, ""),
         )
+
+
+class TestMemoryAuthRequestStorage(AuthRequestStorageContract):
+    async def make_store(self) -> AuthRequestStorage:
+        return MemoryAuthRequestStorage()
+
+
+class TestSqliteAuthRequestStorage(AuthRequestStorageContract):
+    """A store shared by every user, reached through a connection per call."""
+
+    clear_scope: ClassVar[Literal["all", "scoped"]] = "scoped"
+
+    async def make_store(self) -> AuthRequestStorage:
+        return _sqlite_stores.auth_request_storage()
+
+    async def open_handle(self, store: AuthRequestStorage) -> AuthRequestStorage:
+        return _sqlite_stores.open_auth_request_handle(store)
+
+    async def close_handle(self, store: AuthRequestStorage) -> None:
+        _sqlite_stores.close_auth_request_handle(store)

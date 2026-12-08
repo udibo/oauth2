@@ -10,6 +10,7 @@ from the in-memory store's own record types.
 from __future__ import annotations
 
 import asyncio
+import json
 import pickle
 import sqlite3
 import tempfile
@@ -20,6 +21,12 @@ from pathlib import Path
 from typing import TypeVar
 
 from udibo.oauth2 import AuthorizationCode, Client, RefreshToken, Secret, Token, User
+from udibo.oauth2.client import (
+    AuthRequestRecord,
+    StoredAuthRequestRecord,
+    restore_auth_request_record,
+    stored_auth_request_record,
+)
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, is_past
 from udibo.oauth2.crypto import sha256_hash
 from udibo.oauth2.server import (
@@ -60,6 +67,7 @@ CREATE TABLE code_buckets (
     verifier_hash TEXT
 );
 CREATE TABLE revoked_families (family_id TEXT PRIMARY KEY);
+CREATE TABLE auth_requests (state TEXT PRIMARY KEY, created_at REAL NOT NULL, record TEXT NOT NULL);
 """
 
 
@@ -513,4 +521,74 @@ def close(
     """Close the handle ``services`` runs on; using it afterwards fails."""
     store = services.token_store
     assert isinstance(store, SqliteTokenStore)
+    store.handle.closed = True
+
+
+class SqliteAuthRequestStorage:
+    """Auth requests in sqlite, shared by every user: ``clear`` removes only expired records."""
+
+    def __init__(self, handle: SqliteHandle, *, ttl: timedelta = timedelta(minutes=10)) -> None:
+        self.handle = handle
+        self.ttl = ttl
+
+    async def get(self, state: str, /) -> AuthRequestRecord | None:
+        def read(db: sqlite3.Connection) -> str | None:
+            row = db.execute(
+                "SELECT record FROM auth_requests WHERE state = ?", (state,)
+            ).fetchone()
+            return None if row is None else str(row[0])
+
+        return _restore(await self.handle.run(read))
+
+    async def set(self, state: str, record: AuthRequestRecord, /) -> None:
+        text = json.dumps(stored_auth_request_record(record))
+        created_at = record.created_at.timestamp()
+        await self.handle.run(
+            lambda db: db.execute(
+                "INSERT OR REPLACE INTO auth_requests VALUES (?, ?, ?)", (state, created_at, text)
+            )
+        )
+
+    async def take(self, state: str, /) -> AuthRequestRecord | None:
+        def take(db: sqlite3.Connection) -> str | None:
+            row = db.execute(
+                "DELETE FROM auth_requests WHERE state = ? RETURNING record", (state,)
+            ).fetchone()
+            return None if row is None else str(row[0])
+
+        return _restore(await self.handle.run(take))
+
+    async def delete(self, state: str, /) -> None:
+        await self.handle.run(
+            lambda db: db.execute("DELETE FROM auth_requests WHERE state = ?", (state,))
+        )
+
+    async def clear(self) -> None:
+        cutoff = (SYSTEM_CLOCK.now() - self.ttl).timestamp()
+        await self.handle.run(
+            lambda db: db.execute("DELETE FROM auth_requests WHERE created_at < ?", (cutoff,))
+        )
+
+
+def _restore(text: str | None) -> AuthRequestRecord | None:
+    if text is None:
+        return None
+    stored: StoredAuthRequestRecord = json.loads(text)
+    return restore_auth_request_record(stored)
+
+
+def auth_request_storage() -> SqliteAuthRequestStorage:
+    """A store on a fresh database."""
+    return SqliteAuthRequestStorage(SqliteHandle(SqliteDatabase.create().path))
+
+
+def open_auth_request_handle(store: object) -> SqliteAuthRequestStorage:
+    """Another handle on ``store``'s database."""
+    assert isinstance(store, SqliteAuthRequestStorage)
+    return SqliteAuthRequestStorage(SqliteHandle(store.handle.path), ttl=store.ttl)
+
+
+def close_auth_request_handle(store: object) -> None:
+    """Close ``store``'s handle; using it afterwards fails."""
+    assert isinstance(store, SqliteAuthRequestStorage)
     store.handle.closed = True

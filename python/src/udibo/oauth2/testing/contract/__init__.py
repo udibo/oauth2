@@ -24,6 +24,7 @@ Race cases start concurrent tasks on one event loop.
 """
 
 from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS
+from udibo.oauth2.testing.contract.auth_request_storage import AuthRequestStorageContract
 from udibo.oauth2.testing.contract.authorization_code import (
     AuthorizationCodeServiceContract,
     AuthorizationCodeServices,
@@ -68,6 +69,7 @@ from udibo.oauth2.testing.contract.user import UserServiceContract
 
 __all__ = [
     "CONCURRENT_CALLERS",
+    "AuthRequestStorageContract",
     "AuthorizationCodeServiceContract",
     "AuthorizationCodeServices",
     "ClientServiceContract",

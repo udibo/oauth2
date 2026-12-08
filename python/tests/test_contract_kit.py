@@ -938,3 +938,97 @@ def test_fails_a_token_reader_that_accepts_anything(pytester: pytest.Pytester) -
             "test_answers_none_for_tokens_it_cannot_validate",
         ],
     )
+
+
+_AUTH_REQUEST_PRELUDE = """
+from dataclasses import replace
+from udibo.oauth2 import ABSENT
+from udibo.oauth2.client import MemoryAuthRequestStorage
+from tests import _sqlite_stores
+from tests.test_contract_memory import TestMemoryAuthRequestStorage, TestSqliteAuthRequestStorage
+"""
+
+
+def test_fails_an_auth_request_store_that_keeps_only_some_fields(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Forgetful(MemoryAuthRequestStorage):
+            async def set(self, state, record, /):
+                await super().set(state, replace(record, max_age=ABSENT, replaces_session=None))
+
+        class TestBroken(TestMemoryAuthRequestStorage):
+            async def make_store(self):
+                return Forgetful()
+        """,
+        [
+            "test_round_trips_every_field",
+            "test_keeps_a_recorded_max_age_of_none",
+            "test_take_returns_and_removes_the_record",
+            "test_take_hands_a_record_to_one_caller",
+        ],
+        _AUTH_REQUEST_PRELUDE,
+    )
+
+
+def test_fails_an_auth_request_store_whose_take_reads_then_deletes(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class ReadThenDelete(MemoryAuthRequestStorage):
+            async def take(self, state, /):
+                record = await self.get(state)
+                await asyncio.sleep(0)
+                await self.delete(state)
+                return record
+
+        class TestBroken(TestMemoryAuthRequestStorage):
+            async def make_store(self):
+                return ReadThenDelete()
+        """,
+        ["test_take_hands_a_record_to_one_caller"],
+        _AUTH_REQUEST_PRELUDE,
+    )
+
+
+def test_fails_shared_auth_request_stores_that_lose_records_or_wipe_them(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class WipesLive(_sqlite_stores.SqliteAuthRequestStorage):
+            async def clear(self):
+                await self.handle.run(lambda db: db.execute("DELETE FROM auth_requests"))
+
+        class TestWipesLive(TestSqliteAuthRequestStorage):
+            async def make_store(self):
+                return WipesLive(_sqlite_stores.auth_request_storage().handle)
+
+        class TestPerHandle(TestSqliteAuthRequestStorage):
+            async def open_handle(self, store):
+                return _sqlite_stores.auth_request_storage()
+
+        class SplitTake(_sqlite_stores.SqliteAuthRequestStorage):
+            async def take(self, state, /):
+                record = await self.get(state)
+                await asyncio.sleep(0.01)
+                await self.delete(state)
+                return record
+
+        class TestSplitTake(TestSqliteAuthRequestStorage):
+            async def open_handle(self, store):
+                return SplitTake(_sqlite_stores.open_auth_request_handle(store).handle)
+        """,
+        [
+            "TestWipesLive::test_scoped_clear_leaves_records_in_progress",
+            "TestPerHandle::test_keeps_a_record_after_its_writer_closes",
+            "TestPerHandle::test_hands_a_record_to_one_of_several_handles",
+            "TestSplitTake::test_hands_a_record_to_one_of_several_handles",
+        ],
+        _AUTH_REQUEST_PRELUDE,
+    )
