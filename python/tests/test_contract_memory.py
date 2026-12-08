@@ -164,6 +164,14 @@ class TestMemoryCodeExchange(_CodeExchangeRegistration, CodeExchangeContract[Cli
     exchange_awaits_barrier: ClassVar[bool] = False
     supported_resource: ClassVar[str | None] = "https://api.example.com/"
 
+    runs_independent_handles: ClassVar[bool] = True
+
+    async def open_handle(
+        self, services: CodeExchangeServices[Client, User]
+    ) -> CodeExchangeServices[Client, User]:
+        """Every worker shares one in-process store, so a handle is the store itself."""
+        return services
+
     async def make_services(
         self, barriers: CodeExchangeBarriers
     ) -> CodeExchangeServices[Client, User]:
@@ -195,6 +203,14 @@ class TestMemoryDeviceCodeExchange(
 
     exchange_awaits_barrier: ClassVar[bool] = False
 
+    runs_independent_handles: ClassVar[bool] = True
+
+    async def open_handle(
+        self, services: DeviceCodeExchangeServices[Client, User]
+    ) -> DeviceCodeExchangeServices[Client, User]:
+        """Every worker shares one in-process store, so a handle is the store itself."""
+        return services
+
     async def make_services(
         self, barriers: DeviceCodeExchangeBarriers
     ) -> DeviceCodeExchangeServices[Client, User]:
@@ -225,6 +241,14 @@ class TestMemoryTokenRotation(_CodeExchangeRegistration, TokenRotationContract[C
     """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
 
     rotate_awaits_barrier: ClassVar[bool] = False
+
+    runs_independent_handles: ClassVar[bool] = True
+
+    async def open_handle(
+        self, services: TokenRotationServices[Client, User]
+    ) -> TokenRotationServices[Client, User]:
+        """Every worker shares one in-process store, so a handle is the store itself."""
+        return services
 
     async def make_services(
         self, barriers: TokenRotationBarriers

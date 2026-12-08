@@ -526,3 +526,49 @@ def test_fails_a_token_store_that_drops_exchange_and_dpop_bindings(
             "test_keeps_the_confirmation_through_every_read",
         ],
     )
+
+
+def test_fails_stores_that_keep_their_records_in_each_handle(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.testing import MemoryTokenStore
+        from udibo.oauth2.testing.contract import CodeExchangeContract, TokenRotationContract
+        from tests.test_contract_memory import (
+            TestMemoryCodeExchange as _Codes,
+            TestMemoryTokenRotation as _Rotation,
+        )
+
+        class TestPerHandleCodes(_Codes):
+            async def open_handle(self, services):
+                codes = MemoryAuthorizationCodeService(
+                    client_service=services.client_service, user_service=services.user_service
+                )
+                return replace(
+                    services,
+                    authorization_code_service=codes,
+                    token_store=MemoryTokenStore(
+                        client_service=services.client_service,
+                        user_service=services.user_service,
+                        authorization_code_service=codes,
+                    ),
+                )
+
+        class TestPerHandleRotation(_Rotation):
+            async def open_handle(self, services):
+                return replace(
+                    services,
+                    token_store=MemoryTokenStore(
+                        client_service=services.client_service,
+                        user_service=services.user_service,
+                    ),
+                )
+        """,
+        [
+            "TestPerHandleCodes::test_exchanges_a_code_after_its_writer_closes",
+            "TestPerHandleCodes::test_hands_a_code_to_one_of_several_handles",
+            "TestPerHandleRotation::test_rotates_a_token_after_its_writer_closes",
+            "TestPerHandleRotation::test_gives_one_successor_across_handles",
+        ],
+    )

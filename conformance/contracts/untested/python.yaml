@@ -22,13 +22,6 @@ ids:
   # code-exchange
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code
-  - code-exchange/independent-handles/exchanges-code-after-writer-closes
-  - code-exchange/independent-handles/hands-code-exactly-n-handles
-  - code-exchange/independent-handles-not-covered
-  # device-code-exchange
-  - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
-  - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
-  - device-code-exchange/independent-handles-not-covered
   # discovery-cache
   - discovery-cache/serves-fresh-entry-without-loading
   - discovery-cache/does-not-keep-failed-load
@@ -41,7 +34,6 @@ ids:
   - dpop-replay-store/spends-distinct-keys-independently
   - dpop-replay-store/lets-exactly-concurrent-spends-key
   - dpop-replay-store/spends-key-again-once-record
-  # dpop-token-storage
   # identity-user-store
   - identity-user-store/returns-undefined-unknown-lookup-keys
   - identity-user-store/creates-distinct-users-resolves-each
@@ -199,7 +191,6 @@ ids:
   - session-store/withrefreshlocks-lease-never-restores-destroyed
   - session-store/reports-max-age-was-built
   - session-store/stops-reading-session-older-than
-  # token-exchange
   # token-flow-store
   - token-flow-store/save-get/returns-null-unknown-token-hash
   - token-flow-store/save-get/round-trips-every-field-saved
@@ -228,9 +219,6 @@ ids:
   # token-rotation
   - token-rotation/answers-refresh-loses-claim-concurrent
   - token-rotation/answers-replay-arrives-rotation-held
-  - token-rotation/independent-handles/rotates-token-after-writer-closes
-  - token-rotation/independent-handles/one-successor-n-handles
-  - token-rotation/independent-handles-not-covered
 
 # Cases for stores that skip a check. Python's kit runs each as a skip for a
 # store that keeps the check, which is covered while its counterparts pass.
@@ -252,3 +240,18 @@ inapplicable:
     requires:
       - code-exchange/revokes-token-saved-codeverifierhash-was
       - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
+  - id: code-exchange/independent-handles-not-covered
+    reason: Python's reference stores run the independent-handle cases.
+    requires:
+      - code-exchange/independent-handles/exchanges-code-after-writer-closes
+      - code-exchange/independent-handles/hands-code-exactly-n-handles
+  - id: device-code-exchange/independent-handles-not-covered
+    reason: Python's reference stores run the independent-handle cases.
+    requires:
+      - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
+      - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
+  - id: token-rotation/independent-handles-not-covered
+    reason: Python's reference stores run the independent-handle cases.
+    requires:
+      - token-rotation/independent-handles/rotates-token-after-writer-closes
+      - token-rotation/independent-handles/one-successor-n-handles
