@@ -1735,7 +1735,7 @@ def _in_app_return_to(value: str | None) -> str | None:
 
 def _callback_pairs(params: CallbackParams) -> list[tuple[str, str]]:
     if isinstance(params, str):
-        if "://" in params.split("?", 1)[0]:
+        if _URL_LIKE.match(params):
             raise TypeError(
                 "pass the callback's query string or its (name, value) pairs, not its URL"
             )
@@ -1761,18 +1761,11 @@ def _first(pairs: list[tuple[str, str]], name: str) -> str | None:
 
 
 def _authorization_response_error(code: str, pairs: list[tuple[str, str]]) -> OAuth2Error:
-    error = _http.build_reported_error(
-        code, _first(pairs, "error_description"), _first(pairs, "error_uri")
-    )
-    if error.detail:
-        return error
-    return upstream(
-        OAuth2Error(
-            "authorization error",
-            code=error.code,
-            error_uri=error.error_uri,
-        )
-    )
+    description = _first(pairs, "error_description")
+    if description is not None:
+        return _http.build_reported_error(code, description, _first(pairs, "error_uri"))
+    error = _http.build_reported_error(code, None, _first(pairs, "error_uri"))
+    return upstream(OAuth2Error("authorization error", code=error.code, error_uri=error.error_uri))
 
 
 def _has_code(error: BaseException, code: str) -> bool:
@@ -1808,6 +1801,7 @@ def _response_to_bundle(response: Mapping[str, object], now: datetime) -> TokenB
     )
 
 
+_URL_LIKE: Final = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://|/")
 _DECIMAL_SECONDS: Final = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
 

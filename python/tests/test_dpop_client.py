@@ -134,7 +134,7 @@ async def test_signs_a_proof_a_server_verifies() -> None:
 
 def test_dpop_key_checks() -> None:
     with pytest.raises(TypeError, match="P-256"):
-        DpopKey(private_key=ec.generate_private_key(ec.SECP384R1()), public_jwk={})
+        DpopKey(ec.generate_private_key(ec.SECP384R1()))
     key = generate_dpop_key()
     assert "private_key" not in repr(key)
     with pytest.raises(TypeError):

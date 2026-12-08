@@ -47,6 +47,7 @@ from udibo.oauth2.client import (
     MemoryDiscoveryCache,
     MemoryRefreshTokenStorage,
     MemoryTokenStorage,
+    OAuth2Client,
     OAuth2ClientEvent,
     PrivateNetworkRefusedError,
     TokenBundle,
@@ -1211,6 +1212,34 @@ async def test_checks_id_token_claims(claims: dict[str, Any], problem: str | Non
         await sign_in(client, server)
 
 
+@pytest.mark.parametrize(
+    ("claims", "problem"),
+    [({"aud": "other"}, "aud does not include"), ({"iss": "https://evil.example"}, "iss")],
+)
+async def test_refresh_refuses_a_bad_id_token_and_keeps_the_old_tokens(
+    claims: dict[str, Any], problem: str
+) -> None:
+    server = FakeAuthServer(id_token_claims={"sub": "u"})
+    tokens = MemoryTokenStorage()
+    client = make_client(server, issuer=ISSUER, token_storage=tokens)
+    before = await sign_in(client, server)
+    server.id_token_claims = {"sub": "u", **claims}
+    with pytest.raises(ServerError, match=problem):
+        await client.refresh()
+    stored = await tokens.get()
+    assert stored is not None
+    assert stored.access_token.expose() == before.access_token.expose()
+
+
+async def test_refresh_at_an_origin_still_checks_the_id_token_issuer() -> None:
+    server = FakeAuthServer(id_token_claims={"sub": "u", "iss": "https://evil.example"})
+    client = make_client(server, issuer=ISSUER)
+    with pytest.raises(ServerError, match="iss"):
+        await client.exchange_refresh_token(
+            server.mint_refresh_token(), origin="https://tenant.example.com"
+        )
+
+
 async def test_id_token_must_be_a_jwt() -> None:
     server = FakeAuthServer()
     server.override(
@@ -1254,6 +1283,32 @@ async def test_logout_revokes_clears_and_emits() -> None:
     }
     assert await refresh.get() is None
     assert events == [LoggedOutEvent("user")]
+
+
+async def test_logout_during_a_refresh_does_not_bring_the_tokens_back() -> None:
+    server = FakeAuthServer()
+    tokens = MemoryTokenStorage()
+    refresh = MemoryRefreshTokenStorage()
+    client = make_client(server, token_storage=tokens, refresh_token_storage=refresh)
+    await sign_in(client, server)
+    gate = asyncio.Event()
+    entered = asyncio.Event()
+    original = server._token  # pyright: ignore[reportPrivateUsage]
+
+    async def slow_token(request: Request) -> Response:
+        entered.set()
+        await gate.wait()
+        return original(request)
+
+    server.override("/token", slow_token)
+    refreshing = asyncio.ensure_future(client.refresh())
+    await entered.wait()
+    await client.logout()
+    gate.set()
+    with pytest.raises(InvalidGrantError, match="session changed"):
+        await refreshing
+    assert await tokens.get() is None
+    assert await refresh.get() is None
 
 
 async def test_logout_clears_even_when_revocation_fails() -> None:
@@ -1526,24 +1581,62 @@ async def test_private_issuer_is_refused_before_discovery() -> None:
 # Response hardening ------------------------------------------------------------------
 
 
-async def test_keeps_no_expiry_for_a_bad_expires_in() -> None:
-    for value in (0, "3600", True, None, 1e400):
-        server = FakeAuthServer()
-        body = {"access_token": "a", "token_type": "Bearer", "expires_in": value}
-        server.override(
-            "/token",
-            Response(
-                status=200,
-                headers=(("content-type", "application/json"),),
-                body=json.dumps(body).replace("Infinity", "1e400").encode(),
-            ),
-        )
-        if value == 1e400:
-            with pytest.raises(ServerError):
-                await make_client(server).exchange_refresh_token("r")
-            continue
-        result = await make_client(server).exchange_refresh_token("r")
-        assert result.tokens.access_token_expires_at is None
+def _token_response(raw_expires_in: str) -> Response:
+    body = '{"access_token": "a", "token_type": "Bearer", "expires_in": ' + raw_expires_in + "}"
+    return Response(status=200, headers=(("content-type", "application/json"),), body=body.encode())
+
+
+@pytest.mark.parametrize(
+    ("raw", "seconds"),
+    [("3600", 3600), ('"3600"', 3600), ("1.5", 1.5), ('"1.5"', 1.5)],
+)
+async def test_expires_in_number_or_decimal_string_sets_the_expiry(
+    raw: str, seconds: float
+) -> None:
+    server = FakeAuthServer()
+    server.override("/token", _token_response(raw))
+    result = await make_client(server).exchange_refresh_token("r")
+    assert result.tokens.access_token_expires_at == NOW + timedelta(seconds=seconds)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '"soon"',
+        '""',
+        "-60",
+        "0",
+        "0.0",
+        '"0"',
+        "true",
+        "[]",
+        "{}",
+        "null",
+        "1e306",
+        '"1e308"',
+        '"3600."',
+        '".5"',
+        '"1e3"',
+        '" 3600"',
+        '"3600 "',
+        '"0x10"',
+        '"+60"',
+        '"-60"',
+        '"\\u0663"',
+    ],
+)
+async def test_keeps_no_expiry_for_a_bad_expires_in(raw: str) -> None:
+    server = FakeAuthServer()
+    server.override("/token", _token_response(raw))
+    result = await make_client(server).exchange_refresh_token("r")
+    assert result.tokens.access_token_expires_at is None
+
+
+async def test_refuses_a_non_finite_expires_in() -> None:
+    server = FakeAuthServer()
+    server.override("/token", _token_response("1e400"))
+    with pytest.raises(ServerError):
+        await make_client(server).exchange_refresh_token("r")
 
 
 async def test_token_type_dpop_is_case_insensitive() -> None:
@@ -1738,6 +1831,68 @@ async def test_iss_at_the_login_origin_is_accepted() -> None:
         await client.verify_authorization_response_issuer(callback)
 
 
+async def test_iss_must_match_exactly() -> None:
+    server = FakeAuthServer()
+    server.metadata["authorization_response_iss_parameter_supported"] = True
+    client = make_client(server, issuer=ISSUER)
+    redirect = await client.login()
+    with pytest.raises(InvalidRequestError, match="does not match"):
+        await client.handle_authorization_callback(server.authorize(redirect.url, iss=ISSUER + "/"))
+    assert server.requests_to("/token") == []
+
+
+async def test_error_response_without_an_advertised_iss_is_refused() -> None:
+    server = FakeAuthServer()
+    server.metadata["authorization_response_iss_parameter_supported"] = True
+    client = make_client(server, issuer=ISSUER)
+    with pytest.raises(InvalidRequestError, match="missing `iss`"):
+        await client.handle_authorization_callback("error=access_denied")
+
+
+async def test_retargeted_issuer_keeps_its_path() -> None:
+    server = FakeAuthServer()
+    issuer = ISSUER + "/tenants/a"
+    server.metadata["issuer"] = issuer
+    server.override(
+        "/tenants/a/.well-known/oauth-authorization-server",
+        json_response(200, server.metadata),
+    )
+    client = make_client(server, issuer=issuer)
+    origin = "https://tenant.example.com"
+    await client.verify_authorization_response_issuer(f"iss={origin}/tenants/a", origin=origin)
+    with pytest.raises(InvalidRequestError):
+        await client.verify_authorization_response_issuer(f"iss={origin}", origin=origin)
+
+
+async def test_origin_round_trip_redeems_with_the_origin_redirect_uri() -> None:
+    server = FakeAuthServer()
+    client = make_client(server)
+    origin = "https://tenant.example.com"
+    redirect = await client.login(origin=origin)
+    callback = server.authorize(redirect.url)
+    result = await client.handle_authorization_callback(callback, origin=origin)
+    assert result.tokens.access_token.expose()
+    assert form_of(server.requests_to("/token")[0])["redirect_uri"] == origin + "/callback"
+
+
+async def test_callback_url_is_refused() -> None:
+    client = make_client(FakeAuthServer())
+    for url in ("https://app.example.com/callback?code=c&state=s", "/callback?code=c&state=s"):
+        with pytest.raises(TypeError, match="not its URL"):
+            await client.handle_authorization_callback(url)
+
+
+async def test_callback_error_text_is_sanitized() -> None:
+    client = make_client(FakeAuthServer())
+    with pytest.raises(OAuth2Error) as caught:
+        await client.handle_authorization_callback(
+            "error=access%0D%0Adenied&error_description=" + "x" * 500 + "%0Ainjected"
+        )
+    assert caught.value.code == "access denied"
+    assert "\n" not in str(caught.value)
+    assert len(str(caught.value.detail)) <= 200
+
+
 async def test_without_issuer_the_iss_is_not_checked() -> None:
     client = make_client(FakeAuthServer())
     await client.verify_authorization_response_issuer("iss=https://evil.example")
@@ -1752,6 +1907,33 @@ async def test_owned_transport_is_closed_and_refused_after() -> None:
         assert client._http() is client._http()  # pyright: ignore[reportPrivateUsage]
     with pytest.raises(RuntimeError, match="closed"):
         client._http()  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_aclose_waits_for_an_in_flight_refresh() -> None:
+    server = FakeAuthServer()
+    client = make_client(server)
+    await sign_in(client, server)
+    gate = asyncio.Event()
+    original = server._token  # pyright: ignore[reportPrivateUsage]
+
+    async def slow_token(request: Request) -> Response:
+        await gate.wait()
+        return original(request)
+
+    server.override("/token", slow_token)
+    refreshing = asyncio.ensure_future(client.refresh())
+    await asyncio.sleep(0)
+    closing = asyncio.ensure_future(client.aclose())
+    await asyncio.sleep(0.01)
+    assert not closing.done()
+    gate.set()
+    await closing
+    assert refreshing.done()
+    assert (await refreshing).expose()
+
+
+def test_direct_client_is_an_oauth2_client() -> None:
+    _: OAuth2Client = make_client(FakeAuthServer())
 
 
 async def test_subscription_ends() -> None:
