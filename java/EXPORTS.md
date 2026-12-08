@@ -28,14 +28,14 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
 | `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
-| `Authorization` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `authorizationFromClaims` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationFailure` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `AuthorizationInit` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationMatch` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationRequirement` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `RequireConditions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `Authorization` | Authorization (record; Authorization.of(Token) on the resource server) | Available |
+| `authorizationFromClaims` | Authorization.fromClaims(Map, Scope) | Available |
+| `AuthorizationFailure` | AuthorizationFailure (sealed: Organization and Missing with Kind ROLE, ORG_ROLE, PERMISSION) | Available |
+| `AuthorizationInit` | the Authorization record's constructor | Available |
+| `OrganizationContext` | OrganizationContext (record) | Available |
+| `OrganizationMatch` | OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug) | Available |
+| `OrganizationRequirement` | OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is) | Available |
+| `RequireConditions` | RequireConditions (record with a builder); ResourceServer.authenticate(HttpRequest, RequireConditions) and ResourceServer.authorize | Available |
 | `AccessDeniedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
 | `AccountSelectionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
 | `AuthorizationPendingError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
@@ -336,11 +336,11 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `CheckPermissionsOptions` | PermissionChecker.builder(endpoint) (transport, timeout) and the arguments of PermissionChecker.check | Available |
 | `CheckPermissionsResult` | CheckPermissionsResult (record; allowed(String)) | Available |
 | `CheckResource` | CheckResource (record) | Available |
-| `Authorization` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `authorizationFromClaims` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationMatch` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OrganizationRequirement` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `Authorization` | Authorization (record; Authorization.of(Token) on the resource server) | Available |
+| `authorizationFromClaims` | Authorization.fromClaims(Map, Scope) | Available |
+| `OrganizationContext` | OrganizationContext (record) | Available |
+| `OrganizationMatch` | OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug) | Available |
+| `OrganizationRequirement` | OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is) | Available |
 | `isLocalOAuth2Error` | instanceof OAuth2Exception | Available |
 | `isOAuth2Error` | instanceof OAuth2Exception or UpstreamOAuth2Exception | Available |
 | `isUpstreamOAuth2Error` | instanceof UpstreamOAuth2Exception | Available |

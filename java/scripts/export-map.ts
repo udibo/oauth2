@@ -125,6 +125,14 @@ const implemented: Record<string, string> = {
   ResourceServerServices: "the TokenReader passed to ResourceServer.builder",
   ResourceServerContext: "ResourceServer.Builder.origin; per-request services are separate ResourceServer instances",
   AuthenticatedContext: "the Token<C, U> ResourceServer.authenticate returns",
+  Authorization: "Authorization (record; Authorization.of(Token) on the resource server)",
+  authorizationFromClaims: "Authorization.fromClaims(Map, Scope)",
+  AuthorizationInit: "the Authorization record's constructor",
+  AuthorizationFailure: "AuthorizationFailure (sealed: Organization and Missing with Kind ROLE, ORG_ROLE, PERMISSION)",
+  OrganizationContext: "OrganizationContext (record)",
+  OrganizationMatch: "OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug)",
+  OrganizationRequirement: "OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is)",
+  RequireConditions: "RequireConditions (record with a builder); ResourceServer.authenticate(HttpRequest, RequireConditions) and ResourceServer.authorize",
   checkPermissions: "PermissionChecker.check(Secret accessToken, List<String> permissions, CheckResource resource)",
   CheckPermissionsOptions: "PermissionChecker.builder(endpoint) (transport, timeout) and the arguments of PermissionChecker.check",
   CheckPermissionsResult: "CheckPermissionsResult (record; allowed(String))",
@@ -180,7 +188,6 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   }
   if (/^Bff/.test(name) || name === "VerifyIssuerOptions") return ["Pending", issue(748)];
   if (/^(AuthorizationServer|AuthorizationCode)/.test(name)) return ["Pending", issue(742)];
-  if (/^(Authorization|authorizationFromClaims|Organization)/.test(name)) return ["Pending", issue(739)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];
   if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
     return ["Pending", issue(739)];

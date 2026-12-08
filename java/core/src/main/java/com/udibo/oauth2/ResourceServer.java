@@ -180,6 +180,51 @@ public final class ResourceServer<C extends Client, U extends User> {
   }
 
   /**
+   * Authenticates a request and checks a route's conditions: the scope through {@link
+   * #authenticate(HttpRequest, Scope)}, then {@link #authorize}.
+   *
+   * @param request the request, as for {@link #authenticate(HttpRequest)}
+   * @param conditions the route's conditions; without a scope the server's required scope applies
+   * @return the verified token
+   * @throws OAuth2Exception the refusal: an authentication refusal, {@code insufficient_scope}, or
+   *     {@code insufficient_permissions}
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the token reader or replay store fails
+   */
+  public Token<C, U> authenticate(HttpRequest request, RequireConditions conditions)
+      throws Exception {
+    Scope scope = conditions.scope();
+    Token<C, U> token = authenticate(request, scope != null ? scope : requiredScope);
+    authorize(token, conditions);
+    return token;
+  }
+
+  /**
+   * Throws unless an authenticated token meets every condition, for a handler that authenticates on
+   * its own. A scope condition fails as {@code insufficient_scope} with its challenge; any other
+   * failed condition is a 403 {@code insufficient_permissions} naming it, without a challenge.
+   *
+   * @param token the verified token
+   * @param conditions the conditions
+   * @return the token's {@link Authorization}
+   * @throws OAuth2Exception when a condition is not met
+   */
+  public Authorization authorize(Token<C, U> token, RequireConditions conditions) {
+    Scope scope = conditions.scope();
+    if (scope != null && !hasScope(token, scope)) {
+      throw refusal(ErrorCode.Standard.INSUFFICIENT_SCOPE, scope);
+    }
+    Authorization authorization = Authorization.of(token);
+    AuthorizationFailure failure = authorization.unmet(conditions);
+    if (failure != null) {
+      throw OAuth2Exception.builder(ErrorCode.Standard.INSUFFICIENT_PERMISSIONS)
+          .description(failure.description())
+          .build();
+    }
+    return authorization;
+  }
+
+  /**
    * Whether a token's scope satisfies {@code required}, by the server's scope policy: an empty
    * requirement is always met, an empty or absent grant never meets one, and otherwise {@link
    * Builder#scopeSatisfies} decides (set containment by default).
