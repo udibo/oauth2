@@ -77,7 +77,8 @@ public final class Jwk {
 
   /**
    * Imports a public key for verification. The algorithm is the key's {@code alg} member when it
-   * has one; otherwise ES256 for a P-256 key and RS256 for an RSA key.
+   * has one; otherwise ES256 for a P-256 key and RS256 for an RSA key. An {@code AKP} key must name
+   * its ML-DSA parameter set, and needs JDK 24 or later.
    *
    * @param jwk the key's members
    * @return the key
@@ -106,7 +107,7 @@ public final class Jwk {
               checkRsa(rsa.getModulus(), rsa.getPublicExponent());
               yield rsa;
             }
-            default -> throw new IllegalArgumentException("unsupported JWS algorithm");
+            default -> MlDsa.publicKey(alg, Base64Url.decodeStrict(string(jwk, "pub")));
           };
       return new JwsKey(alg, optionalString(jwk, "kid"), key);
     } catch (GeneralSecurityException e) {
@@ -145,7 +146,7 @@ public final class Jwk {
                             unsigned(jwk, "dp"),
                             unsigned(jwk, "dq"),
                             unsigned(jwk, "qi")));
-            default -> throw new IllegalArgumentException("unsupported JWS algorithm");
+            default -> MlDsa.privateKey(pub.alg(), Base64Url.decodeStrict(string(jwk, "priv")));
           };
       return new JwsKey(pub.alg(), pub.kid(), key);
     } catch (GeneralSecurityException e) {
@@ -159,6 +160,7 @@ public final class Jwk {
         switch (kty) {
           case "EC" -> "P-256".equals(optionalString(jwk, "crv")) ? "ES256" : null;
           case "RSA" -> "RS256";
+          case "AKP" -> alg != null && MlDsa.PARAMS.containsKey(alg) ? alg : null;
           default -> null;
         };
     if (implied == null || (alg != null && !alg.equals(implied))) {

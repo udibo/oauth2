@@ -18,7 +18,8 @@ import org.jspecify.annotations.Nullable;
 /** Compact JWS (RFC 7515) signing and verification for the library's allow-listed algorithms. */
 public final class Jws {
   /** The algorithms this layer signs and verifies. */
-  public static final Set<String> ALGORITHMS = Set.of("ES256", "RS256");
+  public static final Set<String> ALGORITHMS =
+      Set.of("ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87");
 
   private Jws() {}
 
@@ -79,7 +80,13 @@ public final class Jws {
       if (!key.alg().equals(header.get("alg")) || header.containsKey("crit")) {
         return Optional.empty();
       }
-      if (key.alg().equals("ES256") && signatureBytes.length != 64) {
+      int expected =
+          key.alg().equals("ES256")
+              ? 64
+              : MlDsa.PARAMS.containsKey(key.alg())
+                  ? MlDsa.params(key.alg()).signatureBytes()
+                  : signatureBytes.length;
+      if (signatureBytes.length != expected) {
         return Optional.empty();
       }
       Signature signature = Signature.getInstance(javaAlgorithm(key.alg()));
@@ -111,6 +118,7 @@ public final class Jws {
     return switch (alg) {
       case "ES256" -> "SHA256withECDSAinP1363Format";
       case "RS256" -> "SHA256withRSA";
+      case "ML-DSA-44", "ML-DSA-65", "ML-DSA-87" -> "ML-DSA";
       default -> throw new IllegalArgumentException("unsupported JWS algorithm");
     };
   }
