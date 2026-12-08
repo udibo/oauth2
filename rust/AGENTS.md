@@ -73,11 +73,15 @@ build; set it locally to match.
   own crates pass by exact name (`UDIBO_CRATES`), as `@udibo/*` does in pnpm.
 - `Cargo.lock` is committed, so CI and contributors build the same graph.
 - Breaking changes are expected before 1.0. release-plz runs
-  cargo-semver-checks against crates.io when it opens a release pull request
-  and picks the version bump from it; pull request CI does not run it.
-- Releases go through release-plz (`release-plz.toml`,
-  `.github/workflows/rust-release.yml`) and stay off until the repository
-  variable `RUST_RELEASE_ENABLED` is `true`. Never publish by hand or set that
+  cargo-semver-checks against crates.io when it releases and picks the
+  version bump from it; pull request CI does not run it.
+- Releases are automatic, like TypeScript's: after Rust CI passes on main,
+  `.github/workflows/rust-release.yml` bumps each crate with a `feat`, `fix`,
+  `perf`, `revert`, `chore(deps)` or breaking commit since its last release
+  (`release-plz.toml`), commits the versions and `CHANGELOG.md` files, and
+  publishes. `test:`, `ci:`, `docs:` and other `chore:` commits release
+  nothing. Releases stay off unless the repository variable
+  `RUST_RELEASE_ENABLED` is `true`. Never publish by hand or change that
   variable without an explicit request. Rust commits never cut a TypeScript
   release: semantic-release counts only `typescript/`, `spec/` and
   `conformance/`.
