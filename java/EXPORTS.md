@@ -196,7 +196,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenPolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
-| `ClientService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `ClientService` | ClientService (interface; methods throw Exception) | Available |
 | `AuthorizationCodeServiceDefaults` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `authorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `AuthorizationCodeServiceDefaultsOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -204,7 +204,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DeviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DeviceAuthorizationService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `deviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `UserService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `UserService` | UserService (interface; methods throw Exception) | Available |
 | `AuthorizationCode` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizeParameters` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationRequest` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
@@ -829,14 +829,14 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ManualClock` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `MemoryAuthorizationCodeService` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `MemoryAuthorizationCodeServiceOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryClientService` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryClientServiceOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `MemoryClientService` | udibo-oauth2-testing: testing.MemoryClientService | Available |
+| `MemoryClientServiceOptions` | MemoryClientService.create(UserService) and register(client, secret, userId) | Available |
 | `MemoryDeviceAuthorizationService` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `MemoryDeviceAuthorizationServiceOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `MemoryTokenStore` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `MemoryTokenStoreOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryUserService` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryUserServiceOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `MemoryUserService` | udibo-oauth2-testing: testing.MemoryUserService | Available |
+| `MemoryUserServiceOptions` | MemoryUserService.register(user, username, password) | Available |
 | `MemoryUserShape` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `createMemoryAuthorizationServer` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `CreateMemoryAuthorizationServerOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
@@ -869,10 +869,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `runUserServiceContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `UserServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `ClientServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runClientServiceContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runUserServiceContractTests` | udibo-oauth2-testing: implement testing.contract.UserServiceContract (JUnit test interface) | Available |
+| `UserServiceContractOptions` | UserServiceContract.newService(), addUser and user(int) | Available |
+| `ClientServiceContractOptions` | ClientServiceContract.Fixture, client(int) and user(int) | Available |
+| `runClientServiceContractTests` | udibo-oauth2-testing: implement testing.contract.ClientServiceContract (JUnit test interface) | Available |
 | `ContractTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runTokenStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
