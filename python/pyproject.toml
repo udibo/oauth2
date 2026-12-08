@@ -32,8 +32,9 @@ classifiers = [
   "Typing :: Typed",
 ]
 
-# Extras (fastapi, django, flask, identity, cli) are added as each one lands.
+# Extras (django, flask, identity, cli) are added as each one lands.
 [project.optional-dependencies]
+fastapi = ["fastapi>=0.115"]
 testing = ["pytest>=8.4", "pytest-asyncio>=1.2"]
 
 [project.entry-points.pytest11]
@@ -60,6 +61,9 @@ udibo-http-error = { git = "https://github.com/udibo/http-error", subdirectory =
 
 [dependency-groups]
 dev = [
+  "fastapi>=0.115",
+  "httpx>=0.28",
+  "python-multipart>=0.0.20",
   "hypothesis>=6.140",
   "mypy>=1.18",
   "pip-audit>=2.9",

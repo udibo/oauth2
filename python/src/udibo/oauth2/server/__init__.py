@@ -2,8 +2,9 @@
 
 The service protocols an authorization server is built from are here, with
 redirect URI registration and matching, the resource server's token readers
-(JWT access tokens against a JWKS, introspection, or both) and DPoP proof
-verification; the servers follow in later releases.
+(JWT access tokens against a JWKS, introspection, or both), DPoP proof
+verification and the :class:`ResourceServer`; the authorization server
+follows in a later release.
 :mod:`udibo.oauth2.server.public_suffix` holds the
 bundled Public Suffix List, kept separate so a server that never accepts
 wildcard redirect URIs does not load it.
@@ -39,6 +40,16 @@ from udibo.oauth2.server.redirect_uri import (
     check_redirect_uri_pattern,
     is_redirect_uri_pattern,
     match_redirect_uri,
+)
+from udibo.oauth2.server.resource_server import (
+    ASGI_CONTEXT_KEY,
+    ASGI_SERVER_KEY,
+    BEARER_TOKEN,
+    DPOP_TOKEN,
+    AuthenticatedContext,
+    ResourceServer,
+    ResourceServerContext,
+    ResourceServerServices,
 )
 from udibo.oauth2.server.services import (
     AcceptScope,
@@ -77,14 +88,19 @@ from udibo.oauth2.server.services import (
 )
 
 __all__ = [
+    "ASGI_CONTEXT_KEY",
+    "ASGI_SERVER_KEY",
+    "BEARER_TOKEN",
     "DEFAULT_INTROSPECTION_TIMEOUT",
     "DEFAULT_JWKS_CACHE_MAX_AGE",
     "DEFAULT_JWKS_FETCH_TIMEOUT",
     "DEFAULT_JWKS_MIN_FETCH_INTERVAL",
     "DPOP_SIGNING_ALGORITHMS",
+    "DPOP_TOKEN",
     "AcceptScope",
     "AccessTokenExtensions",
     "AccessTokenRequest",
+    "AuthenticatedContext",
     "AuthorizationCodeService",
     "AuthorizationCodeServiceDefaults",
     "AuthorizationCodeTokenStore",
@@ -116,6 +132,9 @@ __all__ = [
     "RejectScope",
     "ResourcePolicy",
     "ResourcePolicyContext",
+    "ResourceServer",
+    "ResourceServerContext",
+    "ResourceServerServices",
     "ScopeDecision",
     "TokenGenerator",
     "TokenPolicy",
