@@ -228,10 +228,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `verifyCodeChallenge` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `ChallengeMethod` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `ChallengeMethods` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `encodeBasicAuth` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `parseBasicAuth` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `tryParseBasicAuth` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `BasicAuth` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `encodeBasicAuth` | BasicAuth.encode(String, Secret) and BasicAuth.encode(String, String) | Available |
+| `parseBasicAuth` | BasicAuth.parse(String) | Available |
+| `tryParseBasicAuth` | BasicAuth.tryParse(String) | Available |
+| `BasicAuth` | BasicAuth (record; pass is a Secret) | Available |
 | `checkRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `isRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `matchRedirectUri` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |

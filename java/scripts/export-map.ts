@@ -22,6 +22,10 @@ const implemented: Record<string, string> = {
   Secret: "Secret",
   SECRET_PLACEHOLDER: "Secret.PLACEHOLDER",
   isSecretPlaceholder: "Secret.isPlaceholder(String)",
+  BasicAuth: "BasicAuth (record; pass is a Secret)",
+  parseBasicAuth: "BasicAuth.parse(String)",
+  tryParseBasicAuth: "BasicAuth.tryParse(String)",
+  encodeBasicAuth: "BasicAuth.encode(String, Secret) and BasicAuth.encode(String, String)",
   TokenTypeHint: "TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints)",
 };
 
