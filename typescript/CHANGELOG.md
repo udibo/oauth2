@@ -1,3 +1,9 @@
+## [0.114.8](https://github.com/udibo/oauth2/compare/0.114.7...0.114.8) (2026-12-08)
+
+### Bug Fixes
+
+* **adapters:** refuse a repeated Host header and a host name ending in a dot ([#845](https://github.com/udibo/oauth2/issues/845)) ([e5d51e6](https://github.com/udibo/oauth2/commit/e5d51e63db371546d1e834e32a1088750b22a0da))
+
 ## [0.114.7](https://github.com/udibo/oauth2/compare/0.114.6...0.114.7) (2026-12-08)
 
 ### Bug Fixes
