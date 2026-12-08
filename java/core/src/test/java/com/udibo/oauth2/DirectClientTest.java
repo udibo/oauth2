@@ -98,7 +98,7 @@ class DirectClientTest {
             DirectClient.builder("app").endpoint("authorization_endpoint", ISSUER + "/a").build());
     assertThrows(
         IllegalArgumentException.class,
-        () -> DirectClient.builder("app").endpoint("jwks_uri", ISSUER + "/jwks"));
+        () -> DirectClient.builder("app").endpoint("registration_endpoint", ISSUER + "/r"));
     assertThrows(
         IllegalArgumentException.class,
         () ->

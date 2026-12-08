@@ -270,15 +270,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `BaseLoginOptions` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
-| `BaseOptions` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
-| `LoginRedirect` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
-| `LogoutOptions` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
-| `LogoutRedirect` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
-| `OAuth2Client` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
-| `SessionState` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
-| `SIGNED_OUT` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
-| `UserInfoClaims` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `BaseLoginOptions` | the returnTo argument of OAuth2Client.login | Available |
+| `BaseOptions` | DirectClient.Builder.transport | Available |
+| `LoginRedirect` | the String OAuth2Client.login returns | Available |
+| `LogoutOptions` | the returnTo argument of OAuth2Client.logout | Available |
+| `LogoutRedirect` | the String (or null) OAuth2Client.logout returns | Available |
+| `OAuth2Client` | OAuth2Client (interface); ClientSession.applicationClient returns the direct one | Available |
+| `SessionState` | SessionState (record; sessionExpiresIn is a Duration) | Available |
+| `SIGNED_OUT` | SessionState.SIGNED_OUT | Available |
+| `UserInfoClaims` | Map<String, Object> (verified ID token claims or DirectClient.userInfo) | Available |
 | `BffClient` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `BffClientOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `BffEndpoints` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |

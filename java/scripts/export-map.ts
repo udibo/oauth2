@@ -133,6 +133,15 @@ const implemented: Record<string, string> = {
   OrganizationMatch: "OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug)",
   OrganizationRequirement: "OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is)",
   RequireConditions: "RequireConditions (record with a builder); ResourceServer.authenticate(HttpRequest, RequireConditions) and ResourceServer.authorize",
+  OAuth2Client: "OAuth2Client (interface); ClientSession.applicationClient returns the direct one",
+  SessionState: "SessionState (record; sessionExpiresIn is a Duration)",
+  SIGNED_OUT: "SessionState.SIGNED_OUT",
+  UserInfoClaims: "Map<String, Object> (verified ID token claims or DirectClient.userInfo)",
+  BaseLoginOptions: "the returnTo argument of OAuth2Client.login",
+  BaseOptions: "DirectClient.Builder.transport",
+  LoginRedirect: "the String OAuth2Client.login returns",
+  LogoutOptions: "the returnTo argument of OAuth2Client.logout",
+  LogoutRedirect: "the String (or null) OAuth2Client.logout returns",
   checkPermissions: "PermissionChecker.check(Secret accessToken, List<String> permissions, CheckResource resource)",
   CheckPermissionsOptions: "PermissionChecker.builder(endpoint) (transport, timeout) and the arguments of PermissionChecker.check",
   CheckPermissionsResult: "CheckPermissionsResult (record; allowed(String))",
@@ -185,9 +194,6 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
   if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
   if (specifier.includes("/identity")) return ["Pending", issue(745)];
-  if (/^(OAuth2Client|SessionState|SIGNED_OUT|UserInfoClaims|BaseLoginOptions|BaseOptions|LoginRedirect|LogoutOptions|LogoutRedirect)$/.test(name)) {
-    return ["Pending", issue(834)];
-  }
   if (/^Bff/.test(name) || name === "VerifyIssuerOptions") return ["Pending", issue(748)];
   if (/^(AuthorizationServer|AuthorizationCode)/.test(name)) return ["Pending", issue(742)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];
