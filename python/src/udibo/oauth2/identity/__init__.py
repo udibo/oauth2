@@ -13,6 +13,17 @@ from udibo.oauth2.identity.lockout import (
 )
 from udibo.oauth2.identity.mfa import MemoryMfaStore, MfaStore, MfaTotpRecord
 from udibo.oauth2.identity.otp import MemoryOtpStore, OtpRecord, OtpStore
+from udibo.oauth2.identity.passkeys import (
+    MemoryPasskeyChallengeStore,
+    MemoryPasskeyStore,
+    Passkey,
+    PasskeyAddResult,
+    PasskeyCeremony,
+    PasskeyChallenge,
+    PasskeyChallengeStore,
+    PasskeyStore,
+    PasskeyUse,
+)
 from udibo.oauth2.identity.rate_limit import MemoryRateLimitStore, RateLimitStore, RateLimitWindow
 from udibo.oauth2.identity.token_flow import (
     MemoryTokenFlowStore,
@@ -29,12 +40,21 @@ __all__ = [
     "MemoryLockoutStore",
     "MemoryMfaStore",
     "MemoryOtpStore",
+    "MemoryPasskeyChallengeStore",
+    "MemoryPasskeyStore",
     "MemoryRateLimitStore",
     "MemoryTokenFlowStore",
     "MfaStore",
     "MfaTotpRecord",
     "OtpRecord",
     "OtpStore",
+    "Passkey",
+    "PasskeyAddResult",
+    "PasskeyCeremony",
+    "PasskeyChallenge",
+    "PasskeyChallengeStore",
+    "PasskeyStore",
+    "PasskeyUse",
     "RateLimitStore",
     "RateLimitWindow",
     "TokenFlowRecord",

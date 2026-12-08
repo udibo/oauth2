@@ -22,23 +22,6 @@ ids:
   - listable-session-service/removes-revoked-sessions-from-authoritative
   # otp-store
   - otp-store/emailotpservice-over-store/leaves-no-older-code-redeemable
-  # passkey-challenge-store
-  - passkey-challenge-store/returns-stored-challenge-once
-  - passkey-challenge-store/returns-undefined-unknown-ceremony
-  - passkey-challenge-store/hands-challenge-exactly-several-concurrent
-  # passkey-store
-  - passkey-store/stores-returns-passkey-fields-intact
-  - passkey-store/stores-post-quantum-sized-public
-  - passkey-store/lists-users-passkeys-oldest-first
-  - passkey-store/refuses-credential-id-already-registered
-  - passkey-store/treats-credential-id-unique-across
-  - passkey-store/refuses-record-use-removed-passkey
-  - passkey-store/refuses-passkey-over-per-user
-  - passkey-store/holds-per-user-limit-under
-  - passkey-store/adds-passkey-same-credential-races
-  - passkey-store/records-use-only-sign-count
-  - passkey-store/lets-several-concurrent-uses-same
-  - passkey-store/renames-removes-only-owners-passkey
   # revocable-session-service
   - revocable-session-service/reports-zero-users-without-sessions
   - revocable-session-service/revokes-all-selected-users-sessions

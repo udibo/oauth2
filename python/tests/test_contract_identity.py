@@ -8,10 +8,14 @@ from udibo.oauth2.identity import (
     MemoryLockoutStore,
     MemoryMfaStore,
     MemoryOtpStore,
+    MemoryPasskeyChallengeStore,
+    MemoryPasskeyStore,
     MemoryRateLimitStore,
     MemoryTokenFlowStore,
     MfaStore,
     OtpStore,
+    PasskeyChallengeStore,
+    PasskeyStore,
     RateLimitStore,
     TokenFlowStore,
 )
@@ -19,6 +23,8 @@ from udibo.oauth2.testing.contract import (
     LockoutStoreContract,
     MfaStoreContract,
     OtpStoreContract,
+    PasskeyChallengeStoreContract,
+    PasskeyStoreContract,
     RateLimitStoreContract,
     TokenFlowStoreContract,
 )
@@ -54,3 +60,13 @@ class TestOneCodeOtpStore(OtpStoreContract):
 
     async def make_store(self) -> OtpStore:
         return OneCodeOtpStore()
+
+
+class TestMemoryPasskeyStore(PasskeyStoreContract):
+    async def make_store(self) -> PasskeyStore:
+        return MemoryPasskeyStore()
+
+
+class TestMemoryPasskeyChallengeStore(PasskeyChallengeStoreContract):
+    async def make_store(self) -> PasskeyChallengeStore:
+        return MemoryPasskeyChallengeStore()

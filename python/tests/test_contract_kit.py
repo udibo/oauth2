@@ -1330,3 +1330,62 @@ def test_fails_an_otp_store_that_reads_then_writes(pytester: pytest.Pytester) ->
             "test_record_attempt_gives_concurrent_guesses_their_own_count",
         ],
     )
+
+
+def test_fails_passkey_stores_that_read_then_write(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.identity import (
+            MemoryPasskeyChallengeStore,
+            MemoryPasskeyStore,
+            PasskeyAddResult,
+        )
+        from udibo.oauth2.testing.contract import (
+            PasskeyChallengeStoreContract,
+            PasskeyStoreContract,
+        )
+
+        class ReadThenWrite(MemoryPasskeyStore):
+            async def add_passkey(self, passkey, limit, /):
+                held = await self.list_passkeys(passkey.user_id)
+                exists = await self.find_passkey(passkey.credential_id)
+                await asyncio.sleep(0)
+                if exists is not None:
+                    return PasskeyAddResult.DUPLICATE
+                if len(held) >= limit:
+                    return PasskeyAddResult.LIMIT_REACHED
+                self._passkeys[passkey.credential_id] = passkey
+                return PasskeyAddResult.ADDED
+
+            async def record_use(self, credential_id, use, /):
+                passkey = await self.find_passkey(credential_id)
+                await asyncio.sleep(0)
+                if passkey is None or passkey.sign_count != use.previous_sign_count:
+                    return False
+                self._passkeys[credential_id] = replace(passkey, sign_count=use.sign_count)
+                return True
+
+        class ReadThenDelete(MemoryPasskeyChallengeStore):
+            async def take(self, ceremony_id, /):
+                challenge = self._challenges.get(ceremony_id)
+                await asyncio.sleep(0)
+                self._challenges.pop(ceremony_id, None)
+                return challenge
+
+        class TestBroken(PasskeyStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+
+        class TestBrokenChallenges(PasskeyChallengeStoreContract):
+            async def make_store(self):
+                return ReadThenDelete()
+        """,
+        [
+            "TestBroken::test_holds_the_limit_under_concurrent_registration",
+            "TestBroken::test_adds_once_when_a_credential_races_itself",
+            "TestBroken::test_lets_one_concurrent_use_at_a_count_win",
+            "TestBrokenChallenges::test_hands_a_challenge_to_one_concurrent_taker",
+        ],
+    )
