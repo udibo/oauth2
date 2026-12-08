@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 223 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 229 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -371,13 +371,13 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `IdentifierLookups` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `CreatedToken` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `CreateTokenOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryTokenFlowStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MemoryTokenFlowStore` | `udibo.oauth2.identity.MemoryTokenFlowStore` | Available |
 | `ResolvedToken` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TokenFlowRecord` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `TokenFlowRecord` | `udibo.oauth2.identity.TokenFlowRecord` | Available |
 | `TokenFlowService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `TokenFlowServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TokenFlowStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TokenPurpose` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `TokenFlowStore` | `udibo.oauth2.identity.TokenFlowStore` | Available |
+| `TokenPurpose` | `udibo.oauth2.identity.TokenPurpose` | Available |
 | `TokenStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `buildResetUrl` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `buildSignInUrl` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -912,8 +912,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `PasskeyStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runPasskeyChallengeStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runPasskeyStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runTokenFlowStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenFlowStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runTokenFlowStoreContractTests` | subclass `udibo.oauth2.testing.contract.TokenFlowStoreContract` as a pytest class | Available |
+| `TokenFlowStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenFlowStoreContract` | Available |
 | `OtpStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runOtpStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `RateLimitStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.RateLimitStoreContract` | Available |

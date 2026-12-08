@@ -1155,3 +1155,49 @@ def test_fails_a_lockout_store_that_reads_then_writes(pytester: pytest.Pytester)
             "test_release_takes_back_one_per_concurrent_release",
         ],
     )
+
+
+def test_fails_a_token_flow_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.testing.contract import TokenFlowStoreContract
+
+        class ReadThenWrite:
+            def __init__(self):
+                self.records = {}
+
+            async def save(self, record, /):
+                self.records[record.token_hash] = record
+
+            async def get(self, token_hash, /):
+                return self.records.get(token_hash)
+
+            async def mark_consumed(self, token_hash, consumed_at, /):
+                record = self.records.get(token_hash)
+                await asyncio.sleep(0)
+                if record is None or record.consumed_at is not None:
+                    return False
+                self.records[token_hash] = replace(record, consumed_at=consumed_at)
+                return True
+
+            async def delete_by_subject(self, purpose, subject, /):
+                for key, record in list(self.records.items()):
+                    if record.purpose == purpose and record.subject == subject and record.consumed_at is None:
+                        del self.records[key]
+
+            async def replace_pending(self, record, /):
+                await self.delete_by_subject(record.purpose, record.subject)
+                await asyncio.sleep(0)
+                self.records[record.token_hash] = record
+
+        class TestBroken(TokenFlowStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        [
+            "test_mark_consumed_claims_once_among_racers",
+            "test_replace_pending_leaves_one_pending_among_racers",
+        ],
+    )

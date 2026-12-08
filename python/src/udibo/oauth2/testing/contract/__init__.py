@@ -56,6 +56,7 @@ from udibo.oauth2.testing.contract.token_exchange import (
     TokenExchangeContract,
     TokenExchangeServices,
 )
+from udibo.oauth2.testing.contract.token_flow_store import TokenFlowStoreContract
 from udibo.oauth2.testing.contract.token_policy import TokenGeneratorContract, TokenPolicyContract
 from udibo.oauth2.testing.contract.token_reader import TokenReaderContract, TokenReaderFixture
 from udibo.oauth2.testing.contract.token_rotation import (
@@ -94,6 +95,7 @@ __all__ = [
     "RateLimitStoreContract",
     "TokenExchangeContract",
     "TokenExchangeServices",
+    "TokenFlowStoreContract",
     "TokenGeneratorContract",
     "TokenPolicyContract",
     "TokenReaderContract",
