@@ -99,7 +99,7 @@ markers = ["contract(id): a shared store contract case from conformance/contract
 
 [tool.coverage.run]
 branch = true
-source = ["udibo.oauth2"]
+source = ["src/udibo/oauth2"]
 
 [tool.coverage.report]
 fail_under = 95
