@@ -125,15 +125,6 @@ ids:
   - passkey-store/records-use-only-sign-count
   - passkey-store/lets-several-concurrent-uses-same
   - passkey-store/renames-removes-only-owners-passkey
-  # rate-limit-store
-  - rate-limit-store/increment/opens-window-count-1-ends
-  - rate-limit-store/increment/counts-up-within-window-without
-  - rate-limit-store/increment/opens-fresh-window-once-previous
-  - rate-limit-store/increment/counts-each-key-own
-  - rate-limit-store/increment/gives-every-concurrent-hit-own
-  - rate-limit-store/reset/sends-key-back-fresh-window
-  - rate-limit-store/reset/clears-only-key-given
-  - rate-limit-store/reset/no-op-key-no-counter
   # revocable-session-service
   - revocable-session-service/reports-zero-users-without-sessions
   - revocable-session-service/revokes-all-selected-users-sessions

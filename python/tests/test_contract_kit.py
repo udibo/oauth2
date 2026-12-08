@@ -1056,3 +1056,33 @@ def test_fails_a_dpop_replay_store_that_reads_then_writes(pytester: pytest.Pytes
         """,
         ["test_lets_one_concurrent_spend_succeed"],
     )
+
+
+def test_fails_a_rate_limit_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.identity import RateLimitWindow
+        from udibo.oauth2.testing.contract import RateLimitStoreContract
+
+        class ReadThenWrite:
+            def __init__(self):
+                self.buckets = {}
+
+            async def increment(self, key, window, now, /):
+                count, reset_at = self.buckets.get(key, (0, now + window))
+                if reset_at <= now:
+                    count, reset_at = 0, now + window
+                await asyncio.sleep(0)
+                self.buckets[key] = (count + 1, reset_at)
+                return RateLimitWindow(count + 1, reset_at)
+
+            async def reset(self, key, /):
+                self.buckets.pop(key, None)
+
+        class TestBroken(RateLimitStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        ["test_gives_every_concurrent_hit_its_own_count"],
+    )
