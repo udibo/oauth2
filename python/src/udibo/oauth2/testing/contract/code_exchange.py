@@ -104,9 +104,9 @@ class CodeExchangeContract(ModelFactory[ClientT, UserT]):
     clock: ClassVar[Clock] = SYSTEM_CLOCK
     exchange_awaits_barrier: ClassVar[bool] = True
     blocked_after: ClassVar[float] = 0.1
+    """Seconds a held case waits for a racing call to block before it releases the hold."""
     revoke_code_checks_verifier: ClassVar[bool] = True
     supported_resource: ClassVar[str | None] = None
-    runs_independent_handles: ClassVar[bool] = False
 
     async def make_services(
         self, barriers: CodeExchangeBarriers
@@ -118,14 +118,20 @@ class CodeExchangeContract(ModelFactory[ClientT, UserT]):
         """Register ``user`` with ``password``."""
         raise NotImplementedError
 
-    async def add_client(self, service: ClientService[ClientT, UserT], client: ClientT) -> None:
-        """Register ``client`` as a public client."""
+    async def add_client(
+        self,
+        service: ClientService[ClientT, UserT],
+        client: ClientT,
+        secret: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> None:
+        """Register ``client``; the suite registers public clients, without a secret."""
         raise NotImplementedError
 
     async def open_handle(
         self, services: CodeExchangeServices[ClientT, UserT]
     ) -> CodeExchangeServices[ClientT, UserT]:
-        """Open another handle on the store ``services`` uses. Set :attr:`runs_independent_handles`."""
+        """Open another handle on the store ``services`` uses."""
         raise NotImplementedError
 
     async def close_handle(self, services: CodeExchangeServices[ClientT, UserT]) -> None:
@@ -291,16 +297,14 @@ class CodeExchangeContract(ModelFactory[ClientT, UserT]):
         assert await self._live(fixture, [token]) == []
 
     async def test_revoke_code_ignores_the_presented_verifier(self) -> None:
-        """revoke_code ignores the presented verifier (revoke_code_checks_verifier is False) [contract:code-exchange/revokecode-ignores-presented-verifier-replay]."""
+        """Names the gap of a store whose revoke_code ignores the presented verifier; never passes [contract:code-exchange/revokecode-ignores-presented-verifier-replay]."""
         if self.revoke_code_checks_verifier:
             pytest.skip("the store checks the presented verifier, as it should")
-        fixture = await self._fixture()
-        code = await self._saved_code(fixture)
-        token = self._token_for(fixture, code)
-        await self._exchange(fixture, code, token)
-        other = sha256_hash(generate_code_verifier())
-        assert await fixture.tokens.revoke_code(code.code.expose(), fixture.client, other) is True
-        assert await self._live(fixture, [token]) == []
+        pytest.skip(
+            "revoke_code ignores the presented verifier: a replay that names a public client,"
+            " with any verifier, revokes the token exchange_code saved"
+            " (revoke_code_checks_verifier is False)"
+        )
 
     async def test_refuses_a_claimed_or_unknown_code(self) -> None:
         """Refuses a code that was already claimed or never stored, persisting nothing [contract:code-exchange/refuses-code-was-already-claimed]."""
@@ -438,12 +442,16 @@ class CodeExchangeContract(ModelFactory[ClientT, UserT]):
         retry = self._token_for(fixture, code)
         retried = await self._exchange(fixture, code, retry)
         assert retried is not None, "a failed exchange must release the code"
+        assert retried.access_token.expose() == retry.access_token.expose()
 
     # Independent handles
 
+    def _runs_handles(self) -> bool:
+        return type(self).open_handle is not CodeExchangeContract.open_handle
+
     def _require_handles(self) -> None:
-        if not self.runs_independent_handles:
-            pytest.skip("runs_independent_handles is False")
+        if not self._runs_handles():
+            pytest.skip("open_handle is not implemented")
 
     async def _with_handles(
         self,
@@ -472,8 +480,8 @@ class CodeExchangeContract(ModelFactory[ClientT, UserT]):
         return await self._with_handles(fixture, 1, save)
 
     async def test_independent_handles_not_covered(self) -> None:
-        """Not run across independent handles (runs_independent_handles is False) [contract:code-exchange/independent-handles-not-covered]."""
-        if self.runs_independent_handles:
+        """Not run across independent handles (open_handle is not implemented) [contract:code-exchange/independent-handles-not-covered]."""
+        if self._runs_handles():
             pytest.skip("the independent-handle cases run")
         pytest.skip("a code's survival and single redemption across workers is not covered")
 

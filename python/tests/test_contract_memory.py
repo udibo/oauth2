@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import ClassVar
 
+from tests import _sqlite_stores
 from tests._locking_stores import (
     locking_code_exchange_services,
     locking_device_code_exchange_services,
@@ -151,26 +152,11 @@ class TestMemoryTokenStore(_MemoryRegistration, TokenStoreContract[Client, User]
         )
 
 
-class _CodeExchangeRegistration(_MemoryRegistration):
-    async def add_client(  # type: ignore[override]
-        self, service: ClientService[Client, User], client: Client
-    ) -> None:
-        await super().add_client(service, client)
-
-
-class TestMemoryCodeExchange(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+class TestMemoryCodeExchange(_MemoryRegistration, CodeExchangeContract[Client, User]):
     """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
 
     exchange_awaits_barrier: ClassVar[bool] = False
     supported_resource: ClassVar[str | None] = "https://api.example.com/"
-
-    runs_independent_handles: ClassVar[bool] = True
-
-    async def open_handle(
-        self, services: CodeExchangeServices[Client, User]
-    ) -> CodeExchangeServices[Client, User]:
-        """Every worker shares one in-process store, so a handle is the store itself."""
-        return services
 
     async def make_services(
         self, barriers: CodeExchangeBarriers
@@ -187,7 +173,7 @@ class TestMemoryCodeExchange(_CodeExchangeRegistration, CodeExchangeContract[Cli
         )
 
 
-class TestLockingCodeExchange(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+class TestLockingCodeExchange(_MemoryRegistration, CodeExchangeContract[Client, User]):
     """A store that awaits between its claim and its insert, held there by the barrier."""
 
     async def make_services(
@@ -196,14 +182,10 @@ class TestLockingCodeExchange(_CodeExchangeRegistration, CodeExchangeContract[Cl
         return locking_code_exchange_services(barriers)
 
 
-class TestMemoryDeviceCodeExchange(
-    _CodeExchangeRegistration, DeviceCodeExchangeContract[Client, User]
-):
+class TestMemoryDeviceCodeExchange(_MemoryRegistration, DeviceCodeExchangeContract[Client, User]):
     """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
 
     exchange_awaits_barrier: ClassVar[bool] = False
-
-    runs_independent_handles: ClassVar[bool] = True
 
     async def open_handle(
         self, services: DeviceCodeExchangeServices[Client, User]
@@ -226,9 +208,7 @@ class TestMemoryDeviceCodeExchange(
         )
 
 
-class TestLockingDeviceCodeExchange(
-    _CodeExchangeRegistration, DeviceCodeExchangeContract[Client, User]
-):
+class TestLockingDeviceCodeExchange(_MemoryRegistration, DeviceCodeExchangeContract[Client, User]):
     """A store that awaits between its claim and its insert, held there by the barrier."""
 
     async def make_services(
@@ -237,18 +217,10 @@ class TestLockingDeviceCodeExchange(
         return locking_device_code_exchange_services(barriers)
 
 
-class TestMemoryTokenRotation(_CodeExchangeRegistration, TokenRotationContract[Client, User]):
+class TestMemoryTokenRotation(_MemoryRegistration, TokenRotationContract[Client, User]):
     """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
 
     rotate_awaits_barrier: ClassVar[bool] = False
-
-    runs_independent_handles: ClassVar[bool] = True
-
-    async def open_handle(
-        self, services: TokenRotationServices[Client, User]
-    ) -> TokenRotationServices[Client, User]:
-        """Every worker shares one in-process store, so a handle is the store itself."""
-        return services
 
     async def make_services(
         self, barriers: TokenRotationBarriers
@@ -261,7 +233,7 @@ class TestMemoryTokenRotation(_CodeExchangeRegistration, TokenRotationContract[C
         )
 
 
-class TestLockingTokenRotation(_CodeExchangeRegistration, TokenRotationContract[Client, User]):
+class TestLockingTokenRotation(_MemoryRegistration, TokenRotationContract[Client, User]):
     """A store that awaits between its claim and its insert, held there by the barrier."""
 
     async def make_services(
@@ -280,7 +252,7 @@ class TestMemoryTokenExchange(_MemoryRegistration, TokenExchangeContract[Client,
         )
 
 
-class TestMemoryDpopTokenStorage(_CodeExchangeRegistration, DpopTokenStorageContract[Client, User]):
+class TestMemoryDpopTokenStorage(_MemoryRegistration, DpopTokenStorageContract[Client, User]):
     async def make_services(self) -> DpopTokenStorageServices[Client, User]:
         users, clients = _services()
         return DpopTokenStorageServices(
@@ -288,3 +260,45 @@ class TestMemoryDpopTokenStorage(_CodeExchangeRegistration, DpopTokenStorageCont
             client_service=clients,
             token_store=MemoryTokenStore(client_service=clients, user_service=users),
         )
+
+
+class TestSqliteCodeExchange(_MemoryRegistration, CodeExchangeContract[Client, User]):
+    """The sqlite reference store: every handle is its own connection to one database.
+
+    It claims and inserts in one transaction run off the loop, so it cannot be held.
+    """
+
+    exchange_awaits_barrier: ClassVar[bool] = False
+    supported_resource: ClassVar[str | None] = "https://api.example.com/"
+
+    async def make_services(
+        self, barriers: CodeExchangeBarriers
+    ) -> CodeExchangeServices[Client, User]:
+        return _sqlite_stores.SqliteDatabase.create().code_exchange_services()
+
+    async def open_handle(
+        self, services: CodeExchangeServices[Client, User]
+    ) -> CodeExchangeServices[Client, User]:
+        return _sqlite_stores.database_of(services).code_exchange_services()
+
+    async def close_handle(self, services: CodeExchangeServices[Client, User]) -> None:
+        _sqlite_stores.close(services)
+
+
+class TestSqliteTokenRotation(_MemoryRegistration, TokenRotationContract[Client, User]):
+    """The sqlite reference store: every handle is its own connection to one database."""
+
+    rotate_awaits_barrier: ClassVar[bool] = False
+
+    async def make_services(
+        self, barriers: TokenRotationBarriers
+    ) -> TokenRotationServices[Client, User]:
+        return _sqlite_stores.SqliteDatabase.create().rotation_services()
+
+    async def open_handle(
+        self, services: TokenRotationServices[Client, User]
+    ) -> TokenRotationServices[Client, User]:
+        return _sqlite_stores.database_of(services).rotation_services()
+
+    async def close_handle(self, services: TokenRotationServices[Client, User]) -> None:
+        _sqlite_stores.close(services)

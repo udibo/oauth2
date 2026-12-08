@@ -294,7 +294,6 @@ from tests._locking_stores import (
     LockingAuthorizationCodeService,
     LockingCodeExchangeStore,
 )
-from tests.test_contract_memory import _CodeExchangeRegistration
 
 
 def services(store_class, barriers):
@@ -326,7 +325,7 @@ def test_fails_a_code_exchange_that_leaves_the_barrier_unwired(pytester: pytest.
                 self._store(stored)
                 return CodeExchanged(token)
 
-        class TestBroken(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+        class TestBroken(_MemoryRegistration, CodeExchangeContract[Client, User]):
             async def make_services(self, barriers):
                 return services(Broken, barriers)
         """,
@@ -354,7 +353,7 @@ def test_fails_a_code_exchange_whose_claim_survives_a_failed_insert(
                 self._store(stored)
                 return CodeExchanged(token)
 
-        class TestBroken(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+        class TestBroken(_MemoryRegistration, CodeExchangeContract[Client, User]):
             async def make_services(self, barriers):
                 return services(Broken, barriers)
         """,
@@ -377,7 +376,7 @@ def test_fails_a_code_exchange_that_reads_then_claims(pytester: pytest.Pytester)
                 self._store(stored)
                 return CodeExchanged(token)
 
-        class TestBroken(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+        class TestBroken(_MemoryRegistration, CodeExchangeContract[Client, User]):
             exchange_awaits_barrier = False
 
             async def make_services(self, barriers):
@@ -403,7 +402,6 @@ def test_fails_a_device_code_exchange_whose_claim_survives_a_failed_insert(
             LockingDeviceAuthorizationService,
             LockingDeviceCodeExchangeStore,
         )
-        from tests.test_contract_memory import _CodeExchangeRegistration
 
         class Broken(LockingDeviceCodeExchangeStore):
             async def exchange_device_code(self, device_code, authorization, token, /):
@@ -414,7 +412,7 @@ def test_fails_a_device_code_exchange_whose_claim_survives_a_failed_insert(
                 self._store(stored)
                 return CodeExchanged(token)
 
-        class TestBroken(_CodeExchangeRegistration, DeviceCodeExchangeContract[Client, User]):
+        class TestBroken(_MemoryRegistration, DeviceCodeExchangeContract[Client, User]):
             async def make_services(self, barriers):
                 users, clients = _services()
                 devices = LockingDeviceAuthorizationService(client_service=clients, user_service=users)
@@ -439,7 +437,6 @@ def test_fails_a_rotation_that_commits_into_a_family_revoked_while_held(
         """
         from udibo.oauth2.testing import MemoryTokenStore
         from udibo.oauth2.testing.contract import TokenRotationContract, TokenRotationServices
-        from tests.test_contract_memory import _CodeExchangeRegistration
 
         class Broken(MemoryTokenStore[Client, User]):
             def __init__(self, *, barriers, **kwargs):
@@ -459,7 +456,7 @@ def test_fails_a_rotation_that_commits_into_a_family_revoked_while_held(
                 self._by_access[prepared.access_token_hash] = prepared
                 return successor
 
-        class TestBroken(_CodeExchangeRegistration, TokenRotationContract[Client, User]):
+        class TestBroken(_MemoryRegistration, TokenRotationContract[Client, User]):
             async def make_services(self, barriers):
                 users, clients = _services()
                 return TokenRotationServices(
@@ -493,7 +490,6 @@ def test_fails_a_token_store_that_drops_exchange_and_dpop_bindings(
             TokenExchangeContract,
             TokenExchangeServices,
         )
-        from tests.test_contract_memory import _CodeExchangeRegistration
 
         class Forgetful(MemoryTokenStore[Client, User]):
             async def save(self, token, /):
@@ -511,7 +507,7 @@ def test_fails_a_token_store_that_drops_exchange_and_dpop_bindings(
                     token_store=Forgetful(client_service=clients, user_service=users),
                 )
 
-        class TestBrokenDpop(_CodeExchangeRegistration, DpopTokenStorageContract[Client, User]):
+        class TestBrokenDpop(_MemoryRegistration, DpopTokenStorageContract[Client, User]):
             async def make_services(self):
                 users, clients = _services()
                 return DpopTokenStorageServices(
@@ -537,8 +533,24 @@ def test_fails_stores_that_keep_their_records_in_each_handle(pytester: pytest.Py
         from udibo.oauth2.testing.contract import CodeExchangeContract, TokenRotationContract
         from tests.test_contract_memory import (
             TestMemoryCodeExchange as _Codes,
+            TestMemoryDeviceCodeExchange as _Devices,
             TestMemoryTokenRotation as _Rotation,
         )
+
+        class TestPerHandleDevices(_Devices):
+            async def open_handle(self, services):
+                devices = MemoryDeviceAuthorizationService(
+                    client_service=services.client_service, user_service=services.user_service
+                )
+                return replace(
+                    services,
+                    device_authorization_service=devices,
+                    token_store=MemoryTokenStore(
+                        client_service=services.client_service,
+                        user_service=services.user_service,
+                        device_authorization_service=devices,
+                    ),
+                )
 
         class TestPerHandleCodes(_Codes):
             async def open_handle(self, services):
@@ -566,9 +578,247 @@ def test_fails_stores_that_keep_their_records_in_each_handle(pytester: pytest.Py
                 )
         """,
         [
+            "TestPerHandleDevices::test_exchanges_after_the_approving_handle_closes",
+            "TestPerHandleDevices::test_hands_an_authorization_to_one_of_several_handles",
             "TestPerHandleCodes::test_exchanges_a_code_after_its_writer_closes",
             "TestPerHandleCodes::test_hands_a_code_to_one_of_several_handles",
             "TestPerHandleRotation::test_rotates_a_token_after_its_writer_closes",
             "TestPerHandleRotation::test_gives_one_successor_across_handles",
         ],
+    )
+
+
+_TOKEN_STORE_PRELUDE = """
+from udibo.oauth2.server import TokenTypeHint
+from udibo.oauth2.testing import MemoryTokenStore
+from udibo.oauth2.testing.contract import TokenStoreServices
+from tests.test_contract_memory import _TOKEN_CLOCK, TestMemoryTokenStore
+
+
+def services(store_class):
+    users, clients = _services()
+    return TokenStoreServices(
+        user_service=users,
+        client_service=clients,
+        token_store=store_class(client_service=clients, user_service=users, clock=_TOKEN_CLOCK),
+    )
+"""
+
+
+def test_fails_a_revoke_code_that_ignores_the_client_or_verifier(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class AnyClient(MemoryTokenStore):
+            async def revoke_code(self, code, client=None, code_verifier_hash=None, /):
+                return await super().revoke_code(code, None, code_verifier_hash)
+
+        class AnyVerifier(MemoryTokenStore):
+            async def revoke_code(self, code, client=None, code_verifier_hash=None, /):
+                return await super().revoke_code(code, client, None)
+
+        class TestAnyClient(TestMemoryTokenStore):
+            async def make_services(self):
+                return services(AnyClient)
+
+        class TestAnyVerifier(TestMemoryTokenStore):
+            async def make_services(self):
+                return services(AnyVerifier)
+        """,
+        [
+            "TestAnyClient::test_revoke_code_refuses_another_client",
+            "TestAnyClient::test_revoke_code_refuses_another_client_in_a_rotated_family",
+            "TestAnyVerifier::test_revoke_code_refuses_another_verifier",
+            "TestAnyVerifier::test_revoke_code_refuses_another_verifier_in_a_rotated_family",
+        ],
+        _TOKEN_STORE_PRELUDE,
+    )
+
+
+def test_fails_a_revoke_that_reads_then_deletes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class ReadThenDelete(MemoryTokenStore):
+            async def revoke(self, value, token_type, /):
+                if token_type == TokenTypeHint.REFRESH_TOKEN:
+                    found = await self.get_refresh_token(value) is not None
+                else:
+                    found = await self.get_token(value) is not None
+                await asyncio.sleep(0)
+                await super().revoke(value, token_type)
+                return found
+
+        class TestBroken(TestMemoryTokenStore):
+            async def make_services(self):
+                return services(ReadThenDelete)
+        """,
+        ["test_revoke_claims_refresh_token_once_under_concurrency"],
+        _TOKEN_STORE_PRELUDE,
+    )
+
+
+def test_fails_a_code_exchange_that_drops_the_verifier(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.testing import MemoryTokenStore
+        from udibo.oauth2.testing.contract import CodeExchangeServices
+        from tests.test_contract_memory import TestMemoryCodeExchange
+
+        class Unbound(MemoryTokenStore):
+            async def exchange_code(self, code, authorization_code, token, /):
+                return await super().exchange_code(
+                    code, authorization_code, replace(token, code_verifier_hash=None)
+                )
+
+        class TestBroken(TestMemoryCodeExchange):
+            async def make_services(self, barriers):
+                users, clients = _services()
+                codes = MemoryAuthorizationCodeService(client_service=clients, user_service=users)
+                return CodeExchangeServices(
+                    user_service=users,
+                    client_service=clients,
+                    authorization_code_service=codes,
+                    token_store=Unbound(
+                        client_service=clients, user_service=users, authorization_code_service=codes
+                    ),
+                )
+        """,
+        [
+            "test_revokes_for_the_saved_verifier",
+            "test_keeps_the_verifier_so_revoke_code_checks_it",
+        ],
+    )
+
+
+_ROTATION_PRELUDE = """
+from udibo.oauth2.testing.contract import TokenRotationServices
+from tests._locking_stores import LockingRotationStore
+from tests.test_contract_memory import TestLockingTokenRotation
+
+
+def services(store_class, barriers):
+    users, clients = _services()
+    return TokenRotationServices(
+        user_service=users,
+        client_service=clients,
+        token_store=store_class(barriers=barriers, client_service=clients, user_service=users),
+    )
+"""
+
+
+def test_fails_a_rotation_that_checks_its_parent_without_a_family_lock(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Unlocked(LockingRotationStore):
+            async def rotate(self, current, successor, /):
+                digest = sha256_hash(current.refresh_token.expose())
+                prepared = self._prepare(successor)
+                stored = self._by_refresh.get(digest)
+                if stored is None:
+                    return None
+                await self.barriers.after_claim()
+                self._by_refresh.pop(digest, None)
+                self._by_access.pop(stored.access_token_hash, None)
+                self._revoked[digest] = stored
+                self._store(prepared)
+                return successor
+
+        class TestBroken(TestLockingTokenRotation):
+            async def make_services(self, barriers):
+                return services(Unlocked, barriers)
+        """,
+        ["test_refuses_a_second_rotation_while_the_first_is_held"],
+        _ROTATION_PRELUDE,
+    )
+
+
+def test_fails_a_rotation_that_leaves_the_barrier_unwired(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.testing import MemoryTokenStore
+
+        class Unwired(LockingRotationStore):
+            async def rotate(self, current, successor, /):
+                await asyncio.sleep(0)
+                return await MemoryTokenStore.rotate(self, current, successor)
+
+        class TestBroken(TestLockingTokenRotation):
+            async def make_services(self, barriers):
+                return services(Unwired, barriers)
+        """,
+        [
+            "test_family_revoked_during_a_rotation",
+            "test_refuses_a_second_rotation_while_the_first_is_held",
+            "test_does_not_hold_another_familys_rotation",
+            "test_rolls_the_claim_back_when_the_insert_fails",
+        ],
+        _ROTATION_PRELUDE,
+    )
+
+
+def test_fails_sqlite_stores_that_split_the_claim_across_transactions(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        from tests import _sqlite_stores
+        from tests._sqlite_stores import SqliteTokenStore
+        from tests.test_contract_memory import TestSqliteCodeExchange, TestSqliteTokenRotation
+
+        class Split(SqliteTokenStore):
+            async def rotate(self, current, successor, /):
+                if await self.get_refresh_token(current.refresh_token.expose()) is None:
+                    return None
+                await asyncio.sleep(0.01)
+                await self.revoke(current.refresh_token.expose(), TokenTypeHint.REFRESH_TOKEN)
+                return await self.save_refresh_token(successor)
+
+            async def exchange_code(self, code, authorization_code, token, /):
+                codes = _sqlite_stores.SqliteAuthorizationCodeService(
+                    handle=self.handle, client_service=self._clients, user_service=self._users
+                )
+                if await codes.get(code) is None:
+                    return CodeClaimed()
+                await asyncio.sleep(0.01)
+                await codes.revoke(code)
+                await self.save(replace(token, code=Secret(code)))
+                return CodeExchanged(token)
+
+        def split(services):
+            store = services.token_store
+            return replace(
+                services,
+                token_store=Split(
+                    handle=store.handle,
+                    client_service=services.client_service,
+                    user_service=services.user_service,
+                ),
+            )
+
+        class TestSplitCodes(TestSqliteCodeExchange):
+            async def open_handle(self, services):
+                return split(await super().open_handle(services))
+
+        class TestSplitRotation(TestSqliteTokenRotation):
+            async def open_handle(self, services):
+                return split(await super().open_handle(services))
+        """,
+        [
+            "TestSplitCodes::test_hands_a_code_to_one_of_several_handles",
+            "TestSplitRotation::test_gives_one_successor_across_handles",
+        ],
+        """
+from dataclasses import replace
+from udibo.oauth2.server import CodeClaimed, CodeExchanged, TokenTypeHint
+""",
     )

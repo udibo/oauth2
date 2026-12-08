@@ -241,17 +241,17 @@ inapplicable:
       - code-exchange/revokes-token-saved-codeverifierhash-was
       - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
   - id: code-exchange/independent-handles-not-covered
-    reason: Python's reference stores run the independent-handle cases.
+    reason: The tests' sqlite3 reference store runs these cases, with a separate connection per handle.
     requires:
       - code-exchange/independent-handles/exchanges-code-after-writer-closes
       - code-exchange/independent-handles/hands-code-exactly-n-handles
   - id: device-code-exchange/independent-handles-not-covered
-    reason: Python's reference stores run the independent-handle cases.
+    reason: As in TypeScript, these cases run against the shared in-memory store (one process, no separate connections); the kit checks per-handle stores fail them.
     requires:
       - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
       - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
   - id: token-rotation/independent-handles-not-covered
-    reason: Python's reference stores run the independent-handle cases.
+    reason: The tests' sqlite3 reference store runs these cases, with a separate connection per handle.
     requires:
       - token-rotation/independent-handles/rotates-token-after-writer-closes
       - token-rotation/independent-handles/one-successor-n-handles

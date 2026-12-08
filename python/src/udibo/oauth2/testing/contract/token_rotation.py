@@ -84,14 +84,15 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
     :attr:`rotate_awaits_barrier` to ``False``: the held cases then skip and
     the revocation cases run the calls concurrently instead.
 
-    Implement :meth:`open_handle` (and :meth:`close_handle`) and set
-    :attr:`runs_independent_handles` to run the independent-handle cases.
+    Implement :meth:`open_handle` (and :meth:`close_handle`) to run the
+    independent-handle cases: each handle is a separate connection to the
+    same store, as separate workers have.
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
     rotate_awaits_barrier: ClassVar[bool] = True
     blocked_after: ClassVar[float] = 0.1
-    runs_independent_handles: ClassVar[bool] = False
+    """Seconds a held case waits for a racing call to block before it releases the hold."""
 
     async def make_services(
         self, barriers: TokenRotationBarriers
@@ -103,14 +104,20 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
         """Register ``user`` with ``password``."""
         raise NotImplementedError
 
-    async def add_client(self, service: ClientService[ClientT, UserT], client: ClientT) -> None:
-        """Register ``client`` as a public client."""
+    async def add_client(
+        self,
+        service: ClientService[ClientT, UserT],
+        client: ClientT,
+        secret: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> None:
+        """Register ``client``; the suite registers public clients, without a secret."""
         raise NotImplementedError
 
     async def open_handle(
         self, services: TokenRotationServices[ClientT, UserT]
     ) -> TokenRotationServices[ClientT, UserT]:
-        """Open another handle on the store ``services`` uses. Set :attr:`runs_independent_handles`."""
+        """Open another handle on the store ``services`` uses."""
         raise NotImplementedError
 
     async def close_handle(self, services: TokenRotationServices[ClientT, UserT]) -> None:
@@ -391,9 +398,12 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
 
     # Independent handles
 
+    def _runs_handles(self) -> bool:
+        return type(self).open_handle is not TokenRotationContract.open_handle
+
     def _require_handles(self) -> None:
-        if not self.runs_independent_handles:
-            pytest.skip("runs_independent_handles is False")
+        if not self._runs_handles():
+            pytest.skip("open_handle is not implemented")
 
     async def _with_handles(
         self,
@@ -421,8 +431,8 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
         return token
 
     async def test_independent_handles_not_covered(self) -> None:
-        """Not run across independent handles (runs_independent_handles is False) [contract:token-rotation/independent-handles-not-covered]."""
-        if self.runs_independent_handles:
+        """Not run across independent handles (open_handle is not implemented) [contract:token-rotation/independent-handles-not-covered]."""
+        if self._runs_handles():
             pytest.skip("the independent-handle cases run")
         pytest.skip("a refresh token's survival and single rotation across workers is not covered")
 

@@ -665,7 +665,7 @@ class MemoryTokenStore(Generic[ClientT, UserT]):
             confirmation=token.confirmation,
             authentication_context=token.authentication_context,
             code_hash=None if token.code is None else sha256_hash(token.code.expose()),
-            code_verifier_hash=token.code_verifier_hash,
+            code_verifier_hash=token.code_verifier_hash or None,
         )
         if isinstance(token, RefreshToken):
             stored.refresh_token_hash = sha256_hash(token.refresh_token.expose())

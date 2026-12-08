@@ -104,14 +104,14 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
     ``make_services`` receives the :class:`DeviceCodeExchangeBarriers` the
     store's exchange awaits between its claim and its insert. Only a store
     that never awaits between the two sets :attr:`exchange_awaits_barrier` to
-    ``False``. Set :attr:`runs_independent_handles` and implement
-    :meth:`open_handle` to run the independent-handle cases.
+    ``False``. Implement :meth:`open_handle` (and :meth:`close_handle`) to
+    run the independent-handle cases.
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
     exchange_awaits_barrier: ClassVar[bool] = True
     blocked_after: ClassVar[float] = 0.1
-    runs_independent_handles: ClassVar[bool] = False
+    """Seconds a held case waits for a racing call to block before it releases the hold."""
 
     async def make_services(
         self, barriers: DeviceCodeExchangeBarriers
@@ -123,8 +123,14 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
         """Register ``user`` with ``password``."""
         raise NotImplementedError
 
-    async def add_client(self, service: ClientService[ClientT, UserT], client: ClientT) -> None:
-        """Register ``client`` as a public client."""
+    async def add_client(
+        self,
+        service: ClientService[ClientT, UserT],
+        client: ClientT,
+        secret: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> None:
+        """Register ``client``; the suite registers public clients, without a secret."""
         raise NotImplementedError
 
     async def open_handle(
@@ -340,9 +346,12 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
 
     # Independent handles
 
+    def _runs_handles(self) -> bool:
+        return type(self).open_handle is not DeviceCodeExchangeContract.open_handle
+
     def _require_handles(self) -> None:
-        if not self.runs_independent_handles:
-            pytest.skip("runs_independent_handles is False")
+        if not self._runs_handles():
+            pytest.skip("open_handle is not implemented")
 
     async def _with_handles(
         self,
@@ -369,8 +378,8 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
         return await self._with_handles(fixture, 1, approve)
 
     async def test_independent_handles_not_covered(self) -> None:
-        """Not run across independent handles (runs_independent_handles is False) [contract:device-code-exchange/independent-handles-not-covered]."""
-        if self.runs_independent_handles:
+        """Not run across independent handles (open_handle is not implemented) [contract:device-code-exchange/independent-handles-not-covered]."""
+        if self._runs_handles():
             pytest.skip("the independent-handle cases run")
         pytest.skip(
             "an authorization's survival and single redemption across workers is not covered"

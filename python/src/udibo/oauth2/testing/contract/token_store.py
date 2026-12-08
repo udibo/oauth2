@@ -77,7 +77,8 @@ class TokenStoreContract(ModelFactory[ClientT, UserT]):
     - :attr:`revoke_code_checks_client` and :attr:`revoke_code_checks_verifier`
       say whether ``revoke_code`` checks the presenting client and verifier.
       Leaving them ``True`` is the only safe choice; a store that sets one
-      ``False`` skips those cases and must say why in its own ledger.
+      ``False`` skips those cases, and the case naming the gap skips too, so
+      the gap stays uncovered.
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
@@ -540,14 +541,13 @@ class TokenStoreContract(ModelFactory[ClientT, UserT]):
         )
 
     async def test_revoke_code_ignores_the_presenting_client(self) -> None:
-        """revoke_code ignores the presenting client (revoke_code_checks_client is False) [contract:token-store/revokecode/revokecode-ignores-presenting-client-any]."""
+        """Names the gap of a store whose revoke_code ignores the presenting client; never passes [contract:token-store/revokecode/revokecode-ignores-presenting-client-any]."""
         if self.revoke_code_checks_client:
             pytest.skip("the store checks the presenting client, as it should")
-        fixture = await self._fixture()
-        other = await self._other_client(fixture)
-        access_token = await self._issue_from_code(fixture, "replayed-code")
-        assert await fixture.tokens.revoke_code("replayed-code", other) is True
-        assert await fixture.tokens.get_token(access_token) is None
+        pytest.skip(
+            "revoke_code ignores the presenting client: any client that presents a spent code"
+            " revokes its tokens (revoke_code_checks_client is False)"
+        )
 
     async def test_revoke_code_refuses_another_verifier(self) -> None:
         """Revokes nothing for a code_verifier_hash other than the one saved [contract:token-store/revokecode/revokes-nothing-codeverifierhash-other-than]."""
@@ -626,15 +626,14 @@ class TokenStoreContract(ModelFactory[ClientT, UserT]):
         )
 
     async def test_revoke_code_ignores_the_presented_verifier(self) -> None:
-        """revoke_code ignores the presented verifier (revoke_code_checks_verifier is False) [contract:token-store/revokecode/revokecode-ignores-presented-verifier-replay]."""
+        """Names the gap of a store whose revoke_code ignores the presented verifier; never passes [contract:token-store/revokecode/revokecode-ignores-presented-verifier-replay]."""
         if self.revoke_code_checks_verifier:
             pytest.skip("the store checks the presented verifier, as it should")
-        fixture = await self._fixture()
-        access_token = await self._issue_from_code(fixture, "bound-code", _verifier_hash())
-        assert (
-            await fixture.tokens.revoke_code("bound-code", fixture.client, _verifier_hash()) is True
+        pytest.skip(
+            "revoke_code ignores the presented verifier: a replay that names a public client,"
+            " with any verifier, revokes its spent code's tokens"
+            " (revoke_code_checks_verifier is False)"
         )
-        assert await fixture.tokens.get_token(access_token) is None
 
     # Refresh-token rotation families
 

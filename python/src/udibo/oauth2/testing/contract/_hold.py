@@ -55,14 +55,28 @@ class BarrierHold:
 
 
 async def until_held(
-    hold: BarrierHold, call: asyncio.Future[Any], method: str, option: str
+    hold: BarrierHold,
+    call: asyncio.Future[Any],
+    method: str,
+    option: str,
+    within: float = 10,
 ) -> None:
-    """Wait until ``call`` pauses at the barrier, failing if it settles first."""
-    done, _ = await asyncio.wait({hold.reached, call}, return_when=asyncio.FIRST_COMPLETED)
-    assert hold.reached in done, (
-        f"{method} settled without awaiting the barrier; await it between the claim and the"
-        f" insert, or, only if {method} never awaits between them, set {option} = False"
+    """Wait until ``call`` pauses at the barrier, failing if it settles first or never pauses."""
+    done, _ = await asyncio.wait(
+        {hold.reached, call}, timeout=within, return_when=asyncio.FIRST_COMPLETED
     )
+    if hold.reached in done:
+        return
+    if call in done:
+        error = call.exception()
+        raised = "" if error is None else f" (it raised {error!r})"
+        raise AssertionError(
+            f"{method} settled without awaiting the barrier{raised}; await it between the claim"
+            f" and the insert, or, only if {method} never awaits between them, set"
+            f" {option} = False"
+        )
+    call.cancel()
+    raise AssertionError(f"{method} neither reached the barrier nor settled within {within}s")
 
 
 async def settled_within(call: asyncio.Future[Any], seconds: float) -> bool:

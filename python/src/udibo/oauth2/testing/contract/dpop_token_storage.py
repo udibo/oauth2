@@ -53,8 +53,14 @@ class DpopTokenStorageContract(ModelFactory[ClientT, UserT]):
         """Register ``user`` with ``password``."""
         raise NotImplementedError
 
-    async def add_client(self, service: ClientService[ClientT, UserT], client: ClientT) -> None:
-        """Register ``client`` as a public client."""
+    async def add_client(
+        self,
+        service: ClientService[ClientT, UserT],
+        client: ClientT,
+        secret: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> None:
+        """Register ``client``; the suite registers a public client, without a secret."""
         raise NotImplementedError
 
     def make_client(self, seq: int) -> ClientT:

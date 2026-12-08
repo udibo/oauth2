@@ -35,9 +35,10 @@ def ledger_ids(root: Path = ROOT) -> list[str]:
 def inapplicable_entries(root: Path = ROOT) -> dict[str, list[str]]:
     """The ``inapplicable`` entries of the Python ledger: each id with the cases it requires.
 
-    An inapplicable case describes behavior the store must not have (such as
-    ``revoke_code`` ignoring the presenting client); it is covered when every
-    case it names under ``requires``, the check it would lift, passes.
+    An inapplicable case only skips in Python: it names a gap (such as
+    ``revoke_code`` ignoring the presenting client, or the independent-handle
+    cases not running) that the cases under ``requires`` close. It is covered
+    while every case it requires passes.
 
     Raises:
         ValueError: When an entry has no reason or no required cases.
