@@ -29,11 +29,39 @@ from udibo.oauth2.testing.contract.authorization_code import (
     AuthorizationCodeServices,
 )
 from udibo.oauth2.testing.contract.client import ClientServiceContract, ClientServices
+from udibo.oauth2.testing.contract.code_exchange import (
+    CodeExchangeBarriers,
+    CodeExchangeContract,
+    CodeExchangeServices,
+)
 from udibo.oauth2.testing.contract.device_authorization import (
     DeviceAuthorizationServiceContract,
     DeviceAuthorizationServices,
 )
+from udibo.oauth2.testing.contract.device_code_exchange import (
+    DeviceCodeExchangeBarriers,
+    DeviceCodeExchangeContract,
+    DeviceCodeExchangeServices,
+)
+from udibo.oauth2.testing.contract.dpop_token_storage import (
+    DpopTokenStorageContract,
+    DpopTokenStorageServices,
+)
+from udibo.oauth2.testing.contract.token_exchange import (
+    TokenExchangeContract,
+    TokenExchangeServices,
+)
 from udibo.oauth2.testing.contract.token_policy import TokenGeneratorContract, TokenPolicyContract
+from udibo.oauth2.testing.contract.token_rotation import (
+    TokenRotationBarriers,
+    TokenRotationContract,
+    TokenRotationServices,
+)
+from udibo.oauth2.testing.contract.token_store import (
+    ContractTokenStore,
+    TokenStoreContract,
+    TokenStoreServices,
+)
 from udibo.oauth2.testing.contract.user import UserServiceContract
 
 __all__ = [
@@ -42,9 +70,25 @@ __all__ = [
     "AuthorizationCodeServices",
     "ClientServiceContract",
     "ClientServices",
+    "CodeExchangeBarriers",
+    "CodeExchangeContract",
+    "CodeExchangeServices",
+    "ContractTokenStore",
     "DeviceAuthorizationServiceContract",
     "DeviceAuthorizationServices",
+    "DeviceCodeExchangeBarriers",
+    "DeviceCodeExchangeContract",
+    "DeviceCodeExchangeServices",
+    "DpopTokenStorageContract",
+    "DpopTokenStorageServices",
+    "TokenExchangeContract",
+    "TokenExchangeServices",
     "TokenGeneratorContract",
     "TokenPolicyContract",
+    "TokenRotationBarriers",
+    "TokenRotationContract",
+    "TokenRotationServices",
+    "TokenStoreContract",
+    "TokenStoreServices",
     "UserServiceContract",
 ]

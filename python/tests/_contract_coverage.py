@@ -32,10 +32,42 @@ def ledger_ids(root: Path = ROOT) -> list[str]:
     return [str(entry) for entry in entries]
 
 
+def inapplicable_entries(root: Path = ROOT) -> dict[str, list[str]]:
+    """The ``inapplicable`` entries of the Python ledger: each id with the cases it requires.
+
+    An inapplicable case only skips in Python: it names a gap (such as
+    ``revoke_code`` ignoring the presenting client, or the independent-handle
+    cases not running) that the cases under ``requires`` close. It is covered
+    while every case it requires passes.
+
+    Raises:
+        ValueError: When an entry has no reason or no required cases.
+
+    """
+    path = root / "conformance" / "contracts" / "untested" / "python.yaml"
+    data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    entries: list[dict[str, Any]] = data.get("inapplicable") or []
+    result: dict[str, list[str]] = {}
+    for entry in entries:
+        case = str(entry.get("id", ""))
+        requires: list[Any] = entry.get("requires") or []
+        if not entry.get("reason") or not requires:
+            raise ValueError(
+                f"untested/python.yaml: inapplicable {case!r} needs a reason and requires"
+            )
+        result[case] = [str(required) for required in requires]
+    return result
+
+
 def coverage_problems(
-    listed: list[str], ledger: list[str], passed: set[str], seen: set[str]
+    listed: list[str],
+    ledger: list[str],
+    passed: set[str],
+    seen: set[str],
+    inapplicable: dict[str, list[str]] | None = None,
 ) -> list[str]:
     """Compare passing contract tests with the shared suites and the ledger."""
+    inapplicable = inapplicable or {}
     problems: list[str] = []
     known = set(listed)
     untested = set(ledger)
@@ -46,8 +78,22 @@ def coverage_problems(
     problems.extend(
         f"{case} has no passing Python test"
         for case in listed
-        if case not in passed and case not in untested
+        if case not in passed and case not in untested and case not in inapplicable
     )
+    for case, requires in sorted(inapplicable.items()):
+        if case not in known:
+            problems.append(f"untested/python.yaml marks {case} inapplicable, which no suite lists")
+        elif case in passed:
+            problems.append(
+                f"{case} passes, so remove it from inapplicable in untested/python.yaml"
+            )
+        if case in untested:
+            problems.append(f"{case} is both untested and inapplicable in untested/python.yaml")
+        problems.extend(
+            f"{case} is inapplicable only while {required} passes, and it has no passing test"
+            for required in requires
+            if required not in passed
+        )
     problems.extend(
         f"a test is marked contract({case}), which no contract suite lists"
         for case in sorted(seen - known)
@@ -85,7 +131,9 @@ def _ids_at(revision: str, root: Path = ROOT) -> tuple[list[str], list[str] | No
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(target, filter="data")
         ledger = target / "conformance" / "contracts" / "untested" / "python.yaml"
-        return listed_contract_ids(target), ledger_ids(target) if ledger.exists() else None
+        if not ledger.exists():
+            return listed_contract_ids(target), None
+        return listed_contract_ids(target), [*ledger_ids(target), *inapplicable_entries(target)]
 
 
 def main(argv: list[str]) -> int:
@@ -94,7 +142,7 @@ def main(argv: list[str]) -> int:
     if base_ledger is None:
         print("contract-coverage: the base has no Python ledger yet")
         return 0
-    grown = grown_ledger(base_listed, base_ledger, ledger_ids())
+    grown = grown_ledger(base_listed, base_ledger, [*ledger_ids(), *inapplicable_entries()])
     for case in grown:
         print(f"contract-coverage: {case} has a test on the base branch; keep it passing")
     return 1 if grown else 0

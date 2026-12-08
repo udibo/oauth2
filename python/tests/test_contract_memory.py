@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import ClassVar
 
+from tests import _sqlite_stores
+from tests._locking_stores import (
+    locking_code_exchange_services,
+    locking_device_code_exchange_services,
+    locking_rotation_services,
+)
 from udibo.oauth2 import Client, User
+from udibo.oauth2.clock import Clock
 from udibo.oauth2.server import (
     ClientService,
     TokenGenerator,
@@ -14,9 +22,11 @@ from udibo.oauth2.server import (
     opaque_token_generator,
 )
 from udibo.oauth2.testing import (
+    ManualClock,
     MemoryAuthorizationCodeService,
     MemoryClientService,
     MemoryDeviceAuthorizationService,
+    MemoryTokenStore,
     MemoryUserService,
 )
 from udibo.oauth2.testing.contract import (
@@ -24,10 +34,25 @@ from udibo.oauth2.testing.contract import (
     AuthorizationCodeServices,
     ClientServiceContract,
     ClientServices,
+    CodeExchangeBarriers,
+    CodeExchangeContract,
+    CodeExchangeServices,
     DeviceAuthorizationServiceContract,
     DeviceAuthorizationServices,
+    DeviceCodeExchangeBarriers,
+    DeviceCodeExchangeContract,
+    DeviceCodeExchangeServices,
+    DpopTokenStorageContract,
+    DpopTokenStorageServices,
+    TokenExchangeContract,
+    TokenExchangeServices,
     TokenGeneratorContract,
     TokenPolicyContract,
+    TokenRotationBarriers,
+    TokenRotationContract,
+    TokenRotationServices,
+    TokenStoreContract,
+    TokenStoreServices,
     UserServiceContract,
 )
 
@@ -103,3 +128,177 @@ class TestMemoryDeviceAuthorizationService(
                 client_service=clients, user_service=users
             ),
         )
+
+
+_TOKEN_CLOCK = ManualClock()
+
+
+class TestMemoryTokenStore(_MemoryRegistration, TokenStoreContract[Client, User]):
+    clock: ClassVar[Clock] = _TOKEN_CLOCK
+    supported_resource: ClassVar[str | None] = "https://api.example.com/"
+    supported_refresh_resource: ClassVar[str | None] = "https://api.example.com/"
+
+    async def advance(self, seconds: float) -> None:
+        _TOKEN_CLOCK.advance(timedelta(seconds=seconds))
+
+    async def make_services(self) -> TokenStoreServices[Client, User]:
+        users, clients = _services()
+        return TokenStoreServices(
+            user_service=users,
+            client_service=clients,
+            token_store=MemoryTokenStore(
+                client_service=clients, user_service=users, clock=_TOKEN_CLOCK
+            ),
+        )
+
+
+class TestMemoryCodeExchange(_MemoryRegistration, CodeExchangeContract[Client, User]):
+    """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
+
+    exchange_awaits_barrier: ClassVar[bool] = False
+    supported_resource: ClassVar[str | None] = "https://api.example.com/"
+
+    async def make_services(
+        self, barriers: CodeExchangeBarriers
+    ) -> CodeExchangeServices[Client, User]:
+        users, clients = _services()
+        codes = MemoryAuthorizationCodeService(client_service=clients, user_service=users)
+        return CodeExchangeServices(
+            user_service=users,
+            client_service=clients,
+            authorization_code_service=codes,
+            token_store=MemoryTokenStore(
+                client_service=clients, user_service=users, authorization_code_service=codes
+            ),
+        )
+
+
+class TestLockingCodeExchange(_MemoryRegistration, CodeExchangeContract[Client, User]):
+    """A store that awaits between its claim and its insert, held there by the barrier."""
+
+    async def make_services(
+        self, barriers: CodeExchangeBarriers
+    ) -> CodeExchangeServices[Client, User]:
+        return locking_code_exchange_services(barriers)
+
+
+class TestMemoryDeviceCodeExchange(_MemoryRegistration, DeviceCodeExchangeContract[Client, User]):
+    """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
+
+    exchange_awaits_barrier: ClassVar[bool] = False
+
+    async def open_handle(
+        self, services: DeviceCodeExchangeServices[Client, User]
+    ) -> DeviceCodeExchangeServices[Client, User]:
+        """Every worker shares one in-process store, so a handle is the store itself."""
+        return services
+
+    async def make_services(
+        self, barriers: DeviceCodeExchangeBarriers
+    ) -> DeviceCodeExchangeServices[Client, User]:
+        users, clients = _services()
+        devices = MemoryDeviceAuthorizationService(client_service=clients, user_service=users)
+        return DeviceCodeExchangeServices(
+            user_service=users,
+            client_service=clients,
+            device_authorization_service=devices,
+            token_store=MemoryTokenStore(
+                client_service=clients, user_service=users, device_authorization_service=devices
+            ),
+        )
+
+
+class TestLockingDeviceCodeExchange(_MemoryRegistration, DeviceCodeExchangeContract[Client, User]):
+    """A store that awaits between its claim and its insert, held there by the barrier."""
+
+    async def make_services(
+        self, barriers: DeviceCodeExchangeBarriers
+    ) -> DeviceCodeExchangeServices[Client, User]:
+        return locking_device_code_exchange_services(barriers)
+
+
+class TestMemoryTokenRotation(_MemoryRegistration, TokenRotationContract[Client, User]):
+    """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
+
+    rotate_awaits_barrier: ClassVar[bool] = False
+
+    async def make_services(
+        self, barriers: TokenRotationBarriers
+    ) -> TokenRotationServices[Client, User]:
+        users, clients = _services()
+        return TokenRotationServices(
+            user_service=users,
+            client_service=clients,
+            token_store=MemoryTokenStore(client_service=clients, user_service=users),
+        )
+
+
+class TestLockingTokenRotation(_MemoryRegistration, TokenRotationContract[Client, User]):
+    """A store that awaits between its claim and its insert, held there by the barrier."""
+
+    async def make_services(
+        self, barriers: TokenRotationBarriers
+    ) -> TokenRotationServices[Client, User]:
+        return locking_rotation_services(barriers)
+
+
+class TestMemoryTokenExchange(_MemoryRegistration, TokenExchangeContract[Client, User]):
+    async def make_services(self) -> TokenExchangeServices[Client, User]:
+        users, clients = _services()
+        return TokenExchangeServices(
+            user_service=users,
+            client_service=clients,
+            token_store=MemoryTokenStore(client_service=clients, user_service=users),
+        )
+
+
+class TestMemoryDpopTokenStorage(_MemoryRegistration, DpopTokenStorageContract[Client, User]):
+    async def make_services(self) -> DpopTokenStorageServices[Client, User]:
+        users, clients = _services()
+        return DpopTokenStorageServices(
+            user_service=users,
+            client_service=clients,
+            token_store=MemoryTokenStore(client_service=clients, user_service=users),
+        )
+
+
+class TestSqliteCodeExchange(_MemoryRegistration, CodeExchangeContract[Client, User]):
+    """The sqlite reference store: every handle is its own connection to one database.
+
+    It claims and inserts in one transaction run off the loop, so it cannot be held.
+    """
+
+    exchange_awaits_barrier: ClassVar[bool] = False
+    supported_resource: ClassVar[str | None] = "https://api.example.com/"
+
+    async def make_services(
+        self, barriers: CodeExchangeBarriers
+    ) -> CodeExchangeServices[Client, User]:
+        return _sqlite_stores.SqliteDatabase.create().code_exchange_services()
+
+    async def open_handle(
+        self, services: CodeExchangeServices[Client, User]
+    ) -> CodeExchangeServices[Client, User]:
+        return _sqlite_stores.database_of(services).code_exchange_services()
+
+    async def close_handle(self, services: CodeExchangeServices[Client, User]) -> None:
+        _sqlite_stores.close(services)
+
+
+class TestSqliteTokenRotation(_MemoryRegistration, TokenRotationContract[Client, User]):
+    """The sqlite reference store: every handle is its own connection to one database."""
+
+    rotate_awaits_barrier: ClassVar[bool] = False
+
+    async def make_services(
+        self, barriers: TokenRotationBarriers
+    ) -> TokenRotationServices[Client, User]:
+        return _sqlite_stores.SqliteDatabase.create().rotation_services()
+
+    async def open_handle(
+        self, services: TokenRotationServices[Client, User]
+    ) -> TokenRotationServices[Client, User]:
+        return _sqlite_stores.database_of(services).rotation_services()
+
+    async def close_handle(self, services: TokenRotationServices[Client, User]) -> None:
+        _sqlite_stores.close(services)

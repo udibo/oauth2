@@ -92,7 +92,9 @@ async def test_user_service_refuses_a_concurrent_add_of_the_same_user() -> None:
     refused = [result for result in results if isinstance(result, ValueError)]
     assert len(refused) == 1
     assert "concurrently" in str(refused[0])
-    assert await users.get_authenticated("user1", "a") is USER
+    # Either add may finish hashing first; exactly one password is stored.
+    accepted = [pw for pw in ("a", "b") if await users.get_authenticated("user1", pw) is USER]
+    assert len(accepted) == 1
 
 
 async def test_user_service_credentials_round_trip_and_refuse_unknown_users() -> None:

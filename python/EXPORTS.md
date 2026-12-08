@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 161 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 183 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -833,8 +833,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `MemoryClientServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryClientService` | Available |
 | `MemoryDeviceAuthorizationService` | `udibo.oauth2.testing.MemoryDeviceAuthorizationService` | Available |
 | `MemoryDeviceAuthorizationServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryDeviceAuthorizationService` | Available |
-| `MemoryTokenStore` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryTokenStoreOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
+| `MemoryTokenStore` | `udibo.oauth2.testing.MemoryTokenStore` | Available |
+| `MemoryTokenStoreOptions` | keyword arguments of `udibo.oauth2.testing.MemoryTokenStore` | Available |
 | `MemoryUserService` | `udibo.oauth2.testing.MemoryUserService` | Available |
 | `MemoryUserServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryUserService` | Available |
 | `MemoryUserShape` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
@@ -873,32 +873,32 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `UserServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.UserServiceContract` | Available |
 | `ClientServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.ClientServiceContract` | Available |
 | `runClientServiceContractTests` | subclass `udibo.oauth2.testing.contract.ClientServiceContract` as a pytest class | Available |
-| `ContractTokenStore` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runTokenStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `ContractTokenStore` | `udibo.oauth2.testing.contract.ContractTokenStore` | Available |
+| `runTokenStoreContractTests` | subclass `udibo.oauth2.testing.contract.TokenStoreContract` as a pytest class | Available |
+| `TokenStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenStoreContract` | Available |
 | `runTokenGeneratorContractTests` | subclass `udibo.oauth2.testing.contract.TokenGeneratorContract` as a pytest class | Available |
 | `runTokenPolicyContractTests` | subclass `udibo.oauth2.testing.contract.TokenPolicyContract` as a pytest class | Available |
 | `TokenGeneratorContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenGeneratorContract` | Available |
 | `TokenPolicyContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenPolicyContract` | Available |
-| `runTokenExchangeContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenExchangeContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runTokenExchangeContractTests` | subclass `udibo.oauth2.testing.contract.TokenExchangeContract` as a pytest class | Available |
+| `TokenExchangeContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenExchangeContract` | Available |
 | `DpopReplayStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DpopTokenStorageContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `DpopTokenStorageContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DpopTokenStorageContract` | Available |
 | `runDpopReplayStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runDpopTokenStorageContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `RotationTokenStore` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runTokenRotationContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenRotationBarriers` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenRotationContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenRotationContractServices` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `CodeExchangeBarriers` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `CodeExchangeContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `CodeExchangeContractServices` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runCodeExchangeContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DeviceCodeExchangeBarriers` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DeviceCodeExchangeContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DeviceCodeExchangeContractServices` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runDeviceCodeExchangeContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runDpopTokenStorageContractTests` | subclass `udibo.oauth2.testing.contract.DpopTokenStorageContract` as a pytest class | Available |
+| `RotationTokenStore` | `udibo.oauth2.testing.contract.ContractTokenStore` | Available |
+| `runTokenRotationContractTests` | subclass `udibo.oauth2.testing.contract.TokenRotationContract` as a pytest class | Available |
+| `TokenRotationBarriers` | `udibo.oauth2.testing.contract.TokenRotationBarriers` | Available |
+| `TokenRotationContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenRotationContract` | Available |
+| `TokenRotationContractServices` | `udibo.oauth2.testing.contract.TokenRotationServices` | Available |
+| `CodeExchangeBarriers` | `udibo.oauth2.testing.contract.CodeExchangeBarriers` | Available |
+| `CodeExchangeContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.CodeExchangeContract` | Available |
+| `CodeExchangeContractServices` | `udibo.oauth2.testing.contract.CodeExchangeServices` | Available |
+| `runCodeExchangeContractTests` | subclass `udibo.oauth2.testing.contract.CodeExchangeContract` as a pytest class | Available |
+| `DeviceCodeExchangeBarriers` | `udibo.oauth2.testing.contract.DeviceCodeExchangeBarriers` | Available |
+| `DeviceCodeExchangeContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DeviceCodeExchangeContract` | Available |
+| `DeviceCodeExchangeContractServices` | `udibo.oauth2.testing.contract.DeviceCodeExchangeServices` | Available |
+| `runDeviceCodeExchangeContractTests` | subclass `udibo.oauth2.testing.contract.DeviceCodeExchangeContract` as a pytest class | Available |
 | `runTokenReaderContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TokenReaderContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TokenReaderContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |

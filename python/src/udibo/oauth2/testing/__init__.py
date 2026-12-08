@@ -13,6 +13,7 @@ from udibo.oauth2.testing._memory import (
     MemoryAuthorizationCodeService,
     MemoryClientService,
     MemoryDeviceAuthorizationService,
+    MemoryTokenStore,
     MemoryUserService,
 )
 
@@ -21,6 +22,7 @@ __all__ = [
     "MemoryAuthorizationCodeService",
     "MemoryClientService",
     "MemoryDeviceAuthorizationService",
+    "MemoryTokenStore",
     "MemoryUserService",
 ]
 

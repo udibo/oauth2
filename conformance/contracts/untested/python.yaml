@@ -20,34 +20,8 @@ ids:
   - auth-request-storage/independent-handles/hands-record-exactly-n-handles
   - auth-request-storage/independent-handles-not-covered
   # code-exchange
-  - code-exchange/claims-code-saves-token-call
-  - code-exchange/keeps-codes-resource-token-saves
-  - code-exchange/revokes-token-saved-codeverifierhash-was
-  - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
-  - code-exchange/revokecode-ignores-presented-verifier-replay
-  - code-exchange/refuses-code-was-already-claimed
-  - code-exchange/keys-claim-saved-token-presented
-  - code-exchange/gives-concurrent-exchanges-code-exactly
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code
-  - code-exchange/refuses-second-exchange-starts-first
-  - code-exchange/does-not-hold-exchange-another
-  - code-exchange/leaves-code-claimable-persists-nothing
-  - code-exchange/rolls-claim-back-insert-fails
-  - code-exchange/independent-handles/exchanges-code-after-writer-closes
-  - code-exchange/independent-handles/hands-code-exactly-n-handles
-  - code-exchange/independent-handles-not-covered
-  # device-code-exchange
-  - device-code-exchange/claims-authorization-both-codes-saves
-  - device-code-exchange/refuses-authorization-was-already-claimed
-  - device-code-exchange/keys-claim-presented-device-code
-  - device-code-exchange/persists-exactly-token-n-concurrent
-  - device-code-exchange/refuses-second-exchange-starts-first
-  - device-code-exchange/leaves-authorization-claimable-persists-nothing
-  - device-code-exchange/rolls-claim-back-insert-fails
-  - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
-  - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
-  - device-code-exchange/independent-handles-not-covered
   # discovery-cache
   - discovery-cache/serves-fresh-entry-without-loading
   - discovery-cache/does-not-keep-failed-load
@@ -60,9 +34,6 @@ ids:
   - dpop-replay-store/spends-distinct-keys-independently
   - dpop-replay-store/lets-exactly-concurrent-spends-key
   - dpop-replay-store/spends-key-again-once-record
-  # dpop-token-storage
-  - dpop-token-storage/keeps-bound-tokens-confirmation-through
-  - dpop-token-storage/reads-token-saved-without-confirmation
   # identity-user-store
   - identity-user-store/returns-undefined-unknown-lookup-keys
   - identity-user-store/creates-distinct-users-resolves-each
@@ -220,11 +191,6 @@ ids:
   - session-store/withrefreshlocks-lease-never-restores-destroyed
   - session-store/reports-max-age-was-built
   - session-store/stops-reading-session-older-than
-  # token-exchange
-  - token-exchange/round-trips-nested-actor-chain
-  - token-exchange/leaves-token-saved-without-actor
-  - token-exchange/ends-exchanged-tokens-recursively-subject
-  - token-exchange/keeps-subject-exchanged-token-revoked
   # token-flow-store
   - token-flow-store/save-get/returns-null-unknown-token-hash
   - token-flow-store/save-get/round-trips-every-field-saved
@@ -251,66 +217,41 @@ ids:
   - token-reader/exposes-expiry-date-token-carries
   - token-reader/resolves-undefined-tokens-cannot-validate
   # token-rotation
-  - token-rotation/refuses-rotate-member-family-revoked
-  - token-rotation/leaves-no-live-member-family
-  - token-rotation/leaves-no-live-member-code
-  - token-rotation/leaves-no-live-member-users
-  - token-rotation/revokes-successor-rotation-committed-before
-  - token-rotation/gives-concurrent-rotations-refresh-token
-  - token-rotation/refuses-second-rotation-starts-first
   - token-rotation/answers-refresh-loses-claim-concurrent
   - token-rotation/answers-replay-arrives-rotation-held
-  - token-rotation/does-not-hold-rotation-another
-  - token-rotation/leaves-parent-live-persists-nothing
-  - token-rotation/rolls-claim-back-insert-fails
-  - token-rotation/independent-handles/rotates-token-after-writer-closes
-  - token-rotation/independent-handles/one-successor-n-handles
-  - token-rotation/independent-handles-not-covered
-  # token-store
-  - token-store/preserves-exact-resource-through-save
-  - token-store/resource-bound-refresh/preserves-exact-resource-through-save
-  - token-store/resource-bound-refresh/preserves-exact-resource-rotations-successor
-  - token-store/save-gettoken/round-trips-access-only-token
-  - token-store/save-gettoken/returns-undefined-unknown-access-token
-  - token-store/save-gettoken/finds-nothing-by-placeholder-access-token
-  - token-store/tokens-no-user/round-trips-token-no-user
-  - token-store/tokens-no-user/revokes-token-no-user
-  - token-store/save-getrefreshtoken/round-trips-refresh-token
-  - token-store/save-getrefreshtoken/returns-undefined-unknown-refresh-token
-  - token-store/save-getrefreshtoken/finds-nothing-by-placeholder-refresh-token
-  - token-store/revoke/revokes-access-token-string
-  - token-store/revoke/revokes-refresh-token-string-hint
-  - token-store/revoke/returns-false-unknown-token-string
-  - token-store/revoke/answers-true-only-call-removed
-  - token-store/revoke/claims-saved-refresh-token-exactly
-  - token-store/revokebyuser/revokes-every-access-refresh-token
-  - token-store/revokebyuser/keeps-users-families-revoked-after
-  - token-store/revokebyuser/answers-false-user-no-tokens
-  - token-store/revokecode/revokes-every-token-issued-under
-  - token-store/revokecode/returns-false-no-tokens-were
-  - token-store/revokecode/revokes-nothing-client-other-than
-  - token-store/revokecode/revokes-client-codes-tokens-were
-  - token-store/revokecode/revokes-nothing-rotated-family-client
-  - token-store/revokecode/revokecode-ignores-presenting-client-any
-  - token-store/revokecode/revokes-nothing-codeverifierhash-other-than
-  - token-store/revokecode/revokes-codeverifierhash-codes-tokens-were
-  - token-store/revokecode/revokes-nothing-another-client-presents
-  - token-store/revokecode/revokes-nothing-codeverifierhash-codes-tokens
-  - token-store/revokecode/revokes-code-saved-codeverifierhash-none
-  - token-store/revokecode/revokes-nothing-rotated-family-codeverifierhash
-  - token-store/revokecode/revokecode-ignores-presented-verifier-replay
-  - token-store/refresh-token-rotation/keeps-rotated-out-refresh-token
-  - token-store/refresh-token-rotation/does-not-report-live-refresh
-  - token-store/refresh-token-rotation/returns-undefined-refresh-token-was
-  - token-store/refresh-token-rotation/revokes-every-live-member-replayed
-  - token-store/refresh-token-rotation/leaves-other-families-untouched
-  - token-store/refresh-token-rotation/returns-false-family-has-no
-  - token-store/refresh-token-rotation/rotates-call-parent-spent-stamped
-  - token-store/refresh-token-rotation/refuses-rotate-refresh-token-no
-  - token-store/refresh-token-rotation/finds-rotated-out-tokens-family
-  - token-store/refresh-token-rotation/revokes-rotated-successors-replayed-codes
-  - token-store/refresh-token-rotation/leaves-rotatedat-unset-token-revoked
-  - token-store/refresh-token-rotation/reports-whether-family-still-has
-  - token-store/refresh-token-rotation/does-not-count-expired-refresh
-  - token-store/refresh-token-rotation/returns-tombstone-token-inside-replay
-  - token-store/refresh-token-rotation/judges-rotated-out-token-inside
+
+# Cases for stores that skip a check. Python's kit runs each as a skip for a
+# store that keeps the check, which is covered while its counterparts pass.
+inapplicable:
+  - id: token-store/revokecode/revokecode-ignores-presenting-client-any
+    reason: Python stores check the presenting client before revoking a replayed code's tokens.
+    requires:
+      - token-store/revokecode/revokes-nothing-client-other-than
+      - token-store/revokecode/revokes-client-codes-tokens-were
+      - token-store/revokecode/revokes-nothing-rotated-family-client
+  - id: token-store/revokecode/revokecode-ignores-presented-verifier-replay
+    reason: Python stores bind a replayed code to the verifier that redeemed it.
+    requires:
+      - token-store/revokecode/revokes-nothing-codeverifierhash-other-than
+      - token-store/revokecode/revokes-codeverifierhash-codes-tokens-were
+      - token-store/revokecode/revokes-nothing-rotated-family-codeverifierhash
+  - id: code-exchange/revokecode-ignores-presented-verifier-replay
+    reason: Python stores bind a replayed code to the verifier that redeemed it.
+    requires:
+      - code-exchange/revokes-token-saved-codeverifierhash-was
+      - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
+  - id: code-exchange/independent-handles-not-covered
+    reason: The tests' sqlite3 reference store runs these cases, with a separate connection per handle.
+    requires:
+      - code-exchange/independent-handles/exchanges-code-after-writer-closes
+      - code-exchange/independent-handles/hands-code-exactly-n-handles
+  - id: device-code-exchange/independent-handles-not-covered
+    reason: As in TypeScript, these cases run against the shared in-memory store (one process, no separate connections); the kit checks per-handle stores fail them.
+    requires:
+      - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
+      - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
+  - id: token-rotation/independent-handles-not-covered
+    reason: The tests' sqlite3 reference store runs these cases, with a separate connection per handle.
+    requires:
+      - token-rotation/independent-handles/rotates-token-after-writer-closes
+      - token-rotation/independent-handles/one-successor-n-handles

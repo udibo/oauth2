@@ -9,19 +9,23 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Generic
 
 from udibo.oauth2._crypto.password import PasswordCredential, PasswordHasher, Pbkdf2PasswordHasher
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, is_past
 from udibo.oauth2.crypto import sha256_hash, timing_safe_equal_string
+from udibo.oauth2.errors import ServerError
 from udibo.oauth2.models import (
     ActorClaim,
     AuthenticationContext,
     AuthorizationCode,
     ClientT,
     DeviceAuthorization,
+    RefreshToken,
+    Token,
+    TokenConfirmation,
     User,
     UserT,
 )
@@ -29,8 +33,12 @@ from udibo.oauth2.scope import Scope
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.server.services import (
     ClientService,
+    CodeClaimed,
+    CodeExchange,
+    CodeExchanged,
     DeviceAuthorizationKey,
     DeviceCodeKey,
+    TokenTypeHint,
     UserService,
 )
 
@@ -38,6 +46,7 @@ __all__ = [
     "MemoryAuthorizationCodeService",
     "MemoryClientService",
     "MemoryDeviceAuthorizationService",
+    "MemoryTokenStore",
     "MemoryUserService",
 ]
 
@@ -177,6 +186,35 @@ class MemoryClientService(Generic[ClientT, UserT]):
         """Return the owner the client was added with, or ``None``."""
         owner = self._owners.get(client.id)
         return None if owner is None else await self._users.get(owner)
+
+
+@dataclass(slots=True, kw_only=True)
+class _StoredToken:
+    access_token_hash: str
+    client_id: str
+    access_token_expires_at: datetime | None = None
+    user_id: str | None = None
+    scope: Scope | None = None
+    resource: str | None = None
+    actor: ActorClaim | None = None
+    exchanged_from: str | None = None
+    confirmation: TokenConfirmation | None = None
+    authentication_context: AuthenticationContext | None = None
+    refresh_token_hash: str | None = None
+    refresh_token_expires_at: datetime | None = None
+    code_hash: str | None = None
+    code_verifier_hash: str | None = None
+    family_id: str | None = None
+    family_created_at: datetime | None = None
+    rotated_at: datetime | None = None
+
+
+@dataclass(slots=True, kw_only=True)
+class _CodeBucket:
+    client_id: str
+    code_verifier_hash: str | None
+    access_token_hashes: set[str] = field(default_factory=set[str])
+    family_ids: set[str] = field(default_factory=set[str])
 
 
 @dataclass(slots=True, kw_only=True)
@@ -450,3 +488,333 @@ class MemoryDeviceAuthorizationService(Generic[ClientT, UserT]):
         if stored is None:
             return False
         return self._claim(stored.device_code_hash)
+
+
+class MemoryTokenStore(Generic[ClientT, UserT]):
+    """Access and refresh tokens, keyed by digest, in memory.
+
+    It implements every token store protocol: code exchange (with an
+    ``authorization_code_service``), device-code exchange (with a
+    ``device_authorization_service``), rotation and family revocation.
+    """
+
+    __slots__ = (
+        "_by_access",
+        "_by_code",
+        "_by_refresh",
+        "_clients",
+        "_clock",
+        "_codes",
+        "_devices",
+        "_revoked",
+        "_revoked_families",
+        "_users",
+    )
+
+    def __init__(
+        self,
+        *,
+        client_service: ClientService[ClientT, UserT],
+        user_service: UserService[UserT],
+        authorization_code_service: MemoryAuthorizationCodeService[ClientT, UserT] | None = None,
+        device_authorization_service: MemoryDeviceAuthorizationService[ClientT, UserT]
+        | None = None,
+        clock: Clock = SYSTEM_CLOCK,
+    ) -> None:
+        self._clients = client_service
+        self._users = user_service
+        self._codes = authorization_code_service
+        self._devices = device_authorization_service
+        self._clock = clock
+        self._by_access: dict[str, _StoredToken] = {}
+        self._by_refresh: dict[str, _StoredToken] = {}
+        self._by_code: dict[str, _CodeBucket] = {}
+        self._revoked: dict[str, _StoredToken] = {}
+        self._revoked_families: set[str] = set()
+
+    async def exchange_code(
+        self,
+        code: str,
+        authorization_code: AuthorizationCode[ClientT, UserT],
+        token: Token[ClientT, UserT],
+        /,
+    ) -> CodeExchange[Token[ClientT, UserT]]:
+        """Claim ``code`` from the code service and store ``token`` in one step."""
+        if self._codes is None:
+            raise ServerError("MemoryTokenStore needs authorization_code_service to exchange codes")
+        stored = self._prepare(replace(token, code=Secret(code)))
+        if not self._codes._claim(sha256_hash(code)):  # pyright: ignore[reportPrivateUsage]
+            return CodeClaimed()
+        self._store(stored)
+        return CodeExchanged(token)
+
+    async def exchange_device_code(
+        self,
+        device_code: str,
+        authorization: DeviceAuthorization[ClientT, UserT],
+        token: Token[ClientT, UserT],
+        /,
+    ) -> CodeExchange[Token[ClientT, UserT]]:
+        """Claim the device authorization and store ``token`` in one step."""
+        if self._devices is None:
+            raise ServerError(
+                "MemoryTokenStore needs device_authorization_service to exchange device codes"
+            )
+        stored = self._prepare(token)
+        if not self._devices._claim(sha256_hash(device_code)):  # pyright: ignore[reportPrivateUsage]
+            return CodeClaimed()
+        self._store(stored)
+        return CodeExchanged(token)
+
+    async def _hydrate(
+        self, stored: _StoredToken, access_token: str, refresh_token: str | None = None
+    ) -> Token[ClientT, UserT] | None:
+        client = await self._clients.get(stored.client_id)
+        if client is None:
+            return None
+        user = None if stored.user_id is None else await self._users.get(stored.user_id)
+        if stored.user_id is not None and user is None:
+            return None
+        if stored.refresh_token_hash is not None:
+            return RefreshToken(
+                access_token=Secret(access_token),
+                access_token_expires_at=stored.access_token_expires_at,
+                client=client,
+                user=user,
+                scope=stored.scope,
+                resource=stored.resource,
+                actor=stored.actor,
+                exchanged_from=stored.exchanged_from,
+                confirmation=stored.confirmation,
+                authentication_context=stored.authentication_context,
+                refresh_token=Secret(refresh_token or ""),
+                refresh_token_expires_at=stored.refresh_token_expires_at,
+                family_id=stored.family_id,
+                family_created_at=stored.family_created_at,
+                rotated_at=stored.rotated_at,
+            )
+        return Token(
+            access_token=Secret(access_token),
+            access_token_expires_at=stored.access_token_expires_at,
+            client=client,
+            user=user,
+            scope=stored.scope,
+            resource=stored.resource,
+            actor=stored.actor,
+            exchanged_from=stored.exchanged_from,
+            confirmation=stored.confirmation,
+            authentication_context=stored.authentication_context,
+        )
+
+    async def _hydrate_refresh(
+        self, stored: _StoredToken, refresh_token: str
+    ) -> RefreshToken[ClientT, UserT] | None:
+        token = await self._hydrate(stored, "", refresh_token)
+        return token if isinstance(token, RefreshToken) else None
+
+    def _exchanged_from_live(self, stored: _StoredToken) -> bool:
+        parent = stored.exchanged_from
+        seen: set[str] = set()
+        while parent is not None and parent not in seen:
+            seen.add(parent)
+            ancestor = self._by_access.get(parent)
+            if ancestor is None:
+                return False
+            parent = ancestor.exchanged_from
+        return True
+
+    async def get_token(self, access_token: str, /) -> Token[ClientT, UserT] | None:
+        """Return the live token for ``access_token``, or ``None``."""
+        stored = self._by_access.get(sha256_hash(access_token))
+        if stored is None:
+            return None
+        if not self._exchanged_from_live(stored):
+            self._by_access.pop(stored.access_token_hash, None)
+            return None
+        return await self._hydrate(stored, access_token)
+
+    async def get_refresh_token(self, refresh_token: str, /) -> RefreshToken[ClientT, UserT] | None:
+        """Return the live token for ``refresh_token``, with an empty access token."""
+        stored = self._by_refresh.get(sha256_hash(refresh_token))
+        return None if stored is None else await self._hydrate_refresh(stored, refresh_token)
+
+    async def save(self, token: Token[ClientT, UserT], /) -> Token[ClientT, UserT]:
+        """Store an access token without a refresh token."""
+        if isinstance(token, RefreshToken):
+            raise TypeError("save takes no refresh token; use save_refresh_token")
+        self._store(self._prepare(token))
+        return token
+
+    async def save_refresh_token(
+        self, token: RefreshToken[ClientT, UserT], /
+    ) -> RefreshToken[ClientT, UserT]:
+        """Store an access token with its refresh token."""
+        self._store(self._prepare(token))
+        return token
+
+    def _prepare(self, token: Token[ClientT, UserT]) -> _StoredToken:
+        stored = _StoredToken(
+            access_token_hash=sha256_hash(token.access_token.expose()),
+            access_token_expires_at=token.access_token_expires_at,
+            client_id=token.client.id,
+            user_id=None if token.user is None else token.user.id,
+            scope=token.scope,
+            resource=token.resource,
+            actor=token.actor,
+            exchanged_from=token.exchanged_from,
+            confirmation=token.confirmation,
+            authentication_context=token.authentication_context,
+            code_hash=None if token.code is None else sha256_hash(token.code.expose()),
+            code_verifier_hash=token.code_verifier_hash or None,
+        )
+        if isinstance(token, RefreshToken):
+            stored.refresh_token_hash = sha256_hash(token.refresh_token.expose())
+            stored.refresh_token_expires_at = token.refresh_token_expires_at
+            stored.family_id = token.family_id
+            stored.family_created_at = token.family_created_at
+        return stored
+
+    def _store(self, stored: _StoredToken) -> None:
+        if stored.code_hash is not None:
+            bucket = self._by_code.get(stored.code_hash)
+            if bucket is None:
+                bucket = _CodeBucket(
+                    client_id=stored.client_id, code_verifier_hash=stored.code_verifier_hash
+                )
+                self._by_code[stored.code_hash] = bucket
+            bucket.access_token_hashes.add(stored.access_token_hash)
+            if stored.family_id:
+                bucket.family_ids.add(stored.family_id)
+        if stored.refresh_token_hash is not None:
+            if stored.family_id and stored.family_id in self._revoked_families:
+                self._revoked[stored.refresh_token_hash] = stored
+                return
+            self._by_refresh[stored.refresh_token_hash] = stored
+        self._by_access[stored.access_token_hash] = stored
+
+    async def revoke(self, value: str, token_type: TokenTypeHint, /) -> bool:
+        """Remove the token ``value`` belongs to; ``True`` only for the call that did."""
+        digest = sha256_hash(value)
+        index = self._by_refresh if token_type == TokenTypeHint.REFRESH_TOKEN else self._by_access
+        stored = index.get(digest)
+        if stored is None:
+            return False
+        self._by_access.pop(stored.access_token_hash, None)
+        if stored.refresh_token_hash is not None:
+            self._revoked[stored.refresh_token_hash] = stored
+            self._by_refresh.pop(stored.refresh_token_hash, None)
+        return True
+
+    async def rotate(
+        self, current: RefreshToken[ClientT, UserT], successor: RefreshToken[ClientT, UserT], /
+    ) -> RefreshToken[ClientT, UserT] | None:
+        """Tombstone ``current`` and store ``successor`` in one step, or neither."""
+        current_hash = sha256_hash(current.refresh_token.expose())
+        prepared = self._prepare(successor)
+        stored = self._by_refresh.get(current_hash)
+        if stored is None or any(
+            family and family in self._revoked_families
+            for family in (stored.family_id, prepared.family_id)
+        ):
+            return None
+        stored.rotated_at = self._clock.now()
+        self._by_access.pop(stored.access_token_hash, None)
+        del self._by_refresh[current_hash]
+        self._revoked[current_hash] = stored
+        self._store(prepared)
+        return successor
+
+    async def has_live_refresh_token(self, family_id: str, /) -> bool:
+        """Whether the family has a refresh token that is neither revoked nor expired."""
+        now = self._clock.now()
+        return any(
+            stored.family_id == family_id
+            and (
+                stored.refresh_token_expires_at is None
+                or not is_past(stored.refresh_token_expires_at, now)
+            )
+            for stored in self._by_refresh.values()
+        )
+
+    async def is_within_replay_grace(
+        self, tombstone: RefreshToken[ClientT, UserT], grace_seconds: float, /
+    ) -> bool:
+        """Whether the tombstone was rotated out within ``grace_seconds`` on this store's clock."""
+        stored = self._revoked.get(sha256_hash(tombstone.refresh_token.expose()))
+        if stored is None or stored.rotated_at is None:
+            return False
+        return self._clock.now() - stored.rotated_at <= timedelta(seconds=grace_seconds)
+
+    async def get_revoked_refresh_token(
+        self, refresh_token: str, /
+    ) -> RefreshToken[ClientT, UserT] | None:
+        """Return the tombstone of a revoked or rotated-out refresh token."""
+        stored = self._revoked.get(sha256_hash(refresh_token))
+        return None if stored is None else await self._hydrate_refresh(stored, refresh_token)
+
+    async def revoke_family(self, family_id: str, /) -> bool:
+        """Revoke the family and keep it revoked."""
+        return self._revoke_family(family_id)
+
+    async def revoke_by_user(self, user_id: str, /) -> bool:
+        """Revoke every token of the user, and keep their families revoked."""
+        families = {
+            stored.family_id
+            for index in (self._by_refresh, self._by_access, self._revoked)
+            for stored in index.values()
+            if stored.user_id == user_id and stored.family_id
+        }
+        revoked = False
+        for family_id in families:
+            if self._revoke_family(family_id):
+                revoked = True
+        for digest, stored in list(self._by_refresh.items()):
+            if stored.user_id == user_id:
+                self._revoked[digest] = stored
+                del self._by_refresh[digest]
+                revoked = True
+        for digest, stored in list(self._by_access.items()):
+            if stored.user_id == user_id:
+                del self._by_access[digest]
+                revoked = True
+        return revoked
+
+    def _revoke_family(self, family_id: str) -> bool:
+        self._revoked_families.add(family_id)
+        revoked = False
+        for digest, stored in list(self._by_refresh.items()):
+            if stored.family_id == family_id:
+                self._revoked[digest] = stored
+                del self._by_refresh[digest]
+                self._by_access.pop(stored.access_token_hash, None)
+                revoked = True
+        for digest, stored in list(self._by_access.items()):
+            if stored.family_id == family_id:
+                del self._by_access[digest]
+                revoked = True
+        return revoked
+
+    async def revoke_code(
+        self,
+        code: str,
+        client: ClientT | None = None,
+        code_verifier_hash: str | None = None,
+        /,
+    ) -> bool:
+        """Revoke the tokens issued with a replayed code and their families."""
+        code_hash = sha256_hash(code)
+        bucket = self._by_code.get(code_hash)
+        if bucket is None or not bucket.access_token_hashes:
+            return False
+        if client is not None and client.id != bucket.client_id:
+            return False
+        if code_verifier_hash is not None and code_verifier_hash != bucket.code_verifier_hash:
+            return False
+        for family_id in bucket.family_ids:
+            self._revoke_family(family_id)
+        for access_token_hash in bucket.access_token_hashes:
+            stored = self._by_access.pop(access_token_hash, None)
+            if stored is not None and stored.refresh_token_hash is not None:
+                self._by_refresh.pop(stored.refresh_token_hash, None)
+        del self._by_code[code_hash]
+        return True
