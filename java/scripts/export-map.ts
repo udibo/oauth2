@@ -6,7 +6,18 @@ import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_expo
 
 // TypeScript export name to the Java API that provides it. Add an entry in the
 // PR that implements it; the check below refuses names TypeScript no longer exports.
-const implemented: Record<string, string> = {};
+const implemented: Record<string, string> = {
+  OAuth2Error: "OAuth2Exception (extends udibo-http-error's HttpException)",
+  OAuth2ErrorOptions: "OAuth2Exception.Builder",
+  OAuth2ErrorClass: "OAuth2Exception.builder(ErrorCode.Standard)",
+  OAuth2ProblemDetailsExtensions: "OAuth2Exception.code(), description() and uri(); OAuth2Exception.Builder.extension",
+  OAuth2ErrorCode: "ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other)",
+  ErrorResponse: "OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE",
+  toOAuth2Error: "OAuth2Exception.from(Throwable)",
+  isOAuth2Error: "instanceof OAuth2Exception or UpstreamOAuth2Exception",
+  isLocalOAuth2Error: "instanceof OAuth2Exception",
+  isUpstreamOAuth2Error: "instanceof UpstreamOAuth2Exception",
+};
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
 // the port leaves out"), with the reason.
@@ -20,6 +31,9 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
   if (Object.hasOwn(implemented, name)) return [implemented[name]!, "Available"];
   if (Object.hasOwn(languageSpecific, name)) return [languageSpecific[name]!, "Language-specific"];
+  if (file === "errors.ts" && name.endsWith("Error")) {
+    return ["OAuth2Exception.builder(ErrorCode.Standard.<code>)", "Available"];
+  }
   if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
     return ["Browser API", "TypeScript"];
   }
