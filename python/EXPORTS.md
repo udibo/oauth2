@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 264 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 284 available in Python, 7 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -28,14 +28,14 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `Secret` | `udibo.oauth2.Secret` | Available |
 | `SECRET_PLACEHOLDER` | `udibo.oauth2.SECRET_PLACEHOLDER` | Available |
 | `SecretInput` | A parameter that takes a secret accepts a str or a Secret; no alias is needed. | Not ported |
-| `Authorization` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `authorizationFromClaims` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `AuthorizationFailure` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `AuthorizationInit` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `OrganizationContext` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `OrganizationMatch` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `OrganizationRequirement` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `RequireConditions` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `Authorization` | udibo.oauth2.Authorization | Available |
+| `authorizationFromClaims` | udibo.oauth2.authorization_from_claims | Available |
+| `AuthorizationFailure` | udibo.oauth2.AuthorizationFailure | Available |
+| `AuthorizationInit` | keyword arguments of `udibo.oauth2.Authorization` | Available |
+| `OrganizationContext` | udibo.oauth2.OrganizationContext | Available |
+| `OrganizationMatch` | udibo.oauth2.OrganizationMatch | Available |
+| `OrganizationRequirement` | udibo.oauth2.OrganizationRequirement | Available |
+| `RequireConditions` | udibo.oauth2.RequireConditions | Available |
 | `AccessDeniedError` | `udibo.oauth2.AccessDeniedError` | Available |
 | `AccountSelectionRequiredError` | `udibo.oauth2.AccountSelectionRequiredError` | Available |
 | `AuthorizationPendingError` | `udibo.oauth2.AuthorizationPendingError` | Available |
@@ -243,14 +243,14 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `BEARER_TOKEN` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `DPOP_TOKEN` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `ResourceServerServices` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `ResourceServerContext` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `ResourceServerOptions` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `AuthenticatedContext` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `ResourceServerConstructor` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `ResourceServer` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `BEARER_TOKEN` | udibo.oauth2.server.BEARER_TOKEN | Available |
+| `DPOP_TOKEN` | udibo.oauth2.server.DPOP_TOKEN | Available |
+| `ResourceServerServices` | udibo.oauth2.server.ResourceServerServices | Available |
+| `ResourceServerContext` | udibo.oauth2.server.ResourceServerContext | Available |
+| `ResourceServerOptions` | keyword arguments of `udibo.oauth2.server.ResourceServer` | Available |
+| `AuthenticatedContext` | udibo.oauth2.server.AuthenticatedContext | Available |
+| `ResourceServerConstructor` | A Python class is its own constructor: ResourceServer[ClientT, UserT](...). | Not ported |
+| `ResourceServer` | udibo.oauth2.server.ResourceServer | Available |
 | `CombinedTokenReader` | udibo.oauth2.server.CombinedTokenReader | Available |
 | `CombinedTokenReaderOptions` | keyword arguments of `udibo.oauth2.server.CombinedTokenReader` | Available |
 | `IntrospectionTokenReader` | udibo.oauth2.server.IntrospectionTokenReader | Available |
@@ -336,11 +336,11 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `CheckPermissionsOptions` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `CheckPermissionsResult` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `CheckResource` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `Authorization` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `authorizationFromClaims` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `OrganizationContext` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `OrganizationMatch` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
-| `OrganizationRequirement` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
+| `Authorization` | udibo.oauth2.Authorization | Available |
+| `authorizationFromClaims` | udibo.oauth2.authorization_from_claims | Available |
+| `OrganizationContext` | udibo.oauth2.OrganizationContext | Available |
+| `OrganizationMatch` | udibo.oauth2.OrganizationMatch | Available |
+| `OrganizationRequirement` | udibo.oauth2.OrganizationRequirement | Available |
 | `isLocalOAuth2Error` | `udibo.oauth2.is_local_oauth2_error` | Available |
 | `isOAuth2Error` | isinstance with `udibo.oauth2.OAuth2Error` | Available |
 | `isUpstreamOAuth2Error` | `udibo.oauth2.is_upstream_error` | Available |

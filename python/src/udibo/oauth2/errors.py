@@ -545,12 +545,17 @@ def to_oauth2_error(error: BaseException) -> OAuth2Error:
     kept = tuple((name, value) for name, value in error.headers if name in allowed)
     if kept == error.headers:
         return error
+    return with_headers(error, kept)
+
+
+def with_headers(error: OAuth2Error, headers: tuple[tuple[str, str], ...]) -> OAuth2Error:
+    """Return a copy of ``error`` with ``headers`` (lowercase pairs) in place of its own."""
     copy = error.__class__.__new__(error.__class__)
     for klass in type(error).__mro__:
         for name in klass.__dict__.get("__slots__", ()):
             if hasattr(error, name):
                 object.__setattr__(copy, name, getattr(error, name))
-    object.__setattr__(copy, "_headers", kept)
+    object.__setattr__(copy, "_headers", headers)
     copy.__dict__.update(error.__dict__)
     BaseException.__init__(copy, *error.args)
     copy.__cause__ = error.__cause__

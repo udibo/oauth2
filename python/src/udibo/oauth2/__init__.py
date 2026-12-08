@@ -13,6 +13,15 @@ collide with an application's own:
 True
 """
 
+from udibo.oauth2.authorization import (
+    Authorization,
+    AuthorizationFailure,
+    OrganizationContext,
+    OrganizationMatch,
+    OrganizationRequirement,
+    RequireConditions,
+    authorization_from_claims,
+)
 from udibo.oauth2.basic_auth import (
     BasicAuth,
     encode_basic_auth,
@@ -93,7 +102,9 @@ __all__ = [
     "ActorClaim",
     "AuthenticationContext",
     "AuthenticationRequest",
+    "Authorization",
     "AuthorizationCode",
+    "AuthorizationFailure",
     "AuthorizationPendingError",
     "AuthorizationServerMetadata",
     "AuthorizeParameters",
@@ -121,10 +132,14 @@ __all__ = [
     "InvalidTokenError",
     "LoginRequiredError",
     "OAuth2Error",
+    "OrganizationContext",
+    "OrganizationMatch",
+    "OrganizationRequirement",
     "RecordedMaxAge",
     "RefreshToken",
     "RequestNotSupportedError",
     "RequestUriNotSupportedError",
+    "RequireConditions",
     "Scope",
     "ScopePredicate",
     "ScopeSyntaxError",
@@ -143,6 +158,7 @@ __all__ = [
     "UseDpopNonceError",
     "User",
     "UserT",
+    "authorization_from_claims",
     "encode_basic_auth",
     "is_grant_type",
     "is_local_oauth2_error",
