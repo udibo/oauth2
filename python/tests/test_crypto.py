@@ -575,9 +575,12 @@ def test_seeded_random_is_hmac_over_a_counter() -> None:
 def test_json_matches_json_parse_and_stringify() -> None:
     assert _json.dumps({"a": [1, "ü", None], "b": "\ud800"}) == '{"a":[1,"ü",null],"b":"\\ud800"}'
     assert _json.loads("[1, 12345678901234567890]") == [1, 12345678901234567890]
-    for bad in ("NaN", "Infinity", "-Infinity", "[1,]", "[" * 100_000):
-        with pytest.raises(ValueError, match=r"JSON|trailing comma"):
+    for bad in ("NaN", "Infinity", "-Infinity", "[" * 100_000):
+        with pytest.raises(ValueError, match="JSON"):
             _json.loads(bad)
+    # CPython's message for a syntax error changes between versions.
+    with pytest.raises(json.JSONDecodeError):
+        _json.loads("[1,]")
 
 
 def test_utf8_decode_matches_text_decoder() -> None:
@@ -688,7 +691,7 @@ def test_json_reads_as_json_parse_does() -> None:
     assert _json.loads("12345678901234567890") == 12345678901234567890
     with pytest.raises(ValueError, match="too large"):
         _json.loads("1e400")
-    with pytest.raises(ValueError, match="BOM"):
+    with pytest.raises(json.JSONDecodeError):
         _json.loads("﻿{}")
 
 
