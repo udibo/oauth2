@@ -1,3 +1,9 @@
+## [0.114.5](https://github.com/udibo/oauth2/compare/0.114.4...0.114.5) (2026-12-08)
+
+### Bug Fixes
+
+* harden BFF proxy paths, bound max_age=0 and limit passkey ceremonies ([#806](https://github.com/udibo/oauth2/issues/806)) ([4fbd874](https://github.com/udibo/oauth2/commit/4fbd874d97447437eda7c16028f4d864b33ee103))
+
 ## [0.114.4](https://github.com/udibo/oauth2/compare/0.114.3...0.114.4) (2026-12-08)
 
 ### Bug Fixes
