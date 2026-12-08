@@ -2,7 +2,7 @@
 
 Guides for the `github.com/udibo/oauth2/go` module. Every code block marked as tested is copied from an example that `go test ./docs ./bff` runs, so the guides stay in step with the code.
 
-New here? The [quick start](quickstart.md) runs an authorization server, a client and a protected API in one `go test` command.
+New here? The [quick start](quickstart.md) runs an authorization server, a client and a protected API in one `go test` command. The [runnable examples](../examples/README.md) are three small programs: an API that accepts tokens, a web app that signs in at an outside provider, and a web app that is its own provider.
 
 | You want to | Read |
 | --- | --- |

@@ -30,6 +30,8 @@ Run both examples from this directory.
 go test -run '^Example' -v . ./bff
 ```
 
+Three runnable programs show whole applications: an API that accepts tokens, a web app that signs in at an outside identity provider, and a web app that is its own identity provider. See [examples](examples/README.md).
+
 ## Packages and contracts
 
 | Package | Use it for |

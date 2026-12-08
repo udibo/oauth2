@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
 	"time"
 
 	"github.com/udibo/oauth2/go/identity/passkey"
@@ -25,15 +28,13 @@ func newPasskeys(store *passkey.MemoryStore) (*passkey.Service, error) {
 }
 
 // passkeyRoutes mounts the four ceremony routes under /passkeys/. Session
-// reads your session: registration needs a signed-in user, authentication
-// only a binding to this browser.
+// reads your session. Registration needs a signed-in user, and the handler
+// answers 401 without one; authentication needs only a binding to this
+// browser.
 func passkeyRoutes(passkeys *passkey.Service, session func(*http.Request) (binding, userID string), signIn func(http.ResponseWriter, *http.Request, string)) (http.Handler, error) {
 	routes, err := passkeys.Handler(passkey.HandlerOptions{
-		Session: func(_ context.Context, r *http.Request, registration bool) (passkey.BrowserSession, error) {
+		Session: func(_ context.Context, r *http.Request, _ bool) (passkey.BrowserSession, error) {
 			binding, userID := session(r)
-			if registration && userID == "" {
-				return passkey.BrowserSession{}, fmt.Errorf("sign in before adding a passkey")
-			}
 			return passkey.BrowserSession{Binding: binding, User: passkey.User{ID: userID, Name: userID}}, nil
 		},
 		Authenticated: func(w http.ResponseWriter, r *http.Request, v passkey.Verification) {
@@ -92,4 +93,29 @@ func ExampleService_BeginRegistration() {
 	}
 	fmt.Println(signedIn.UserID, signedIn.UserVerified)
 	// Output: user-1 true
+}
+
+func TestPasskeyRoutesRefuseRegistrationWithoutASignedInUser(t *testing.T) {
+	store, err := passkey.NewMemoryStore(time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	passkeys, err := newPasskeys(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes, err := passkeyRoutes(passkeys, func(*http.Request) (string, string) { return "browser-1", "" }, func(http.ResponseWriter, *http.Request, string) {
+		t.Fatal("signed in without a ceremony")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, "https://auth.example.com/passkeys/register/start", strings.NewReader("{}"))
+	r.Header.Set("Origin", "https://auth.example.com")
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	routes.ServeHTTP(w, r)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("registration without a user answered %d, want 401", w.Code)
+	}
 }

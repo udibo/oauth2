@@ -122,15 +122,13 @@ Call `BeginRegistration` only for a user who has just proved who they are: right
 <!-- example: docs/passkey_example_test.go/passkeyRoutes -->
 ```go
 // passkeyRoutes mounts the four ceremony routes under /passkeys/. Session
-// reads your session: registration needs a signed-in user, authentication
-// only a binding to this browser.
+// reads your session. Registration needs a signed-in user, and the handler
+// answers 401 without one; authentication needs only a binding to this
+// browser.
 func passkeyRoutes(passkeys *passkey.Service, session func(*http.Request) (binding, userID string), signIn func(http.ResponseWriter, *http.Request, string)) (http.Handler, error) {
 	routes, err := passkeys.Handler(passkey.HandlerOptions{
-		Session: func(_ context.Context, r *http.Request, registration bool) (passkey.BrowserSession, error) {
+		Session: func(_ context.Context, r *http.Request, _ bool) (passkey.BrowserSession, error) {
 			binding, userID := session(r)
-			if registration && userID == "" {
-				return passkey.BrowserSession{}, fmt.Errorf("sign in before adding a passkey")
-			}
 			return passkey.BrowserSession{Binding: binding, User: passkey.User{ID: userID, Name: userID}}, nil
 		},
 		Authenticated: func(w http.ResponseWriter, r *http.Request, v passkey.Verification) {
