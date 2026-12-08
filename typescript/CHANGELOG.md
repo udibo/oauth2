@@ -1,3 +1,9 @@
+## [0.114.7](https://github.com/udibo/oauth2/compare/0.114.6...0.114.7) (2026-12-08)
+
+### Bug Fixes
+
+* **client:** keep no access token expiry for an expires_in that is not a positive number ([#840](https://github.com/udibo/oauth2/issues/840)) ([51694f5](https://github.com/udibo/oauth2/commit/51694f5453f275570633d2a542c3c490a67b84e4))
+
 ## [0.114.6](https://github.com/udibo/oauth2/compare/0.114.5...0.114.6) (2026-12-08)
 
 ### Bug Fixes
