@@ -1,5 +1,7 @@
 package com.udibo.oauth2;
 
+import com.udibo.oauth2.internal.Hosts;
+
 /**
  * The syntax of a single RFC 8707 resource indicator: one absolute URI without a fragment, kept
  * exactly as spelled ({@code conformance/vectors/resource-indicator.json}).
@@ -130,88 +132,7 @@ public final class ResourceIndicator {
 
   /** The WHATWG URL standard's IPv6 parser, reporting success only. */
   static boolean isIpv6(String input) {
-    int length = input.length();
-    int pointer = 0;
-    int pieceIndex = 0;
-    int compress = -1;
-    if (pointer < length && input.charAt(pointer) == ':') {
-      if (pointer + 1 >= length || input.charAt(pointer + 1) != ':') {
-        return false;
-      }
-      pointer += 2;
-      pieceIndex++;
-      compress = pieceIndex;
-    }
-    while (pointer < length) {
-      if (pieceIndex == 8) {
-        return false;
-      }
-      if (input.charAt(pointer) == ':') {
-        if (compress >= 0) {
-          return false;
-        }
-        pointer++;
-        pieceIndex++;
-        compress = pieceIndex;
-        continue;
-      }
-      int digits = 0;
-      while (digits < 4 && pointer < length && hex(input.charAt(pointer)) >= 0) {
-        pointer++;
-        digits++;
-      }
-      if (pointer < length && input.charAt(pointer) == '.') {
-        if (digits == 0) {
-          return false;
-        }
-        pointer -= digits;
-        if (pieceIndex > 6) {
-          return false;
-        }
-        int numbersSeen = 0;
-        while (pointer < length) {
-          if (numbersSeen > 0) {
-            if (input.charAt(pointer) == '.' && numbersSeen < 4) {
-              pointer++;
-            } else {
-              return false;
-            }
-          }
-          if (pointer >= length || !isDigit(input.charAt(pointer))) {
-            return false;
-          }
-          int piece = -1;
-          while (pointer < length && isDigit(input.charAt(pointer))) {
-            int number = input.charAt(pointer) - '0';
-            if (piece < 0) {
-              piece = number;
-            } else if (piece == 0) {
-              return false;
-            } else {
-              piece = piece * 10 + number;
-            }
-            if (piece > 255) {
-              return false;
-            }
-            pointer++;
-          }
-          numbersSeen++;
-          if (numbersSeen == 2 || numbersSeen == 4) {
-            pieceIndex++;
-          }
-        }
-        return numbersSeen == 4 && (compress >= 0 || pieceIndex == 8);
-      } else if (pointer < length && input.charAt(pointer) == ':') {
-        pointer++;
-        if (pointer >= length) {
-          return false;
-        }
-      } else if (pointer < length) {
-        return false;
-      }
-      pieceIndex++;
-    }
-    return compress >= 0 || pieceIndex == 8;
+    return Hosts.ipv6(input) != null;
   }
 
   /** Unreserved, sub-delims, percent escapes and the {@code extra} characters. */
