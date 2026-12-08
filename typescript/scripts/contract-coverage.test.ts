@@ -170,6 +170,23 @@ describe("contract coverage", () => {
     expect(() => listContractIds(root)).toThrow(/must start with demo-store/);
   });
 
+  it("reads Python docstring tags and skips virtual environments", () => {
+    write("conformance/contracts/demo-store.yaml", suite(BOTH_CASES));
+    mkdirSync(join(root, "python/tests"), { recursive: true });
+    mkdirSync(join(root, "python/.venv/lib"), { recursive: true });
+    write(
+      "python/tests/test_demo.py",
+      '"""Returns the record. [contract:demo-store/get/returns-record]"""',
+    );
+    write(
+      "python/.venv/lib/stale.py",
+      '"""[contract:demo-store/take/exactly-one-taker]"""',
+    );
+    expect(checkContractCoverage(root, "python")).toEqual([
+      "demo-store/take/exactly-one-taker has no python test tagged [contract:demo-store/take/exactly-one-taker]",
+    ]);
+  });
+
   it("refuses an unknown language", () => {
     expect(() => checkContractCoverage(root, "cobol")).toThrow(
       'unknown language "cobol"',

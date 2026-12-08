@@ -1,7 +1,8 @@
 """The authorization server and resource server, and the checks they share.
 
-Only redirect URI registration and matching are here so far; the servers
-follow in later releases. :mod:`udibo.oauth2.server.public_suffix` holds the
+The service protocols an authorization server is built from are here, with
+redirect URI registration and matching; the servers follow in later
+releases. :mod:`udibo.oauth2.server.public_suffix` holds the
 bundled Public Suffix List, kept separate so a server that never accepts
 wildcard redirect URIs does not load it.
 """
@@ -14,12 +15,80 @@ from udibo.oauth2.server.redirect_uri import (
     is_redirect_uri_pattern,
     match_redirect_uri,
 )
+from udibo.oauth2.server.services import (
+    AcceptScope,
+    AccessTokenExtensions,
+    AccessTokenRequest,
+    AuthorizationCodeService,
+    AuthorizationCodeServiceDefaults,
+    AuthorizationCodeTokenStore,
+    ClientService,
+    CodeClaimed,
+    CodeExchange,
+    CodeExchanged,
+    CodeRefused,
+    DeviceAuthorizationKey,
+    DeviceAuthorizationService,
+    DeviceCodeKey,
+    DeviceCodeTokenStore,
+    GrantScope,
+    RefreshTokenRequest,
+    RefreshTokenStore,
+    RejectScope,
+    ResourcePolicy,
+    ResourcePolicyContext,
+    ScopeDecision,
+    TokenGenerator,
+    TokenPolicy,
+    TokenReader,
+    TokenStore,
+    TokenTypeHint,
+    UserCodeKey,
+    UserService,
+    authorization_code_service_defaults,
+    default_token_policy,
+    device_authorization_key,
+    opaque_token_generator,
+)
 
 __all__ = [
+    "AcceptScope",
+    "AccessTokenExtensions",
+    "AccessTokenRequest",
+    "AuthorizationCodeService",
+    "AuthorizationCodeServiceDefaults",
+    "AuthorizationCodeTokenStore",
+    "ClientService",
+    "CodeClaimed",
+    "CodeExchange",
+    "CodeExchanged",
+    "CodeRefused",
+    "DeviceAuthorizationKey",
+    "DeviceAuthorizationService",
+    "DeviceCodeKey",
+    "DeviceCodeTokenStore",
+    "GrantScope",
     "IsPublicSuffix",
     "RedirectUriPatternRule",
     "RedirectUriPatternViolation",
+    "RefreshTokenRequest",
+    "RefreshTokenStore",
+    "RejectScope",
+    "ResourcePolicy",
+    "ResourcePolicyContext",
+    "ScopeDecision",
+    "TokenGenerator",
+    "TokenPolicy",
+    "TokenReader",
+    "TokenStore",
+    "TokenTypeHint",
+    "UserCodeKey",
+    "UserService",
+    "authorization_code_service_defaults",
     "check_redirect_uri_pattern",
+    "default_token_policy",
+    "device_authorization_key",
     "is_redirect_uri_pattern",
     "match_redirect_uri",
+    "opaque_token_generator",
 ]

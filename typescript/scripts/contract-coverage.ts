@@ -21,10 +21,18 @@ import { isMain } from "./_main.ts";
 export const LANGUAGE_SOURCES: Readonly<Record<string, string>> = {
   typescript: "typescript/src",
   rust: "rust",
+  python: "python",
 };
 
-const SOURCE_EXTENSIONS = /\.(ts|tsx|rs)$/;
-const SKIPPED_DIRECTORIES = new Set(["node_modules", "target", "dist", ".git"]);
+const SOURCE_EXTENSIONS = /\.(ts|tsx|rs|py)$/;
+const SKIPPED_DIRECTORIES = new Set([
+  "node_modules",
+  "target",
+  "dist",
+  ".git",
+  ".venv",
+  "__pycache__",
+]);
 const TAG = /\[contract:([a-z0-9][a-z0-9/-]*)\]/g;
 
 interface ContractCase {

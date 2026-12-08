@@ -1,0 +1,50 @@
+"""The shared store contract suites, as pytest test classes to subclass.
+
+Each suite runs one test per case in ``conformance/contracts/``, marked with
+``pytest.mark.contract(<id>)``. Subclass a suite as a ``Test...`` class,
+implement its factory methods, and pytest runs every case against your
+store::
+
+    from udibo.oauth2.testing import MemoryClientService, MemoryUserService
+    from udibo.oauth2.testing.contract import ClientServiceContract, ClientServices
+
+    class TestClients(ClientServiceContract):
+        async def make_services(self):
+            users = MemoryUserService()
+            return ClientServices(user_service=users, client_service=MemoryClientService(user_service=users))
+
+        async def add_user(self, service, user, password):
+            await service.add(user, password)
+
+        async def add_client(self, service, client, secret=None, owner_user_id=None):
+            await service.add(client, secret, owner_user_id)
+
+The suites need ``pytest`` and ``pytest-asyncio`` (the ``testing`` extra).
+Race cases start concurrent tasks on one event loop.
+"""
+
+from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS
+from udibo.oauth2.testing.contract.authorization_code import (
+    AuthorizationCodeServiceContract,
+    AuthorizationCodeServices,
+)
+from udibo.oauth2.testing.contract.client import ClientServiceContract, ClientServices
+from udibo.oauth2.testing.contract.device_authorization import (
+    DeviceAuthorizationServiceContract,
+    DeviceAuthorizationServices,
+)
+from udibo.oauth2.testing.contract.token_policy import TokenGeneratorContract, TokenPolicyContract
+from udibo.oauth2.testing.contract.user import UserServiceContract
+
+__all__ = [
+    "CONCURRENT_CALLERS",
+    "AuthorizationCodeServiceContract",
+    "AuthorizationCodeServices",
+    "ClientServiceContract",
+    "ClientServices",
+    "DeviceAuthorizationServiceContract",
+    "DeviceAuthorizationServices",
+    "TokenGeneratorContract",
+    "TokenPolicyContract",
+    "UserServiceContract",
+]

@@ -2110,6 +2110,12 @@ dependencies = [
     { name = "udibo-http-error" },
 ]
 
+[package.optional-dependencies]
+testing = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
@@ -2129,9 +2135,12 @@ requires-dist = [
     { name = "ada-url", specifier = ">=4.1" },
     { name = "aiohttp", specifier = ">=3.12" },
     { name = "cryptography", specifier = ">=48" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.4" },
+    { name = "pytest-asyncio", marker = "extra == 'testing'", specifier = ">=1.2" },
     { name = "typing-extensions", specifier = ">=4.12" },
     { name = "udibo-http-error", git = "https://github.com/udibo/http-error?subdirectory=python&rev=59e52d84954e36a7bbb55614f958571cbf97b9fe" },
 ]
+provides-extras = ["testing"]
 
 [package.metadata.requires-dev]
 dev = [

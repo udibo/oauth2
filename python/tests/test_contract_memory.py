@@ -1,0 +1,105 @@
+"""The in-memory services pass every shared contract suite."""
+
+from __future__ import annotations
+
+from typing import ClassVar
+
+from udibo.oauth2 import Client, User
+from udibo.oauth2.server import (
+    ClientService,
+    TokenGenerator,
+    TokenPolicy,
+    UserService,
+    default_token_policy,
+    opaque_token_generator,
+)
+from udibo.oauth2.testing import (
+    MemoryAuthorizationCodeService,
+    MemoryClientService,
+    MemoryDeviceAuthorizationService,
+    MemoryUserService,
+)
+from udibo.oauth2.testing.contract import (
+    AuthorizationCodeServiceContract,
+    AuthorizationCodeServices,
+    ClientServiceContract,
+    ClientServices,
+    DeviceAuthorizationServiceContract,
+    DeviceAuthorizationServices,
+    TokenGeneratorContract,
+    TokenPolicyContract,
+    UserServiceContract,
+)
+
+
+class _MemoryRegistration:
+    async def add_user(self, service: UserService[User], user: User, password: str) -> None:
+        assert isinstance(service, MemoryUserService)
+        await service.add(user, password)
+
+    async def add_client(
+        self,
+        service: ClientService[Client, User],
+        client: Client,
+        secret: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> None:
+        assert isinstance(service, MemoryClientService)
+        await service.add(client, secret, owner_user_id)
+
+
+def _services() -> tuple[MemoryUserService[User], MemoryClientService[Client, User]]:
+    users = MemoryUserService[User]()
+    return users, MemoryClientService[Client, User](user_service=users)
+
+
+class TestMemoryUserService(_MemoryRegistration, UserServiceContract[Client, User]):
+    async def make_service(self) -> UserService[User]:
+        return MemoryUserService[User]()
+
+
+class TestMemoryClientService(_MemoryRegistration, ClientServiceContract[Client, User]):
+    async def make_services(self) -> ClientServices[Client, User]:
+        users, clients = _services()
+        return ClientServices(user_service=users, client_service=clients)
+
+
+class TestDefaultTokenPolicy(TokenPolicyContract[Client, User]):
+    async def make_policy(self) -> TokenPolicy[Client, User]:
+        return default_token_policy(refresh_token_max_lifetime=86_400 * 30)
+
+
+class TestOpaqueTokenGenerator(TokenGeneratorContract[Client, User]):
+    async def make_generator(self) -> TokenGenerator[Client, User]:
+        return opaque_token_generator()
+
+
+class TestMemoryAuthorizationCodeService(
+    _MemoryRegistration, AuthorizationCodeServiceContract[Client, User]
+):
+    supported_resource: ClassVar[str | None] = "https://api.example.com/"
+    supports_actor: ClassVar[bool] = True
+
+    async def make_services(self) -> AuthorizationCodeServices[Client, User]:
+        users, clients = _services()
+        return AuthorizationCodeServices(
+            user_service=users,
+            client_service=clients,
+            authorization_code_service=MemoryAuthorizationCodeService(
+                client_service=clients, user_service=users
+            ),
+        )
+
+
+class TestMemoryDeviceAuthorizationService(
+    _MemoryRegistration, DeviceAuthorizationServiceContract[Client, User]
+):
+    async def make_services(self) -> DeviceAuthorizationServices[Client, User]:
+        users, clients = _services()
+        return DeviceAuthorizationServices(
+            user_service=users,
+            client_service=clients,
+            device_authorization_service=MemoryDeviceAuthorizationService(
+                client_service=clients, user_service=users
+            ),
+        )

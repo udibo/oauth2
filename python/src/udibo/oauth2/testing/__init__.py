@@ -1,14 +1,28 @@
 """Helpers for testing applications that use ``udibo.oauth2``.
 
-This module imports nothing beyond the package itself. The pytest contract
-kit for stores will join it.
+The in-memory services here back tests and examples; nothing they hold
+outlives the process. The pytest contract suites for stores are in
+:mod:`udibo.oauth2.testing.contract`, which needs the ``testing`` extra.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-__all__ = ["ManualClock"]
+from udibo.oauth2.testing._memory import (
+    MemoryAuthorizationCodeService,
+    MemoryClientService,
+    MemoryDeviceAuthorizationService,
+    MemoryUserService,
+)
+
+__all__ = [
+    "ManualClock",
+    "MemoryAuthorizationCodeService",
+    "MemoryClientService",
+    "MemoryDeviceAuthorizationService",
+    "MemoryUserService",
+]
 
 
 class ManualClock:

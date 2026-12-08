@@ -79,6 +79,15 @@ jobs:
       - run: uv run pyright
       - name: Every TypeScript export has a Python row
         run: node scripts/export-map.ts --check
+      # A case may join conformance/contracts/untested/python.yaml only when it
+      # is new to the shared suites; otherwise a passing test was dropped.
+      - name: The Python contract ledger only shrinks
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          uv run python -m tests._contract_coverage "$BASE"
       - name: Audit the locked dependencies
         run: |
           uv export --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"
@@ -111,12 +120,41 @@ jobs:
           version: '0.13.12'
           python-version: ${{ matrix.python }}
           enable-cache: false
-      - name: Tests, doc tests, vectors and spec checks with the coverage floor
-        run: uv run --python ${{ matrix.python }} pytest --cov
+      # --contract-coverage fails unless every shared contract case passes or is
+      # listed in conformance/contracts/untested/python.yaml.
+      - name: Tests, doc tests, vectors, spec checks and contract coverage with the coverage floor
+        run: uv run --python ${{ matrix.python }} pytest --cov --contract-coverage
+
+  contracts:
+    name: Check Python store contract tags
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # The shared checker every language runs: each case is tagged
+      # [contract:<id>] in python/ or listed in untested/python.yaml.
+      - name: Check that Python tags or lists every contract case
+        run: node scripts/contract-coverage.ts --language python
 
   gate:
     name: Python CI
-    needs: [changes, check, test]
+    needs: [changes, check, test, contracts]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
