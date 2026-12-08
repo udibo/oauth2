@@ -264,6 +264,12 @@ const PBKDF2_DIGEST_BYTES: Record<string, number> = {
   "SHA-512": 64,
 };
 
+const PBKDF2_ITERATION_COST: Record<string, number> = {
+  "SHA-1": 1,
+  "SHA-256": 1,
+  "SHA-512": 2,
+};
+
 interface Pbkdf2Parsed {
   digest: string;
   iterations: number;
@@ -278,7 +284,7 @@ const MIN_HASH_BYTES = 16;
 const MAX_HASH_BYTES = 64;
 const MAX_SALT_BYTES = 1024;
 const MAX_ENCODED_LENGTH = 2048;
-const MAX_PBKDF2_ITERATIONS = 1_000_000;
+const MAX_PBKDF2_COST = 2_000_000;
 
 function parseDjango(phc: string): Pbkdf2Parsed | null {
   const parts = phc.split("$");
@@ -326,7 +332,9 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
   const blocks = Math.ceil(
     parsed.expected.length / PBKDF2_DIGEST_BYTES[parsed.digest],
   );
-  if (parsed.iterations * blocks > MAX_PBKDF2_ITERATIONS) return null;
+  const cost =
+    parsed.iterations * blocks * PBKDF2_ITERATION_COST[parsed.digest];
+  if (cost > MAX_PBKDF2_COST) return null;
   return parsed;
 }
 
@@ -352,11 +360,13 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
  * app as a wrong password. Declined are a checksum shorter than 16 or longer
  * than 64 bytes, a salt longer than 1,024 bytes, a stored string longer than
  * 2,048 characters, and a hash whose iterations times the number of
- * digest-sized blocks in its checksum exceeds 1,000,000. A checksum the length
- * of its digest therefore allows up to 1,000,000 iterations; a longer one costs
- * proportionally more and is allowed proportionally fewer. Truncate a longer
- * stored checksum to the digest length before import: a PBKDF2 output's prefix
- * is the shorter derive.
+ * digest-sized blocks in its checksum exceeds 2,000,000, counting a SHA-512
+ * iteration as two. A checksum the length of its digest therefore allows up to
+ * 2,000,000 SHA-1 or SHA-256 iterations (Django 6.0 stores 1,200,000) or
+ * 1,000,000 SHA-512 iterations; a longer checksum costs proportionally more
+ * and is allowed proportionally fewer. Truncate a longer stored checksum to
+ * the digest length before import: a PBKDF2 output's prefix is the shorter
+ * derive.
  *
  * @example
  * ```ts

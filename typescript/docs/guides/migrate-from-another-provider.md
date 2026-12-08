@@ -83,8 +83,11 @@ That single constraint decides what can be built-in:
 declined hash reads to your app as a wrong password. It declines a stored string
 longer than 2,048 characters, a checksum shorter than 16 or longer than 64
 bytes, a salt longer than 1,024 bytes, and a hash whose iteration count times
-the number of digest-sized blocks in its checksum is over 1,000,000. A checksum
-the length of its digest (20 bytes for SHA-1, 32 for SHA-256, 64 for SHA-512) is one block. If
+the number of digest-sized blocks in its checksum is over 2,000,000, counting a
+SHA-512 iteration as two. A checksum the length of its digest (20 bytes for
+SHA-1, 32 for SHA-256, 64 for SHA-512) is one block, so a one-block SHA-1 or
+SHA-256 hash may have up to 2,000,000 iterations (Django 6.0 stores 1,200,000)
+and a SHA-512 one up to 1,000,000. If
 your old system stored longer derived keys, truncate each stored checksum to the
 digest length before import; the prefix of a PBKDF2 output is the shorter
 derive, so the truncated hash still verifies.
