@@ -1,3 +1,9 @@
+## [0.114.6](https://github.com/udibo/oauth2/compare/0.114.5...0.114.6) (2026-12-08)
+
+### Bug Fixes
+
+* **identity:** accept current Django PBKDF2 iteration counts in imported hashes ([#836](https://github.com/udibo/oauth2/issues/836)) ([f7642d3](https://github.com/udibo/oauth2/commit/f7642d34909dbdfa073eb90c63c8071383fdfac7))
+
 ## [0.114.5](https://github.com/udibo/oauth2/compare/0.114.4...0.114.5) (2026-12-08)
 
 ### Bug Fixes
