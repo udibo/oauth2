@@ -82,3 +82,7 @@ If you write your own stores, run the shared behavioral contracts from `contract
 ## Test against a browser
 
 The [BFF example](../../bff/example_test.go) drives sign-in with a cookie jar and the test issuer over HTTPS, then calls protected routes with and without the CSRF header. Copy its `exerciseBrowser` helper for end-to-end tests of your own routes.
+
+## Test an app that signs in with Udibo
+
+`oauthtest/tenant` runs a fake Udibo tenant in your test process. It serves discovery, sign-in, tokens, introspection, UserInfo, JWKS, the permission check and the organization endpoints at an HTTPS issuer of your choice. `Tenant.HTTPClient` routes requests for that issuer to it, so no port or certificate is needed. Seed it with `AddUser`, `AddClient`, `AddOrganization`, `AddMember` and `Grant`, mint a token with `IssueAccessToken`, or let your app sign in through it. [Use Udibo's identity service](use-udibo.md) has an example. `contracttest` holds the tenant contract suite that keeps the fake in step with the real service.

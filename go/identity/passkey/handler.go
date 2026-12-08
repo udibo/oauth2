@@ -23,6 +23,8 @@ type BrowserSession struct {
 }
 type HandlerOptions struct {
 	// AnonymousRateKey selects a trusted rate bucket for discoverable assertions.
+	// With a service Limiter it throttles anonymous ceremony starts and
+	// finishes, each in its own bucket.
 	AnonymousRateKey func(*http.Request) string
 	Session          func(context.Context, *http.Request, bool) (BrowserSession, error)
 	Authenticated    func(http.ResponseWriter, *http.Request, Verification)
@@ -89,7 +91,12 @@ func (s *Service) Handler(o HandlerOptions) (http.Handler, error) {
 		case "/register/start":
 			result, err = s.BeginRegistration(r.Context(), session.Binding, session.User)
 		case "/authenticate/start":
-			result, err = s.BeginAuthentication(r.Context(), session.Binding, session.User.ID)
+			if session.User.ID == "" && o.AnonymousRateKey != nil {
+				err = s.admitAnonymousStart(r.Context(), o.AnonymousRateKey(r))
+			}
+			if err == nil {
+				result, err = s.BeginAuthentication(r.Context(), session.Binding, session.User.ID)
+			}
 		case "/register/finish":
 			var reply RegistrationResponse
 			// Consume the ceremony even if an inner response is malformed.
@@ -125,4 +132,23 @@ func (s *Service) Handler(o HandlerOptions) (http.Handler, error) {
 		}
 		_ = json.NewEncoder(w).Encode(result)
 	}), nil
+}
+
+// admitAnonymousStart spends one attempt from the start bucket, so anonymous
+// callers cannot fill the challenge store without bound.
+func (s *Service) admitAnonymousStart(ctx context.Context, key string) error {
+	if key == "" || s.opts.Limiter == nil {
+		return nil
+	}
+	state, err := s.opts.Limiter.Check(ctx, "start:"+key)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil || !state.Allowed {
+		s.emit(ctx, Event{Type: "passkey.verify.rate_limited"})
+		if !s.opts.LogOnly {
+			return &identity.AccountError{Code: "rate_limited", RetryAfter: state.RetryAfter, Cause: err}
+		}
+	}
+	return nil
 }

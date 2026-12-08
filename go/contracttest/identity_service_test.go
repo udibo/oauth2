@@ -583,27 +583,70 @@ func TestEmailRequestsForUnknownAndKnownAddressesAreHeldToTheFloor(t *testing.T)
 }
 
 func TestMailFlowsAreLimitedPerAddressByDefault(t *testing.T) {
-	f := identityUserFixture(t)
-	now := func() time.Time { return time.Unix(100, 0) }
-	s, err := identity.NewService(identity.ServiceOptions[profile, account]{
-		Users: f.Store, Clock: now, Passwords: identity.PasswordHasher{Iterations: 10},
-		Wait: func(context.Context, time.Duration) error { return nil },
-		Mail: &identity.MailOptions{Tokens: identity.TokenFlow{Clock: now, Store: identity.NewMemoryTokenFlowStore()}, Deliver: func(context.Context, identity.DeliveryMessage) error { return nil }},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := f.Profile(1)
-	if _, err := s.SignUp(t.Context(), "🙂🙂🙂🙂", p.Profile); err != nil {
-		t.Fatal(err)
-	}
-	for i := range 11 {
-		err := s.RequestPasswordReset(t.Context(), p.Identifier)
-		if (err != nil) != (i == 10) {
-			t.Fatal("request", i+1, err)
-		}
-	}
-	if err := s.RequestPasswordReset(t.Context(), "other@example.com"); err != nil {
-		t.Fatal("another address shares the bound", err)
+	for _, flow := range []struct {
+		name    string
+		request func(context.Context, *identity.Service[profile, account], string, string) error
+	}{
+		{"password reset", func(ctx context.Context, s *identity.Service[profile, account], _, email string) error {
+			return s.RequestPasswordReset(ctx, email)
+		}},
+		{"sign-in link", func(ctx context.Context, s *identity.Service[profile, account], _, email string) error {
+			return s.RequestSignInLink(ctx, email, identity.SignInLinkOptions{})
+		}},
+		{"sign-in code", func(ctx context.Context, s *identity.Service[profile, account], _, email string) error {
+			return s.RequestSignInCode(ctx, email)
+		}},
+		{"email verification", func(ctx context.Context, s *identity.Service[profile, account], id, email string) error {
+			return s.RequestEmailVerification(ctx, id, email)
+		}},
+		{"account unlock", func(ctx context.Context, s *identity.Service[profile, account], id, email string) error {
+			return s.RequestAccountUnlock(ctx, id, email)
+		}},
+	} {
+		t.Run(flow.name, func(t *testing.T) {
+			f := identityUserFixture(t)
+			now := func() time.Time { return time.Unix(100, 0) }
+			otp, err := identity.NewEmailOTP(identity.EmailOTPOptions{Store: identity.NewMemoryOTPStore(), Clock: now})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := identity.NewService(identity.ServiceOptions[profile, account]{
+				Users: f.Store, Clock: now, Passwords: identity.PasswordHasher{Iterations: 10},
+				Wait: func(context.Context, time.Duration) error { return nil },
+				Mail: &identity.MailOptions{
+					Tokens:  identity.TokenFlow{Clock: now, Store: identity.NewMemoryTokenFlowStore()},
+					Deliver: func(context.Context, identity.DeliveryMessage) error { return nil },
+					OTP:     otp, DeliverCode: func(context.Context, identity.CodeDeliveryMessage) error { return nil },
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := f.Profile(1)
+			id, err := s.SignUp(t.Context(), "🙂🙂🙂🙂", p.Profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range 11 {
+				// Every other request folds the address's case, which counts the same.
+				email := p.Identifier
+				if i%2 == 1 {
+					email = strings.ToUpper(email)
+				}
+				err := flow.request(t.Context(), s, string(id), email)
+				if i < 10 && err != nil {
+					t.Fatal("request", i+1, err)
+				}
+				if i == 10 {
+					refused, ok := err.(*identity.AccountError)
+					if !ok || refused.Code != "rate_limited" {
+						t.Fatalf("request 11: got %v, want rate_limited", err)
+					}
+				}
+			}
+			if err := flow.request(t.Context(), s, "another-user", "other@example.com"); err != nil {
+				t.Fatal("another address shares the bound", err)
+			}
+		})
 	}
 }

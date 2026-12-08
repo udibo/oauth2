@@ -20,7 +20,7 @@ http-body-util.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 udibo-oauth2 = { workspace = true, features = ["authorization"] }
-udibo-oauth2-testing = { path = "../udibo-oauth2-testing", version = "0.1.0", default-features = false }
+udibo-oauth2-testing = { path = "../udibo-oauth2-testing", version = "0.1.2", default-features = false }
 url.workspace = true
 
 [dev-dependencies]

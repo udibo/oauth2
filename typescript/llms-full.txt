@@ -2830,8 +2830,9 @@ because browser-chosen values could weaken the server's requirements. With
 OpenID Connect Core §3.1.3.7 asks of a relying party. It refuses a token whose
 `auth_time` is missing, more than 60 seconds in the future, or older than
 `max_age` plus 60 seconds, which allows for clock skew between the BFF and the
-server. `max_age=0` means `prompt=login`, so it needs `auth_time` but no
-particular age. A token response without an ID token is not checked, unless
+server. `max_age=0` means `prompt=login`, so the sign-in must fall within the
+pending request's ten-minute lifetime: `auth_time` may be at most ten minutes
+plus the 60 seconds old. A token response without an ID token is not checked, unless
 `forwardedParams` names `scope`; then the browser could leave out `openid` to
 skip the check, so a missing ID token is refused as well. A refusal reaches
 `onCallbackError` as `login_required`.
@@ -11140,6 +11141,16 @@ because another reset landed in between or the store's `lock` never writes,
 the attempt reports the account unlocked and reaches the password check: no
 lock exists to enforce, and `DefaultAccountLockout` does not retry further.
 
+The mail flows (password reset, email verification, account unlock, sign-in
+links and sign-in codes) count 10 requests per address per 15 minutes by
+default, even without a limiter, so a script cannot flood one inbox. The same
+count lets anyone who knows an address spend its budget and hold back that
+address's mail for up to 15 minutes. That is the usual trade against mail
+bombing. To shift it, pass a limiter for those flows with a larger budget, or
+combine the address with the caller's network address in your own
+`RateLimiter` key, accepting that a distributed sender then gets more mail
+through.
+
 ## DirectClient storage outside a browser
 
 In a browser document `DirectClient` keeps pending sign-ins in
@@ -11541,9 +11552,9 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `max_age` pinned in `extraParams`, with 60 seconds of clock-skew allowance.
   It does not check a token response without an ID token, unless
   `forwardedParams` names `scope` (a browser could then drop `openid` to skip
-  the check, so a missing ID token is refused), and for `max_age=0`
-  it requires `auth_time` but no particular age, since that value means
-  `prompt=login`. Both rules come from the instance that served
+  the check, so a missing ID token is refused), and for `max_age=0`,
+  which means `prompt=login`, it accepts an `auth_time` up to ten minutes
+  (the pending request's lifetime) plus the 60 seconds old. Both rules come from the instance that served
   `/auth/login`, recorded on the pending authorization request. A callback
   reads the record, whichever instance serves it. Its own options apply only
   to a record without them: one from an earlier release, or from an
@@ -12288,6 +12299,8 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.2 | [Signed tokens must use canonical base64url](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#signed-tokens-must-use-canonical-base64url) |
 | 0.114.3 | [The BFF proxy refuses dot segments](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#the-bff-proxy-refuses-dot-segments) |
 | 0.114.4 | [Mail flows are throttled by default](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#mail-flows-are-throttled-by-default) |
+| 0.114.5 | [The BFF proxy refuses control characters and more hidden dot segments](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#the-bff-proxy-refuses-control-characters-and-more-hidden-dot-segments) |
+| 0.114.5 | [A pinned `max_age=0` refuses an old `auth_time`](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#a-pinned-max_age0-refuses-an-old-auth_time) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -12692,6 +12705,35 @@ Rust apply the same defaults.
 limiters. Behind a load balancer, pass a limiter over a shared store so every
 instance counts together. A test that sends more than ten requests for one
 address now needs its own limiter.
+
+## The BFF proxy refuses control characters and more hidden dot segments
+
+Released in 0.114.5.
+
+`resolveProxyUrl`, which the `HonoBff` proxy uses, now refuses a request URL
+that holds a C0 control character or DEL ("proxy path has a control
+character") or whose scheme is not followed by `//` ("invalid inbound URL").
+Before, the URL parser stripped tabs and newlines after the dot-segment check,
+so `/api/.<TAB>./admin` resolved to `/admin`. It also refuses a segment that
+an upstream could still read as `..`: `..` before a `;` path parameter
+(`..;x`) and a double-encoded `%252e%252e`. Go and Rust refuse the same inputs
+(`conformance/vectors/bff-proxy-url.json`).
+
+**What to do:** nothing for browser traffic. A client that sends such paths on
+purpose now gets `400 invalid_request`.
+
+## A pinned `max_age=0` refuses an old `auth_time`
+
+Released in 0.114.5.
+
+With `max_age=0` pinned in `extraParams`, `/auth/callback` used to accept any
+past `auth_time`, so an issuer that ignored `max_age` and reused an old session
+passed the check. It now accepts an `auth_time` at most ten minutes, the
+pending sign-in's lifetime, plus the 60-second allowance old, and refuses an
+older one with `login_required`. Go and Rust match.
+
+**What to do:** nothing if your issuer honors `max_age`. If it does not, users
+now see `login_required` instead of a silent pass.
 
 ---
 

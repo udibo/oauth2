@@ -110,3 +110,44 @@ func declaration(t *testing.T, file, name string) string {
 	t.Fatalf("%s has no declaration %s", file, name)
 	return ""
 }
+
+const skillFile = "../skills/udibo-oauth2-go/SKILL.md"
+
+// The agent skill pins the version in the newest changelog entry, which the
+// release job updates in the same commit, and links only to files that exist.
+func TestSkillTargetsTheLatestReleaseAndItsLinksExist(t *testing.T) {
+	skill, err := os.ReadFile(skillFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changelog, err := os.ReadFile("../CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest := regexp.MustCompile(`(?m)^## \[(v\d+\.\d+\.\d+)\]`).FindSubmatch(changelog)
+	if latest == nil {
+		t.Fatal("no release in CHANGELOG.md")
+	}
+	version := string(latest[1])
+	text := string(skill)
+	if !strings.Contains(text, `  version: "`+strings.TrimPrefix(version, "v")+`"`+"\n") || !strings.Contains(text, `  targets: "github.com/udibo/oauth2/go@`+version+`"`+"\n") {
+		t.Errorf("skill metadata does not target %s", version)
+	}
+	for _, pin := range regexp.MustCompile(`github\.com/udibo/oauth2/go(?:/[a-z0-9-/]+)?@(v[0-9.]+)`).FindAllStringSubmatch(text, -1) {
+		if pin[1] != version {
+			t.Errorf("stale pin %s", pin[0])
+		}
+	}
+	const blob = "https://github.com/udibo/oauth2/blob/main/"
+	links := 0
+	for _, rest := range strings.Split(text, blob)[1:] {
+		path := rest[:strings.IndexByte(rest, ')')]
+		if _, err := os.Stat(filepath.Join("..", "..", path)); err != nil {
+			t.Errorf("missing %s", path)
+		}
+		links++
+	}
+	if links == 0 {
+		t.Error("the skill links to no guide")
+	}
+}

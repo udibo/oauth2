@@ -923,6 +923,23 @@ describe("IdentityService", () => {
     await service.requestPasswordReset("other@b.co");
   });
 
+  it("bounds email verification per user when no limiter is configured", async () => {
+    const { service, sent } = makeService();
+    const { id: userId } = await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "a@b.co" },
+    });
+    for (let i = 0; i < 10; i++) {
+      await service.requestEmailVerification({ userId, email: "a@b.co" });
+    }
+    const err = await rejection(
+      () => service.requestEmailVerification({ userId, email: "a@b.co" }),
+      IdentityError,
+    );
+    expect((err as IdentityError).code).toStrictEqual("rate_limited");
+    expect(sent.filter((m) => m.hook === "verify")).toHaveLength(10);
+  });
+
   it("throttles signIn per identifier (429 + retryAfterMs)", async () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({

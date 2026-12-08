@@ -366,7 +366,7 @@ func (s *Service) FinishAuthenticationWithKey(ctx context.Context, ceremony, ses
 		if err != nil || !state.Allowed {
 			s.emit(ctx, Event{Type: "passkey.verify.rate_limited", UserID: user, CredentialID: id})
 			if !s.opts.LogOnly {
-				return nil, errors.Join(&identity.AccountError{Code: "rate_limited", RetryAfter: state.RetryAfter}, err)
+				return nil, &identity.AccountError{Code: "rate_limited", RetryAfter: state.RetryAfter, Cause: err}
 			}
 		}
 	}

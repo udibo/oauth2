@@ -29,6 +29,7 @@ func TestAppleSignIn(t *testing.T) {
 	}
 	now := time.Unix(1000, 0)
 	var tokenCalls, keyCalls atomic.Int32
+	var keysDown atomic.Bool
 	var compact string
 	var active atomic.Pointer[jose.JSONWebKey]
 	active.Store(&jose.JSONWebKey{Key: first.Public(), KeyID: "one", Algorithm: "RS256", Use: "sig"})
@@ -46,6 +47,9 @@ func TestAppleSignIn(t *testing.T) {
 			keyCalls.Add(1)
 			if r.Method != "GET" || r.Header.Get("Authorization") != "" {
 				t.Error("JWKS request")
+			}
+			if keysDown.Load() {
+				return &http.Response{StatusCode: 503, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("{}"))}, nil
 			}
 			response = jose.JSONWebKeySet{Keys: []jose.JSONWebKey{*active.Load()}}
 		default:
@@ -165,6 +169,17 @@ func TestAppleSignIn(t *testing.T) {
 	if keyCalls.Load() != 3 {
 		t.Fatal("unknown kid refresh count", keyCalls.Load())
 	}
+	keysDown.Store(true)
+	later(31)
+	sign(second, "unpublished")
+	reject(ProviderError)
+	reject(ProviderError)
+	if keyCalls.Load() != 4 {
+		t.Fatal("a failed refetch was retried for each token", keyCalls.Load())
+	}
+	sign(second, "two")
+	accept()
+	keysDown.Store(false)
 	claims["nonce"] = "different"
 	sign(second, "two")
 	reject(NonceMismatch)

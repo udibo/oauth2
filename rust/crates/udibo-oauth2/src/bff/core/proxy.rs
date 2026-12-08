@@ -143,15 +143,19 @@ pub enum ProxyPathError {
     HiddenDotSegment,
     /// A segment is `.` or `..` (percent-encoded too).
     DotSegment,
+    /// The request URL holds a C0 control character or DEL, which a URL
+    /// parser could strip to join a segment into `..`.
+    ControlCharacter,
 }
 
 impl fmt::Display for ProxyPathError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::InvalidUrl => "proxy request URL is not a valid URL",
+            Self::InvalidUrl => "invalid inbound URL",
             Self::MalformedEscape => "proxy path segment has a malformed escape sequence",
             Self::HiddenDotSegment => "proxy path segment hides a dot segment",
             Self::DotSegment => "proxy path has a dot segment",
+            Self::ControlCharacter => "proxy path has a control character",
         })
     }
 }
@@ -390,10 +394,44 @@ fn decode_segment(segment: &str) -> Result<String, ProxyPathError> {
 // A lenient upstream decoder can rebuild `/` from `%2F`: fail closed.
 fn assert_safe_segment(segment: &str) -> Result<(), ProxyPathError> {
     let decoded = decode_segment(segment)?;
-    if decoded.split(['/', '\\']).any(|part| part == "..") {
+    if climbs(&decoded) {
+        return Err(ProxyPathError::HiddenDotSegment);
+    }
+    if let Ok(again) = decode_segment(&decoded)
+        && again != decoded
+        && climbs(&again)
+    {
         return Err(ProxyPathError::HiddenDotSegment);
     }
     Ok(())
+}
+
+// An upstream could read `..` around a decoded separator or before a `;`
+// path parameter.
+fn climbs(decoded: &str) -> bool {
+    decoded
+        .split(['/', '\\'])
+        .any(|part| part.split(';').next() == Some(".."))
+}
+
+// An absolute request URL's scheme must be followed by `//` and an
+// authority; an origin-form target starts with a single `/`.
+fn has_authority(request_url: &str) -> bool {
+    if let Some(rest) = request_url.strip_prefix('/') {
+        return !rest.starts_with(['/', '\\']);
+    }
+    let Some((scheme, rest)) = request_url.split_once("://") else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        && rest
+            .chars()
+            .next()
+            .is_some_and(|c| !matches!(c, '/' | '\\' | '?' | '#'))
 }
 
 // A router that matched the raw path would forward a resolved one that climbs
@@ -433,6 +471,14 @@ pub fn resolve_proxy_url(
     request_url: &str,
     strip_prefix: Option<&str>,
 ) -> Result<Url, ProxyPathError> {
+    // The URL parser strips tabs and newlines, which would join a segment
+    // into `..` after the dot-segment check.
+    if request_url.chars().any(|c| c.is_ascii_control()) {
+        return Err(ProxyPathError::ControlCharacter);
+    }
+    if !has_authority(request_url) {
+        return Err(ProxyPathError::InvalidUrl);
+    }
     assert_no_dot_segments(request_url)?;
     let inbound = Url::parse(request_url).map_err(|_| ProxyPathError::InvalidUrl)?;
     let mut path = inbound.path();

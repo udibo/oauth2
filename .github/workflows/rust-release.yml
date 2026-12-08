@@ -60,11 +60,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: release-plz update --manifest-path rust/Cargo.toml --config rust/release-plz.toml
-      # [skip ci] keeps the release commit from starting another run. If main
-      # moved since this run started, the push fails and the next push to main
-      # releases instead, as with TypeScript.
+      - name: Move the agent skill to the released version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --manifest-path rust/Cargo.toml \
+            | jq -r '.packages[] | select(.name == "udibo-oauth2") | .version')
+          sed -i -E \
+            -e "s/^  version: \"[^\"]*\"\$/  version: \"$version\"/" \
+            -e "s/^  targets: \"udibo-oauth2@[^\"]*\"\$/  targets: \"udibo-oauth2@$version\"/" \
+            -e "s/version = \"=[^\"]*\"/version = \"=$version\"/g" \
+            rust/crates/udibo-oauth2/skills/udibo-oauth2-rust/SKILL.md
+      # [skip ci] keeps the release commit from starting another run. The
+      # TypeScript and Go releases often commit to main while this job runs,
+      # so the commit is rebased onto them; a newer commit that changes rust/
+      # stops this run instead, and the run that commit starts releases both.
       - name: Commit the release
         id: commit
+        env:
+          TESTED: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           if [ -z "$(git status --porcelain rust)" ]; then
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -76,12 +88,25 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add rust
           git commit -m "chore(release): Rust crates [skip ci]" -m "$versions"
-          git push origin HEAD:main
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            if [ -n "$(git log --format=%H "$TESTED..origin/main" -- rust)" ]; then
+              echo "::notice::main has newer Rust changes; their release run publishes this one too"
+              exit 0
+            fi
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          exit 1
 
   release:
     name: Publish released crates to crates.io
     needs: version
+    if: needs.version.outputs.sha != ''
     environment: crates-io
     runs-on: ubuntu-latest
     timeout-minutes: 30

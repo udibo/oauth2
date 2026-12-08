@@ -64,7 +64,7 @@ func (v version) less(o version) bool {
 var testOnly = []string{
 	"go/interop/", "go/scripts/", "go/cmd/conformance-server/",
 	"go/internal/bffharness/", "go/internal/clientharness/", "go/internal/serverharness/",
-	"go/internal/contractcoverage/", "go/internal/testvectors/", "go/internal/release/",
+	"go/internal/contractcoverage/", "go/internal/testvectors/", "go/internal/release/", "go/examples/",
 }
 
 // shipped reports whether a repository-root path changes what an importer of
@@ -238,8 +238,22 @@ func withEntry(changelog string, p *plan, date time.Time) string {
 	return changelogTitle + "\n" + entry + "\n" + earlier
 }
 
+var (
+	skillVersion = regexp.MustCompile(`(?m)^  version: "[^"]*"$`)
+	skillPin     = regexp.MustCompile(`(github\.com/udibo/oauth2/go(?:/[a-z0-9-/]+)?@)v\d+\.\d+\.\d+`)
+)
+
+// skillAtVersion points the agent skill's metadata and module pins at the
+// release, so the skill shipped with a tag names that tag.
+func skillAtVersion(skill string, p *plan) string {
+	version := strings.TrimPrefix(p.Tag, "go/")
+	skill = skillVersion.ReplaceAllLiteralString(skill, `  version: "`+strings.TrimPrefix(version, "v")+`"`)
+	return skillPin.ReplaceAllString(skill, "${1}"+version)
+}
+
 func main() {
 	changelog := flag.String("changelog", "", "changelog file to add the release to")
+	skill := flag.String("skill", "", "agent skill whose version and pins follow the release")
 	flag.Parse()
 	head := "HEAD"
 	if flag.NArg() > 0 {
@@ -260,6 +274,17 @@ func main() {
 			os.Exit(1)
 		}
 		if err := os.WriteFile(*changelog, []byte(withEntry(string(existing), p, time.Now().UTC())), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	if *skill != "" {
+		existing, err := os.ReadFile(*skill)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(*skill, []byte(skillAtVersion(string(existing), p)), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

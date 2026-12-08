@@ -3491,13 +3491,21 @@ describe("HonoBff", () => {
       );
     });
 
-    it("treats max_age=0 as prompt=login, checking only that auth_time is present", async () => {
+    it("treats max_age=0 as a sign-in within the pending request's lifetime", async () => {
       const res = await finishSignIn(
         idTokenBff(idTokenWith({ auth_time: nowSeconds() - 300 }), {
           extraParams: { max_age: "0" },
         }),
       );
       expect(res.status).toBe(302);
+      await expectRefused(
+        await finishSignIn(
+          idTokenBff(idTokenWith({ auth_time: nowSeconds() - 3600 }), {
+            extraParams: { max_age: "0" },
+          }),
+        ),
+        "older than the max_age",
+      );
       await expectRefused(
         await finishSignIn(
           idTokenBff(idTokenWith({}), { extraParams: { max_age: "0" } }),

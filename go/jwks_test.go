@@ -92,8 +92,15 @@ func TestJWKSLoadFailureAndRotation(t *testing.T) {
 	k := v.Keys["rs256-a"]
 	public := k.Public()
 	var loads atomic.Int32
+	var stall atomic.Bool
+	entered := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := loads.Add(1)
+		if stall.CompareAndSwap(true, false) {
+			close(entered)
+			<-r.Context().Done()
+			return
+		}
 		if n == 1 {
 			w.WriteHeader(503)
 			return
@@ -124,7 +131,19 @@ func TestJWKSLoadFailureAndRotation(t *testing.T) {
 		t.Fatal("unknown key bypassed cache")
 	}
 	now = now.Add(30 * time.Second)
+	stall.Store(true)
+	abandoned, cancel := context.WithCancel(t.Context())
+	go func() {
+		<-entered
+		cancel()
+	}()
+	if got, err := reader.GetToken(abandoned, token); err == nil || got != nil {
+		t.Fatal("an abandoned refetch reported success", err)
+	}
 	if got, err := reader.GetToken(t.Context(), token); err != nil || got == nil {
-		t.Fatal("missed rotated key", err)
+		t.Fatal("missed rotated key after an abandoned refetch", err)
+	}
+	if loads.Load() != 4 {
+		t.Fatal("rotated key load count", loads.Load())
 	}
 }

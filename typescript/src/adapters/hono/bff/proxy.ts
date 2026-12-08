@@ -274,9 +274,24 @@ function assertSafeSegment(segment: string): void {
   } catch {
     throw new TypeError("proxy path segment has a malformed escape sequence");
   }
-  if (decoded.split(/[/\\]/).some((part) => part === "..")) {
+  if (climbs(decoded)) {
     throw new TypeError("proxy path segment hides a dot segment");
   }
+  let again: string;
+  try {
+    again = decodeURIComponent(decoded);
+  } catch {
+    return;
+  }
+  if (again !== decoded && climbs(again)) {
+    throw new TypeError("proxy path segment hides a dot segment");
+  }
+}
+
+// An upstream could read ".." around a decoded separator or before a ";"
+// path parameter.
+function climbs(decoded: string): boolean {
+  return decoded.split(/[/\\]/).some((part) => part.split(";", 1)[0] === "..");
 }
 
 // A router that matched the raw path would forward a resolved one that climbs
@@ -312,14 +327,23 @@ function assertNoDotSegments(requestUrl: string): void {
  * same name, so a browser cannot override what the mount configured.
  *
  * @param stripPrefix Mount prefix removed from the path before joining.
- * @throws {TypeError} If a path segment is `.` or `..`, has a malformed
- *   escape, or hides `..`.
+ * @throws {TypeError} If the URL has a control character or no `//` after
+ *   its scheme, or a path segment is `.` or `..`, has a malformed escape, or
+ *   hides `..`.
  */
 export function resolveProxyUrl(
   base: URL,
   requestUrl: string,
   stripPrefix?: string,
 ): URL {
+  // The URL parser strips tabs and newlines, which would join a segment into
+  // ".." after the dot-segment check.
+  if ([...requestUrl].some((c) => c < " " || c === "\u007f")) {
+    throw new TypeError("proxy path has a control character");
+  }
+  if (!/^[a-z][a-z\d+.-]*:\/\/[^/\\?#]/i.test(requestUrl)) {
+    throw new TypeError("invalid inbound URL");
+  }
   assertNoDotSegments(requestUrl);
   const inbound = new URL(requestUrl);
   let path = inbound.pathname;

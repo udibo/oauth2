@@ -1,0 +1,124 @@
+// Build the Java inventory from the same public TypeScript declarations used by
+// the reference documentation and the Rust and Go export maps.
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
+
+// TypeScript export name to the Java API that provides it. Add an entry in the
+// PR that implements it; the check below refuses names TypeScript no longer exports.
+const implemented: Record<string, string> = {
+  OAuth2Error: "OAuth2Exception (extends udibo-http-error's HttpException)",
+  OAuth2ErrorOptions: "OAuth2Exception.Builder",
+  OAuth2ErrorClass: "OAuth2Exception.builder(ErrorCode.Standard)",
+  OAuth2ProblemDetailsExtensions: "OAuth2Exception.code(), description() and uri(); OAuth2Exception.Builder.extension",
+  OAuth2ErrorCode: "ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other)",
+  ErrorResponse: "OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE",
+  toOAuth2Error: "OAuth2Exception.from(Throwable)",
+  isOAuth2Error: "instanceof OAuth2Exception or UpstreamOAuth2Exception",
+  isLocalOAuth2Error: "instanceof OAuth2Exception",
+  isUpstreamOAuth2Error: "instanceof UpstreamOAuth2Exception",
+  Scope: "Scope",
+  ScopeSyntaxError: "ScopeSyntaxException (extends IllegalArgumentException)",
+  Secret: "Secret",
+  SECRET_PLACEHOLDER: "Secret.PLACEHOLDER",
+  isSecretPlaceholder: "Secret.isPlaceholder(String)",
+  BasicAuth: "BasicAuth (record; pass is a Secret)",
+  parseBasicAuth: "BasicAuth.parse(String)",
+  tryParseBasicAuth: "BasicAuth.tryParse(String)",
+  encodeBasicAuth: "BasicAuth.encode(String, Secret) and BasicAuth.encode(String, String)",
+  challengeMethods: "Pkce.CHALLENGE_METHODS",
+  CODE_VERIFIER_MAX_LENGTH: "Pkce.CODE_VERIFIER_MAX_LENGTH",
+  CODE_VERIFIER_MIN_LENGTH: "Pkce.CODE_VERIFIER_MIN_LENGTH",
+  CODE_VERIFIER_PATTERN: "Pkce.isValidCodeVerifier(String) (no regex is exported)",
+  generateCodeChallenge: "Pkce.codeChallenge(Secret)",
+  generateCodeVerifier: "Pkce.generateCodeVerifier() (returns a Secret)",
+  generateState: "Pkce.generateState()",
+  getChallengeMethod: "Pkce.challengeMethod(Map, String)",
+  validateCodeChallenge: "Pkce.isValidCodeChallenge(String, String)",
+  validateCodeVerifier: "Pkce.isValidCodeVerifier(String)",
+  verifyCodeChallenge: "Pkce.verifyCodeChallenge(Secret, String, String) (constant time)",
+  ChallengeMethod: "Pkce.ChallengeMethod",
+  ChallengeMethods: "Map<String, Pkce.ChallengeMethod>",
+  Client: "Client (interface; safe defaults for everything but id())",
+  User: "User (interface)",
+  ClientCredentials: "ClientCredentials (record; clientSecret is a Secret)",
+  AccessTokenFormat: "AccessTokenFormat (enum)",
+  epochSeconds: "Expiry.epochSeconds(java.time.Clock)",
+  TokenTypeHint: "TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints)",
+};
+
+// Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
+// the port leaves out"), with the reason.
+const languageSpecific: Record<string, string> = {
+  SecretInput: "Java overloads take String or Secret where TypeScript takes either",
+  OAuth2Types: "Type parameters TClient extends Client and TUser extends User (rule 5)",
+  Clock: "java.time.Clock (rule 13)",
+  systemClock: "java.time.Clock.systemUTC()",
+};
+
+function issue(n: number): string {
+  return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
+}
+
+function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
+  if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
+  if (Object.hasOwn(implemented, name)) return [implemented[name]!, "Available"];
+  if (Object.hasOwn(languageSpecific, name)) return [languageSpecific[name]!, "Language-specific"];
+  if (file === "errors.ts" && name.endsWith("Error")) {
+    return ["OAuth2Exception.builder(ErrorCode.Standard.<code>)", "Available"];
+  }
+  if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
+    return ["Browser API", "TypeScript"];
+  }
+  if (specifier.includes("/hono/bff")) return ["Pending", issue(748)];
+  if (specifier.includes("/hono/identity")) return ["Pending", issue(745)];
+  if (specifier.includes("/resource-server")) return ["Pending", issue(739)];
+  if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Pending", issue(744)];
+  if (specifier.includes("/testing/contract")) return ["Pending", issue(737)];
+  if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
+  if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
+  if (specifier.includes("/identity")) return ["Pending", issue(745)];
+  if (file === "client/check.ts") return ["Pending", issue(739)];
+  if (specifier.includes("/client")) return ["Pending", issue(738)];
+  if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
+    return ["Pending", issue(739)];
+  }
+  if (specifier.endsWith("/crypto")) return ["Pending", issue(733)];
+  if (file.includes("/grants/")) return ["Pending", issue(742)];
+  if (file.startsWith("server/services/")) return ["Pending", issue(737)];
+  if (file.startsWith("server/")) return ["Pending", issue(742)];
+  if (specifier.includes("/testing")) return ["Pending", issue(750)];
+  return ["Pending", issue(731)];
+}
+
+const root = fileURLToPath(new URL("../../typescript/", import.meta.url));
+const symbols = publicSymbols(root);
+const names = new Set(symbols.map((s) => s.name));
+for (const name of [...Object.keys(implemented), ...Object.keys(languageSpecific)]) {
+  if (!names.has(name)) throw new Error(`Java mapping refers to an unknown TypeScript export: ${name}`);
+}
+const lines = [
+  "# TypeScript to Java export map", "",
+  `This inventory covers ${symbols.length} public TypeScript exports, grouped by import path. Java names are ` +
+    "in the `com.udibo.oauth2` module unless another package or artifact is named. " +
+    "Browser components use the TypeScript implementation. A Pending row names the issue that ports it.", "",
+  "Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.", "",
+];
+for (const entry of new Set(symbols.map((s) => s.specifier))) {
+  lines.push(`## \`${entry}\``, "", "| TypeScript export | Java API | Status |", "| --- | --- | --- |");
+  for (const symbol of symbols.filter((s) => s.specifier === entry)) {
+    const [target, status] = disposition(symbol);
+    lines.push(`| \`${symbol.name}\` | ${target} | ${status} |`);
+  }
+  lines.push("");
+}
+const target = new URL("../EXPORTS.md", import.meta.url);
+const output = lines.join("\n");
+if (process.argv.includes("--check")) {
+  if (readFileSync(target, "utf8") !== output) {
+    process.stderr.write("Java export inventory is stale. Run node java/scripts/export-map.ts.\n");
+    process.exitCode = 1;
+  }
+} else {
+  writeFileSync(target, output);
+}
