@@ -301,12 +301,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DpopKey` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `DpopProofClaims` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `generateDpopKey` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `DEFAULT_DISCOVERY_TTL_MS` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `DiscoveryCache` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `DiscoveryCacheEntry` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `MemoryDiscoveryCache` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `MemoryDiscoveryCacheOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | MemoryDiscoveryCache.DEFAULT_MAX_ENTRIES | Available |
+| `DEFAULT_DISCOVERY_TTL_MS` | MemoryDiscoveryCache.DEFAULT_TTL (Duration) | Available |
+| `DiscoveryCache` | DiscoveryCache (interface; resolve(issuer, Loader) throws Exception) | Available |
+| `DiscoveryCacheEntry` | DiscoveryEntry (record; metadata is the JSON text, Instant.MAX never expires) | Available |
+| `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
+| `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache.Builder | Available |
 | `AuthenticatedEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `ErrorEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `LoggedOutEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
@@ -481,12 +481,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `oidcProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `OidcProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `AzpPolicy` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DEFAULT_DISCOVERY_TTL_MS` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DiscoveryCache` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DiscoveryCacheEntry` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `MemoryDiscoveryCache` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `MemoryDiscoveryCacheOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
+| `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | MemoryDiscoveryCache.DEFAULT_MAX_ENTRIES | Available |
+| `DEFAULT_DISCOVERY_TTL_MS` | MemoryDiscoveryCache.DEFAULT_TTL (Duration) | Available |
+| `DiscoveryCache` | DiscoveryCache (interface; resolve(issuer, Loader) throws Exception) | Available |
+| `DiscoveryCacheEntry` | DiscoveryEntry (record; metadata is the JSON text, Instant.MAX never expires) | Available |
+| `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
+| `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache.Builder | Available |
 | `googleProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `GoogleProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `githubProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |

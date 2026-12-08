@@ -53,6 +53,12 @@ const implemented: Record<string, string> = {
   seal: "crypto.Seal.seal(SealKey, byte[])",
   unseal: "crypto.Seal.unseal(SealKey, String) (Optional)",
   TokenTypeHint: "TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints)",
+  DiscoveryCache: "DiscoveryCache (interface; resolve(issuer, Loader) throws Exception)",
+  DiscoveryCacheEntry: "DiscoveryEntry (record; metadata is the JSON text, Instant.MAX never expires)",
+  MemoryDiscoveryCache: "MemoryDiscoveryCache",
+  MemoryDiscoveryCacheOptions: "MemoryDiscoveryCache.Builder",
+  DEFAULT_DISCOVERY_TTL_MS: "MemoryDiscoveryCache.DEFAULT_TTL (Duration)",
+  DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: "MemoryDiscoveryCache.DEFAULT_MAX_ENTRIES",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
