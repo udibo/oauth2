@@ -9,6 +9,7 @@ import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.http.SocketHttpTransport;
 import com.udibo.oauth2.internal.Hosts;
 import com.udibo.oauth2.internal.Json;
+import com.udibo.oauth2.internal.Jws;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +20,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -39,6 +41,11 @@ import org.jspecify.annotations.Nullable;
 public final class DirectClient {
   /** Default timeout for one exchange with the authorization server, ten seconds. */
   public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(10);
+
+  /** The ID token signature algorithms accepted by default: ES256 and RS256. */
+  public static final Set<String> DEFAULT_ID_TOKEN_ALGORITHMS = Set.of("ES256", "RS256");
+
+  private static final String LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout";
 
   static final int MAX_RESPONSE_BYTES = 65536;
   static final int MAX_DISCOVERY_BYTES = 262144;
@@ -67,6 +74,14 @@ public final class DirectClient {
   private final boolean requireResponseIssuer;
   private final Sleeper sleeper;
   private final @Nullable DpopKey dpopKey;
+  private final Set<String> idTokenAlgorithms;
+  private volatile @Nullable IdKeys idKeys;
+
+  private static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
+
+  /** The issuer's key set reader, kept while the key set URL stays the same. */
+  private record IdKeys(String uri, JwksTokenReader<Client, User> reader) {}
+
   private volatile @Nullable DiscoveryEntry discovered;
 
   private DirectClient(Builder b) {
@@ -83,6 +98,7 @@ public final class DirectClient {
     this.requireResponseIssuer = b.requireResponseIssuer;
     this.sleeper = b.sleeper;
     this.dpopKey = b.dpopKey;
+    this.idTokenAlgorithms = b.idTokenAlgorithms;
   }
 
   /**
@@ -114,6 +130,7 @@ public final class DirectClient {
     private boolean requireResponseIssuer = true;
     private Sleeper sleeper = Thread::sleep;
     private @Nullable DpopKey dpopKey;
+    private Set<String> idTokenAlgorithms = DEFAULT_ID_TOKEN_ALGORITHMS;
 
     private Builder(String clientId) {
       this.clientId = clientId;
@@ -158,13 +175,14 @@ public final class DirectClient {
      *
      * @param name the metadata name: {@code authorization_endpoint}, {@code token_endpoint}, {@code
      *     introspection_endpoint}, {@code revocation_endpoint}, {@code userinfo_endpoint}, {@code
-     *     end_session_endpoint} or {@code device_authorization_endpoint}
+     *     end_session_endpoint}, {@code device_authorization_endpoint} or {@code jwks_uri} (the
+     *     issuer's signing keys, for {@link DirectClient#verifyIdToken})
      * @param url the endpoint URL
      * @return this builder
      * @throws IllegalArgumentException for another name
      */
     public Builder endpoint(String name, String url) {
-      if (!METADATA_ENDPOINTS.contains(name) || name.equals("jwks_uri")) {
+      if (!METADATA_ENDPOINTS.contains(name)) {
         throw new IllegalArgumentException("unknown endpoint name");
       }
       endpoints.put(name, url);
@@ -278,6 +296,18 @@ public final class DirectClient {
     }
 
     /**
+     * The signature algorithms {@link DirectClient#verifyIdToken} accepts; {@link
+     * DirectClient#DEFAULT_ID_TOKEN_ALGORITHMS} by default.
+     *
+     * @param algorithms JWS algorithm names
+     * @return this builder
+     */
+    public Builder idTokenAlgorithms(Set<String> algorithms) {
+      this.idTokenAlgorithms = Set.copyOf(algorithms);
+      return this;
+    }
+
+    /**
      * The client.
      *
      * @return the client
@@ -286,6 +316,9 @@ public final class DirectClient {
      *     query, a secret with {@link ClientAuthMethod#NONE} or a secret method without one
      */
     public DirectClient build() {
+      if (idTokenAlgorithms.isEmpty() || !Jws.ALGORITHMS.containsAll(idTokenAlgorithms)) {
+        throw new IllegalArgumentException("unsupported or empty ID token algorithm list");
+      }
       if (clientId.isEmpty()) {
         throw new IllegalArgumentException("a client id is required");
       }
@@ -502,6 +535,164 @@ public final class DirectClient {
   }
 
   /**
+   * Verifies a code-flow ID token before its claims identify a user, with {@link
+   * IdTokenAudiencePolicy#SOLE_AUDIENCE}.
+   *
+   * @param token the token response holding the ID token
+   * @param nonce the {@code nonce} sent at authorization, or {@code null} when none was sent
+   * @return the verified claims, unmodifiable
+   * @throws InvalidIdTokenException when the token is refused
+   * @throws UpstreamOAuth2Exception when discovery or the key set fetch fails
+   * @throws InterruptedException when the thread is interrupted
+   * @see #verifyIdToken(ClientToken, String, IdTokenAudiencePolicy)
+   */
+  public Map<String, @Nullable Object> verifyIdToken(ClientToken token, @Nullable String nonce)
+      throws InterruptedException {
+    return verifyIdToken(token, nonce, IdTokenAudiencePolicy.SOLE_AUDIENCE);
+  }
+
+  /**
+   * Verifies a code-flow ID token (OpenID Connect Core 1.0 section 3.1.3.7, Go's {@code
+   * VerifyIDToken}): signed by one of the issuer's keys ({@code jwks_uri}, configured or
+   * discovered) with an algorithm from {@link Builder#idTokenAlgorithms}, {@code typ} absent or
+   * {@code JWT}; {@code iss} the issuer; a non-empty {@code sub}; this client among the audiences,
+   * with {@code azp} by the policy; not a logout token; the {@code nonce} when one was sent or the
+   * token carries one; {@code iat} not in the future, {@code exp} after {@code iat} and now, {@code
+   * nbf} not in the future, with no skew; and {@code at_hash}, when present, matching the access
+   * token.
+   *
+   * @param token the token response holding the ID token
+   * @param nonce the {@code nonce} sent at authorization, or {@code null} when none was sent
+   * @param policy how {@code aud} and {@code azp} are checked
+   * @return the verified claims, unmodifiable
+   * @throws InvalidIdTokenException when the token is refused
+   * @throws UpstreamOAuth2Exception when discovery or the key set fetch fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public Map<String, @Nullable Object> verifyIdToken(
+      ClientToken token, @Nullable String nonce, IdTokenAudiencePolicy policy)
+      throws InterruptedException {
+    Secret idToken = token.idToken();
+    String expected = issuer;
+    if (idToken == null || idToken.isEmpty() || expected == null) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    String compact = idToken.expose();
+    Map<String, @Nullable Object> claims;
+    try {
+      claims = idKeyReader().verifyJwt(compact);
+    } catch (OAuth2Exception e) {
+      throw new UpstreamOAuth2Exception(e.code(), e.description(), null, e);
+    }
+    if (claims == null
+        || !expected.equals(claims.get("iss"))
+        || !(claims.get("sub") instanceof String sub && !sub.isEmpty())
+        || !Claims.hasAudience(claims.get("aud"), List.of(clientId))
+        || (claims.get("events") instanceof Map<?, ?> events && events.get(LOGOUT_EVENT) != null)) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    Object aud = claims.get("aud");
+    boolean single =
+        aud instanceof String one
+            ? one.equals(clientId)
+            : aud instanceof List<?> many && many.size() == 1 && clientId.equals(many.get(0));
+    if ((policy == IdTokenAudiencePolicy.SOLE_AUDIENCE && !single)
+        || (policy != IdTokenAudiencePolicy.AUDIENCE_ONLY
+            && (!single || claims.containsKey("azp"))
+            && !clientId.equals(claims.get("azp")))) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    String sent = nonce == null || nonce.isEmpty() ? null : nonce;
+    if (sent != null || claims.containsKey("nonce")) {
+      if (sent == null
+          || !(claims.get("nonce") instanceof String got)
+          || !com.udibo.oauth2.crypto.Crypto.timingSafeEqual(sent, got)) {
+        throw new InvalidIdTokenException(InvalidIdTokenException.Reason.NONCE);
+      }
+    }
+    Instant now = Instant.ofEpochSecond(clock.instant().getEpochSecond());
+    Instant issued = Claims.numericDate(claims.get("iat"));
+    Instant expires = Claims.numericDate(claims.get("exp"));
+    if (issued == null
+        || expires == null
+        || issued.isAfter(now)
+        || !expires.isAfter(issued)
+        || !now.isBefore(expires)) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    if (claims.containsKey("nbf")) {
+      Instant nbf = Claims.numericDate(claims.get("nbf"));
+      if (nbf == null || nbf.isAfter(now)) {
+        throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+      }
+    }
+    if (claims.containsKey("at_hash") && !atHashMatches(compact, token.accessToken(), claims)) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    return Collections.unmodifiableMap(claims);
+  }
+
+  /** {@code at_hash} is the left half of the access token's SHA-256, for RS256 and ES256 only. */
+  private static boolean atHashMatches(
+      String compact, Secret accessToken, Map<String, @Nullable Object> claims) {
+    Map<String, @Nullable Object> header;
+    try {
+      header =
+          Json.parseObject(
+              com.udibo.oauth2.internal.Base64Url.decodeStrict(
+                  compact.substring(0, compact.indexOf('.'))));
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+    Object alg = header.get("alg");
+    if (!"RS256".equals(alg) && !"ES256".equals(alg)) {
+      return false;
+    }
+    if (accessToken.isEmpty() || !(claims.get("at_hash") instanceof String atHash)) {
+      return false;
+    }
+    byte[] digest;
+    try {
+      digest =
+          java.security.MessageDigest.getInstance("SHA-256")
+              .digest(accessToken.expose().getBytes(StandardCharsets.US_ASCII));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+    String expected =
+        com.udibo.oauth2.crypto.Crypto.base64urlEncode(java.util.Arrays.copyOf(digest, 16));
+    return com.udibo.oauth2.crypto.Crypto.timingSafeEqual(expected, atHash);
+  }
+
+  /** The reader of the issuer's keys, rebuilt when the key set URL changes. */
+  private JwksTokenReader<Client, User> idKeyReader() throws InterruptedException {
+    String issuerId = issuer;
+    if (issuerId == null) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    String uri = endpoint("jwks_uri");
+    IdKeys current = idKeys;
+    if (current != null && current.uri().equals(uri)) {
+      return current.reader();
+    }
+    JwksTokenReader<Client, User> reader =
+        JwksTokenReader.<Client, User>builder(issuerId, clientId)
+            .jwksUri(uri)
+            .algorithms(idTokenAlgorithms)
+            .types(List.of("jwt"))
+            .acceptUntyped(true)
+            .clockSkew(Duration.ZERO)
+            .clock(clock)
+            .fetchTimeout(requestTimeout)
+            .transport(transport)
+            .allowLoopbackHttp(allowLoopbackHttp)
+            .client(claims -> null)
+            .build();
+    idKeys = new IdKeys(uri, reader);
+    return reader;
+  }
+
+  /**
    * Requests a token with the client credentials grant (RFC 6749 section 4.4).
    *
    * @param scope the scope to request, or {@code null} for the server's default
@@ -558,16 +749,18 @@ public final class DirectClient {
    * browser's session (a session id, or a random value in a sealed cookie); pass the same value to
    * {@link #callback}. Keep it out of URLs and logs.
    *
-   * <p>A {@code max_age} is refused for now: checking {@code auth_time} needs ID token signature
-   * verification, which arrives with udibo/oauth2#834.
+   * <p>A {@code max_age}, from the options or pinned in a configured authorization endpoint's
+   * query, needs the {@code openid} scope; {@link #callback} then verifies the ID token and checks
+   * its {@code auth_time}.
    *
    * @param storage where pending sign-ins live
    * @param browserBinding the initiating browser's binding secret
    * @param options the request
    * @return the authorization URL
    * @throws IllegalArgumentException when the binding is empty, the redirect URI is unsafe or
-   *     carries a response parameter, or {@code max_age} is set
-   * @throws UpstreamOAuth2Exception when discovery fails or reports no authorization endpoint
+   *     carries a response parameter, or a {@code max_age} comes without the {@code openid} scope
+   * @throws UpstreamOAuth2Exception when discovery fails or reports no authorization endpoint, or
+   *     the endpoint pins a malformed {@code max_age}
    * @throws InterruptedException when the thread is interrupted
    * @throws Exception when the storage fails
    */
@@ -586,25 +779,25 @@ public final class DirectClient {
         throw new IllegalArgumentException("the redirect URI includes a response parameter");
       }
     }
-    if (options.maxAge() instanceof Presence.Value<Long>) {
-      throw new IllegalArgumentException(
-          "max_age needs ID token signature verification, which this client does not have yet");
-    }
     String target = endpoint("authorization_endpoint");
     URI endpointUri = URI.create(target);
     StringBuilder query = new StringBuilder();
     String existing = endpointUri.getRawQuery();
+    Presence<Long> maxAge = options.maxAge();
+    List<String> pinnedMaxAge = new java.util.ArrayList<>();
     for (Map.Entry<String, String> pair : FormUrl.parse(existing == null ? "" : existing)) {
       String name = pair.getKey();
+      if (name.equals("max_age")) {
+        pinnedMaxAge.add(pair.getValue());
+      }
       if (AuthorizeOptions.RESERVED_PARAMS.contains(name.toLowerCase(java.util.Locale.ROOT))
           || options.params().containsKey(name)) {
-        if (name.equals("max_age")) {
-          throw serverError(
-              "the authorization endpoint pins a max_age this client cannot check", null);
-        }
         continue;
       }
       appendParam(query, name, pair.getValue());
+    }
+    if (!(maxAge instanceof Presence.Value<Long>) && !pinnedMaxAge.isEmpty()) {
+      maxAge = Presence.of(pinnedMaxAge(pinnedMaxAge));
     }
     options.params().forEach((name, value) -> appendParam(query, name, value));
     Secret verifier = Pkce.generateCodeVerifier();
@@ -619,18 +812,38 @@ public final class DirectClient {
     if (scope != null && !scope.isEmpty()) {
       appendParam(query, "scope", scope.toString());
     }
+    Presence<Long> recordedMaxAge = Presence.ofNull();
+    if (maxAge instanceof Presence.Value<Long> seconds) {
+      if (seconds.value() > MAX_SAFE_INTEGER || scope == null || !scope.contains("openid")) {
+        throw new IllegalArgumentException("max_age requires the openid scope and a safe integer");
+      }
+      appendParam(query, "max_age", Long.toString(seconds.value()));
+      recordedMaxAge = seconds;
+    }
     AuthRequestRecord record =
         new AuthRequestRecord(
             verifier,
             options.returnTo(),
             scope == null || scope.isEmpty() ? null : scope.toString(),
-            Presence.ofNull(),
+            recordedMaxAge,
             options.scopeForwarded(),
             options.replacesSession(),
             clock.instant());
     storage.set(authRequestKey(browserBinding, redirectUri, state), record);
     int cut = target.indexOf('?');
     return (cut < 0 ? target : target.substring(0, cut)) + "?" + query;
+  }
+
+  /** The one {@code max_age} a configured authorization endpoint pins, a safe integer. */
+  private static long pinnedMaxAge(List<String> values) {
+    if (values.size() != 1 || !values.get(0).matches("[0-9]{1,16}")) {
+      throw serverError("the authorization endpoint pins an invalid max_age", null);
+    }
+    long seconds = Long.parseLong(values.get(0));
+    if (seconds > MAX_SAFE_INTEGER) {
+      throw serverError("the authorization endpoint pins an invalid max_age", null);
+    }
+    return seconds;
   }
 
   /**
@@ -698,16 +911,37 @@ public final class DirectClient {
     if (code == null || code.isEmpty()) {
       throw invalidCallback("the callback has no code");
     }
-    if (record.maxAge() instanceof Presence.Value<Long>) {
-      throw serverError("the request recorded a max_age this client cannot check", null);
-    }
     ClientToken token = exchangeAuthorizationCode(code, redirectUri, record.codeVerifier());
+    if (record.maxAge() instanceof Presence.Value<Long> limit) {
+      checkAuthenticationAge(token, limit.value());
+    }
     return new CodeExchange(
         token,
         record.maxAge(),
         record.returnTo(),
         record.replacesSession(),
         record.scopeForwarded());
+  }
+
+  /**
+   * Verifies the ID token and checks that its {@code auth_time} is within {@code maxAge} seconds,
+   * give or take 60. A {@code max_age} of 0 asks for a sign-in during this request, which lives at
+   * most {@link AuthRequestRecord#LIFETIME}; an older {@code auth_time} shows the issuer reused a
+   * session.
+   */
+  private void checkAuthenticationAge(ClientToken token, long maxAge) throws InterruptedException {
+    Map<String, @Nullable Object> claims = verifyIdToken(token, null);
+    Instant authTime = Claims.numericDate(claims.get("auth_time"));
+    if (authTime == null) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.AUTHENTICATION_AGE);
+    }
+    long limit = maxAge == 0 ? AuthRequestRecord.LIFETIME.toSeconds() : maxAge;
+    Duration age =
+        Duration.between(authTime, Instant.ofEpochSecond(clock.instant().getEpochSecond()));
+    if (age.compareTo(Duration.ofSeconds(-60)) < 0
+        || age.compareTo(Duration.ofSeconds(limit).plusSeconds(60)) > 0) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.AUTHENTICATION_AGE);
+    }
   }
 
   /**

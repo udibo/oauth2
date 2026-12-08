@@ -78,6 +78,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
   private final HttpTransport transport;
   private final boolean allowLoopbackHttp;
   private final ClaimProjection<C> clients;
+  private final boolean acceptUntyped;
   private final @Nullable ClaimProjection<U> users;
 
   private final ReentrantLock fetchLock = new ReentrantLock();
@@ -108,6 +109,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     this.allowLoopbackHttp = b.allowLoopbackHttp;
     this.clients = clients;
     this.users = b.users;
+    this.acceptUntyped = b.acceptUntyped;
   }
 
   /**
@@ -140,6 +142,21 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
   }
 
   /**
+   * The verified claims of a compact JWS signed by one of the issuer's keys, before any claim check
+   * but {@code exp} (with the configured skew), or {@code null} when it is refused. For {@link
+   * DirectClient#verifyIdToken}.
+   */
+  @Nullable Map<String, @Nullable Object> verifyJwt(String compact) throws InterruptedException {
+    Map<String, @Nullable Object> header = header(compact);
+    if (header == null) {
+      return null;
+    }
+    String alg = header.get("alg") instanceof String a ? a : "";
+    String kid = header.get("kid") instanceof String k ? k : null;
+    return verify(compact, alg, kid);
+  }
+
+  /**
    * The protected header when the envelope, {@code typ}, {@code alg} and {@code kid} are
    * acceptable.
    */
@@ -164,7 +181,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
       return null;
     }
     String name = typ instanceof String t ? t.toLowerCase(Locale.ROOT) : "";
-    if (!types.contains(name)) {
+    if (name.isEmpty() ? !acceptUntyped : !types.contains(name)) {
       return null;
     }
     if (!(header.get("alg") instanceof String alg) || !algorithms.contains(alg)) {
@@ -446,6 +463,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     private boolean allowPrivateNetwork;
     private @Nullable ClaimProjection<C> clients;
     private @Nullable ClaimProjection<U> users;
+    private boolean acceptUntyped;
 
     private Builder(String issuer, String audience) {
       this.issuer = issuer;
@@ -626,6 +644,12 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      */
     public Builder<C, U> allowPrivateNetwork(boolean allow) {
       this.allowPrivateNetwork = allow;
+      return this;
+    }
+
+    /** Accepts a token without {@code typ}, as an ID token may be. */
+    Builder<C, U> acceptUntyped(boolean accept) {
+      this.acceptUntyped = accept;
       return this;
     }
 

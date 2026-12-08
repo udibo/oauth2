@@ -424,7 +424,7 @@ class CodeFlowTest {
         () ->
             client.authorize(
                 storage, BINDING, AuthorizeOptions.builder(REDIRECT).maxAge(60).build()),
-        "max_age is refused until ID token signatures can be verified");
+        "max_age needs the openid scope");
     for (String name : new String[] {"state", "STATE", "max_age", "Nonce", "bad name", ""}) {
       assertThrows(
           IllegalArgumentException.class,
@@ -446,7 +446,7 @@ class CodeFlowTest {
   }
 
   @Test
-  void authorizeRefusesAnEndpointThatPinsMaxAge() {
+  void anEndpointPinnedMaxAgeNeedsTheOpenidScope() {
     Stub stub =
         new Stub()
             .route(
@@ -454,16 +454,13 @@ class CodeFlowTest {
                 200,
                 "{\"issuer\":\"https://as.example\",\"token_endpoint\":\"https://as.example/token\","
                     + "\"authorization_endpoint\":\"https://as.example/authorize?max_age=0\"}");
-    assertEquals(
-        ErrorCode.Standard.SERVER_ERROR,
-        upstream(() ->
-                client(stub)
-                    .authorize(storage, BINDING, AuthorizeOptions.builder(REDIRECT).build()))
-            .code());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> client(stub).authorize(storage, BINDING, AuthorizeOptions.builder(REDIRECT).build()));
   }
 
   @Test
-  void callbackRefusesARecordedMaxAgeOrBadVerifier() throws Exception {
+  void callbackChecksARecordedMaxAgeAndTheVerifier() throws Exception {
     DirectClient client = client(discovery(""));
     // A custom store could hold a record this client did not write.
     AuthRequestStorage lying =
