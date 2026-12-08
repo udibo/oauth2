@@ -326,9 +326,7 @@ function parsePhcPbkdf2(phc: string): Pbkdf2Parsed | null {
 const PASSLIB_PBKDF2 =
   /^\$pbkdf2(?:-(sha1|sha256|sha512))?\$([1-9]\d{0,9})\$([./A-Za-z\d]+)\$([./A-Za-z\d]+)$/;
 
-function parsePasslibPbkdf2(phc: string): Pbkdf2Parsed | null {
-  const match = PASSLIB_PBKDF2.exec(phc);
-  if (!match) return null;
+function parsePasslibPbkdf2(match: RegExpExecArray): Pbkdf2Parsed | null {
   const [, digestName = "sha1", rounds, salt, checksum] = match;
   try {
     return {
@@ -344,10 +342,11 @@ function parsePasslibPbkdf2(phc: string): Pbkdf2Parsed | null {
 
 function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
   if (phc.length > MAX_ENCODED_LENGTH) return null;
+  const passlib = PASSLIB_PBKDF2.exec(phc);
   const parsed = phc.startsWith("pbkdf2_")
     ? parseDjango(phc)
-    : PASSLIB_PBKDF2.test(phc)
-      ? parsePasslibPbkdf2(phc)
+    : passlib
+      ? parsePasslibPbkdf2(passlib)
       : phc.startsWith("$pbkdf2-")
         ? parsePhcPbkdf2(phc)
         : null;
