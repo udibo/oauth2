@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import math
+import os
 import re
 import signal
-import sys
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -84,6 +86,9 @@ def _configure(body: dict[str, Any], clock: ManualClock) -> _Session:
     issuer, client_id = _text(body, "issuer"), _text(body, "client_id")
     if issuer is None or client_id is None:
         raise UnsupportedConfigurationError("configure needs issuer and client_id")
+    for flag in ("dpop", "allow_private_network"):
+        if flag in body and not isinstance(body[flag], bool):
+            raise UnsupportedConfigurationError(f"{flag} must be true or false")
     secret = _text(body, "client_secret")
     timeout_ms = body.get("timeout_ms")
     if timeout_ms is not None and not (
@@ -287,22 +292,26 @@ async def serve(port: int, *, exit_with_stdin: bool) -> None:
     site = web.TCPSite(runner, "127.0.0.1", port)
     await site.start()
     bound = runner.addresses[0][1]
-    print(f"Listening on http://127.0.0.1:{bound}", flush=True)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
+    print(f"Listening on http://127.0.0.1:{bound}", flush=True)
 
-    async def watch_stdin() -> None:
-        await asyncio.to_thread(sys.stdin.buffer.read)
-        stop.set()
+    if exit_with_stdin:
 
-    watcher = asyncio.ensure_future(watch_stdin()) if exit_with_stdin else None
+        def watch_stdin() -> None:
+            # The raw descriptor, not sys.stdin: a thread blocked in a buffered
+            # read holds its lock and aborts interpreter shutdown.
+            while os.read(0, 65536):
+                pass
+            with contextlib.suppress(RuntimeError):  # the loop already closed
+                loop.call_soon_threadsafe(stop.set)
+
+        threading.Thread(target=watch_stdin, name="stdin-watch", daemon=True).start()
     try:
         await stop.wait()
     finally:
-        if watcher is not None:
-            watcher.cancel()
         await runner.cleanup()
 
 

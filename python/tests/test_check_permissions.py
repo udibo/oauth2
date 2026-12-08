@@ -152,7 +152,9 @@ async def test_refuses_a_2xx_body_larger_than_the_cap() -> None:
         ({**RESULT, "resource": {"type": "organization", "id": "org-3"}}, "different resource"),
         ({**RESULT, "resource": {"type": "team", "id": "org-2"}}, "different resource"),
         ({**RESULT, "resource": "org-2"}, "different resource"),
+        ({k: v for k, v in RESULT.items() if k != "resource"}, "different resource"),
         ({**RESULT, "results": []}, "has no results object"),
+        ({**RESULT, "results": None}, "has no results object"),
         ({**RESULT, "results": {"posts:write": True}}, "no true or false result"),
         (
             {**RESULT, "results": {"posts:write": 1, "posts:delete": False}},
@@ -196,5 +198,12 @@ async def test_default_transport_refuses_a_private_address() -> None:
     app = web.Application()
     app.router.add_post("/check", check)
     async with TestServer(app, host="127.0.0.1") as server:
-        with pytest.raises(ServerError, match="refused"):
+        with pytest.raises(ServerError, match="was refused"):
             await check_permissions(str(server.make_url("/check")), "t", "posts:write")
+
+
+async def test_own_scope_accepts_an_answer_without_a_resource_key() -> None:
+    body = {"subject": "user-1", "results": {"posts:write": False}}
+    result = await check_permissions(ENDPOINT, "t", "posts:write", transport=answering(body))
+    assert result.resource is None
+    assert dict(result.results) == {"posts:write": False}
