@@ -38,9 +38,19 @@ describe("toFetchRequest on a request without Express's fields", () => {
     "app.example?x",
     "b.exa\tmple",
     "app.example@evil.example",
+    "app.example.",
+    "app.example.:8080",
   ])("refuses the Host %j", (host) => {
     expect(() => toFetchRequest(nodeRequest(host, "/"), "stream")).toThrow(
       "The Host header is not a plain host and port.",
+    );
+  });
+
+  it("refuses a request with more than one Host header", () => {
+    const req = nodeRequest("app.example", "/");
+    req.rawHeaders.push("host", "other.example");
+    expect(() => toFetchRequest(req, "stream")).toThrow(
+      "The request has more than one Host header.",
     );
   });
 
