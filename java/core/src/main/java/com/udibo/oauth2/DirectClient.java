@@ -444,6 +444,64 @@ public final class DirectClient {
   }
 
   /**
+   * Builds the issuer's RP-initiated logout URL (OpenID Connect RP-Initiated Logout 1.0) for a
+   * registered post-logout redirect. A discovered {@code end_session_endpoint} must share the
+   * issuer's origin. The endpoint's own {@code client_id}, {@code post_logout_redirect_uri} and
+   * {@code id_token_hint} are replaced. Clear the local session first: this only builds the URL.
+   *
+   * @param postLogoutRedirectUri where the issuer sends the browser afterwards, or {@code null}
+   * @param idTokenHint the session's ID token, or {@code null}
+   * @return the logout URL, or {@code postLogoutRedirectUri} when the issuer has no end-session
+   *     endpoint (or the client has neither one configured nor an issuer to discover it from)
+   * @throws IllegalArgumentException when the redirect URI is unsafe
+   * @throws UpstreamOAuth2Exception when discovery fails or the endpoint is on another origin
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public @Nullable String endSessionUrl(
+      @Nullable String postLogoutRedirectUri, @Nullable Secret idTokenHint)
+      throws InterruptedException {
+    if (postLogoutRedirectUri != null) {
+      checkRedirectUri(postLogoutRedirectUri);
+    }
+    String target = endpoints.get("end_session_endpoint");
+    if (target == null) {
+      if (issuer == null
+          || !(discover().get("end_session_endpoint") instanceof String found)
+          || found.isEmpty()) {
+        return postLogoutRedirectUri;
+      }
+      URI endpoint = URI.create(found);
+      URI origin = URI.create(issuer);
+      if (!endpoint.getScheme().equals(origin.getScheme())
+          || !java.util.Objects.equals(endpoint.getRawAuthority(), origin.getRawAuthority())) {
+        throw serverError("the end-session endpoint is not on the issuer's origin", null);
+      }
+      target = found;
+    }
+    StringBuilder query = new StringBuilder();
+    String existing = URI.create(target).getRawQuery();
+    for (Map.Entry<String, String> pair : FormUrl.parse(existing == null ? "" : existing)) {
+      String name = pair.getKey();
+      if (!name.equals("client_id")
+          && !name.equals("post_logout_redirect_uri")
+          && !name.equals("id_token_hint")) {
+        appendParam(query, name, pair.getValue());
+      }
+    }
+    appendParam(query, "client_id", clientId);
+    if (postLogoutRedirectUri != null) {
+      appendParam(query, "post_logout_redirect_uri", postLogoutRedirectUri);
+    }
+    if (idTokenHint != null && !idTokenHint.isEmpty()) {
+      appendParam(query, "id_token_hint", idTokenHint.expose());
+    }
+    int cut = target.indexOf('?');
+    int hash = target.indexOf('#');
+    String base = target.substring(0, cut >= 0 ? cut : hash >= 0 ? hash : target.length());
+    return base + "?" + query;
+  }
+
+  /**
    * Requests a token with the client credentials grant (RFC 6749 section 4.4).
    *
    * @param scope the scope to request, or {@code null} for the server's default

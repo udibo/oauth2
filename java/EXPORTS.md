@@ -28,13 +28,13 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
 | `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
-| `Authorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `authorizationFromClaims` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AuthorizationFailure` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AuthorizationInit` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OrganizationContext` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OrganizationMatch` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `OrganizationRequirement` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `Authorization` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `authorizationFromClaims` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationFailure` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationInit` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `OrganizationContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `OrganizationMatch` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `OrganizationRequirement` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `RequireConditions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AccessDeniedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
 | `AccountSelectionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
@@ -97,10 +97,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `EndSessionFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `UncheckedServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ServedBy` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerGrants` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerContext` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServerGrants` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationServerServices` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationServerContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationServerOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `RotatedOutRevocationEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizeAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthenticateUserFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -111,8 +111,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `isGrantType` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ENDPOINT_PATHS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ENDPOINT_METHODS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerConstructor` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServerConstructor` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationServer` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthenticatedClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `authenticateRequestClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -133,9 +133,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `saveIssuedToken` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenRequestBinding` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationCodeGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationCodeGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationCodeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationCodeGrant` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationCodeGrantOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationCodeGrantServices` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `CodeReuseEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `GenerateAuthorizationCodeOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ClientCredentialsGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -181,7 +181,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenExchangeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AccessTokenExtensions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `AccessTokenRequest` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `AuthorizationCodeTokenStore` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `CodeExchange` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `defaultTokenPolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DefaultTokenPolicyOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
@@ -197,21 +197,21 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
 | `ClientService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `AuthorizationCodeServiceDefaults` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `authorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeServiceDefaultsOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `AuthorizationCodeServiceDefaultsOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `AuthorizationCodeService` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `DeviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DeviceAuthorizationService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `deviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `UserService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCode` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `AuthorizationCode` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `AuthorizeParameters` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationRequest` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DeviceAuthorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AuthorizationServerMetadata` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `AuthorizationServerMetadata` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
 | `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |
@@ -270,33 +270,33 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `BaseLoginOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `BaseOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `LoginRedirect` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `LogoutOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `LogoutRedirect` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `OAuth2Client` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `SessionState` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `SIGNED_OUT` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `UserInfoClaims` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `BffClient` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `BffClientOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `BffEndpoints` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `BaseLoginOptions` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `BaseOptions` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `LoginRedirect` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `LogoutOptions` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `LogoutRedirect` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `OAuth2Client` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `SessionState` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `SIGNED_OUT` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `UserInfoClaims` | Pending | [#834](https://github.com/udibo/oauth2/issues/834) |
+| `BffClient` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `BffClientOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `BffEndpoints` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `AuthorizationCallbackResult` | CodeExchange, from DirectClient.callback | Available |
 | `AuthorizationRedirect` | the String URL DirectClient.authorize returns; state stays in AuthRequestStorage | Available |
 | `AuthorizedRequest` | an http.HttpRequest passed to DirectClient.authorizeResourceRequest or sendResource | Available |
-| `AuthorizationServerEndpoints` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `AuthorizationServerEndpoints` | DirectClient.Builder.endpoint(name, url) | Available |
 | `DeviceAuthorizationOptions` | the Scope argument of DirectClient.startDeviceAuthorization | Available |
-| `DirectClient` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `DirectClientOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `ExchangeOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `DirectClient` | DirectClient (holds no user's tokens; ClientSession holds one user's) | Available |
+| `DirectClientOptions` | DirectClient.Builder | Available |
+| `ExchangeOptions` | the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback | Available |
 | `RefreshExchangeOptions` | the Scope argument of DirectClient.refresh | Available |
 | `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
-| `IntrospectionResult` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `IntrospectionResult` | Map<String, @Nullable Object> from DirectClient.introspect | Available |
 | `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize) | Available |
 | `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
-| `VerifyIssuerOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `VerifyIssuerOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `createDpopProof` | DpopKey.proof(method, target, accessToken, nonce, clock) | Available |
 | `DpopKey` | DpopKey (ES256; generate() or fromJwk(privateJwk); thumbprint()) | Available |
 | `DpopProofClaims` | the arguments of DpopKey.proof | Available |
@@ -336,11 +336,11 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `CheckPermissionsOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `CheckPermissionsResult` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `CheckResource` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `Authorization` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `authorizationFromClaims` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `OrganizationContext` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `OrganizationMatch` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `OrganizationRequirement` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `Authorization` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `authorizationFromClaims` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `OrganizationContext` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `OrganizationMatch` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `OrganizationRequirement` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `isLocalOAuth2Error` | instanceof OAuth2Exception | Available |
 | `isOAuth2Error` | instanceof OAuth2Exception or UpstreamOAuth2Exception | Available |
 | `isUpstreamOAuth2Error` | instanceof UpstreamOAuth2Exception | Available |
