@@ -11,6 +11,7 @@ from udibo.oauth2.identity.lockout import (
     LockoutStore,
     MemoryLockoutStore,
 )
+from udibo.oauth2.identity.mfa import MemoryMfaStore, MfaStore, MfaTotpRecord
 from udibo.oauth2.identity.rate_limit import MemoryRateLimitStore, RateLimitStore, RateLimitWindow
 from udibo.oauth2.identity.token_flow import (
     MemoryTokenFlowStore,
@@ -25,8 +26,11 @@ __all__ = [
     "LockoutRecord",
     "LockoutStore",
     "MemoryLockoutStore",
+    "MemoryMfaStore",
     "MemoryRateLimitStore",
     "MemoryTokenFlowStore",
+    "MfaStore",
+    "MfaTotpRecord",
     "RateLimitStore",
     "RateLimitWindow",
     "TokenFlowRecord",

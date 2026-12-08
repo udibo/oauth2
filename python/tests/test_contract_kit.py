@@ -1201,3 +1201,53 @@ def test_fails_a_token_flow_store_that_reads_then_writes(pytester: pytest.Pytest
             "test_replace_pending_leaves_one_pending_among_racers",
         ],
     )
+
+
+def test_fails_an_mfa_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.identity import MemoryMfaStore, MfaTotpRecord
+
+        from udibo.oauth2.testing.contract import MfaStoreContract
+
+        class ReadThenWrite(MemoryMfaStore):
+            async def activate_totp(self, user_id, secret_base32, last_step, /):
+                record = await self.get_totp(user_id)
+                await asyncio.sleep(0)
+                pending = None if record is None else record.pending_secret_base32
+                if pending is None or not pending.equals(secret_base32):
+                    return False
+                self._totp[user_id] = MfaTotpRecord(secret_base32=pending, last_step=last_step)
+                return True
+
+            async def advance_last_step(self, user_id, step, /):
+                record = await self.get_totp(user_id)
+                await asyncio.sleep(0)
+                if record is None or step <= (record.last_step or -1):
+                    return False
+                self._totp[user_id] = replace(record, last_step=step)
+                return True
+
+            async def consume_recovery_hash(self, user_id, hash_, /):
+                hashes = await self.get_recovery_hashes(user_id)
+                await asyncio.sleep(0)
+                if hash_ not in hashes:
+                    return False
+                hashes.remove(hash_)
+                await self.set_recovery_hashes(user_id, hashes)
+                return True
+
+        class TestBroken(MfaStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        [
+            "test_activate_admits_one_of_concurrent_confirmations",
+            "test_advance_admits_one_of_concurrent_claims",
+            "test_advance_never_regresses",
+            "test_recovery_burns_once_among_racers",
+            "test_recovery_burns_two_different_codes",
+        ],
+    )

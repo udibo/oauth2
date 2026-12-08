@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 229 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 234 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -532,15 +532,15 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `RecoveryCodeVerification` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `verifyRecoveryCode` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `VerifyRecoveryCodeOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryMfaStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MemoryMfaStore` | `udibo.oauth2.identity.MemoryMfaStore` | Available |
 | `MfaEnrollmentConfirmation` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaEnrollmentStart` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaEnrollmentStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MfaStore` | `udibo.oauth2.identity.MfaStore` | Available |
 | `MfaTotpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaTotpRecord` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MfaTotpRecord` | `udibo.oauth2.identity.MfaTotpRecord` | Available |
 | `MfaVerification` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaVerifyFailureReason` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaVerifyOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -906,8 +906,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runAuthorizationCodeServiceContractTests` | subclass `udibo.oauth2.testing.contract.AuthorizationCodeServiceContract` as a pytest class | Available |
 | `DeviceAuthorizationServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DeviceAuthorizationServiceContract` | Available |
 | `runDeviceAuthorizationServiceContractTests` | subclass `udibo.oauth2.testing.contract.DeviceAuthorizationServiceContract` as a pytest class | Available |
-| `MfaStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runMfaStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `MfaStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.MfaStoreContract` | Available |
+| `runMfaStoreContractTests` | subclass `udibo.oauth2.testing.contract.MfaStoreContract` as a pytest class | Available |
 | `PasskeyChallengeStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `PasskeyStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runPasskeyChallengeStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
