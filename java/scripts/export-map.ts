@@ -59,6 +59,7 @@ const implemented: Record<string, string> = {
   MemoryDiscoveryCacheOptions: "MemoryDiscoveryCache.Builder",
   DEFAULT_DISCOVERY_TTL_MS: "MemoryDiscoveryCache.DEFAULT_TTL (Duration)",
   DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: "MemoryDiscoveryCache.DEFAULT_MAX_ENTRIES",
+  PrivateNetworkRefusedError: "UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED",
   runDiscoveryCacheContractTests: "udibo-oauth2-testing: implement testing.contract.DiscoveryCacheContract (JUnit test interface)",
   DiscoveryCacheContractOptions: "DiscoveryCacheContract.newCache() and coalescesLoads()",
 };
