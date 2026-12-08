@@ -1,0 +1,107 @@
+[project]
+name = "udibo-oauth2"
+version = "0.1.0"
+description = "OAuth 2.0 and OpenID Connect for Python: resource server, client and authorization server."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Udibo" }]
+requires-python = ">=3.11"
+dependencies = [
+  "aiohttp>=3.12",
+  "cryptography>=48",
+  "typing-extensions>=4.12",
+  "udibo-http-error>=0.1.0,<0.2",
+]
+keywords = ["oauth2", "oauth", "openid-connect", "oidc", "dpop", "asgi", "fastapi", "authorization-server"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Framework :: AsyncIO",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Internet :: WWW/HTTP",
+  "Topic :: Security",
+  "Typing :: Typed",
+]
+
+# Extras (fastapi, django, flask, identity, testing, cli) are added as each one lands.
+
+[project.urls]
+Homepage = "https://github.com/udibo/oauth2"
+Source = "https://github.com/udibo/oauth2/tree/main/python"
+Issues = "https://github.com/udibo/oauth2/issues"
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "udibo.oauth2"
+
+[tool.uv]
+exclude-newer = "3 days"
+
+# Until udibo-http-error is on PyPI, development and CI pin it by revision.
+[tool.uv.sources]
+udibo-http-error = { git = "https://github.com/udibo/http-error", subdirectory = "python", rev = "59e52d84954e36a7bbb55614f958571cbf97b9fe" }
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.140",
+  "mypy>=1.18",
+  "pip-audit>=2.9",
+  "pyright>=1.1.400",
+  "pytest>=8.4",
+  "pytest-asyncio>=1.2",
+  "pytest-cov>=7.0",
+  "pyyaml>=6.0",
+  "ruff>=0.14",
+  "types-pyyaml>=6.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "S", "PT", "PL", "TRY", "D", "ASYNC", "BLE"]
+ignore = ["D105", "D107", "D203", "D213", "D401", "PLR0913", "TRY003", "TRY004", "S101", "PLR2004", "RUF036"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "S", "PLR", "N818", "TRY301", "PT017"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+mypy_path = "src"
+explicit_package_bases = true
+namespace_packages = true
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = ["--strict-markers", "--doctest-modules", "--import-mode=importlib"]
+testpaths = ["tests", "src"]
+xfail_strict = true
+markers = ["contract(id): a shared store contract case from conformance/contracts"]
+
+[tool.coverage.run]
+branch = true
+source = ["src/udibo/oauth2"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+exclude_also = ["if TYPE_CHECKING:", "\\.\\.\\.$"]

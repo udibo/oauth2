@@ -1,0 +1,28 @@
+# Python agent instructions
+
+This directory is the Python port of `@udibo/oauth2`: the distribution
+`udibo-oauth2`, imported as `udibo.oauth2`. It keeps the TypeScript package's
+protocol behavior and concept names with an idiomatic Python API. Read
+[`PORTING.md`](PORTING.md) before changing public API; the root
+[`PORTING.md`](../PORTING.md) is the cross-language standard.
+
+Run every command from `python/` with [uv](https://docs.astral.sh/uv/) 0.13 or later:
+
+```sh
+uv sync --locked
+uv run ruff check . && uv run ruff format --check .
+uv run mypy src tests && uv run pyright
+uv run pytest --cov
+node scripts/export-map.ts --check   # regenerate without --check
+bash scripts/check-consumer.sh
+```
+
+## Rules
+
+- `exclude-newer = "3 days"` is the release-age rule every language follows. Never lower it.
+- Every file in `../conformance/vectors/` and `../spec/` is replayed by a test or listed as pending in `VECTORS.md`; remove a file from the pending list in the same change that replays it.
+- `../spec/`, `../conformance/` and the root `PORTING.md` belong to every language: a change there is its own pull request and keeps TypeScript, Rust and Go passing.
+- Commits use Conventional Commits. A Python-only change touches no file the TypeScript package publishes; use `chore`, `test`, `ci` or `docs` for anything that would otherwise release TypeScript.
+- Never publish to PyPI or push a `python/v*` tag without an explicit request from the owner; the release workflow stays off behind `PYTHON_RELEASE_ENABLED`.
+- This is an authentication library: fail closed, port the negative tests with the positive ones, and never weaken a check to make a case pass.
+- Docs and examples must not explain how to run this package as a multi-tenant identity service.
