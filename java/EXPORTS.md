@@ -313,10 +313,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OAuth2ClientEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `OAuth2ClientEventListener` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `TokenRefreshedEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `AuthRequestRecord` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `AuthRequestStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `MemoryAuthRequestStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `MemoryAuthRequestStorageOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `AuthRequestRecord` | AuthRequestRecord (record; maxAge is a Presence<Long>, createdAt an Instant) | Available |
+| `AuthRequestStorage` | AuthRequestStorage (interface; methods throw Exception) | Available |
+| `MemoryAuthRequestStorage` | MemoryAuthRequestStorage (clear() removes only expired records, as Go's does) | Available |
+| `MemoryAuthRequestStorageOptions` | MemoryAuthRequestStorage.Builder (lifetime is AuthRequestRecord.LIFETIME) | Available |
 | `MemoryRefreshTokenStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `MemoryTokenStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `RefreshTokenStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
@@ -920,8 +920,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runRateLimitStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `LockoutStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runLockoutStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthRequestStorageContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runAuthRequestStorageContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `AuthRequestStorageContractOptions` | AuthRequestStorageContract.newStorage(), atomicTake(), clearScope(), independentHandles(), openHandle(), closeHandle() and clock() | Available |
+| `runAuthRequestStorageContractTests` | udibo-oauth2-testing: implement testing.contract.AuthRequestStorageContract (JUnit test interface) | Available |
 | `DiscoveryCacheContractOptions` | DiscoveryCacheContract.newCache() and coalescesLoads() | Available |
 | `runDiscoveryCacheContractTests` | udibo-oauth2-testing: implement testing.contract.DiscoveryCacheContract (JUnit test interface) | Available |
 | `runTenantContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |

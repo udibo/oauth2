@@ -2,24 +2,6 @@
 # The Java gate (ContractCoverageTest in java/testing) fails when an id is neither tagged
 # nor listed here, when a tag names no listed id, and when a listed id is tagged.
 ids:
-  # auth-request-storage: udibo/oauth2#738
-  - auth-request-storage/set-get-delete/returns-null-unknown-state
-  - auth-request-storage/set-get-delete/round-trips-every-field-stored
-  - auth-request-storage/set-get-delete/returns-recorded-maxage-null-null
-  - auth-request-storage/set-get-delete/keeps-records-under-different-states
-  - auth-request-storage/set-get-delete/deletes-record-leaves-others
-  - auth-request-storage/set-get-delete/clears-every-record
-  - auth-request-storage/set-get-delete/leaves-every-progress-record-place
-  - auth-request-storage/set-get-delete/removes-record-past-any-lifetime
-  - auth-request-storage/take/implemented
-  - auth-request-storage/take/returns-record-removes
-  - auth-request-storage/take/returns-null-unknown-state
-  - auth-request-storage/take/hands-record-exactly-n-concurrent
-  - auth-request-storage/take/hands-each-record-own-taker
-  - auth-request-storage/take-not-implemented-two-callbacks
-  - auth-request-storage/independent-handles/keeps-record-after-writer-closes
-  - auth-request-storage/independent-handles/hands-record-exactly-n-handles
-  - auth-request-storage/independent-handles-not-covered
   # authorization-code-service: udibo/oauth2#742
   - authorization-code-service/generatecode-returns-unique-strings
   - authorization-code-service/expiresat-returns-future-date
