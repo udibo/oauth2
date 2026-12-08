@@ -55,6 +55,9 @@ type Store interface {
 	Rename(ctx context.Context, user, id, name string) (bool, error)
 	Remove(ctx context.Context, user, id string) (bool, error)
 }
+
+// MemoryStore is a process-local Store for development and tests. Credentials
+// are lost on restart and lookups scan every row; use a database in production.
 type MemoryStore struct {
 	mu          sync.Mutex
 	clock       func() time.Time

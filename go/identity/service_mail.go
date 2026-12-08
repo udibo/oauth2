@@ -24,9 +24,10 @@ type DeliveryMessage struct {
 type MailOptions struct {
 	DeliverCode func(context.Context, CodeDeliveryMessage) error
 	// SignInCodeLimiter counts sign-in code requests and checks per email.
-	// With neither it nor ServiceOptions.RateLimiter set and OTP configured,
-	// the service uses a process-local limiter of ten per fifteen minutes.
-	// Instances behind a load balancer need a limiter over a shared store.
+	// Each mail flow's limiter falls back to ServiceOptions.RateLimiter, and
+	// with neither set to a process-local limiter of ten per fifteen minutes
+	// per address. Instances behind a load balancer need a limiter over a
+	// shared store.
 	SignInCodeLimiter                              *RateLimiter
 	BaseURL                                        string
 	SignInLinkTTL, AccountUnlockTTL                time.Duration

@@ -134,6 +134,14 @@ func (c *MemoryDiscoveryCache) resolveEntry(ctx context.Context, issuer string, 
 	}
 }
 
+// loadedWithin reports whether the observed document was fetched less than d ago.
+func (c *MemoryDiscoveryCache) loadedWithin(issuer string, observed DiscoveryEntry, d time.Duration) bool {
+	if observed.NeverExpires || c.ttl <= 0 {
+		return false
+	}
+	return c.now().Sub(observed.ExpiresAt.Add(-c.ttl)) < d
+}
+
 // forget removes only the observed document so a concurrent refresh is retained.
 func (c *MemoryDiscoveryCache) forget(issuer string, observed DiscoveryEntry) {
 	key := strings.TrimRight(issuer, "/")

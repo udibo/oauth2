@@ -32,6 +32,8 @@ type codeTokens struct {
 
 // MemoryTokenStore stores hashed credential indexes in one process. Its code
 // and device indexes share the token mutex so a claim and insert commit together.
+// It is for development and tests: records are lost on restart and expired
+// ones are never reclaimed, so production needs a database-backed TokenStore.
 type MemoryTokenStore struct {
 	mu                       sync.Mutex
 	inFlight                 sync.Map // memoryClaim -> chan struct{}

@@ -461,11 +461,10 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * single throttle is `rateLimiters.signInCode` (falling back to
    * {@link rateLimiter}) under the key `otp:signin:<email>`, so a request for
    * a known email is throttled exactly like one for an unknown email. With
-   * neither set, the service counts in a {@link DefaultRateLimiter} over a
-   * {@link MemoryRateLimitStore} (10 requests and checks per email per 15
-   * minutes), because a new code resets the per-code guess cap and nothing
-   * else would bound guessing. Behind a load balancer, pass a limiter over a
-   * shared store.
+   * neither set, the service counts in the process-local limiter every mail
+   * flow falls back to (see {@link rateLimiter}), because a new code resets
+   * the per-code guess cap and nothing else would bound guessing. Behind a
+   * load balancer, pass a limiter over a shared store.
    */
   otp?: {
     /** App-owned code storage. */
@@ -509,7 +508,14 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * correct seam.
    *
    * This is the **default** for every flow; {@link rateLimiters} overrides it
-   * per flow when one threshold cannot serve them all.
+   * per flow when one threshold cannot serve them all. With neither set, the
+   * five mail flows still count in one process-local
+   * {@link DefaultRateLimiter} over a {@link MemoryRateLimitStore} (10 per
+   * address or user per 15 minutes), so no configuration drives unbounded
+   * sends; behind a load balancer, pass a limiter over a shared store.
+   * `signIn` stays unthrottled without one, because a per-identifier limit
+   * lets anyone hold a known account out and the service has no client
+   * address to key on instead: throttle it here or at the route.
    */
   rateLimiter?: RateLimiter;
   /**
@@ -771,22 +777,21 @@ export class IdentityService<U extends IdentityUser> {
     };
     this.#passwordPolicy = options.passwordPolicy;
     this.#normalizeIdentifier = options.normalizeIdentifier;
+    // Every mail flow sends to an address the caller names, and a new code
+    // resets its own guess count, so each is bounded per address by default.
+    const mailLimiter =
+      options.rateLimiter ??
+      new DefaultRateLimiter({
+        store: new MemoryRateLimitStore(),
+        clock: options.clock,
+      });
     this.#rateLimiters = {
       signIn: options.rateLimiters?.signIn ?? options.rateLimiter,
-      passwordReset: options.rateLimiters?.passwordReset ?? options.rateLimiter,
-      emailVerification:
-        options.rateLimiters?.emailVerification ?? options.rateLimiter,
-      accountUnlock: options.rateLimiters?.accountUnlock ?? options.rateLimiter,
-      signInLink: options.rateLimiters?.signInLink ?? options.rateLimiter,
-      signInCode:
-        options.rateLimiters?.signInCode ??
-        options.rateLimiter ??
-        (options.otp
-          ? new DefaultRateLimiter({
-              store: new MemoryRateLimitStore(),
-              clock: options.clock,
-            })
-          : undefined),
+      passwordReset: options.rateLimiters?.passwordReset ?? mailLimiter,
+      emailVerification: options.rateLimiters?.emailVerification ?? mailLimiter,
+      accountUnlock: options.rateLimiters?.accountUnlock ?? mailLimiter,
+      signInLink: options.rateLimiters?.signInLink ?? mailLimiter,
+      signInCode: options.rateLimiters?.signInCode ?? mailLimiter,
     };
     this.#otp = options.otp
       ? new EmailOtpService({

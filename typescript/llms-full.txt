@@ -12287,6 +12287,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.1 | [The development identity provider redirects after logout only for a named client](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#the-development-identity-provider-redirects-after-logout-only-for-a-named-client) |
 | 0.114.2 | [Signed tokens must use canonical base64url](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#signed-tokens-must-use-canonical-base64url) |
 | 0.114.3 | [The BFF proxy refuses dot segments](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#the-bff-proxy-refuses-dot-segments) |
+| 0.114.4 | [Mail flows are throttled by default](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#mail-flows-are-throttled-by-default) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -12671,6 +12672,26 @@ the rule is now the same in all three languages
 **What to do:** nothing for browser traffic, since browsers resolve dot
 segments before they send a request. A client that sends them on purpose now
 gets `400 invalid_request`.
+
+## Mail flows are throttled by default
+
+Released in 0.114.4.
+
+`IdentityService` now bounds every flow that sends mail to an address the
+caller names (`requestPasswordReset`, `requestEmailVerification`,
+`requestAccountUnlock`, sign-in links and sign-in codes) even when you pass no
+limiter: with neither `rateLimiter` nor the flow's entry in `rateLimiters`
+set, they count 10 requests per address or user per 15 minutes in one
+process-local `DefaultRateLimiter`. Before, only sign-in codes had this
+default, so a script could make the server send unlimited reset or link mail
+to one inbox. `signIn` is unchanged: it stays unthrottled without a limiter,
+because a per-identifier limit lets anyone hold a known account out. Go and
+Rust apply the same defaults.
+
+**What to do:** nothing if you already pass `rateLimiter` or per-flow
+limiters. Behind a load balancer, pass a limiter over a shared store so every
+instance counts together. A test that sends more than ten requests for one
+address now needs its own limiter.
 
 ---
 

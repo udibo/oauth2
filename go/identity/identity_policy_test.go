@@ -36,6 +36,9 @@ func TestIdentityLookups(t *testing.T) {
 			t.Fatal(tc, got)
 		}
 	}
+	if !identity.RecentlyAuthenticated(now.Add(time.Minute), time.Hour, now) || identity.RecentlyAuthenticated(now.Add(2*time.Minute), time.Hour, now) {
+		t.Fatal("a future time stays fresh for more than a minute of skew")
+	}
 }
 
 func TestCaptchaDecisions(t *testing.T) {

@@ -91,8 +91,8 @@ func TestKeyCommands(t *testing.T) {
 	if err := os.WriteFile(source+".lock", nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(args, &out, &info, now); err == nil {
-		t.Fatal("wrote to locked destination")
+	if err := run(args, &out, &info, now); err == nil || !strings.Contains(err.Error(), source+".lock") {
+		t.Fatal("wrote to locked destination, or did not name the lock to remove", err)
 	}
 	after, err := os.ReadFile(source)
 	if err != nil || !bytes.Equal(content, after) {

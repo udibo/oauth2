@@ -463,3 +463,21 @@ fn blocks_a_flow_whose_own_limiter_denies_even_when_the_shared_one_allows() {
     assert_eq!(error.retry_after(), Some(Duration::from_secs(60)));
     run(made.service.request_password_reset("a@b.co")).unwrap();
 }
+
+#[test]
+fn bounds_the_mail_flows_per_address_when_no_limiter_is_configured() {
+    let made = limited(None, IdentityRateLimiters::default());
+    made.sign_up();
+
+    for _ in 0..10 {
+        run(made.service.request_password_reset("a@b.co")).unwrap();
+    }
+    assert_eq!(
+        code(run(made.service.request_password_reset("A@B.co"))),
+        IdentityErrorCode::RateLimited
+    );
+    run(made.service.request_password_reset("other@b.co")).unwrap();
+    for _ in 0..12 {
+        assert!(sign_in(&made.service, "a@b.co", "wrong").is_none());
+    }
+}

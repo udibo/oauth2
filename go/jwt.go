@@ -32,7 +32,9 @@ type JWTVerificationOptions struct {
 
 // VerifyJWT checks a compact signature with a trusted public key and checks
 // exp when present. Access-token types always require exp. Higher-level
-// clients and resource readers also enforce issuer, audience and token use.
+// clients and resource readers also enforce issuer, audience, nbf and token
+// use; check nbf yourself when calling this directly for another profile
+// (conformance/vectors/jws.json pins this split in every language).
 // A malformed or invalid token returns nil claims and a nil error.
 func VerifyJWT(compact string, key jose.JSONWebKey, o JWTVerificationOptions) (map[string]json.RawMessage, error) {
 	if o.Clock == nil {

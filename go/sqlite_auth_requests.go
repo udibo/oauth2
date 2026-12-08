@@ -5,15 +5,42 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go/oauthcrypto"
 )
 
 // SQLiteAuthRequestStorage stores PKCE records in a caller-owned SQLite
-// database. Protect the file as a credential store. Use the same namespace
-// and clock policy on each replica, and configure a busy timeout per connection.
+// database. Each record holds a PKCE verifier and, for a BFF with Strict
+// session cookies, the session it replaces, so call Sealed to encrypt both at
+// rest, or protect the file as a credential store. Use the same namespace and
+// clock policy on each replica, and configure a busy timeout per connection.
 type SQLiteAuthRequestStorage struct {
 	db               *sql.DB
 	clock            Clock
 	namespace, owner string
+	seal             *oauthcrypto.SealKey
+}
+
+// Sealed returns a view that encrypts each record's PKCE verifier and replaced
+// session with key, bound to the record's namespace, owner and state, so a
+// copied database file reveals neither and a row cannot be moved to another
+// state. A sealed view refuses records written without the key.
+func (s *SQLiteAuthRequestStorage) Sealed(key *oauthcrypto.SealKey) (*SQLiteAuthRequestStorage, error) {
+	if key == nil {
+		return nil, errors.New("nil authorization request seal key")
+	}
+	v := *s
+	v.seal = key
+	return &v, nil
+}
+
+type sealedAuthRequestSecrets struct {
+	Binding         string `json:"k"`
+	CodeVerifier    string `json:"v"`
+	ReplacesSession string `json:"s,omitempty"`
+}
+
+func (s *SQLiteAuthRequestStorage) binding(state string) string {
+	return s.namespace + "\x00" + s.owner + "\x00" + state
 }
 
 func NewSQLiteAuthRequestStorage(ctx context.Context, db *sql.DB, now Clock, namespace string) (*SQLiteAuthRequestStorage, error) {
@@ -46,8 +73,30 @@ func (s *SQLiteAuthRequestStorage) Set(ctx context.Context, key string, r AuthRe
 	if key == "" {
 		return errors.New("empty authorization request key")
 	}
-	b, err := json.Marshal(r.Stored())
-	if err != nil {
+	stored := r.Stored()
+	var b []byte
+	var err error
+	if s.seal != nil {
+		secrets, err := json.Marshal(sealedAuthRequestSecrets{Binding: s.binding(key), CodeVerifier: stored.CodeVerifier, ReplacesSession: stored.ReplacesSession})
+		if err != nil {
+			return err
+		}
+		stored.CodeVerifier, stored.ReplacesSession = "", ""
+		plain, err := json.Marshal(stored)
+		if err != nil {
+			return err
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(plain, &fields); err != nil {
+			return err
+		}
+		if fields["sealed"], err = json.Marshal(s.seal.Seal(secrets)); err != nil {
+			return err
+		}
+		if b, err = json.Marshal(fields); err != nil {
+			return err
+		}
+	} else if b, err = json.Marshal(stored); err != nil {
 		return err
 	}
 	now := s.clock()
@@ -72,7 +121,7 @@ func (s *SQLiteAuthRequestStorage) Set(ctx context.Context, key string, r AuthRe
 	return tx.Commit()
 }
 
-func (s *SQLiteAuthRequestStorage) decode(row *sql.Row) (*AuthRequestRecord, error) {
+func (s *SQLiteAuthRequestStorage) decode(row *sql.Row, state string) (*AuthRequestRecord, error) {
 	var b []byte
 	if err := row.Scan(&b); errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -82,6 +131,23 @@ func (s *SQLiteAuthRequestStorage) decode(row *sql.Row) (*AuthRequestRecord, err
 	var stored StoredAuthRequestRecord
 	if err := json.Unmarshal(b, &stored); err != nil {
 		return nil, err
+	}
+	if s.seal != nil {
+		var envelope struct {
+			Sealed string `json:"sealed"`
+		}
+		if err := json.Unmarshal(b, &envelope); err != nil {
+			return nil, err
+		}
+		plain, err := s.seal.Open(envelope.Sealed)
+		if err != nil {
+			return nil, errors.New("authorization request record is not sealed with this key")
+		}
+		var secrets sealedAuthRequestSecrets
+		if err := json.Unmarshal(plain, &secrets); err != nil || secrets.Binding != s.binding(state) {
+			return nil, errors.New("authorization request record is not sealed with this key")
+		}
+		stored.CodeVerifier, stored.ReplacesSession = secrets.CodeVerifier, secrets.ReplacesSession
 	}
 	r, err := stored.Restore()
 	if err != nil {
@@ -94,7 +160,7 @@ func (s *SQLiteAuthRequestStorage) decode(row *sql.Row) (*AuthRequestRecord, err
 }
 
 func (s *SQLiteAuthRequestStorage) Get(ctx context.Context, key string) (*AuthRequestRecord, error) {
-	return s.decode(s.db.QueryRowContext(ctx, `SELECT record FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND state=?`, s.namespace, s.owner, key))
+	return s.decode(s.db.QueryRowContext(ctx, `SELECT record FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND state=?`, s.namespace, s.owner, key), key)
 }
 func (s *SQLiteAuthRequestStorage) Take(ctx context.Context, key string) (*AuthRequestRecord, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -102,7 +168,7 @@ func (s *SQLiteAuthRequestStorage) Take(ctx context.Context, key string) (*AuthR
 		return nil, err
 	}
 	defer tx.Rollback()
-	r, err := s.decode(tx.QueryRowContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND state=? RETURNING record`, s.namespace, s.owner, key))
+	r, err := s.decode(tx.QueryRowContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND state=? RETURNING record`, s.namespace, s.owner, key), key)
 	if err != nil {
 		return nil, err
 	}
