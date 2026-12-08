@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 from datetime import timedelta
 
 import pytest
@@ -166,3 +167,37 @@ async def test_the_owner_can_be_cancelled_while_a_follower_waits() -> None:
     gate.set()
     assert (await follower).metadata == {"issuer": "https://as.example"}
     assert calls == 1
+
+
+async def test_unbounded_when_max_entries_is_none() -> None:
+    cache = MemoryDiscoveryCache(max_entries=None)
+    loads = [_Loader(f"https://{index}.example") for index in range(150)]
+    for load in loads:
+        await cache.resolve(load.issuer, load)
+    await cache.resolve(loads[0].issuer, loads[0])
+    assert loads[0].calls == 1
+
+
+async def test_a_load_failing_after_its_last_waiter_left_is_not_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    cache = MemoryDiscoveryCache()
+    started = asyncio.Event()
+
+    async def load() -> AuthorizationServerMetadata:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise RuntimeError("cleanup failed") from None
+        raise AssertionError("unreachable")
+
+    caller = asyncio.ensure_future(cache.resolve("https://as.example", load))
+    await started.wait()
+    caller.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await caller
+    for _ in range(4):
+        await asyncio.sleep(0)
+    gc.collect()
+    assert "never retrieved" not in caplog.text

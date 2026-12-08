@@ -7,7 +7,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import ClassVar, Literal, TypeVar
+from typing import Any, ClassVar, Literal, TypeVar
 
 import pytest
 
@@ -65,7 +65,8 @@ class AuthRequestStorageContract:
       uncovered.
 
     Implement :meth:`open_handle` (and :meth:`close_handle`) to run the
-    independent-handle cases.
+    independent-handle cases. A store must keep ``created_at`` to at least
+    the millisecond.
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
@@ -83,7 +84,7 @@ class AuthRequestStorageContract:
     async def close_handle(self, store: AuthRequestStorage) -> None:
         """Close a store :meth:`make_store` or :meth:`open_handle` returned."""
 
-    def _record(self, **overrides: object) -> AuthRequestRecord:
+    def _record(self, **overrides: Any) -> AuthRequestRecord:
         record = AuthRequestRecord(
             code_verifier=Secret("verifier-1"),
             return_to="/dashboard",
@@ -91,9 +92,14 @@ class AuthRequestStorageContract:
             max_age=300,
             scope_forwarded=True,
             replaces_session=Secret("session-1"),
-            created_at=self.clock.now(),
+            created_at=self._now(),
         )
-        return replace(record, **overrides)  # type: ignore[arg-type]
+        return replace(record, **overrides)
+
+    def _now(self) -> datetime:
+        """The clock's time to whole milliseconds, the precision a store must keep."""
+        now = self.clock.now()
+        return now.replace(microsecond=now.microsecond // 1000 * 1000)
 
     @asynccontextmanager
     async def _store(self) -> AsyncGenerator[AuthRequestStorage]:

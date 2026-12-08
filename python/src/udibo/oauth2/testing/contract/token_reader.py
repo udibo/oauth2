@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Generic
 
 from udibo.oauth2.models import ClientT, UserT
+from udibo.oauth2.secret import SECRET_PLACEHOLDER
 from udibo.oauth2.server.services import TokenReader
 from udibo.oauth2.testing.contract._base import contract_suite
 
@@ -25,16 +27,17 @@ class TokenReaderFixture(Generic[ClientT, UserT]):
         user_id: The id of the user it was issued for; ``None`` for a machine token.
         scope: Its granted scope as a space-separated string, or ``None``.
         invalid_access_tokens: Tokens the reader must answer ``None`` for:
-            unknown, expired, revoked or forged ones.
+            expired, revoked or forged ones. The suite adds an unknown token
+            and the secret placeholder.
 
     """
 
     reader: TokenReader[ClientT, UserT]
     valid_access_token: str
     client_id: str
+    invalid_access_tokens: Sequence[str]
     user_id: str | None = None
     scope: str | None = None
-    invalid_access_tokens: Sequence[str] = field(default_factory=tuple[str, ...])
 
 
 @contract_suite
@@ -109,7 +112,12 @@ class TokenReaderContract(Generic[ClientT, UserT]):
         """Answers None for tokens it cannot validate [contract:token-reader/resolves-undefined-tokens-cannot-validate]."""
         fixture = await self.make_fixture()
         try:
-            for access_token in fixture.invalid_access_tokens:
+            refused = [
+                *fixture.invalid_access_tokens,
+                f"unknown-{uuid.uuid4()}",
+                SECRET_PLACEHOLDER,
+            ]
+            for access_token in refused:
                 assert await fixture.reader.get_token(access_token) is None, (
                     f"expected {access_token!r} to be refused with None"
                 )

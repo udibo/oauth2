@@ -8,7 +8,7 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Final, Protocol
+from typing import Final, Protocol, TypeAlias
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.models import AuthorizationServerMetadata
@@ -18,6 +18,7 @@ __all__ = [
     "DEFAULT_DISCOVERY_TTL",
     "DiscoveryCache",
     "DiscoveryCacheEntry",
+    "DiscoveryLoader",
     "MemoryDiscoveryCache",
 ]
 
@@ -27,7 +28,8 @@ DEFAULT_DISCOVERY_TTL: Final = timedelta(hours=1)
 DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: Final = 100
 """How many issuers :class:`MemoryDiscoveryCache` holds."""
 
-MetadataLoader = Callable[[], Awaitable[AuthorizationServerMetadata]]
+DiscoveryLoader: TypeAlias = Callable[[], Awaitable[AuthorizationServerMetadata]]
+"""What :meth:`DiscoveryCache.resolve` calls to fetch a document it does not hold."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +51,7 @@ class DiscoveryCacheEntry:
 class DiscoveryCache(Protocol):
     """Where a client keeps discovery documents between requests."""
 
-    async def resolve(self, issuer: str, load: MetadataLoader, /) -> DiscoveryCacheEntry:
+    async def resolve(self, issuer: str, load: DiscoveryLoader, /) -> DiscoveryCacheEntry:
         """Return the fresh entry for ``issuer``, or await ``load`` and cache its result.
 
         Never call ``load`` while a fresh entry exists. Concurrent calls for
@@ -80,7 +82,7 @@ class MemoryDiscoveryCache:
         self,
         *,
         ttl: timedelta | None = DEFAULT_DISCOVERY_TTL,
-        max_entries: int = DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES,
+        max_entries: int | None = DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES,
         clock: Clock = SYSTEM_CLOCK,
     ) -> None:
         """Create an empty cache.
@@ -88,8 +90,8 @@ class MemoryDiscoveryCache:
         Args:
             ttl: How long an entry stays fresh; ``None`` keeps it until it is
                 evicted or deleted.
-            max_entries: How many issuers it holds. Expired entries go first,
-                then the least recently used.
+            max_entries: How many issuers it holds; ``None`` is unbounded.
+                Expired entries go first, then the least recently used.
             clock: The clock freshness is measured on.
 
         Raises:
@@ -98,15 +100,15 @@ class MemoryDiscoveryCache:
         """
         if ttl is not None and ttl <= timedelta(0):
             raise ValueError("ttl must be positive, or None to never expire")
-        if isinstance(max_entries, bool) or max_entries < 1:
-            raise ValueError("max_entries must be at least 1")
+        if max_entries is not None and (isinstance(max_entries, bool) or max_entries < 1):
+            raise ValueError("max_entries must be at least 1, or None for no bound")
         self._ttl = ttl
         self._max_entries = max_entries
         self._clock = clock
         self._entries: OrderedDict[str, DiscoveryCacheEntry] = OrderedDict()
         self._in_flight: dict[str, _Flight] = {}
 
-    async def resolve(self, issuer: str, load: MetadataLoader, /) -> DiscoveryCacheEntry:
+    async def resolve(self, issuer: str, load: DiscoveryLoader, /) -> DiscoveryCacheEntry:
         """Return the fresh entry for ``issuer``, or share one ``load`` and cache it."""
         key = issuer.rstrip("/")
         entry = self._entries.get(key)
@@ -140,9 +142,11 @@ class MemoryDiscoveryCache:
         flight = _Flight(asyncio.ensure_future(self._load(key, loading)))
         self._in_flight[key] = flight
 
-        def settle(_: asyncio.Future[DiscoveryCacheEntry]) -> None:
+        def settle(task: asyncio.Future[DiscoveryCacheEntry]) -> None:
             if self._in_flight.get(key) is flight:
                 del self._in_flight[key]
+            if not task.cancelled():
+                task.exception()  # retrieved: a load nobody awaits any more must not log
 
         flight.task.add_done_callback(settle)
         return flight
@@ -159,8 +163,9 @@ class MemoryDiscoveryCache:
         self._entries[key] = entry
         for stale in [k for k, e in self._entries.items() if not self._fresh(e, now)]:
             del self._entries[stale]
-        while len(self._entries) > self._max_entries:
-            self._entries.popitem(last=False)
+        if self._max_entries is not None:
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
         return entry
 
     @staticmethod

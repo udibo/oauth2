@@ -9,6 +9,7 @@ from udibo.oauth2.client.discovery_cache import (
     DEFAULT_DISCOVERY_TTL,
     DiscoveryCache,
     DiscoveryCacheEntry,
+    DiscoveryLoader,
     MemoryDiscoveryCache,
 )
 from udibo.oauth2.client.storage import (
@@ -31,6 +32,7 @@ __all__ = [
     "AuthRequestStorage",
     "DiscoveryCache",
     "DiscoveryCacheEntry",
+    "DiscoveryLoader",
     "MemoryAuthRequestStorage",
     "MemoryDiscoveryCache",
     "StoredAuthRequestRecord",

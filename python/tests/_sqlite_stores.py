@@ -527,9 +527,16 @@ def close(
 class SqliteAuthRequestStorage:
     """Auth requests in sqlite, shared by every user: ``clear`` removes only expired records."""
 
-    def __init__(self, handle: SqliteHandle, *, ttl: timedelta = timedelta(minutes=10)) -> None:
+    def __init__(
+        self,
+        handle: SqliteHandle,
+        *,
+        ttl: timedelta = timedelta(minutes=10),
+        clock: Clock = SYSTEM_CLOCK,
+    ) -> None:
         self.handle = handle
         self.ttl = ttl
+        self.clock = clock
 
     async def get(self, state: str, /) -> AuthRequestRecord | None:
         def read(db: sqlite3.Connection) -> str | None:
@@ -564,7 +571,7 @@ class SqliteAuthRequestStorage:
         )
 
     async def clear(self) -> None:
-        cutoff = (SYSTEM_CLOCK.now() - self.ttl).timestamp()
+        cutoff = (self.clock.now() - self.ttl).timestamp()
         await self.handle.run(
             lambda db: db.execute("DELETE FROM auth_requests WHERE created_at < ?", (cutoff,))
         )
@@ -585,7 +592,9 @@ def auth_request_storage() -> SqliteAuthRequestStorage:
 def open_auth_request_handle(store: object) -> SqliteAuthRequestStorage:
     """Another handle on ``store``'s database."""
     assert isinstance(store, SqliteAuthRequestStorage)
-    return SqliteAuthRequestStorage(SqliteHandle(store.handle.path), ttl=store.ttl)
+    return SqliteAuthRequestStorage(
+        SqliteHandle(store.handle.path), ttl=store.ttl, clock=store.clock
+    )
 
 
 def close_auth_request_handle(store: object) -> None:

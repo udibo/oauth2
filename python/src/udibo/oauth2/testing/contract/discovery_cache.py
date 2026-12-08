@@ -9,6 +9,7 @@ from typing import ClassVar
 import pytest
 
 from udibo.oauth2.client.discovery_cache import DiscoveryCache
+from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.models import AuthorizationServerMetadata
 from udibo.oauth2.testing.contract._base import contract_suite
 
@@ -61,11 +62,12 @@ def _unreachable() -> AuthorizationServerMetadata:
 class DiscoveryCacheContract:
     """The shared ``discovery-cache`` cases. Subclass it as a pytest test class.
 
-    Implement :meth:`make_cache`. A cache that does not share one load among
+    Implement :meth:`make_cache`, and set :attr:`clock` to the clock it reads. A cache that does not share one load among
     overlapping callers sets :attr:`coalesces_loads` to ``False``; the
     overlap cases then skip and the gap stays uncovered.
     """
 
+    clock: ClassVar[Clock] = SYSTEM_CLOCK
     coalesces_loads: ClassVar[bool] = True
 
     async def make_cache(self) -> DiscoveryCache:
@@ -89,6 +91,10 @@ class DiscoveryCacheContract:
         first = await cache.resolve(_ISSUER, load)
         second = await cache.resolve(_ISSUER, load)
         assert calls == 1
+        for entry in (first, second):
+            assert entry.expires_at is None or entry.expires_at > self.clock.now(), (
+                "a served entry's expires_at must not be in the past"
+            )
         assert first.metadata == _metadata()
         assert second.metadata == _metadata()
 

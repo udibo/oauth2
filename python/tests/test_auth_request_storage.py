@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import MappingProxyType
 from typing import Any, cast
 
 import pytest
@@ -122,3 +123,38 @@ async def test_unbounded_and_never_pruned() -> None:
     clock.advance(timedelta(days=365))
     await store.set("late", AuthRequestRecord(code_verifier=Secret("v"), created_at=clock.now()))
     assert await store.get("0") is not None
+
+
+def test_a_missing_scope_forwarded_reads_as_true() -> None:
+    assert AuthRequestRecord(code_verifier=Secret("v"), created_at=_NOW).scope_forwarded is True
+    restored = restore_auth_request_record(
+        cast("StoredAuthRequestRecord", {"code_verifier": "v", "created_at": _NOW.isoformat()})
+    )
+    assert restored.scope_forwarded is True, "only an explicit False lifts the callback's checks"
+
+
+def test_refuses_a_naive_created_at() -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        AuthRequestRecord(code_verifier=Secret("v"), created_at=datetime(2026, 1, 1))
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"code_verifier": "[REDACTED]", "created_at": "2026-01-02T03:04:05+00:00"},
+        {
+            "code_verifier": "v",
+            "created_at": "2026-01-02T03:04:05+00:00",
+            "replaces_session": "[REDACTED]",
+        },
+        {"code_verifier": "v", "created_at": "yesterday"},
+    ],
+)
+def test_refuses_placeholders_and_bad_dates_as_corruption(stored: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="stored auth request record"):
+        restore_auth_request_record(cast("StoredAuthRequestRecord", stored))
+
+
+def test_restores_from_any_mapping() -> None:
+    row = MappingProxyType({"code_verifier": "v", "created_at": _NOW.isoformat()})
+    assert restore_auth_request_record(cast("StoredAuthRequestRecord", row)).created_at == _NOW

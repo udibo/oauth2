@@ -42,7 +42,9 @@ class AuthRequestRecord:
         max_age: The ``max_age`` the request carried (see
             :data:`~udibo.oauth2.RecordedMaxAge`). A store must keep
             :data:`~udibo.oauth2.ABSENT` and ``None`` apart.
-        scope_forwarded: Whether ``scope`` was sent to the server.
+        scope_forwarded: Whether ``scope`` was sent to the server. Only an
+            explicit ``False`` lifts the callback's checks, so it defaults to
+            ``True`` and a stored record without it reads as ``True``.
         replaces_session: The session this sign-in replaces once it completes.
 
     """
@@ -52,8 +54,18 @@ class AuthRequestRecord:
     return_to: str | None = None
     scope: str | None = None
     max_age: RecordedMaxAge = ABSENT
-    scope_forwarded: bool = False
+    scope_forwarded: bool = True
     replaces_session: Secret | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse a ``created_at`` without a UTC offset.
+
+        Raises:
+            ValueError: When ``created_at`` is naive.
+
+        """
+        if self.created_at.utcoffset() is None:
+            raise ValueError("AuthRequestRecord.created_at must be timezone-aware")
 
 
 class AuthRequestStorage(Protocol):
@@ -146,14 +158,17 @@ def restore_auth_request_record(stored: StoredAuthRequestRecord) -> AuthRequestR
 
     """
     raw = cast("object", stored)
-    if not isinstance(raw, dict):
+    if not isinstance(raw, Mapping):
         raise ValueError("stored auth request record is not an object")
     data = cast("Mapping[str, object]", raw)
     code_verifier = _text(data, "code_verifier")
     created_text = _text(data, "created_at")
     if code_verifier is None or created_text is None:
         raise ValueError("stored auth request record needs code_verifier and created_at")
-    created_at = datetime.fromisoformat(created_text)
+    try:
+        created_at = datetime.fromisoformat(created_text)
+    except ValueError:
+        raise ValueError("stored auth request record created_at is not ISO 8601") from None
     if created_at.utcoffset() is None:
         raise ValueError("stored auth request record created_at has no UTC offset")
     max_age: RecordedMaxAge = ABSENT
@@ -162,19 +177,22 @@ def restore_auth_request_record(stored: StoredAuthRequestRecord) -> AuthRequestR
         if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
             raise ValueError("stored auth request record max_age is not an integer or null")
         max_age = value
-    scope_forwarded = data.get("scope_forwarded", False)
+    scope_forwarded = data.get("scope_forwarded", True)
     if not isinstance(scope_forwarded, bool):
         raise ValueError("stored auth request record scope_forwarded is not a boolean")
     replaces_session = _text(data, "replaces_session")
-    return AuthRequestRecord(
-        code_verifier=Secret(code_verifier),
-        created_at=created_at,
-        return_to=_text(data, "return_to"),
-        scope=_text(data, "scope"),
-        max_age=max_age,
-        scope_forwarded=scope_forwarded,
-        replaces_session=None if replaces_session is None else Secret(replaces_session),
-    )
+    try:
+        return AuthRequestRecord(
+            code_verifier=Secret(code_verifier),
+            created_at=created_at,
+            return_to=_text(data, "return_to"),
+            scope=_text(data, "scope"),
+            max_age=max_age,
+            scope_forwarded=scope_forwarded,
+            replaces_session=None if replaces_session is None else Secret(replaces_session),
+        )
+    except TypeError as error:
+        raise ValueError(f"stored auth request record holds a placeholder: {error}") from None
 
 
 class MemoryAuthRequestStorage:
