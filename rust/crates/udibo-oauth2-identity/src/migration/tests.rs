@@ -85,6 +85,7 @@ fn declines_a_passlib_shaped_hash_with_malformed_rounds_digest_fields_or_checksu
         "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk$extra",
         "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EF",
         "$pbkdf2-sha256$29000$abcde$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$29000$SZSo+P6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
     ] {
         assert!(!verifier.can_verify(phc), "{phc}");
         assert!(!verify(&verifier, DJANGO_PASSWORD, phc), "{phc}");
