@@ -972,6 +972,27 @@ describe("HonoBff", () => {
       expect("accessToken" in body).toStrictEqual(false);
     });
 
+    it("reports no session expiry when the stored expiry is not a number", async () => {
+      const { bff, app } = csrfApp();
+      const now = bff.clock.now();
+      const cookie = `${bff.cookieName}=${await bff.sessionStore.create({
+        tokens: {
+          accessToken: new Secret("session-token"),
+          accessTokenExpiresAt: null as unknown as number,
+          tokenType: "Bearer",
+        },
+        user: null,
+        createdAt: now,
+        updatedAt: now,
+      })}`;
+      const res = await app.request("/auth/session", {
+        headers: { cookie, ...CSRF },
+      });
+      const body = await res.json();
+      expect(body.isAuthenticated).toBe(true);
+      expect(body.sessionExpiresIn).toBe(null);
+    });
+
     it("keeps the anonymous payload minimal (backward compatible)", async () => {
       const { app } = csrfApp();
       const res = await app.request("/auth/session");
@@ -1277,6 +1298,34 @@ describe("HonoBff", () => {
       expect(res.status).toBe(200);
       await res.body?.cancel();
       expect(seen).toStrictEqual(["Bearer inbound-token"]);
+    });
+
+    it("attachToken() does not refresh a session whose stored expiry is not a number", async () => {
+      const bff = makeCsrfBff();
+      const app = new Hono();
+      app.use("/api/*", bff.attachToken());
+      app.get("/api/echo", (c) => c.text("ok"));
+      const now = bff.clock.now();
+      const cookie = `${bff.cookieName}=${await bff.sessionStore.create({
+        tokens: {
+          accessToken: new Secret("session-token"),
+          accessTokenExpiresAt: null as unknown as number,
+          tokenType: "Bearer",
+        },
+        refreshToken: new Secret("unknown-refresh-token"),
+        user: null,
+        createdAt: now,
+        updatedAt: now,
+      })}`;
+      const before = await readTestSession(bff, cookie);
+
+      const res = await app.request("/api/echo", {
+        headers: { cookie, "x-csrf": "1" },
+      });
+      expect(res.status).toBe(200);
+      await res.body?.cancel();
+      expect(res.headers.get("set-cookie")).toBe(null);
+      expect(await readTestSession(bff, cookie)).toStrictEqual(before);
     });
 
     it("attachToken() does not refresh or rotate the session for a request carrying a bearer", async () => {

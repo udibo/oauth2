@@ -2342,6 +2342,55 @@ function seededRefreshStore(): MemoryRefreshTokenStorage {
 }
 
 describe("DirectClient response hardening", () => {
+  it("keeps no expiry for an expires_in that is not a positive number of seconds", async () => {
+    const issued = async (expiresIn: unknown) => {
+      const client = new DirectClient({
+        clientId: "spa",
+        clientSecret: CLIENT_SECRET,
+        endpoints: { token: TOKEN_URL },
+        fetch: respondingWith(() =>
+          jsonResponse({
+            access_token: "at-1",
+            token_type: "Bearer",
+            expires_in: expiresIn,
+          }),
+        ).fetch,
+      });
+      return (await client.getClientCredentialsToken()).accessTokenExpiresAt;
+    };
+
+    for (const expiresIn of [
+      "soon",
+      "",
+      -60,
+      0,
+      true,
+      [],
+      {},
+      null,
+      1e306,
+      "1e308",
+      "3600.",
+      ".5",
+      "1e3",
+      " 3600",
+      "0x10",
+      "+60",
+      "-60",
+      "Infinity",
+    ]) {
+      expect(await issued(expiresIn), JSON.stringify(expiresIn)).toBe(
+        undefined,
+      );
+    }
+    const before = Date.now();
+    for (const expiresIn of [3600, "3600"]) {
+      const expiresAt = await issued(expiresIn);
+      expect(expiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
+      expect(expiresAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
+    }
+  });
+
   it("refuses an HTML page where a token response was required", async () => {
     const client = publicClient(
       respondingWith(
