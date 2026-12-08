@@ -47,6 +47,8 @@ func TestImportedPBKDF2Bounds(t *testing.T) {
 		"pbkdf2_sha256$1000000$salt$" + b64(64),
 		"pbkdf2_sha256$2000000$salt$" + b64(32),
 		"pbkdf2_sha512$1000000$salt$" + b64(64),
+		"pbkdf2_sha1$2000000$salt$" + b64(20),
+		"pbkdf2_sha1$666666$salt$" + b64(60),
 		"$pbkdf2-sha256$i=1$" + b64(1024) + "$" + b64(16),
 	} {
 		if !v.CanVerify(s) {
@@ -56,6 +58,7 @@ func TestImportedPBKDF2Bounds(t *testing.T) {
 	for _, s := range []string{
 		"pbkdf2_sha256$1000001$salt$" + b64(64), "pbkdf2_sha1$500001$salt$" + b64(64),
 		"pbkdf2_sha256$2000001$salt$" + b64(32), "pbkdf2_sha512$1000001$salt$" + b64(64),
+		"pbkdf2_sha1$2000001$salt$" + b64(20), "pbkdf2_sha1$666667$salt$" + b64(60),
 		"pbkdf2_sha256$1$salt$", "pbkdf2_sha256$1$salt$" + b64(15), "pbkdf2_sha256$1$salt$" + b64(65),
 		"pbkdf2_sha256$1$" + strings.Repeat("x", 1025) + "$" + b64(32),
 		"$pbkdf2-sha256$i=1$" + b64(1025) + "$" + b64(32),

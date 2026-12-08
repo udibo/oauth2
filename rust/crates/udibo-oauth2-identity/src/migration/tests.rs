@@ -110,7 +110,7 @@ fn bounds_iterations_times_checksum_blocks() {
 }
 
 #[test]
-fn counts_a_sha512_iteration_as_two() {
+fn counts_a_sha512_iteration_as_two_and_a_sha1_iteration_as_one() {
     let verifier = Pbkdf2Verifier::new();
     assert!(verifier.can_verify(&format!(
         "pbkdf2_sha512$1000000$saltysaltZ12${}",
@@ -120,6 +120,16 @@ fn counts_a_sha512_iteration_as_two() {
         "pbkdf2_sha512$1000001$saltysaltZ12${}",
         checksum(64)
     )));
+    assert!(verifier.can_verify(&format!(
+        "pbkdf2_sha1$2000000$saltysaltZ12${}",
+        checksum(20)
+    )));
+    assert!(!verifier.can_verify(&format!(
+        "pbkdf2_sha1$2000001$saltysaltZ12${}",
+        checksum(20)
+    )));
+    assert!(verifier.can_verify(&format!("pbkdf2_sha1$666666$saltysaltZ12${}", checksum(60))));
+    assert!(!verifier.can_verify(&format!("pbkdf2_sha1$666667$saltysaltZ12${}", checksum(60))));
 }
 
 #[test]

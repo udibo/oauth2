@@ -117,7 +117,7 @@ describe("pbkdf2Verifier", () => {
     ).toStrictEqual(false);
   });
 
-  it("counts a SHA-512 iteration as two, which is about what it costs", () => {
+  it("counts a SHA-512 iteration as two and a SHA-1 iteration as one", () => {
     const checksum = (bytes: number) =>
       Buffer.alloc(bytes, 7).toString("base64");
 
@@ -126,6 +126,18 @@ describe("pbkdf2Verifier", () => {
     ).toStrictEqual(true);
     expect(
       verifier.canVerify(`pbkdf2_sha512$1000001$saltysaltZ12$${checksum(64)}`),
+    ).toStrictEqual(false);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$2000000$saltysaltZ12$${checksum(20)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$2000001$saltysaltZ12$${checksum(20)}`),
+    ).toStrictEqual(false);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$666666$saltysaltZ12$${checksum(60)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$666667$saltysaltZ12$${checksum(60)}`),
     ).toStrictEqual(false);
   });
 
