@@ -559,7 +559,7 @@ public final class DirectClient {
    * {@link #callback}. Keep it out of URLs and logs.
    *
    * <p>A {@code max_age} is refused for now: checking {@code auth_time} needs ID token signature
-   * verification, which this client gains with the JWT access token reader.
+   * verification, which arrives with udibo/oauth2#834.
    *
    * @param storage where pending sign-ins live
    * @param browserBinding the initiating browser's binding secret

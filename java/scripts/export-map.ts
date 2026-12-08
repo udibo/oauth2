@@ -97,6 +97,19 @@ const implemented: Record<string, string> = {
   AuthorizationServerEndpoints: "DirectClient.Builder.endpoint(name, url)",
   ExchangeOptions: "the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback",
   IntrospectionResult: "Map<String, @Nullable Object> from DirectClient.introspect",
+  Token: "Token<C extends Client, U extends User> (record with a builder)",
+  TokenConfirmation: "TokenConfirmation (record: jkt)",
+  ActorClaim: "ActorClaim (record: sub, clientId, act; at most ActorClaim.MAX_DEPTH deep)",
+  AuthenticationContext: "AuthenticationContext (record: authTime as an Instant, acr, amr)",
+  TokenReader: "TokenReader<C, U> (interface; getToken throws Exception, null refuses)",
+  JwksTokenReader: "JwksTokenReader<C, U>",
+  JwksTokenReaderOptions: "JwksTokenReader.Builder (client and user take a ClaimProjection)",
+  JwtAccessTokenClaims: "Map<String, @Nullable Object> passed to a ClaimProjection",
+  runTokenReaderContractTests: "udibo-oauth2-testing: implement testing.contract.TokenReaderContract (JUnit test interface)",
+  TokenReaderContractFixture: "TokenReaderContract.Fixture (record)",
+  TokenReaderContractOptions: "TokenReaderContract.newFixture()",
+  IntrospectionTokenReader: "IntrospectionTokenReader<C, U> (over a confidential DirectClient)",
+  IntrospectionTokenReaderOptions: "IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient)",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What

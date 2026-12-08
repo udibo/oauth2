@@ -12,13 +12,13 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ClientCredentials` | ClientCredentials (record; clientSecret is a Secret) | Available |
 | `Client` | Client (interface; safe defaults for everything but id()) | Available |
 | `AuthorizeAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthenticationContext` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `AuthenticationContext` | AuthenticationContext (record: authTime as an Instant, acr, amr) | Available |
 | `AuthenticationRequest` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `ActorClaim` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `ActorClaim` | ActorClaim (record: sub, clientId, act; at most ActorClaim.MAX_DEPTH deep) | Available |
 | `IntrospectionResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `RefreshToken` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `Token` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `TokenConfirmation` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `Token` | Token<C extends Client, U extends User> (record with a builder) | Available |
+| `TokenConfirmation` | TokenConfirmation (record: jkt) | Available |
 | `TokenResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `User` | User (interface) | Available |
 | `OAuth2Types` | Type parameters TClient extends Client and TUser extends User (rule 5) | Language-specific |
@@ -72,7 +72,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OAuth2ProblemDetailsExtensions` | OAuth2Exception.code(), description() and uri(); OAuth2Exception.Builder.extension | Available |
 | `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenReader` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `TokenReader` | TokenReader<C, U> (interface; getToken throws Exception, null refuses) | Available |
 | `DPOP_SIGNING_ALGORITHMS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `MemoryDpopReplayStore` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `verifyDpopProof` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -253,11 +253,11 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ResourceServer` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `CombinedTokenReader` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
 | `CombinedTokenReaderOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `IntrospectionTokenReader` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `IntrospectionTokenReaderOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `JwksTokenReader` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `JwksTokenReaderOptions` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `JwtAccessTokenClaims` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `IntrospectionTokenReader` | IntrospectionTokenReader<C, U> (over a confidential DirectClient) | Available |
+| `IntrospectionTokenReaderOptions` | IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient) | Available |
+| `JwksTokenReader` | JwksTokenReader<C, U> | Available |
+| `JwksTokenReaderOptions` | JwksTokenReader.Builder (client and user take a ClaimProjection) | Available |
+| `JwtAccessTokenClaims` | Map<String, @Nullable Object> passed to a ClaimProjection | Available |
 
 ## `@udibo/oauth2/server/public-suffix`
 
@@ -899,9 +899,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DeviceCodeExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DeviceCodeExchangeContractServices` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runDeviceCodeExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenReaderContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenReaderContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenReaderContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runTokenReaderContractTests` | udibo-oauth2-testing: implement testing.contract.TokenReaderContract (JUnit test interface) | Available |
+| `TokenReaderContractFixture` | TokenReaderContract.Fixture (record) | Available |
+| `TokenReaderContractOptions` | TokenReaderContract.newFixture() | Available |
 | `AuthorizationCodeServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runAuthorizationCodeServiceContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DeviceAuthorizationServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |

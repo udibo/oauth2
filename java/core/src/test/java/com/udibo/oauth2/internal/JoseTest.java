@@ -49,7 +49,7 @@ class JoseTest {
 
   /**
    * conformance/vectors/jws.json verify cases, the JWS layer ({@code signature_valid}). The access
-   * token reader's {@code accepted} column replays with the resource server (#739).
+   * token reader's {@code accepted} column replays in {@code JwksTokenReaderTest}.
    */
   @TestFactory
   Stream<DynamicTest> jwsVerifyVectors() {
