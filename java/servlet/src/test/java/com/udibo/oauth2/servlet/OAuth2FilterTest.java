@@ -278,7 +278,7 @@ class OAuth2FilterTest {
         OAuth2Filter.builder(server())
             .require(
                 RequireConditions.builder().organization(OrganizationRequirement.any()).build())
-            .errorFormat(OAuth2Filter.ErrorFormat.PROBLEM_DETAILS)
+            .errorFormat(ErrorFormat.PROBLEM_DETAILS)
             .build();
     FakeResponse problem = new FakeResponse();
     org.doFilter(
@@ -422,6 +422,6 @@ class OAuth2FilterTest {
     HttpServletRequest request = new FakeRequest().proxy();
     assertThrows(IllegalStateException.class, () -> OAuth2Filter.token(request));
     assertThrows(IllegalStateException.class, () -> OAuth2Filter.authorization(request));
-    assertSame(OAuth2Filter.ErrorFormat.OAUTH2, OAuth2Filter.ErrorFormat.valueOf("OAUTH2"));
+    assertSame(ErrorFormat.OAUTH2, ErrorFormat.valueOf("OAUTH2"));
   }
 }
