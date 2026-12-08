@@ -223,7 +223,7 @@ const MIN_HASH_BYTES: usize = 16;
 const MAX_HASH_BYTES: usize = 64;
 const MAX_SALT_BYTES: usize = 1024;
 const MAX_ENCODED_LENGTH: usize = 2048;
-const MAX_PBKDF2_ITERATIONS: u64 = 1_000_000;
+const MAX_PBKDF2_COST: u64 = 2_000_000;
 
 #[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
 const DEFAULT_MAX_CONCURRENT: usize = 4;
@@ -398,7 +398,12 @@ fn parse_pbkdf2(phc: &str) -> Option<Pbkdf2Parsed> {
         return None;
     }
     let blocks = length.div_ceil(parsed.algorithm.output_len()) as u64;
-    if u64::from(parsed.iterations.get()) * blocks > MAX_PBKDF2_ITERATIONS {
+    let iteration_cost = if parsed.algorithm == HashAlgorithm::Sha512 {
+        2
+    } else {
+        1
+    };
+    if u64::from(parsed.iterations.get()) * blocks * iteration_cost > MAX_PBKDF2_COST {
         return None;
     }
     Some(parsed)
@@ -416,7 +421,10 @@ fn parse_pbkdf2(phc: &str) -> Option<Pbkdf2Parsed> {
 /// stored hash's. A hash outside these bounds is declined, which reads as a
 /// wrong password: a checksum under 16 or over 64 bytes, a salt over 1,024
 /// bytes, a string over 2,048 characters, or iterations times the
-/// digest-sized blocks of the checksum over 1,000,000.
+/// digest-sized blocks of the checksum over 2,000,000, counting a SHA-512
+/// iteration as two. A one-block SHA-1 or SHA-256 hash may therefore have up
+/// to 2,000,000 iterations (Django 6.0 stores 1,200,000) and a SHA-512 one up
+/// to 1,000,000.
 ///
 /// ```
 /// use udibo_oauth2_identity::migration::{LegacyPasswordVerifier, Pbkdf2Verifier};

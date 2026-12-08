@@ -101,7 +101,11 @@ func parseImportedPBKDF2(encoded string) (p importedPBKDF2, ok bool) {
 	n, err := strconv.ParseUint(rounds, 10, 32)
 	blockSize := p.digest().Size()
 	blocks := (len(p.checksum) + blockSize - 1) / blockSize
-	if err != nil || n == 0 || n > uint64(1_000_000/blocks) {
+	iterationCost := 1
+	if algorithm == "sha512" {
+		iterationCost = 2
+	}
+	if err != nil || n == 0 || n > uint64(2_000_000/(blocks*iterationCost)) {
 		return p, false
 	}
 	p.iterations = int(n)

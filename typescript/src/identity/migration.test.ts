@@ -100,15 +100,47 @@ describe("pbkdf2Verifier", () => {
       true,
     );
     expect(
-      verifier.canVerify(`pbkdf2_sha256$500000$saltysaltZ12$${checksum(64)}`),
+      verifier.canVerify(`pbkdf2_sha256$1000000$saltysaltZ12$${checksum(64)}`),
     ).toStrictEqual(true);
     expect(
-      verifier.canVerify(`pbkdf2_sha256$500001$saltysaltZ12$${checksum(64)}`),
+      verifier.canVerify(`pbkdf2_sha256$1000001$saltysaltZ12$${checksum(64)}`),
     ).toStrictEqual(false);
     expect(
-      verifier.canVerify(`pbkdf2_sha1$1000000$saltysaltZ12$${checksum(64)}`),
+      verifier.canVerify(`pbkdf2_sha256$2000000$saltysaltZ12$${checksum(32)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha256$2000001$saltysaltZ12$${checksum(32)}`),
+    ).toStrictEqual(false);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$500001$saltysaltZ12$${checksum(64)}`),
       "a SHA-1 checksum of 64 bytes is four derives",
     ).toStrictEqual(false);
+  });
+
+  it("counts a SHA-512 iteration as two, which is about what it costs", () => {
+    const checksum = (bytes: number) =>
+      Buffer.alloc(bytes, 7).toString("base64");
+
+    expect(
+      verifier.canVerify(`pbkdf2_sha512$1000000$saltysaltZ12$${checksum(64)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha512$1000001$saltysaltZ12$${checksum(64)}`),
+    ).toStrictEqual(false);
+  });
+
+  it("verifies Django 6.0's default 1,200,000 iterations and the 1,800,000 on Django's main branch", async () => {
+    const django60 =
+      "pbkdf2_sha256$1200000$saltysaltZ12$C9Ifu/vf0K7rJtbR8AmpoVjsmuYPx6DNvrPlgF9JKWc=";
+    const djangoMain =
+      "pbkdf2_sha256$1800000$saltysaltZ12$0KmWmJyDys3Z8//2oLAh7w4d3jPTAc+YCm331V4cTxI=";
+
+    expect(await verifier.verify(DJANGO_PASSWORD, django60)).toStrictEqual(
+      true,
+    );
+    expect(await verifier.verify(DJANGO_PASSWORD, djangoMain)).toStrictEqual(
+      true,
+    );
   });
 
   it("declines a checksum over 64 bytes or a salt over 1 KiB, whatever the iterations", async () => {
