@@ -25,12 +25,14 @@ import (
 
 var base32Secret = base32.StdEncoding.WithPadding(base32.NoPadding)
 
+// NewTOTPSecret returns a random 160-bit secret in unpadded base32.
 func NewTOTPSecret() string {
 	var secret [20]byte
 	rand.Read(secret[:])
 	return base32Secret.EncodeToString(secret[:])
 }
 
+// DecodeTOTPSecret decodes a base32 secret, ignoring spaces and case.
 func DecodeTOTPSecret(s string) ([]byte, error) {
 	s = strings.Map(func(c rune) rune {
 		if unicode.IsSpace(c) {
@@ -120,6 +122,8 @@ func (p totpParams) code(secret []byte, step int64) string {
 	value := binary.BigEndian.Uint32(sum[offset:]) & 0x7fffffff
 	return fmt.Sprintf("%0*d", p.digits, uint64(value)%p.modulus)
 }
+
+// Code returns the TOTP code for secret at the given time.
 func (t TOTP) Code(secret []byte, at time.Time) (string, error) {
 	p, err := t.params()
 	if err != nil {
@@ -160,10 +164,14 @@ func (t TOTP) Match(secret []byte, code string, at time.Time, window int) (int64
 	return match, match >= 0, nil
 }
 
+// RecoveryCodeLength is the number of characters in a recovery code, not
+// counting its hyphen.
 const RecoveryCodeLength = 16
 
 const recoveryAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
+// NormalizeRecoveryCode uppercases a recovery code and drops everything but
+// letters and digits, so users can type it with or without the hyphen.
 func NormalizeRecoveryCode(value string) string {
 	return strings.Map(func(c rune) rune {
 		c = unicode.ToUpper(c)
@@ -173,6 +181,9 @@ func NormalizeRecoveryCode(value string) string {
 		return -1
 	}, value)
 }
+
+// RecoveryHash returns the hex SHA-256 digest of a normalized recovery code,
+// the form to store.
 func RecoveryHash(code string) string {
 	digest := sha256.Sum256([]byte(NormalizeRecoveryCode(code)))
 	return hex.EncodeToString(digest[:])
@@ -193,11 +204,14 @@ func matchRecoveryHash(hash string, hashes []string) (int, bool) {
 	return index, index >= 0
 }
 
+// RecoveryCode is a new recovery code: show Code to the user once and store
+// Hash.
 type RecoveryCode struct {
 	Code oauth2.Secret
 	Hash string
 }
 
+// NewRecoveryCodes generates count random recovery codes.
 func NewRecoveryCodes(count int) ([]RecoveryCode, error) {
 	if count <= 0 {
 		return nil, errors.New("positive recovery code count required")
@@ -215,6 +229,8 @@ func NewRecoveryCodes(count int) ([]RecoveryCode, error) {
 	return codes, nil
 }
 
+// TOTPRecord is a user's TOTP state: the active secret, a pending enrollment
+// secret, and the last accepted time step.
 type TOTPRecord struct {
 	Secret, Pending oauth2.Secret
 	LastStep        int64

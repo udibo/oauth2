@@ -41,6 +41,9 @@ func (tr tenantTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	response.Request = r
 	return response, nil
 }
+
+// ServeHTTP serves the fake tenant's OAuth endpoints and its permission-check,
+// organization and account APIs.
 func (t *Tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.EscapedPath() == "/api/oauth2/token" && r.Method == "POST" {

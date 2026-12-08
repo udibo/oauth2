@@ -15,6 +15,9 @@ type CombinedTokenReaderOptions struct {
 	JWT, Introspection TokenReader
 	JWTTypes           []string
 }
+
+// CombinedTokenReader reads JWT access tokens locally and other tokens by
+// introspection. Create one with NewCombinedTokenReader.
 type CombinedTokenReader struct {
 	jwt, introspection TokenReader
 	types              map[string]bool
@@ -22,6 +25,7 @@ type CombinedTokenReader struct {
 
 func normalizeJWTType(s string) string { return strings.TrimPrefix(strings.ToLower(s), "application/") }
 
+// NewCombinedTokenReader requires both readers.
 func NewCombinedTokenReader(o CombinedTokenReaderOptions) (*CombinedTokenReader, error) {
 	if o.JWT == nil || o.Introspection == nil {
 		return nil, errors.New("combined token reader requires both readers")

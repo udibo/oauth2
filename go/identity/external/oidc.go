@@ -15,6 +15,8 @@ import (
 	"github.com/udibo/oauth2/go/internal/jsonobject"
 )
 
+// OIDCOptions configures an OpenID Connect provider found by discovery from
+// Issuer.
 type OIDCOptions struct {
 	ID, DisplayName, Issuer, ClientID string
 	ClientSecret                      oauth2.Secret
@@ -32,6 +34,8 @@ type oidcProvider struct {
 	client *oauth2.DirectClient
 }
 
+// NewOIDCProvider requires an HTTPS issuer. It asks for openid, email and
+// profile when Scopes is nil.
 func NewOIDCProvider(o OIDCOptions) (Provider, error) {
 	if o.ID == "" {
 		o.ID = "oidc"
@@ -54,6 +58,7 @@ func NewOIDCProvider(o OIDCOptions) (Provider, error) {
 	return &oidcProvider{o: o, client: c}, nil
 }
 
+// GoogleOptions configures NewGoogleProvider.
 type GoogleOptions struct {
 	ClientID                 string
 	ClientSecret             oauth2.Secret
@@ -64,6 +69,7 @@ type GoogleOptions struct {
 	AllowCrossClientIdentity bool
 }
 
+// NewGoogleProvider returns an OpenID Connect provider for Google accounts.
 func NewGoogleProvider(o GoogleOptions) (Provider, error) {
 	return NewOIDCProvider(OIDCOptions{ID: "google", DisplayName: "Google", Issuer: "https://accounts.google.com", ClientID: o.ClientID, ClientSecret: o.ClientSecret, Scopes: o.Scopes,
 		Clock: o.Clock, DiscoveryCache: o.DiscoveryCache, Transport: o.Transport, AllowCrossClientIdentity: o.AllowCrossClientIdentity})

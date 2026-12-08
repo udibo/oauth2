@@ -88,6 +88,7 @@ func (s *ResourceServer) Protect(next http.Handler) http.Handler {
 	return resourceMiddleware(s.check, s.format, next)
 }
 
+// NewResourceServer requires exactly one of Services or Resolve, and a clock.
 func NewResourceServer(o ResourceServerOptions) (*ResourceServer, error) {
 	if (o.Services == nil) == (o.Resolve == nil) || o.Clock == nil {
 		return nil, errors.New("one resource configuration and a clock are required")
@@ -181,6 +182,9 @@ func resourceDPoPOrigin(origin string) (string, error) {
 func ParseBearerHeader(field string) (string, bool) {
 	return parseCredentialHeader(bearerHeader.FindStringSubmatch(field))
 }
+
+// ParseDPoPHeader returns the token from an Authorization field that uses the
+// DPoP scheme.
 func ParseDPoPHeader(field string) (string, bool) {
 	return parseCredentialHeader(dpopHeader.FindStringSubmatch(field))
 }

@@ -20,16 +20,25 @@ type IdentityEvent struct {
 	Enforced bool
 }
 
+// FailureReason says why a sign-in failed, for events and logs only. Never show
+// it to the user.
 type FailureReason string
 
 const (
-	UnknownIdentifier  FailureReason = "unknown_identifier"
-	NoPassword         FailureReason = "no_password"
-	WrongPassword      FailureReason = "wrong_password"
+	// UnknownIdentifier reports that no account matched.
+	UnknownIdentifier FailureReason = "unknown_identifier"
+	// NoPassword reports an account without a password.
+	NoPassword FailureReason = "no_password"
+	// WrongPassword reports a wrong password.
+	WrongPassword FailureReason = "wrong_password"
+	// PasswordNotChecked reports a sign-in refused before the password was
+	// checked, such as by a lockout.
 	PasswordNotChecked FailureReason = "not_checked"
-	UnknownEmail       FailureReason = "unknown_email"
+	// UnknownEmail reports that no account has the address.
+	UnknownEmail FailureReason = "unknown_email"
 )
 
+// IdentityEventHook receives identity events. It must not block for long.
 type IdentityEventHook func(context.Context, IdentityEvent)
 
 // AccountLockoutPolicy reserves and releases attempts atomically for each user.

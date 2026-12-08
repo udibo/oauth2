@@ -13,6 +13,7 @@ import (
 	"github.com/udibo/oauth2/go"
 )
 
+// OrganizationRole is a custom organization role and its permissions.
 type OrganizationRole struct {
 	ID, Slug, Name string
 	Permissions    []string
@@ -42,6 +43,8 @@ func resourceRoleSlug(permissions []string) string {
 	}
 	return cmp.Or(strings.Join(names, "-"), "grant")
 }
+
+// DefineOrganizationRole adds a custom role and returns its ID.
 func (t *Tenant) DefineOrganizationRole(r OrganizationRole) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

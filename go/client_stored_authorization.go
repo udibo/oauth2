@@ -42,6 +42,8 @@ func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestSto
 	return c.AuthorizeStoredWithOptions(ctx, store, browserBinding, redirectURI, StoredAuthorizationOptions{Scope: scope})
 }
 
+// AuthorizeStoredWithOptions is AuthorizeStored with extra authorization
+// parameters, such as a prompt, a resource or a return path.
 func (c *DirectClient) AuthorizeStoredWithOptions(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI string, o StoredAuthorizationOptions) (result string, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if store == nil || browserBinding == "" {

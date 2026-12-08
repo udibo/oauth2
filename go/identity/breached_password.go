@@ -26,6 +26,9 @@ type BreachedPasswordOptions struct {
 	Unavailable func(context.Context, bool)
 }
 
+// NewBreachedPasswordValidator returns a password policy check that refuses
+// passwords seen in at least Threshold breaches. The check returns a public
+// reason, or an empty string when the password is allowed.
 func NewBreachedPasswordValidator(o BreachedPasswordOptions) (func(context.Context, string) (string, error), error) {
 	if o.Threshold < 0 || o.Timeout < 0 || o.MaxResponseBytes < 0 || o.MaxResponseBytes == 1<<63-1 {
 		return nil, errors.New("invalid breached password validator options")

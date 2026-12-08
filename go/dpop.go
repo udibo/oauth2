@@ -27,6 +27,7 @@ type DPoPKey struct {
 	thumbprint string
 }
 
+// NewDPoPKey generates a P-256 key for signing DPoP proofs.
 func NewDPoPKey() (*DPoPKey, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -35,6 +36,7 @@ func NewDPoPKey() (*DPoPKey, error) {
 	return DPoPKeyFromPrivate(key)
 }
 
+// DPoPKeyFromPrivate wraps an existing P-256 private key.
 func DPoPKeyFromPrivate(key *ecdsa.PrivateKey) (*DPoPKey, error) {
 	if key == nil || key.Curve != elliptic.P256() {
 		return nil, errors.New("DPoP requires a P-256 private key")
@@ -60,6 +62,9 @@ func DPoPKeyFromPrivate(key *ecdsa.PrivateKey) (*DPoPKey, error) {
 	}
 	return &DPoPKey{signer: signer, thumbprint: base64.RawURLEncoding.EncodeToString(thumb)}, nil
 }
+
+// Thumbprint returns the RFC 7638 thumbprint of the public key, the value of a
+// bound token's cnf.jkt.
 func (k *DPoPKey) Thumbprint() string { return k.thumbprint }
 
 func proofURI(raw string) (string, error) {
@@ -88,6 +93,8 @@ func tokenHash(raw string) string {
 	return base64.RawURLEncoding.EncodeToString(h[:])
 }
 
+// Proof signs a DPoP proof for method and target. access, when set, binds the
+// proof to that access token; nonce echoes a server-supplied nonce.
 func (k *DPoPKey) Proof(clock Clock, method, target, access, nonce string) (string, error) {
 	if k == nil || k.signer == nil || clock == nil || method == "" {
 		return "", errors.New("invalid DPoP signer or target")
@@ -165,6 +172,8 @@ type DPoPProof struct {
 	PublicKey  jose.JSONWebKey
 }
 
+// DPoPVerifier checks DPoP proofs for a resource or token endpoint. Policy and
+// Clock are required; Replay is required to refuse reused proofs.
 type DPoPVerifier struct {
 	Policy DPoPProofPolicy
 	Nonce  DPoPNoncePolicy

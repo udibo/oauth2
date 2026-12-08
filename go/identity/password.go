@@ -15,15 +15,23 @@ import (
 )
 
 const (
-	PBKDF2SHA256              = "pbkdf2-sha256"
+	// PBKDF2SHA256 is the algorithm name of native password hashes.
+	PBKDF2SHA256 = "pbkdf2-sha256"
+	// DefaultPasswordIterations is the PBKDF2 work factor for new hashes.
 	DefaultPasswordIterations = 600000
-	LegacyPasswordIterations  = 100000
+	// LegacyPasswordIterations is the work factor assumed for a stored hash
+	// without parameters.
+	LegacyPasswordIterations = 100000
 )
 
+// PasswordParams records how a password hash was made.
 type PasswordParams struct {
 	Algorithm  string `json:"algorithm"`
 	Iterations int    `json:"iterations"`
 }
+
+// PasswordCredential is a stored password hash, its salt and its parameters,
+// encoded for storage.
 type PasswordCredential struct {
 	Hash   string          `json:"hash"`
 	Salt   string          `json:"salt"`
@@ -77,6 +85,7 @@ func boundedPasswordHash(ctx context.Context, password, salt string, iterations 
 	return oauthcrypto.PasswordHash(password, salt, iterations)
 }
 
+// Hash returns a new credential for password with a random salt.
 func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCredential, error) {
 	var c PasswordCredential
 	if err := ctx.Err(); err != nil {
@@ -99,6 +108,8 @@ func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCred
 	}
 	return PasswordCredential{Hash: hex.EncodeToString(raw), Salt: s, Params: &PasswordParams{Algorithm: PBKDF2SHA256, Iterations: n}}, nil
 }
+
+// Verify checks password against c in constant time.
 func (h PasswordHasher) Verify(ctx context.Context, password string, c PasswordCredential) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -130,6 +141,9 @@ func (h PasswordHasher) Verify(ctx context.Context, password string, c PasswordC
 	}
 	return subtle.ConstantTimeCompare(want, got) == 1, nil
 }
+
+// NeedsRehash reports whether c uses weaker parameters than this hasher and
+// should be replaced after a successful sign-in.
 func (h PasswordHasher) NeedsRehash(c PasswordCredential) bool {
 	n, _, err := h.limits()
 	if err != nil {
@@ -141,6 +155,7 @@ func (h PasswordHasher) NeedsRehash(c PasswordCredential) bool {
 	return c.Params.Algorithm != PBKDF2SHA256 || c.Params.Iterations < n
 }
 
+// PHCHash is a parsed PHC string ($id$v=...$params$salt$hash).
 type PHCHash struct {
 	ID         string
 	Version    *int

@@ -8,7 +8,9 @@ import (
 )
 
 const (
-	DefaultMaxIDTokenBytes     = 3900
+	// DefaultMaxIDTokenBytes is the default ID token size budget.
+	DefaultMaxIDTokenBytes = 3900
+	// DefaultMaxAccessTokenBytes is the default JWT access token size budget.
 	DefaultMaxAccessTokenBytes = 7900
 )
 
@@ -29,12 +31,16 @@ func (b TokenBudgets) resolve() (TokenBudgets, error) {
 	return b, nil
 }
 
+// TokenSize is the encoded size of a token signed with Algorithm.
 type TokenSize struct {
 	Algorithm string
 	Bytes     int
 }
+
+// ClientTokenSizes holds the sizes of a client's largest ID and access tokens.
 type ClientTokenSizes struct{ IDToken, AccessToken *TokenSize }
 
+// TokenSizeOptions describes the claims to measure with MeasureTokenSizes.
 type TokenSizeOptions struct {
 	SigningKeys                      *SigningKeys
 	Clock                            Clock
@@ -52,6 +58,7 @@ type TokenSizeError struct {
 	Limit int
 }
 
+// Error describes the budget failure.
 func (e *TokenSizeError) Error() string {
 	return fmt.Sprintf("%s %s is %d bytes and exceeds its %d byte budget", e.Algorithm, e.Kind, e.Bytes, e.Limit)
 }

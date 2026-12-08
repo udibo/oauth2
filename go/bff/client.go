@@ -28,6 +28,9 @@ type ClientOptions struct {
 	OnEvent           func(context.Context, oauth2.ClientEvent)
 }
 
+// Client is a server-side caller of a BFF's session, login and logout routes
+// for one user, such as a server-rendered page or a test. Create one with
+// NewClient.
 type Client struct {
 	events oauth2.ClientEvents
 	o      ClientOptions
@@ -37,6 +40,8 @@ type Client struct {
 // SessionState is the browser-visible BFF session. The zero value is signed out.
 type SessionState = oauth2.ClientSessionState
 
+// NewClient requires a trusted origin. It sets a 30 second timeout and a cookie
+// jar when the HTTP client has none, and never follows redirects.
 func NewClient(o ClientOptions) (*Client, error) {
 	u, err := url.Parse(o.Origin)
 	if err != nil || !allowedTransport(u, o.AllowLoopbackHTTP) || u.Hostname() == "" || u.User != nil || o.Origin != u.Scheme+"://"+u.Host {
@@ -75,8 +80,15 @@ func (c *Client) redirect(path, returnTo string) string {
 	}
 	return target
 }
-func (c *Client) LoginURL(returnTo string) string  { return c.redirect(c.o.Paths.Login, returnTo) }
+
+// LoginURL returns the BFF login route with a safe return_to parameter.
+func (c *Client) LoginURL(returnTo string) string { return c.redirect(c.o.Paths.Login, returnTo) }
+
+// LogoutURL returns the BFF logout route with a safe return_to parameter.
 func (c *Client) LogoutURL(returnTo string) string { return c.redirect(c.o.Paths.Logout, returnTo) }
+
+// LoginContinuation returns the login URL that resumes returnTo, keeping an
+// in-flight authorization request intact.
 func (c *Client) LoginContinuation(returnTo string) string {
 	return LoginContinuation(returnTo, LoginContinuationOptions{LoginPath: c.o.Origin + c.o.Paths.Login, AuthorizeEndpoint: c.o.AuthorizeEndpoint})
 }
@@ -178,19 +190,27 @@ func (c *Client) Logout(ctx context.Context, returnTo string) string {
 
 // Subscribe registers a listener for this user's client events.
 func (c *Client) Subscribe(fn func(oauth2.ClientEvent)) func() { return c.events.Subscribe(fn) }
+
+// BeginLogin returns the BFF login URL for returnTo.
 func (c *Client) BeginLogin(ctx context.Context, returnTo string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	return c.LoginURL(returnTo), nil
 }
+
+// BeginLogout ends the BFF session and returns where to send the browser next.
 func (c *Client) BeginLogout(ctx context.Context, returnTo string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	return c.Logout(ctx, returnTo), nil
 }
+
+// GetSession returns the browser-visible session state.
 func (c *Client) GetSession(ctx context.Context) (SessionState, error) { return c.Session(ctx) }
+
+// GetUser returns the signed-in user's claims, or nil when signed out.
 func (c *Client) GetUser(ctx context.Context) (map[string]json.RawMessage, error) {
 	s, err := c.Session(ctx)
 	return s.User, err

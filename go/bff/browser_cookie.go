@@ -53,6 +53,7 @@ const browserCookieLimit = 4096
 // before the BFF sends it to the browser. It contains no credential material.
 type SessionCookieTooLargeError struct{ Size, Limit int }
 
+// Error reports the cookie size and the browser limit it exceeds.
 func (e *SessionCookieTooLargeError) Error() string {
 	return fmt.Sprintf("BFF cookie needs %d bytes (limit %d)", e.Size, e.Limit)
 }

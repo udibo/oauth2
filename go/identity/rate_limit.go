@@ -15,11 +15,15 @@ type RateBucket struct {
 	Count   int
 	ResetAt time.Time
 }
+
+// RateLimitStore counts attempts in fixed windows. Increment must be atomic.
 type RateLimitStore interface {
 	Increment(ctx context.Context, key string, window time.Duration, now time.Time) (RateBucket, error)
 	Reset(ctx context.Context, key string) error
 }
 
+// RateLimitResult reports whether an attempt is allowed and when the window
+// resets.
 type RateLimitResult struct {
 	Allowed    bool
 	Remaining  int
@@ -27,6 +31,7 @@ type RateLimitResult struct {
 	RetryAfter time.Duration
 }
 
+// RateLimiter allows Limit attempts per key in each Window.
 type RateLimiter struct {
 	Store RateLimitStore
 	Clock func() time.Time
@@ -35,6 +40,7 @@ type RateLimiter struct {
 	Window time.Duration
 }
 
+// Check counts one attempt for key and reports whether it is allowed.
 func (l RateLimiter) Check(ctx context.Context, key string) (RateLimitResult, error) {
 	if l.Store == nil || l.Clock == nil || l.Limit < 0 || l.Window < 0 {
 		return RateLimitResult{}, errors.New("invalid rate limiter configuration")
@@ -73,15 +79,20 @@ func (l RateLimiter) Require(ctx context.Context, key string) error {
 	return nil
 }
 
+// MemoryRateLimitStore is a process-local RateLimitStore for one instance in
+// development and tests.
 type MemoryRateLimitStore struct {
 	mu      sync.Mutex
 	buckets map[string]RateBucket
 	writes  int
 }
 
+// NewMemoryRateLimitStore returns an empty store.
 func NewMemoryRateLimitStore() *MemoryRateLimitStore {
 	return &MemoryRateLimitStore{buckets: make(map[string]RateBucket)}
 }
+
+// Increment counts one attempt in key's current window.
 func (s *MemoryRateLimitStore) Increment(ctx context.Context, key string, window time.Duration, now time.Time) (RateBucket, error) {
 	if window <= 0 {
 		return RateBucket{}, errors.New("rate limit window must be positive")
@@ -126,6 +137,8 @@ func (s *MemoryRateLimitStore) Increment(ctx context.Context, key string, window
 	}
 	return b, nil
 }
+
+// Reset clears the window for key.
 func (s *MemoryRateLimitStore) Reset(ctx context.Context, key string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

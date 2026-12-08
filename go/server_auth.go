@@ -43,6 +43,8 @@ func lookupRegistration(ctx context.Context, clients ServerClients, id string) (
 	return reg, nil
 }
 
+// AuthenticatedClient is the registered client and the method it used to
+// authenticate.
 type AuthenticatedClient struct {
 	Registration *RegisteredClient
 	Method       ClientAuthMethod

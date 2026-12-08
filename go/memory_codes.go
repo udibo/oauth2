@@ -76,6 +76,8 @@ func (s *MemoryTokenStore) SaveAuthorizationCode(ctx context.Context, code Autho
 	s.codes[key] = code
 	return nil
 }
+
+// GetAuthorizationCode returns the unexpired code, or nil.
 func (s *MemoryTokenStore) GetAuthorizationCode(ctx context.Context, value string) (*AuthorizationCode, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -99,6 +101,9 @@ func (s *MemoryTokenStore) GetAuthorizationCode(ctx context.Context, value strin
 	c.Authentication = copyAuth(c.Authentication)
 	return &c, nil
 }
+
+// ConsumeAuthorizationCode marks the code used. It reports false when the code
+// was unknown or already used.
 func (s *MemoryTokenStore) ConsumeAuthorizationCode(ctx context.Context, value string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -151,6 +156,8 @@ func (s *MemoryTokenStore) device(key DeviceKey) (DeviceAuthorization, bool) {
 	d, ok := s.devices[hash]
 	return d, ok
 }
+
+// GetDeviceAuthorization returns the device authorization for key, or nil.
 func (s *MemoryTokenStore) GetDeviceAuthorization(ctx context.Context, key DeviceKey) (*DeviceAuthorization, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -180,6 +187,9 @@ func (s *MemoryTokenStore) removeDevice(d DeviceAuthorization) {
 	delete(s.devices, d.DeviceCode.Expose())
 	delete(s.userCodes, d.UserCode.Expose())
 }
+
+// ConsumeDeviceAuthorization removes the device authorization. It reports false
+// when there was none.
 func (s *MemoryTokenStore) ConsumeDeviceAuthorization(ctx context.Context, key DeviceKey) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -192,12 +202,16 @@ func (s *MemoryTokenStore) ConsumeDeviceAuthorization(ctx context.Context, key D
 	}
 	return ok, nil
 }
+
+// ApproveDevice records that user approved the device request for scope.
 func (s *MemoryTokenStore) ApproveDevice(ctx context.Context, key DeviceKey, user User, scope Scope) error {
 	if user == nil || user.UserID() == "" {
 		return errors.New("device approval requires a user")
 	}
 	return s.decideDevice(ctx, key, userID(user.UserID()), scope)
 }
+
+// DenyDevice records that the user denied the device request.
 func (s *MemoryTokenStore) DenyDevice(ctx context.Context, key DeviceKey) error {
 	return s.decideDevice(ctx, key, nil, Scope{})
 }
@@ -299,6 +313,8 @@ func (s *MemoryTokenStore) ExchangeCode(ctx context.Context, value string, _ Aut
 	s.insert(r)
 	return CodeExchange{Kind: Exchanged, Token: &t}, nil
 }
+
+// ExchangeDeviceCode implements DeviceCodeTokenStore.
 func (s *MemoryTokenStore) ExchangeDeviceCode(ctx context.Context, value string, _ DeviceAuthorization, t Token) (CodeExchange, error) {
 	if err := ctx.Err(); err != nil {
 		return CodeExchange{}, err

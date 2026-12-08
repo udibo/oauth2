@@ -26,6 +26,8 @@ func positiveSeconds(raw json.RawMessage) (time.Duration, bool) {
 	return time.Duration(seconds) * time.Second, true
 }
 
+// StartDeviceAuthorization requests a device code and user code for scope from
+// the device authorization endpoint (RFC 8628).
 func (c *DirectClient) StartDeviceAuthorization(ctx context.Context, scope Scope) (result *DeviceAuthorizationResponse, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	endpoint, err := c.endpoint(ctx, "device_authorization_endpoint", c.options.DeviceAuthorizationEndpoint)
@@ -62,6 +64,8 @@ func (c *DirectClient) StartDeviceAuthorization(ctx context.Context, scope Scope
 	return grant, nil
 }
 
+// PollDeviceTokenOptions controls PollDeviceToken. A zero Interval uses the
+// server's interval or five seconds.
 type PollDeviceTokenOptions struct {
 	Interval time.Duration
 	// ExpiresAt is when polling gives up, from the authorization's expires_in.

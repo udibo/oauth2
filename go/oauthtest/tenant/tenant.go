@@ -16,11 +16,14 @@ import (
 	"github.com/udibo/oauth2/go/oauthtest"
 )
 
+// Options configures New. Issuer must be an HTTPS origin and Clock is required.
 type Options struct {
 	Issuer      string
 	Clock       oauth2.Clock
 	SigningKeys *oauth2.SigningKeys
 }
+
+// User is a fake tenant user.
 type User struct {
 	UserMetadata              map[string]json.RawMessage
 	HasPassword               *bool
@@ -29,8 +32,10 @@ type User struct {
 	Permissions               []string
 }
 
+// UserID returns the user's ID.
 func (u User) UserID() string { return u.ID }
 
+// Client is a fake tenant client registration.
 type Client struct {
 	ThirdParty                                                       bool
 	ID, Secret, AccessTokenFormat, Audience                          string
@@ -41,20 +46,32 @@ type clientID string
 
 func (c clientID) ClientID() string { return string(c) }
 
+// Organization is a fake tenant organization.
 type Organization struct{ ID, Slug, Name string }
+
+// Membership is a user's roles and permissions in an organization.
 type Membership struct{ Roles, Permissions []string }
+
+// Subject is the user or organization a grant is for. Type is "user" or
+// "organization".
 type Subject struct{ Type, ID string }
+
+// Grant gives Subject Permissions on Resource, under Role.
 type Grant struct {
 	Resource    oauth2.CheckResource
 	Subject     Subject
 	Permissions []string
 	Role        string
 }
+
+// TokenRequest describes the access token IssueAccessToken mints.
 type TokenRequest struct {
 	UserID, ClientID, OrganizationID string
 	Scope                            oauth2.Scope
 }
 
+// Tenant is an in-memory fake of a Udibo tenant for testing applications that
+// use the Udibo identity service. Create one with New.
 type Tenant struct {
 	organizationState
 	links          map[string]accountLink
@@ -79,6 +96,7 @@ type Tenant struct {
 	roleIDs        map[string]string
 }
 
+// New starts a fake tenant at o.Issuer.
 func New(ctx context.Context, o Options) (*Tenant, error) {
 	if o.Clock == nil {
 		return nil, errors.New("tenant requires a clock")
@@ -149,7 +167,10 @@ func (p tenantPolicy) AcceptedScope(ctx context.Context, sub oauth2.GrantSubject
 	return oauth2.ScopeDecision{Kind: oauth2.AcceptScope}, nil
 }
 
+// Issuer returns the fake tenant's issuer URL.
 func (t *Tenant) Issuer() string { return t.issuer }
+
+// AddUser adds a user.
 func (t *Tenant) AddUser(ctx context.Context, u User) error {
 	if u.ID == "" || u.Username == "" {
 		return errors.New("tenant user requires an ID and username")
@@ -180,6 +201,8 @@ func (t *Tenant) AddUser(ctx context.Context, u User) error {
 	t.userMetadata[u.ID] = m
 	return nil
 }
+
+// AddClient registers a client.
 func (t *Tenant) AddClient(ctx context.Context, c Client) error {
 	if c.Grants == nil {
 		c.Grants = []oauth2.GrantType{oauth2.AuthorizationCodeGrantType, oauth2.RefreshTokenGrantType}
@@ -213,6 +236,8 @@ func (t *Tenant) AddClient(ctx context.Context, c Client) error {
 	t.clients[c.ID] = c
 	return nil
 }
+
+// AddOrganization adds an organization.
 func (t *Tenant) AddOrganization(o Organization) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -232,6 +257,9 @@ func (t *Tenant) AddOrganization(o Organization) error {
 	t.orgOrder = append(t.orgOrder, o.ID)
 	return nil
 }
+
+// AddMember adds user to org with m's roles and permissions, or updates an
+// existing member.
 func (t *Tenant) AddMember(org, user string, m Membership) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -251,6 +279,8 @@ func (t *Tenant) AddMember(org, user string, m Membership) error {
 	t.members[org][user] = m
 	return nil
 }
+
+// RemoveMember removes user from org and their assignments there.
 func (t *Tenant) RemoveMember(org, user string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -258,6 +288,8 @@ func (t *Tenant) RemoveMember(org, user string) {
 	t.clearAssignments(org, user)
 	delete(t.members[org], user)
 }
+
+// RegisterResourceType allows grants on resources of typ.
 func (t *Tenant) RegisterResourceType(typ string) error {
 	if typ == "" {
 		return errors.New("empty resource type")
@@ -267,11 +299,16 @@ func (t *Tenant) RegisterResourceType(typ string) error {
 	t.types[typ] = true
 	return nil
 }
+
+// DeregisterPermission makes p unknown, so grants of it are refused and checks
+// of it fail.
 func (t *Tenant) DeregisterPermission(p string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.removed[p] = true
 }
+
+// Grant gives a user or organization permissions on a resource.
 func (t *Tenant) Grant(g Grant) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -308,6 +345,8 @@ func (t *Tenant) Grant(g Grant) error {
 
 type issueOrg struct{}
 
+// IssueAccessToken mints an access token for a user and client without a
+// browser, for API tests.
 func (t *Tenant) IssueAccessToken(ctx context.Context, r TokenRequest) (string, error) {
 	t.mu.RLock()
 	user, uok := t.users[r.UserID]

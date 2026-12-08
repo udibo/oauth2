@@ -11,6 +11,7 @@ import (
 	"github.com/udibo/oauth2/go/internal/jsonobject"
 )
 
+// GitHubOptions configures NewGitHubProvider.
 type GitHubOptions struct {
 	ClientID     string
 	ClientSecret oauth2.Secret
@@ -18,6 +19,8 @@ type GitHubOptions struct {
 	Transport    http.RoundTripper
 }
 
+// NewGitHubProvider returns a GitHub OAuth provider. It asks for read:user and
+// user:email when Scopes is nil.
 func NewGitHubProvider(o GitHubOptions) (Provider, error) {
 	scopes := o.Scopes
 	if scopes == nil {

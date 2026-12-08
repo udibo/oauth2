@@ -38,6 +38,10 @@ type DirectApplicationClient struct {
 	origin string
 }
 
+// ApplicationClient binds this session to one login redirect and the trusted
+// origin of the application's resource server. It refuses an unsafe redirect
+// URI, an unsafe resource origin, or reserved authorization parameters in
+// login.Extra.
 func (s *ClientSession) ApplicationClient(login LoginOptions, resourceOrigin string) (*DirectApplicationClient, error) {
 	if s == nil || s.client == nil {
 		return nil, errors.New("missing direct client session")
@@ -58,9 +62,16 @@ func (s *ClientSession) ApplicationClient(login LoginOptions, resourceOrigin str
 	login.Extra = maps.Clone(login.Extra)
 	return &DirectApplicationClient{s, login, origin}, nil
 }
+
+// BeginLogin starts an authorization request and returns the URL to send the
+// browser to. returnTo is kept with the request for after the callback.
 func (c *DirectApplicationClient) BeginLogin(ctx context.Context, returnTo string) (string, error) {
 	return c.authorize(ctx, c.login, returnTo)
 }
+
+// BeginLogout ends the local session and returns the issuer's end-session URL,
+// or an empty string when there is nowhere to redirect. returnTo must stay on
+// the login redirect's origin.
 func (c *DirectApplicationClient) BeginLogout(ctx context.Context, returnTo string) (string, error) {
 	redirect := ""
 	if returnTo != "" {
@@ -87,9 +98,15 @@ func (c *DirectApplicationClient) BeginLogout(ctx context.Context, returnTo stri
 	}
 	return c.client.EndSessionURL(ctx, redirect, hint)
 }
+
+// Do sends r to the bound resource origin with the session's access token,
+// adding a DPoP proof when the token is sender-constrained.
 func (c *DirectApplicationClient) Do(ctx context.Context, r *http.Request) (*http.Response, error) {
 	return c.DoResource(ctx, r, c.origin)
 }
+
+// GetSession reports whether a user is signed in, how long the access token has
+// left, and the user's claims from the ID token or the UserInfo endpoint.
 func (c *DirectApplicationClient) GetSession(ctx context.Context) (ClientSessionState, error) {
 	var state ClientSessionState
 	tok, err := c.ReadToken(ctx)
@@ -132,10 +149,16 @@ func (c *DirectApplicationClient) GetSession(ctx context.Context) (ClientSession
 	state.IsAuthenticated = true
 	return state, nil
 }
+
+// GetUser returns the signed-in user's claims, or nil when no user is signed
+// in.
 func (c *DirectApplicationClient) GetUser(ctx context.Context) (map[string]json.RawMessage, error) {
 	s, e := c.GetSession(ctx)
 	return s.User, e
 }
+
+// RenewSession refreshes the stored tokens when a refresh token is held and
+// returns the resulting session state.
 func (c *DirectApplicationClient) RenewSession(ctx context.Context) (ClientSessionState, error) {
 	tok, e := c.ReadToken(ctx)
 	if e != nil {
