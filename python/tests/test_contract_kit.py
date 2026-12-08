@@ -42,10 +42,12 @@ from tests.test_contract_memory import _MemoryRegistration, _services
 """
 
 
-def _run_broken(pytester: pytest.Pytester, body: str, failing: list[str]) -> None:
+def _run_broken(
+    pytester: pytest.Pytester, body: str, failing: list[str], prelude: str = ""
+) -> None:
     pytester.syspathinsert(PYTHON)
     pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
-    pytester.makepyfile(test_broken=_PRELUDE + textwrap.dedent(body))
+    pytester.makepyfile(test_broken=_PRELUDE + prelude + textwrap.dedent(body))
     result = pytester.runpytest_inprocess("-p", "no:cacheprovider", "-q", "-rf")
     result.stdout.fnmatch_lines([f"FAILED *::{name}*" for name in failing], consecutive=False)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
@@ -279,4 +281,108 @@ def test_fails_a_token_generator_that_returns_bytes(pytester: pytest.Pytester) -
                 return Bytes()
         """,
         ["test_*unique_access*", "test_*unique_refresh*", "test_access_token_without_user"],
+    )
+
+
+_CODE_EXCHANGE_PRELUDE = """
+from dataclasses import replace
+
+from udibo.oauth2.server import CodeClaimed, CodeExchanged
+from udibo.oauth2.testing.contract import CodeExchangeContract, CodeExchangeServices
+from tests._locking_stores import (
+    CodeLocks,
+    LockingAuthorizationCodeService,
+    LockingCodeExchangeStore,
+)
+from tests.test_contract_memory import _CodeExchangeRegistration
+
+
+def services(store_class, barriers):
+    users, clients = _services()
+    codes = LockingAuthorizationCodeService(
+        locks=CodeLocks(), client_service=clients, user_service=users
+    )
+    return CodeExchangeServices(
+        user_service=users,
+        client_service=clients,
+        authorization_code_service=codes,
+        token_store=store_class(
+            codes=codes, barriers=barriers, client_service=clients, user_service=users
+        ),
+    )
+"""
+
+
+def test_fails_a_code_exchange_that_leaves_the_barrier_unwired(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(LockingCodeExchangeStore):
+            async def exchange_code(self, code, authorization_code, token, /):
+                stored = self._prepare(replace(token, code=Secret(code)))
+                if not self.held_codes.claim_held(code):
+                    return CodeClaimed()
+                await asyncio.sleep(0)
+                self._store(stored)
+                return CodeExchanged(token)
+
+        class TestBroken(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+            async def make_services(self, barriers):
+                return services(Broken, barriers)
+        """,
+        [
+            "test_refuses_a_second_exchange_while_the_first_is_held",
+            "test_does_not_hold_another_codes_exchange",
+            "test_rolls_the_claim_back_when_the_insert_fails",
+        ],
+        _CODE_EXCHANGE_PRELUDE,
+    )
+
+
+def test_fails_a_code_exchange_whose_claim_survives_a_failed_insert(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(LockingCodeExchangeStore):
+            async def exchange_code(self, code, authorization_code, token, /):
+                stored = self._prepare(replace(token, code=Secret(code)))
+                if not self.held_codes.claim_held(code):
+                    return CodeClaimed()
+                await self.barriers.after_claim()
+                self._store(stored)
+                return CodeExchanged(token)
+
+        class TestBroken(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+            async def make_services(self, barriers):
+                return services(Broken, barriers)
+        """,
+        ["test_rolls_the_claim_back_when_the_insert_fails"],
+        _CODE_EXCHANGE_PRELUDE,
+    )
+
+
+def test_fails_a_code_exchange_that_reads_then_claims(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(LockingCodeExchangeStore):
+            async def exchange_code(self, code, authorization_code, token, /):
+                stored = self._prepare(replace(token, code=Secret(code)))
+                if await self.held_codes.get(code) is None:
+                    return CodeClaimed()
+                await asyncio.sleep(0)
+                self.held_codes.claim_held(code)
+                self._store(stored)
+                return CodeExchanged(token)
+
+        class TestBroken(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+            exchange_awaits_barrier = False
+
+            async def make_services(self, barriers):
+                return services(Broken, barriers)
+        """,
+        ["test_concurrent_exchanges_give_one_token"],
+        _CODE_EXCHANGE_PRELUDE,
     )

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import ClassVar
 
+from tests._locking_stores import locking_code_exchange_services
 from udibo.oauth2 import Client, User
 from udibo.oauth2.clock import Clock
 from udibo.oauth2.server import (
@@ -28,6 +29,9 @@ from udibo.oauth2.testing.contract import (
     AuthorizationCodeServices,
     ClientServiceContract,
     ClientServices,
+    CodeExchangeBarriers,
+    CodeExchangeContract,
+    CodeExchangeServices,
     DeviceAuthorizationServiceContract,
     DeviceAuthorizationServices,
     TokenGeneratorContract,
@@ -131,3 +135,40 @@ class TestMemoryTokenStore(_MemoryRegistration, TokenStoreContract[Client, User]
                 client_service=clients, user_service=users, clock=_TOKEN_CLOCK
             ),
         )
+
+
+class _CodeExchangeRegistration(_MemoryRegistration):
+    async def add_client(  # type: ignore[override]
+        self, service: ClientService[Client, User], client: Client
+    ) -> None:
+        await super().add_client(service, client)
+
+
+class TestMemoryCodeExchange(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+    """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
+
+    exchange_awaits_barrier: ClassVar[bool] = False
+    supported_resource: ClassVar[str | None] = "https://api.example.com/"
+
+    async def make_services(
+        self, barriers: CodeExchangeBarriers
+    ) -> CodeExchangeServices[Client, User]:
+        users, clients = _services()
+        codes = MemoryAuthorizationCodeService(client_service=clients, user_service=users)
+        return CodeExchangeServices(
+            user_service=users,
+            client_service=clients,
+            authorization_code_service=codes,
+            token_store=MemoryTokenStore(
+                client_service=clients, user_service=users, authorization_code_service=codes
+            ),
+        )
+
+
+class TestLockingCodeExchange(_CodeExchangeRegistration, CodeExchangeContract[Client, User]):
+    """A store that awaits between its claim and its insert, held there by the barrier."""
+
+    async def make_services(
+        self, barriers: CodeExchangeBarriers
+    ) -> CodeExchangeServices[Client, User]:
+        return locking_code_exchange_services(barriers)

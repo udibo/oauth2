@@ -29,6 +29,11 @@ from udibo.oauth2.testing.contract.authorization_code import (
     AuthorizationCodeServices,
 )
 from udibo.oauth2.testing.contract.client import ClientServiceContract, ClientServices
+from udibo.oauth2.testing.contract.code_exchange import (
+    CodeExchangeBarriers,
+    CodeExchangeContract,
+    CodeExchangeServices,
+)
 from udibo.oauth2.testing.contract.device_authorization import (
     DeviceAuthorizationServiceContract,
     DeviceAuthorizationServices,
@@ -47,6 +52,9 @@ __all__ = [
     "AuthorizationCodeServices",
     "ClientServiceContract",
     "ClientServices",
+    "CodeExchangeBarriers",
+    "CodeExchangeContract",
+    "CodeExchangeServices",
     "ContractTokenStore",
     "DeviceAuthorizationServiceContract",
     "DeviceAuthorizationServices",

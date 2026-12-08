@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 166 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 170 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -891,10 +891,10 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `TokenRotationBarriers` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TokenRotationContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TokenRotationContractServices` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `CodeExchangeBarriers` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `CodeExchangeContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `CodeExchangeContractServices` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runCodeExchangeContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `CodeExchangeBarriers` | `udibo.oauth2.testing.contract.CodeExchangeBarriers` | Available |
+| `CodeExchangeContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.CodeExchangeContract` | Available |
+| `CodeExchangeContractServices` | `udibo.oauth2.testing.contract.CodeExchangeServices` | Available |
+| `runCodeExchangeContractTests` | subclass `udibo.oauth2.testing.contract.CodeExchangeContract` as a pytest class | Available |
 | `DeviceCodeExchangeBarriers` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `DeviceCodeExchangeContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `DeviceCodeExchangeContractServices` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
