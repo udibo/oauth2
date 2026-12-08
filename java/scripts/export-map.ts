@@ -39,6 +39,11 @@ const implemented: Record<string, string> = {
   verifyCodeChallenge: "Pkce.verifyCodeChallenge(Secret, String, String) (constant time)",
   ChallengeMethod: "Pkce.ChallengeMethod",
   ChallengeMethods: "Map<String, Pkce.ChallengeMethod>",
+  Client: "Client (interface; safe defaults for everything but id())",
+  User: "User (interface)",
+  ClientCredentials: "ClientCredentials (record; clientSecret is a Secret)",
+  AccessTokenFormat: "AccessTokenFormat (enum)",
+  epochSeconds: "Expiry.epochSeconds(java.time.Clock)",
   TokenTypeHint: "TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints)",
 };
 
@@ -46,6 +51,9 @@ const implemented: Record<string, string> = {
 // the port leaves out"), with the reason.
 const languageSpecific: Record<string, string> = {
   SecretInput: "Java overloads take String or Secret where TypeScript takes either",
+  OAuth2Types: "Type parameters TClient extends Client and TUser extends User (rule 5)",
+  Clock: "java.time.Clock (rule 13)",
+  systemClock: "java.time.Clock.systemUTC()",
 };
 
 function issue(n: number): string {
