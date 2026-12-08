@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 251 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 264 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -73,13 +73,13 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `AuthenticationOutcome` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `satisfiesAuthenticationRequest` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `TokenReader` | `udibo.oauth2.server.TokenReader` | Available |
-| `DPOP_SIGNING_ALGORITHMS` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
+| `DPOP_SIGNING_ALGORITHMS` | udibo.oauth2.server.DPOP_SIGNING_ALGORITHMS | Available |
 | `MemoryDpopReplayStore` | `udibo.oauth2.server.MemoryDpopReplayStore` | Available |
-| `verifyDpopProof` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `DpopNonceOptions` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `DpopOptions` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `DpopProof` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `DpopProofTarget` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
+| `verifyDpopProof` | udibo.oauth2.server.verify_dpop_proof | Available |
+| `DpopNonceOptions` | udibo.oauth2.server.DpopNonceOptions | Available |
+| `DpopOptions` | udibo.oauth2.server.DpopOptions | Available |
+| `DpopProof` | udibo.oauth2.server.DpopProof | Available |
+| `DpopProofTarget` | udibo.oauth2.server.DpopProofTarget | Available |
 | `DpopReplayStore` | `udibo.oauth2.server.DpopReplayStore` | Available |
 | `checkRedirectUriPattern` | `udibo.oauth2.server.check_redirect_uri_pattern` | Available |
 | `isRedirectUriPattern` | `udibo.oauth2.server.is_redirect_uri_pattern` | Available |
@@ -251,13 +251,13 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `AuthenticatedContext` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
 | `ResourceServerConstructor` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
 | `ResourceServer` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `CombinedTokenReader` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `CombinedTokenReaderOptions` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `IntrospectionTokenReader` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `IntrospectionTokenReaderOptions` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `JwksTokenReader` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `JwksTokenReaderOptions` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
-| `JwtAccessTokenClaims` | Planned | [#698](https://github.com/udibo/oauth2/issues/698) |
+| `CombinedTokenReader` | udibo.oauth2.server.CombinedTokenReader | Available |
+| `CombinedTokenReaderOptions` | keyword arguments of `udibo.oauth2.server.CombinedTokenReader` | Available |
+| `IntrospectionTokenReader` | udibo.oauth2.server.IntrospectionTokenReader | Available |
+| `IntrospectionTokenReaderOptions` | keyword arguments of `udibo.oauth2.server.IntrospectionTokenReader` | Available |
+| `JwksTokenReader` | udibo.oauth2.server.JwksTokenReader | Available |
+| `JwksTokenReaderOptions` | keyword arguments of `udibo.oauth2.server.JwksTokenReader` | Available |
+| `JwtAccessTokenClaims` | udibo.oauth2.server.JwtAccessTokenClaims | Available |
 
 ## `@udibo/oauth2/server/public-suffix`
 

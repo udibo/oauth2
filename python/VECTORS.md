@@ -8,6 +8,7 @@ Every file in `conformance/vectors/` is either replayed by a Python test, row by
 - `redirect-uri.json`, `resource-indicator.json`: `tests/test_redirect_uri.py`
 - `private-address.json`: `tests/test_transport.py`
 - `jwk-thumbprint.json`, `legacy-password-hashes.json`, `pbkdf2.json`, `phc.json`, `recovery-codes.json`, `seal.json`, `totp.json`: `tests/test_crypto.py`
+- `jws.json`: `sign` and `signature_valid` in `tests/test_crypto.py`, `accepted` in `tests/test_token_readers.py`
 
 ## Not yet replayed
 
@@ -16,7 +17,6 @@ Every file in `conformance/vectors/` is either replayed by a Python test, row by
 - `bff-proxy-url.json` ([#705](https://github.com/udibo/oauth2/issues/705))
 - `bff-session-cookie.json` ([#705](https://github.com/udibo/oauth2/issues/705))
 - `check-answer.json` ([#708](https://github.com/udibo/oauth2/issues/708))
-- `jws.json` ([#698](https://github.com/udibo/oauth2/issues/698): `sign` and `signature_valid` are replayed in `tests/test_crypto.py`; `accepted` needs the access token reader)
 - `passkey-authenticator-data.json` ([#704](https://github.com/udibo/oauth2/issues/704))
 
 ## Spec files not yet checked
