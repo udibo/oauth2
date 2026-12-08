@@ -4,6 +4,8 @@ dependencies {
     api(libs.udibo.http.error)
     implementation(libs.jackson.core)
     testImplementation(libs.snakeyaml.engine)
+    // A test-only oracle: tokens and thumbprints the library makes must agree with Nimbus.
+    testImplementation(libs.nimbus.jose.jwt)
 }
 
 // The floor rises as code lands; it applies only once the project has classes.
