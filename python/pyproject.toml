@@ -32,7 +32,12 @@ classifiers = [
   "Typing :: Typed",
 ]
 
-# Extras (fastapi, django, flask, identity, testing, cli) are added as each one lands.
+# Extras (fastapi, django, flask, identity, cli) are added as each one lands.
+[project.optional-dependencies]
+testing = ["pytest>=8.4", "pytest-asyncio>=1.2"]
+
+[project.entry-points.pytest11]
+udibo-oauth2 = "udibo.oauth2.testing.contract._plugin"
 
 [project.urls]
 Homepage = "https://github.com/udibo/oauth2"
@@ -77,6 +82,8 @@ ignore = ["D105", "D107", "D203", "D213", "D401", "PLR0913", "TRY003", "TRY004",
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S", "PLR", "N818", "TRY301", "PT017", "E501"]
+# Each case's docstring carries its full [contract:<id>] tag.
+"src/udibo/oauth2/testing/contract/**" = ["E501", "S101", "PLR"]
 
 [tool.mypy]
 strict = true
@@ -96,7 +103,6 @@ asyncio_default_fixture_loop_scope = "function"
 addopts = ["--strict-markers", "--doctest-modules", "--import-mode=importlib"]
 testpaths = ["tests", "src"]
 xfail_strict = true
-markers = ["contract(id): a shared store contract case from conformance/contracts"]
 
 [tool.coverage.run]
 branch = true

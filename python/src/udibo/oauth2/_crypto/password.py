@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import math
@@ -10,7 +11,7 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Final
+from typing import Final, Protocol
 
 from udibo.oauth2._crypto.encoding import decode_base64, encode_hex
 from udibo.oauth2.text import TEXT_WHITESPACE, utf8_encode
@@ -117,3 +118,79 @@ def parse_phc(phc: str) -> PhcHash | None:
     return PhcHash(
         id=fields[0], params=MappingProxyType(params), version=version, salt=salt, hash=digest
     )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PasswordHashParams:
+    """How a password hash was made: its algorithm and work factor."""
+
+    algorithm: str
+    iterations: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PasswordCredential:
+    """A stored password hash. A credential without ``params`` is a legacy PBKDF2 hash."""
+
+    hash: str = field(repr=False)
+    salt: str = field(repr=False)
+    params: PasswordHashParams | None = None
+
+
+class PasswordHasher(Protocol):
+    """Hashes and verifies passwords."""
+
+    async def hash(self, password: str, /) -> PasswordCredential:
+        """Hash ``password`` with a fresh salt."""
+        ...
+
+    async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
+        """Whether ``password`` matches ``credential``, compared in constant time."""
+        ...
+
+    def needs_rehash(self, credential: PasswordCredential, /) -> bool:
+        """Whether ``credential`` was made with weaker settings than this hasher's."""
+        ...
+
+
+class Pbkdf2PasswordHasher:
+    """PBKDF2-HMAC-SHA-256 password hashing, run off the event loop."""
+
+    __slots__ = ("_iterations",)
+
+    def __init__(self, *, iterations: int = DEFAULT_PBKDF2_ITERATIONS) -> None:
+        if type(iterations) is not int or iterations < 1:
+            raise ValueError("iterations must be a positive integer")
+        self._iterations = iterations
+
+    @property
+    def iterations(self) -> int:
+        """The PBKDF2 iteration count new hashes use."""
+        return self._iterations
+
+    async def hash(self, password: str, /) -> PasswordCredential:
+        """Hash ``password`` with a fresh salt."""
+        salt = generate_salt()
+        digest = await asyncio.to_thread(hash_password, password, salt, self._iterations)
+        return PasswordCredential(
+            hash=digest,
+            salt=salt,
+            params=PasswordHashParams(algorithm=PBKDF2_SHA256, iterations=self._iterations),
+        )
+
+    async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
+        """Whether ``password`` matches ``credential``; another algorithm never matches."""
+        params = credential.params
+        if params is not None and params.algorithm != PBKDF2_SHA256:
+            return False
+        iterations = params.iterations if params is not None else LEGACY_PBKDF2_ITERATIONS
+        return await asyncio.to_thread(
+            verify_password, password, credential.salt, credential.hash, iterations
+        )
+
+    def needs_rehash(self, credential: PasswordCredential, /) -> bool:
+        """Whether ``credential`` uses another algorithm or fewer iterations."""
+        params = credential.params
+        if params is None:
+            return self._iterations > LEGACY_PBKDF2_ITERATIONS
+        return params.algorithm != PBKDF2_SHA256 or params.iterations < self._iterations

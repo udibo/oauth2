@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 96 available in Python, 5 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 161 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -8,20 +8,20 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `AccessTokenFormat` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ClientCredentials` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `Client` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AccessTokenFormat` | `udibo.oauth2.AccessTokenFormat` | Available |
+| `ClientCredentials` | `udibo.oauth2.ClientCredentials` | Available |
+| `Client` | `udibo.oauth2.Client` | Available |
 | `AuthorizeAuthenticationRequest` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `AuthenticationContext` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthenticationRequest` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ActorClaim` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `IntrospectionResponse` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `RefreshToken` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `Token` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenConfirmation` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenResponse` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `User` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `OAuth2Types` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AuthenticationContext` | `udibo.oauth2.AuthenticationContext` | Available |
+| `AuthenticationRequest` | `udibo.oauth2.AuthenticationRequest` | Available |
+| `ActorClaim` | `udibo.oauth2.ActorClaim` | Available |
+| `IntrospectionResponse` | `udibo.oauth2.IntrospectionResponse` | Available |
+| `RefreshToken` | `udibo.oauth2.RefreshToken` | Available |
+| `Token` | `udibo.oauth2.Token` | Available |
+| `TokenConfirmation` | `udibo.oauth2.TokenConfirmation` | Available |
+| `TokenResponse` | `udibo.oauth2.TokenResponse` | Available |
+| `User` | `udibo.oauth2.User` | Available |
+| `OAuth2Types` | Python parameterizes generics directly (AuthorizationServer[ClientT, UserT]); udibo.oauth2.ClientT and UserT are the type variables. | Not ported |
 | `Scope` | `udibo.oauth2.Scope` | Available |
 | `ScopeSyntaxError` | `udibo.oauth2.ScopeSyntaxError` | Available |
 | `isSecretPlaceholder` | `udibo.oauth2.is_secret_placeholder` | Available |
@@ -72,7 +72,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `OAuth2ProblemDetailsExtensions` | OAuth2Error.to_dict returns a plain dict; the extension members are documented on OAuth2Error. | Not ported |
 | `AuthenticationOutcome` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `satisfiesAuthenticationRequest` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `TokenReader` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `TokenReader` | `udibo.oauth2.server.TokenReader` | Available |
 | `DPOP_SIGNING_ALGORITHMS` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `MemoryDpopReplayStore` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `verifyDpopProof` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
@@ -179,40 +179,40 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `TokenExchangeEvent` | Planned | [#701](https://github.com/udibo/oauth2/issues/701) |
 | `TokenExchangeGrantOptions` | Planned | [#701](https://github.com/udibo/oauth2/issues/701) |
 | `TokenExchangeGrantServices` | Planned | [#701](https://github.com/udibo/oauth2/issues/701) |
-| `AccessTokenExtensions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AccessTokenRequest` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizationCodeTokenStore` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `CodeExchange` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `defaultTokenPolicy` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DefaultTokenPolicyOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DeviceCodeTokenStore` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `opaqueTokenGenerator` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `RefreshTokenRequest` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `RefreshTokenStore` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ResourcePolicy` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ResourcePolicyContext` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ScopeDecision` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenGenerator` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenPolicy` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenStore` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenTypeHint` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ClientService` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizationCodeServiceDefaults` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `authorizationCodeServiceDefaults` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizationCodeServiceDefaultsOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizationCodeService` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DeviceAuthorizationKey` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DeviceAuthorizationService` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `deviceAuthorizationKey` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `UserService` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizationCode` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizeParameters` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthenticationRequest` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AccessTokenExtensions` | `udibo.oauth2.server.AccessTokenExtensions` | Available |
+| `AccessTokenRequest` | `udibo.oauth2.server.AccessTokenRequest` | Available |
+| `AuthorizationCodeTokenStore` | `udibo.oauth2.server.AuthorizationCodeTokenStore` | Available |
+| `CodeExchange` | `udibo.oauth2.server.CodeExchange` | Available |
+| `defaultTokenPolicy` | `udibo.oauth2.server.default_token_policy` | Available |
+| `DefaultTokenPolicyOptions` | keyword arguments of `udibo.oauth2.server.default_token_policy` | Available |
+| `DeviceCodeTokenStore` | `udibo.oauth2.server.DeviceCodeTokenStore` | Available |
+| `opaqueTokenGenerator` | `udibo.oauth2.server.opaque_token_generator` | Available |
+| `RefreshTokenRequest` | `udibo.oauth2.server.RefreshTokenRequest` | Available |
+| `RefreshTokenStore` | `udibo.oauth2.server.RefreshTokenStore` | Available |
+| `ResourcePolicy` | `udibo.oauth2.server.ResourcePolicy` | Available |
+| `ResourcePolicyContext` | `udibo.oauth2.server.ResourcePolicyContext` | Available |
+| `ScopeDecision` | `udibo.oauth2.server.ScopeDecision` | Available |
+| `TokenGenerator` | `udibo.oauth2.server.TokenGenerator` | Available |
+| `TokenPolicy` | `udibo.oauth2.server.TokenPolicy` | Available |
+| `TokenStore` | `udibo.oauth2.server.TokenStore` | Available |
+| `TokenTypeHint` | `udibo.oauth2.server.TokenTypeHint` | Available |
+| `ClientService` | `udibo.oauth2.server.ClientService` | Available |
+| `AuthorizationCodeServiceDefaults` | `udibo.oauth2.server.AuthorizationCodeServiceDefaults` | Available |
+| `authorizationCodeServiceDefaults` | `udibo.oauth2.server.authorization_code_service_defaults` | Available |
+| `AuthorizationCodeServiceDefaultsOptions` | keyword arguments of `udibo.oauth2.server.authorization_code_service_defaults` | Available |
+| `AuthorizationCodeService` | `udibo.oauth2.server.AuthorizationCodeService` | Available |
+| `DeviceAuthorizationKey` | `udibo.oauth2.server.DeviceAuthorizationKey` | Available |
+| `DeviceAuthorizationService` | `udibo.oauth2.server.DeviceAuthorizationService` | Available |
+| `deviceAuthorizationKey` | `udibo.oauth2.server.device_authorization_key` | Available |
+| `UserService` | `udibo.oauth2.server.UserService` | Available |
+| `AuthorizationCode` | `udibo.oauth2.AuthorizationCode` | Available |
+| `AuthorizeParameters` | `udibo.oauth2.AuthorizeParameters` | Available |
+| `AuthenticationRequest` | `udibo.oauth2.AuthenticationRequest` | Available |
 | `AuthenticationOutcome` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
 | `satisfiesAuthenticationRequest` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
-| `DeviceAuthorization` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizationServerMetadata` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DeviceAuthorizationResponse` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `DeviceAuthorization` | `udibo.oauth2.DeviceAuthorization` | Available |
+| `AuthorizationServerMetadata` | `udibo.oauth2.AuthorizationServerMetadata` | Available |
+| `DeviceAuthorizationResponse` | `udibo.oauth2.DeviceAuthorizationResponse` | Available |
 | `ErrorResponse` | the dict from `udibo.oauth2.OAuth2Error.to_oauth2_dict` | Available |
 | `OAuth2ErrorCode` | `udibo.oauth2.ErrorCode` | Available |
 | `challengeMethods` | `udibo.oauth2.pkce.CHALLENGE_METHODS` | Available |
@@ -827,16 +827,16 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
 | `ManualClock` | `udibo.oauth2.testing.ManualClock` | Available |
-| `MemoryAuthorizationCodeService` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationCodeServiceOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryClientService` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryClientServiceOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryDeviceAuthorizationService` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryDeviceAuthorizationServiceOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
+| `MemoryAuthorizationCodeService` | `udibo.oauth2.testing.MemoryAuthorizationCodeService` | Available |
+| `MemoryAuthorizationCodeServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryAuthorizationCodeService` | Available |
+| `MemoryClientService` | `udibo.oauth2.testing.MemoryClientService` | Available |
+| `MemoryClientServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryClientService` | Available |
+| `MemoryDeviceAuthorizationService` | `udibo.oauth2.testing.MemoryDeviceAuthorizationService` | Available |
+| `MemoryDeviceAuthorizationServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryDeviceAuthorizationService` | Available |
 | `MemoryTokenStore` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `MemoryTokenStoreOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryUserService` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryUserServiceOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
+| `MemoryUserService` | `udibo.oauth2.testing.MemoryUserService` | Available |
+| `MemoryUserServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryUserService` | Available |
 | `MemoryUserShape` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `createMemoryAuthorizationServer` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `CreateMemoryAuthorizationServerOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
@@ -869,17 +869,17 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `runUserServiceContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `UserServiceContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ClientServiceContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runClientServiceContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runUserServiceContractTests` | subclass `udibo.oauth2.testing.contract.UserServiceContract` as a pytest class | Available |
+| `UserServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.UserServiceContract` | Available |
+| `ClientServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.ClientServiceContract` | Available |
+| `runClientServiceContractTests` | subclass `udibo.oauth2.testing.contract.ClientServiceContract` as a pytest class | Available |
 | `ContractTokenStore` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runTokenStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TokenStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runTokenGeneratorContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runTokenPolicyContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenGeneratorContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenPolicyContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runTokenGeneratorContractTests` | subclass `udibo.oauth2.testing.contract.TokenGeneratorContract` as a pytest class | Available |
+| `runTokenPolicyContractTests` | subclass `udibo.oauth2.testing.contract.TokenPolicyContract` as a pytest class | Available |
+| `TokenGeneratorContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenGeneratorContract` | Available |
+| `TokenPolicyContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenPolicyContract` | Available |
 | `runTokenExchangeContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TokenExchangeContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `DpopReplayStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
@@ -902,10 +902,10 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runTokenReaderContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TokenReaderContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TokenReaderContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `AuthorizationCodeServiceContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runAuthorizationCodeServiceContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `DeviceAuthorizationServiceContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runDeviceAuthorizationServiceContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `AuthorizationCodeServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.AuthorizationCodeServiceContract` | Available |
+| `runAuthorizationCodeServiceContractTests` | subclass `udibo.oauth2.testing.contract.AuthorizationCodeServiceContract` as a pytest class | Available |
+| `DeviceAuthorizationServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DeviceAuthorizationServiceContract` | Available |
+| `runDeviceAuthorizationServiceContractTests` | subclass `udibo.oauth2.testing.contract.DeviceAuthorizationServiceContract` as a pytest class | Available |
 | `MfaStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runMfaStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `PasskeyChallengeStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
