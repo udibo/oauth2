@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 234 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 239 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -412,9 +412,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `VerifySignInCodeResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `EmailOtpService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `EmailOtpServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryOtpStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `OtpRecord` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `OtpStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MemoryOtpStore` | `udibo.oauth2.identity.MemoryOtpStore` | Available |
+| `OtpRecord` | `udibo.oauth2.identity.OtpRecord` | Available |
+| `OtpStore` | `udibo.oauth2.identity.OtpStore` | Available |
 | `RequestedOtp` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `RequestOtpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `VerifyOtpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -914,8 +914,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runPasskeyStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `runTokenFlowStoreContractTests` | subclass `udibo.oauth2.testing.contract.TokenFlowStoreContract` as a pytest class | Available |
 | `TokenFlowStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenFlowStoreContract` | Available |
-| `OtpStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runOtpStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `OtpStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.OtpStoreContract` | Available |
+| `runOtpStoreContractTests` | subclass `udibo.oauth2.testing.contract.OtpStoreContract` as a pytest class | Available |
 | `RateLimitStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.RateLimitStoreContract` | Available |
 | `runRateLimitStoreContractTests` | subclass `udibo.oauth2.testing.contract.RateLimitStoreContract` as a pytest class | Available |
 | `LockoutStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.LockoutStoreContract` | Available |

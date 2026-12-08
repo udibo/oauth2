@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+from tests._otp_stores import OneCodeOtpStore
 from udibo.oauth2.identity import (
     LockoutStore,
     MemoryLockoutStore,
     MemoryMfaStore,
+    MemoryOtpStore,
     MemoryRateLimitStore,
     MemoryTokenFlowStore,
     MfaStore,
+    OtpStore,
     RateLimitStore,
     TokenFlowStore,
 )
 from udibo.oauth2.testing.contract import (
     LockoutStoreContract,
     MfaStoreContract,
+    OtpStoreContract,
     RateLimitStoreContract,
     TokenFlowStoreContract,
 )
@@ -38,3 +42,15 @@ class TestMemoryTokenFlowStore(TokenFlowStoreContract):
 class TestMemoryMfaStore(MfaStoreContract):
     async def make_store(self) -> MfaStore:
         return MemoryMfaStore()
+
+
+class TestMemoryOtpStore(OtpStoreContract):
+    async def make_store(self) -> OtpStore:
+        return MemoryOtpStore()
+
+
+class TestOneCodeOtpStore(OtpStoreContract):
+    one_active_code = True
+
+    async def make_store(self) -> OtpStore:
+        return OneCodeOtpStore()

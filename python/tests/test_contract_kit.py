@@ -1251,3 +1251,82 @@ def test_fails_an_mfa_store_that_reads_then_writes(pytester: pytest.Pytester) ->
             "test_recovery_burns_two_different_codes",
         ],
     )
+
+
+def test_fails_a_one_code_otp_store_run_as_many(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from tests._otp_stores import OneCodeOtpStore
+        from udibo.oauth2.testing.contract import OtpStoreContract
+
+        class TestBroken(OtpStoreContract):
+            async def make_store(self):
+                return OneCodeOtpStore()
+        """,
+        [
+            "test_finds_the_greatest_created_at_not_the_last_inserted",
+            "test_consume_leaves_a_newer_code_active",
+            "test_consume_retires_nothing_when_the_claim_fails",
+            "test_invalidate_by_id_deactivates_only_that_code",
+        ],
+    )
+
+
+def test_fails_a_many_code_otp_store_run_as_one(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.identity import MemoryOtpStore
+        from udibo.oauth2.testing.contract import OtpStoreContract
+
+        class TestBroken(OtpStoreContract):
+            one_active_code = True
+
+            async def make_store(self):
+                return MemoryOtpStore()
+        """,
+        [
+            "test_one_code_replaces_the_pairs_code",
+            "test_one_code_finds_the_code_created_last",
+            "test_one_code_consume_claims_only_the_current_code",
+            "test_one_code_invalidate_by_id_leaves_no_code",
+        ],
+    )
+
+
+def test_fails_an_otp_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.identity import MemoryOtpStore
+        from udibo.oauth2.testing.contract import OtpStoreContract
+
+        class ReadThenWrite(MemoryOtpStore):
+            async def record_attempt(self, code_id, /):
+                record = self._records.get(code_id)
+                await asyncio.sleep(0)
+                if record is None:
+                    return 0
+                self._records[code_id] = replace(record, attempts=record.attempts + 1)
+                return record.attempts + 1
+
+            async def consume(self, code_id, /):
+                active = code_id in self._active
+                await asyncio.sleep(0)
+                if not active:
+                    return False
+                await self.invalidate_by_id(code_id)
+                return True
+
+        class TestBroken(OtpStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        [
+            "test_consume_claims_once_among_racers",
+            "test_consume_retires_every_older_code",
+            "test_record_attempt_gives_concurrent_guesses_their_own_count",
+        ],
+    )

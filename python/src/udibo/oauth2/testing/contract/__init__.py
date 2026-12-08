@@ -52,6 +52,7 @@ from udibo.oauth2.testing.contract.dpop_token_storage import (
 )
 from udibo.oauth2.testing.contract.lockout_store import LockoutStoreContract
 from udibo.oauth2.testing.contract.mfa_store import MfaStoreContract
+from udibo.oauth2.testing.contract.otp_store import OtpStoreContract
 from udibo.oauth2.testing.contract.rate_limit_store import RateLimitStoreContract
 from udibo.oauth2.testing.contract.token_exchange import (
     TokenExchangeContract,
@@ -94,6 +95,7 @@ __all__ = [
     "DpopTokenStorageServices",
     "LockoutStoreContract",
     "MfaStoreContract",
+    "OtpStoreContract",
     "RateLimitStoreContract",
     "TokenExchangeContract",
     "TokenExchangeServices",
