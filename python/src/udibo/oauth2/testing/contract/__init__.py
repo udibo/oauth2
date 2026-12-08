@@ -43,6 +43,14 @@ from udibo.oauth2.testing.contract.device_code_exchange import (
     DeviceCodeExchangeContract,
     DeviceCodeExchangeServices,
 )
+from udibo.oauth2.testing.contract.dpop_token_storage import (
+    DpopTokenStorageContract,
+    DpopTokenStorageServices,
+)
+from udibo.oauth2.testing.contract.token_exchange import (
+    TokenExchangeContract,
+    TokenExchangeServices,
+)
 from udibo.oauth2.testing.contract.token_policy import TokenGeneratorContract, TokenPolicyContract
 from udibo.oauth2.testing.contract.token_rotation import (
     TokenRotationBarriers,
@@ -71,6 +79,10 @@ __all__ = [
     "DeviceCodeExchangeBarriers",
     "DeviceCodeExchangeContract",
     "DeviceCodeExchangeServices",
+    "DpopTokenStorageContract",
+    "DpopTokenStorageServices",
+    "TokenExchangeContract",
+    "TokenExchangeServices",
     "TokenGeneratorContract",
     "TokenPolicyContract",
     "TokenRotationBarriers",

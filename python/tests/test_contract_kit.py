@@ -477,3 +477,52 @@ def test_fails_a_rotation_that_commits_into_a_family_revoked_while_held(
             "test_rolls_the_claim_back_when_the_insert_fails",
         ],
     )
+
+
+def test_fails_a_token_store_that_drops_exchange_and_dpop_bindings(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.testing import MemoryTokenStore
+        from udibo.oauth2.testing.contract import (
+            DpopTokenStorageContract,
+            DpopTokenStorageServices,
+            TokenExchangeContract,
+            TokenExchangeServices,
+        )
+        from tests.test_contract_memory import _CodeExchangeRegistration
+
+        class Forgetful(MemoryTokenStore[Client, User]):
+            async def save(self, token, /):
+                return await super().save(replace(token, actor=None, exchanged_from=None))
+
+            async def save_refresh_token(self, token, /):
+                return await super().save_refresh_token(replace(token, confirmation=None))
+
+        class TestBrokenExchange(_MemoryRegistration, TokenExchangeContract[Client, User]):
+            async def make_services(self):
+                users, clients = _services()
+                return TokenExchangeServices(
+                    user_service=users,
+                    client_service=clients,
+                    token_store=Forgetful(client_service=clients, user_service=users),
+                )
+
+        class TestBrokenDpop(_CodeExchangeRegistration, DpopTokenStorageContract[Client, User]):
+            async def make_services(self):
+                users, clients = _services()
+                return DpopTokenStorageServices(
+                    user_service=users,
+                    client_service=clients,
+                    token_store=Forgetful(client_service=clients, user_service=users),
+                )
+        """,
+        [
+            "test_round_trips_a_nested_actor_chain",
+            "test_ends_exchanged_tokens_when_the_subject_is_revoked",
+            "test_keeps_the_confirmation_through_every_read",
+        ],
+    )

@@ -41,6 +41,10 @@ from udibo.oauth2.testing.contract import (
     DeviceCodeExchangeBarriers,
     DeviceCodeExchangeContract,
     DeviceCodeExchangeServices,
+    DpopTokenStorageContract,
+    DpopTokenStorageServices,
+    TokenExchangeContract,
+    TokenExchangeServices,
     TokenGeneratorContract,
     TokenPolicyContract,
     TokenRotationBarriers,
@@ -240,3 +244,23 @@ class TestLockingTokenRotation(_CodeExchangeRegistration, TokenRotationContract[
         self, barriers: TokenRotationBarriers
     ) -> TokenRotationServices[Client, User]:
         return locking_rotation_services(barriers)
+
+
+class TestMemoryTokenExchange(_MemoryRegistration, TokenExchangeContract[Client, User]):
+    async def make_services(self) -> TokenExchangeServices[Client, User]:
+        users, clients = _services()
+        return TokenExchangeServices(
+            user_service=users,
+            client_service=clients,
+            token_store=MemoryTokenStore(client_service=clients, user_service=users),
+        )
+
+
+class TestMemoryDpopTokenStorage(_CodeExchangeRegistration, DpopTokenStorageContract[Client, User]):
+    async def make_services(self) -> DpopTokenStorageServices[Client, User]:
+        users, clients = _services()
+        return DpopTokenStorageServices(
+            user_service=users,
+            client_service=clients,
+            token_store=MemoryTokenStore(client_service=clients, user_service=users),
+        )

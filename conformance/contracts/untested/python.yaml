@@ -42,8 +42,6 @@ ids:
   - dpop-replay-store/lets-exactly-concurrent-spends-key
   - dpop-replay-store/spends-key-again-once-record
   # dpop-token-storage
-  - dpop-token-storage/keeps-bound-tokens-confirmation-through
-  - dpop-token-storage/reads-token-saved-without-confirmation
   # identity-user-store
   - identity-user-store/returns-undefined-unknown-lookup-keys
   - identity-user-store/creates-distinct-users-resolves-each
@@ -202,10 +200,6 @@ ids:
   - session-store/reports-max-age-was-built
   - session-store/stops-reading-session-older-than
   # token-exchange
-  - token-exchange/round-trips-nested-actor-chain
-  - token-exchange/leaves-token-saved-without-actor
-  - token-exchange/ends-exchanged-tokens-recursively-subject
-  - token-exchange/keeps-subject-exchanged-token-revoked
   # token-flow-store
   - token-flow-store/save-get/returns-null-unknown-token-hash
   - token-flow-store/save-get/round-trips-every-field-saved
