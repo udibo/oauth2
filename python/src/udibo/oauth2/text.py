@@ -23,6 +23,7 @@ __all__ = [
     "form_url_encode",
     "parse_non_negative_integer",
     "trim_text",
+    "utf8_decode",
     "utf8_encode",
 ]
 
@@ -46,6 +47,15 @@ _BASE64_ALPHABET: Final = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0
 _BASE64_VALUES: Final = {char: index for index, char in enumerate(_BASE64_ALPHABET)}
 _ASCII_WHITESPACE: Final = frozenset("\t\n\x0c\r ")
 _SURROGATE: Final = re.compile("[\ud800-\udfff]")
+
+
+def utf8_decode(data: bytes) -> str:
+    """Decode as the web platform's ``TextDecoder`` does by default.
+
+    One leading byte order mark is dropped and each invalid sequence becomes
+    U+FFFD, so this never raises.
+    """
+    return data.removeprefix(b"\xef\xbb\xbf").decode("utf-8", "replace")
 
 
 def utf8_encode(value: str) -> bytes:

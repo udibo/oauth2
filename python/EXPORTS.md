@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 86 available in Python, 5 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 96 available in Python, 5 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -949,16 +949,16 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `timingSafeEqualString` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `base64urlEncode` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `base64urlDecode` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `randomToken` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `deriveSealKey` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `seal` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `unseal` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `sealJson` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `unsealJson` | Planned | [#695](https://github.com/udibo/oauth2/issues/695) |
-| `sha256Hash` | Planned | [#700](https://github.com/udibo/oauth2/issues/700) |
+| `timingSafeEqualString` | `udibo.oauth2.crypto.timing_safe_equal_string` | Available |
+| `base64urlEncode` | `udibo.oauth2.crypto.base64url_encode` | Available |
+| `base64urlDecode` | `udibo.oauth2.crypto.base64url_decode` | Available |
+| `randomToken` | `udibo.oauth2.crypto.random_token` | Available |
+| `deriveSealKey` | `udibo.oauth2.crypto.derive_seal_key` | Available |
+| `seal` | `udibo.oauth2.crypto.seal` | Available |
+| `unseal` | `udibo.oauth2.crypto.unseal` | Available |
+| `sealJson` | `udibo.oauth2.crypto.seal_json` | Available |
+| `unsealJson` | `udibo.oauth2.crypto.unseal_json` | Available |
+| `sha256Hash` | `udibo.oauth2.crypto.sha256_hash` | Available |
 | `toArrayBuffer` | Python uses bytes throughout. | Not ported |
 
 ## `@udibo/oauth2/clock`
