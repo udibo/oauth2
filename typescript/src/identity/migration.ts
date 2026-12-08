@@ -44,9 +44,14 @@ import { decodeBase64 } from "../utils/_encoding.ts";
  * import { compare } from "bcryptjs";
  * import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
  *
+ * const MAX_BCRYPT_COST = 15;
+ *
  * const bcryptVerifier: LegacyPasswordVerifier = {
  *   id: "bcrypt",
- *   canVerify: (phc) => /^\$2[aby]?\$/.test(phc),
+ *   canVerify: (phc) => {
+ *     const cost = /^\$2[aby]?\$(\d\d)\$[./A-Za-z0-9]{53}$/.exec(phc)?.[1];
+ *     return cost !== undefined && Number(cost) <= MAX_BCRYPT_COST;
+ *   },
  *   verify: (password, phc) => compare(password, phc),
  * };
  * ```
