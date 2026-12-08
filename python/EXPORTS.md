@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 213 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 251 available in Python, 6 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -371,13 +371,13 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `IdentifierLookups` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `CreatedToken` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `CreateTokenOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryTokenFlowStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MemoryTokenFlowStore` | `udibo.oauth2.identity.MemoryTokenFlowStore` | Available |
 | `ResolvedToken` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TokenFlowRecord` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `TokenFlowRecord` | `udibo.oauth2.identity.TokenFlowRecord` | Available |
 | `TokenFlowService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `TokenFlowServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TokenFlowStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TokenPurpose` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `TokenFlowStore` | `udibo.oauth2.identity.TokenFlowStore` | Available |
+| `TokenPurpose` | `udibo.oauth2.identity.TokenPurpose` | Available |
 | `TokenStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `buildResetUrl` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `buildSignInUrl` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -412,9 +412,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `VerifySignInCodeResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `EmailOtpService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `EmailOtpServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryOtpStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `OtpRecord` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `OtpStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MemoryOtpStore` | `udibo.oauth2.identity.MemoryOtpStore` | Available |
+| `OtpRecord` | `udibo.oauth2.identity.OtpRecord` | Available |
+| `OtpStore` | `udibo.oauth2.identity.OtpStore` | Available |
 | `RequestedOtp` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `RequestOtpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `VerifyOtpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -423,11 +423,11 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `AccountLockout` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `AccountLockoutOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `LockoutFailureResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `LockoutRecord` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `LockoutRecord` | `udibo.oauth2.identity.LockoutRecord` | Available |
 | `LockoutStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `LockoutStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryLockoutStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryLockoutStoreOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `LockoutStore` | `udibo.oauth2.identity.LockoutStore` | Available |
+| `MemoryLockoutStore` | `udibo.oauth2.identity.MemoryLockoutStore` | Available |
+| `MemoryLockoutStoreOptions` | keyword arguments of `udibo.oauth2.identity.MemoryLockoutStore` | Available |
 | `IdentityEvent` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `IdentityEventHook` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `SignInCodeFailureReason` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -438,12 +438,12 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `IdentityErrorStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `identityErrorStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `isIdentityError` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryRateLimitStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MemoryRateLimitStore` | `udibo.oauth2.identity.MemoryRateLimitStore` | Available |
 | `DefaultRateLimiter` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `RateLimiter` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `RateLimiterOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `RateLimitResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `RateLimitStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `RateLimitStore` | `udibo.oauth2.identity.RateLimitStore` | Available |
 | `CaptchaOutcome` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `CaptchaProvider` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `CaptchaVerifyContext` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -532,15 +532,15 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `RecoveryCodeVerification` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `verifyRecoveryCode` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `VerifyRecoveryCodeOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryMfaStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MemoryMfaStore` | `udibo.oauth2.identity.MemoryMfaStore` | Available |
 | `MfaEnrollmentConfirmation` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaEnrollmentStart` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaEnrollmentStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MfaStore` | `udibo.oauth2.identity.MfaStore` | Available |
 | `MfaTotpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaTotpRecord` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `MfaTotpRecord` | `udibo.oauth2.identity.MfaTotpRecord` | Available |
 | `MfaVerification` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaVerifyFailureReason` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `MfaVerifyOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
@@ -553,17 +553,17 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `DEFAULT_PASSKEY_ALGORITHMS` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `FinishPasskeyAuthenticationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `FinishPasskeyRegistrationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `MemoryPasskeyChallengeStore` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `MemoryPasskeyStore` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `Passkey` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `MemoryPasskeyChallengeStore` | `udibo.oauth2.identity.MemoryPasskeyChallengeStore` | Available |
+| `MemoryPasskeyStore` | `udibo.oauth2.identity.MemoryPasskeyStore` | Available |
+| `Passkey` | `udibo.oauth2.identity.Passkey` | Available |
 | `PASSKEY_AMR` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyAddResult` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `PasskeyAddResult` | `udibo.oauth2.identity.PasskeyAddResult` | Available |
 | `PasskeyAlgorithm` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyAuthenticationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyAuthenticationResponse` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyCeremony` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyChallenge` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyChallengeStore` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `PasskeyChallenge` | `udibo.oauth2.identity.PasskeyChallenge` | Available |
+| `PasskeyChallengeStore` | `udibo.oauth2.identity.PasskeyChallengeStore` | Available |
 | `PasskeyRegistration` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyRegistrationFailureReason` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyRegistrationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
@@ -571,8 +571,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `PasskeyRelyingParty` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyService` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyServiceOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyStore` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyUse` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `PasskeyStore` | `udibo.oauth2.identity.PasskeyStore` | Available |
+| `PasskeyUse` | `udibo.oauth2.identity.PasskeyUse` | Available |
 | `PasskeyUser` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyUserVerification` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
 | `PasskeyVerification` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
@@ -906,20 +906,20 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runAuthorizationCodeServiceContractTests` | subclass `udibo.oauth2.testing.contract.AuthorizationCodeServiceContract` as a pytest class | Available |
 | `DeviceAuthorizationServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DeviceAuthorizationServiceContract` | Available |
 | `runDeviceAuthorizationServiceContractTests` | subclass `udibo.oauth2.testing.contract.DeviceAuthorizationServiceContract` as a pytest class | Available |
-| `MfaStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runMfaStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `PasskeyChallengeStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `PasskeyStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runPasskeyChallengeStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runPasskeyStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runTokenFlowStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TokenFlowStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `OtpStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runOtpStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `RateLimitStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runRateLimitStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `LockoutStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runLockoutStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `MfaStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.MfaStoreContract` | Available |
+| `runMfaStoreContractTests` | subclass `udibo.oauth2.testing.contract.MfaStoreContract` as a pytest class | Available |
+| `PasskeyChallengeStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.PasskeyChallengeStoreContract` | Available |
+| `PasskeyStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.PasskeyStoreContract` | Available |
+| `runPasskeyChallengeStoreContractTests` | subclass `udibo.oauth2.testing.contract.PasskeyChallengeStoreContract` as a pytest class | Available |
+| `runPasskeyStoreContractTests` | subclass `udibo.oauth2.testing.contract.PasskeyStoreContract` as a pytest class | Available |
+| `runTokenFlowStoreContractTests` | subclass `udibo.oauth2.testing.contract.TokenFlowStoreContract` as a pytest class | Available |
+| `TokenFlowStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.TokenFlowStoreContract` | Available |
+| `OtpStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.OtpStoreContract` | Available |
+| `runOtpStoreContractTests` | subclass `udibo.oauth2.testing.contract.OtpStoreContract` as a pytest class | Available |
+| `RateLimitStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.RateLimitStoreContract` | Available |
+| `runRateLimitStoreContractTests` | subclass `udibo.oauth2.testing.contract.RateLimitStoreContract` as a pytest class | Available |
+| `LockoutStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.LockoutStoreContract` | Available |
+| `runLockoutStoreContractTests` | subclass `udibo.oauth2.testing.contract.LockoutStoreContract` as a pytest class | Available |
 | `AuthRequestStorageContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.AuthRequestStorageContract` | Available |
 | `runAuthRequestStorageContractTests` | subclass `udibo.oauth2.testing.contract.AuthRequestStorageContract` as a pytest class | Available |
 | `DiscoveryCacheContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DiscoveryCacheContract` | Available |

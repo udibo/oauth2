@@ -43,14 +43,23 @@ from tests.test_contract_memory import _MemoryRegistration, _services
 
 
 def _run_broken(
-    pytester: pytest.Pytester, body: str, failing: list[str], prelude: str = ""
+    pytester: pytest.Pytester,
+    body: str,
+    failing: list[str],
+    prelude: str = "",
+    *,
+    exact: bool = True,
 ) -> None:
     pytester.syspathinsert(PYTHON)
     pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
     pytester.makepyfile(test_broken=_PRELUDE + prelude + textwrap.dedent(body))
     result = pytester.runpytest_inprocess("-p", "no:cacheprovider", "-q", "-rf")
     result.stdout.fnmatch_lines([f"FAILED *::{name}*" for name in failing], consecutive=False)
+    result.stdout.no_fnmatch_line("*not natively supported*")
     assert result.ret == pytest.ExitCode.TESTS_FAILED
+    assert not exact or result.parseoutcomes().get("failed") == len(failing), (
+        "the broken store must fail exactly the listed cases"
+    )
 
 
 def test_fails_a_user_service_that_ignores_the_password(pytester: pytest.Pytester) -> None:
@@ -194,7 +203,10 @@ def test_fails_a_device_revoke_that_is_not_atomic(pytester: pytest.Pytester) -> 
                 return True
         """
         + _DEVICE_SUITE,
-        ["test_revoke_true_for_exactly_one_concurrent_claim"],
+        [
+            "test_revoke_true_for_exactly_one_concurrent_claim",
+            "test_approve_racing_claim_never_restores",
+        ],
     )
 
 
@@ -213,7 +225,10 @@ def test_fails_a_device_approve_that_restores_a_claimed_record(pytester: pytest.
                 return await self._hydrate_for(stored, key)
         """
         + _DEVICE_SUITE,
-        ["test_approve_racing_claim_never_restores"],
+        [
+            "test_approve_takes_effect_once_under_concurrency",
+            "test_approve_racing_claim_never_restores",
+        ],
     )
 
 
@@ -235,6 +250,7 @@ def test_fails_a_device_store_that_lets_a_decision_change(pytester: pytest.Pytes
             "test_deny_refuses_approved",
             "test_approve_refuses_expired",
             "test_deny_refuses_expired",
+            "test_approve_takes_effect_once_under_concurrency",
         ],
     )
 
@@ -259,7 +275,13 @@ def test_fails_a_code_store_that_saves_the_placeholder(pytester: pytest.Pytester
                     authorization_code_service=Broken(client_service=clients, user_service=users),
                 )
         """,
-        ["test_save_and_get_round_trip", "test_get_finds_nothing_by_placeholder"],
+        [
+            "test_save_and_get_round_trip",
+            "test_get_finds_nothing_by_placeholder",
+            "test_revoke_deletes_code",
+            "test_revoke_answers_false_when_already_revoked",
+            "test_revoke_claims_for_exactly_one_concurrent_caller",
+        ],
     )
 
 
@@ -629,8 +651,12 @@ def test_fails_a_revoke_code_that_ignores_the_client_or_verifier(
         """,
         [
             "TestAnyClient::test_revoke_code_refuses_another_client",
+            "TestAnyClient::test_revoke_code_revokes_for_the_issuing_client_after_a_refusal",
             "TestAnyClient::test_revoke_code_refuses_another_client_in_a_rotated_family",
+            "TestAnyClient::test_revoke_code_refuses_another_client_with_the_saved_verifier",
             "TestAnyVerifier::test_revoke_code_refuses_another_verifier",
+            "TestAnyVerifier::test_revoke_code_revokes_for_the_saved_verifier_after_a_refusal",
+            "TestAnyVerifier::test_revoke_code_refuses_a_verifier_for_an_unbound_code",
             "TestAnyVerifier::test_revoke_code_refuses_another_verifier_in_a_rotated_family",
         ],
         _TOKEN_STORE_PRELUDE,
@@ -757,6 +783,8 @@ def test_fails_a_rotation_that_leaves_the_barrier_unwired(pytester: pytest.Pytes
         """,
         [
             "test_family_revoked_during_a_rotation",
+            "test_code_replayed_during_a_rotation",
+            "test_users_tokens_revoked_during_a_rotation",
             "test_refuses_a_second_rotation_while_the_first_is_held",
             "test_does_not_hold_another_familys_rotation",
             "test_rolls_the_claim_back_when_the_insert_fails",
@@ -821,6 +849,8 @@ def test_fails_sqlite_stores_that_split_the_claim_across_transactions(
 from dataclasses import replace
 from udibo.oauth2.server import CodeClaimed, CodeExchanged, TokenTypeHint
 """,
+        # The closed-writer cases also fail here, depending on what ran before.
+        exact=False,
     )
 
 
@@ -881,7 +911,11 @@ def test_fails_a_discovery_cache_whose_follower_cancels_the_load(
             async def make_cache(self):
                 return Unshielded()
         """,
-        ["test_keeps_the_shared_load_when_a_follower_is_cancelled"],
+        [
+            "test_does_not_keep_a_failed_load",
+            "test_gives_an_overlapping_caller_the_loads_error",
+            "test_keeps_the_shared_load_when_a_follower_is_cancelled",
+        ],
         _DISCOVERY_PRELUDE,
     )
 
@@ -1054,5 +1088,380 @@ def test_fails_a_dpop_replay_store_that_reads_then_writes(pytester: pytest.Pytes
             async def make_store(self):
                 return ReadThenWrite()
         """,
-        ["test_lets_one_concurrent_spend_succeed"],
+        [
+            "test_lets_one_concurrent_spend_succeed",
+            "test_spends_a_key_again_once_its_record_expired",
+        ],
+    )
+
+
+def test_fails_a_rate_limit_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.identity import RateLimitWindow
+        from udibo.oauth2.testing.contract import RateLimitStoreContract
+
+        class ReadThenWrite:
+            def __init__(self):
+                self.buckets = {}
+
+            async def increment(self, key, window, now, /):
+                count, reset_at = self.buckets.get(key, (0, now + window))
+                if reset_at <= now:
+                    count, reset_at = 0, now + window
+                await asyncio.sleep(0)
+                self.buckets[key] = (count + 1, reset_at)
+                return RateLimitWindow(count + 1, reset_at)
+
+            async def reset(self, key, /):
+                self.buckets.pop(key, None)
+
+        class TestBroken(RateLimitStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        ["test_gives_every_concurrent_hit_its_own_count"],
+    )
+
+
+def test_fails_a_lockout_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.identity import LockoutRecord
+        from udibo.oauth2.testing.contract import LockoutStoreContract
+
+        class ReadThenWrite:
+            def __init__(self):
+                self.records = {}
+
+            async def get(self, user_id, now, /):
+                return self.records.get(user_id)
+
+            async def increment(self, user_id, now, /):
+                record = self.records.get(user_id)
+                await asyncio.sleep(0)
+                if record is None or (record.locked_until is not None and record.locked_until <= now):
+                    following = LockoutRecord(1)
+                else:
+                    following = LockoutRecord(record.failures + 1, record.locked_until)
+                self.records[user_id] = following
+                return following
+
+            async def set(self, user_id, record, /):
+                self.records[user_id] = record
+
+            async def lock(self, user_id, record, now, /):
+                current = self.records.get(user_id)
+                await asyncio.sleep(0)
+                if current is None or current.failures < record.failures:
+                    return None
+                if current.locked_until is not None and current.locked_until > now:
+                    return current.locked_until
+                self.records[user_id] = LockoutRecord(current.failures, record.locked_until)
+                return record.locked_until
+
+            async def release(self, user_id, max_attempts, now, /):
+                current = self.records.get(user_id)
+                await asyncio.sleep(0)
+                if current is None:
+                    return
+                if current.locked_until is not None and current.locked_until <= now:
+                    return
+                failures = current.failures - 1
+                if failures <= 0:
+                    self.records.pop(user_id, None)
+                elif current.locked_until is not None and failures >= max_attempts:
+                    self.records[user_id] = LockoutRecord(failures, current.locked_until)
+                else:
+                    self.records[user_id] = LockoutRecord(failures)
+
+            async def clear(self, user_id, /):
+                self.records.pop(user_id, None)
+
+        class TestBroken(LockoutStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        [
+            "test_increment_gives_concurrent_failures_their_own_count",
+            "test_increment_gives_concurrent_attempts_on_a_lock_their_own_count",
+            "test_lock_gives_concurrent_locks_one_end",
+            "test_release_takes_back_one_per_release_among_attempts",
+            "test_release_takes_back_one_per_concurrent_release",
+        ],
+    )
+
+
+def test_fails_a_token_flow_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.testing.contract import TokenFlowStoreContract
+
+        class ReadThenWrite:
+            def __init__(self):
+                self.records = {}
+
+            async def save(self, record, /):
+                self.records[record.token_hash] = record
+
+            async def get(self, token_hash, /):
+                return self.records.get(token_hash)
+
+            async def mark_consumed(self, token_hash, consumed_at, /):
+                record = self.records.get(token_hash)
+                await asyncio.sleep(0)
+                if record is None or record.consumed_at is not None:
+                    return False
+                self.records[token_hash] = replace(record, consumed_at=consumed_at)
+                return True
+
+            async def delete_by_subject(self, purpose, subject, /):
+                for key, record in list(self.records.items()):
+                    if record.purpose == purpose and record.subject == subject and record.consumed_at is None:
+                        del self.records[key]
+
+            async def replace_pending(self, record, /):
+                await self.delete_by_subject(record.purpose, record.subject)
+                await asyncio.sleep(0)
+                self.records[record.token_hash] = record
+
+        class TestBroken(TokenFlowStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        [
+            "test_mark_consumed_claims_once_among_racers",
+            "test_replace_pending_leaves_one_pending_among_racers",
+        ],
+    )
+
+
+def test_fails_an_mfa_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.identity import MemoryMfaStore, MfaTotpRecord
+
+        from udibo.oauth2.testing.contract import MfaStoreContract
+
+        class ReadThenWrite(MemoryMfaStore):
+            async def activate_totp(self, user_id, secret_base32, last_step, /):
+                record = await self.get_totp(user_id)
+                await asyncio.sleep(0)
+                pending = None if record is None else record.pending_secret_base32
+                if pending is None or not pending.equals(secret_base32):
+                    return False
+                self._totp[user_id] = MfaTotpRecord(secret_base32=pending, last_step=last_step)
+                return True
+
+            async def advance_last_step(self, user_id, step, /):
+                record = await self.get_totp(user_id)
+                await asyncio.sleep(0)
+                if record is None or step <= (record.last_step or -1):
+                    return False
+                self._totp[user_id] = replace(record, last_step=step)
+                return True
+
+            async def consume_recovery_hash(self, user_id, hash_, /):
+                hashes = await self.get_recovery_hashes(user_id)
+                await asyncio.sleep(0)
+                if hash_ not in hashes:
+                    return False
+                hashes.remove(hash_)
+                await self.set_recovery_hashes(user_id, hashes)
+                return True
+
+        class TestBroken(MfaStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        [
+            "test_activate_admits_one_of_concurrent_confirmations",
+            "test_advance_admits_one_of_concurrent_claims",
+            "test_advance_never_regresses",
+            "test_recovery_burns_once_among_racers",
+            "test_recovery_burns_two_different_codes",
+        ],
+    )
+
+
+def test_fails_a_one_code_otp_store_run_as_many(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from tests._otp_stores import OneCodeOtpStore
+        from udibo.oauth2.testing.contract import OtpStoreContract
+
+        class TestBroken(OtpStoreContract):
+            async def make_store(self):
+                return OneCodeOtpStore()
+        """,
+        [
+            "test_finds_the_greatest_created_at_not_the_last_inserted",
+            "test_consume_leaves_a_newer_code_active",
+            "test_consume_retires_nothing_when_the_claim_fails",
+            "test_invalidate_by_id_deactivates_only_that_code",
+        ],
+    )
+
+
+def test_fails_a_many_code_otp_store_run_as_one(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.identity import MemoryOtpStore
+        from udibo.oauth2.testing.contract import OtpStoreContract
+
+        class TestBroken(OtpStoreContract):
+            one_active_code = True
+
+            async def make_store(self):
+                return MemoryOtpStore()
+        """,
+        [
+            "test_one_code_replaces_the_pairs_code",
+            "test_one_code_finds_the_code_created_last",
+            "test_one_code_consume_claims_only_the_current_code",
+            "test_one_code_invalidate_by_id_leaves_no_code",
+        ],
+    )
+
+
+def test_fails_an_otp_store_that_reads_then_writes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.identity import MemoryOtpStore
+        from udibo.oauth2.testing.contract import OtpStoreContract
+
+        class ReadThenWrite(MemoryOtpStore):
+            async def record_attempt(self, code_id, /):
+                record = self._records.get(code_id)
+                await asyncio.sleep(0)
+                if record is None:
+                    return 0
+                self._records[code_id] = replace(record, attempts=record.attempts + 1)
+                return record.attempts + 1
+
+            async def consume(self, code_id, /):
+                active = code_id in self._active
+                await asyncio.sleep(0)
+                if not active:
+                    return False
+                await self.invalidate_by_id(code_id)
+                return True
+
+        class TestBroken(OtpStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+        """,
+        [
+            "test_consume_claims_once_among_racers",
+            "test_consume_retires_every_older_code",
+            "test_record_attempt_gives_concurrent_guesses_their_own_count",
+        ],
+    )
+
+
+def test_fails_passkey_stores_that_read_then_write(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.identity import (
+            MemoryPasskeyChallengeStore,
+            MemoryPasskeyStore,
+            PasskeyAddResult,
+        )
+        from udibo.oauth2.testing.contract import (
+            PasskeyChallengeStoreContract,
+            PasskeyStoreContract,
+        )
+
+        class ReadThenWrite(MemoryPasskeyStore):
+            async def add_passkey(self, passkey, limit, /):
+                held = await self.list_passkeys(passkey.user_id)
+                exists = await self.find_passkey(passkey.credential_id)
+                await asyncio.sleep(0)
+                if exists is not None:
+                    return PasskeyAddResult.DUPLICATE
+                if len(held) >= limit:
+                    return PasskeyAddResult.LIMIT_REACHED
+                self._passkeys[passkey.credential_id] = passkey
+                return PasskeyAddResult.ADDED
+
+            async def record_use(self, credential_id, use, /):
+                passkey = await self.find_passkey(credential_id)
+                await asyncio.sleep(0)
+                if passkey is None or passkey.sign_count != use.previous_sign_count:
+                    return False
+                self._passkeys[credential_id] = replace(passkey, sign_count=use.sign_count)
+                return True
+
+        class ReadThenDelete(MemoryPasskeyChallengeStore):
+            async def take(self, ceremony_id, /):
+                challenge = self._challenges.get(ceremony_id)
+                await asyncio.sleep(0)
+                self._challenges.pop(ceremony_id, None)
+                return challenge
+
+        class TestBroken(PasskeyStoreContract):
+            async def make_store(self):
+                return ReadThenWrite()
+
+        class TestBrokenChallenges(PasskeyChallengeStoreContract):
+            async def make_store(self):
+                return ReadThenDelete()
+        """,
+        [
+            "TestBroken::test_holds_the_limit_under_concurrent_registration",
+            "TestBroken::test_adds_once_when_a_credential_races_itself",
+            "TestBroken::test_records_a_use_only_at_the_matching_count",
+            "TestBroken::test_lets_one_concurrent_use_at_a_count_win",
+            "TestBrokenChallenges::test_hands_a_challenge_to_one_concurrent_taker",
+        ],
+    )
+
+
+def test_fails_an_mfa_store_that_saves_the_placeholder(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from dataclasses import replace
+        from udibo.oauth2.identity import MemoryMfaStore, MfaTotpRecord
+        from udibo.oauth2.testing.contract import MfaStoreContract
+
+        class Placeholder(MemoryMfaStore):
+            async def set_pending_totp(self, user_id, secret_base32, /):
+                record = self._totp.get(user_id, MfaTotpRecord())
+                self._totp[user_id] = replace(record, pending_secret_base32=str(secret_base32))
+
+            async def activate_totp(self, user_id, secret_base32, last_step, /):
+                record = self._totp.get(user_id)
+                if record is None or record.pending_secret_base32 != str(secret_base32):
+                    return False
+                self._totp[user_id] = MfaTotpRecord(
+                    secret_base32=record.pending_secret_base32, last_step=last_step
+                )
+                return True
+
+        class TestBroken(MfaStoreContract):
+            async def make_store(self):
+                return Placeholder()
+        """,
+        [
+            "test_set_pending_does_not_activate",
+            "test_set_pending_replaces_the_previous_pending_secret",
+            "test_set_pending_keeps_an_active_credential",
+            "test_activate_promotes_the_matching_pending_secret",
+            "test_activate_refuses_a_replaced_secret",
+            "test_activate_admits_one_of_concurrent_confirmations",
+            "test_activate_admits_one_of_two_concurrent_enrollments",
+        ],
     )

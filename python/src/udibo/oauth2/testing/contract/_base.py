@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import ClassVar, Final, Generic, TypeVar, cast
 
 import pytest
 
+from udibo.oauth2.clock import Clock
 from udibo.oauth2.models import Client, ClientT, User, UserT
 from udibo.oauth2.secret import SECRET_PLACEHOLDER, Secret
 
@@ -23,6 +26,9 @@ _Suite = TypeVar("_Suite", bound=type)
 def contract_suite(cls: _Suite) -> _Suite:
     """Mark each ``test_`` method of a suite with the id its docstring's ``[contract:...]`` tag names.
 
+    Coroutine tests are also marked ``asyncio``, so the suite runs under
+    pytest-asyncio's strict mode as well as auto mode.
+
     Raises:
         TypeError: When a test method has no tag.
 
@@ -33,8 +39,24 @@ def contract_suite(cls: _Suite) -> _Suite:
         tag = _TAG.search(getattr(value, "__doc__", None) or "")
         if tag is None:
             raise TypeError(f"{cls.__name__}.{name} has no [contract:<id>] tag")
-        setattr(cls, name, pytest.mark.contract(tag.group(1))(value))
+        marked = pytest.mark.contract(tag.group(1))(value)
+        if inspect.iscoroutinefunction(value):
+            # pytest-asyncio's strict mode runs only marked coroutines.
+            marked = pytest.mark.asyncio(marked)
+        setattr(cls, name, marked)
     return cls
+
+
+def store_time(clock: Clock) -> datetime:
+    """The clock's time to whole milliseconds, the precision a store must keep.
+
+    Raises:
+        AssertionError: When the clock returns a naive time.
+
+    """
+    now = clock.now()
+    assert now.tzinfo is not None, "the clock must return timezone-aware times"
+    return now.replace(microsecond=now.microsecond // 1000 * 1000)
 
 
 async def race(call: Callable[[int], Awaitable[_T]]) -> list[_T]:
