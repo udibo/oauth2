@@ -135,7 +135,8 @@ func (t TOTP) Code(secret []byte, at time.Time) (string, error) {
 	return p.code(secret, at.Unix()/p.period), nil
 }
 
-// Match returns the matching step. The caller must atomically spend it
+// Match returns the matching step, the newest when adjacent steps share a
+// code. The caller must atomically spend it
 // against the same enrolled credential before accepting the second factor.
 func (t TOTP) Match(secret []byte, code string, at time.Time, window int) (int64, bool, error) {
 	p, err := t.params()
@@ -157,7 +158,7 @@ func (t TOTP) Match(secret []byte, code string, at time.Time, window int) (int64
 			continue
 		}
 		equal := subtle.ConstantTimeCompare([]byte(code), []byte(p.code(secret, candidate)))
-		if equal == 1 && match < 0 {
+		if equal == 1 {
 			match = candidate
 		}
 	}
