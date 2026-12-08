@@ -117,12 +117,6 @@ class _Jws:
     signature: bytes
 
 
-@dataclass(slots=True, eq=False)
-class _Flight:
-    task: asyncio.Future[None]
-    waiters: int = 0
-
-
 def _parse_jws(jwt: str) -> _Jws | None:
     if not is_canonical_compact_jws(jwt):
         return None
@@ -211,7 +205,8 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
     ``min_fetch_interval``; concurrent callers share one fetch. A stale key
     set is refreshed within the request that finds it stale (the package
     starts no background tasks); if that refresh fails, the cached keys keep
-    serving.
+    serving. A shared fetch runs to completion within ``fetch_timeout`` even
+    when every caller waiting for it is cancelled.
 
     Close the reader with :meth:`aclose` (or ``async with``) when it created
     its own HTTP transport.
@@ -325,7 +320,7 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
         self._entries: list[_Entry] = []
         self._fetched_at: datetime | None = None
         self._last_attempt_at: datetime | None = None
-        self._in_flight: _Flight | None = None
+        self._in_flight: asyncio.Future[None] | None = None
 
     async def get_token(self, access_token: str, /) -> Token[ClientT, UserT] | None:  # noqa: PLR0911
         """Verify ``access_token`` and return its token, or ``None`` when it is not valid here.
@@ -486,16 +481,13 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
                     raise TemporarilyUnavailableError("jwks is unavailable")
                 return
             flight = self._start()
-        flight.waiters += 1
-        try:
-            await asyncio.shield(flight.task)
-        finally:
-            flight.waiters -= 1
-            if flight.waiters == 0 and not flight.task.done():
-                flight.task.cancel()
+        # The load is shared and is never cancelled by a waiter leaving (rule
+        # 18): fetch_timeout bounds it, so a client that disconnects cannot
+        # cancel it and so lock the reader out for min_fetch_interval.
+        await asyncio.shield(flight)
 
-    def _start(self) -> _Flight:
-        flight = _Flight(asyncio.ensure_future(self._load()))
+    def _start(self) -> asyncio.Future[None]:
+        flight = asyncio.ensure_future(self._load())
         self._in_flight = flight
 
         def settle(task: asyncio.Future[None]) -> None:
@@ -505,7 +497,7 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
             if not task.cancelled():
                 task.exception()  # retrieved: a load nobody awaits any more must not log
 
-        flight.task.add_done_callback(settle)
+        flight.add_done_callback(settle)
         return flight
 
     async def _load(self) -> None:

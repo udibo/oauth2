@@ -334,6 +334,7 @@ async def test_reads_vendor_client_and_token_id_claims() -> None:
     [
         {"iss": "https://evil.example"},
         {"iss": _DROP},
+        {"iss": [ISSUER]},
         {"aud": "https://other.example"},
         {"aud": _DROP},
         {"aud": [1, None]},
@@ -607,6 +608,48 @@ async def test_a_cancelled_caller_does_not_cancel_the_shared_fetch() -> None:
     assert transport.count(JWKS_URI) == 1
 
 
+async def test_a_caller_arriving_after_another_is_cancelled_shares_the_fetch() -> None:
+    gate = asyncio.Event()
+
+    async def slow(_: Request) -> Response:
+        await gate.wait()
+        return keys_response(ES_A.public_jwk)
+
+    transport = FakeTransport()
+    transport.routes[JWKS_URI] = slow
+    r = reader(transport)
+    first = asyncio.ensure_future(r.get_token(sign(ES_A, claims())))
+    await asyncio.sleep(0.01)
+    first.cancel()
+    second = asyncio.ensure_future(r.get_token(sign(ES_A, claims())))
+    await asyncio.sleep(0)
+    gate.set()
+    assert await second is not None
+    assert first.cancelled()
+    assert transport.count(JWKS_URI) == 1
+
+
+async def test_a_disconnecting_caller_does_not_lock_out_a_cold_reader() -> None:
+    gate = asyncio.Event()
+
+    async def slow(_: Request) -> Response:
+        await gate.wait()
+        return keys_response(ES_A.public_jwk)
+
+    transport = FakeTransport()
+    transport.routes[JWKS_URI] = slow
+    r = reader(transport)
+    first = asyncio.ensure_future(r.get_token(sign(ES_A, claims())))
+    await asyncio.sleep(0.01)
+    first.cancel()
+    await asyncio.sleep(0.01)
+    gate.set()
+    await asyncio.sleep(0.01)
+    # The fetch ran to completion although nobody waited for it.
+    assert await r.get_token(sign(ES_A, claims())) is not None
+    assert transport.count(JWKS_URI) == 1
+
+
 async def test_keeps_serving_cached_keys_when_a_refresh_fails() -> None:
     clock = ManualClock(NOW)
     up = [True]
@@ -851,6 +894,8 @@ async def test_owns_and_closes_a_default_transport_only() -> None:
     assert owned.get() is owned.get()
     await default.aclose()
     await default.aclose()
+    with pytest.raises(RuntimeError, match="closed"):
+        owned.get()
 
 
 # Introspection
@@ -941,15 +986,19 @@ async def test_introspection_treats_the_placeholder_as_no_token() -> None:
         {**ACTIVE, "act": {"sub": "x"}},
         {**ACTIVE, "scope": "a  b"},
         {**ACTIVE, "scope": 5},
-        None,
-        [],
-        "active",
     ],
     ids=repr,
 )
 async def test_introspection_refuses(answer: object) -> None:
     r, _ = introspection(answer)
     assert await r.get_token("opaque") is None
+
+
+@pytest.mark.parametrize("answer", [None, [], "active", 1])
+async def test_introspection_reports_an_answer_that_is_not_an_object(answer: object) -> None:
+    r, _ = introspection(answer)
+    with pytest.raises(ServerError, match="not a JSON object"):
+        await r.get_token("opaque")
 
 
 async def test_introspection_refuses_an_exp_that_parses_as_infinity() -> None:

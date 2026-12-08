@@ -133,6 +133,7 @@ async def test_matches_htu_after_normalizing_case_default_port_and_query() -> No
         ({"htu": 5}, "htu"),
         ({"jti": ""}, "jti"),
         ({"jti": "j" * 257}, "jti"),
+        ({"jti": "\U0001f600" * 129}, "jti"),
         ({"jti": 7}, "jti"),
         ({"jti": _DROP}, "jti"),
         ({"iat": int(NOW.timestamp()) - 61}, "window"),
@@ -157,8 +158,23 @@ async def test_honours_a_configured_iat_window() -> None:
     assert await verify_dpop_proof(
         headers(future), TARGET, options(max_future=timedelta(seconds=30))
     )
-    with pytest.raises(ValueError, match="negative"):
-        options(max_age=timedelta(seconds=-1))
+    for window in (timedelta(seconds=-1), timedelta(days=2)):
+        with pytest.raises(ValueError, match="between zero and one day"):
+            options(max_age=window)
+        with pytest.raises(ValueError, match="between zero and one day"):
+            options(max_future=window)
+
+
+async def test_uses_the_system_clock_without_one() -> None:
+    proof = create_proof(generate_proof_key(), {"iat": int(datetime.now(UTC).timestamp())})
+    dpop = DpopOptions(replay_store=MemoryDpopReplayStore())
+    assert dpop.clock is None
+    assert await verify_dpop_proof(headers(proof), TARGET, dpop) is not None
+
+
+async def test_accepts_a_jti_of_256_utf16_units() -> None:
+    proof = create_proof(generate_proof_key(), {"jti": "\U0001f600" * 128})
+    assert await verify_dpop_proof(headers(proof), TARGET, options()) is not None
 
 
 @pytest.mark.parametrize(

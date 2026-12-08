@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Final, Protocol, cast
 
@@ -43,6 +43,7 @@ DPOP_SIGNING_ALGORITHMS: Final = ("ES256",)
 """The proof algorithms a DPoP proof may use (``dpop_signing_alg_values_supported``)."""
 
 _PRUNE_INTERVAL: Final = timedelta(seconds=1)
+_MAX_WINDOW: Final = timedelta(days=1)
 _MAX_PROOF_BYTES: Final = 8 * 1024
 _MAX_JTI_LENGTH: Final = 256
 _REPLAY_RECORD_SLACK: Final = 60
@@ -122,7 +123,9 @@ class DpopOptions:
         max_age: How old a proof's ``iat`` may be.
         max_future: How far ahead of the clock a proof's ``iat`` may be.
         nonce: Server nonces; none are asked for when omitted.
-        clock: The clock ``iat`` is judged on.
+        clock: The clock ``iat`` is judged on; a server passes its own clock
+            when this is ``None``, and :func:`verify_dpop_proof` uses the
+            system clock.
 
     """
 
@@ -130,17 +133,19 @@ class DpopOptions:
     max_age: timedelta = timedelta(seconds=60)
     max_future: timedelta = timedelta(seconds=5)
     nonce: DpopNonceOptions | None = None
-    clock: Clock = field(default=SYSTEM_CLOCK)
+    clock: Clock | None = None
 
     def __post_init__(self) -> None:
         """Check the window.
 
         Raises:
-            ValueError: When ``max_age`` or ``max_future`` is negative.
+            ValueError: When ``max_age`` or ``max_future`` is negative or
+                longer than a day.
 
         """
-        if self.max_age < timedelta(0) or self.max_future < timedelta(0):
-            raise ValueError("max_age and max_future must not be negative")
+        for window in (self.max_age, self.max_future):
+            if not timedelta(0) <= window <= _MAX_WINDOW:
+                raise ValueError("max_age and max_future must be between zero and one day")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -292,7 +297,12 @@ def _assert_claims(
     payload: Mapping[str, object], target: DpopProofTarget, options: DpopOptions
 ) -> None:
     jti, htm, htu, iat = (payload.get(name) for name in ("jti", "htm", "htu", "iat"))
-    if not isinstance(jti, str) or not jti or len(jti) > _MAX_JTI_LENGTH:
+    # Count UTF-16 code units, as the reference's string length does.
+    if (
+        not isinstance(jti, str)
+        or not jti
+        or len(jti.encode("utf-16-le", "surrogatepass")) // 2 > _MAX_JTI_LENGTH
+    ):
         raise InvalidDpopProofError("DPoP proof jti is invalid")
     if htm != target.method or not isinstance(htm, str):
         raise InvalidDpopProofError("DPoP proof htm does not match")
@@ -300,7 +310,7 @@ def _assert_claims(
         raise InvalidDpopProofError("DPoP proof htu does not match")
     if not is_number(iat):
         raise InvalidDpopProofError("DPoP proof iat is invalid")
-    now = epoch_milliseconds(options.clock.now()) / 1000
+    now = epoch_milliseconds((options.clock or SYSTEM_CLOCK).now()) / 1000
     issued = float(cast("float", iat))
     if (
         issued < now - options.max_age.total_seconds()

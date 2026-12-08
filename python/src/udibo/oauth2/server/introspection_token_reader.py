@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from udibo.oauth2.basic_auth import encode_basic_auth
 from udibo.oauth2.defaults import DEFAULT_MAX_RESPONSE_BYTES
+from udibo.oauth2.errors import ServerError
 from udibo.oauth2.http import Request
 from udibo.oauth2.models import (
     ActorClaim,
@@ -120,14 +121,14 @@ class IntrospectionTokenReader(ClosingReader, Generic[ClientT, UserT]):
         Raises:
             TemporarilyUnavailableError: When the endpoint is unreachable,
                 times out or answers 5xx.
-            ServerError: When it answers 4xx or something that is not JSON.
+            ServerError: When it answers 4xx, or something that is not a JSON object.
 
         """
         if is_secret_placeholder(access_token):
             return None
         answer = await self._introspect(access_token)
         if not isinstance(answer, dict):
-            return None
+            raise ServerError("token introspection response is not a JSON object")
         data = cast("dict[str, object]", answer)
         if data.get("active") is not True:
             return None

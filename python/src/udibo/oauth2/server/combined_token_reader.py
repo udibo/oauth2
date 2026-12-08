@@ -34,6 +34,9 @@ class CombinedTokenReader(Generic[ClientT, UserT]):
     to ``introspection``. Routing only picks the reader: each still verifies
     the token in full, and a JWT the JWT reader refuses is not retried by
     introspection.
+
+    It does not own the two readers: close each one that created its own
+    transport.
     """
 
     __slots__ = ("_introspection", "_jwt", "_jwt_types")

@@ -48,15 +48,23 @@ def check_max_bytes(value: int, option: str) -> int:
 class OwnedTransport:
     """A transport given by the application, or a default one this reader owns and closes."""
 
-    __slots__ = ("_given", "_owned")
+    __slots__ = ("_closed", "_given", "_owned")
 
     def __init__(self, transport: HttpTransport | None) -> None:
         """Use ``transport``, or create an :class:`AiohttpTransport` on first use."""
         self._given = transport
         self._owned: AiohttpTransport | None = None
+        self._closed = False
 
     def get(self) -> HttpTransport:
-        """Return the transport to send with."""
+        """Return the transport to send with.
+
+        Raises:
+            RuntimeError: When the reader was closed.
+
+        """
+        if self._closed:
+            raise RuntimeError("the reader was closed")
         if self._given is not None:
             return self._given
         if self._owned is None:
@@ -65,6 +73,7 @@ class OwnedTransport:
 
     async def aclose(self) -> None:
         """Close the default transport if one was created; never the application's."""
+        self._closed = True
         owned, self._owned = self._owned, None
         if owned is not None:
             await owned.aclose()
