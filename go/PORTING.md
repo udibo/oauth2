@@ -422,8 +422,9 @@ verification, recovery-code rotation and disabling MFA. The host supplies an
 recovery hashes in one transaction. Disabling removes both factors together.
 Redemption and rotation compare the active secret inside the write, including
 when two requests use different service instances. The memory adapter implements
-these operations as well as the shared low-level store contract. The existing
-boolean `identity.MFA` convenience methods now require the same atomic store.
+these operations as well as the shared low-level store contract. There is no
+boolean convenience wrapper: one built a new service, and so a new attempt
+limiter, for every call, which left TOTP guessing unlimited.
 Only `MFAService.ConfirmEnrollment` returns the plaintext recovery set.
 A configured limiter covers both confirmation and verification. A successful
 verification remains spent if resetting the limiter fails.
