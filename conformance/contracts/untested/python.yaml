@@ -232,18 +232,8 @@ ids:
   - token-reader/exposes-expiry-date-token-carries
   - token-reader/resolves-undefined-tokens-cannot-validate
   # token-rotation
-  - token-rotation/refuses-rotate-member-family-revoked
-  - token-rotation/leaves-no-live-member-family
-  - token-rotation/leaves-no-live-member-code
-  - token-rotation/leaves-no-live-member-users
-  - token-rotation/revokes-successor-rotation-committed-before
-  - token-rotation/gives-concurrent-rotations-refresh-token
-  - token-rotation/refuses-second-rotation-starts-first
   - token-rotation/answers-refresh-loses-claim-concurrent
   - token-rotation/answers-replay-arrives-rotation-held
-  - token-rotation/does-not-hold-rotation-another
-  - token-rotation/leaves-parent-live-persists-nothing
-  - token-rotation/rolls-claim-back-insert-fails
   - token-rotation/independent-handles/rotates-token-after-writer-closes
   - token-rotation/independent-handles/one-successor-n-handles
   - token-rotation/independent-handles-not-covered

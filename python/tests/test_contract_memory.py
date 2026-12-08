@@ -8,6 +8,7 @@ from typing import ClassVar
 from tests._locking_stores import (
     locking_code_exchange_services,
     locking_device_code_exchange_services,
+    locking_rotation_services,
 )
 from udibo.oauth2 import Client, User
 from udibo.oauth2.clock import Clock
@@ -42,6 +43,9 @@ from udibo.oauth2.testing.contract import (
     DeviceCodeExchangeServices,
     TokenGeneratorContract,
     TokenPolicyContract,
+    TokenRotationBarriers,
+    TokenRotationContract,
+    TokenRotationServices,
     TokenStoreContract,
     TokenStoreServices,
     UserServiceContract,
@@ -211,3 +215,28 @@ class TestLockingDeviceCodeExchange(
         self, barriers: DeviceCodeExchangeBarriers
     ) -> DeviceCodeExchangeServices[Client, User]:
         return locking_device_code_exchange_services(barriers)
+
+
+class TestMemoryTokenRotation(_CodeExchangeRegistration, TokenRotationContract[Client, User]):
+    """MemoryTokenStore claims and inserts in one synchronous step, so it cannot be held."""
+
+    rotate_awaits_barrier: ClassVar[bool] = False
+
+    async def make_services(
+        self, barriers: TokenRotationBarriers
+    ) -> TokenRotationServices[Client, User]:
+        users, clients = _services()
+        return TokenRotationServices(
+            user_service=users,
+            client_service=clients,
+            token_store=MemoryTokenStore(client_service=clients, user_service=users),
+        )
+
+
+class TestLockingTokenRotation(_CodeExchangeRegistration, TokenRotationContract[Client, User]):
+    """A store that awaits between its claim and its insert, held there by the barrier."""
+
+    async def make_services(
+        self, barriers: TokenRotationBarriers
+    ) -> TokenRotationServices[Client, User]:
+        return locking_rotation_services(barriers)

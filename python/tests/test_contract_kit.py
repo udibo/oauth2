@@ -429,3 +429,51 @@ def test_fails_a_device_code_exchange_whose_claim_survives_a_failed_insert(
         """,
         ["test_rolls_the_claim_back_when_the_insert_fails"],
     )
+
+
+def test_fails_a_rotation_that_commits_into_a_family_revoked_while_held(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        from udibo.oauth2.testing import MemoryTokenStore
+        from udibo.oauth2.testing.contract import TokenRotationContract, TokenRotationServices
+        from tests.test_contract_memory import _CodeExchangeRegistration
+
+        class Broken(MemoryTokenStore[Client, User]):
+            def __init__(self, *, barriers, **kwargs):
+                super().__init__(**kwargs)
+                self.barriers = barriers
+
+            async def rotate(self, current, successor, /):
+                digest = sha256_hash(current.refresh_token.expose())
+                prepared = self._prepare(successor)
+                stored = self._by_refresh.pop(digest, None)
+                if stored is None or stored.family_id in self._revoked_families:
+                    return None
+                self._by_access.pop(stored.access_token_hash, None)
+                self._revoked[digest] = stored
+                await self.barriers.after_claim()
+                self._by_refresh[prepared.refresh_token_hash] = prepared
+                self._by_access[prepared.access_token_hash] = prepared
+                return successor
+
+        class TestBroken(_CodeExchangeRegistration, TokenRotationContract[Client, User]):
+            async def make_services(self, barriers):
+                users, clients = _services()
+                return TokenRotationServices(
+                    user_service=users,
+                    client_service=clients,
+                    token_store=Broken(
+                        barriers=barriers, client_service=clients, user_service=users
+                    ),
+                )
+        """,
+        [
+            "test_family_revoked_during_a_rotation",
+            "test_code_replayed_during_a_rotation",
+            "test_users_tokens_revoked_during_a_rotation",
+            "test_rolls_the_claim_back_when_the_insert_fails",
+        ],
+    )
