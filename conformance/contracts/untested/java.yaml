@@ -2,18 +2,6 @@
 # The Java gate (ContractCoverageTest in java/testing) fails when an id is neither tagged
 # nor listed here, when a tag names no listed id, and when a listed id is tagged.
 ids:
-  # authorization-code-service: udibo/oauth2#742
-  - authorization-code-service/generatecode-returns-unique-strings
-  - authorization-code-service/expiresat-returns-future-date
-  - authorization-code-service/save-get-round-trips-authorization
-  - authorization-code-service/preserves-exact-resource-through-save
-  - authorization-code-service/preserves-actor-through-save
-  - authorization-code-service/get-returns-undefined-unknown-code
-  - authorization-code-service/get-finds-nothing-by-placeholder-code
-  - authorization-code-service/revoke-deletes-code-string
-  - authorization-code-service/revoke-returns-false-unknown-code
-  - authorization-code-service/revoke-answers-false-code-already
-  - authorization-code-service/revoke-claims-saved-code-exactly
   # code-exchange: udibo/oauth2#742
   - code-exchange/claims-code-saves-token-call
   - code-exchange/keeps-codes-resource-token-saves
