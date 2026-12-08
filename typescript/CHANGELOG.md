@@ -1,3 +1,9 @@
+## [0.114.4](https://github.com/udibo/oauth2/compare/0.114.3...0.114.4) (2026-12-08)
+
+### Bug Fixes
+
+* throttle mail flows by default and close the remaining round-1 review findings ([#799](https://github.com/udibo/oauth2/issues/799)) ([07526d6](https://github.com/udibo/oauth2/commit/07526d6cde7175489828c2ccf1c97d1c8655976c)), closes [#797](https://github.com/udibo/oauth2/issues/797)
+
 ## [0.114.3](https://github.com/udibo/oauth2/compare/0.114.2...0.114.3) (2026-12-08)
 
 ### Bug Fixes
