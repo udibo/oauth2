@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths: ["rust/**"]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -44,6 +45,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          # Each workspace crate depends on the one published seconds before it,
+          # which `registry.global-min-publish-age` would refuse. Third-party
+          # versions still come from Cargo.lock, which `release-age` checks.
+          CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE: allow
 
   release-pr:
     name: Open or update the Rust release pull request
