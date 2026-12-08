@@ -1,0 +1,160 @@
+# External sign-in: Google, Apple, GitHub and any OpenID provider
+
+Let users sign in to your app with an account they already have elsewhere. `external.Flow` runs the redirect to the provider and back, checks the answer, and hands you a verified `external.Profile`. It stores nothing: you keep one small value between the two requests, and you decide what the profile means for your accounts.
+
+This builds on [Add login over your database](add-login.md). External sign-in is one more way for your sign-in page to find out who the user is.
+
+## How the pieces fit
+
+| Piece | Who writes it | What it does |
+| --- | --- | --- |
+| An `external.Provider` | The module | A connector: OpenID Connect, Google, Apple, GitHub, Discord, or plain OAuth 2.0 |
+| `external.Flow` | The module | Builds the redirect, checks the callback, redeems the code |
+| `external.Transient` | You keep it | The attempt's `state`, PKCE verifier and nonce, between the two requests |
+| An identities table | You | Maps `(provider, subject)` to your users |
+| Your session | You | Starts once you have resolved the profile to an account |
+
+## Configure a provider
+
+Register your app with the provider first. You get a client ID and secret, and you register your callback URL, such as `https://example.com/auth/google/callback`.
+
+| Provider | Constructor |
+| --- | --- |
+| Any OpenID Connect provider, by its issuer | `external.NewOIDCProvider(external.OIDCOptions{...})` |
+| Google | `external.NewGoogleProvider(external.GoogleOptions{...})` |
+| Sign in with Apple | `external.NewAppleProvider(external.AppleOptions{...})` |
+| GitHub | `external.NewGitHubProvider(external.GitHubOptions{...})` |
+| Discord | `external.NewDiscordProvider(external.DiscordOptions{...})` |
+| Another plain OAuth 2.0 provider | `external.NewOAuth2Provider(external.OAuth2Options{...})` with its endpoints and a profile mapper |
+
+The OpenID Connect provider reads the issuer's discovery document, verifies the ID token's signature, issuer, audience, expiry and nonce, and uses PKCE. Give each provider a distinct `ID`; the ID is how you key identities. Client secrets are `oauth2.Secret` values.
+
+### Sign in with Apple
+
+Apple signs the client secret with your developer key instead of issuing a fixed one. `AppleOptions` embeds `AppleClientSecretOptions` (Team ID, Key ID, Services ID and the `.p8` key) and signs a fresh secret as needed. Apple sends the user's name only on the first sign-in, so save it then.
+
+## The two routes
+
+Each provider needs a start route and a callback route. The start route keeps the transient in a sealed cookie and redirects. The callback route reads the cookie back, clears it, and finishes. This program runs both against a test provider:
+
+<!-- example: docs/external_example_test.go/ExampleFlow -->
+```go
+// ExampleFlow signs a user in with an OpenID Connect provider. The start
+// route seals the attempt's transient into a cookie value, and the callback
+// opens it again.
+func ExampleFlow() {
+	ctx := context.Background()
+	clock := func() time.Time { return time.Unix(1800000000, 0) }
+	const callback = "https://app.example/auth/corp/callback"
+	provider := corpIdentityProvider(ctx, clock, callback)
+
+	corp, err := external.NewOIDCProvider(external.OIDCOptions{
+		ID: "corp", DisplayName: "Example Corp", Issuer: "https://issuer.example",
+		ClientID: "app", ClientSecret: oauth2.MustSecret("app-secret"),
+		Clock: clock, Transport: provider.HTTPClient.Transport,
+	})
+	if err != nil {
+		panic(err)
+	}
+	cookieKey, err := oauthcrypto.DeriveSealKey([]byte("a 32-byte secret from your secret manager"), "external-sign-in")
+	if err != nil {
+		panic(err)
+	}
+	flow, err := external.NewFlow(external.Options{Provider: corp, Clock: clock})
+	if err != nil {
+		panic(err)
+	}
+
+	// GET /auth/corp: set the cookie (HttpOnly, Secure, SameSite=Lax, scoped
+	// to the callback, Max-Age 600) and redirect to started.URL.
+	started, err := flow.Start(ctx, external.StartOptions{RedirectURI: callback})
+	if err != nil {
+		panic(err)
+	}
+	cookie, err := cookieKey.SealJSON(started.Transient.Stored())
+	if err != nil {
+		panic(err)
+	}
+
+	// The provider signs the user in and redirects back to the callback.
+	approval, err := provider.Authorize(ctx, started.URL, nil)
+	if err != nil {
+		panic(err)
+	}
+	approval.Body.Close()
+	back, err := url.Parse(approval.Header.Get("Location"))
+	if err != nil {
+		panic(err)
+	}
+
+	// GET /auth/corp/callback: clear the cookie first, then open it and finish.
+	opened, err := cookieKey.OpenJSON(cookie)
+	if err != nil {
+		panic(err)
+	}
+	var stored external.StoredTransient
+	if err := json.Unmarshal(opened, &stored); err != nil {
+		panic(err)
+	}
+	transient, err := stored.Restore()
+	if err != nil {
+		panic(err)
+	}
+	profile, err := flow.Finish(ctx, back.Query(), transient)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(profile.Provider, profile.Subject)
+	// Output: corp alex
+}
+```
+
+`Finish` checks that the transient belongs to this provider and is younger than ten minutes (`Options.MaxTransientAge`). It compares the callback's `state`, rejects an `iss` that is not the provider's (RFC 9207), and redeems the code with the PKCE verifier. The transient's stored form holds the verifier as plain text, so only ever write it sealed.
+
+## Keep the transient safe
+
+The transient is not a credential, but it is the defense against someone completing a sign-in in your user's browser, so treat its cookie like one:
+
+- **Sealed.** `oauthcrypto.SealKey.SealJSON` encrypts and authenticates it under a key derived with `oauthcrypto.DeriveSealKey` from a secret you keep in your secret manager.
+- **`HttpOnly`, `Secure`, and scoped** to the callback path. Use `SameSite=Lax`: the provider redirects back with a top-level GET, which `Strict` would drop.
+- **Short-lived,** with a `Max-Age` no longer than the flow's ten minutes.
+- **One use.** Clear it at the top of the callback, before any branch can return.
+
+## Resolve the profile to an account
+
+`external.Profile` carries `Provider`, `Subject`, `Email`, `EmailVerified`, display fields, and the provider's `Raw` claims. Two rules decide what to do with it.
+
+**Key identities by `(Provider, Subject)`, never by email.** `Subject` is the provider's stable ID for the user. Email addresses change and get reassigned, and from a provider you don't control they are just a string it chose to send. Keep a separate identities table with a unique constraint on `(provider, subject)`, so one user can hold several sign-in methods.
+
+**Treat `EmailVerified: false` as untrusted.** It is `true` only when the provider positively said the address is verified.
+
+That gives three cases:
+
+1. The `(provider, subject)` pair is already in your identities table: sign in that user.
+2. No identity, and no user with that email: create the user and the identity, if you allow sign-up this way.
+3. No identity, but a user with that email exists: link automatically only when the provider verified the email **and** your user's email is verified. Otherwise refuse, and ask the user to sign in with their existing method and connect the provider from their account settings.
+
+Linking on an unverified address, on either side, hands the account to anyone who can make a provider claim the victim's email. Also notify the account owner whenever a sign-in method is attached, and start user-initiated linking from a same-origin `POST`, not a `GET`.
+
+A resolved user has passed the first factor. Put them through your MFA gate before the session starts (see [Add MFA](add-mfa.md)).
+
+## Trust only configured providers
+
+Configure providers in code or deployment settings. Never let a request choose an issuer, a profile endpoint or the linking rule.
+
+## When it goes wrong
+
+Every failure is an `*external.Error`. Its `Code` says whose problem it is:
+
+- `Configuration`: a deployment bug, such as a bad issuer, failed discovery, or a callback routed to the wrong provider's flow. Alert an operator; retrying won't help.
+- `ProviderError`, `InvalidCallback`, `StateMismatch`, `TransientExpired`, `NonceMismatch`: this attempt failed. Log the message on the server and show the user one plain "something went wrong, try again".
+
+Don't show the provider's error text to the user. A user pressing Cancel (`access_denied`) and a wrong redirect registration both arrive as `ProviderError`, and only one of them is the user's business.
+
+## Before going live
+
+- Register exact callback URLs with each provider.
+- Seal the transient cookie, scope it to the callback, and clear it on use.
+- Key identities by `(provider, subject)` under a unique constraint.
+- Link accounts only on verified emails on both sides.
+- Send external sign-ins through your MFA gate.

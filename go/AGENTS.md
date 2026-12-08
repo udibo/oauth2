@@ -10,6 +10,8 @@ This directory is the Go port of `@udibo/oauth2`, the module `github.com/udibo/o
 | `oauthtest`, `oauthtest/tenant` | Test issuer, manual clock, fixtures and the fake Udibo tenant |
 | `contracttest` | Shared store contracts, each case tagged `[contract:<id>]` |
 | `docs` | Guides; their code blocks are the tested examples (`docs/docs_test.go`) |
+| `examples` | Three runnable programs, each with a README and tests |
+| `skills/udibo-oauth2-go` | The agent skill; the release job moves its version and pins |
 | `cmd/conformance-server`, `cmd/udibo-oauth2` | Conformance harness and the CLI |
 | `internal/secretflow` | Static check that no `Secret` reaches an interface conversion outside print paths |
 
