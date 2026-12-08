@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOnlyShippedGoFilesCanRelease(t *testing.T) {
@@ -76,5 +77,20 @@ func TestNotesListReleasedCommitsBySection(t *testing.T) {
 	}
 	if strings.Contains(p.Notes, "more") {
 		t.Fatal("listed a test commit")
+	}
+}
+
+func TestChangelogPutsTheNewReleaseFirst(t *testing.T) {
+	date := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	first := withEntry("", &plan{Tag: "go/v0.4.3", Notes: "### Bug fixes\n\n- a (11111111)\n"}, date)
+	want := "# Changelog\n\n## [v0.4.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.4.3) (2026-12-08)\n\n### Bug fixes\n\n- a (11111111)\n"
+	if first != want {
+		t.Fatalf("first entry %q", first)
+	}
+	second := withEntry(first, &plan{Tag: "go/v0.5.0", Notes: "### Features\n\n- b (22222222)\n"}, date)
+	want = "# Changelog\n\n## [v0.5.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.0) (2026-12-08)\n\n### Features\n\n- b (22222222)\n\n" +
+		"## [v0.4.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.4.3) (2026-12-08)\n\n### Bug fixes\n\n- a (11111111)\n"
+	if second != want {
+		t.Fatalf("second entry %q", second)
 	}
 }

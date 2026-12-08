@@ -2,12 +2,14 @@
 // main since the last go/v* tag, the way the TypeScript release does: only
 // commits that change a file the module ships count, and their conventional
 // commit types choose the bump. Run from go/; it prints JSON with the tag
-// and release notes, or nothing to release.
+// and release notes, or nothing to release. With -changelog it also adds the
+// release to the top of that changelog file.
 package main
 
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type bump int
@@ -221,10 +224,26 @@ func run(head string) (*plan, error) {
 	return next(last, commits), nil
 }
 
+const changelogTitle = "# Changelog\n"
+
+// withEntry returns changelog with the release added above every earlier one.
+func withEntry(changelog string, p *plan, date time.Time) string {
+	version := strings.TrimPrefix(p.Tag, "go/")
+	entry := fmt.Sprintf("## [%s](https://github.com/udibo/oauth2/releases/tag/go%%2F%s) (%s)\n\n%s",
+		version, version, date.Format("2006-01-02"), p.Notes)
+	earlier := strings.TrimLeft(strings.TrimPrefix(changelog, changelogTitle), "\n")
+	if earlier == "" {
+		return changelogTitle + "\n" + entry
+	}
+	return changelogTitle + "\n" + entry + "\n" + earlier
+}
+
 func main() {
+	changelog := flag.String("changelog", "", "changelog file to add the release to")
+	flag.Parse()
 	head := "HEAD"
-	if len(os.Args) > 1 {
-		head = os.Args[1]
+	if flag.NArg() > 0 {
+		head = flag.Arg(0)
 	}
 	p, err := run(head)
 	if err != nil {
@@ -233,6 +252,17 @@ func main() {
 	}
 	if p == nil {
 		return
+	}
+	if *changelog != "" {
+		existing, err := os.ReadFile(*changelog)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(*changelog, []byte(withEntry(string(existing), p, time.Now().UTC())), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(p); err != nil {
 		fmt.Fprintln(os.Stderr, err)

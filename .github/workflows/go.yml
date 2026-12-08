@@ -93,6 +93,9 @@ jobs:
     name: Tag the Go module release
     needs: [test, fuzz]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # The release environment holds DEPLOY_KEY, which pushes the changelog
+    # commit to main the way semantic-release does for TypeScript.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -104,7 +107,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           fetch-depth: 0
-          persist-credentials: false
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
@@ -112,18 +115,34 @@ jobs:
       - name: Decide the next version
         id: plan
         run: |
-          go run ./internal/release "$GITHUB_SHA" > "$RUNNER_TEMP/plan.json"
+          go run ./internal/release -changelog CHANGELOG.md "$GITHUB_SHA" > "$RUNNER_TEMP/plan.json"
           if [ -s "$RUNNER_TEMP/plan.json" ]; then
             echo "tag=$(jq -r .tag "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
             jq -r .notes "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/notes.md"
           fi
+      # [skip ci] keeps the changelog commit from starting another release. If
+      # main moved since this run started, the push fails and the next push to
+      # main releases instead, as with TypeScript.
+      - name: Commit the changelog
+        id: commit
+        if: steps.plan.outputs.tag != ''
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore(release): $TAG [skip ci]"
+          git push origin HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Tag and publish the GitHub release
         if: steps.plan.outputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Go ${TAG#go/}" \
             -F body=@"$RUNNER_TEMP/notes.md" -f make_latest=false > /dev/null
       - name: Ask the Go module proxy to fetch the release
