@@ -88,7 +88,7 @@ ids:
   - dpop-replay-store/spends-distinct-keys-independently
   - dpop-replay-store/lets-exactly-concurrent-spends-key
   - dpop-replay-store/spends-key-again-once-record
-  # dpop-token-storage: udibo/oauth2#738
+  # dpop-token-storage: udibo/oauth2#742 (server TokenStore, with token-store)
   - dpop-token-storage/keeps-bound-tokens-confirmation-through
   - dpop-token-storage/reads-token-saved-without-confirmation
   # identity-user-store: udibo/oauth2#745

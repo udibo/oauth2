@@ -297,10 +297,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
 | `VerifyIssuerOptions` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `createDpopProof` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `DpopKey` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `DpopProofClaims` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `generateDpopKey` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `createDpopProof` | DpopKey.proof(method, target, accessToken, nonce, clock) | Available |
+| `DpopKey` | DpopKey (ES256; generate() or fromJwk(privateJwk); thumbprint()) | Available |
+| `DpopProofClaims` | the arguments of DpopKey.proof | Available |
+| `generateDpopKey` | DpopKey.generate() | Available |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | MemoryDiscoveryCache.DEFAULT_MAX_ENTRIES | Available |
 | `DEFAULT_DISCOVERY_TTL_MS` | MemoryDiscoveryCache.DEFAULT_TTL (Duration) | Available |
 | `DiscoveryCache` | DiscoveryCache (interface; resolve(issuer, Loader) throws Exception) | Available |
