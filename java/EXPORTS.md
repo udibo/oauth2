@@ -597,10 +597,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `HonoResourceServerConstructor` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `HonoResourceServer` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `HonoResourceServerVariables` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OAUTH2_CONTEXT_KEY` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `HonoResourceServerConstructor` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `HonoResourceServer` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `HonoResourceServerVariables` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `OAUTH2_CONTEXT_KEY` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
 
 ## `@udibo/oauth2/hono/authorization-server`
 
@@ -685,13 +685,13 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `ExpressResourceServerConstructor` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ExpressResourceServer` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ExpressMiddleware` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ExpressNextFunction` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ExpressRequestLike` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `ExpressResponseLike` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
-| `OAUTH2_CONTEXT_KEY` | Pending | [#739](https://github.com/udibo/oauth2/issues/739) |
+| `ExpressResourceServerConstructor` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `ExpressResourceServer` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `ExpressMiddleware` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `ExpressNextFunction` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `ExpressRequestLike` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `ExpressResponseLike` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `OAUTH2_CONTEXT_KEY` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
 
 ## `@udibo/oauth2/express/authorization-server`
 
