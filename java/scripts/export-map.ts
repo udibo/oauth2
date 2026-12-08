@@ -70,6 +70,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
   if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
   if (specifier.includes("/identity")) return ["Pending", issue(745)];
+  if (file === "client/check.ts") return ["Pending", issue(739)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];
   if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
     return ["Pending", issue(739)];
