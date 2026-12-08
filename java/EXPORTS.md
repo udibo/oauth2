@@ -307,27 +307,27 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DiscoveryCacheEntry` | DiscoveryEntry (record; metadata is the JSON text, Instant.MAX never expires) | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
 | `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache.Builder | Available |
-| `AuthenticatedEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `ErrorEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `LoggedOutEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `OAuth2ClientEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `OAuth2ClientEventListener` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `TokenRefreshedEvent` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `AuthenticatedEvent` | ClientEvent.Authenticated (tokens without the refresh token) | Available |
+| `ErrorEvent` | ClientEvent.Failed | Available |
+| `LoggedOutEvent` | ClientEvent.LoggedOut (Reason USER or INVALID_GRANT) | Available |
+| `OAuth2ClientEvent` | ClientEvent (sealed interface) | Available |
+| `OAuth2ClientEventListener` | Consumer<ClientEvent> passed to ClientSession.subscribe or ClientEvents.subscribe | Available |
+| `TokenRefreshedEvent` | ClientEvent.TokenRefreshed (tokens without the refresh token) | Available |
 | `AuthRequestRecord` | AuthRequestRecord (record; maxAge is a Presence<Long>, createdAt an Instant) | Available |
 | `AuthRequestStorage` | AuthRequestStorage (interface; methods throw Exception) | Available |
 | `MemoryAuthRequestStorage` | MemoryAuthRequestStorage (clear() removes only expired records, as Go's does) | Available |
 | `MemoryAuthRequestStorageOptions` | MemoryAuthRequestStorage.Builder (lifetime is AuthRequestRecord.LIFETIME) | Available |
-| `MemoryRefreshTokenStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `MemoryTokenStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `RefreshTokenStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `restoreAuthRequestRecord` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `restoreTokenBundle` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `StoredAuthRequestRecord` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `storedAuthRequestRecord` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `StoredTokenBundle` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `storedTokenBundle` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `TokenBundle` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
-| `TokenStorage` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `MemoryRefreshTokenStorage` | MemoryClientCredentialStore | Available |
+| `MemoryTokenStorage` | MemoryClientCredentialStore, or DirectClient.newSession for a session kept in memory | Available |
+| `RefreshTokenStorage` | ClientCredentialStore and ClientCredentialLease (the lease holds the whole ClientToken) | Available |
+| `restoreAuthRequestRecord` | The application's deserializer builds an AuthRequestRecord | Language-specific |
+| `restoreTokenBundle` | The application's deserializer builds a ClientToken | Language-specific |
+| `StoredAuthRequestRecord` | An AuthRequestStorage persists AuthRequestRecord with the application's own serializer; core has no object mapper | Language-specific |
+| `storedAuthRequestRecord` | The application's serializer reads the AuthRequestRecord record | Language-specific |
+| `StoredTokenBundle` | A ClientCredentialStore persists ClientToken with the application's own serializer; core has no object mapper | Language-specific |
+| `storedTokenBundle` | The application's serializer reads the ClientToken record (Secret.expose for each credential) | Language-specific |
+| `TokenBundle` | ClientToken | Available |
+| `TokenStorage` | ClientCredentialStore and ClientCredentialLease (DirectClient.openSession) | Available |
 | `isSecretPlaceholder` | Secret.isPlaceholder(String) | Available |
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |

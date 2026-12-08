@@ -922,14 +922,63 @@ public final class DirectClient {
       HttpRequest request, String resourceOrigin, ClientToken token) throws Exception {
     HttpResponse response = sendResource(request, resourceOrigin, token);
     Secret refreshToken = token.refreshToken();
-    if (response.status() != 401
-        || refreshToken == null
-        || !Challenges.reportsError(
-            response.headers().all("WWW-Authenticate"), token.tokenType(), "invalid_token")) {
+    if (refreshToken == null || !needsRefresh(response, token)) {
       return new ResourceResponse(response, token);
     }
     ClientToken rotated = refresh(refreshToken, null);
     return new ResourceResponse(sendResource(request, resourceOrigin, rotated), rotated);
+  }
+
+  Clock clock() {
+    return clock;
+  }
+
+  /** True when a resource answered 401 with an {@code invalid_token} challenge for the token. */
+  static boolean needsRefresh(HttpResponse response, ClientToken token) {
+    return response.status() == 401
+        && token.refreshToken() != null
+        && Challenges.reportsError(
+            response.headers().all("WWW-Authenticate"), token.tokenType(), "invalid_token");
+  }
+
+  /** The key a session opened on {@code store} under {@code sessionId} stores credentials at. */
+  ClientCredentialKey credentialKey(String sessionId) {
+    DpopKey key = dpopKey;
+    return new ClientCredentialKey(
+        sessionId,
+        issuer,
+        clientId,
+        endpoints.get("token_endpoint"),
+        key == null ? null : key.thumbprint());
+  }
+
+  /**
+   * A session for one user that holds its own pending sign-in and credentials in memory. Use it for
+   * a single-user application such as a CLI or a desktop app; a server keeps each user's
+   * credentials in a {@link ClientCredentialStore} with {@link #openSession}.
+   *
+   * @return a new signed-out session
+   */
+  public ClientSession newSession() {
+    return new ClientSession(this, null, null);
+  }
+
+  /**
+   * Opens or restores a named session whose credentials live in {@code store}. Each operation
+   * reloads the committed credential under the store's lease, so instances sharing the store see
+   * each other's sign-ins, refreshes and logouts.
+   *
+   * @param store where the credentials live; it must protect them at rest
+   * @param sessionId the application's id for the user's session
+   * @return the session, with its stored credential loaded
+   * @throws IllegalArgumentException when {@code sessionId} is empty
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the store fails
+   */
+  public ClientSession openSession(ClientCredentialStore store, String sessionId) throws Exception {
+    ClientSession session = new ClientSession(this, store, credentialKey(sessionId));
+    session.readToken();
+    return session;
   }
 
   /** Waits between device token polls. */

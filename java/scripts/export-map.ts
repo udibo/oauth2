@@ -81,6 +81,17 @@ const implemented: Record<string, string> = {
   MemoryAuthRequestStorageOptions: "MemoryAuthRequestStorage.Builder (lifetime is AuthRequestRecord.LIFETIME)",
   runAuthRequestStorageContractTests: "udibo-oauth2-testing: implement testing.contract.AuthRequestStorageContract (JUnit test interface)",
   AuthRequestStorageContractOptions: "AuthRequestStorageContract.newStorage(), atomicTake(), clearScope(), independentHandles(), openHandle(), closeHandle() and clock()",
+  OAuth2ClientEvent: "ClientEvent (sealed interface)",
+  AuthenticatedEvent: "ClientEvent.Authenticated (tokens without the refresh token)",
+  TokenRefreshedEvent: "ClientEvent.TokenRefreshed (tokens without the refresh token)",
+  LoggedOutEvent: "ClientEvent.LoggedOut (Reason USER or INVALID_GRANT)",
+  ErrorEvent: "ClientEvent.Failed",
+  OAuth2ClientEventListener: "Consumer<ClientEvent> passed to ClientSession.subscribe or ClientEvents.subscribe",
+  TokenBundle: "ClientToken",
+  TokenStorage: "ClientCredentialStore and ClientCredentialLease (DirectClient.openSession)",
+  RefreshTokenStorage: "ClientCredentialStore and ClientCredentialLease (the lease holds the whole ClientToken)",
+  MemoryTokenStorage: "MemoryClientCredentialStore, or DirectClient.newSession for a session kept in memory",
+  MemoryRefreshTokenStorage: "MemoryClientCredentialStore",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
@@ -93,6 +104,12 @@ const languageSpecific: Record<string, string> = {
   toArrayBuffer: "Java passes byte[] directly",
   sealJson: "Seal.seal over the bytes of the application's own JSON serializer; core has no object mapper",
   unsealJson: "Seal.unseal, then the application's own JSON deserializer; core has no object mapper",
+  StoredTokenBundle: "A ClientCredentialStore persists ClientToken with the application's own serializer; core has no object mapper",
+  storedTokenBundle: "The application's serializer reads the ClientToken record (Secret.expose for each credential)",
+  restoreTokenBundle: "The application's deserializer builds a ClientToken",
+  StoredAuthRequestRecord: "An AuthRequestStorage persists AuthRequestRecord with the application's own serializer; core has no object mapper",
+  storedAuthRequestRecord: "The application's serializer reads the AuthRequestRecord record",
+  restoreAuthRequestRecord: "The application's deserializer builds an AuthRequestRecord",
 };
 
 function issue(n: number): string {
