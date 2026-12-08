@@ -28,7 +28,8 @@ The release job depends on these:
    only an OIDC token minted in that environment. Keep the release secrets there, not at
    the repository level, where every workflow on every branch can read them.
 1. The `DEPLOY_KEY` semantic-release pushes the release commit and tag with,
-   stored as a secret of the `release` environment. GitHub does not issue one:
+   stored as a secret of the `release` environment. The Go and Rust release
+   jobs push their changelog commits with the same key. GitHub does not issue one:
    a deploy key is an SSH keypair you generate, whose public half is registered
    on the repository and whose private half becomes the secret. To replace it,
    generate a new pair, register it, and store it in the environment:
