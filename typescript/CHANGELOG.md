@@ -1,3 +1,17 @@
+## [0.116.0](https://github.com/udibo/oauth2/compare/0.115.0...0.116.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **testing:** runTokenRotationContractTests (and the Rust, Go, Python
+and Java rotation contract suites) has a new case. A token store whose
+revoke can miss a rotation in flight (answering false before the
+rotated-out tombstone is visible, or removing a token a rotation has
+claimed while it still commits) now fails it.
+
+### Bug Fixes
+
+* **testing:** check that a revoke racing a rotation leaves the family revocable ([#875](https://github.com/udibo/oauth2/issues/875)) ([f195a09](https://github.com/udibo/oauth2/commit/f195a097f2c1ed080659f161c6613691537a47ff))
+
 ## [0.115.0](https://github.com/udibo/oauth2/compare/0.114.10...0.115.0) (2026-12-09)
 
 ### Features
