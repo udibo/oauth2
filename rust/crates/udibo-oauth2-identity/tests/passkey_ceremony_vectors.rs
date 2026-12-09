@@ -171,26 +171,67 @@ fn replay(case: &Case) -> Value {
     }
 }
 
-#[test]
-fn replays_the_shared_passkey_ceremony_vectors() {
+fn cases() -> Vec<Case> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../conformance/vectors/passkey-ceremonies.json"
     );
     let file: File = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert!(!file.cases.is_empty());
-    let mut failures = Vec::new();
-    for case in &file.cases {
-        let answer = replay(case);
-        let (Value::Object(actual), Value::Object(expected)) = (&answer, &case.expected) else {
-            unreachable!()
-        };
-        if expected
-            .iter()
-            .any(|(key, value)| actual.get(key) != Some(value))
-        {
-            failures.push(format!("{}: got {answer}", case.name));
+    file.cases
+}
+
+fn failure(case: &Case) -> Option<String> {
+    let answer = replay(case);
+    let (Value::Object(actual), Value::Object(expected)) = (&answer, &case.expected) else {
+        unreachable!()
+    };
+    expected
+        .iter()
+        .any(|(key, value)| actual.get(key) != Some(value))
+        .then(|| format!("{}: got {answer}", case.name))
+}
+
+#[test]
+fn replays_the_shared_passkey_ceremony_vectors() {
+    let failures: Vec<String> = cases().iter().filter_map(failure).collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The `vectors` each rule in `spec/passkeys.yaml` names, read line by line:
+/// the file is flat YAML written by hand.
+fn rule_vectors() -> Vec<(String, Vec<String>)> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/passkeys.yaml");
+    let mut rules: Vec<(String, Vec<String>)> = Vec::new();
+    let mut in_vectors = false;
+    for line in std::fs::read_to_string(path).unwrap().lines() {
+        if let Some(id) = line.strip_prefix("  - id: ") {
+            rules.push((id.trim().to_owned(), Vec::new()));
+            in_vectors = false;
+        } else if line == "    vectors:" {
+            in_vectors = true;
+        } else if let (true, Some(name)) = (in_vectors, line.strip_prefix("      - ")) {
+            rules.last_mut().unwrap().1.push(name.trim().to_owned());
+        } else {
+            in_vectors = false;
         }
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    rules
+}
+
+#[test]
+fn follows_the_spec_rules_that_name_vectors() {
+    let cases = cases();
+    let mut checked = 0;
+    for (rule, names) in rule_vectors() {
+        for name in names {
+            let case = cases
+                .iter()
+                .find(|case| case.name == name)
+                .unwrap_or_else(|| panic!("{rule}: no ceremony vector {name}"));
+            assert_eq!(failure(case), None, "{rule}");
+            checked += 1;
+        }
+    }
+    assert!(checked >= 17, "read {checked} rule vectors");
 }

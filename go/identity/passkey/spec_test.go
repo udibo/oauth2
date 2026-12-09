@@ -46,7 +46,10 @@ func TestPasskeySpec(t *testing.T) {
 			Name  string
 			Value any
 		}
-		Rules []struct{ ID string }
+		Rules []struct {
+			ID      string
+			Vectors []string
+		}
 	}
 	testvectors.LoadSpec(t, "../../../spec", "passkeys.yaml", &spec)
 
@@ -109,6 +112,9 @@ func TestPasskeySpec(t *testing.T) {
 	}
 	for _, r := range spec.Rules {
 		probe, ok := probes[r.ID]
+		if !ok && len(r.Vectors) > 0 {
+			probe, ok = passkey.ReplayNamedVectors(r.Vectors), true
+		}
 		if !ok {
 			t.Errorf("no Go probe for rule %s", r.ID)
 			continue

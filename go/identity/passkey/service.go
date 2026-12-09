@@ -1,7 +1,10 @@
 package passkey
 
 import (
+	"bytes"
 	"github.com/udibo/oauth2/go/identity"
+	"io"
+	"strconv"
 
 	"context"
 	"crypto/rand"
@@ -347,7 +350,7 @@ func (s *Service) finishRegistration(ctx context.Context, ceremony, session, use
 		return nil, ErrInvalid
 	}
 	var client protocol.CollectedClientData
-	if json.Unmarshal(raw, &client) != nil || !s.allowedClient(client) || client.Verify(c.Value, protocol.CreateCeremony, s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
+	if !strictJSON(raw) || json.Unmarshal(raw, &client) != nil || !s.allowedClient(client) || client.Verify(c.Value, protocol.CreateCeremony, s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
 		return nil, ErrInvalid
 	}
 	raw, err = enc.DecodeString(reply.Response.Attestation)
@@ -371,8 +374,13 @@ func (s *Service) finishRegistration(ctx context.Context, ceremony, session, use
 	if enc.EncodeToString(data.AttData.CredentialID) != reply.ID {
 		return nil, ErrInvalid
 	}
+	// go-webauthn re-encodes the key, so take the bytes the authenticator sent.
+	publicKey, ok := s.sentKey(authData[55+len(data.AttData.CredentialID):])
+	if !ok {
+		return nil, ErrInvalid
+	}
 	a := data.AttData.AAGUID
-	cred := Credential{ID: reply.ID, RPID: c.RPID, UserID: user, PublicKey: data.AttData.CredentialPublicKey, Counter: data.Counter, Transports: slices.Clone(reply.Response.Transports), Name: credentialName(name), MultiDevice: data.Flags.HasBackupEligible(), BackedUp: data.Flags.HasBackupState(), AAGUID: fmt.Sprintf("%x-%x-%x-%x-%x", a[:4], a[4:6], a[6:8], a[8:10], a[10:]), CreatedAt: s.opts.Clock()}
+	cred := Credential{ID: reply.ID, RPID: c.RPID, UserID: user, PublicKey: publicKey, Counter: data.Counter, Transports: slices.Clone(reply.Response.Transports), Name: credentialName(name), MultiDevice: data.Flags.HasBackupEligible(), BackedUp: data.Flags.HasBackupState(), AAGUID: fmt.Sprintf("%x-%x-%x-%x-%x", a[:4], a[4:6], a[6:8], a[8:10], a[10:]), CreatedAt: s.opts.Clock()}
 	added, err := s.opts.Store.Add(ctx, cred, s.opts.Limit)
 	if err != nil {
 		return nil, err
@@ -452,6 +460,9 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 	if err != nil {
 		return nil, ErrInvalid
 	}
+	if !strictJSON(p.Raw.AssertionResponse.ClientDataJSON) {
+		return nil, ErrInvalid
+	}
 	id := base64.RawURLEncoding.EncodeToString(p.RawID)
 	if id == "" || p.ID != id {
 		return nil, ErrInvalid
@@ -496,4 +507,163 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 	updated.BackedUp = data.Flags.HasBackupState()
 	updated.LastUsedAt = &usedAt
 	return &Verification{UserID: cred.UserID, CredentialID: id, UserVerified: data.Flags.HasUserVerified(), Credential: updated}, nil
+}
+
+// strictJSON reports whether raw is one JSON value in which no object names
+// a member twice and no string escapes a lone surrogate, so every parser
+// reads the same client data.
+func strictJSON(raw []byte) bool {
+	if !pairedSurrogates(raw) {
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	var value func() bool
+	value = func() bool {
+		t, err := d.Token()
+		if err != nil {
+			return false
+		}
+		switch t {
+		case json.Delim('{'):
+			seen := map[string]bool{}
+			for d.More() {
+				k, err := d.Token()
+				name, ok := k.(string)
+				if err != nil || !ok || seen[name] {
+					return false
+				}
+				seen[name] = true
+				if !value() {
+					return false
+				}
+			}
+			_, err = d.Token()
+			return err == nil
+		case json.Delim('['):
+			for d.More() {
+				if !value() {
+					return false
+				}
+			}
+			_, err = d.Token()
+			return err == nil
+		}
+		return true
+	}
+	if !value() {
+		return false
+	}
+	_, err := d.Token()
+	return err == io.EOF
+}
+
+// sentKey returns the COSE key at the start of rest as the authenticator
+// encoded it, refusing integers and lengths not in their shortest form.
+func (s *Service) sentKey(rest []byte) ([]byte, bool) {
+	var key cbor.RawMessage
+	after, err := s.decoder.UnmarshalFirst(rest, &key)
+	if err != nil {
+		return nil, false
+	}
+	raw := rest[:len(rest)-len(after)]
+	end, ok := shortestItem(raw, 0, 0)
+	return slices.Clone(raw), ok && end == len(raw)
+}
+
+// shortestItem walks the CBOR item at i and returns where it ends, or false
+// when a head is not in its shortest form, a length is indefinite, or the
+// item is a tag or nested deeper than 16.
+func shortestItem(b []byte, i, depth int) (int, bool) {
+	if i >= len(b) || depth > 16 {
+		return 0, false
+	}
+	major, info := b[i]>>5, b[i]&31
+	i++
+	var n uint64
+	switch {
+	case info < 24:
+		n = uint64(info)
+	case info <= 27:
+		size := 1 << (info - 24)
+		if i+size > len(b) {
+			return 0, false
+		}
+		for _, c := range b[i : i+size] {
+			n = n<<8 | uint64(c)
+		}
+		i += size
+		if major != 7 && (info == 24 && n < 24 || info > 24 && n < 1<<(8*(size/2))) {
+			return 0, false
+		}
+	default:
+		return 0, false
+	}
+	switch major {
+	case 0, 1, 7:
+		return i, true
+	case 2, 3:
+		if n > uint64(len(b)-i) {
+			return 0, false
+		}
+		return i + int(n), true
+	case 4, 5:
+		if major == 5 {
+			n *= 2
+		}
+		for ; n > 0; n-- {
+			var ok bool
+			if i, ok = shortestItem(b, i, depth+1); !ok {
+				return 0, false
+			}
+		}
+		return i, true
+	}
+	return 0, false
+}
+
+// pairedSurrogates reports whether every \\u escape of a UTF-16 surrogate in
+// raw's strings is a high surrogate followed by a low one.
+func pairedSurrogates(raw []byte) bool {
+	inString, wantLow := false, false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if !inString {
+			inString = c == '"'
+			continue
+		}
+		low := false
+		switch {
+		case c == '"':
+			inString = false
+		case c == '\\' && i+1 < len(raw) && raw[i+1] == 'u':
+			if i+6 > len(raw) {
+				return false
+			}
+			code, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 16)
+			if err != nil {
+				return false
+			}
+			i += 5
+			switch {
+			case code >= 0xd800 && code < 0xdc00:
+				if wantLow {
+					return false
+				}
+				wantLow = true
+				continue
+			case code >= 0xdc00 && code < 0xe000:
+				if !wantLow {
+					return false
+				}
+				low = true
+			}
+		case c == '\\':
+			i++
+		}
+		if wantLow && !low {
+			return false
+		}
+		wantLow = false
+	}
+	return !wantLow
 }

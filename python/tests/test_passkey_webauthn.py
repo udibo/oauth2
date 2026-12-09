@@ -665,13 +665,19 @@ def test_replays_the_shared_passkey_spec() -> None:
         "authentication_user_verification": "preferred",
         "attestation": "none",
     }
-    assert {rule["id"] for rule in spec["rules"]} == {
+    assert {rule["id"] for rule in spec["rules"] if "vectors" not in rule} == {
         "backup-eligibility-unchanged",
         "unrequested-attestation-ignored",
         "rsa-key-size",
         "relying-party-origins",
         "cross-origin-refused",
         "user-verification-required",
+    }
+    assert {rule["id"] for rule in spec["rules"] if "vectors" in rule} == {
+        "well-formed-attestation-object",
+        "credential-key-as-sent",
+        "strict-client-data",
+        "es256-strict-der",
     }
 
 

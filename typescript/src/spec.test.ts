@@ -55,6 +55,10 @@ import { ID_TOKEN_EXPIRY_LEEWAY_SECONDS } from "./identity/external/_shared.ts";
 import { ID_TOKEN_CLOCK_TOLERANCE_SECONDS } from "./client/_id-token.ts";
 import { TestPasskeyAuthenticator } from "./testing/passkey-authenticator.ts";
 import {
+  passkeyCeremonyVectors,
+  replayPasskeyCeremony,
+} from "./_test_passkey-ceremonies.ts";
+import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -145,7 +149,7 @@ const metadataSpec = readSpec<MetadataFile>("metadata.yaml");
 const passkeysSpec = readSpec<{
   algorithms: { default: PasskeyAlgorithm[]; opt_in: PasskeyAlgorithm[] };
   defaults: DefaultSpec[];
-  rules: { id: string }[];
+  rules: { id: string; vectors?: string[] }[];
 }>("passkeys.yaml");
 type ExpiryCase =
   | {
@@ -1466,6 +1470,19 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
       ).toEqual({ valid: false, reason: "invalid" });
     },
   };
+
+  const ceremonyVectors = passkeyCeremonyVectors();
+  for (const rule of passkeysSpec.rules) {
+    if (rule.vectors === undefined || rule.id in ruleProbes) continue;
+    const named = rule.vectors;
+    ruleProbes[rule.id] = async () => {
+      for (const name of named) {
+        const c = ceremonyVectors.find((v) => v.name === name);
+        assert(c, `no ceremony vector ${name}`);
+        assert.deepInclude(await replayPasskeyCeremony(c), c.expected, name);
+      }
+    };
+  }
 
   it("has a probe for every rule", () => {
     expect(Object.keys(ruleProbes).toSorted(byText)).toEqual(

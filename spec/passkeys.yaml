@@ -84,3 +84,52 @@ rules:
       flag is refused with the failure reason "invalid". Turning it on
       locks out stored passkeys whose authenticator cannot verify the user.
     reference: https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion
+  - id: well-formed-attestation-object
+    rule: >-
+      The attestation object is exactly one CBOR item: definite lengths, no
+      tags, no map key twice, nested at most 16 deep, and nothing after it.
+      Integers and lengths need not be in their shortest form there. Any
+      other attestation object is refused with the failure reason "invalid".
+    reference: https://www.w3.org/TR/webauthn-3/#sctn-attestation
+    vectors:
+      - registration-cbor-duplicate-key
+      - registration-cbor-indefinite-length-map
+      - registration-cbor-non-minimal-length
+      - registration-cbor-tag
+      - registration-cbor-trailing-bytes
+      - registration-cbor-huge-declared-length
+      - registration-cbor-deep-nesting
+  - id: credential-key-as-sent
+    rule: >-
+      The credential public key is stored as the authenticator encoded it,
+      entry order included. A key whose integers or lengths are not in their
+      shortest form is refused with the failure reason "invalid".
+    reference: https://www.w3.org/TR/webauthn-3/#sctn-encoded-credPubKey-examples
+    vectors:
+      - registration-cose-key-non-minimal-integer
+      - registration-cose-key-entries-reordered
+  - id: strict-client-data
+    rule: >-
+      clientDataJSON is UTF-8 JSON with no byte-order mark, no object that
+      names a member twice and no string that escapes a lone surrogate, in
+      both ceremonies; members it does not know are ignored and escaped
+      characters compare by value. Any other is refused with the failure
+      reason "invalid", so no two parsers can read different client data.
+    reference: https://www.w3.org/TR/webauthn-3/#clientdatajson-verification
+    vectors:
+      - registration-client-data-duplicate-key
+      - registration-client-data-byte-order-mark
+      - registration-client-data-lone-surrogate
+      - registration-client-data-extra-field
+      - registration-client-data-escaped-origin
+  - id: es256-strict-der
+    rule: >-
+      An ES256 assertion signature is strict ASN.1 DER: a sequence with a
+      short-form length, two positive integers in their shortest form, and
+      nothing after it. Any other encoding is refused with the failure
+      reason "invalid", even when r and s would verify.
+    reference: https://www.w3.org/TR/webauthn-3/#sctn-signature-attestation-types
+    vectors:
+      - assertion-der-integer-padded
+      - assertion-der-long-form-length
+      - assertion-der-trailing-bytes
