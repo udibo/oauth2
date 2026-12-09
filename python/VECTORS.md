@@ -11,13 +11,15 @@ Every file in `conformance/vectors/` is either replayed by a Python test, row by
 - `bff-cookie-header.json`: `tests/test_bff_cookies.py`; `bff-proxy-url.json`: `tests/test_bff_proxy.py`; `bff-session-cookie.json`: `tests/test_bff_session_store.py`; `bff-auth-request-cookie.json`: `tests/test_bff_auth_request_store.py`
 - `jws.json`: `sign` and `signature_valid` in `tests/test_crypto.py`, `accepted` in `tests/test_token_readers.py`
 - `passkey-ceremonies.json`: `tests/test_passkey_ceremony_vectors.py`
+- `check-answer.json`: `tests/test_check_vectors.py`, which also checks every `spec/check.yaml` rule is exercised
 
 ## Not yet replayed
 
-- `check-answer.json` ([#708](https://github.com/udibo/oauth2/issues/708))
+None.
 
 ## Spec files not yet checked
 
 Each `spec/*.yaml` file is loaded by a test that compares the package with it, or listed here.
 
-- `check.yaml` ([#708](https://github.com/udibo/oauth2/issues/708))
+None.
+
