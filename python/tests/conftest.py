@@ -11,9 +11,11 @@ only shrink. The static tag check is ``node typescript/scripts/contract-coverage
 
 from __future__ import annotations
 
+import os
 from collections.abc import Generator
 
 import pytest
+from hypothesis import HealthCheck, settings
 
 from tests._contract_coverage import (
     coverage_problems,
@@ -21,6 +23,13 @@ from tests._contract_coverage import (
     ledger_ids,
     listed_contract_ids,
 )
+
+# Property tests: a short run in CI, many more examples in the nightly fuzz job.
+settings.register_profile("ci", max_examples=300, deadline=None)
+settings.register_profile(
+    "nightly", max_examples=20_000, deadline=None, suppress_health_check=[HealthCheck.too_slow]
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))
 
 _PASSED = pytest.StashKey[set[str]]()
 _SEEN = pytest.StashKey[set[str]]()
