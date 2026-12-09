@@ -341,7 +341,9 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, f
 	}
 	replaced, err := s.o.Users.ReplaceCredential(ctx, id, hash, next, legacy)
 	if err != nil {
-		return false, err
+		// The password is proven; a failed rehash or upgrade write only
+		// leaves the old hash in place for the next sign-in.
+		return true, ctx.Err()
 	}
 	if !replaced {
 		return s.verifyCurrent(ctx, id, password)

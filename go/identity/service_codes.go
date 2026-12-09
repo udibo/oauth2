@@ -45,16 +45,18 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 	if err != nil {
 		return err
 	}
-	event := IdentityEvent{Kind: "signin_code.requested", Email: email}
-	if found {
-		event.UserID = u.UserID()
-	}
-	s.emit(ctx, event)
+	unmailed := IdentityEvent{Kind: "signin_code.requested", Email: email}
 	if !found {
+		s.emit(ctx, unmailed)
 		return nil
 	}
 	address, err := s.o.Users.EmailOf(ctx, u)
-	if err != nil || strings.TrimSpace(address) == "" || u.UserID() == "" {
+	if err != nil {
+		s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code", Error: err.Error()})
+		return ctx.Err()
+	}
+	if strings.TrimSpace(address) == "" || u.UserID() == "" {
+		s.emit(ctx, unmailed)
 		return ctx.Err()
 	}
 	_, err = m.OTP.request(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
@@ -62,12 +64,13 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 	})
 	if err != nil {
 		var delivery *codeDeliveryError
-		if errors.As(err, &delivery) {
-			s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Hook: "sendSignInCode", Error: delivery.Error(), Invalidated: delivery.invalidated})
-		} else {
+		if !errors.As(err, &delivery) {
 			s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code", Error: err.Error()})
+			return ctx.Err()
 		}
+		s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Hook: "sendSignInCode", Error: delivery.Error(), Invalidated: delivery.invalidated})
 	}
+	s.emit(ctx, IdentityEvent{Kind: "signin_code.requested", Email: email, UserID: u.UserID()})
 	return ctx.Err()
 }
 
