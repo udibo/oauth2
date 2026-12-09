@@ -54,6 +54,18 @@ final class Claims {
     return found;
   }
 
+  /** The {@code act} claim of an actor chain (RFC 8693 section 4.1). */
+  static Map<String, Object> actorJson(ActorClaim actor) {
+    Map<String, Object> out = new java.util.LinkedHashMap<>();
+    out.put("sub", actor.sub());
+    out.put("client_id", actor.clientId());
+    ActorClaim inner = actor.act();
+    if (inner != null) {
+      out.put("act", actorJson(inner));
+    }
+    return out;
+  }
+
   /** An RFC 8693 {@code act} chain, or null without one; throws when it is malformed. */
   static @Nullable ActorClaim actor(@Nullable Object value, int depth) {
     if (value == null) {

@@ -88,6 +88,9 @@ public final class AuthorizationServer<
   private final int maxBodyBytes;
   private final List<String> promptValuesSupported;
   private final RedirectUris.@Nullable IsPublicSuffix isPublicSuffix;
+  private final @Nullable RotatedOutRevocationHook<C, U> onRotatedOutRevocation;
+  private final @Nullable IntrospectionPolicy<C, U> canIntrospectToken;
+  private final @Nullable IntrospectionClaims<C, U> introspectionClaims;
 
   private AuthorizationServer(Builder<C, U, S> b) {
     this.resolver = b.resolver;
@@ -104,6 +107,9 @@ public final class AuthorizationServer<
     this.maxBodyBytes = b.maxBodyBytes;
     this.promptValuesSupported = b.promptValuesSupported;
     this.isPublicSuffix = b.isPublicSuffix;
+    this.onRotatedOutRevocation = b.onRotatedOutRevocation;
+    this.canIntrospectToken = b.canIntrospectToken;
+    this.introspectionClaims = b.introspectionClaims;
   }
 
   /**
@@ -707,6 +713,259 @@ public final class AuthorizationServer<
     return target.redirect();
   }
 
+  /**
+   * Handles a token revocation request ({@code POST /revoke}, RFC 7009).
+   *
+   * <p>A client revokes only its own tokens: a token issued to another client is left alone. A
+   * refresh token that rotation already replaced revokes its family, when it was issued to the
+   * authenticated client, and the server reports it to the {@code onRotatedOutRevocation} hook; the
+   * same check runs when a live refresh token's revocation loses a race with its rotation. The
+   * answer is always 200 for the token, so the endpoint is no oracle; a malformed request (wrong
+   * method or content type, no {@code token}, or a repeated {@code token}, {@code token_type_hint},
+   * {@code client_id} or {@code client_secret}) is {@code invalid_request}. {@code token_type_hint}
+   * orders the lookup rather than restricting it.
+   *
+   * @param request the request
+   * @return an empty 200, or the error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public HttpResponse handleRevocationRequest(HttpRequest request) throws InterruptedException {
+    try {
+      ClientRequest<C, S> begun = beginClientRequest(request);
+      C client = begun.client().client();
+      String token = begun.body().first("token");
+      if (token == null) {
+        throw invalidRequest("token parameter required");
+      }
+      String hint = begun.body().first("token_type_hint");
+      TokenStore<C, U> tokenService = begun.context().services().tokenService();
+      FixedAnswer.run(() -> {
+        ResolvedToken<C, U> resolved = resolveToken(tokenService, token, hint);
+        if (resolved == null) {
+          revokeRotatedOutFamily(tokenService, token, client);
+        } else if (resolved.token().client().id().equals(client.id())) {
+          boolean revoked = tokenService.revoke(token, resolved.type());
+          if (!revoked && resolved.type() == TokenTypeHint.REFRESH_TOKEN) {
+            revokeRotatedOutFamily(tokenService, token, client);
+          }
+        }
+        return null;
+      });
+      return HttpResponse.of(200, HttpHeaders.EMPTY, new byte[0]);
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return clientAuthErrorResponse(request, OAuth2Exception.from(e));
+    }
+  }
+
+  /**
+   * Handles a token introspection request ({@code POST /introspect}, RFC 7662).
+   *
+   * <p>A public client is refused with {@code invalid_client}. The {@code canIntrospectToken}
+   * policy decides which tokens a confidential client may inspect; without one, every confidential
+   * client may inspect any token. An unknown, expired or refused token answers only {@code
+   * {"active":false}}. Access and refresh tokens both introspect, and {@code token_type_hint}
+   * orders the lookup. An active access token carries {@code token_type}; a refresh token carries
+   * none, and its {@code exp} is its own expiry. A token with a user carries {@code sub} (the
+   * user's id) and {@code username} when the user has one; a token with no user carries neither,
+   * even when {@code introspectionClaims} returns them.
+   *
+   * @param request the request
+   * @return the introspection response, or the error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public HttpResponse handleIntrospectionRequest(HttpRequest request) throws InterruptedException {
+    try {
+      ClientRequest<C, S> begun = beginClientRequest(request);
+      if (!begun.client().method().authenticated()) {
+        throw OAuth2Exception.of(
+            ErrorCode.Standard.INVALID_CLIENT, "a public client cannot introspect tokens");
+      }
+      String token = begun.body().first("token");
+      if (token == null) {
+        throw invalidRequest("token parameter required");
+      }
+      String hint = begun.body().first("token_type_hint");
+      FixedAnswer.Answer<Map<String, Object>> answered =
+          FixedAnswer.run(() -> introspect(begun.client().client(), token, hint, begun.context()));
+      Map<String, Object> response =
+          answered == null || answered.value() == null ? Map.of("active", false) : answered.value();
+      return HttpResponse.of(
+          200,
+          HttpHeaders.of(
+              "Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "no-store", "Pragma", "no-cache"),
+          Json.write(response).getBytes(StandardCharsets.UTF_8));
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return clientAuthErrorResponse(request, OAuth2Exception.from(e));
+    }
+  }
+
+  private Map<String, Object> introspect(
+      C client, String value, @Nullable String hint, AuthorizationServerContext<S> context)
+      throws Exception {
+    ResolvedToken<C, U> resolved = resolveToken(context.services().tokenService(), value, hint);
+    if (resolved == null) {
+      return Map.of("active", false);
+    }
+    Token<C, U> token = resolved.token();
+    Instant expiresAt =
+        resolved.refresh() != null
+            ? resolved.refresh().refreshTokenExpiresAt()
+            : token.accessTokenExpiresAt();
+    IntrospectionPolicy<C, U> policy = canIntrospectToken;
+    if (Expiry.isStoredExpired(expiresAt, clock.instant(), Duration.ZERO)
+        || (policy != null && !policy.canIntrospect(client, token, resolved.type()))) {
+      return Map.of("active", false);
+    }
+    Map<String, Object> response = new LinkedHashMap<>();
+    response.put("active", true);
+    response.put("client_id", token.client().id());
+    if (resolved.type() == TokenTypeHint.ACCESS_TOKEN) {
+      response.put("token_type", token.confirmation() != null ? "DPoP" : "Bearer");
+    }
+    if (token.resource() != null) {
+      response.put("aud", token.resource());
+    }
+    ActorClaim actor = token.actor();
+    if (actor != null) {
+      response.put("act", Claims.actorJson(actor));
+    }
+    TokenConfirmation confirmation = token.confirmation();
+    if (confirmation != null) {
+      response.put("cnf", Map.of("jkt", confirmation.jkt()));
+    }
+    if (token.scope() != null) {
+      response.put("scope", String.valueOf(token.scope()));
+    }
+    if (expiresAt != null) {
+      response.put("exp", Math.floorDiv(expiresAt.toEpochMilli(), 1000L));
+    }
+    if (context.issuer() != null) {
+      response.put("iss", context.issuer());
+    }
+    U user = token.user();
+    if (user != null) {
+      response.put("sub", user.id());
+      user.username()
+          .filter(name -> !name.isEmpty())
+          .ifPresent(name -> response.put("username", name));
+    }
+    IntrospectionClaims<C, U> claims = introspectionClaims;
+    if (claims == null) {
+      return response;
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    claims
+        .claims(token)
+        .forEach((name, claim) -> {
+          boolean reserved =
+              name.equals("act")
+                  || name.equals("cnf")
+                  || (user == null && (name.equals("sub") || name.equals("username")));
+          if (!reserved && claim != null) {
+            out.put(name, claim);
+          }
+        });
+    out.putAll(response);
+    return out;
+  }
+
+  /**
+   * A token the revocation and introspection endpoints found.
+   *
+   * @param token the access token, or the refresh token's record
+   * @param refresh the refresh token, when the value was one
+   * @param type which kind it was
+   */
+  private record ResolvedToken<C extends Client, U extends User>(
+      Token<C, U> token, @Nullable RefreshToken<C, U> refresh, TokenTypeHint type) {}
+
+  private static <C extends Client, U extends User> @Nullable ResolvedToken<C, U> resolveToken(
+      TokenStore<C, U> tokenService, String value, @Nullable String hint) throws Exception {
+    if (Secret.isPlaceholder(value)) {
+      return null;
+    }
+    boolean refreshFirst = "refresh_token".equals(hint);
+    if (refreshFirst) {
+      RefreshToken<C, U> refresh = tokenService.getRefreshToken(value);
+      if (refresh != null) {
+        return new ResolvedToken<>(refresh.token(), refresh, TokenTypeHint.REFRESH_TOKEN);
+      }
+    }
+    Token<C, U> token = tokenService.getToken(value);
+    if (token != null) {
+      return new ResolvedToken<>(token, null, TokenTypeHint.ACCESS_TOKEN);
+    }
+    if (refreshFirst) {
+      return null;
+    }
+    RefreshToken<C, U> refresh = tokenService.getRefreshToken(value);
+    return refresh == null
+        ? null
+        : new ResolvedToken<>(refresh.token(), refresh, TokenTypeHint.REFRESH_TOKEN);
+  }
+
+  private void revokeRotatedOutFamily(TokenStore<C, U> tokenService, String value, C client)
+      throws Exception {
+    if (Secret.isPlaceholder(value)) {
+      return;
+    }
+    RefreshToken<C, U> rotatedOut = tokenService.getRevokedRefreshToken(value);
+    if (rotatedOut == null
+        || rotatedOut.rotatedAt() == null
+        || rotatedOut.familyId() == null
+        || !rotatedOut.token().client().id().equals(client.id())) {
+      return;
+    }
+    String familyId = Objects.requireNonNull(rotatedOut.familyId());
+    boolean familyRevoked = tokenService.revokeFamily(familyId);
+    RotatedOutRevocationHook<C, U> hook = onRotatedOutRevocation;
+    if (hook == null) {
+      return;
+    }
+    try {
+      hook.onRevocation(
+          new RotatedOutRevocationEvent<>(
+              familyId, rotatedOut.token().client(), rotatedOut.token().user(), familyRevoked));
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "[udibo-oauth2] onRotatedOutRevocation hook failed: " + e.getClass().getName());
+    }
+  }
+
+  /**
+   * A client-authenticated request's parts.
+   *
+   * @param context the request's context
+   * @param body the form body
+   * @param client the authenticated client
+   */
+  private record ClientRequest<C extends Client, S>(
+      AuthorizationServerContext<S> context, Form body, AuthenticatedClient<C> client) {}
+
+  private ClientRequest<C, S> beginClientRequest(HttpRequest request) throws Exception {
+    if (!request.method().equals("POST")) {
+      throw invalidRequest("method must be POST");
+    }
+    if (!request.headers().first("content-type").orElse("").contains(FORM_MEDIA_TYPE)) {
+      throw invalidRequest("content-type header must be " + FORM_MEDIA_TYPE);
+    }
+    assertBodySize(request);
+    Form body = Form.parse(request.body());
+    assertSingletonParameters(
+        body, List.of("client_id", "client_secret", "token", "token_type_hint"));
+    AuthorizationServerContext<S> context = authorizationContext(request);
+    AuthenticatedClient<C> client =
+        ClientAuthentication.authenticateRequest(request, body, context.services().clientService());
+    return new ClientRequest<>(context, body, client);
+  }
+
   private void revokeUnbound(Token<C, U> token, S services) throws InterruptedException {
     try {
       services.tokenService().revoke(token.accessToken().expose(), TokenTypeHint.ACCESS_TOKEN);
@@ -872,6 +1131,61 @@ public final class AuthorizationServer<
   }
 
   /**
+   * Told when revoking a rotated-out refresh token revokes its family.
+   *
+   * @param <C> the application's client type
+   * @param <U> the application's user type
+   */
+  @FunctionalInterface
+  public interface RotatedOutRevocationHook<C extends Client, U extends User> {
+    /**
+     * Receives the event.
+     *
+     * @param event what was revoked
+     * @throws Exception on failure; it is logged and never changes the answer
+     */
+    void onRevocation(RotatedOutRevocationEvent<C, U> event) throws Exception;
+  }
+
+  /**
+   * Decides whether a client may introspect a token.
+   *
+   * @param <C> the application's client type
+   * @param <U> the application's user type
+   */
+  @FunctionalInterface
+  public interface IntrospectionPolicy<C extends Client, U extends User> {
+    /**
+     * Whether {@code client} may introspect {@code token}.
+     *
+     * @param client the authenticated, confidential client
+     * @param token the access token, or a refresh token's record
+     * @param tokenType the resolved kind, whatever the request's hint
+     * @return whether it may
+     * @throws Exception on failure, which fails the request closed
+     */
+    boolean canIntrospect(C client, Token<C, U> token, TokenTypeHint tokenType) throws Exception;
+  }
+
+  /**
+   * Adds members to an active introspection response.
+   *
+   * @param <C> the application's client type
+   * @param <U> the application's user type
+   */
+  @FunctionalInterface
+  public interface IntrospectionClaims<C extends Client, U extends User> {
+    /**
+     * The extra members for {@code token}; {@code null} values are left out.
+     *
+     * @param token the token
+     * @return the members
+     * @throws Exception on failure
+     */
+    Map<String, ? extends @Nullable Object> claims(Token<C, U> token) throws Exception;
+  }
+
+  /**
    * Resolves the context of each request.
    *
    * @param <S> the services type
@@ -909,6 +1223,9 @@ public final class AuthorizationServer<
     private int maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
     private List<String> promptValuesSupported = DEFAULT_PROMPT_VALUES_SUPPORTED;
     private RedirectUris.@Nullable IsPublicSuffix isPublicSuffix;
+    private @Nullable RotatedOutRevocationHook<C, U> onRotatedOutRevocation;
+    private @Nullable IntrospectionPolicy<C, U> canIntrospectToken;
+    private @Nullable IntrospectionClaims<C, U> introspectionClaims;
 
     private Builder(ContextResolver<S> resolver) {
       this.resolver = resolver;
@@ -1030,6 +1347,44 @@ public final class AuthorizationServer<
      */
     public Builder<C, U, S> isPublicSuffix(RedirectUris.IsPublicSuffix value) {
       this.isPublicSuffix = Objects.requireNonNull(value, "isPublicSuffix");
+      return this;
+    }
+
+    /**
+     * Sets the hook told when revoking a rotated-out refresh token revokes its family. A hook that
+     * throws is logged by class name and never changes the answer.
+     *
+     * @param value the hook
+     * @return this builder
+     */
+    public Builder<C, U, S> onRotatedOutRevocation(RotatedOutRevocationHook<C, U> value) {
+      this.onRotatedOutRevocation = Objects.requireNonNull(value, "onRotatedOutRevocation");
+      return this;
+    }
+
+    /**
+     * Sets the policy deciding which resolved, unexpired tokens a client may introspect. A refusal
+     * answers only {@code {"active":false}}; a failure fails the request closed. Without one, every
+     * confidential client may introspect any token.
+     *
+     * @param value the policy
+     * @return this builder
+     */
+    public Builder<C, U, S> canIntrospectToken(IntrospectionPolicy<C, U> value) {
+      this.canIntrospectToken = Objects.requireNonNull(value, "canIntrospectToken");
+      return this;
+    }
+
+    /**
+     * Sets the extra members an active introspection response carries. The response's own members
+     * win, {@code act} and {@code cnf} are never taken from it, and a token with no user never gets
+     * {@code sub} or {@code username} from it.
+     *
+     * @param value the claims source
+     * @return this builder
+     */
+    public Builder<C, U, S> introspectionClaims(IntrospectionClaims<C, U> value) {
+      this.introspectionClaims = Objects.requireNonNull(value, "introspectionClaims");
       return this;
     }
 
