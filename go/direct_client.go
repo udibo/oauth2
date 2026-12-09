@@ -56,7 +56,9 @@ type DirectClientOptions struct {
 	// IDTokenAlgorithms limits signature algorithms for ID and logout tokens.
 	// Nil selects ES256 and RS256. ML-DSA is opt-in on Go 1.27 and later.
 	IDTokenAlgorithms []string
-	// IDTokenKeys bypasses discovery for ID and logout token verification.
+	// IDTokenKeys bypasses discovery for ID and logout token verification. A
+	// client with a fixed AuthorizationEndpoint or DeviceAuthorizationEndpoint
+	// must set it, since those flows return ID tokens.
 	IDTokenKeys *IDTokenKeySet
 	// IDTokenClockTolerance is the leeway on an ID token's exp, and on how far
 	// ahead its iat and nbf may be. Zero selects DefaultIDTokenClockTolerance.
@@ -125,6 +127,9 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	}
 	if o.AuthorizationEndpoint != "" && o.Issuer == "" {
 		return nil, errors.New("a fixed authorization endpoint requires its issuer")
+	}
+	if (o.AuthorizationEndpoint != "" || o.DeviceAuthorizationEndpoint != "") && o.IDTokenKeys == nil {
+		return nil, errors.New("a fixed authorization or device authorization endpoint returns ID tokens, which must be verified: set IDTokenKeys to the issuer's JWKS")
 	}
 	if o.RequireAuthorizationResponseIssuer != nil && o.AuthorizationEndpoint == "" {
 		return nil, errors.New("issuer response override requires a fixed authorization endpoint")
@@ -525,18 +530,22 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 }
 
 func (c *DirectClient) exchangeResult(ctx context.Context, target string, form url.Values) (*ClientExchange, error) {
+	return c.exchangeResultWithOriginal(ctx, target, form, Secret{})
+}
+
+func (c *DirectClient) exchangeResultWithOriginal(ctx context.Context, target string, form url.Values, original Secret) (*ClientExchange, error) {
 	fields, err := c.request(ctx, target, form, 65536)
 	if err != nil {
 		return nil, err
 	}
-	t, err := c.parseIssuedToken(fields)
+	t, err := c.parseIssuedToken(ctx, fields, original)
 	if err != nil {
 		return nil, err
 	}
 	return &ClientExchange{Token: t, Raw: fields}, nil
 }
 
-func (c *DirectClient) parseIssuedToken(fields map[string]json.RawMessage) (*ClientToken, error) {
+func (c *DirectClient) parseIssuedToken(ctx context.Context, fields map[string]json.RawMessage, original Secret) (*ClientToken, error) {
 	var err error
 	if _, ok := fields["error"]; ok {
 		return nil, errors.New("error member in successful token response")
@@ -557,7 +566,7 @@ func (c *DirectClient) parseIssuedToken(fields map[string]json.RawMessage) (*Cli
 		if json.Unmarshal(raw, &t.IDToken) != nil || t.IDToken.IsEmpty() {
 			return nil, ErrInvalidIDToken
 		}
-		if err := c.validateIssuedIDToken(t.IDToken.Expose()); err != nil {
+		if err := c.validateIssuedIDToken(ctx, t.IDToken.Expose(), original); err != nil {
 			return nil, err
 		}
 	}

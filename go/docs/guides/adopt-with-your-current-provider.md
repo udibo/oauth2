@@ -26,7 +26,7 @@ Add tests for that behavior before the change and keep them passing through it. 
 
 ## An app that uses `golang.org/x/oauth2` or an OpenID Connect package
 
-Replace the client with `oauth2.DirectClient`, configured with the same issuer, client ID, secret and callback. It discovers the endpoints, sends PKCE and `state`, checks the `iss` in the callback, verifies the ID token with `VerifyIDToken`, and refreshes tokens with `Refresh` or `DoResourceWithRefresh`. Pass any provider-specific parameter, such as an `audience`, to `AuthorizeWithParams`.
+Replace the client with `oauth2.DirectClient`, configured with the same issuer, client ID, secret and callback. It discovers the endpoints, sends PKCE and `state`, checks the `iss` in the callback, verifies the ID token with `VerifyIDToken`, and refreshes tokens with `Refresh` or `DoResourceWithRefresh`. Pass any provider-specific parameter, such as an `audience`, to `AuthorizeWithParams`. It verifies the signature of every ID token a token response carries before returning it. A client that sets `AuthorizationEndpoint` or `DeviceAuthorizationEndpoint` instead of discovering them must also set `Issuer` and `IDTokenKeys` to the issuer's JWKS URL.
 
 A browser app with a Go backend should hold its tokens on the server: put the [BFF](add-sign-in.md) in front of it. That can come after phase A.
 

@@ -16,7 +16,7 @@ import (
 
 func TestBrowserCookieAndCallbackOptions(t *testing.T) {
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	c, e := oauth2.NewDirectClient(oauth2.DirectClientOptions{AuthRequestTTL: 20 * time.Minute, Issuer: "https://issuer.example", ClientID: "app", AuthorizationEndpoint: "https://issuer.example/authorize", TokenEndpoint: "https://issuer.example/token", Clock: clock})
+	c, e := oauth2.NewDirectClient(oauth2.DirectClientOptions{AuthRequestTTL: 20 * time.Minute, Issuer: "https://issuer.example", ClientID: "app", AuthorizationEndpoint: "https://issuer.example/authorize", IDTokenKeys: &oauth2.IDTokenKeySet{URL: "https://issuer.example/jwks"}, TokenEndpoint: "https://issuer.example/token", Clock: clock})
 	if e != nil {
 		t.Fatal(e)
 	}

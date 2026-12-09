@@ -14,7 +14,7 @@ func TestLoginOptionsPinIssuerAndOwnedParameters(t *testing.T) {
 	const origin = "https://preview.example"
 	const redirect = "https://app.example/cb"
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	opts := oauth2.DirectClientOptions{Issuer: issuer, AuthorizationEndpoint: "https://issuer.example/path?STATE=old&Request=spoof&bad.name=bad&brand=a&brand=b", AuthorizationParams: map[string]string{"prompt": "login", "ui_locales": "en"}, ClientID: "app", Clock: clock}
+	opts := oauth2.DirectClientOptions{Issuer: issuer, AuthorizationEndpoint: "https://issuer.example/path?STATE=old&Request=spoof&bad.name=bad&brand=a&brand=b", AuthorizationParams: map[string]string{"prompt": "login", "ui_locales": "en"}, IDTokenKeys: &oauth2.IDTokenKeySet{URL: "https://issuer.example/jwks"}, ClientID: "app", Clock: clock}
 	c, e := oauth2.NewDirectClient(opts)
 	if e != nil {
 		t.Fatal(e)

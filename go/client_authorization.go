@@ -282,7 +282,26 @@ func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh string, sco
 
 // RefreshResult preserves the original response even when the existing refresh
 // credential must be retained in the local token bundle.
-func (c *DirectClient) RefreshResult(ctx context.Context, refresh string, scope Scope) (result *ClientExchange, failure error) {
+func (c *DirectClient) RefreshResult(ctx context.Context, refresh string, scope Scope) (*ClientExchange, error) {
+	return c.RefreshWithOptions(ctx, refresh, RefreshExchangeOptions{Scope: scope})
+}
+
+// RefreshExchangeOptions are the optional inputs of a refresh exchange.
+type RefreshExchangeOptions struct {
+	// Scope narrows the access requested; empty keeps the granted scope.
+	Scope Scope
+	// IDToken is the ID token held from the earlier exchange. When set, an ID
+	// token in the refresh response must carry the same iss and sub (OpenID
+	// Connect Core 1.0 §12.2), or the refresh fails with ErrInvalidIDToken.
+	IDToken Secret
+}
+
+// RefreshWithOptions runs a refresh exchange and returns the whole response.
+// Pass the session's ID token in IDToken so a refreshed ID token is checked
+// against it.
+//
+//	next, err := client.RefreshWithOptions(ctx, session.RefreshToken.Expose(), oauth2.RefreshExchangeOptions{IDToken: session.IDToken})
+func (c *DirectClient) RefreshWithOptions(ctx context.Context, refresh string, o RefreshExchangeOptions) (result *ClientExchange, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if refresh == "" {
 		return nil, errors.New("missing refresh token")
@@ -292,10 +311,10 @@ func (c *DirectClient) RefreshResult(ctx context.Context, refresh string, scope 
 		return nil, err
 	}
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}
-	if scope.Present() {
-		form.Set("scope", scope.String())
+	if o.Scope.Present() {
+		form.Set("scope", o.Scope.String())
 	}
-	t, err := c.exchangeResult(ctx, target, form)
+	t, err := c.exchangeResultWithOriginal(ctx, target, form, o.IDToken)
 	if err != nil {
 		return nil, err
 	}

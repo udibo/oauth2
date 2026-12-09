@@ -41,10 +41,11 @@ func (h *Handler) withSessionToken(ctx context.Context, store SessionStore, cook
 			if token.RefreshToken.IsEmpty() {
 				return ErrSession
 			}
-			token, err = h.opts.Client.Refresh(ctx, token.RefreshToken.Expose())
+			exchange, err := h.opts.Client.RefreshWithOptions(ctx, token.RefreshToken.Expose(), oauth2.RefreshExchangeOptions{IDToken: session.Tokens.IDToken})
 			if err != nil {
 				return refreshFailure(ctx, l, err)
 			}
+			token = exchange.Token
 			if err = save(token); err != nil {
 				return err
 			}

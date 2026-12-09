@@ -151,7 +151,7 @@ const implemented: Record<string, string> = {
   AuthorizationRedirect: "AuthorizationRequest.URL and State", TokenResponse: "ClientToken and ClientExchange.Raw",
   AuthorizationCallbackResult: "ClientExchange from DirectClient.CallbackStoredResult",
   ExchangeOptions: "storage, browser binding and redirect parameters to DirectClient.CallbackStoredResult",
-  RefreshExchangeOptions: "scope and refresh credential passed to DirectClient.RefreshResult",
+  RefreshExchangeOptions: "RefreshExchangeOptions with DirectClient.RefreshWithOptions",
   ExchangeResult: "ClientExchange", IntrospectionResult: "map[string]json.RawMessage from DirectClient.Introspect",
   AuthorizedRequest: "*http.Request", DpopProofClaims: "method, target, access and nonce passed to DPoPKey.Proof",
   DEFAULT_DISCOVERY_TTL_MS: "DefaultDiscoveryTTL", DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: "DefaultDiscoveryCacheMaxEntries",

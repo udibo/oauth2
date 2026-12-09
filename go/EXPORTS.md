@@ -302,7 +302,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DirectClient` | DirectClient and its per-user ClientSession | Available |
 | `DirectClientOptions` | DirectClientOptions and ClientSession.ApplicationClient | Available |
 | `ExchangeOptions` | storage, browser binding and redirect parameters to DirectClient.CallbackStoredResult | Available |
-| `RefreshExchangeOptions` | scope and refresh credential passed to DirectClient.RefreshResult | Available |
+| `RefreshExchangeOptions` | RefreshExchangeOptions with DirectClient.RefreshWithOptions | Available |
 | `ExchangeResult` | ClientExchange | Available |
 | `IntrospectionResult` | map[string]json.RawMessage from DirectClient.Introspect | Available |
 | `LoginOptions` | LoginOptions and StoredAuthorizationOptions | Available |
