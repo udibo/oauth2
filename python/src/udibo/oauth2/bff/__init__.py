@@ -32,6 +32,12 @@ from udibo.oauth2.bff.options import (
     SessionRead,
     VerifyLogoutToken,
 )
+from udibo.oauth2.bff.proxy import (
+    DEFAULT_PROXY_FORWARD_HEADERS,
+    DEFAULT_PROXY_LIMITS,
+    DEFAULT_PROXY_MAX_REQUEST_BYTES,
+    BffProxy,
+)
 from udibo.oauth2.bff.session_store import (
     DEFAULT_SESSION_MAX_AGE,
     BackchannelLogoutStore,
@@ -54,6 +60,9 @@ __all__ = [
     "DEFAULT_BACKCHANNEL_MAX_BODY_BYTES",
     "DEFAULT_LOGIN_STATE_TTL",
     "DEFAULT_MAX_PENDING",
+    "DEFAULT_PROXY_FORWARD_HEADERS",
+    "DEFAULT_PROXY_LIMITS",
+    "DEFAULT_PROXY_MAX_REQUEST_BYTES",
     "DEFAULT_REFRESH_SKEW",
     "DEFAULT_SESSION_MAX_AGE",
     "MAX_COOKIE_AGE",
@@ -67,6 +76,7 @@ __all__ = [
     "BffCookieOptions",
     "BffCsrfOptions",
     "BffPaths",
+    "BffProxy",
     "BoundedSessionStore",
     "CookieJar",
     "CookieOptions",

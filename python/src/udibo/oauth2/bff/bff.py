@@ -10,12 +10,12 @@ import json
 import logging
 import math
 import re
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal, TypeAlias, cast, overload
 
-from ada_url import URLSearchParams
+from ada_url import URL, URLSearchParams
 
 from udibo.oauth2 import _json
 from udibo.oauth2._url import parse_url
@@ -30,6 +30,13 @@ from udibo.oauth2.bff._middleware import (
     AttachTokenMiddleware,
     ProtectMiddleware,
     RequireScopeMiddleware,
+)
+from udibo.oauth2.bff._proxy import (
+    ProxyPathError,
+    ProxyRoute,
+    is_invalid_token_challenge,
+    resolve_forward_headers,
+    resolve_proxy_url,
 )
 from udibo.oauth2.bff._rotated import RotatedCookies
 from udibo.oauth2.bff.auth_request_store import AuthRequestStorageFactory
@@ -49,6 +56,7 @@ from udibo.oauth2.bff.options import (
     SessionMode,
     SessionRead,
 )
+from udibo.oauth2.bff.proxy import DEFAULT_PROXY_LIMITS, DEFAULT_PROXY_MAX_REQUEST_BYTES, BffProxy
 from udibo.oauth2.bff.session_store import (
     DEFAULT_SESSION_MAX_AGE,
     EncryptedCookieSessionStore,
@@ -83,6 +91,7 @@ from udibo.oauth2.secret import Secret, same_secret
 from udibo.oauth2.server._form import Form
 from udibo.oauth2.server.resource_server import ResourceServer
 from udibo.oauth2.text import utf16_length
+from udibo.oauth2.transport import AiohttpTransport, HttpLimits, HttpTransport, TransportError
 from udibo.oauth2.url import DEFAULT_MAX_RETURN_TO_LENGTH, login_continuation, safe_return_to
 
 __all__ = ["Bff", "OnCallbackError", "ResolveOrigin", "ResolveUser"]
@@ -263,6 +272,13 @@ def _with_bearer(request: Request, access_token: str) -> tuple[tuple[str, str], 
     return (*kept, ("authorization", f"Bearer {access_token}"))
 
 
+def _with_set_cookies(response: Response, set_cookie_headers: tuple[str, ...]) -> Response:
+    if not set_cookie_headers:
+        return response
+    extra = tuple(("set-cookie", value) for value in set_cookie_headers)
+    return replace(response, headers=(*response.headers, *extra))
+
+
 def _token_error(status: int, code: str, description: str) -> Response:
     headers: list[tuple[str, str]] = [("content-type", "application/json")]
     if status == 401:
@@ -275,6 +291,15 @@ def _token_error(status: int, code: str, description: str) -> Response:
 
 
 _MALFORMED: Final = _token_error(400, "invalid_request", "malformed request")
+# fetch refuses these, so TypeScript answers 502. An upstream that echoes TRACE
+# would hand the session's access token back to the browser.
+_UNPROXIED_METHODS: Final = frozenset({"CONNECT", "TRACE", "TRACK"})
+_METHOD_NOT_PROXIED: Final = Response(
+    status=405,
+    headers=(("content-type", "application/json"),),
+    body=b'{"error":"invalid_request","error_description":"method not proxied"}',
+)
+_UPSTREAM_FAILED: Final = _token_error(502, "temporarily_unavailable", "upstream request failed")
 _TEMPORARILY_UNAVAILABLE: Final = _token_error(
     502, "temporarily_unavailable", "token refresh temporarily unavailable"
 )
@@ -1090,6 +1115,184 @@ class Bff:
             return outcome, jar.set_cookie_headers
 
         return AttachTokenMiddleware(app, attach, _MALFORMED)
+
+    def proxy(
+        self,
+        target: str,
+        /,
+        *,
+        strip_prefix: str | None = None,
+        forward_headers: Iterable[str] | None = None,
+        retry_on_401: bool = True,
+        transport: HttpTransport | None = None,
+        limits: HttpLimits = DEFAULT_PROXY_LIMITS,
+        max_request_bytes: int = DEFAULT_PROXY_MAX_REQUEST_BYTES,
+    ) -> BffProxy:
+        """Forward requests to a separate resource server with the session's access token.
+
+        The full-proxy BFF of the IETF "OAuth 2.0 for Browser-Based Apps" BCP
+        section 6.1.1: tokens stay on the server and the browser only talks to
+        its own origin. When the resource server runs in this process,
+        :meth:`protect` is simpler and makes no outbound call. Mount the
+        answer as an ASGI app on the prefix it strips, and close it at
+        shutdown::
+
+            api = bff.proxy("https://api.example.com/v1", strip_prefix="/api")
+            app.mount("/api", api)  # and `await api.aclose()` in the app's lifespan
+
+        - **Session only.** The access token comes from the session cookie,
+          refreshed first when it expires within ``refresh_skew``. An inbound
+          ``Authorization`` header is neither honored nor forwarded. No
+          session is ``401 invalid_token``.
+        - **CSRF.** A request with a session cookie must pass the same CSRF
+          check as the rest of the BFF (``403``).
+        - **Retry.** An upstream ``401`` with ``error="invalid_token"`` is
+          retried once after a refresh, when the session has a refresh token
+          and the request has no body. A refresh the authorization server
+          refuses clears the session and answers ``401``; one that cannot
+          complete leaves the session and answers ``502
+          temporarily_unavailable``. Turn it off with ``retry_on_401=False``.
+        - **Headers.** Only :data:`DEFAULT_PROXY_FORWARD_HEADERS` (or
+          ``forward_headers``) go upstream; the cookie, ``Authorization``,
+          ``Host``, the CSRF header and hop-by-hop headers never do. Coming
+          back, ``Set-Cookie`` and hop-by-hop headers are dropped,
+          ``Location`` and ``Content-Location`` are rewritten into the mount,
+          and the answer is marked ``Cache-Control: private``,
+          ``Vary: Cookie`` and ``X-Content-Type-Options: nosniff``.
+        - **Bodies are buffered**, up to ``max_request_bytes`` inbound and
+          ``limits.max_response_bytes`` back. Upstream redirects are returned,
+          never followed.
+
+        An unreachable, slow or oversized upstream is ``502
+        temporarily_unavailable``; a path segment with a malformed escape or a
+        hidden ``..`` is ``400 invalid_request``. ``TRACE``, ``TRACK`` and
+        ``CONNECT`` are answered ``405`` and never sent, so an upstream that
+        echoes a request cannot hand the token back.
+
+        Args:
+            target: The upstream base URL. It is fixed here and never derived
+                from the request; query parameters on it replace inbound ones
+                of the same name.
+            strip_prefix: The mount prefix removed from the request path
+                before it is appended to ``target``.
+            forward_headers: The request headers forwarded, replacing
+                :data:`DEFAULT_PROXY_FORWARD_HEADERS`; matched without case.
+            retry_on_401: Retry once after an ``invalid_token`` challenge.
+            transport: Sends the upstream request. By default the proxy makes
+                an :class:`~udibo.oauth2.transport.AiohttpTransport`, which
+                refuses private addresses: pass one built with
+                ``allow_private_network=True`` for an internal API.
+            limits: The upstream deadline and response size.
+            max_request_bytes: The largest request body the ASGI app reads.
+
+        Raises:
+            ValueError: When ``target`` is not an absolute http or https URL,
+                or a size is not positive.
+            TypeError: When an option has the wrong type.
+
+        """
+        base = (
+            parse_url(target)
+            if isinstance(target, str)  # pyright: ignore[reportUnnecessaryIsInstance] - checked at runtime
+            else None
+        )
+        if base is None or base.protocol not in ("http:", "https:"):
+            raise ValueError("Bff.proxy() target must be an absolute http or https URL")
+        if isinstance(forward_headers, str):
+            raise TypeError("Bff.proxy() forward_headers must be a list of names, not one str")
+        names = None if forward_headers is None else tuple(forward_headers)
+        if names is not None and not all(
+            isinstance(name, str)  # pyright: ignore[reportUnnecessaryIsInstance] - checked at runtime
+            for name in names
+        ):
+            raise TypeError("Bff.proxy() forward_headers must hold str names")
+        _check_option_types(strip_prefix=(strip_prefix, str))
+        if not isinstance(retry_on_401, bool):  # pyright: ignore[reportUnnecessaryIsInstance] - checked at runtime
+            raise TypeError("Bff.proxy() retry_on_401 must be a bool")
+        if not isinstance(limits, HttpLimits):  # pyright: ignore[reportUnnecessaryIsInstance] - checked at runtime
+            raise TypeError("Bff.proxy() limits must be an HttpLimits")
+        if transport is not None and not callable(getattr(transport, "send", None)):
+            raise TypeError("Bff.proxy() transport must be an HttpTransport")
+        if not _is_positive_int(max_request_bytes):
+            raise ValueError("Bff.proxy() max_request_bytes must be a positive int")
+        owned = AiohttpTransport() if transport is None else None
+        route = ProxyRoute(
+            base=base,
+            strip_prefix=strip_prefix,
+            allowed_headers=resolve_forward_headers(
+                names, None if self._csrf is None else self._csrf.header_name
+            ),
+            retry_on_401=retry_on_401,
+            transport=owned or cast("HttpTransport", transport),
+            limits=limits,
+        )
+
+        async def handle(request: Request) -> Response:
+            jar = CookieJar.from_request(request)
+            response = await self._proxy(route, request, jar)
+            return _with_set_cookies(response, jar.set_cookie_headers)
+
+        return BffProxy(handle, owned_transport=owned, max_request_bytes=max_request_bytes)
+
+    async def _proxy(self, route: ProxyRoute, request: Request, jar: CookieJar) -> Response:
+        refusal = self._proxy_refusal(request, jar)
+        if refusal is not None:
+            return refusal
+        try:
+            url = resolve_proxy_url(route.base, request.url, route.strip_prefix)
+        except ProxyPathError:
+            return _token_error(400, "invalid_request", "invalid proxy path")
+        resolution = await self._proxy_session(request, jar)
+        if isinstance(resolution, Response):
+            return resolution
+        upstream = await self._send_upstream(route, request, url, resolution)
+        if upstream is None:
+            return _UPSTREAM_FAILED
+        can_retry = (
+            route.retry_on_401 and not request.body and resolution.data.refresh_token is not None
+        )
+        if can_retry and is_invalid_token_challenge(upstream):
+            return await self._retry_upstream(route, request, jar, url, resolution)
+        return route.downstream_response(request, upstream, url)
+
+    def _proxy_refusal(self, request: Request, jar: CookieJar) -> Response | None:
+        if request.method.upper() in _UNPROXIED_METHODS:
+            return _METHOD_NOT_PROXIED
+        if self._csrf_refused(request, jar):
+            return self._csrf_reject()
+        return None
+
+    async def _proxy_session(self, request: Request, jar: CookieJar) -> _Entry | Response:
+        resolution = await self._resolve_session_entry(request, jar)
+        if resolution == "unavailable":
+            return _TEMPORARILY_UNAVAILABLE
+        if resolution == "anonymous":
+            return _token_error(401, "invalid_token", "no active session")
+        return resolution
+
+    async def _retry_upstream(
+        self, route: ProxyRoute, request: Request, jar: CookieJar, url: URL, entry: _Entry
+    ) -> Response:
+        outcome = await self._refresh_session_entry(request, jar, entry)
+        if outcome == "revoked":
+            return _token_error(401, "invalid_token", "session refresh failed")
+        if outcome == "unavailable":
+            return _TEMPORARILY_UNAVAILABLE
+        upstream = await self._send_upstream(route, request, url, outcome)
+        if upstream is None:
+            return _UPSTREAM_FAILED
+        return route.downstream_response(request, upstream, url)
+
+    @staticmethod
+    async def _send_upstream(
+        route: ProxyRoute, request: Request, url: URL, entry: _Entry
+    ) -> Response | None:
+        outbound = route.upstream_request(request, url, entry.data.tokens.access_token.expose())
+        try:
+            return await route.transport.send(outbound, route.limits)
+        except TransportError as error:
+            _LOGGER.warning("Bff.proxy upstream request failed: %s", type(error).__name__)
+            return None
 
     def _require_resource_server(self, method: str) -> ResourceServer[Any, Any]:
         if self._resource_server is None:
