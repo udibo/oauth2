@@ -328,6 +328,12 @@ withdrawn rule keeps its number and says so.
     - Real elapsed time for the failed-sign-in floor; the scenarios see only
       what the injected sleeper was asked for.
 
+    Every port's identity service takes an injectable sleeper for the
+    failed-sign-in floor, defaulting to a real timer where the language has
+    one, and measures the time already spent in real monotonic time, never
+    the injected clock (`spec/identity.yaml`, `failed-sign-in-floor-real-time`).
+    Identity error codes and their statuses come from `spec/identity.yaml`.
+
 ## Packaging, release and operations
 
 21. **Versions.** Every package stays below 1.0 until its API follows this

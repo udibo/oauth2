@@ -411,6 +411,11 @@ with `before` steps may not be armed across a `parallel` step. The TypeScript
 harness runs a `parallel` step as concurrent promises on one thread; Rust and
 Go use real threads, and later ports should too where the language has them.
 
+A scenario names a library default as `"${default.<name>}"`, which the
+runner replaces with the value in `spec/identity.yaml` (and
+`pbkdf2_iterations` from `spec/defaults.yaml`) when it loads the file, so a
+default changes in one place.
+
 The runner lints each scenario before running it: unknown scenario, step,
 `expect`, fault or `before` keys fail, as do a missing argument and an
 `error` code outside `error_codes`. Every single-call step of an op marked
@@ -419,9 +424,13 @@ an array, so an extra or duplicated event fails; batched (`repeat`, `each`)
 and `parallel` steps are exempt.
 
 A scenario a language cannot run goes in
-`conformance/identity-exclusions/<language>.yaml` as `{ id, reason }`; the
-runner fails any other scenario whose op is missing or whose `configure` is
-refused.
+`conformance/identity-exclusions/<language>.yaml` as `{ id, reason,
+fails_with }`, where `fails_with` is `unsupported` (a missing op or a refused
+`configure`) or a substring of the failure message. An excluded scenario
+still runs: it fails the suite if it passes (the exclusion is stale) or fails
+some other way. The runner fails any other scenario whose op is missing or
+whose `configure` is refused, and writes the excluded count to the CI job
+summary.
 
 ## Versioning
 

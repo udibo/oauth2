@@ -333,7 +333,7 @@ class State {
   #mfaStore(): MfaStore {
     const inner = this.mfaStore;
     const hit = this.harness.hit.bind(this.harness);
-    let confirming = false;
+    const confirming = new Set<string>();
     return {
       getTotp: async (user) => (
         await hit("mfa_store.get"),
@@ -342,8 +342,10 @@ class State {
       setPendingTotp: (user, secret) => inner.setPendingTotp(user, secret),
       activateTotp: async (user, secret, step) => {
         await hit("mfa_store.confirm");
-        confirming = await inner.activateTotp(user, secret, step);
-        return confirming;
+        const activated = await inner.activateTotp(user, secret, step);
+        if (activated) confirming.add(user);
+        else confirming.delete(user);
+        return activated;
       },
       clearTotp: (user) => inner.clearTotp(user),
       advanceLastStep: async (user, step) => (
@@ -352,8 +354,7 @@ class State {
       ),
       getRecoveryHashes: (user) => inner.getRecoveryHashes(user),
       setRecoveryHashes: async (user, hashes) => {
-        const afterConfirm = confirming;
-        confirming = false;
+        const afterConfirm = confirming.delete(user);
         if (hashes.length === 0) await hit("mfa_store.disable");
         else if (!afterConfirm) await hit("mfa_store.rotate_recovery");
         return inner.setRecoveryHashes(user, hashes);

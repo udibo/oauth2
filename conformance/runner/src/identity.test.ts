@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
-import { expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
+import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems, withDefaults } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
@@ -66,7 +67,10 @@ describe("the identity scenarios", () => {
   });
 });
 
-describe("each harness names the exports identity-ops.yaml lists", () => {
+// Exports read as properties rather than called; a getter cannot be told from a Map's own field by text.
+const GETTERS = new Set(["size"]);
+
+describe("each harness calls the exports identity-ops.yaml lists", () => {
   const ops = loadOps();
   for (const [language, paths] of Object.entries(HARNESS_SOURCES)) {
     it(language, () => {
@@ -74,7 +78,7 @@ describe("each harness names the exports identity-ops.yaml lists", () => {
       const missing = Object.entries(ops.ops).flatMap(([op, spec]) =>
         (spec.exports[language] ?? [`(no ${language} export)`])
           .map((name) => name.split(/[.:]+/).at(-1)!)
-          .filter((member) => !source.includes(member))
+          .filter((member) => !new RegExp(`(?:\\.|::)${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
           .map((member) => `${op}: ${member}`),
       );
       expect(missing).toEqual([]);
@@ -85,6 +89,7 @@ describe("each harness names the exports identity-ops.yaml lists", () => {
 describe("resolve", () => {
   it("computes clock offsets as numbers", () => {
     expect(resolve({ a: "${start+60000}", b: "u${i}", c: "${now}" }, { start: 10, now: 20, i: 3 })).toEqual({ a: 60010, b: "u3", c: 20 });
+    expect(resolve({ a: "${start+100-1}", b: "at ${now-5+2}" }, { start: 10, now: 20 })).toEqual({ a: 109, b: "at 17" });
   });
 });
 
@@ -222,6 +227,77 @@ describe("expectAnswer on before calls", () => {
   });
 });
 
+describe("fault point coverage", () => {
+  const LATER: Record<string, string> = Object.fromEntries(
+    [
+      "create",
+      "find_by_identifier",
+      "find_by_email",
+      "email_of",
+      "get_credential",
+      "set_credential",
+      "replace_credential",
+      "reset_credential",
+      "mark_email_verified",
+      "get_legacy_credential",
+      "clear_legacy_credential",
+    ].map((method) => [`users.${method}`, "phase 2: service, mail, sign-in codes and migration"]),
+  );
+
+  it("uses every fault point in some scenario, or names the phase that will", () => {
+    const used = new Set<string>();
+    for (const file of loadIdentityScenarioFiles()) {
+      for (const scenario of file.scenarios) {
+        for (const point of Object.keys(scenario.configure?.faults ?? {})) used.add(point);
+        for (const step of flattenSteps(scenario.steps)) for (const point of Object.keys(step.faults ?? {})) used.add(point);
+      }
+    }
+    expect(loadOps().fault_points.filter((point) => !used.has(point) && !LATER[point])).toEqual([]);
+    expect(Object.keys(LATER).filter((point) => used.has(point))).toEqual([]);
+  });
+});
+
+describe("withDefaults", () => {
+  it("replaces a spec default and refuses an unknown one", () => {
+    const defaults = new Map([["lockout_duration_ms", 900000]]);
+    expect(withDefaults({ at: "${start+${default.lockout_duration_ms}}", n: ["${default.lockout_duration_ms}"] }, defaults, "f")).toEqual({
+      at: "${start+900000}",
+      n: [900000],
+    });
+    expect(() => withDefaults("${default.nope}", defaults, "f")).toThrow(/unknown default nope/);
+  });
+
+  it("knows the PBKDF2 iteration default from spec/defaults.yaml", () => {
+    expect(loadIdentityDefaults().get("pbkdf2_iterations")).toBe(600000);
+  });
+});
+
+describe("spec/identity.yaml", () => {
+  const spec = parse(readFileSync(new URL("../../../spec/identity.yaml", import.meta.url), "utf8")) as {
+    errors: { code: string }[];
+    rules: { id: string; scenarios: string[] }[];
+  };
+
+  it("lists the same error codes as identity-ops.yaml", () => {
+    expect(spec.errors.map(({ code }) => code).sort()).toEqual([...loadOps().error_codes].sort());
+  });
+
+  it("names only scenarios that exist", () => {
+    const ids = new Set(loadIdentityScenarioFiles().flatMap((file) => file.scenarios.map(({ id }) => id)));
+    expect(spec.rules.flatMap((rule) => rule.scenarios).filter((id) => !ids.has(id))).toEqual([]);
+  });
+});
+
+describe("checkExcludedFailure", () => {
+  const exclusion = { id: "a", reason: "r", fails_with: "waited_ms" };
+  it("accepts the expected failure and refuses any other", () => {
+    expect(() => checkExcludedFailure(exclusion, new Error("step 2: waited_ms: expected 4000"))).not.toThrow();
+    expect(() => checkExcludedFailure(exclusion, new Error("fetch failed"))).toThrow(/excluded as failing/);
+    expect(() => checkExcludedFailure({ ...exclusion, fails_with: "unsupported" }, new Unsupported("no op"))).not.toThrow();
+    expect(() => checkExcludedFailure({ ...exclusion, fails_with: "unsupported" }, new Error("boom"))).toThrow();
+  });
+});
+
 describe("loadExclusions", () => {
   const withFile = (text: string): string => {
     const root = mkdtempSync(join(tmpdir(), "exclusions-"));
@@ -231,9 +307,12 @@ describe("loadExclusions", () => {
   };
   it("refuses an entry without a reason and a duplicate id", () => {
     expect(() => loadExclusions("x", withFile("- id: a\n"))).toThrow(/reason/);
-    expect(() => loadExclusions("x", withFile("- { id: a, reason: r }\n- { id: a, reason: r }\n"))).toThrow(/twice/);
+    expect(() => loadExclusions("x", withFile("- { id: a, reason: r }\n"))).toThrow(/fails_with/);
+    expect(() =>
+      loadExclusions("x", withFile("- { id: a, reason: r, fails_with: s }\n- { id: a, reason: r, fails_with: s }\n")),
+    ).toThrow(/twice/);
   });
   it("reads a well-formed file", () => {
-    expect([...loadExclusions("x", withFile("- { id: a, reason: why }\n")).keys()]).toEqual(["a"]);
+    expect([...loadExclusions("x", withFile("- { id: a, reason: why, fails_with: unsupported }\n")).keys()]).toEqual(["a"]);
   });
 });

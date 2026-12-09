@@ -102,3 +102,14 @@ scenarios:
           ok: { user_id: null }
           waited_ms: 0
           events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
+
+  - id: identity.floor.default
+    title: Without a configured floor, a refused sign-in is held to the spec's default floor
+    configure: {}
+    steps:
+      - call: sign_in
+        args: { identifier: nobody@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 100, $at_most: "${default.failed_sign_in_floor_ms}" }
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
