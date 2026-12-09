@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.6.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.6.1) (2026-12-09)
+
+### Bug fixes
+
+- evict the oldest of equally locked lockout records (#866) (a1d1fea1)
+- stop renewing kept ID-token keys past 24 hours (#864) (6eec4a2e)
+
 ## [v0.6.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.6.0) (2026-12-09)
 
 ### Features
