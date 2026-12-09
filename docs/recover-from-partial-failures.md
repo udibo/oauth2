@@ -182,6 +182,46 @@ impl IdentityUserStore for Users {
 # fn main() {}
 ```
 
+In Python, where leaving an `async with` transaction block by an exception
+rolls it back:
+
+<!-- prelude
+class YourUserStore:
+    """Stands in for your store's other methods."""
+-->
+```python no_run
+from contextlib import AbstractAsyncContextManager
+from typing import Protocol
+
+from udibo.oauth2.identity import PasswordCredential
+
+
+class Transaction(Protocol):
+    """A transaction in your database client."""
+
+    async def update_credential(self, user_id: str, credential: PasswordCredential) -> None: ...
+    async def clear_imported_hash(self, user_id: str) -> None: ...
+    async def revoke_sessions(self, user_id: str) -> int: ...
+
+
+class Database(Protocol):
+    def transaction(self) -> AbstractAsyncContextManager[Transaction]: ...
+
+
+class Users(YourUserStore):
+    def __init__(self, db: Database) -> None:
+        super().__init__()
+        self.db = db
+
+    async def reset_credential(self, user_id: str, credential: PasswordCredential, /) -> int:
+        async with self.db.transaction() as tx:
+            await tx.update_credential(user_id, credential)
+            await tx.clear_imported_hash(user_id)
+            return await tx.revoke_sessions(user_id)
+
+    # The other methods, over the same database.
+```
+
 Session state that lives outside that database, such as a cache of accepted
 session ids, is outside the transaction. If you also configure a `sessions`
 service, `resetPassword` calls its `revokeAllByUser` after the transaction

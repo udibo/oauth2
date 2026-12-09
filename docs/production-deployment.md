@@ -260,10 +260,27 @@ fn cookie_stores() -> Result<CookieStores, Box<dyn std::error::Error>> {
 # fn main() {}
 ```
 
+In Python:
+
+```python no_run
+import os
+
+from udibo.oauth2.bff import EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore
+
+key_context = os.environ["OAUTH_CLIENT_ID"]
+session_store = EncryptedCookieSessionStore(
+    secret=os.environ["SESSION_SECRET"], key_context=key_context
+)
+auth_request_storage = EncryptedCookieAuthRequestStorage(
+    secret=os.environ["AUTH_REQUEST_SECRET"], key_context=key_context
+)
+```
+
 An unset `keyContext` means no binding. In TypeScript, check the value before
 passing it: an `undefined` read from a missing environment variable is accepted
 silently. In Rust, `std::env::var` fails on a missing variable and `build()`
-refuses an empty key context.
+refuses an empty key context. In Python, `os.environ[...]` raises `KeyError` on
+a missing variable and the stores refuse an empty `key_context`.
 
 `keyContext` is bound into the key each store derives, so a store opens only
 cookies sealed under the same secret and the same context. Without it, nothing

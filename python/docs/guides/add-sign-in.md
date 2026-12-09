@@ -1,0 +1,207 @@
+# Sign users in with a backend-for-frontend
+
+A backend-for-frontend (BFF) signs browser users in at an OpenID provider and
+keeps their tokens on the server. The browser holds only an HttpOnly session
+cookie; your backend turns it into the session's access token for each API
+call. This guide mounts the BFF in front of a FastAPI app, protects routes with
+it, and forwards calls to a separate API.
+
+The provider can be Udibo, your own authorization server
+([Host an authorization server](host-an-authorization-server.md)), or any
+provider that speaks OAuth 2.0 and OpenID Connect.
+
+## What you need
+
+Register your backend at the provider as a confidential client:
+
+| Value                | Use                                                                                 |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| Issuer URL           | The provider's issuer; the BFF reads its endpoints from the issuer's metadata       |
+| Client ID and secret | The backend's registration; the secret never reaches the browser                    |
+| Callback URL         | An exact registered URL on your app's origin, such as `https://app.example.com/auth/callback` |
+| Scopes               | What sign-in asks for, such as `openid profile` plus your API's scopes              |
+
+```sh
+pip install "udibo-oauth2[fastapi]"
+```
+
+## How sign-in flows
+
+1. The browser posts to `/auth/login`. The BFF stores the pending sign-in
+   (state and PKCE verifier) and redirects to the provider.
+2. The user signs in there, and the provider redirects back to
+   `/auth/callback` with a code.
+3. The BFF exchanges the code, with PKCE and its client secret, checks the ID
+   token, stores the tokens in a session, and sets the session cookie.
+4. Later requests carry the cookie. `Bff.protect` resolves it to the access
+   token, refreshing it near expiry, and checks it like any bearer token.
+
+## Mount the BFF
+
+`Bff` takes a `DirectClient`, a session store and a store for pending
+sign-ins. `bff.asgi(app)` serves `/auth/login`, `/auth/callback`,
+`/auth/logout` and `/auth/session`, and passes every other request to `app`.
+
+The encrypted cookie stores keep sessions and pending sign-ins in the browser,
+sealed with your secret, so any number of instances can serve the app with no
+shared storage. `key_context` binds the keys to this app; the client id is a
+good value. Use `MemorySessionStore` for one process, or implement
+`SessionStore` over your database when sessions must be revocable server-side.
+
+<!-- prelude
+from udibo.oauth2.server import ResourceServer
+from udibo.oauth2 import Client, User
+from typing import cast
+resource_server = cast("ResourceServer[Client, User]", None)
+-->
+```python no_run
+import os
+
+from fastapi import FastAPI
+
+from udibo.oauth2.client import DirectClient
+from udibo.oauth2.bff import (
+    Bff,
+    EncryptedCookieAuthRequestStorage,
+    EncryptedCookieSessionStore,
+)
+
+client_id = os.environ["OAUTH_CLIENT_ID"]
+cookie_secret = os.environ["COOKIE_SECRET"]  # 32 or more random bytes, kept secret
+client = DirectClient(
+    issuer=os.environ["OAUTH_ISSUER"],
+    client_id=client_id,
+    client_secret=os.environ["OAUTH_CLIENT_SECRET"],
+    redirect_uri="https://app.example.com/auth/callback",
+    scope="openid profile notes:read",
+)
+bff = Bff(
+    client=client,
+    session_store=EncryptedCookieSessionStore(secret=cookie_secret, key_context=client_id),
+    auth_request_storage=EncryptedCookieAuthRequestStorage(
+        secret=cookie_secret, key_context=client_id
+    ),
+    resource_server=resource_server,  # see "Protect your routes"
+)
+
+site = FastAPI()
+app = bff.asgi(site)  # serve this, e.g. `uvicorn main:app`
+```
+
+Close the client at shutdown with `await client.aclose()`, for example in the
+FastAPI lifespan.
+
+## Protect your routes
+
+`bff.protect(app, scope=...)` wraps an ASGI app so every request needs a live
+session, or its own bearer token, whose access token your resource server
+accepts (see [Protect an API](protect-an-api.md)). It refreshes the access
+token when it is close to expiry and adds the new cookie to the answer. Mount
+the protected app under the path it guards; the FastAPI `protect` dependency
+then reads the context the BFF left without checking the token again.
+
+<!-- prelude
+from fastapi import FastAPI
+from udibo.oauth2.bff import Bff
+from udibo.oauth2.server import ResourceServer
+from udibo.oauth2 import Client, User
+from typing import cast
+bff = cast("Bff", None)
+resource_server = cast("ResourceServer[Client, User]", None)
+site = FastAPI()
+-->
+```python no_run
+from typing import Annotated
+
+from fastapi import Depends, FastAPI
+
+from udibo.oauth2 import Client, User
+from udibo.oauth2.fastapi import install_error_handler, protect
+from udibo.oauth2.server import AuthenticatedContext
+
+api = FastAPI()
+install_error_handler(api)
+Reader = Annotated[
+    AuthenticatedContext[Client, User], Depends(protect(resource_server, "notes:read"))
+]
+
+
+@api.get("/notes")
+async def notes(auth: Reader) -> dict[str, str]:
+    return {"user": auth.user.id if auth.user else ""}
+
+
+site.mount("/api", bff.protect(api))
+```
+
+`bff.require_scope(app, scope)` adds a scope to part of a protected app. With
+Django, use `bff_urls(bff)` and the `bff_protect(bff)` view decorator from
+`udibo.oauth2.django`; with Flask, `bff_blueprint(bff)` and `bff_protect(bff)`
+from `udibo.oauth2.flask`. Without a framework, `await bff.handle(request)`
+answers the BFF's own routes and `await bff.authenticate(request)` checks any
+other request.
+
+## Call it from the browser
+
+CSRF protection is on by default: a request that carries the session cookie
+must also carry the `x-csrf` header, which a page on another site cannot send
+without a CORS preflight. Sign-in is a form post, so it needs no header.
+
+```html
+<form action="/auth/login" method="post"><button>Sign in</button></form>
+<script>
+  const csrf = { "x-csrf": "1" };
+  const session = await (await fetch("/auth/session", { headers: csrf })).json();
+  const notes = await fetch("/api/notes", { headers: csrf });
+  await fetch("/auth/logout", { method: "POST", headers: csrf });
+</script>
+```
+
+`/auth/session` answers `{ "isAuthenticated": false, "user": null }` when
+signed out, and the user's claims and session expiry when signed in.
+
+## When the API is a separate service
+
+When the API runs elsewhere, forward to it instead of checking tokens
+in-process. `bff.proxy(target, strip_prefix=...)` returns an ASGI app that
+reads the session, attaches the access token server-side, and sends the answer
+back. When the API answers `401 invalid_token` to a request without a body, it
+refreshes and retries once. The target is fixed when you build the proxy, so
+the browser cannot choose where the token goes.
+
+<!-- prelude
+from fastapi import FastAPI
+from udibo.oauth2.bff import Bff
+from typing import cast
+bff = cast("Bff", None)
+site = FastAPI()
+-->
+```python no_run
+remote = bff.proxy("https://api.internal.example.com/api", strip_prefix="/remote-api")
+site.mount("/remote-api", remote)  # and `await remote.aclose()` at shutdown
+```
+
+Only a short list of request headers goes upstream, and the cookie, the CSRF
+header and any `Authorization` the browser sent never do. Django and Flask
+mount it with `bff_proxy(remote)`.
+
+## Sign out
+
+`POST /auth/logout` ends the BFF session and revokes its refresh token at the
+provider (best effort). To end the provider's session too, so the next
+sign-in shows its form, pass `rp_initiated_logout=True`; the BFF then
+redirects to the provider's end-session endpoint. Providers that send
+back-channel logout tokens can reach it when you pass
+`backchannel_logout=BackchannelLogoutOptions()` with a session store that
+implements `destroy_by_logout`.
+
+A Python service that calls a BFF on a user's behalf, such as an end-to-end
+test, uses `BffClient` from `udibo.oauth2.client`: it keeps the session cookie
+and sends the CSRF header for you.
+
+## Run it locally
+
+Browsers drop `Secure` cookies on plain `http://localhost` in some setups, so
+for local development pass `cookie=BffCookieOptions(secure=False)` and keep
+the default everywhere else. To develop against a provider without running
+one, use [the local identity provider](run-a-local-identity-provider.md).

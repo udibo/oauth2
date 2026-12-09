@@ -33,7 +33,7 @@ accepts; the package does not define a hosted-service management API.
 ## Local development
 
 Use a separate development registration, or the
-[local identity provider](../typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](../rust/docs/guides/run-a-local-identity-provider.md)). Register the
+[local identity provider](../typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](../rust/docs/guides/run-a-local-identity-provider.md); [Python](../python/docs/guides/run-a-local-identity-provider.md)). Register the
 precise callback your browser will use, including the port.
 
 For a local HTTP app only, set the BFF's session cookie and its pending-login
@@ -86,6 +86,33 @@ fn local_bff(client: DirectClient, local_development_secret: &str) -> Result<Bff
     Ok(bff)
 }
 # fn main() {}
+```
+
+In Python:
+
+<!-- prelude
+from typing import cast
+from udibo.oauth2.client import DirectClient
+client = cast("DirectClient", None)
+local_development_secret = cast("str", None)
+-->
+```python no_run
+from udibo.oauth2.bff import (
+    Bff,
+    BffCookieOptions,
+    CookieOptions,
+    EncryptedCookieAuthRequestStorage,
+    MemorySessionStore,
+)
+
+bff = Bff(
+    client=client,
+    cookie=BffCookieOptions(secure=False),
+    session_store=MemorySessionStore(),
+    auth_request_storage=EncryptedCookieAuthRequestStorage(
+        secret=local_development_secret, cookie=CookieOptions(secure=False)
+    ),
+)
 ```
 
 Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
