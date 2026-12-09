@@ -15,13 +15,15 @@ import os
 import re
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal
+from urllib.parse import unquote
 
 from ada_url import URL, URLSearchParams
 
-from udibo.oauth2 import Client, Secret, User
+from udibo.oauth2 import Client, Scope, Secret, User
+from udibo.oauth2.asgi import ASGIApp, request_from_asgi, send_asgi_response
 from udibo.oauth2.bff import (
     Bff,
     BffCookieOptions,
@@ -30,10 +32,12 @@ from udibo.oauth2.bff import (
     MemorySessionStore,
     SessionData,
 )
+from udibo.oauth2.bff.testing import create_authenticated_test_session
 from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient, UserInfoClaims
 from udibo.oauth2.client.storage import TokenBundle
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.server import (
+    ASGI_CONTEXT_KEY,
     AuthenticatedUser,
     AuthorizationCodeGrant,
     AuthorizationServer,
@@ -41,7 +45,10 @@ from udibo.oauth2.server import (
     AuthorizationServerGrants,
     LocalAuthServerTransport,
     RefreshTokenGrant,
+    ResourceServer,
+    ResourceServerServices,
     TokenReuseEvent,
+    default_token_policy,
 )
 from udibo.oauth2.testing import ManualClock
 
@@ -210,6 +217,29 @@ class Fixture:
         extra.setdefault("csrf", BffCsrfOptions())
         return self.make_bff(**extra)
 
+    def resource_server(self, **options: Any) -> ResourceServer[Client, User]:
+        """A resource server reading this fixture's token store."""
+        options.setdefault("clock", self.clock)
+        return ResourceServer(
+            services=ResourceServerServices(token_service=self.services.token_service), **options
+        )
+
+    def short_lived_access_tokens(self, seconds: int = 1) -> None:
+        """Issue access tokens that last ``seconds``, so the next API call refreshes them."""
+        self.services.token_policy = default_token_policy(
+            access_token_lifetime=seconds, clock=self.clock
+        )
+
+    async def protected_session(self, bff: Bff, *, scope: Scope | None = None) -> str:
+        """A ``name=value`` session cookie the fixture's resource server accepts."""
+        return await create_authenticated_test_session(
+            bff,
+            token_service=self.services.token_service,
+            client=TEST_CLIENT,
+            user=TEST_USER,
+            scope=scope,
+        )
+
     async def authorize(self, authorize_url: str) -> str:
         """Approve ``authorize_url`` for the test user; returns the callback URL."""
 
@@ -297,11 +327,91 @@ def query_of(url: str) -> URLSearchParams:
     return URLSearchParams(URL(url, ISSUER).search)
 
 
+async def call_asgi(app: ASGIApp, request: Request) -> Response:
+    """Send ``request`` through an ASGI app and collect its response."""
+    url = URL(request.url)
+    scope: dict[str, Any] = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": request.method,
+        "scheme": url.protocol.removesuffix(":"),
+        "path": unquote(url.pathname),
+        "raw_path": url.pathname.encode("latin-1"),
+        "query_string": url.search.removeprefix("?").encode("latin-1"),
+        "root_path": "",
+        "headers": [
+            (b"host", url.host.encode("latin-1")),
+            *((name.encode("latin-1"), value.encode("latin-1")) for name, value in request.headers),
+        ],
+        "server": None,
+    }
+    sent = False
+
+    async def receive() -> dict[str, Any]:
+        nonlocal sent
+        if sent:
+            return {"type": "http.disconnect"}
+        sent = True
+        return {"type": "http.request", "body": request.body, "more_body": False}
+
+    status = 0
+    headers: list[tuple[str, str]] = []
+    body = bytearray()
+
+    async def send(message: Any) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+            headers.extend(
+                (bytes(name).decode("latin-1"), bytes(value).decode("latin-1"))
+                for name, value in message.get("headers", ())
+            )
+        elif message["type"] == "http.response.body":
+            body.extend(message.get("body", b""))
+
+    await app(scope, receive, send)
+    return Response(status=status, headers=tuple(headers), body=bytes(body))
+
+
+@dataclass
+class Echo:
+    """An API that answers what reached it: the user, the Authorization header, the body."""
+
+    seen: list[Request] = field(default_factory=list[Request])
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        request = await request_from_asgi(scope, receive, max_body_bytes=1_000_000)
+        self.seen.append(request)
+        context = scope.get(ASGI_CONTEXT_KEY)
+        user = getattr(getattr(context, "user", None), "id", None)
+        await send_asgi_response(
+            send,
+            Response(
+                status=200,
+                headers=(("content-type", "application/json"),),
+                body=json.dumps(
+                    {
+                        "user": user,
+                        "authorization": request.header("authorization"),
+                        "method": request.method,
+                        "url": request.url,
+                        "body": request.body.decode(),
+                    }
+                ).encode(),
+            ),
+        )
+
+
 @dataclass
 class App:
-    """Plays the browser's side of requests to one BFF; unclaimed paths answer 404."""
+    """Plays the browser's side of requests to one BFF; unclaimed paths answer 404.
+
+    With ``asgi``, requests go through that ASGI app instead of ``bff.handle``.
+    """
 
     bff: Bff
+    asgi: ASGIApp | None = None
 
     async def request(
         self,
@@ -325,6 +435,8 @@ class App:
             headers=tuple(pairs),
             body=body,
         )
+        if self.asgi is not None:
+            return await call_asgi(self.asgi, request)
         response = await self.bff.handle(request)
         return Response(status=404) if response is None else response
 

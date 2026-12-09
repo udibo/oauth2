@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 649 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 656 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -625,7 +625,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `HonoBffCsrfOptions` | `udibo.oauth2.bff.BffCsrfOptions` | Available |
 | `HonoBffOptions` | keyword arguments of `udibo.oauth2.bff.Bff` | Available |
 | `HonoBffPaths` | `udibo.oauth2.bff.BffPaths` | Available |
-| `HonoBffResourceServer` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `HonoBffResourceServer` | `udibo.oauth2.server.ResourceServer` (the `resource_server` keyword of `udibo.oauth2.bff.Bff`; an own issuer passes `AuthorizationServer.resource_server`) | Available |
 | `SessionCookieTooLargeError` | `udibo.oauth2.bff.SessionCookieTooLargeError` | Available |
 | `AuthRequestCookieOptions` | `udibo.oauth2.bff.CookieOptions` | Available |
 | `AuthRequestStorageFactory` | `udibo.oauth2.bff.AuthRequestStorageFactory` | Available |
@@ -656,12 +656,12 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `CreateTestSessionOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `createTestSession` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `CreateAuthenticatedTestSessionOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `createAuthenticatedTestSession` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `forceTokenExpiry` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `readTestSession` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `CreateTestSessionOptions` | keyword arguments of `udibo.oauth2.bff.testing.create_test_session` | Available |
+| `createTestSession` | `udibo.oauth2.bff.testing.create_test_session` | Available |
+| `CreateAuthenticatedTestSessionOptions` | keyword arguments of `udibo.oauth2.bff.testing.create_authenticated_test_session` | Available |
+| `createAuthenticatedTestSession` | `udibo.oauth2.bff.testing.create_authenticated_test_session` | Available |
+| `forceTokenExpiry` | `udibo.oauth2.bff.testing.force_token_expiry` | Available |
+| `readTestSession` | `udibo.oauth2.bff.testing.read_test_session` | Available |
 | `SessionStoreContractOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
 | `runSessionStoreContractTests` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
 

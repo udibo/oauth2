@@ -4,8 +4,7 @@ configuration, session cookie size, the auth-request factories and
 
 The TypeScript cases for a missing ``sessionStore`` or ``authRequestStorage``
 are Python's required keyword arguments: leaving one out is a ``TypeError``
-from the call itself. The ``attachToken``/``protect`` refresh cases move with
-the refresh machinery.
+from the call itself.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -31,6 +31,7 @@ from udibo.oauth2.bff import (
     SessionData,
     SessionMode,
 )
+from udibo.oauth2.bff.testing import create_test_session
 from udibo.oauth2.client import DirectClient, ExchangeResult, MemoryAuthRequestStorage
 from udibo.oauth2.client.storage import TokenBundle
 from udibo.oauth2.http import Request, Response
@@ -40,6 +41,7 @@ from ._bff import (
     ML_DSA_44,
     TEST_USER,
     App,
+    Echo,
     Fixture,
     SizedTokens,
     begin_login,
@@ -49,6 +51,7 @@ from ._bff import (
     cookie_value,
     header,
     jar,
+    set_cookies,
     sized_tokens,
 )
 
@@ -306,6 +309,77 @@ class TestSessionCookieSize:
             assert cookie_value(response, self.NAME) is None
 
 
+@pytest.mark.parametrize("guard", ["attach_token", "protect"])
+async def test_fails_a_refresh_whose_ml_dsa_44_tokens_would_not_fit_and_clears_the_cookie(
+    fixture: Fixture, monkeypatch: pytest.MonkeyPatch, guard: str
+) -> None:
+    bff = fixture.make_bff(
+        session_store=EncryptedCookieSessionStore(secret=SECRET, clock=fixture.clock),
+        resource_server=fixture.resource_server(),
+    )
+    small = sized_tokens(ES256)
+    cookie = await create_test_session(
+        bff,
+        access_token=small.access_token,
+        id_token=small.id_token,
+        access_token_expires_at=datetime(1970, 1, 1, tzinfo=UTC),
+        refresh_token="refresh-1",
+    )
+    large = sized_tokens(ML_DSA_44)
+
+    async def exchange(
+        _client: DirectClient, _token: object, /, *, origin: str | None = None
+    ) -> ExchangeResult:
+        return ExchangeResult(
+            tokens=TokenBundle(
+                access_token=Secret(large.access_token), id_token=Secret(large.id_token)
+            ),
+            refresh_token=Secret("refresh-2"),
+            raw={"access_token": large.access_token, "token_type": "Bearer"},
+        )
+
+    monkeypatch.setattr(DirectClient, "exchange_refresh_token", exchange)
+    wrap = bff.protect if guard == "protect" else bff.attach_token
+    sent: list[Response] = []
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Any) -> None:
+        if message["type"] == "http.response.start":
+            sent.append(
+                Response(
+                    status=message["status"],
+                    headers=tuple(
+                        (bytes(name).decode(), bytes(value).decode())
+                        for name, value in message["headers"]
+                    ),
+                )
+            )
+
+    with pytest.raises(SessionCookieTooLargeError):
+        await wrap(Echo())(
+            {
+                "type": "http",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/me",
+                "raw_path": b"/api/me",
+                "query_string": b"",
+                "headers": [(b"host", b"localhost"), (b"cookie", cookie.encode())],
+            },
+            receive,
+            send,
+        )
+    assert [response.status for response in sent] == [500]
+    session_cookies = [
+        value for value in set_cookies(sent[0]) if value.startswith("oauth2_session=")
+    ]
+    assert len(session_cookies) == 1
+    assert session_cookies[0].startswith("oauth2_session=;")
+    assert "Max-Age=0" in session_cookies[0]
+
+
 class TestAFactoryThatReturnsNoStorage:
     async def test_refuses_the_sign_in_rather_than_use_the_clients_own_storage(
         self, fixture: Fixture
@@ -395,3 +469,61 @@ class TestLoginContinuation:
     async def test_accepts_an_unlimited_max_return_to_length(self, fixture: Fixture) -> None:
         bff = fixture.make_bff(max_return_to_length=math.inf)
         assert bff.login_continuation("/x" * 3000).startswith("/auth/login?return_to=")
+
+
+async def test_authenticate_raises_an_oversized_refresh_with_the_clearing_cookie(
+    fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bff = fixture.make_bff(
+        session_store=EncryptedCookieSessionStore(secret=SECRET, clock=fixture.clock),
+        resource_server=fixture.resource_server(),
+    )
+    small, large = sized_tokens(ES256), sized_tokens(ML_DSA_44)
+    cookie = await create_test_session(
+        bff,
+        access_token=small.access_token,
+        access_token_expires_at=datetime(1970, 1, 1, tzinfo=UTC),
+        refresh_token="refresh-1",
+    )
+
+    async def exchange(
+        _client: DirectClient, _token: object, /, *, origin: str | None = None
+    ) -> ExchangeResult:
+        return ExchangeResult(
+            tokens=TokenBundle(
+                access_token=Secret(large.access_token), id_token=Secret(large.id_token)
+            ),
+            refresh_token=Secret("refresh-2"),
+            raw={},
+        )
+
+    monkeypatch.setattr(DirectClient, "exchange_refresh_token", exchange)
+    with pytest.raises(SessionCookieTooLargeError) as raised:
+        await bff.authenticate(
+            Request(method="GET", url="http://localhost/api/me", headers=(("cookie", cookie),))
+        )
+    assert len(raised.value.set_cookie_headers) == 1
+    assert raised.value.set_cookie_headers[0].startswith("oauth2_session=;")
+
+    sent: list[Any] = []
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "websocket.connect"}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    with pytest.raises(SessionCookieTooLargeError):
+        await bff.protect(Echo())(
+            {
+                "type": "websocket",
+                "scheme": "ws",
+                "path": "/ws",
+                "raw_path": b"/ws",
+                "query_string": b"",
+                "headers": [(b"host", b"localhost"), (b"cookie", cookie.encode())],
+            },
+            receive,
+            send,
+        )
+    assert sent == [{"type": "websocket.close", "code": 1011}]

@@ -6,10 +6,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from udibo.oauth2.bff.cookies import CookieOptions
 from udibo.oauth2.client.base import SessionState
+from udibo.oauth2.http import Response
+from udibo.oauth2.server.resource_server import AuthenticatedContext
 
 __all__ = [
     "DEFAULT_BACKCHANNEL_MAX_BODY_BYTES",
@@ -17,6 +19,7 @@ __all__ = [
     "DEFAULT_REFRESH_SKEW",
     "BackchannelLogoutOptions",
     "BackchannelLogoutSubject",
+    "BffAuthentication",
     "BffCallbackError",
     "BffCookieOptions",
     "BffCsrfOptions",
@@ -168,11 +171,52 @@ class SessionRead:
     set_cookie_headers: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BffAuthentication:
+    """The outcome of :meth:`Bff.authenticate <udibo.oauth2.bff.Bff.authenticate>`.
+
+    Exactly one of ``context`` and ``refusal`` is set. Copy
+    ``set_cookie_headers`` onto the response either way: authenticating can
+    refresh the session and replace its cookie, or end it and clear the cookie.
+
+    Attributes:
+        context: The authenticated request's context.
+        refusal: The response that refuses the request: the resource
+            server's challenge, a ``403`` for a failed CSRF check, or a ``502``
+            when the session's tokens could not be refreshed.
+        set_cookie_headers: The ``Set-Cookie`` headers authenticating left.
+
+    """
+
+    context: AuthenticatedContext[Any, Any] | None = None
+    refusal: Response | None = None
+    set_cookie_headers: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Refuse an outcome that is not exactly one of a context and a refusal.
+
+        Raises:
+            ValueError: When both or neither are set.
+
+        """
+        if (self.context is None) == (self.refusal is None):
+            raise ValueError("BffAuthentication holds exactly one of context and refusal")
+
+
 class SessionCookieTooLargeError(Exception):
     """The session store produced a cookie no browser is required to keep."""
 
-    def __init__(self, size: int, limit: int) -> None:
-        """Describe a session cookie of ``size`` bytes over ``limit``."""
+    def __init__(self, size: int, limit: int, *, set_cookie_headers: tuple[str, ...] = ()) -> None:
+        """Describe a session cookie of ``size`` bytes over ``limit``.
+
+        Args:
+            size: The cookie's name and value in bytes.
+            limit: The most every browser keeps.
+            set_cookie_headers: The ``Set-Cookie`` headers that clear the
+                session cookie, when a refresh raised it. Send them with the
+                error response, or the browser keeps sending the old cookie.
+
+        """
         super().__init__(
             f"The session cookie would be {size} bytes, over the {limit}-byte limit for a "
             "cookie's name and value that every browser stores (RFC 6265 section 6.1 "
@@ -183,6 +227,17 @@ class SessionCookieTooLargeError(Exception):
         )
         self.size = size
         self.limit = limit
+        self.set_cookie_headers = set_cookie_headers
 
-    def __reduce__(self) -> tuple[type[SessionCookieTooLargeError], tuple[int, int]]:
-        return (type(self), (self.size, self.limit))
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Pickle with the size, limit and ``Set-Cookie`` headers."""
+        return (
+            _rebuild_too_large,
+            (self.size, self.limit, self.set_cookie_headers),
+        )
+
+
+def _rebuild_too_large(
+    size: int, limit: int, set_cookie_headers: tuple[str, ...]
+) -> SessionCookieTooLargeError:
+    return SessionCookieTooLargeError(size, limit, set_cookie_headers=set_cookie_headers)
