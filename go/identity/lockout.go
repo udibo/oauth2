@@ -170,6 +170,7 @@ func (l AccountLockout) CheckPassword(ctx context.Context, user string, verify f
 type lockoutEntry struct {
 	LockoutRecord
 	touched time.Time
+	seq     uint64
 }
 
 // MemoryLockoutStore is a process-local LockoutStore for one instance in
@@ -180,6 +181,7 @@ type MemoryLockoutStore struct {
 	clock         func() time.Time
 	ttl           time.Duration
 	limit, writes int
+	seq           uint64
 }
 
 // MemoryLockoutOptions configures NewMemoryLockoutStore. TTL and MaxEntries
@@ -331,7 +333,12 @@ func (s *MemoryLockoutStore) Clear(ctx context.Context, user string) error {
 	return nil
 }
 func (s *MemoryLockoutStore) put(user string, r LockoutRecord, now time.Time) {
-	s.entries[user] = lockoutEntry{r, now}
+	seq := s.entries[user].seq
+	if _, ok := s.entries[user]; !ok {
+		s.seq++
+		seq = s.seq
+	}
+	s.entries[user] = lockoutEntry{r, now, seq}
 	s.writes++
 	if s.writes < 1000 && len(s.entries) <= s.limit {
 		return
@@ -358,11 +365,14 @@ func evictLockFirst(a, b lockoutEntry, now time.Time) bool {
 	if al != bl {
 		return !al
 	}
-	if al {
+	if al && !a.LockedUntil.Equal(b.LockedUntil) {
 		return a.LockedUntil.Before(b.LockedUntil)
 	}
-	if a.Failures != b.Failures {
+	if !al && a.Failures != b.Failures {
 		return a.Failures < b.Failures
 	}
-	return a.touched.Before(b.touched)
+	if !al && !a.touched.Equal(b.touched) {
+		return a.touched.Before(b.touched)
+	}
+	return a.seq < b.seq
 }

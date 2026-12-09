@@ -141,3 +141,30 @@ func TestPasswordRoutesAnswerOnlyAnOutermostAccountError(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryLockoutStoreEvictsTheOldestOfEqualLocks(t *testing.T) {
+	now := time.UnixMilli(1_000_000_000_000)
+	until := now.Add(time.Hour)
+	for range 50 {
+		store, err := identity.NewMemoryLockoutStore(identity.MemoryLockoutOptions{Clock: func() time.Time { return now }, MaxEntries: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, user := range []string{"u1", "u2", "u3", "newcomer"} {
+			if _, err := store.Increment(t.Context(), user, now); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.Lock(t.Context(), user, 1, until, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, ok, _ := store.Get(t.Context(), "u1", now); ok {
+			t.Fatal("the oldest of equal locks survived")
+		}
+		for _, user := range []string{"u2", "u3", "newcomer"} {
+			if _, ok, _ := store.Get(t.Context(), user, now); !ok {
+				t.Fatal(user, "was evicted instead of the oldest")
+			}
+		}
+	}
+}
