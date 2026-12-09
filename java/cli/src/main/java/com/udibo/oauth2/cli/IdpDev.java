@@ -388,12 +388,15 @@ final class IdpDev {
     if (bindName.startsWith("[") && bindName.endsWith("]")) {
       bindName = bindName.substring(1, bindName.length() - 1);
     }
-    HttpServer server;
+    InetAddress requested;
     try {
-      server =
-          HttpServer.create(new InetSocketAddress(InetAddress.getByName(bindName), config.port), 0);
+      requested = InetAddress.getByName(bindName);
     } catch (UnknownHostException e) {
       throw new CommandException("cannot resolve the hostname " + Json.write(config.hostname));
+    }
+    HttpServer server;
+    try {
+      server = HttpServer.create(new InetSocketAddress(requested, config.port), 0);
     } catch (IOException e) {
       throw new CommandException(
           "cannot listen on "
@@ -402,7 +405,8 @@ final class IdpDev {
               + e.getMessage());
     }
     InetSocketAddress bound = server.getAddress();
-    InetAddress address = bound.getAddress();
+    // A dual-stack socket bound to 0.0.0.0 can report ::; name the address that was asked for.
+    InetAddress address = bound.getAddress().isAnyLocalAddress() ? requested : bound.getAddress();
     String hostname = addressText(address);
     int port = bound.getPort();
     boolean quickSignIn = address.isLoopbackAddress();
