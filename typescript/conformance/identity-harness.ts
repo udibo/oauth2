@@ -65,6 +65,19 @@ import {
   appleProvider,
   googleProvider,
 } from "../src/identity/external/mod.ts";
+import {
+  MemoryPasskeyChallengeStore,
+  MemoryPasskeyStore,
+  type Passkey,
+  type PasskeyAlgorithm,
+  type PasskeyAuthenticationResponse,
+  type PasskeyChallengeStore,
+  type PasskeyRegistrationResponse,
+  type PasskeyRelyingParty,
+  PasskeyService,
+  type PasskeyServiceOptions,
+  type PasskeyStore,
+} from "../src/identity/passkeys/mod.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
 const START_MS = 1_000_000_000_000;
@@ -130,7 +143,22 @@ interface Configuration {
     codes?: { digits?: number; ttl_ms?: number; max_attempts?: number };
   };
   external?: External;
+  passkeys?: Passkeys;
   faults?: Record<string, Fault>;
+}
+
+/** One relying party and the passkey service's settings. */
+interface Passkeys {
+  rp_id: string;
+  rp_name: string;
+  origins: string[];
+  top_origins?: string[];
+  user_verification?: "preferred" | "required";
+  max_passkeys_per_user?: number;
+  challenge_ttl_ms?: number;
+  algorithms?: string[];
+  rate_limit?: Limit;
+  log_only?: boolean;
 }
 
 /** One external provider and client, reached only through fake upstreams. */
@@ -169,8 +197,22 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "mfa",
     "mail",
     "external",
+    "passkeys",
     "faults",
   ],
+  passkeys: [
+    "rp_id",
+    "rp_name",
+    "origins",
+    "top_origins",
+    "user_verification",
+    "max_passkeys_per_user",
+    "challenge_ttl_ms",
+    "algorithms",
+    "rate_limit",
+    "log_only",
+  ],
+  "passkeys.rate_limit": ["limit", "window_ms"],
   external: [
     "provider",
     "issuer",
@@ -294,6 +336,9 @@ class State {
   readonly otpStore = new MemoryOtpStore();
   readonly mfa: MfaService;
   readonly transients = new Map<string, string>();
+  readonly passkeyStore = new MemoryPasskeyStore();
+  readonly passkeys?: PasskeyService;
+  readonly relyingParty?: PasskeyRelyingParty;
   readonly external?: ExternalAuthFlow;
   /** What the library threw building the configured provider; every external op answers it. */
   readonly externalRefusal?: ExternalAuthError;
@@ -422,6 +467,38 @@ class State {
         : {}),
     };
     this.mfa = new MfaService(mfaOptions);
+    if (config.passkeys) {
+      const pk = config.passkeys;
+      this.relyingParty = {
+        id: pk.rp_id,
+        name: pk.rp_name,
+        origins: pk.origins,
+        ...(pk.top_origins === undefined ? {} : { topOrigins: pk.top_origins }),
+      };
+      const passkeyOptions: PasskeyServiceOptions = {
+        store: this.#passkeyStore(),
+        challenges: this.#challengeStore(
+          new MemoryPasskeyChallengeStore({ clock }),
+        ),
+        clock,
+        onEvent: (event) => harness.emit(eventJson(event)),
+        ...(pk.user_verification === undefined
+          ? {}
+          : { userVerification: pk.user_verification }),
+        ...(pk.max_passkeys_per_user === undefined
+          ? {}
+          : { maxPasskeysPerUser: pk.max_passkeys_per_user }),
+        ...(pk.challenge_ttl_ms === undefined
+          ? {}
+          : { challengeTtlMs: pk.challenge_ttl_ms }),
+        ...(pk.algorithms === undefined
+          ? {}
+          : { algorithms: pk.algorithms as PasskeyAlgorithm[] }),
+        ...(pk.rate_limit ? { rateLimiter: limiter(pk.rate_limit) } : {}),
+        ...(pk.log_only ? { protectionMode: "log-only" as const } : {}),
+      };
+      this.passkeys = new PasskeyService(passkeyOptions);
+    }
     if (config.external) {
       try {
         this.external = this.#external(config.external);
@@ -632,6 +709,60 @@ class State {
         inner.clear(user)
       ),
     };
+  }
+
+  #passkeyStore(): PasskeyStore {
+    const inner = this.passkeyStore;
+    const hit = this.harness.hit.bind(this.harness);
+    return {
+      listPasskeys: async (userId, rpId) => (
+        await hit("passkey_store.list"),
+        inner.listPasskeys(userId, rpId)
+      ),
+      findPasskey: async (credentialId) => (
+        await hit("passkey_store.find"),
+        inner.findPasskey(credentialId)
+      ),
+      addPasskey: async (passkey, limit) => (
+        await hit("passkey_store.add"),
+        inner.addPasskey(passkey, limit)
+      ),
+      recordUse: async (credentialId, use) => (
+        await hit("passkey_store.record_use"),
+        inner.recordUse(credentialId, use)
+      ),
+      renamePasskey: async (userId, credentialId, name) => (
+        await hit("passkey_store.rename"),
+        inner.renamePasskey(userId, credentialId, name)
+      ),
+      removePasskey: async (userId, credentialId) => (
+        await hit("passkey_store.remove"),
+        inner.removePasskey(userId, credentialId)
+      ),
+    };
+  }
+
+  #challengeStore(inner: PasskeyChallengeStore): PasskeyChallengeStore {
+    const hit = this.harness.hit.bind(this.harness);
+    return {
+      put: async (ceremonyId, challenge) => (
+        await hit("challenge_store.put"),
+        inner.put(ceremonyId, challenge)
+      ),
+      take: async (ceremonyId) => (
+        await hit("challenge_store.take"),
+        inner.take(ceremonyId)
+      ),
+    };
+  }
+
+  passkeyService(): {
+    service: PasskeyService;
+    relyingParty: PasskeyRelyingParty;
+  } {
+    if (!this.passkeys || !this.relyingParty)
+      throw new BadArgs("configure passkeys first");
+    return { service: this.passkeys, relyingParty: this.relyingParty };
   }
 
   #otpStore(): OtpStore {
@@ -1012,7 +1143,36 @@ const OP_ARGS: Record<string, string[]> = {
   "external.start": ["redirect_uri", "scopes", "prompt"],
   "external.finish": ["params", "transient"],
   "external.alter_transient": ["transient", "set"],
+  "passkeys.start_registration": ["user_id", "name", "display_name"],
+  "passkeys.finish_registration": [
+    "ceremony_id",
+    "user_id",
+    "response",
+    "name",
+  ],
+  "passkeys.start_authentication": ["user_id"],
+  "passkeys.finish_authentication": ["ceremony_id", "response", "user_id"],
+  "passkeys.list": ["user_id"],
+  "passkeys.rename": ["user_id", "credential_id", "name"],
+  "passkeys.remove": ["user_id", "credential_id"],
 };
+
+/** A passkey as scenarios read it: canonical names, times in epoch milliseconds, no public key. */
+function passkeyJson(passkey: Passkey): Record<string, unknown> {
+  return {
+    credential_id: passkey.credentialId,
+    user_id: passkey.userId,
+    rp_id: passkey.rpId,
+    sign_count: passkey.signCount,
+    transports: passkey.transports,
+    aaguid: passkey.aaguid,
+    multi_device: passkey.multiDevice,
+    backed_up: passkey.backedUp,
+    name: passkey.name,
+    created_at_ms: passkey.createdAt.getTime(),
+    last_used_at_ms: passkey.lastUsedAt?.getTime() ?? null,
+  };
+}
 
 /** Names a missing or extra argument, so a scenario mistake is a 400, never an answer. */
 function argProblem(op: string, args: unknown): string | undefined {
@@ -1073,6 +1233,90 @@ function callbackParams(value: unknown): URLSearchParams {
 }
 
 const OPS: Record<string, Op> = {
+  "passkeys.start_registration": async (
+    state,
+    { user_id, name, display_name },
+  ) => {
+    const { service, relyingParty } = state.passkeyService();
+    const { ceremonyId, options } = await service.startRegistration({
+      relyingParty,
+      user: {
+        id: s(user_id),
+        name: s(name),
+        ...(display_name === null ? {} : { displayName: s(display_name) }),
+      },
+    });
+    return { ceremony_id: ceremonyId, options };
+  },
+  "passkeys.finish_registration": async (
+    state,
+    { ceremony_id, user_id, response, name },
+  ) => {
+    const { service, relyingParty } = state.passkeyService();
+    const result = await service.finishRegistration({
+      relyingParty,
+      ceremonyId: s(ceremony_id),
+      userId: s(user_id),
+      response: response as PasskeyRegistrationResponse,
+      ...(name === null ? {} : { name: s(name) }),
+    });
+    return result.registered
+      ? {
+          status: "registered",
+          passkey: passkeyJson(result.passkey),
+          user_verified: result.userVerified,
+        }
+      : { status: "refused", reason: result.reason };
+  },
+  "passkeys.start_authentication": async (state, { user_id }) => {
+    const { service, relyingParty } = state.passkeyService();
+    const { ceremonyId, options } = await service.startAuthentication({
+      relyingParty,
+      ...(user_id === null ? {} : { userId: s(user_id) }),
+    });
+    return { ceremony_id: ceremonyId, options };
+  },
+  "passkeys.finish_authentication": async (
+    state,
+    { ceremony_id, response, user_id },
+  ) => {
+    const { service, relyingParty } = state.passkeyService();
+    const result = await service.finishAuthentication({
+      relyingParty,
+      ceremonyId: s(ceremony_id),
+      response: response as PasskeyAuthenticationResponse,
+      ...(user_id === null ? {} : { userId: s(user_id) }),
+    });
+    return result.valid
+      ? {
+          status: "verified",
+          user_id: result.userId,
+          passkey: passkeyJson(result.passkey),
+          user_verified: result.userVerified,
+        }
+      : { status: "refused", reason: result.reason };
+  },
+  "passkeys.list": async (state, { user_id }) => {
+    const { service, relyingParty } = state.passkeyService();
+    const passkeys = await service.listPasskeys(s(user_id), relyingParty.id);
+    return { passkeys: passkeys.map(passkeyJson) };
+  },
+  "passkeys.rename": async (state, { user_id, credential_id, name }) => {
+    const { service } = state.passkeyService();
+    return {
+      renamed: await service.renamePasskey(
+        s(user_id),
+        s(credential_id),
+        s(name),
+      ),
+    };
+  },
+  "passkeys.remove": async (state, { user_id, credential_id }) => {
+    const { service } = state.passkeyService();
+    return {
+      removed: await service.removePasskey(s(user_id), s(credential_id)),
+    };
+  },
   "external.start": async (state, { redirect_uri, scopes, prompt }) => {
     const { url, transient } = await state.externalFlow().start({
       redirectUri: s(redirect_uri),
@@ -1383,6 +1627,11 @@ const FAULT_POINTS = [
     "disable",
     "get",
   ].map((point) => `mfa_store.${point}`),
+  ...["list", "find", "add", "record_use", "rename", "remove"].map(
+    (point) => `passkey_store.${point}`,
+  ),
+  "challenge_store.put",
+  "challenge_store.take",
 ];
 
 const FAULT_KEYS = [

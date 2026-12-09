@@ -11,6 +11,7 @@ import type { Params } from "./params.ts";
 import { fakeJwks, signAll } from "./sign.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode, type TotpSpec } from "./totp.ts";
+import { Authenticator, authenticate, credentialIds } from "./webauthn.ts";
 
 /** The clock every identity harness reads right after a reset, in epoch milliseconds. */
 export const START_MS = 1_000_000_000_000;
@@ -63,6 +64,8 @@ export interface OpsFile {
   events: Record<string, EventSpec>;
   /** Each outbox entry kind with its exact fields besides `kind`. */
   outbox?: Record<string, { fields: string[] }>;
+  /** Objects inside results (a `passkey`, each entry of `passkeys`) with their exact fields. */
+  objects?: Record<string, string[]>;
 }
 
 /** What a harness answers for one call. */
@@ -555,6 +558,22 @@ export function evaluateArgs(value: unknown, nowMs: number): unknown {
   return Object.fromEntries(Object.entries(record).map(([key, inner]) => [key, evaluateArgs(inner, nowMs)]));
 }
 
+/** Holds each `passkey` and `passkeys` entry of a result to the fields `objects.passkey` lists. */
+function objectProblems(op: string, ok: Record<string, unknown>, ops: OpsFile): string[] {
+  const fields = ops.objects?.passkey;
+  if (!fields) return [];
+  const want = JSON.stringify([...fields].sort());
+  const found = [
+    ...(ok.passkey === undefined ? [] : [ok.passkey]),
+    ...(Array.isArray(ok.passkeys) ? ok.passkeys : []),
+  ];
+  return found.flatMap((item, index) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return [`${op}: passkey ${index} is not an object`];
+    const got = JSON.stringify(Object.keys(item).sort());
+    return got === want ? [] : [`${op}: passkey fields ${got}, spec says ${want}`];
+  });
+}
+
 /**
  * Checks that an `ok` result and every event carry exactly the fields the op
  * spec lists, so a port that adds or leaks a field fails even when the
@@ -587,6 +606,7 @@ export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): str
       if (JSON.stringify(got) !== JSON.stringify(want)) {
         problems.push(`${op}: result fields ${JSON.stringify(got)}, spec says ${JSON.stringify(want)}`);
       }
+      problems.push(...objectProblems(op, answer.ok as Record<string, unknown>, ops));
     }
   }
   for (const entry of answer.outbox ?? []) {
@@ -941,6 +961,9 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
   const configure = { password: { iterations: 10 }, ...(resolve(scenario.configure ?? {}, vars) as object) } as Record<string, unknown>;
   const fakes = await startUpstreams(upstreamHosts(scenario.configure));
   const challenges = new Set<string>();
+  const passkeyOrigins = (configure.passkeys as { origins?: unknown } | undefined)?.origins;
+  const authenticator = new Authenticator(Array.isArray(passkeyOrigins) ? String(passkeyOrigins[0]) : undefined);
+  const evaluate = (args: unknown): unknown => evaluateArgs(authenticate(args, authenticator), Number(vars.now));
   let seen = 0;
   if (configure.external) {
     const { upstream_hosts: _hosts, ...external } = configure.external as Record<string, unknown>;
@@ -1030,7 +1053,7 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
   };
 
   const call = async (op: string, args: unknown, where: string): Promise<CallAnswer> => {
-    const evaluated = evaluateArgs(args, Number(vars.now));
+    const evaluated = evaluate(args);
     remember(evaluated);
     const response = await post(target, "/__conformance/identity/call", { op, args: evaluated });
     if (response.status === 404) throw new Unsupported(`${where}: harness does not serve ${op}`);
@@ -1079,7 +1102,7 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
     if (step.same_answer) throw new Error(`${where}: a same_answer step cannot run inside a case`);
     if (step.parallel) {
       const { call: op, args, count } = step.parallel;
-      const resolved = evaluateArgs(resolve(args ?? {}, vars), Number(vars.now));
+      const resolved = evaluate(resolve(args ?? {}, vars));
       remember(resolved);
       const response = await post(target, "/__conformance/identity/parallel", {
         calls: Array.from({ length: count }, () => ({ op, args: resolved })),
@@ -1103,7 +1126,7 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
     if (iterations.length > 1) {
       const calls = iterations.map((extra) => ({
         op,
-        args: evaluateArgs(resolve(step.args ?? {}, { ...vars, ...extra }), Number(vars.now)),
+        args: evaluate(resolve(step.args ?? {}, { ...vars, ...extra })),
       }));
       for (const item of calls) remember(item.args);
       const response = await post(target, "/__conformance/identity/batch", { calls });
@@ -1135,7 +1158,7 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
       }
       vars[name] = value;
     }
-    expectAnswer(answer, step.expect as IdentityExpect | undefined, where, vars);
+    expectAnswer(answer, credentialIds(step.expect, authenticator) as IdentityExpect | undefined, where, vars);
   };
 
   return { vars, call, step, checkFired, close };

@@ -126,7 +126,7 @@ func (s *Service) Handler(o HandlerOptions) (http.Handler, error) {
 				}
 				w.WriteHeader(http.StatusTooManyRequests)
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": "rate_limited"})
-			} else if errors.Is(err, ErrInvalid) || errors.Is(err, ErrExpired) || errors.Is(err, ErrReplay) || errors.Is(err, ErrLimit) {
+			} else if errors.Is(err, ErrInvalid) || errors.Is(err, ErrExpired) || errors.Is(err, ErrReplay) || errors.Is(err, ErrLimit) || errors.Is(err, ErrNotRegistered) {
 				fail(400)
 			} else {
 				fail(500)

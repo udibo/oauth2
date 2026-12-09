@@ -3,12 +3,16 @@ package passkey
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // Event carries identifiers and the public outcome without credential secrets.
+// MultiDevice is set on passkey.registered; RetryAfter and Enforced on
+// passkey.verify.rate_limited, where Enforced is false in log-only mode.
 type Event struct {
-	Type, UserID, CredentialID, Reason string
-	UserVerified                       bool
+	Type, UserID, CredentialID, Reason  string
+	UserVerified, MultiDevice, Enforced bool
+	RetryAfter                          time.Duration
 }
 
 func (s *Service) emit(ctx context.Context, e Event) {
@@ -27,7 +31,7 @@ func (s *Service) report(ctx context.Context, stage, user, id string, v *Verific
 		if stage == "registration" {
 			name = "passkey.registered"
 		}
-		s.emit(ctx, Event{Type: name, UserID: v.UserID, CredentialID: v.CredentialID, UserVerified: v.UserVerified})
+		s.emit(ctx, Event{Type: name, UserID: v.UserID, CredentialID: v.CredentialID, UserVerified: v.UserVerified, MultiDevice: stage == "registration" && v.Credential.MultiDevice})
 		return
 	}
 	var reason string
@@ -48,6 +52,9 @@ func (s *Service) report(ctx context.Context, stage, user, id string, v *Verific
 		reason = "invalid"
 	default:
 		return
+	}
+	if stage == "registration" {
+		id = ""
 	}
 	s.emit(ctx, Event{Type: "passkey." + stage + ".failed", UserID: user, CredentialID: id, Reason: reason})
 }

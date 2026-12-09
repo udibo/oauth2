@@ -86,3 +86,77 @@ func TestAssertionPolicyAndManagement(t *testing.T) {
 		t.Fatal("removal", err)
 	}
 }
+
+type retryFixture struct{ limitFixture }
+
+func (l *retryFixture) Check(context.Context, string) (identity.RateLimitResult, error) {
+	return identity.RateLimitResult{RetryAfter: 1500 * time.Millisecond}, nil
+}
+
+func TestEventsCarryTheSharedFields(t *testing.T) {
+	a := setup(t)
+	ctx := t.Context()
+	var events []passkey.Event
+	o := passkey.Options{RPID: rp, Name: "Example", Origins: []string{origin}, Store: a.store, Challenges: a.store, Clock: func() time.Time { return *a.now }, OnEvent: func(_ context.Context, e passkey.Event) { events = append(events, e) }}
+	var err error
+	if a.s, err = passkey.New(o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.BeginAuthentication(ctx, "browser", "alice"); !errors.Is(err, passkey.ErrNotRegistered) {
+		t.Fatal("sign-in started for a user without passkeys", err)
+	}
+	var account *identity.AccountError
+	if !errors.As(passkey.ErrNotRegistered, &account) || account.Code != "passkey_not_registered" {
+		t.Fatal("not-registered code", account)
+	}
+	if _, err := a.register(t, map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	if e := events[len(events)-1]; e.Type != "passkey.registered" || !e.MultiDevice {
+		t.Fatal("registered event", e)
+	}
+	if _, err := a.register(t, map[string]any{}); !errors.Is(err, passkey.ErrDuplicate) {
+		t.Fatal("duplicate", err)
+	}
+	if e := events[len(events)-1]; e.Type != "passkey.registration.failed" || e.Reason != "duplicate" || e.UserID != "alice" || e.CredentialID != "" {
+		t.Fatal("registration failure names no credential", e)
+	}
+
+	c, err := a.s.BeginAuthentication(ctx, "browser", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.FinishAuthentication(ctx, c.ID, "browser", "", a.assertion(t, c, 0x09, 1, "https://EXAMPLE.org", true)); !errors.Is(err, passkey.ErrInvalid) {
+		t.Fatal("origin compared ignoring case", err)
+	}
+	if e := events[len(events)-1]; e.Type != "passkey.verify.failed" || e.UserID != "alice" || e.CredentialID == "" {
+		t.Fatal("discoverable failure names the passkey's owner", e)
+	}
+
+	o.Limit = 1
+	if a.s, err = passkey.New(o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.BeginRegistration(ctx, "browser", passkey.User{ID: "alice", Name: "Alice"}); !errors.As(err, &account) || account.Code != "passkey_limit_reached" || !errors.Is(err, passkey.ErrLimit) {
+		t.Fatal("limit code", err)
+	}
+
+	for _, logOnly := range []bool{false, true} {
+		o.Limit, o.LogOnly, o.Limiter = 0, logOnly, new(retryFixture)
+		if a.s, err = passkey.New(o); err != nil {
+			t.Fatal(err)
+		}
+		c, err := a.s.BeginAuthentication(ctx, "browser", "alice")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = a.s.FinishAuthentication(ctx, c.ID, "browser", "alice", a.assertion(t, c, 0x09, 1, origin, false))
+		limited := events[len(events)-1]
+		if logOnly {
+			limited = events[len(events)-2]
+		}
+		if limited.Type != "passkey.verify.rate_limited" || limited.RetryAfter != 1500*time.Millisecond || limited.Enforced == logOnly {
+			t.Fatal("rate-limited event", logOnly, events[len(events)-2:])
+		}
+	}
+}

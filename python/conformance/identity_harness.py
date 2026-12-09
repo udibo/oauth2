@@ -83,6 +83,21 @@ from udibo.oauth2.identity.mfa import (
     MfaVerified,
 )
 from udibo.oauth2.identity.migration import PasswordNotCheckedError, Pbkdf2Verifier
+from udibo.oauth2.identity.passkeys import (
+    MemoryPasskeyChallengeStore,
+    MemoryPasskeyStore,
+    Passkey,
+    PasskeyAddResult,
+    PasskeyAlgorithm,
+    PasskeyChallenge,
+    PasskeyRegistered,
+    PasskeyRelyingParty,
+    PasskeyService,
+    PasskeyUse,
+    PasskeyUser,
+    PasskeyUserVerification,
+    PasskeyVerified,
+)
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.testing import ManualClock
 from udibo.oauth2.transport import AiohttpTransport, HttpLimits, RequestRefusedError
@@ -129,8 +144,22 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "mfa",
         "mail",
         "external",
+        "passkeys",
         "faults",
     ),
+    "passkeys": (
+        "rp_id",
+        "rp_name",
+        "origins",
+        "top_origins",
+        "user_verification",
+        "max_passkeys_per_user",
+        "challenge_ttl_ms",
+        "algorithms",
+        "rate_limit",
+        "log_only",
+    ),
+    "passkeys.rate_limit": ("limit", "window_ms"),
     "external": (
         "provider",
         "issuer",
@@ -607,6 +636,50 @@ class _MfaStore:
         return await self._inner.consume_recovery_hash(user_id, hash_)
 
 
+class _PasskeyStore:
+    def __init__(self, inner: MemoryPasskeyStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+
+    async def list_passkeys(self, user_id: str, rp_id: str | None = None, /) -> list[Passkey]:
+        await self._hit("passkey_store.list")
+        return await self._inner.list_passkeys(user_id, rp_id)
+
+    async def find_passkey(self, credential_id: str, /) -> Passkey | None:
+        await self._hit("passkey_store.find")
+        return await self._inner.find_passkey(credential_id)
+
+    async def add_passkey(self, passkey: Passkey, limit: int, /) -> PasskeyAddResult:
+        await self._hit("passkey_store.add")
+        return await self._inner.add_passkey(passkey, limit)
+
+    async def record_use(self, credential_id: str, use: PasskeyUse, /) -> bool:
+        await self._hit("passkey_store.record_use")
+        return await self._inner.record_use(credential_id, use)
+
+    async def rename_passkey(self, user_id: str, credential_id: str, name: str, /) -> bool:
+        await self._hit("passkey_store.rename")
+        return await self._inner.rename_passkey(user_id, credential_id, name)
+
+    async def remove_passkey(self, user_id: str, credential_id: str, /) -> bool:
+        await self._hit("passkey_store.remove")
+        return await self._inner.remove_passkey(user_id, credential_id)
+
+
+class _ChallengeStore:
+    def __init__(self, inner: MemoryPasskeyChallengeStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+
+    async def put(self, ceremony_id: str, challenge: PasskeyChallenge, /) -> None:
+        await self._hit("challenge_store.put")
+        await self._inner.put(ceremony_id, challenge)
+
+    async def take(self, ceremony_id: str, /) -> PasskeyChallenge | None:
+        await self._hit("challenge_store.take")
+        return await self._inner.take(ceremony_id)
+
+
 class _TokenStore:
     def __init__(self, inner: MemoryTokenFlowStore, hit: Hit) -> None:
         self._inner = inner
@@ -829,6 +902,11 @@ class State:
         self.service: IdentityService[HarnessUser] = IdentityService(**options)
         self.mfa_store = MemoryMfaStore()
         self.mfa = self._mfa_service(_section(config, "mfa") or {}, limiter)
+        self.passkeys: PasskeyService | None = None
+        self.relying_party: PasskeyRelyingParty | None = None
+        passkeys = _section(config, "passkeys")
+        if passkeys is not None:
+            self.passkeys, self.relying_party = self._passkeys(passkeys, limiter)
         self.external: ExternalAuthFlow | None = None
         self.external_refusal: ExternalAuthError | None = None
         self.transients: dict[str, str] = {}
@@ -902,6 +980,47 @@ class State:
         if config.get("scopes") is not None:
             options["scopes"] = [_str(scope) for scope in config["scopes"]]
         return oidc_provider(**options)
+
+    def _passkeys(
+        self, config: JsonObject, limiter: Callable[[JsonObject], DefaultRateLimiter]
+    ) -> tuple[PasskeyService, PasskeyRelyingParty]:
+        """The ``passkeys`` setting: one relying party over fault-wrapped stores."""
+        relying_party = PasskeyRelyingParty(
+            id=_str(config.get("rp_id")),
+            name=_str(config.get("rp_name")),
+            origins=tuple(_str(origin) for origin in config.get("origins") or ()),
+            top_origins=tuple(_str(origin) for origin in config.get("top_origins") or ()),
+        )
+        clock = self.harness.clock
+        options: JsonObject = {
+            "store": _PasskeyStore(MemoryPasskeyStore(), self.harness.hit),
+            "challenges": _ChallengeStore(
+                MemoryPasskeyChallengeStore(clock=clock), self.harness.hit
+            ),
+            "clock": clock,
+            "on_event": self.harness.emit,
+        }
+        if config.get("user_verification") is not None:
+            options["user_verification"] = PasskeyUserVerification(
+                _str(config["user_verification"])
+            )
+        if config.get("max_passkeys_per_user") is not None:
+            options["max_passkeys_per_user"] = _int(config["max_passkeys_per_user"])
+        if config.get("challenge_ttl_ms") is not None:
+            options["challenge_ttl"] = _duration(config["challenge_ttl_ms"])
+        if config.get("algorithms") is not None:
+            options["algorithms"] = [PasskeyAlgorithm(_str(name)) for name in config["algorithms"]]
+        if config.get("rate_limit") is not None:
+            options["rate_limiter"] = limiter(_section(config, "rate_limit") or {})
+        if config.get("log_only"):
+            options["protection_mode"] = ProtectionMode.LOG_ONLY
+        return PasskeyService(**options), relying_party
+
+    def passkey_service(self) -> tuple[PasskeyService, PasskeyRelyingParty]:
+        """The configured passkey service and its relying party."""
+        if self.passkeys is None or self.relying_party is None:
+            raise BadArgsError("configure passkeys first")
+        return self.passkeys, self.relying_party
 
     def external_flow(self) -> ExternalAuthFlow:
         """The configured flow, or what building it threw."""
@@ -1045,6 +1164,13 @@ OP_ARGS: Final[dict[str, tuple[str, ...]]] = {
     "external.start": ("redirect_uri", "scopes", "prompt"),
     "external.finish": ("params", "transient"),
     "external.alter_transient": ("transient", "set"),
+    "passkeys.start_registration": ("user_id", "name", "display_name"),
+    "passkeys.finish_registration": ("ceremony_id", "user_id", "response", "name"),
+    "passkeys.start_authentication": ("user_id",),
+    "passkeys.finish_authentication": ("ceremony_id", "response", "user_id"),
+    "passkeys.list": ("user_id",),
+    "passkeys.rename": ("user_id", "credential_id", "name"),
+    "passkeys.remove": ("user_id", "credential_id"),
 }
 
 
@@ -1411,6 +1537,106 @@ async def _mfa_status(state: State, args: JsonObject) -> object:
     return {"status": str(await state.mfa.enrollment_status(_str(args["user"])))}
 
 
+def _passkey_json(passkey: Passkey) -> JsonObject:
+    """A passkey as scenarios read it: canonical names, times in epoch milliseconds, no key."""
+    return {
+        "credential_id": passkey.credential_id,
+        "user_id": passkey.user_id,
+        "rp_id": passkey.rp_id,
+        "sign_count": passkey.sign_count,
+        "transports": list(passkey.transports),
+        "aaguid": passkey.aaguid,
+        "multi_device": passkey.multi_device,
+        "backed_up": passkey.backed_up,
+        "name": passkey.name,
+        "created_at_ms": _ms(passkey.created_at),
+        "last_used_at_ms": _ms(passkey.last_used_at),
+    }
+
+
+def _response(value: object) -> JsonObject:
+    if not isinstance(value, dict):
+        raise BadArgsError("response must be an object")
+    return cast("JsonObject", value)
+
+
+async def _passkeys_start_registration(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    ceremony = await service.start_registration(
+        relying_party=relying_party,
+        user=PasskeyUser(
+            id=_str(args["user_id"]),
+            name=_str(args["name"]),
+            display_name=_nullable_str(args["display_name"]),
+        ),
+    )
+    return {"ceremony_id": ceremony.ceremony_id, "options": ceremony.options}
+
+
+async def _passkeys_finish_registration(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    result = await service.finish_registration(
+        relying_party=relying_party,
+        ceremony_id=_str(args["ceremony_id"]),
+        user_id=_str(args["user_id"]),
+        response=_response(args["response"]),
+        name=_nullable_str(args["name"]),
+    )
+    if isinstance(result, PasskeyRegistered):
+        return {
+            "status": "registered",
+            "passkey": _passkey_json(result.passkey),
+            "user_verified": result.user_verified,
+        }
+    return {"status": "refused", "reason": str(result.reason)}
+
+
+async def _passkeys_start_authentication(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    ceremony = await service.start_authentication(
+        relying_party=relying_party, user_id=_nullable_str(args["user_id"])
+    )
+    return {"ceremony_id": ceremony.ceremony_id, "options": ceremony.options}
+
+
+async def _passkeys_finish_authentication(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    result = await service.finish_authentication(
+        relying_party=relying_party,
+        ceremony_id=_str(args["ceremony_id"]),
+        response=_response(args["response"]),
+        user_id=_nullable_str(args["user_id"]),
+    )
+    if isinstance(result, PasskeyVerified):
+        return {
+            "status": "verified",
+            "user_id": result.user_id,
+            "passkey": _passkey_json(result.passkey),
+            "user_verified": result.user_verified,
+        }
+    return {"status": "refused", "reason": str(result.reason)}
+
+
+async def _passkeys_list(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    passkeys = await service.list_passkeys(_str(args["user_id"]), relying_party.id)
+    return {"passkeys": [_passkey_json(passkey) for passkey in passkeys]}
+
+
+async def _passkeys_rename(state: State, args: JsonObject) -> object:
+    service, _ = state.passkey_service()
+    renamed = await service.rename_passkey(
+        _str(args["user_id"]), _str(args["credential_id"]), _str(args["name"])
+    )
+    return {"renamed": renamed}
+
+
+async def _passkeys_remove(state: State, args: JsonObject) -> object:
+    service, _ = state.passkey_service()
+    removed = await service.remove_passkey(_str(args["user_id"]), _str(args["credential_id"]))
+    return {"removed": removed}
+
+
 OPS: Final[dict[str, Op]] = {
     "users.get": _users_get,
     "users.seed": _users_seed,
@@ -1449,6 +1675,13 @@ OPS: Final[dict[str, Op]] = {
     "external.start": _external_start,
     "external.finish": _external_finish,
     "external.alter_transient": _external_alter_transient,
+    "passkeys.start_registration": _passkeys_start_registration,
+    "passkeys.finish_registration": _passkeys_finish_registration,
+    "passkeys.start_authentication": _passkeys_start_authentication,
+    "passkeys.finish_authentication": _passkeys_finish_authentication,
+    "passkeys.list": _passkeys_list,
+    "passkeys.rename": _passkeys_rename,
+    "passkeys.remove": _passkeys_remove,
 }
 
 FAULT_POINTS: Final = (
@@ -1491,6 +1724,12 @@ FAULT_POINTS: Final = (
         f"mfa_store.{point}"
         for point in ("confirm", "rotate_recovery", "advance", "spend_recovery", "disable", "get")
     ),
+    *(
+        f"passkey_store.{point}"
+        for point in ("list", "find", "add", "record_use", "rename", "remove")
+    ),
+    "challenge_store.put",
+    "challenge_store.take",
 )
 _FAULT_KEYS: Final = ("optional", "plain", "error", "refuse", "after", "times", "before")
 
