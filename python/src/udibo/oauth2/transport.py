@@ -289,6 +289,9 @@ class AiohttpTransport:
         connector = aiohttp.TCPConnector(resolver=resolver)
         self._session = aiohttp.ClientSession(
             connector=connector,
+            # aiohttp's own jar would keep every Set-Cookie and send it on
+            # later requests, across callers sharing this transport.
+            cookie_jar=aiohttp.DummyCookieJar(),
             trust_env=False,
             auto_decompress=False,
             timeout=aiohttp.ClientTimeout(total=None),

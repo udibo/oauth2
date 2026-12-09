@@ -2777,7 +2777,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "ada-url", specifier = ">=4.1" },
-    { name = "aiohttp", specifier = ">=3.12" },
+    { name = "aiohttp", specifier = ">=3.14" },
     { name = "argon2-cffi", marker = "extra == 'identity'", specifier = ">=25.1" },
     { name = "cryptography", specifier = ">=48" },
     { name = "django", marker = "extra == 'django'", specifier = ">=5.2" },
