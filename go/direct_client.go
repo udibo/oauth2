@@ -21,11 +21,13 @@ import (
 // IDTokenKeySet configures a trusted issuer's fixed verification endpoint.
 type IDTokenKeySet struct {
 	URL string
-	// TTL defaults to 30 seconds.
+	// TTL defaults to 30 seconds and is capped at 24 hours.
 	TTL time.Duration
 	// RequireKeyID refuses tokens without a protected kid.
 	RequireKeyID bool
-	// RefreshUnknownKey reloads the set once when a named key is absent.
+	// RefreshUnknownKey reloads the set once when a named key is absent. When
+	// that reload fails the set already held keeps verifying for another TTL,
+	// but never past 24 hours after it was last fetched.
 	RefreshUnknownKey bool
 }
 
@@ -134,7 +136,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 			return nil, errors.New("fixed ID token keys require an issuer, a safe JWKS URL and a nonnegative cache lifetime")
 		}
 		if fixed.TTL != 0 {
-			keyTTL = fixed.TTL
+			keyTTL = min(fixed.TTL, jwksMaxStale)
 		}
 		o.IDTokenKeys = &fixed
 	}
@@ -353,7 +355,12 @@ func (c *DirectClient) Discover(ctx context.Context) (result map[string]json.Raw
 	if c.discoveryMemo == nil {
 		entry, err = load(ctx)
 	} else {
-		entry, err = c.discoveryMemo.resolveEntry(ctx, issuer, load)
+		var memo cacheEntry
+		memo, err = c.discoveryMemo.resolveEntry(ctx, issuer, func(ctx context.Context) (cacheEntry, error) {
+			found, err := load(ctx)
+			return cacheEntry{DiscoveryEntry: found}, err
+		})
+		entry = memo.DiscoveryEntry
 	}
 	if err != nil {
 		return nil, err

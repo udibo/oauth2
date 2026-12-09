@@ -35,15 +35,23 @@ type DiscoveryCache interface {
 	Resolve(context.Context, string, DiscoveryLoader) (DiscoveryEntry, error)
 }
 
+// cacheEntry is a cached document with when its bytes were fetched from the
+// issuer and when this cache last stored it; a kept key set has an old
+// fetchedAt and a new loadedAt.
+type cacheEntry struct {
+	DiscoveryEntry
+	fetchedAt, loadedAt time.Time
+}
+
 type cachedIssuer struct {
 	key   string
-	entry DiscoveryEntry
+	entry cacheEntry
 }
 type discoveryLoad struct {
 	done    chan struct{}
 	cancel  context.CancelFunc
 	waiters int
-	entry   DiscoveryEntry
+	entry   cacheEntry
 	err     error
 }
 
@@ -67,7 +75,7 @@ func NewMemoryDiscoveryCache(now Clock, ttl time.Duration, capacity int) *Memory
 	return &MemoryDiscoveryCache{now: now, ttl: ttl, limit: capacity, cached: make(map[string]*list.Element), pending: make(map[string]*discoveryLoad)}
 }
 
-func copyEntry(entry DiscoveryEntry) DiscoveryEntry {
+func copyEntry(entry cacheEntry) cacheEntry {
 	entry.Metadata = bytes.Clone(entry.Metadata)
 	return entry
 }
@@ -75,17 +83,23 @@ func copyEntry(entry DiscoveryEntry) DiscoveryEntry {
 // Resolve loads once for overlapping callers. Cancelling the last waiter
 // abandons the load. Each caller owns the bytes in its returned document.
 func (c *MemoryDiscoveryCache) Resolve(ctx context.Context, issuer string, load DiscoveryLoader) (DiscoveryEntry, error) {
-	return c.resolveEntry(ctx, issuer, func(ctx context.Context) (DiscoveryEntry, error) {
+	entry, err := c.resolveEntry(ctx, issuer, func(ctx context.Context) (cacheEntry, error) {
 		doc, err := load(ctx)
 		if err != nil {
-			return DiscoveryEntry{}, err
+			return cacheEntry{}, err
 		}
-		entry := DiscoveryEntry{Metadata: doc, NeverExpires: c.ttl == DiscoveryNeverExpires}
-		if !entry.NeverExpires {
-			entry.ExpiresAt = c.now().Add(c.ttl)
-		}
-		return entry, nil
+		return c.fetchedEntry(doc), nil
 	})
+	return entry.DiscoveryEntry, err
+}
+
+func (c *MemoryDiscoveryCache) fetchedEntry(doc json.RawMessage) cacheEntry {
+	now := c.now()
+	entry := cacheEntry{DiscoveryEntry: DiscoveryEntry{Metadata: doc, NeverExpires: c.ttl == DiscoveryNeverExpires}, fetchedAt: now, loadedAt: now}
+	if !entry.NeverExpires {
+		entry.ExpiresAt = now.Add(c.ttl)
+	}
+	return entry
 }
 
 // Clear drops cached documents. Existing callers still share and publish an in-flight load.
@@ -98,9 +112,9 @@ func (c *MemoryDiscoveryCache) Clear() {
 
 func (e DiscoveryEntry) fresh(now time.Time) bool { return e.NeverExpires || now.Before(e.ExpiresAt) }
 
-func (c *MemoryDiscoveryCache) resolveEntry(ctx context.Context, issuer string, load func(context.Context) (DiscoveryEntry, error)) (DiscoveryEntry, error) {
+func (c *MemoryDiscoveryCache) resolveEntry(ctx context.Context, issuer string, load func(context.Context) (cacheEntry, error)) (cacheEntry, error) {
 	if err := ctx.Err(); err != nil {
-		return DiscoveryEntry{}, err
+		return cacheEntry{}, err
 	}
 	key := strings.TrimRight(issuer, "/")
 	c.mu.Lock()
@@ -134,20 +148,20 @@ func (c *MemoryDiscoveryCache) resolveEntry(ctx context.Context, issuer string, 
 			f.cancel()
 		}
 		c.mu.Unlock()
-		return DiscoveryEntry{}, ctx.Err()
+		return cacheEntry{}, ctx.Err()
 	}
 }
 
-// loadedWithin reports whether the observed document was fetched less than d ago.
-func (c *MemoryDiscoveryCache) loadedWithin(issuer string, observed DiscoveryEntry, d time.Duration) bool {
+// loadedWithin reports whether the observed document was stored less than d ago.
+func (c *MemoryDiscoveryCache) loadedWithin(issuer string, observed cacheEntry, d time.Duration) bool {
 	if observed.NeverExpires || c.ttl <= 0 {
 		return false
 	}
-	return c.now().Sub(observed.ExpiresAt.Add(-c.ttl)) < d
+	return c.now().Sub(observed.loadedAt) < d
 }
 
 // forget removes only the observed document so a concurrent refresh is retained.
-func (c *MemoryDiscoveryCache) forget(issuer string, observed DiscoveryEntry) {
+func (c *MemoryDiscoveryCache) forget(issuer string, observed cacheEntry) {
 	key := strings.TrimRight(issuer, "/")
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -160,7 +174,7 @@ func (c *MemoryDiscoveryCache) forget(issuer string, observed DiscoveryEntry) {
 	}
 }
 
-func (c *MemoryDiscoveryCache) fetch(ctx context.Context, key string, f *discoveryLoad, load func(context.Context) (DiscoveryEntry, error)) {
+func (c *MemoryDiscoveryCache) fetch(ctx context.Context, key string, f *discoveryLoad, load func(context.Context) (cacheEntry, error)) {
 	defer f.cancel()
 	entry, err := load(ctx)
 	c.mu.Lock()
