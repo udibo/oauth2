@@ -37,7 +37,8 @@ says exactly what it must guarantee; the three that matter most are:
 - `replace_credential` is a compare-and-set. Sign-in uses it to rehash a
   password under a newer work factor without overwriting a reset that
   happened at the same moment, so compare and write in one statement
-  (`UPDATE ... WHERE id = $1 AND hash = $2 AND salt = $3 AND params = $4`).
+  (`UPDATE ... WHERE id = $1 AND hash = $2 AND salt = $3 AND params IS NOT
+  DISTINCT FROM $4`, since `params` is empty for some credentials).
 - `reset_credential` replaces the credential, drops any imported hash and
   revokes the user's sessions in one transaction, and answers how many
   sessions it revoked.
@@ -211,8 +212,9 @@ identity = IdentityService(
 
 `base_url` is where links point: a reset link is
 `https://auth.example.com/reset-password?token=...`, and the other flows use
-`/verify-email` and `/unlock-account` (`udibo.oauth2.identity.delivery` names
-these paths). Your pages at those paths read the token and call the service.
+`/verify-email` and `/unlock-account` (the defaults of `build_reset_url`,
+`build_verification_url` and the other `build_*_url` functions in
+`udibo.oauth2.identity.delivery`). Your pages at those paths read the token and call the service.
 
 `TokenFlowService` stores only a SHA-256 of each link's token, so a leaked
 table cannot be replayed. Implement `TokenFlowStore` over your database for
@@ -300,8 +302,8 @@ async def main() -> None:
     signed_in = await identity.sign_in(identifier="ada@example.com", password="a long passphrase")
     assert signed_in == user
 
-    # Mails a link to the address, or quietly does nothing for an unknown
-    # user: the answer is the same either way.
+    # Mails a verification link to `email` for `user_id`. Call it only right
+    # after sign-up or from a signed-in "resend" action.
     await identity.request_email_verification(user_id=user.id, email=user.email)
     # The verify page passes the link's token and the signed-in user's id.
     verified = await identity.verify_email(last_mailed_token(), session_user_id=user.id)
@@ -328,9 +330,12 @@ A few rules the service enforces so your pages don't have to:
 - A password reset spends the link before it changes the password, voids
   outstanding sign-in links and codes, revokes the user's sessions and clears
   any lockout.
-- A request for a reset or unlock link answers the same whether or not the
-  address has an account, and a failed send is reported only through events,
-  so neither reveals who has an account.
+- A request for a password reset link (and, in
+  [Passwordless sign-in](passwordless.md), a sign-in link or code) answers
+  the same whether or not the address has an account, and a failed send is
+  reported only through events, so the form does not reveal who has an
+  account. Verification and unlock requests take a `user_id` and mail the
+  address you pass, so call them only for a user you already know.
 
 Errors are `IdentityError` with a stable `code` (`weak_password`,
 `identifier_taken`, `rate_limited`, ...); `identity_error_status(code)` gives
@@ -378,9 +383,10 @@ app = routes.asgi(site)  # the routes under /auth, every other request to site
 
 With Django use `identity_urls(routes)`, and with Flask
 `identity_blueprint(routes)`. Rotate the session id when a user signs in, and
-end their other sessions when they change their password: implement
+end their sessions after a password reset: implement
 `RevocableSessionService` over your session store and pass it as
-`sessions=...` to the service.
+`sessions=...` to the service. In your own change-password view, call its
+`revoke_others(user_id, current_session_id)` after the change.
 
 ## Connect it to `/authorize`
 
@@ -423,7 +429,8 @@ identity = IdentityService(
     password_policy=PasswordPolicy(
         min_length=12, validators=(breached_password_validator(),)
     ),
-    # At most ten sign-in attempts per identifier per fifteen minutes.
+    # At most ten attempts per key per fifteen minutes, for sign-in and as the
+    # default for every other flow.
     rate_limiter=DefaultRateLimiter(
         store=MemoryRateLimitStore(), limit=10, window=timedelta(minutes=15)
     ),
@@ -437,12 +444,17 @@ identity = IdentityService(
 ```
 
 - **Rate limits** count attempts per identifier and raise `rate_limited`
-  with a retry delay. `rate_limiters` sets a separate limiter per flow (sign
-  in, reset, verification, unlock, links, codes).
+  with a retry delay. Password sign-in is not throttled unless you pass
+  `rate_limiter` (or `rate_limiters.sign_in`); the mailed flows fall back to
+  an in-memory limit of 10 per key per 15 minutes. `rate_limiters` sets a
+  separate limiter per flow (sign in, reset, verification, unlock, links,
+  codes).
 - **Lockout** counts wrong passwords per account. A locked account answers
-  like a wrong password. With `send_account_unlock` set, the user gets an
-  unlock link (`request_account_unlock`, `unlock_account`); a password reset
-  also clears the lockout.
+  like a wrong password and emits a `lockout` event; nothing is mailed by
+  itself. To offer an unlock link, call `request_account_unlock` with the
+  user's id and the address `email_of` returns (from the event, for
+  example), with `send_account_unlock` set; `unlock_account` redeems it. A
+  password reset also clears the lockout.
 - **`ProtectionMode.LOG_ONLY`** lets attempts through and emits the events,
   so you can see what the thresholds would catch before you enforce them.
 - **CAPTCHA** belongs at the route, before the service runs: implement
@@ -459,7 +471,7 @@ process.
 
 Pass an `IdentityEventHook` as `on_event=...` to receive an `IdentityEvent`
 after each significant step: sign-up, sign-in failures with their reason,
-lockouts, resets, sent and failed deliveries. Send them to your audit log or
+lockouts, resets, link and code requests, and failed deliveries. Send them to your audit log or
 metrics. Events never carry passwords or tokens.
 
 ## Before going live

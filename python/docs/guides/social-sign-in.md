@@ -76,8 +76,10 @@ each provider a distinct `id`; the id is how you key identities.
 Apple signs the client secret with your developer key instead of issuing a
 fixed one. `apple_provider` takes the key material (`team_id`, `key_id`, the
 Services ID as `client_id`, and the `.p8` key as `private_key`) and signs a
-fresh secret as needed. Apple sends the user's name only on the first
-sign-in, so save it then.
+fresh secret as needed. Apple answers with a `form_post`: its callback is a
+cross-site `POST`, so pass the form body to `finish(params=...)`. Apple sends
+the user's name only on the first sign-in, in the `user` field of that body
+and not in the `ExternalProfile`, so read and save it then.
 
 ### Discord, and other plain OAuth 2.0 providers
 
@@ -142,7 +144,9 @@ completing a sign-in in your user's browser, so treat its cookie like one:
   with `derive_seal_key` from a secret you keep in your secret manager.
 - **`HttpOnly`, `Secure`, and scoped** to the callback path. Use
   `SameSite=Lax`: the provider redirects back with a top-level GET, which
-  `Strict` would drop.
+  `Strict` would drop. Apple's callback is a cross-site `POST`, which `Lax`
+  drops too, so its transient cookie needs `SameSite=None; Secure`; the
+  other rules here still apply.
 - **Short-lived,** with a `Max-Age` no longer than the flow's ten minutes.
 - **One use.** Clear it at the top of the callback, before any branch can
   return.

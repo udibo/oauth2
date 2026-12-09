@@ -14,9 +14,9 @@ is in `udibo.oauth2.identity.migration`.
    credential") and no native credential.
 2. At sign-in, a user with no native credential has their password checked
    against the legacy hash by the verifier for its format.
-3. On a match, the service hashes the password the native way, stores it, and
-   clears the legacy hash, all in one compare-and-set. From then on the user
-   is like any other.
+3. On a match, the service hashes the password the native way and stores it
+   with a compare-and-set that still requires the verified legacy hash, then
+   clears the legacy hash. From then on the user is like any other.
 
 A user who never signs in again keeps the legacy hash. After a cutoff you can
 send the remaining ones a password-reset link and drop the column.
@@ -44,7 +44,9 @@ Two store methods read and clear the legacy column:
 `get_legacy_credential` and `clear_legacy_credential`. `replace_credential`
 must also honor its `ReplaceCredentialBinding`: when
 `binding.legacy_credential` is set, write only if the legacy column still
-holds exactly that value, in the same statement, and clear it. In SQL:
+holds exactly that value, in the same statement; the service calls
+`clear_legacy_credential` after it. In SQL, clearing it in the same
+statement as well:
 
 ```sql
 UPDATE users SET credential = $3, legacy_credential = NULL

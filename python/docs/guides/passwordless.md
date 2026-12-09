@@ -76,7 +76,7 @@ events. Answer the user the same way in every case ("If that address has an
 account, we sent it a link"), so the form cannot be used to find out who
 has an account.
 
-Each new request voids the previous link or code for that address.
+Each new request voids the previous link or code for that account.
 
 ## The verify half
 
@@ -134,15 +134,17 @@ browser answers `OTHER_BROWSER` and stays unspent, so the user can still open
 it on the right device.
 
 Pass the browser's existing nonce cookie to `create_sign_in_link_binding`
-when it has one, so links it asked for earlier keep working. Pass
+when it has one, so a link it asked for earlier for another account keeps
+working. Pass
 `require_binding=True` on the consume side to refuse links minted without
 one.
 
 ## Throttling keys
 
-Requests and verifications are throttled per address when you set
+Requests and verifications are throttled per address: by default with an
+in-memory limit of 10 per 15 minutes in each process. In production set
 `rate_limiters=IdentityRateLimiters(sign_in_link=..., sign_in_code=...)` (or
-one `rate_limiter` for every flow). The code budget stops guessing a single
+one `rate_limiter` for every flow) over a store every instance shares. The code budget stops guessing a single
 code; the rate limit stops requesting fresh codes to guess again. Add a
 per-IP limit at your route as well, since one attacker can try many
 addresses.
