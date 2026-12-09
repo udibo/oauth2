@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 846 public TypeScript exports, grouped by import path: 703 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 846 public TypeScript exports, grouped by import path: 726 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -845,20 +845,20 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `MemoryAuthorizationServerGrants` | `udibo.oauth2.testing.MemoryAuthorizationServerGrants` | Available |
 | `MemoryAuthorizationServerHarness` | `udibo.oauth2.testing.MemoryAuthorizationServerHarness` | Available |
 | `MemoryAuthorizationServerUserSeed` | `udibo.oauth2.testing.MemoryAuthorizationServerUserSeed` | Available |
-| `createFakeTenant` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenant` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantClient` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantGrant` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantLinkedAccount` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantMachinePermission` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantMembership` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantOrganization` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantOrganizationRole` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantSignIn` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantSubject` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantTokenRequest` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantUser` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
+| `createFakeTenant` | `udibo.oauth2.testing.create_fake_tenant` | Available |
+| `FakeTenant` | `udibo.oauth2.testing.FakeTenant` (serve it with `FakeTenant.asgi()`, call `FakeTenant.handle`, or pass `FakeTenant.transport` to a client in place of `fetch`) | Available |
+| `FakeTenantClient` | `udibo.oauth2.testing.FakeTenantClient` | Available |
+| `FakeTenantGrant` | `udibo.oauth2.testing.FakeTenantGrant` (its resource is a `udibo.oauth2.testing.FakeTenantResource`) | Available |
+| `FakeTenantLinkedAccount` | `udibo.oauth2.testing.FakeTenantLinkedAccount` | Available |
+| `FakeTenantMachinePermission` | `udibo.oauth2.testing.FakeTenantMachinePermission` | Available |
+| `FakeTenantMembership` | `udibo.oauth2.testing.FakeTenantMembership` | Available |
+| `FakeTenantOptions` | keyword arguments of `udibo.oauth2.testing.create_fake_tenant` | Available |
+| `FakeTenantOrganization` | `udibo.oauth2.testing.FakeTenantOrganization` | Available |
+| `FakeTenantOrganizationRole` | `udibo.oauth2.testing.FakeTenantOrganizationRole` | Available |
+| `FakeTenantSignIn` | `udibo.oauth2.testing.FakeTenantSignIn` | Available |
+| `FakeTenantSubject` | `udibo.oauth2.testing.FakeTenantSubject` | Available |
+| `FakeTenantTokenRequest` | `udibo.oauth2.testing.FakeTenantTokenRequest` | Available |
+| `FakeTenantUser` | `udibo.oauth2.testing.FakeTenantUser` | Available |
 | `TestPasskeyAlgorithm` | `udibo.oauth2.identity.passkeys.PasskeyAlgorithm` | Available |
 | `TestPasskeyAuthenticateOptions` | keyword arguments of `udibo.oauth2.testing.TestPasskeyAuthenticator.authenticate` | Available |
 | `TestPasskeyAuthenticator` | `udibo.oauth2.testing.TestPasskeyAuthenticator` | Available |
@@ -925,15 +925,15 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runAuthRequestStorageContractTests` | subclass `udibo.oauth2.testing.contract.AuthRequestStorageContract` as a pytest class | Available |
 | `DiscoveryCacheContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DiscoveryCacheContract` | Available |
 | `runDiscoveryCacheContractTests` | subclass `udibo.oauth2.testing.contract.DiscoveryCacheContract` as a pytest class | Available |
-| `runTenantContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractClient` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractMachineClientOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractMachinePermission` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractProfile` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractSignInOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractTokens` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runTenantContractTests` | subclass `udibo.oauth2.testing.contract.TenantContract` as a pytest class | Available |
+| `TenantContractClient` | `udibo.oauth2.testing.contract.TenantContractClient` | Available |
+| `TenantContractFixture` | `udibo.oauth2.testing.contract.TenantContractFixture` (seeding methods take keyword arguments; `aclose` replaces `cleanup`, and `deregister_permission` raises `NotImplementedError` to skip its case) | Available |
+| `TenantContractMachineClientOptions` | keyword arguments of `udibo.oauth2.testing.contract.TenantContractFixture.add_machine_client` | Available |
+| `TenantContractMachinePermission` | `udibo.oauth2.testing.contract.TenantContractMachinePermission` | Available |
+| `TenantContractOptions` | `make_fixture` of `udibo.oauth2.testing.contract.TenantContract` | Available |
+| `TenantContractProfile` | keyword arguments of `udibo.oauth2.testing.contract.TenantContractFixture.add_user` | Available |
+| `TenantContractSignInOptions` | the `same_browser` keyword of `udibo.oauth2.testing.contract.TenantContractFixture.sign_in` | Available |
+| `TenantContractTokens` | `udibo.oauth2.testing.contract.TenantContractTokens` | Available |
 | `IdentityUserContractProfile` | `udibo.oauth2.testing.contract.IdentityUserContractProfile` | Available |
 | `IdentityUserStoreContractFixture` | methods and class variables of `udibo.oauth2.testing.contract.IdentityUserStoreContract` | Available |
 | `IdentityUserStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.IdentityUserStoreContract` | Available |
