@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 846 public TypeScript exports, grouped by import path: 694 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 846 public TypeScript exports, grouped by import path: 697 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -279,9 +279,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `SessionState` | `udibo.oauth2.client.SessionState` | Available |
 | `SIGNED_OUT` | `udibo.oauth2.client.SIGNED_OUT` | Available |
 | `UserInfoClaims` | `udibo.oauth2.client.UserInfoClaims` | Available |
-| `BffClient` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BffClientOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BffEndpoints` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `BffClient` | `udibo.oauth2.client.BffClient` | Available |
+| `BffClientOptions` | keyword arguments of `udibo.oauth2.client.BffClient` (`csrf_header` is `udibo.oauth2.client.BffCsrfHeader`) | Available |
+| `BffEndpoints` | `udibo.oauth2.client.BffEndpoints` | Available |
 | `AuthorizationCallbackResult` | `udibo.oauth2.client.AuthorizationCallbackResult` | Available |
 | `AuthorizationRedirect` | `udibo.oauth2.client.AuthorizationRedirect` | Available |
 | `AuthorizedRequest` | arguments of `udibo.oauth2.client.DirectClient.get_authorization_headers` | Available |

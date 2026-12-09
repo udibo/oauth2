@@ -1,4 +1,4 @@
-"""The OAuth 2.0 client: :class:`DirectClient`, its stores, events and DPoP proofs."""
+"""The OAuth 2.0 clients: :class:`DirectClient` and :class:`BffClient`, stores, events and DPoP."""
 
 from udibo.oauth2.client.base import (
     SIGNED_OUT,
@@ -8,6 +8,7 @@ from udibo.oauth2.client.base import (
     SessionState,
     UserInfoClaims,
 )
+from udibo.oauth2.client.bff_client import BffClient, BffCsrfHeader, BffEndpoints
 from udibo.oauth2.client.check import CheckPermissionsResult, CheckResource, check_permissions
 from udibo.oauth2.client.direct_client import (
     AuthorizationCallbackResult,
@@ -69,6 +70,9 @@ __all__ = [
     "AuthorizationCallbackResult",
     "AuthorizationRedirect",
     "AuthorizationServerEndpoints",
+    "BffClient",
+    "BffCsrfHeader",
+    "BffEndpoints",
     "CallbackParams",
     "CheckPermissionsResult",
     "CheckResource",

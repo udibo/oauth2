@@ -194,6 +194,9 @@ async def server() -> AsyncIterator[str]:
     async def echo_headers(request: web.Request) -> web.Response:
         return web.Response(text=request.headers.get("Accept-Encoding", ""))
 
+    async def cookie(request: web.Request) -> web.Response:
+        return web.Response(text=request.headers.get("Cookie", "<none>"))
+
     async def slow(_: web.Request) -> web.Response:
         await stop.wait()
         return web.Response()
@@ -209,6 +212,7 @@ async def server() -> AsyncIterator[str]:
             web.get("/gzip", gzip),
             web.get("/trickle", trickle),
             web.get("/headers", echo_headers),
+            web.get("/cookie", cookie),
         ]
     )
     runner = web.AppRunner(app)
@@ -237,6 +241,23 @@ async def test_sends_the_request_and_reads_the_response(server: str) -> None:
     assert response.header("x-method") == "POST"
     assert response.header("x-auth") == "Bearer t"
     assert response.header_values("set-cookie") == ("a=1", "b=2")
+
+
+async def test_keeps_no_cookies_between_requests(server: str) -> None:
+    # A shared transport must not carry one caller's Set-Cookie into another
+    # caller's request, nor replace a Cookie header the caller set.
+    # aiohttp's jar ignores cookies from IP addresses, so use a host name.
+    server = server.replace("127.0.0.1", "localhost")
+    async with AiohttpTransport(allow_private_network=True) as transport:
+        first = await transport.send(Request(method="GET", url=f"{server}/ok"), HttpLimits())
+        assert first.header_values("set-cookie") == ("a=1", "b=2")
+        bare = await transport.send(Request(method="GET", url=f"{server}/cookie"), HttpLimits())
+        own = await transport.send(
+            Request(method="GET", url=f"{server}/cookie", headers=(("cookie", "a=mine"),)),
+            HttpLimits(),
+        )
+    assert bare.body == b"<none>"
+    assert own.body == b"a=mine"
 
 
 async def test_the_private_literal_check_applies_to_the_local_server(server: str) -> None:
