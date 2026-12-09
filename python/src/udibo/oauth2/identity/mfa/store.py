@@ -1,4 +1,4 @@
-"""Multi-factor authentication: the store TOTP credentials and recovery codes live in."""
+"""The MFA store: TOTP credentials and recovery codes, shared by every instance."""
 
 from __future__ import annotations
 
