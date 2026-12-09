@@ -38,5 +38,20 @@
     "id": "client.id-token.refresh-foreign-signature",
     "reason": "The Python DirectClient does not verify the signature of an ID token in a token response yet.",
     "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "bff.id-token.foreign-signature",
+    "reason": "The Python BFF's DirectClient does not verify the signature of an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "bff.id-token.unsigned",
+    "reason": "The Python BFF's DirectClient does not verify the signature of an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "bff.id-token.refresh-another-subject",
+    "reason": "The Python BFF's DirectClient does not check a refreshed ID token's iss and sub against the held one yet (OpenID Connect Core 1.0 \u00a712.2).",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
   }
 ]
