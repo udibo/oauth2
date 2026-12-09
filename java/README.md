@@ -53,6 +53,7 @@ public final class ProtectedApi {
 
 With Spring Boot, the starter builds the same reader from
 `udibo.oauth2.resource-server.issuer` and `audience`; see the
+[guide](docs/guides/protect-an-api.md) and the
 [`api-service` example](examples/README.md#api-service).
 
 ## Artifacts

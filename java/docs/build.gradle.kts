@@ -7,6 +7,9 @@ dependencies {
     testImplementation(project(":identity"))
     testImplementation(project(":servlet"))
     testImplementation(project(":testing"))
+    testImplementation(project(":spring-boot-starter"))
+    testImplementation(platform(libs.spring.boot.dependencies))
+    testImplementation(libs.spring.boot.starter.webmvc)
     testImplementation(libs.servlet.api)
 }
 
