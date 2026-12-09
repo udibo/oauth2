@@ -827,7 +827,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `ManualClock` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `ManualClock` | udibo-oauth2-testing: testing.ManualClock (a java.time.Clock; at(Instant), advance(Duration)) | Available |
 | `MemoryAuthorizationCodeService` | udibo-oauth2-testing: testing.MemoryAuthorizationCodeService | Available |
 | `MemoryAuthorizationCodeServiceOptions` | MemoryAuthorizationCodeService.create(Clock, Duration) | Available |
 | `MemoryClientService` | udibo-oauth2-testing: testing.MemoryClientService | Available |
@@ -859,12 +859,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `FakeTenantSubject` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `FakeTenantTokenRequest` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `FakeTenantUser` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAlgorithm` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticateOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticator` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticatorOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyCredential` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyRegisterOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `TestPasskeyAlgorithm` | identity.PasskeyAlgorithm (RS256 too) | Available |
+| `TestPasskeyAuthenticateOptions` | TestPasskeyAuthenticator.AuthenticateOptions.defaults() and its setters | Available |
+| `TestPasskeyAuthenticator` | udibo-oauth2-testing: testing.TestPasskeyAuthenticator | Available |
+| `TestPasskeyAuthenticatorOptions` | TestPasskeyAuthenticator.builder(origin) with algorithms, userVerified, synced and countSignatures | Available |
+| `TestPasskeyCredential` | TestPasskeyAuthenticator.Credential | Available |
+| `TestPasskeyRegisterOptions` | TestPasskeyAuthenticator.RegisterOptions.defaults() and its setters | Available |
 
 ## `@udibo/oauth2/testing/contract`
 
