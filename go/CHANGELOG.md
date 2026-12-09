@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.6.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.6.0) (2026-12-09)
+
+### Features
+
+- expose memory store sizes and MFA rate-limit event details (#859) (9c5f1ece)
+
+### Bug fixes
+
+- verify passlib PBKDF2 hashes on import (#852) (0fcd0f03)
+
 ## [v0.5.4](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.4) (2026-12-09)
 
 ### Bug fixes
