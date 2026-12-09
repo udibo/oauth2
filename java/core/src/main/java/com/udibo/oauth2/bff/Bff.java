@@ -848,6 +848,20 @@ public final class Bff {
             client.authorizationEndpoint(), paths.login(), defaultReturnTo, maxReturnToLength));
   }
 
+  /**
+   * A proxy that forwards the browser's API calls to {@code target} with the session's access
+   * token.
+   *
+   * @param target the upstream base URL, such as {@code https://api.example/v1}
+   * @param options the proxy's settings
+   * @return the proxy
+   * @throws IllegalArgumentException when the target is not an absolute http or https URL, or a
+   *     forwarded header name is not a header name
+   */
+  public BffProxy proxy(String target, ProxyOptions options) {
+    return new BffProxy(this, target, options);
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Login
 
@@ -1359,7 +1373,7 @@ public final class Bff {
       return new AttachToken.Continue(request, List.of());
     }
     CookieJar jar = CookieJar.fromHeaders(request.headers());
-    if (csrf != null && jar.get(cookieName) != null && !csrfHeaderOk(request)) {
+    if (csrfRefuses(jar, request)) {
       return new AttachToken.Respond(finish(jar, csrfReject()));
     }
     Refreshed resolved;
@@ -1389,17 +1403,17 @@ public final class Bff {
     return new AttachToken.Continue(authorized, jar.setCookieHeaders());
   }
 
-  private record SessionEntry(String cookieValue, SessionData data) {}
+  record SessionEntry(String cookieValue, SessionData data) {}
 
   /** How a session resolved: active with its entry, gone, or unavailable for now. */
-  private enum Kind {
+  enum Kind {
     ACTIVE,
     REVOKED,
     UNAVAILABLE
   }
 
   /** What resolving or refreshing a session ended with. */
-  private record Refreshed(Kind kind, @Nullable SessionEntry entry) {
+  record Refreshed(Kind kind, @Nullable SessionEntry entry) {
     static Refreshed active(SessionEntry entry) {
       return new Refreshed(Kind.ACTIVE, entry);
     }
@@ -1409,7 +1423,7 @@ public final class Bff {
   private static final Refreshed UNAVAILABLE_REFRESH = new Refreshed(Kind.UNAVAILABLE, null);
 
   /** The live session, refreshed when due: active, gone ({@link #REVOKED}) or unavailable. */
-  private Refreshed resolveSessionEntry(CookieJar jar) throws InterruptedException {
+  Refreshed resolveSessionEntry(CookieJar jar) throws InterruptedException {
     String cookieValue = jar.get(cookieName);
     if (cookieValue == null) {
       return REVOKED;
@@ -1424,7 +1438,16 @@ public final class Bff {
     if (!needsRefresh || data.refreshToken() == null) {
       return Refreshed.active(new SessionEntry(cookieValue, data));
     }
-    Refreshed outcome = sharedRefresh(new SessionEntry(cookieValue, data));
+    return refreshSessionEntry(jar, new SessionEntry(cookieValue, data));
+  }
+
+  /**
+   * Refreshes a session, sharing an in-flight refresh, and updates the browser's cookie: the
+   * successor's value, or its deletion when the session ended.
+   */
+  Refreshed refreshSessionEntry(CookieJar jar, SessionEntry entry) throws InterruptedException {
+    String cookieValue = entry.cookieValue();
+    Refreshed outcome = sharedRefresh(entry);
     if (outcome.kind() == Kind.REVOKED) {
       deleteSessionCookie(jar);
       return outcome;
@@ -1858,7 +1881,14 @@ public final class Bff {
   // ---------------------------------------------------------------------------------------------
   // CSRF and origins
 
-  private boolean csrfHeaderOk(HttpRequest request) {
+  /**
+   * Whether the CSRF guard refuses a credentialed request: it has a session cookie but no header.
+   */
+  boolean csrfRefuses(CookieJar jar, HttpRequest request) {
+    return csrf != null && jar.get(cookieName) != null && !csrfHeaderOk(request);
+  }
+
+  boolean csrfHeaderOk(HttpRequest request) {
     CsrfOptions guard = csrf;
     if (guard == null) {
       return true;
@@ -1946,12 +1976,12 @@ public final class Bff {
     return values;
   }
 
-  private static HttpResponse json(int status, Map<String, ? extends @Nullable Object> body) {
+  static HttpResponse json(int status, Map<String, ? extends @Nullable Object> body) {
     return HttpResponse.of(
         status, HttpHeaders.of("content-type", "application/json"), Json.write(body));
   }
 
-  private static HttpResponse errorJson(int status, String error, String description) {
+  static HttpResponse errorJson(int status, String error, String description) {
     Map<String, @Nullable Object> body = new LinkedHashMap<>();
     body.put("error", error);
     body.put("error_description", description);
@@ -1972,7 +2002,7 @@ public final class Bff {
         response.body());
   }
 
-  private static HttpResponse finish(CookieJar jar, HttpResponse response) {
+  static HttpResponse finish(CookieJar jar, HttpResponse response) {
     List<String> cookies = jar.setCookieHeaders();
     if (cookies.isEmpty()) {
       return response;
@@ -1984,7 +2014,7 @@ public final class Bff {
     return HttpResponse.of(response.status(), headers.build(), response.body());
   }
 
-  private static HttpResponse csrfReject() {
+  static HttpResponse csrfReject() {
     return errorJson(
         403, "csrf_validation_failed", "Missing or invalid CSRF header on a credentialed request.");
   }

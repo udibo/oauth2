@@ -907,4 +907,167 @@ class BffTest {
     assertNotNull(builder().extraParam("max_age", "60").extraParam("MAX_AGE", "30").build());
     assertNotNull(builder().rotatedCookieGrace(null).maxReturnToLength(null).build());
   }
+
+  /** The upstream API: answers a scripted response and records what reached it. */
+  private static final class Upstream implements HttpTransport {
+    final Deque<HttpResponse> answers = new ArrayDeque<>();
+    final List<HttpRequest> received = new ArrayList<>();
+    boolean down;
+
+    @Override
+    public HttpResponse send(HttpRequest request, HttpLimits limits) throws Exception {
+      received.add(request);
+      if (down) {
+        throw new java.io.IOException("down");
+      }
+      HttpResponse next = answers.poll();
+      return next != null ? next : HttpResponse.of(200, HttpHeaders.EMPTY, "{}");
+    }
+  }
+
+  private BffProxy proxy(Bff bff, Upstream upstream) {
+    return bff.proxy(
+        "https://api.example/v1?pinned=1",
+        ProxyOptions.DEFAULTS.withStripPrefix("/api/").withTransport(upstream));
+  }
+
+  @Test
+  void theProxyForwardsWithTheAccessTokenAndFiltersHeaders() throws Exception {
+    server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
+    Bff bff = builder().build();
+    Browser browser = new Browser();
+    signIn(bff, browser, null);
+    Upstream upstream = new Upstream();
+    upstream.answers.add(
+        HttpResponse.of(
+            200,
+            HttpHeaders.of(
+                "set-cookie", "up=1; Path=/",
+                "location", "/v1/next?a=1#f",
+                "content-location", "https://other.example/v1/x",
+                "x-up", "1",
+                "connection", "x-hop",
+                "x-hop", "1",
+                "content-length", "2",
+                "vary", "Accept",
+                "cache-control", "max-age=60"),
+            "{}"));
+    BffProxy proxy = proxy(bff, upstream);
+    HttpResponse response =
+        proxy.handle(
+            browser.request(
+                "POST",
+                "/api/items?page=2&pinned=x",
+                "x-csrf",
+                "1",
+                "accept",
+                "application/json",
+                "proxy-authorization",
+                "Basic x",
+                "x-forwarded-for",
+                "6.6.6.6",
+                "authorization",
+                "Bearer evil"));
+    assertEquals(200, response.status());
+    HttpRequest sent = upstream.received.get(0);
+    assertEquals("https://api.example/v1/items?page=2&pinned=1", sent.uri().toString());
+    assertEquals("POST", sent.method());
+    assertEquals("Bearer at-1", sent.headers().first("authorization").orElseThrow());
+    assertEquals("application/json", sent.headers().first("accept").orElseThrow());
+    assertTrue(sent.headers().first("cookie").isEmpty());
+    assertTrue(sent.headers().first("x-csrf").isEmpty());
+    assertTrue(sent.headers().first("proxy-authorization").isEmpty());
+    assertTrue(sent.headers().first("x-forwarded-for").isEmpty());
+    assertEquals("/api/next?a=1#f", response.headers().first("location").orElseThrow());
+    assertEquals(
+        "https://other.example/v1/x", response.headers().first("content-location").orElseThrow());
+    assertEquals("1", response.headers().first("x-up").orElseThrow());
+    assertTrue(response.headers().first("set-cookie").isEmpty());
+    assertTrue(response.headers().first("x-hop").isEmpty());
+    assertTrue(response.headers().first("content-length").isEmpty());
+    assertEquals("Accept, Cookie", response.headers().first("vary").orElseThrow());
+    assertEquals("private, max-age=60", response.headers().first("cache-control").orElseThrow());
+    assertEquals("nosniff", response.headers().first("x-content-type-options").orElseThrow());
+    assertEquals(URI.create("https://api.example/v1?pinned=1"), proxy.base());
+    assertTrue(proxy.toString().contains("api.example"));
+  }
+
+  @Test
+  void theProxyRefusesWhatItCannotForward() throws Exception {
+    server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
+    Bff bff = builder().build();
+    Browser browser = new Browser();
+    signIn(bff, browser, null);
+    Upstream upstream = new Upstream();
+    BffProxy proxy = proxy(bff, upstream);
+    assertEquals(403, proxy.handle(browser.request("GET", "/api/items")).status());
+    assertEquals(
+        400,
+        proxy.handle(browser.request("GET", "/api/items%2F..%2Fadmin", "x-csrf", "1")).status());
+    HttpResponse anonymous = proxy.handle(new Browser().request("GET", "/api/items"));
+    assertEquals(401, anonymous.status());
+    assertEquals(
+        "Bearer error=\"invalid_token\"",
+        anonymous.headers().first("www-authenticate").orElseThrow());
+    upstream.down = true;
+    assertEquals(502, proxy.handle(browser.request("GET", "/api/items", "x-csrf", "1")).status());
+    assertEquals(1, upstream.received.size());
+    assertThrows(
+        IllegalArgumentException.class, () -> bff.proxy("/relative", ProxyOptions.DEFAULTS));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            bff.proxy(
+                "https://api.example", ProxyOptions.DEFAULTS.withForwardHeaders(List.of("a b"))));
+    assertThrows(
+        IllegalArgumentException.class, () -> ProxyOptions.DEFAULTS.withTimeout(Duration.ZERO));
+    assertThrows(
+        IllegalArgumentException.class, () -> ProxyOptions.DEFAULTS.withMaxResponseBytes(0));
+    assertNotNull(
+        bff.proxy(
+            "https://api.example",
+            ProxyOptions.DEFAULTS
+                .withForwardHeaders(List.of("Cookie", "x-tenant"))
+                .withRetryOn401(false)));
+  }
+
+  @Test
+  void theProxyRetriesAnInvalidTokenAnswerAfterARefresh() throws Exception {
+    server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
+    Bff bff = builder().build();
+    Browser browser = new Browser();
+    signIn(bff, browser, null);
+    Upstream upstream = new Upstream();
+    HttpHeaders challenge = HttpHeaders.of("www-authenticate", "Bearer error=\"invalid_token\"");
+    upstream.answers.add(HttpResponse.of(401, challenge, ""));
+    server.token(200, tokenResponse("at-2", "rt-2", null));
+    BffProxy proxy = proxy(bff, upstream);
+    HttpResponse retried =
+        browser.receive(proxy.handle(browser.request("GET", "/api/items", "x-csrf", "1")));
+    assertEquals(200, retried.status());
+    assertEquals(
+        "Bearer at-2", upstream.received.get(1).headers().first("authorization").orElseThrow());
+
+    upstream.answers.add(HttpResponse.of(401, challenge, ""));
+    server.token(400, "{\"error\":\"invalid_grant\"}");
+    HttpResponse ended =
+        browser.receive(proxy.handle(browser.request("GET", "/api/items", "x-csrf", "1")));
+    assertEquals(401, ended.status());
+    assertEquals("session refresh failed", body(ended).get("error_description"));
+    assertFalse(browser.cookies.containsKey("__Host-oauth2_session"));
+  }
+
+  @Test
+  void recognizesInvalidTokenChallenges() {
+    assertTrue(
+        BffProxy.isInvalidTokenChallenge(
+            401, HttpHeaders.of("www-authenticate", "Bearer realm=\"x\", error = invalid_token")));
+    assertFalse(
+        BffProxy.isInvalidTokenChallenge(
+            403, HttpHeaders.of("www-authenticate", "Bearer error=\"invalid_token\"")));
+    assertFalse(
+        BffProxy.isInvalidTokenChallenge(
+            401, HttpHeaders.of("www-authenticate", "Bearer error=\"insufficient_scope\"")));
+    assertFalse(BffProxy.isInvalidTokenChallenge(401, HttpHeaders.EMPTY));
+  }
 }

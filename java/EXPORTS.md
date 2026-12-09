@@ -634,8 +634,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `encryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage.builder(secret) | Available |
 | `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock) | Available |
 | `MemoryAuthRequestStorageFactory` | bff.AuthRequestStorageFactory.memory() | Available |
-| `DEFAULT_PROXY_FORWARD_HEADERS` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffProxyOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | bff.BffProxy.DEFAULT_FORWARD_HEADERS | Available |
+| `HonoBffProxyOptions` | bff.ProxyOptions (stripPrefix, forwardHeaders, retryOn401, transport, timeout, maxResponseBytes); Bff.proxy(target, options) answers a bff.BffProxy | Available |
 | `BackchannelLogoutStore` | bff.BackchannelLogoutStore (a SessionStore subinterface: destroyByLogout(LogoutCriteria)) | Available |
 | `BoundedSessionStore` | bff.BoundedSessionStore (a SessionStore subinterface: maxAge() Duration) | Available |
 | `DEFAULT_SESSION_MAX_AGE_MS` | bff.SessionStore.DEFAULT_SESSION_MAX_AGE (Duration) | Available |
