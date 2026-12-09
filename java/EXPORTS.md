@@ -279,9 +279,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `SessionState` | SessionState (record; sessionExpiresIn is a Duration) | Available |
 | `SIGNED_OUT` | SessionState.SIGNED_OUT | Available |
 | `UserInfoClaims` | Map<String, Object> (verified ID token claims or DirectClient.userInfo) | Available |
-| `BffClient` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffClientOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffEndpoints` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `BffClient` | Browser UI | TypeScript |
+| `BffClientOptions` | Browser UI | TypeScript |
+| `BffEndpoints` | Browser UI | TypeScript |
 | `AuthorizationCallbackResult` | CodeExchange, from DirectClient.callback | Available |
 | `AuthorizationRedirect` | the String URL DirectClient.authorize returns; state stays in AuthRequestStorage | Available |
 | `AuthorizedRequest` | an http.HttpRequest passed to DirectClient.authorizeResourceRequest or sendResource | Available |

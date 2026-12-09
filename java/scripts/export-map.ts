@@ -660,6 +660,8 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
   if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
   if (specifier.includes("/identity")) return ["Pending", issue(745)];
+  // The browser-side BFF client talks to a BFF from a web page; Java runs the BFF itself.
+  if (["BffClient", "BffClientOptions", "BffEndpoints"].includes(name)) return ["Browser UI", "TypeScript"];
   if (/^Bff/.test(name) || name === "VerifyIssuerOptions") return ["Pending", issue(748)];
   if (/^(AuthorizationServer|AuthorizationCode)/.test(name)) return ["Pending", issue(742)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];
