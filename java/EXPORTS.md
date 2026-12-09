@@ -1,6 +1,6 @@
 # TypeScript to Java export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
+This inventory covers 846 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
 
 Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -294,6 +294,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
 | `IntrospectionResult` | Map<String, @Nullable Object> from DirectClient.introspect | Available |
 | `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize) | Available |
+| `LogoutTokenSubject` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
 | `VerifyIssuerOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
