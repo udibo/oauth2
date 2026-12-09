@@ -50,6 +50,10 @@ export interface EventSpec {
 /** The parsed `identity-ops.yaml`. */
 export interface OpsFile {
   version: number;
+  /** Languages in which no op may be pending. */
+  complete_languages?: string[];
+  /** The exact count of pending ops and of the scenarios they skip, per language. */
+  pending_ceiling?: Record<string, { ops: number; scenarios: number }>;
   ops: Record<string, OpSpec>;
   fault_points: string[];
   /** Every identity error code a library may answer; `error:` faults must use one. */
@@ -561,7 +565,9 @@ export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): str
   if ((answer.ok === undefined) === (answer.error === undefined)) {
     problems.push(`${op}: an answer carries exactly one of ok or error`);
   }
-  if (answer.error !== undefined) problems.push(...errorShapeProblems(op, answer.error, ops.external_error_codes));
+  if (answer.error !== undefined) {
+    problems.push(...errorShapeProblems(op, answer.error, ops.external_error_codes, providerTextMaxChars()));
+  }
   if (spec && answer.ok !== undefined) {
     if (answer.ok === null) {
       if (!spec.nullable) problems.push(`${op}: answered null but the op is not nullable`);
@@ -622,14 +628,45 @@ export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): str
  * and a positive retry, or `{ code }` alone for `unexpected` and the external
  * sign-in codes.
  */
-export function errorShapeProblems(op: string, error: unknown, externalCodes: string[] = []): string[] {
+let providerTextMax: number | undefined;
+function providerTextMaxChars(): number {
+  providerTextMax ??= loadIdentityDefaults().get("provider_text_max_chars");
+  if (providerTextMax === undefined) throw new Error("spec/identity.yaml has no provider_text_max_chars default");
+  return providerTextMax;
+}
+
+// oxlint-disable-next-line no-control-regex
+const CONTROL_CHARACTER = /[\u0000-\u001F\u007F-\u009F]/;
+
+/**
+ * What rule external-error-message in `spec/identity.yaml` forbids in an
+ * external sign-in error's message: a control character, or more than
+ * `maxChars` of one quoted provider value, seen as a run of the `A`s that
+ * scenarios' provider text carries.
+ */
+export function externalMessageProblems(op: string, message: string, maxChars: number): string[] {
+  const problems: string[] = [];
+  if (CONTROL_CHARACTER.test(message)) problems.push(`${op}: the error message has a control character: ${JSON.stringify(message)}`);
+  if (message.includes("A".repeat(maxChars + 1))) {
+    problems.push(`${op}: the error message quotes more than ${maxChars} characters of provider text`);
+  }
+  return problems;
+}
+
+export function errorShapeProblems(op: string, error: unknown, externalCodes: string[] = [], providerTextMax = 200): string[] {
   if (typeof error !== "object" || error === null || Array.isArray(error)) {
     return [`${op}: error must be an object, got ${JSON.stringify(error)}`];
   }
   const record = error as Record<string, unknown>;
   const keys = Object.keys(record).sort();
   if (typeof record.code !== "string" || record.code === "") return [`${op}: error needs a code`];
-  if (record.code === "unexpected" || externalCodes.includes(record.code)) {
+  if (externalCodes.includes(record.code)) {
+    if (keys.join() !== "code,message" || typeof record.message !== "string") {
+      return [`${op}: a ${record.code} error carries its code and the library's message, got ${JSON.stringify(keys)}`];
+    }
+    return externalMessageProblems(op, record.message, providerTextMax);
+  }
+  if (record.code === "unexpected") {
     return keys.length === 1 ? [] : [`${op}: a ${record.code} error carries only its code, got ${JSON.stringify(keys)}`];
   }
   const problems: string[] = [];

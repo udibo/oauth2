@@ -46,6 +46,18 @@ defaults:
     value: 10
     unit: count
     description: Recovery codes issued when MFA enrollment is confirmed or codes are regenerated.
+  - name: external_jwks_ttl_ms
+    value: 3600000
+    unit: milliseconds
+    description: How long an external sign-in connector reuses a provider's fetched JWKS (1 hour).
+  - name: external_jwks_refetch_interval_ms
+    value: 30000
+    unit: milliseconds
+    description: Shortest gap after a JWKS fetch, successful or not, before an ID token naming an unknown key, or a sign-in after a failed fetch, may fetch it again.
+  - name: provider_text_max_chars
+    value: 200
+    unit: count
+    description: Most characters of one provider-chosen value an external sign-in error message may quote, after control characters are flattened.
 errors:
   - code: invalid_credentials
     status: 401
@@ -243,3 +255,51 @@ rules:
       - identity.canonical.password-is-kept-exactly
       - identity.canonical.password-length-counts-utf16-units
       - identity.canonical.empty-password-refused
+  - id: external-email-pairing
+    rule: >-
+      An external OpenID Connect connector takes email and email_verified as
+      a pair from one source. A UserInfo address that is absent, not a
+      string or empty leaves the ID token's pair, and a lone UserInfo
+      email_verified is ignored. A UserInfo address that is byte-equal to
+      the ID token's keeps the ID token's email_verified unless UserInfo
+      gives its own, which then wins: the signed token vouches for that same
+      address. Any other UserInfo address replaces the ID token's and is
+      verified only by UserInfo's own email_verified. Only a boolean true
+      counts as verified.
+    scenarios:
+      - identity.external_oidc.userinfo-email-is-unverified
+      - identity.external_oidc.userinfo-same-email-keeps-the-token-verification
+      - identity.external_oidc.userinfo-same-email-own-flag-wins
+      - identity.external_oidc.userinfo-email-differing-in-case-is-another-address
+      - identity.external_oidc.userinfo-empty-email-keeps-the-token-pair
+      - identity.external_oidc.userinfo-email-wins
+      - identity.external_oidc.userinfo-without-email-keeps-the-token-pair
+      - identity.external_oidc.email-verified-must-be-true
+  - id: external-error-message
+    rule: >-
+      An external sign-in error carries a code and a message. The message is
+      for the operator's logs, never for end users, and apps must not show
+      it. It may quote values the provider chose (an error code or
+      description, a claim, a header value); each quoted value has every run
+      of control characters replaced by one space, is trimmed, and is cut at
+      provider_text_max_chars characters. A profile never carries text from
+      a provider error response.
+    scenarios:
+      - identity.external_oidc.provider-error-callback
+      - identity.external_oidc.error-and-code
+      - identity.external_oidc.token-error
+      - identity.external_oidc.token-not-json
+      - identity.external_oidc.discovery-failure
+      - identity.external_oidc.jwks-unavailable
+      - identity.external_oidc.userinfo-error
+  - id: external-userinfo-merge
+    rule: >-
+      An external OpenID Connect connector merges UserInfo members over the
+      ID token's claims, except that UserInfo never replaces or adds the
+      protocol claims iss, aud, azp, exp, iat, nbf, nonce, sub, at_hash,
+      c_hash, s_hash, auth_time, acr, amr, sid, jti, cnf, sub_jwk and events,
+      and members named __proto__, constructor or prototype are dropped.
+      email and email_verified follow external-email-pairing.
+    scenarios:
+      - identity.external_oidc.userinfo-cannot-override-protocol-claims
+      - identity.external_oidc.userinfo-prototype-members-dropped

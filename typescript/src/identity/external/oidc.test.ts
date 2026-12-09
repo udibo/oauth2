@@ -55,6 +55,7 @@ function tokenStub(
       aud: clientId,
       sub: "sso-1",
       exp: Math.floor(Date.now() / 1000) + 3600,
+      iat: Math.floor(Date.now() / 1000),
       nonce: context.nonce,
       ...claims,
     });

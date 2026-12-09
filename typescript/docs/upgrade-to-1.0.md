@@ -510,3 +510,43 @@ discovery has no `jwks_uri` now fails with `configuration`. If you link
 accounts by email, a UserInfo address is now treated as unverified unless
 UserInfo says otherwise, so some sign-ins that used to auto-link fall back to
 your unverified-email path.
+
+## External sign-in: stricter ID token and JWKS handling
+
+Released in 0.117.1.
+
+The connectors' ID token and key checks now match in TypeScript, Rust and
+Go:
+
+- An ID token without `iat` is refused, as OpenID Connect requires. So is a
+  token whose `typ` header is present and is not `JWT` (for example
+  `at+jwt` or `logout+jwt`).
+- A published RSA key shorter than 2048 bits verifies nothing, and a JWKS
+  with more than 128 keys is refused.
+- Concurrent sign-ins share one JWKS fetch. After a failed fetch, sign-ins
+  are refused without asking the provider again for 30 seconds. The JWKS
+  request no longer follows redirects (the OpenID Connect connector already
+  refused them; Apple's key request followed them).
+- A pending sign-in whose `createdAt` is in the future is refused with
+  `transient_expired`.
+- When UserInfo repeats the ID token's address byte for byte and gives no
+  `email_verified` of its own, the ID token's flag now stands, because the
+  signed token vouches for that address. A UserInfo address that differs in
+  any way still counts as verified only if UserInfo says so, and an empty
+  UserInfo address counts as absent.
+- UserInfo can no longer replace `c_hash`, `s_hash`, `jti`, `cnf` or
+  `sub_jwk` in the profile's `raw` claims, joining the protocol claims it
+  already could not override, and UserInfo members named `__proto__`,
+  `constructor` or `prototype` are dropped.
+- An `ExternalAuthError` message is for your logs. It may quote values the
+  provider chose, flattened and cut at 200 characters, so do not show it to
+  end users; show your own text for its `code`.
+
+Go's default ID token key cache lifetime (`DefaultIDTokenKeyTTL`) is now one
+hour, as in TypeScript and Rust. A token that names an unknown key still
+refetches the set, at most every 30 seconds, so after a provider rotates its
+keys, Apple sign-ins can be refused for up to 30 seconds.
+
+**What to do:** nothing for a standard provider. If you link accounts by
+email, providers whose UserInfo repeats the address without the flag
+auto-link again, as they did before 0.117.0.

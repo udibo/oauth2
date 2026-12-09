@@ -186,7 +186,16 @@ impl ExternalAuthFlow {
                 ),
             ));
         }
-        let age_ms = millis(self.clock.now()).saturating_sub(transient.created_at);
+        let now_ms = millis(self.clock.now());
+        if transient.created_at > now_ms {
+            return Err(fail(
+                ExternalAuthErrorCode::TransientExpired,
+                "sign-in attempt was started in the future, so its transient was not written by \
+                 this flow. Ask the user to start signing in again."
+                    .to_owned(),
+            ));
+        }
+        let age_ms = now_ms - transient.created_at;
         if u128::from(age_ms) >= self.max_transient_age.as_millis() {
             return Err(fail(
                 ExternalAuthErrorCode::TransientExpired,

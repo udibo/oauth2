@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/udibo/oauth2/go/internal/jsonobject"
@@ -21,7 +22,7 @@ import (
 // IDTokenKeySet configures a trusted issuer's fixed verification endpoint.
 type IDTokenKeySet struct {
 	URL string
-	// TTL defaults to 30 seconds and is capped at 24 hours.
+	// TTL defaults to DefaultIDTokenKeyTTL and is capped at 24 hours.
 	TTL time.Duration
 	// RequireKeyID refuses tokens without a protected kid.
 	RequireKeyID bool
@@ -30,6 +31,11 @@ type IDTokenKeySet struct {
 	// but never past 24 hours after it was last fetched.
 	RefreshUnknownKey bool
 }
+
+// DefaultIDTokenKeyTTL is how long a fetched ID token key set is reused. A
+// token naming a key the set lacks refetches it sooner, at most every 30
+// seconds, so a rotation is picked up without waiting for the TTL.
+const DefaultIDTokenKeyTTL = time.Hour
 
 // DefaultIDTokenClockTolerance is the leeway on an ID token's times
 // (id_token_clock_tolerance in spec/defaults.yaml).
@@ -80,6 +86,9 @@ type DirectClient struct {
 	cache         DiscoveryCache
 	discoveryMemo *MemoryDiscoveryCache
 	idKeys        *MemoryDiscoveryCache
+	// idKeysFailed holds when the last ID token key fetch failed, in Unix
+	// nanoseconds, so a failing endpoint is asked at most every 30 seconds.
+	idKeysFailed *atomic.Int64
 }
 
 // Issuer returns the configured issuer identifier.
@@ -142,7 +151,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 			return nil, errors.New("unsupported ID token signing algorithm")
 		}
 	}
-	keyTTL := 30 * time.Second
+	keyTTL := DefaultIDTokenKeyTTL
 	if o.IDTokenKeys != nil {
 		fixed := *o.IDTokenKeys
 		if o.Issuer == "" || fixed.TTL < 0 || safeEndpoint(fixed.URL, o.AllowLoopbackHTTP) != nil {
@@ -200,7 +209,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	if o.DiscoveryCache != nil {
 		memo = NewMemoryDiscoveryCache(o.Clock, DefaultDiscoveryTTL, 1)
 	}
-	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1)}, nil
+	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1), idKeysFailed: new(atomic.Int64)}, nil
 }
 
 func protocolHTTPClient(source *http.Client) *http.Client {

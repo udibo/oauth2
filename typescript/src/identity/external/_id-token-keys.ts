@@ -31,6 +31,11 @@ export const ID_TOKEN_JWKS_TTL_MS: number = 60 * 60 * 1000;
  */
 export const UNKNOWN_KID_REFETCH_INTERVAL_MS: number = 30 * 1000;
 
+/** The most keys a provider's JWKS may hold. */
+export const MAX_JWKS_KEYS = 128;
+
+const MIN_RSA_BITS = 2048;
+
 /** The ID token algorithms the connectors verify unless told otherwise. */
 export const DEFAULT_ID_TOKEN_ALGORITHMS: readonly string[] = [
   "ES256",
@@ -59,6 +64,14 @@ const ALGORITHMS: Record<string, AlgorithmSpec> = {
 };
 
 type PublishedJwk = JsonWebKey & { kid?: unknown };
+
+function rsaModulusBits(n: unknown): number {
+  if (typeof n !== "string" || !isCanonicalBase64Url(n)) return 0;
+  const bytes = decodeCanonicalBase64Url(n);
+  const first = bytes.findIndex((byte) => byte !== 0);
+  if (first === -1) return 0;
+  return (bytes.length - first) * 8 - (Math.clz32(bytes[first]) - 24);
+}
 
 /** What {@link providerKeySet} needs. */
 export interface ProviderKeySetOptions {
@@ -96,8 +109,10 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
 /**
  * A provider's JWKS, cached for {@link ID_TOKEN_JWKS_TTL_MS}. A token whose
  * `kid` the cached set lacks causes one more fetch, at most once every
- * {@link UNKNOWN_KID_REFETCH_INTERVAL_MS}; a fetch that fails, or a set that
- * still lacks the key, refuses the token.
+ * {@link UNKNOWN_KID_REFETCH_INTERVAL_MS}; a set that still lacks the key
+ * refuses the token. Concurrent callers share one fetch. A failed fetch
+ * refuses the token, leaves the cached set as it was, and is not retried for
+ * {@link UNKNOWN_KID_REFETCH_INTERVAL_MS}.
  */
 export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
   const { provider, label, clock } = options;
@@ -113,6 +128,8 @@ export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
     }
   }
   let cache: { keys: PublishedJwk[]; fetchedAt: number } | undefined;
+  let attempt: { at: number; failed: boolean } | undefined;
+  let inFlight: Promise<PublishedJwk[]> | undefined;
   const fail = (message: string, cause?: unknown): ExternalAuthError =>
     new ExternalAuthError(
       provider,
@@ -121,12 +138,13 @@ export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
       cause === undefined ? undefined : { cause },
     );
 
-  async function fetchKeys(): Promise<PublishedJwk[]> {
+  async function download(): Promise<PublishedJwk[]> {
     const url = await options.jwksUri();
     let res: Response;
     try {
       res = await options.fetch(url, {
         headers: { Accept: "application/json" },
+        redirect: "error",
         signal: packageDeadlineSignal(
           AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
         ),
@@ -156,16 +174,49 @@ export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
     if (!Array.isArray(keys)) {
       throw fail(`${label}'s JWKS endpoint returned no "keys" array.`);
     }
-    const published = keys.filter(
+    if (keys.length > MAX_JWKS_KEYS) {
+      throw fail(
+        `${label}'s JWKS endpoint returned more than ${MAX_JWKS_KEYS} keys.`,
+      );
+    }
+    return keys.filter(
       (key): key is PublishedJwk => typeof key === "object" && key !== null,
     );
-    cache = { keys: published, fetchedAt: clock.now() };
-    return published;
   }
+
+  async function fetchOnce(): Promise<PublishedJwk[]> {
+    const started = clock.now();
+    try {
+      const published = await download();
+      cache = { keys: published, fetchedAt: started };
+      attempt = { at: started, failed: false };
+      return published;
+    } catch (error) {
+      attempt = { at: started, failed: true };
+      throw error;
+    }
+  }
+
+  function fetchKeys(): Promise<PublishedJwk[]> {
+    inFlight ??= fetchOnce().finally(() => {
+      inFlight = undefined;
+    });
+    return inFlight;
+  }
+
+  const attemptedRecently = (): boolean =>
+    attempt !== undefined &&
+    clock.now() - attempt.at < UNKNOWN_KID_REFETCH_INTERVAL_MS;
 
   async function keys(): Promise<PublishedJwk[]> {
     if (cache && clock.now() - cache.fetchedAt < ID_TOKEN_JWKS_TTL_MS) {
       return cache.keys;
+    }
+    if (attempt?.failed && attemptedRecently()) {
+      throw fail(
+        `${label}'s JWKS endpoint failed less than ` +
+          `${UNKNOWN_KID_REFETCH_INTERVAL_MS / 1000}s ago; not asking again yet.`,
+      );
     }
     return await fetchKeys();
   }
@@ -180,6 +231,7 @@ export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
       (jwk) =>
         (kid === undefined || jwk.kid === kid) &&
         jwk.kty === spec.kty &&
+        (spec.kty !== "RSA" || rsaModulusBits(jwk.n) >= MIN_RSA_BITS) &&
         (spec.crv === undefined || jwk.crv === spec.crv) &&
         (jwk.alg === undefined || jwk.alg === alg) &&
         (jwk.use === undefined || jwk.use === "sig") &&
@@ -261,6 +313,18 @@ export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
           `${label}'s id_token has a "crit" header, which is refused.`,
         );
       }
+      if (
+        header.typ !== undefined &&
+        !(
+          typeof header.typ === "string" &&
+          ["jwt", "application/jwt"].includes(header.typ.toLowerCase())
+        )
+      ) {
+        throw fail(
+          `${label}'s id_token has typ "${quoteProviderValue(header.typ)}"; ` +
+            `an ID token's typ, when present, is JWT.`,
+        );
+      }
       const kid = typeof header.kid === "string" ? header.kid : undefined;
       if (header.kid !== undefined && kid === undefined) {
         throw fail(`${label}'s id_token has a "kid" that is not a string.`);
@@ -276,13 +340,8 @@ export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
       );
       const signature = toArrayBuffer(decodeCanonicalBase64Url(signaturePart));
       let set = candidates(await keys(), alg, kid);
-      if (
-        set.length === 0 &&
-        kid !== undefined &&
-        cache !== undefined &&
-        clock.now() - cache.fetchedAt >= UNKNOWN_KID_REFETCH_INTERVAL_MS
-      ) {
-        set = candidates(await fetchKeys(), alg, kid);
+      if (set.length === 0 && kid !== undefined && !attemptedRecently()) {
+        set = candidates(await fetchKeys().catch(() => []), alg, kid);
       }
       if (set.length === 0) {
         throw fail(

@@ -111,6 +111,7 @@ fn oidc(user_info: impl Fn() -> Reply + Send + Sync + 'static) -> (Arc<FakeHttp>
         "sub": "sso-1",
         "email": "id-token@example.com",
         "exp": now_seconds() + 3600,
+        "iat": now_seconds(),
     }));
     let http = FakeHttp::new(move |sent: &Sent| match sent.path().as_str() {
         "/.well-known/openid-configuration" => reply_json(

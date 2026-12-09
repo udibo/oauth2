@@ -191,6 +191,14 @@ export class ExternalAuthFlow {
           `restoreExternalAuthTransient.`,
       );
     }
+    if (transient.createdAt > this.#clock.now()) {
+      throw new ExternalAuthError(
+        providerId,
+        "transient_expired",
+        `sign-in attempt was started in the future, so its transient was not ` +
+          `written by this flow. Ask the user to start signing in again.`,
+      );
+    }
     if (this.#clock.now() - transient.createdAt >= this.#maxTransientAgeMs) {
       throw new ExternalAuthError(
         providerId,

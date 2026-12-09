@@ -147,8 +147,8 @@ pub(crate) struct IdTokenClaims<'a> {
 }
 
 /// OpenID Connect Core 3.1.3.7 claim checks, in order: `iss`, `aud`, `azp`,
-/// `exp` (required), `iat` and `nbf` (when present, not further ahead than
-/// the leeway) and `nonce` (when one was sent). The caller has already
+/// `exp` (required), `iat` (required) and `nbf` (when present), neither further
+/// ahead than the leeway, and `nonce` (when one was sent). The caller has already
 /// verified the token's signature.
 pub(crate) fn assert_id_token_claims(input: &IdTokenClaims<'_>) -> Result<(), ExternalAuthError> {
     let fail = |message: String| {
@@ -214,6 +214,12 @@ pub(crate) fn assert_id_token_claims(input: &IdTokenClaims<'_>) -> Result<(), Ex
         .saturating_add(input.leeway.as_secs());
     for name in ["iat", "nbf"] {
         let Some(value) = claims.get(name) else {
+            if name == "iat" {
+                return Err(fail(
+                    "id_token has no \"iat\" claim, which OpenID Connect Core §2 requires."
+                        .to_owned(),
+                ));
+            }
             continue;
         };
         #[allow(

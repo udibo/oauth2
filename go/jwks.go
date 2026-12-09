@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -49,6 +50,9 @@ type JWKSTokenReader struct {
 	http                            *DirectClient
 	keys                            *MemoryDiscoveryCache
 	requireKeyID, refreshUnknownKey bool
+	// failedAt, when set, records a failed key set fetch (Unix nanoseconds);
+	// no fetch is tried again until unknownKeyRefetchInterval has passed.
+	failedAt *atomic.Int64
 }
 
 // unknownKeyRefetchInterval is the shortest gap between key set fetches that
@@ -214,8 +218,17 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 		return r.keys.fetchedEntry(doc), nil
 	}
 	for attempt := 0; attempt < 2; attempt++ {
+		if r.failedAt != nil {
+			if at := r.failedAt.Load(); at != 0 && r.keys.now().Sub(time.Unix(0, at)) < unknownKeyRefetchInterval {
+				e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: errors.New("the key set fetch failed moments ago")})
+				return nil, e
+			}
+		}
 		entry, err := r.keys.resolveEntry(ctx, r.options.Issuer, load)
 		if err != nil {
+			if r.failedAt != nil && ctx.Err() == nil {
+				r.failedAt.Store(r.keys.now().UnixNano())
+			}
 			e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
 			return nil, e
 		}

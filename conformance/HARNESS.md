@@ -518,8 +518,12 @@ the runner fails that scenario too; elsewhere the redirect scenarios show it,
 since the transport answers a redirect without following it. A library construction refusal (an invalid issuer) is
 kept and answered by every `external.*` op as its error.
 
-`external.*` errors are `{ "code" }` alone, a code from `external_error_codes`
-in `identity-ops.yaml`. The runner adds `upstream`, the requests the fakes
+`external.*` errors are `{ "code", "message" }`: a code from
+`external_error_codes` in `identity-ops.yaml` and the library's own error
+message, unchanged. The runner checks the message against rule
+`external-error-message` in `spec/identity.yaml`: no control character, and
+no more than `provider_text_max_chars` of the provider text scenarios send
+(a long run of `A`). The runner adds `upstream`, the requests the fakes
 received during the call (`method`, `url`, `query`, `form`, `headers` without
 transport headers), to each answer, so a step can pin exactly what the library
 sent; a repeated or parallel step that makes upstream requests fails. Every

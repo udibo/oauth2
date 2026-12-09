@@ -142,6 +142,7 @@ describe("external provider response size limit", () => {
       sub: "sso-1",
       email: "id-token@example.com",
       exp: Math.floor(Date.now() / 1000) + 3600,
+      iat: Math.floor(Date.now() / 1000),
     });
     await using server = await serveRoutes({
       "/.well-known/openid-configuration": {

@@ -239,8 +239,9 @@ export function quoteProviderValue(value: unknown): string {
 
 /**
  * Enforces these OpenID Connect Core §3.1.3.7 claim checks, in order: `iss`,
- * `aud`, `azp`, `exp` (a missing `exp` fails), and `nonce` (only when
- * `expectedNonce` is given). `iat`, `acr`, and `auth_time` are not checked.
+ * `aud`, `azp`, `exp` (a missing `exp` fails), `iat` (required) and `nbf`
+ * (when present), neither further ahead than the clock tolerance, and `nonce`
+ * (only when `expectedNonce` is given). `acr` and `auth_time` are not checked.
  * Callers verify the signature (or establish the token's provenance)
  * themselves before calling this.
  *
@@ -295,6 +296,13 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
     );
   }
   const nowSeconds = Math.floor(input.now / 1000);
+  if (claims.iat === undefined) {
+    throw new ExternalAuthError(
+      provider,
+      "provider_error",
+      `id_token has no "iat" claim, which OpenID Connect Core §2 requires.`,
+    );
+  }
   for (const name of ["iat", "nbf"] as const) {
     const value = claims[name];
     if (
