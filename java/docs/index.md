@@ -1,0 +1,29 @@
+# Java documentation
+
+Guides for the Java artifacts. Every Java code block in them compiles in CI
+(`./gradlew :docs:test` from `java/`), so they stay in step with the code.
+The guides land one by one under
+[#751](https://github.com/udibo/oauth2/issues/751); until a guide is here,
+the [Rust guide](../../rust/docs/index.md) of the same name describes the same
+behavior, and [`EXPORTS.md`](../EXPORTS.md) names the Java type for each
+concept.
+
+Before you deploy, read the guides every language shares:
+
+| Task                                              | Guide                                                                  |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| Run in production                                 | [Deploy your application](../../docs/production-deployment.md)         |
+| Check the boundaries you enabled                  | [Deployment checklist](../../docs/hardening-checklist.md)              |
+| Configure local, preview and production           | [Environments](../../docs/deploy-across-environments.md)               |
+| Rotate keys or move to ML-DSA                     | [Change signing algorithms](../../docs/change-signing-algorithms.md)   |
+| Finish a flow a failing store left half done      | [Recover from partial failures](../../docs/recover-from-partial-failures.md) |
+| Know what the library does not do                 | [Known limitations](../../docs/known-limitations.md)                   |
+
+The protocol behavior matches the TypeScript package, checked by the shared
+[conformance suite](../../conformance/).
+[`EXPORTS.md`](../EXPORTS.md) maps each TypeScript export to its Java
+counterpart, and [`PORTING.md`](../PORTING.md) records each Java-specific
+decision with its reason.
+
+The API reference is the Javadoc: `./gradlew javadoc` from `java/` writes it
+to each project's `build/docs/javadoc`.
