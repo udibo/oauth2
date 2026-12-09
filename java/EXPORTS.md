@@ -164,10 +164,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenSize` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `verifyJwt` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `VerifyJwtOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RefreshTokenGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RefreshTokenGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RefreshTokenGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenReuseEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `RefreshTokenGrant` | RefreshTokenGrant | Available |
+| `RefreshTokenGrantOptions` | RefreshTokenGrant.Builder (clock, onTokenReuse, replayGrace as a Duration, resourceIndicators) | Available |
+| `RefreshTokenGrantServices` | RefreshTokenGrantServices (GrantServices with a RefreshTokenStore) | Available |
+| `TokenReuseEvent` | TokenReuseEvent (record) | Available |
 | `PasswordGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `PasswordGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `PasswordGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -886,11 +886,11 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DpopTokenStorageContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runDpopReplayStoreContractTests` | udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface) | Available |
 | `runDpopTokenStorageContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `RotationTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenRotationContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenRotationBarriers` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenRotationContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenRotationContractServices` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `RotationTokenStore` | the TokenRotationContract type bound S extends AuthorizationCodeTokenStore & RefreshTokenStore | Available |
+| `runTokenRotationContractTests` | udibo-oauth2-testing: implement testing.contract.TokenRotationContract (JUnit test interface) | Available |
+| `TokenRotationBarriers` | testing.contract.TokenRotationBarriers (afterClaim throws to force a failed insert) | Available |
+| `TokenRotationContractOptions` | TokenRotationContract.newStore(barriers), client(seq), user(seq), rotateAwaitsBarrier(), blockedAfter(), familyId(), clock(), openHandle(), closeHandle() and unpersistable() | Available |
+| `TokenRotationContractServices` | TokenRotationContract.newStore(barriers): the suite needs only the store | Available |
 | `CodeExchangeBarriers` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `CodeExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `CodeExchangeContractServices` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
