@@ -1998,3 +1998,257 @@ jobs:
             ${{ runner.temp }}/client-harness.log
           if-no-files-found: warn
           retention-days: 30
+
+  python-client-rust-server:
+    name: Run the Python client against the Rust server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_LOCKED: '1'
+      UV_PYTHON_DOWNLOADS: automatic
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+          enable-cache: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Cache build
+        uses: Swatinem/rust-cache@63fed3e2fecf6f7b51dc6f043341b79ef82a9ae7 # v2.9.2
+        with:
+          workspaces: rust
+          key: conformance
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: conformance/runner/package.json
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: conformance/runner/pnpm-lock.yaml
+      - name: Install the runner's dependencies
+        working-directory: conformance/runner
+        run: pnpm install --frozen-lockfile
+      - name: Install the Python package
+        working-directory: python
+        run: uv sync
+      - name: Build the Rust harness
+        working-directory: rust
+        run: cargo build --locked -p udibo-oauth2-conformance --bin harness
+      - name: Start the Rust server and Python client harnesses
+        id: harness
+        run: |
+          rust/target/debug/harness > "$RUNNER_TEMP/harness.log" 2>&1 &
+          (cd python && uv run python conformance/client_harness.py > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
+          for _ in $(seq 1 150); do
+            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
+            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
+            if [ -n "$server" ] && [ -n "$client" ]; then
+              echo "server=$server" >> "$GITHUB_OUTPUT"
+              echo "client=$client" >> "$GITHUB_OUTPUT"
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 0.2
+          done
+          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
+          exit 1
+      - name: Run the cross suite
+        working-directory: conformance/runner
+        env:
+          SERVER: ${{ steps.harness.outputs.server }}
+          CLIENT: ${{ steps.harness.outputs.client }}
+        run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-python-client-rust-server.xml"
+      - name: Summarize the results
+        if: always() && steps.harness.outputs.ok == 'true'
+        working-directory: conformance/runner
+        run: |
+          test -f "$RUNNER_TEMP/conformance-python-client-rust-server.xml" || exit 0
+          node src/summary.ts "$RUNNER_TEMP/conformance-python-client-rust-server.xml" python-client-rust-server >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the JUnit report and harness logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-python-client-rust-server
+          path: |
+            ${{ runner.temp }}/conformance-python-client-rust-server.xml
+            ${{ runner.temp }}/harness.log
+            ${{ runner.temp }}/client-harness.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  rust-client-python-server:
+    name: Run the Rust client against the Python server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_LOCKED: '1'
+      UV_PYTHON_DOWNLOADS: automatic
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+          enable-cache: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Cache build
+        uses: Swatinem/rust-cache@63fed3e2fecf6f7b51dc6f043341b79ef82a9ae7 # v2.9.2
+        with:
+          workspaces: rust
+          key: conformance
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: conformance/runner/package.json
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: conformance/runner/pnpm-lock.yaml
+      - name: Install the runner's dependencies
+        working-directory: conformance/runner
+        run: pnpm install --frozen-lockfile
+      - name: Install the Python package
+        working-directory: python
+        run: uv sync
+      - name: Build the Rust client harness
+        working-directory: rust
+        run: cargo build --locked -p udibo-oauth2-conformance --bin client-harness
+      - name: Start the Python server and Rust client harnesses
+        id: harness
+        run: |
+          (cd python && uv run python conformance/server_harness.py --port 0 > "$RUNNER_TEMP/harness.log" 2>&1 &)
+          rust/target/debug/client-harness > "$RUNNER_TEMP/client-harness.log" 2>&1 &
+          for _ in $(seq 1 150); do
+            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
+            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
+            if [ -n "$server" ] && [ -n "$client" ]; then
+              echo "server=$server" >> "$GITHUB_OUTPUT"
+              echo "client=$client" >> "$GITHUB_OUTPUT"
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 0.2
+          done
+          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
+          exit 1
+      - name: Run the cross suite
+        working-directory: conformance/runner
+        env:
+          SERVER: ${{ steps.harness.outputs.server }}
+          CLIENT: ${{ steps.harness.outputs.client }}
+        run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-rust-client-python-server.xml"
+      - name: Summarize the results
+        if: always() && steps.harness.outputs.ok == 'true'
+        working-directory: conformance/runner
+        run: |
+          test -f "$RUNNER_TEMP/conformance-rust-client-python-server.xml" || exit 0
+          node src/summary.ts "$RUNNER_TEMP/conformance-rust-client-python-server.xml" rust-client-python-server >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the JUnit report and harness logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-rust-client-python-server
+          path: |
+            ${{ runner.temp }}/conformance-rust-client-python-server.xml
+            ${{ runner.temp }}/harness.log
+            ${{ runner.temp }}/client-harness.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  python-client-go-server:
+    name: Run the Python client against the Go server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_LOCKED: '1'
+      UV_PYTHON_DOWNLOADS: automatic
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+          enable-cache: false
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache-dependency-path: go/go.sum
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: conformance/runner/package.json
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: conformance/runner/pnpm-lock.yaml
+      - name: Install the runner's dependencies
+        working-directory: conformance/runner
+        run: pnpm install --frozen-lockfile
+      - name: Install the Python package
+        working-directory: python
+        run: uv sync
+      - name: Build the Go harness
+        working-directory: go
+        run: go build -o "$RUNNER_TEMP/go-harness" ./cmd/conformance-server
+      - name: Start the Go server and Python client harnesses
+        id: harness
+        run: |
+          "$RUNNER_TEMP/go-harness" > "$RUNNER_TEMP/harness.log" 2>&1 &
+          (cd python && uv run python conformance/client_harness.py > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
+          for _ in $(seq 1 150); do
+            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
+            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
+            if [ -n "$server" ] && [ -n "$client" ]; then
+              echo "server=$server" >> "$GITHUB_OUTPUT"
+              echo "client=$client" >> "$GITHUB_OUTPUT"
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 0.2
+          done
+          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
+          exit 1
+      - name: Run the cross suite
+        working-directory: conformance/runner
+        env:
+          SERVER: ${{ steps.harness.outputs.server }}
+          CLIENT: ${{ steps.harness.outputs.client }}
+        run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-python-client-go-server.xml"
+      - name: Summarize the results
+        if: always() && steps.harness.outputs.ok == 'true'
+        working-directory: conformance/runner
+        run: |
+          test -f "$RUNNER_TEMP/conformance-python-client-go-server.xml" || exit 0
+          node src/summary.ts "$RUNNER_TEMP/conformance-python-client-go-server.xml" python-client-go-server >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the JUnit report and harness logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-python-client-go-server
+          path: |
+            ${{ runner.temp }}/conformance-python-client-go-server.xml
+            ${{ runner.temp }}/harness.log
+            ${{ runner.temp }}/client-harness.log
+          if-no-files-found: warn
+          retention-days: 30
