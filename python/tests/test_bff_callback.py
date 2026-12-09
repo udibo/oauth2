@@ -174,6 +174,23 @@ class TestCallbackHandler:
         assert header(missing, "location") == "/sign-in?error=invalid_request"
         assert seen == ["invalid_grant", "access_denied", "invalid_request"]
 
+    async def test_asgi_answers_an_upstream_cause_a_hook_re_raises_as_server_error(
+        self, fixture: Fixture
+    ) -> None:
+        def on_error(_request: Request, error: BffCallbackError) -> Response:
+            assert error.cause is not None
+            raise error.cause
+
+        bff = fixture.make_bff(on_callback_error=on_error)
+        app = App(bff, bff.asgi())
+        begun = await begin_login(fixture, app)
+        response = await app.request(
+            f"/auth/callback?code=nope&state={begun.state}", cookies=begun.cookies
+        )
+        assert response.status == 500
+        assert header(response, "content-type") == "application/problem+json"
+        assert body_json(response)["error"] == "server_error"
+
     async def test_ignores_an_external_return_to(self, fixture: Fixture) -> None:
         response = await complete_login(
             fixture, App(fixture.make_bff()), "/auth/login?return_to=https%3A%2F%2Fevil.example%2Fx"
