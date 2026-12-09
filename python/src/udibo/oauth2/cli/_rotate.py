@@ -145,7 +145,11 @@ def _read_key_set(path: str) -> _KeySet:
         with open(path, "rb") as file:
             raw = file.read(_MAX_KEY_SET_BYTES + 1)
     except OSError as error:
-        raise CommandError(f"could not read the --keys file ({error_code(error)})") from None
+        code = error_code(error)
+        if code == "EACCES" and os.path.isdir(path):
+            # Windows reports a directory as EACCES; name it as Node does.
+            code = "EISDIR"
+        raise CommandError(f"could not read the --keys file ({code})") from None
     if len(raw) > _MAX_KEY_SET_BYTES:
         raise CommandError("could not read the --keys file (EFBIG)")
     try:

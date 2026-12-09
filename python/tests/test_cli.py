@@ -31,7 +31,12 @@ def spawn_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProces
     return subprocess.run(
         [sys.executable, "-m", "udibo.oauth2.cli", *args],
         cwd=cwd,
-        env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": os.pathsep.join(sys.path)},
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONPATH": os.pathsep.join(sys.path),
+            # Windows needs SYSTEMROOT to load its socket provider.
+            **{name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ},
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -75,7 +80,12 @@ class TestKeygenProcess:
                 "sys.argv = ['udibo-oauth2', 'oidc', 'keygen']; "
                 "runpy.run_module('udibo.oauth2.cli', run_name='__main__')",
             ],
-            env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": os.pathsep.join(sys.path)},
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "PYTHONPATH": os.pathsep.join(sys.path),
+                # Windows needs SYSTEMROOT to load its socket provider.
+                **{name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ},
+            },
             capture_output=True,
             text=True,
             check=False,
@@ -93,7 +103,12 @@ class TestKeygenProcess:
                 "sys.argv = ['udibo-oauth2', 'oidc', 'keygen']; "
                 "runpy.run_module('udibo.oauth2.cli', run_name='__main__')",
             ],
-            env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": os.pathsep.join(sys.path)},
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "PYTHONPATH": os.pathsep.join(sys.path),
+                # Windows needs SYSTEMROOT to load its socket provider.
+                **{name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ},
+            },
             capture_output=True,
             text=True,
             check=False,

@@ -21,7 +21,7 @@ from udibo.oauth2._crypto.jose import (
     generate_signing_key,
     import_signing_key_jwk,
 )
-from udibo.oauth2.cli import run_cli
+from udibo.oauth2.cli import _rotate, run_cli
 from udibo.oauth2.server import RotatingSigningKeyProvider
 
 ALGORITHMS = "ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87"
@@ -584,3 +584,20 @@ def test_fails_when_the_printed_set_cannot_be_written(
 
     assert code == 1
     assert errors.getvalue() == "error: could not write the output (EPIPE)\n"
+
+
+def test_names_a_directory_eisdir_where_windows_reports_eacces(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> io.BufferedReader:
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(_rotate, "open", refuse, raising=False)
+    code, _, stderr = rotate(capsys, "--keys", str(tmp_path), "--stdout", "--token-lifetime", "60")
+    assert code == 1
+    assert stderr == "error: could not read the --keys file (EISDIR)"
+    code, _, stderr = rotate(
+        capsys, "--keys", str(tmp_path / "missing.json"), "--stdout", "--token-lifetime", "60"
+    )
+    assert code == 1
+    assert stderr == "error: could not read the --keys file (EACCES)"
