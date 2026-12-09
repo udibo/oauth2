@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.14.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.14.0) (2026-12-09)
+
+### Breaking changes
+
+- passkey ceremony vectors and one relying-party origin rule across languages (#974) (c2de515a)
+
 ## [v0.13.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.13.0) (2026-12-09)
 
 ### Breaking changes
