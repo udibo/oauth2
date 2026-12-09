@@ -36,7 +36,7 @@ func (s *Service[P, U]) RequestSignInCode(ctx context.Context, email string) err
 			return err
 		}
 	}
-	start := s.o.Clock()
+	start := time.Now()
 	return s.holdToFloor(ctx, start, s.requestSignInCode(ctx, m, email))
 }
 
