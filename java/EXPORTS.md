@@ -670,10 +670,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `HonoIdentityPaths` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `HonoIdentityCsrfOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `HonoIdentityOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `honoIdentityRoutes` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `HonoIdentityPaths` | identity.IdentityPaths (DEFAULTS, under(prefix) and with* methods) | Available |
+| `HonoIdentityCsrfOptions` | IdentityRoutes.Builder.allowedOrigins and withoutCsrf() | Available |
+| `HonoIdentityOptions` | identity.IdentityRoutes.Builder (paths, onAuthenticated, sessionUserId, allowedOrigins, withoutCsrf, maxBodyBytes) | Available |
+| `honoIdentityRoutes` | identity.IdentityRoutes.builder(service)...build() (handle(path, request) over oauth2.http); servlet.IdentityServlet serves it | Available |
 
 ## `@udibo/oauth2/hono/log`
 
