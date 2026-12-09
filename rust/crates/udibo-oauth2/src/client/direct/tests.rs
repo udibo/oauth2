@@ -1950,14 +1950,21 @@ fn no_iss_is_checked_when_the_client_knows_no_issuer() {
 }
 
 #[test]
-fn an_id_token_whose_exp_has_been_reached_or_is_missing_is_refused() {
+fn an_id_token_past_exp_by_the_clock_tolerance_or_without_exp_is_refused() {
     let setup = Setup::new();
     let client = issuer_client(&setup);
+    exchanging(
+        &setup,
+        &client,
+        &with_claim("exp", json!(1_700_000_000 - 119)),
+        None,
+    )
+    .unwrap();
     refused_id_token(
         exchanging(
             &setup,
             &client,
-            &with_claim("exp", json!(1_700_000_000)),
+            &with_claim("exp", json!(1_700_000_000 - 120)),
             None,
         ),
         "has expired",

@@ -61,6 +61,10 @@ defaults:
     value: 30
     unit: seconds
     description: Leeway a JWT access token reader applies to the exp and nbf claims.
+  - name: id_token_clock_tolerance
+    value: 120
+    unit: seconds
+    description: Leeway an external sign-in connector and a client apply to an ID token's exp, and a connector to its nbf and iat (a time further ahead than this is refused). Configurable per connector.
   - name: realm
     value: Service
     unit: string

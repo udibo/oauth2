@@ -51,6 +51,8 @@ import {
   signJwt,
   StaticSigningKeyProvider,
 } from "./server/signing-keys.ts";
+import { ID_TOKEN_EXPIRY_LEEWAY_SECONDS } from "./identity/external/_shared.ts";
+import { ID_TOKEN_CLOCK_TOLERANCE_SECONDS } from "./client/_id-token.ts";
 import { TestPasskeyAuthenticator } from "./testing/passkey-authenticator.ts";
 import {
   basicAuthHeader,
@@ -630,6 +632,7 @@ describe("TypeScript matches spec/defaults.yaml", () => {
       "max_access_token_bytes",
       "resource_server_clock_skew",
       "jwks_token_reader_clock_skew",
+      "id_token_clock_tolerance",
       "realm",
       "discovery_cache_control",
       "jwks_cache_control",
@@ -691,6 +694,7 @@ describe("TypeScript matches spec/defaults.yaml", () => {
       max_id_token_bytes: DEFAULT_MAX_ID_TOKEN_BYTES,
       max_access_token_bytes: DEFAULT_MAX_ACCESS_TOKEN_BYTES,
       resource_server_clock_skew: resourceServer.clockSkewSeconds,
+      id_token_clock_tolerance: ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
       realm: resourceServer.realm,
     }).toEqual(
       Object.fromEntries(
@@ -704,9 +708,16 @@ describe("TypeScript matches spec/defaults.yaml", () => {
           "max_id_token_bytes",
           "max_access_token_bytes",
           "resource_server_clock_skew",
+          "id_token_clock_tolerance",
           "realm",
         ].map((name) => [name, specDefault(name)]),
       ),
+    );
+  });
+
+  it("uses one id_token clock tolerance in connectors and clients", () => {
+    expect(ID_TOKEN_CLOCK_TOLERANCE_SECONDS).toStrictEqual(
+      ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
     );
   });
 

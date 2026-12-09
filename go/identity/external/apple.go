@@ -20,6 +20,9 @@ type AppleOptions struct {
 	// ClientSecret overrides the cached ES256 assertion factory.
 	ClientSecret AppleClientSecretFactory
 	Transport    http.RoundTripper
+	// ClockTolerance is the leeway on the ID token's exp, iat and nbf. Zero
+	// selects oauth2.DefaultIDTokenClockTolerance.
+	ClockTolerance time.Duration
 }
 
 type appleProvider struct {
@@ -49,7 +52,7 @@ func NewAppleProvider(o AppleOptions) (Provider, error) {
 		scopes = []string{"name", "email"}
 	}
 	client := providerHTTP(o.Transport)
-	verifier, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: AppleAudience, ClientID: o.ClientID, Clock: o.Clock, HTTPClient: client, IDTokenAlgorithms: []string{"RS256"}, IDTokenKeys: &oauth2.IDTokenKeySet{URL: AppleAudience + "/auth/keys", TTL: time.Hour, RequireKeyID: true, RefreshUnknownKey: true}})
+	verifier, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: AppleAudience, ClientID: o.ClientID, Clock: o.Clock, HTTPClient: client, IDTokenAlgorithms: []string{"RS256"}, IDTokenClockTolerance: o.ClockTolerance, IDTokenKeys: &oauth2.IDTokenKeySet{URL: AppleAudience + "/auth/keys", TTL: time.Hour, RequireKeyID: true, RefreshUnknownKey: true}})
 	if err != nil {
 		return nil, err
 	}

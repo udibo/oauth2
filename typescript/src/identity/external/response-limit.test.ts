@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { signTestIdToken, testJwks } from "./_test_id_token.ts";
 import { rejection } from "../../_test_assert.ts";
 import {
   jsonOfSize,
@@ -135,15 +136,13 @@ describe("external provider response size limit", () => {
 
   it("discards an OIDC UserInfo response over 64 KiB and keeps the id_token claims", async () => {
     const issuer = "https://sso.example";
-    const segment = (value: unknown) =>
-      base64urlEncode(new TextEncoder().encode(JSON.stringify(value)));
-    const idToken = `${segment({ alg: "ES256" })}.${segment({
+    const idToken = await signTestIdToken({
       iss: issuer,
       aud: "client",
       sub: "sso-1",
       email: "id-token@example.com",
       exp: Math.floor(Date.now() / 1000) + 3600,
-    })}.sig`;
+    });
     await using server = await serveRoutes({
       "/.well-known/openid-configuration": {
         body: JSON.stringify({
@@ -151,7 +150,12 @@ describe("external provider response size limit", () => {
           authorization_endpoint: `${issuer}/authorize`,
           token_endpoint: `${issuer}/token`,
           userinfo_endpoint: `${issuer}/userinfo`,
+          jwks_uri: `${issuer}/jwks`,
         }),
+        transfer: "length",
+      },
+      "/jwks": {
+        body: JSON.stringify(await testJwks()),
         transfer: "length",
       },
       "/token": {

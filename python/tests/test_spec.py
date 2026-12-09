@@ -65,6 +65,7 @@ def test_defaults_match_the_spec() -> None:
         "max_access_token_bytes": defaults.DEFAULT_MAX_ACCESS_TOKEN_BYTES,
         "resource_server_clock_skew": defaults.DEFAULT_RESOURCE_SERVER_CLOCK_SKEW,
         "jwks_token_reader_clock_skew": defaults.DEFAULT_JWKS_TOKEN_READER_CLOCK_SKEW,
+        "id_token_clock_tolerance": defaults.DEFAULT_ID_TOKEN_CLOCK_TOLERANCE,
         "realm": defaults.DEFAULT_REALM,
         "discovery_cache_control": defaults.DEFAULT_DISCOVERY_CACHE_CONTROL,
         "jwks_cache_control": defaults.DEFAULT_JWKS_CACHE_CONTROL,

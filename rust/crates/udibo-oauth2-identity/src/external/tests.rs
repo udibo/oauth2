@@ -12,7 +12,9 @@ use serde_json::{Map, Value, json};
 use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::transport::{HttpClient, HttpError};
 
-use super::test_support::{FakeHttp, Sent, json as reply_json, respond};
+use super::test_support::{
+    FakeHttp, Sent, json as reply_json, respond, sign_test_id_token, test_jwks,
+};
 use super::*;
 
 const LIMIT: usize = MAX_PROVIDER_RESPONSE_BYTES;
@@ -103,17 +105,13 @@ fn now_seconds() -> u64 {
 
 fn oidc(user_info: impl Fn() -> Reply + Send + Sync + 'static) -> (Arc<FakeHttp>, OidcProvider) {
     let issuer = "https://sso.example";
-    let id_token = format!(
-        "{}.{}.sig",
-        segment(&json!({ "alg": "ES256" })),
-        segment(&json!({
-            "iss": issuer,
-            "aud": "client",
-            "sub": "sso-1",
-            "email": "id-token@example.com",
-            "exp": now_seconds() + 3600,
-        }))
-    );
+    let id_token = sign_test_id_token(&json!({
+        "iss": issuer,
+        "aud": "client",
+        "sub": "sso-1",
+        "email": "id-token@example.com",
+        "exp": now_seconds() + 3600,
+    }));
     let http = FakeHttp::new(move |sent: &Sent| match sent.path().as_str() {
         "/.well-known/openid-configuration" => reply_json(
             200,
@@ -122,8 +120,10 @@ fn oidc(user_info: impl Fn() -> Reply + Send + Sync + 'static) -> (Arc<FakeHttp>
                 "authorization_endpoint": format!("{issuer}/authorize"),
                 "token_endpoint": format!("{issuer}/token"),
                 "userinfo_endpoint": format!("{issuer}/userinfo"),
+                "jwks_uri": format!("{issuer}/jwks"),
             }),
         ),
+        "/jwks" => reply_json(200, &test_jwks()),
         "/token" => reply_json(
             200,
             &json!({ "access_token": "at", "token_type": "Bearer", "id_token": id_token }),

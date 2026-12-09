@@ -51,13 +51,15 @@ func TestVerifyIDToken(t *testing.T) {
 		{name: "fractional expiry", key: "exp", value: 1000.5, want: true},
 		{name: "issuer", key: "iss", value: "https://other.example"}, {name: "audience", key: "aud", value: "other"},
 		{name: "extra audience", key: "aud", value: []string{"web", "other"}}, {name: "party", key: "azp", value: "other"},
-		{name: "subject", key: "sub", value: ""}, {name: "expired at equality", key: "exp", value: 1000}, {name: "absent exp", key: "exp"},
-		{name: "missing iat", key: "iat"}, {name: "future issuance", key: "iat", value: 1001}, {name: "not yet valid", key: "nbf", value: 1001},
+		{name: "subject", key: "sub", value: ""}, {name: "expired by the tolerance", key: "exp", value: 880}, {name: "absent exp", key: "exp"},
+		{name: "expired within the tolerance", key: "exp", value: 881, want: true},
+		{name: "missing iat", key: "iat"}, {name: "issued ahead beyond the tolerance", key: "iat", value: 1121}, {name: "not yet valid beyond the tolerance", key: "nbf", value: 1121},
+		{name: "issued ahead within the tolerance", key: "iat", value: 1120, want: true}, {name: "valid from within the tolerance", key: "nbf", value: 1120, want: true},
 		{name: "missing nonce", key: "nonce"}, {name: "wrong nonce", key: "nonce", value: "another"},
 		{name: "wrong access binding", key: "at_hash", value: "wrong"}, {name: "access token type", typ: "at+jwt"}, {name: "foreign signature", wrongKey: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			claims := map[string]any{"iss": srv.URL, "aud": "web", "sub": "user", "iat": 999, "exp": 1100, "nonce": "expected"}
+			claims := map[string]any{"iss": srv.URL, "aud": "web", "sub": "user", "iat": 800, "exp": 1200, "nonce": "expected"}
 			if tc.key != "" {
 				if tc.value == nil {
 					delete(claims, tc.key)
@@ -121,7 +123,8 @@ func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
 		{"fractional expiry", upstream.URL, "web", 1000.5, true},
 		{"wrong issuer", "https://other.test", "web", 1001, false},
 		{"wrong audience", upstream.URL, []string{"api"}, 1001, false},
-		{"expired at equality", upstream.URL, "web", 1000, false},
+		{"expired by the tolerance", upstream.URL, "web", 880, false},
+		{"expired within the tolerance", upstream.URL, "web", 881, true},
 		{"missing exp", upstream.URL, "web", nil, false},
 		{"invalid exp", upstream.URL, "web", "1001", false},
 	} {

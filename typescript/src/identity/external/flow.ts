@@ -28,8 +28,8 @@ export interface ExternalAuthFlowOptions {
   /** The connector to drive (e.g. `googleProvider(…)`). */
   provider: ExternalProvider;
   /**
-   * Max age of a transient before {@link ExternalAuthFlow.finish} rejects the
-   * attempt as expired, in ms. Bounds the window in which a stolen transient
+   * Lifetime of a transient in ms: {@link ExternalAuthFlow.finish} rejects the
+   * attempt as expired once it is this old or older. Bounds the window in which a stolen transient
    * or callback URL stays usable. Defaults to
    * {@link DEFAULT_MAX_TRANSIENT_AGE_MS}.
    */
@@ -156,8 +156,8 @@ export class ExternalAuthFlow {
    * Completes a sign-in attempt from the provider callback: checks the
    * transient belongs to this flow's provider, enforces the max transient
    * age, verifies `state` with a timing-safe compare, and only then surfaces a
-   * provider `error` callback param. A callback with more than one `iss` is
-   * refused; a single `iss` is handed to the provider, which checks it against
+   * provider `error` callback param. A callback that repeats `state`, `code`,
+   * `iss`, `error` or `error_description` is refused; a single `iss` is handed to the provider, which checks it against
    * its issuer (RFC 9207) before it exchanges the code. The provider then
    * (for nonce-using providers) validates the id_token nonce, and the
    * normalized profile is returned.
@@ -191,16 +191,34 @@ export class ExternalAuthFlow {
           `restoreExternalAuthTransient.`,
       );
     }
-    if (this.#clock.now() - transient.createdAt > this.#maxTransientAgeMs) {
+    if (this.#clock.now() - transient.createdAt >= this.#maxTransientAgeMs) {
       throw new ExternalAuthError(
         providerId,
         "transient_expired",
-        `sign-in attempt expired (older than ${this.#maxTransientAgeMs}ms). ` +
+        `sign-in attempt expired (${this.#maxTransientAgeMs}ms or older). ` +
           `Ask the user to start signing in again.`,
       );
     }
 
     const params = toSearchParams(input.params);
+    const repeated = REPEATABLE_NEVER.find(
+      (name) => params.getAll(name).length > 1,
+    );
+    if (repeated === "iss") {
+      throw new ExternalAuthError(
+        providerId,
+        "invalid_callback",
+        `${DUPLICATE_ISS_PROBLEM}. Ask the user to start again.`,
+      );
+    }
+    if (repeated) {
+      throw new ExternalAuthError(
+        providerId,
+        "invalid_callback",
+        `callback repeats the "${repeated}" parameter, so it is not one ` +
+          `provider's answer. Ask the user to start again.`,
+      );
+    }
     const state = params.get("state");
     if (!state) {
       throw new ExternalAuthError(
@@ -246,13 +264,6 @@ export class ExternalAuthFlow {
     }
 
     const issValues = params.getAll("iss");
-    if (issValues.length > 1) {
-      throw new ExternalAuthError(
-        providerId,
-        "invalid_callback",
-        `${DUPLICATE_ISS_PROBLEM}. Ask the user to start again.`,
-      );
-    }
 
     return await this.provider.fetchProfile({
       code,
@@ -263,6 +274,15 @@ export class ExternalAuthFlow {
     });
   }
 }
+
+// A callback carries each of these once; a repeat is a forged or mixed-up URL.
+const REPEATABLE_NEVER = [
+  "state",
+  "code",
+  "iss",
+  "error",
+  "error_description",
+] as const;
 
 function toSearchParams(
   input: URL | URLSearchParams | string,

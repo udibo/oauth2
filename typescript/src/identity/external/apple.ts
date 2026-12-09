@@ -17,18 +17,11 @@
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
-import { toArrayBuffer } from "../../utils/_buffer.ts";
-import {
-  defaultFetch,
-  packageDeadlineSignal,
-} from "../../utils/_default-fetch.ts";
+import { defaultFetch } from "../../utils/_default-fetch.ts";
 import {
   assertAuthorizationResponseIssuer,
   assertIdTokenClaims,
-  describeError,
-  PROVIDER_REQUEST_TIMEOUT_MS,
-  quoteProviderValue,
-  readProviderText,
+  idTokenClockTolerance,
 } from "./_shared.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
 import {
@@ -36,6 +29,7 @@ import {
   type AppleClientSecretOptions,
   createAppleClientSecretFactory,
 } from "./apple-client-secret.ts";
+import { providerKeySet } from "./_id-token-keys.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
@@ -43,21 +37,11 @@ import type {
   ExternalProfileInput,
   ExternalProvider,
 } from "./provider.ts";
-import { decodeCanonicalBase64Url } from "../../utils/_encoding.ts";
 
 const APPLE_ISSUER = "https://appleid.apple.com";
 const APPLE_AUTHORIZE_URL = "https://appleid.apple.com/auth/authorize";
 const APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token";
 const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
-
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
-
-const SIGNATURE_NOT_VERIFIED =
-  `Apple id_token signature did not verify against Apple's JWKS — the ` +
-  `token is forged, corrupted, or signed by an unpublished key.`;
 
 /** Options for {@link appleProvider}. */
 export interface AppleProviderOptions extends Pick<
@@ -84,12 +68,13 @@ export interface AppleProviderOptions extends Pick<
    * `redirect` and `signal` carry the connector's redirect refusal and timeout.
    */
   fetch?: typeof fetch;
+  /**
+   * Clock tolerance, in seconds, for the id_token's `exp`, `nbf` and `iat`
+   * claims. Defaults to 120.
+   */
+  clockToleranceSeconds?: number;
   /** Time source for the client secret, the JWKS cache and id_token expiry. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
-}
-
-interface JwkWithKid extends JsonWebKey {
-  kid?: string;
 }
 
 /**
@@ -126,6 +111,10 @@ interface JwkWithKid extends JsonWebKey {
 export function appleProvider(options: AppleProviderOptions): ExternalProvider {
   const id = "apple";
   const clock = options.clock ?? systemClock;
+  const leewaySeconds = idTokenClockTolerance(
+    id,
+    options.clockToleranceSeconds,
+  );
   const fetchImpl: typeof fetch = (input, init) =>
     (options.fetch ?? defaultFetch)(input, init);
   const clientSecretFactory =
@@ -139,7 +128,15 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
       expiresInSeconds: options.expiresInSeconds,
       clock,
     });
-  let jwksCache: { keys: JwkWithKid[]; fetchedAt: number } | null = null;
+  const keySet = providerKeySet({
+    provider: id,
+    label: "Apple",
+    jwksUri: () => Promise.resolve(APPLE_JWKS_URL),
+    fetch: fetchImpl,
+    clock,
+    algorithms: ["RS256"],
+    requireKid: true,
+  });
 
   async function exchangeCode(input: ExternalProfileInput): Promise<string> {
     const clientSecret = await clientSecretFactory();
@@ -164,131 +161,11 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
     return value;
   }
 
-  async function loadJwks(): Promise<JwkWithKid[]> {
-    if (jwksCache && clock.now() - jwksCache.fetchedAt < JWKS_CACHE_TTL_MS) {
-      return jwksCache.keys;
-    }
-    let res: Response;
-    try {
-      res = await fetchImpl(APPLE_JWKS_URL, {
-        headers: { Accept: "application/json" },
-        signal: packageDeadlineSignal(
-          AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
-        ),
-      });
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `could not reach Apple's JWKS endpoint (${describeError(error)}).`,
-        { cause: error },
-      );
-    }
-    if (!res.ok) {
-      await res.body?.cancel();
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `Apple's JWKS endpoint responded with HTTP ${res.status}.`,
-      );
-    }
-    const text = await readProviderText(res, id, "Apple's JWKS endpoint");
-    let doc: { keys?: unknown };
-    try {
-      doc = JSON.parse(text) as { keys?: unknown };
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `Apple's JWKS endpoint returned invalid JSON (${describeError(
-          error,
-        )}).`,
-        { cause: error },
-      );
-    }
-    if (!Array.isArray(doc.keys)) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `Apple's JWKS endpoint returned no "keys" array.`,
-      );
-    }
-    const keys = doc.keys as JwkWithKid[];
-    jwksCache = { keys, fetchedAt: clock.now() };
-    return keys;
-  }
-
   async function verifyIdToken(
     idToken: string,
     expectedNonce: string | undefined,
   ): Promise<Record<string, unknown>> {
-    const parts = idToken.split(".");
-    if (parts.length !== 3) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `Apple returned a malformed id_token (expected three segments).`,
-      );
-    }
-    const header = decodeJson(id, parts[0], "id_token header");
-    const kid = typeof header.kid === "string" ? header.kid : undefined;
-    if (header.alg !== "RS256") {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `Apple id_token is signed with "${quoteProviderValue(header.alg)}", expected ` +
-          `RS256.`,
-      );
-    }
-    if (!kid) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `Apple id_token header has no "kid" — refusing to bind it to an ` +
-          `arbitrary JWKS key. Apple always sets "kid" on a real token.`,
-      );
-    }
-    const jwk = await resolveVerificationKey(kid);
-    let key: CryptoKey;
-    try {
-      key = await crypto.subtle.importKey(
-        "jwk",
-        jwk,
-        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-        false,
-        ["verify"],
-      );
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `Apple's signing key could not be imported (${describeError(error)}).`,
-        { cause: error },
-      );
-    }
-    let signature: Uint8Array;
-    try {
-      signature = decodeCanonicalBase64Url(parts[2]);
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        SIGNATURE_NOT_VERIFIED,
-        {
-          cause: error,
-        },
-      );
-    }
-    const valid = await crypto.subtle.verify(
-      { name: "RSASSA-PKCS1-v1_5" },
-      key,
-      toArrayBuffer(signature),
-      encoder.encode(`${parts[0]}.${parts[1]}`),
-    );
-    if (!valid) {
-      throw new ExternalAuthError(id, "provider_error", SIGNATURE_NOT_VERIFIED);
-    }
-    const claims = decodeJson(id, parts[1], "id_token payload");
+    const { claims } = await keySet.verify(idToken);
     assertIdTokenClaims({
       provider: id,
       claims,
@@ -296,27 +173,9 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
       clientId: options.clientId,
       expectedNonce,
       now: clock.now(),
+      leewaySeconds,
     });
     return claims;
-  }
-
-  async function resolveVerificationKey(kid: string): Promise<JwkWithKid> {
-    const pick = (keys: JwkWithKid[]): JwkWithKid | undefined =>
-      keys.find((key) => key.kid === kid);
-    let match = pick(await loadJwks());
-    if (!match) {
-      jwksCache = null;
-      match = pick(await loadJwks());
-    }
-    if (!match) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `Apple's JWKS has no key with kid "${quoteProviderValue(kid)}" — the ` +
-          `id_token was signed by a key Apple no longer publishes.`,
-      );
-    }
-    return match;
   }
 
   return {
@@ -397,23 +256,4 @@ function appleTokenErrorHint(error: string | undefined): string {
     `See Apple's "Generate and validate tokens" documentation for the ` +
     `error's meaning.`
   );
-}
-
-function decodeJson(
-  providerId: string,
-  segment: string,
-  what: string,
-): Record<string, unknown> {
-  try {
-    return JSON.parse(
-      decoder.decode(decodeCanonicalBase64Url(segment)),
-    ) as Record<string, unknown>;
-  } catch (error) {
-    throw new ExternalAuthError(
-      providerId,
-      "provider_error",
-      `Apple ${what} was not valid base64url JSON (${describeError(error)}).`,
-      { cause: error },
-    );
-  }
 }

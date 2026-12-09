@@ -16,6 +16,7 @@ mod apple_client_secret;
 mod error;
 mod flow;
 mod github;
+mod id_token_keys;
 mod oauth2;
 mod oidc;
 mod provider;
@@ -44,7 +45,10 @@ pub use provider::{
     ExternalAuthTransient, ExternalAuthorizationUrlInput, ExternalProfile, ExternalProfileInput,
     ExternalProvider,
 };
-pub use shared::{AzpPolicy, MAX_PROVIDER_RESPONSE_BYTES, PROVIDER_REQUEST_TIMEOUT};
+pub use shared::{
+    AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, MAX_PROVIDER_RESPONSE_BYTES,
+    PROVIDER_REQUEST_TIMEOUT,
+};
 
 #[cfg(test)]
 mod tests;

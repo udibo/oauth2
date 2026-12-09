@@ -24,6 +24,7 @@ import {
   storedExternalAuthTransient,
 } from "./provider.ts";
 import { oidcProvider } from "./oidc.ts";
+import { ManualClock } from "../../testing/clock.ts";
 import type {
   ExternalProfile,
   ExternalProfileInput,
@@ -436,7 +437,7 @@ describe("ExternalAuthFlow with the embedded OIDC provider", () => {
 });
 
 describe("ExternalAuthFlow handing iss to a provider", () => {
-  function recordingProvider() {
+  function recordingProvider(clock?: ManualClock) {
     const inputs: ExternalProfileInput[] = [];
     const provider: ExternalProvider = {
       id: "custom",
@@ -456,7 +457,10 @@ describe("ExternalAuthFlow handing iss to a provider", () => {
         });
       },
     };
-    return { flow: new ExternalAuthFlow({ provider }), inputs };
+    return {
+      flow: new ExternalAuthFlow({ provider, ...(clock ? { clock } : {}) }),
+      inputs,
+    };
   }
 
   it("passes the callback iss to fetchProfile", async () => {
@@ -500,5 +504,38 @@ describe("ExternalAuthFlow handing iss to a provider", () => {
     expect(error.code).toStrictEqual("invalid_callback");
     expect(error.message).toContain("more than one `iss`");
     expect(inputs.length).toStrictEqual(0);
+  });
+
+  for (const name of ["state", "code", "error", "error_description"]) {
+    it(`refuses a callback that repeats ${name}, whichever value comes first`, async () => {
+      const { flow, inputs } = recordingProvider();
+      const { transient } = await flow.start({ redirectUri });
+      const params = new URLSearchParams({ code: "c", state: transient.state });
+      params.append(name, name === "state" ? transient.state : "x");
+      params.append(name, "y");
+
+      const error = await rejection(
+        () => flow.finish({ params, transient }),
+        ExternalAuthError,
+      );
+      expect(error.code).toStrictEqual("invalid_callback");
+      expect(inputs.length).toStrictEqual(0);
+    });
+  }
+
+  it("expires a transient exactly at its lifetime", async () => {
+    const clock = new ManualClock(1_000_000);
+    const { flow, inputs } = recordingProvider(clock);
+    const { transient } = await flow.start({ redirectUri });
+    const params = new URLSearchParams({ code: "c", state: transient.state });
+    clock.advance(DEFAULT_MAX_TRANSIENT_AGE_MS - 1);
+    await flow.finish({ params, transient });
+    clock.advance(1);
+    const error = await rejection(
+      () => flow.finish({ params, transient }),
+      ExternalAuthError,
+    );
+    expect(error.code).toStrictEqual("transient_expired");
+    expect(inputs.length).toStrictEqual(1);
   });
 });

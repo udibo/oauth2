@@ -31,6 +31,10 @@ type IDTokenKeySet struct {
 	RefreshUnknownKey bool
 }
 
+// DefaultIDTokenClockTolerance is the leeway on an ID token's times
+// (id_token_clock_tolerance in spec/defaults.yaml).
+const DefaultIDTokenClockTolerance = 120 * time.Second
+
 // DirectClientOptions configures a confidential or public client for a trusted
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
@@ -48,6 +52,9 @@ type DirectClientOptions struct {
 	IDTokenAlgorithms []string
 	// IDTokenKeys bypasses discovery for ID and logout token verification.
 	IDTokenKeys *IDTokenKeySet
+	// IDTokenClockTolerance is the leeway on an ID token's exp, and on how far
+	// ahead its iat and nbf may be. Zero selects DefaultIDTokenClockTolerance.
+	IDTokenClockTolerance time.Duration
 	// DPoPKey binds token and resource requests to an ES256 key.
 	DPoPKey                                                           *DPoPKey
 	Issuer, ClientID                                                  string
@@ -92,6 +99,12 @@ func (c *DirectClient) AuthRequestLifetime() time.Duration {
 // NewDirectClient validates the configured destinations before credentials
 // can reach the network. Protocol requests do not follow redirects.
 func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
+	if o.IDTokenClockTolerance < 0 {
+		return nil, errors.New("negative ID token clock tolerance")
+	}
+	if o.IDTokenClockTolerance == 0 {
+		o.IDTokenClockTolerance = DefaultIDTokenClockTolerance
+	}
 	if o.AuthRequestTTL < 0 {
 		return nil, errors.New("negative pending authorization lifetime")
 	}

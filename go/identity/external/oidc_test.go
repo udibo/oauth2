@@ -85,7 +85,7 @@ func TestOIDCExternalSignIn(t *testing.T) {
 		t.Fatal("code sent before issuer validation")
 	}
 	q.Set("iss", server.URL)
-	claims := map[string]any{"iss": server.URL, "aud": []string{"rp", "another"}, "azp": "rp", "iat": 999, "exp": 1001, "nonce": start.Transient.Nonce, "sub": "user", "email": "signed@example.org", "email_verified": true}
+	claims := map[string]any{"iss": server.URL, "aud": []string{"rp", "another"}, "azp": "rp", "iat": 800, "exp": 1001, "nonce": start.Transient.Nonce, "sub": "user", "email": "signed@example.org", "email_verified": true}
 	sign := func() {
 		t.Helper()
 		raw, err := json.Marshal(claims)
@@ -108,18 +108,16 @@ func TestOIDCExternalSignIn(t *testing.T) {
 		t.Fatal(profile, err)
 	}
 	userinfo.Store(`{"sub":"other","email":"other@example.org","email_verified":true}`)
-	profile, err = flow.Finish(t.Context(), q, start.Transient)
-	if err != nil || profile.Email != "signed@example.org" || !profile.EmailVerified {
-		t.Fatal("userinfo subject crossed", err)
-	}
+	check(ProviderError)
+	userinfo.Store(`{"sub":"user"}`)
 	claims["nonce"] = "other"
 	sign()
 	check(NonceMismatch)
 	claims["nonce"] = start.Transient.Nonce
-	claims["exp"] = 1000
+	claims["exp"] = 880
 	sign()
 	check(ProviderError)
-	claims["exp"] = 1001
+	claims["exp"] = 881
 	claims["azp"] = "another"
 	sign()
 	check(ProviderError)
@@ -141,5 +139,13 @@ func TestOIDCExternalSignIn(t *testing.T) {
 	g, err := NewGoogleProvider(GoogleOptions{ClientID: "client", Clock: clock})
 	if err != nil || g.Info().ID != "google" || !g.Info().UsesNonce {
 		t.Fatal("Google defaults", err)
+	}
+}
+
+func TestOIDCRefusesANegativeClockTolerance(t *testing.T) {
+	_, err := NewOIDCProvider(OIDCOptions{Issuer: "https://idp.example", ClientID: "rp", ClockTolerance: -time.Second})
+	var failure *Error
+	if !errors.As(err, &failure) || failure.Code != Configuration {
+		t.Fatal("negative clock tolerance accepted", err)
 	}
 }

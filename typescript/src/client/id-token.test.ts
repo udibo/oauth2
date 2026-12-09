@@ -4,6 +4,7 @@ import { rejection } from "../_test_assert.ts";
 import { ServerError } from "../errors.ts";
 import { MemoryAuthRequestStorage } from "./storage.ts";
 import { DirectClient } from "./direct-client.ts";
+import { ID_TOKEN_CLOCK_TOLERANCE_SECONDS } from "./_id-token.ts";
 
 const ISSUER = "https://auth.example.com";
 const NOW_MS = 1_800_000_000_000;
@@ -111,11 +112,20 @@ describe("ID token claims from the token endpoint (OIDC Core §3.1.3.7)", () => 
     });
   });
 
-  it("refuses an ID token whose exp has been reached", async () => {
+  it("refuses an ID token whose exp plus the clock tolerance has been reached", async () => {
     await rejection(
-      () => exchange(jwt({ ...valid, exp: NOW })),
+      () =>
+        exchange(
+          jwt({ ...valid, exp: NOW - ID_TOKEN_CLOCK_TOLERANCE_SECONDS }),
+        ),
       ServerError,
       "has expired",
+    );
+  });
+
+  it("accepts an ID token expired by less than the clock tolerance", async () => {
+    await exchange(
+      jwt({ ...valid, exp: NOW - ID_TOKEN_CLOCK_TOLERANCE_SECONDS + 1 }),
     );
   });
 
