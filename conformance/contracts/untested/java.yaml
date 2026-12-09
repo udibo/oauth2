@@ -14,10 +14,6 @@ ids:
   - identity-user-store/verifies-only-issued-email-idempotent
   - identity-user-store/upgrades-imported-credential-only-imported
   - identity-user-store/clears-selected-imported-credential-idempotent
-  # listable-session-service: udibo/oauth2#745
-  - listable-session-service/returns-empty-list-user-without
-  - listable-session-service/lists-only-owners-live-sessions
-  - listable-session-service/removes-revoked-sessions-from-authoritative
   # mfa-store: udibo/oauth2#745
   - mfa-store/gettotp-setpendingtotp/returns-undefined-user-no-record
   - mfa-store/gettotp-setpendingtotp/stores-pending-secret-without-activating
@@ -63,13 +59,7 @@ ids:
   - passkey-store/records-use-only-sign-count
   - passkey-store/lets-several-concurrent-uses-same
   - passkey-store/renames-removes-only-owners-passkey
-  # revocable-session-service: udibo/oauth2#745
-  - revocable-session-service/reports-zero-users-without-sessions
-  - revocable-session-service/revokes-all-selected-users-sessions
-  - revocable-session-service/keeps-only-selected-current-session
-  - revocable-session-service/foreign-keepsessionid-cannot-exempt-selected
-  - revocable-session-service/does-not-double-count-concurrent
-  # session-store: udibo/oauth2#745
+  # session-store: udibo/oauth2#748 (BFF SessionStore)
   - session-store/create-returns-non-empty-cookie
   - session-store/read-returns-null-unknown-cookie
   - session-store/create-read-round-trips-session
