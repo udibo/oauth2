@@ -1,0 +1,250 @@
+area: identity.external_apple
+# External sign-in through the Sign in with Apple connector. Apple's
+# endpoints are fixed at appleid.apple.com: the browser goes to
+# /auth/authorize, the code is redeemed at /auth/token with an ES256
+# client-secret JWT in the form body, and the RS256 ID token is checked
+# against the keys at /auth/keys. The private key below is a throwaway P-256
+# test key that signs nothing but these client secrets.
+fragments:
+  apple-provider: &apple-provider
+    provider: apple
+    client_id: com.example.web
+    team_id: TEAMID1234
+    key_id: KEYID12345
+    private_key: |
+      -----BEGIN PRIVATE KEY-----
+      MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgLvEdKgefbduM4Xbu
+      2ceKG0Kzr4Gc7Hq21T6DkEiIGCyhRANCAATc1SRx/snIlWVjFfooklm7TEeaO5FS
+      Af4fEjqvTn7hYiIcEh0N68aCnW+0pOOnlLgp91nHhuvafx7rVtHuohFa
+      -----END PRIVATE KEY-----
+    upstream_hosts: [appleid.apple.com]
+  apple: &apple { external: *apple-provider }
+  start: &start
+    call: external.start
+    args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+    capture: { transient: ok.transient, state: ok.url.query.state, nonce: ok.url.query.nonce }
+    expect:
+      ok:
+        url:
+          origin: https://appleid.apple.com
+          path: /auth/authorize
+          query:
+            response_type: code
+            client_id: com.example.web
+            redirect_uri: https://app.test/callback
+            scope: { $space_set: name email }
+            response_mode: form_post
+            nonce: { $type: string }
+            code_challenge: { $absent: true }
+        transient: { $type: string }
+      events: []
+      upstream: []
+  keys: &keys
+    "GET https://appleid.apple.com/auth/keys":
+      json: { $jwks: [rsa] }
+  token-request: &token-request
+    method: POST
+    url: https://appleid.apple.com/auth/token
+    form:
+      grant_type: authorization_code
+      code: code-1
+      redirect_uri: https://app.test/callback
+      client_id: com.example.web
+      client_secret:
+        $jwt:
+          header: { alg: ES256, kid: KEYID12345 }
+          claims: { iss: TEAMID1234, sub: com.example.web, aud: https://appleid.apple.com, iat: { $type: number }, exp: { $type: number } }
+    headers: { authorization: { $absent: true } }
+  keys-request: &keys-request { method: GET, url: https://appleid.apple.com/auth/keys }
+  claims: &claims
+    iss: https://appleid.apple.com
+    sub: 001234.abcdef0123456789abcdef0123456789.0123
+    aud: com.example.web
+    exp: "${now_s+300}"
+    iat: "${now_s}"
+    nonce: "${nonce}"
+    email: alice@privaterelay.appleid.com
+    email_verified: true
+    is_private_email: true
+  finish: &finish
+    call: external.finish
+    args: { params: { code: code-1, state: "${state}" }, transient: "${transient}" }
+scenarios:
+
+  - id: identity.external_apple.signs-in
+    title: An Apple sign-in redeems the code with an ES256 client-secret JWT and returns the RS256 ID token's identity
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, expires_in: 3600, id_token: { $signed: { claims: *claims, key: rsa } } }
+      - <<: *finish
+        expect:
+          ok:
+            provider: apple
+            subject: 001234.abcdef0123456789abcdef0123456789.0123
+            email: alice@privaterelay.appleid.com
+            email_verified: true
+            raw: { is_private_email: true }
+          events: []
+          upstream: [*token-request, *keys-request]
+
+  - id: identity.external_apple.callback-iss-accepted
+    title: A callback iss of https://appleid.apple.com is accepted
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: *claims, key: rsa } } }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", iss: "https://appleid.apple.com" }, transient: "${transient}" }
+        expect: { ok: { provider: apple }, events: [], upstream: [*token-request, *keys-request] }
+
+  - id: identity.external_apple.callback-iss-other-refused
+    title: A callback iss other than https://appleid.apple.com is refused before the code is redeemed
+    configure: *apple
+    steps:
+      - *start
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", iss: "https://idp.test" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_apple.email-verified-string
+    title: Apple's email_verified as the string "true" counts as verified
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, email_verified: "true" }, key: rsa } } }
+      - <<: *finish
+        expect: { ok: { email: alice@privaterelay.appleid.com, email_verified: true }, events: [], upstream: [*token-request, *keys-request] }
+
+  - id: identity.external_apple.email-unverified-string
+    title: Apple's email_verified as the string "false" counts as unverified
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, email_verified: "false" }, key: rsa } } }
+      - <<: *finish
+        expect: { ok: { email: alice@privaterelay.appleid.com, email_verified: false }, events: [], upstream: [*token-request, *keys-request] }
+
+  - id: identity.external_apple.no-scopes-no-form-post
+    title: A sign-in with no scopes asks for no response_mode
+    configure: { external: { <<: *apple-provider, scopes: [] } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect:
+          ok:
+            url:
+              origin: https://appleid.apple.com
+              path: /auth/authorize
+              query: { response_type: code, client_id: com.example.web, scope: "", response_mode: { $absent: true }, nonce: { $type: string } }
+          events: []
+          upstream: []
+
+  - id: identity.external_apple.access-token-optional
+    title: A token response with an ID token and no access token signs in
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { token_type: Bearer, id_token: { $signed: { claims: *claims, key: rsa } } }
+      - <<: *finish
+        expect: { ok: { provider: apple, subject: 001234.abcdef0123456789abcdef0123456789.0123 }, events: [], upstream: [*token-request, *keys-request] }
+
+  - id: identity.external_apple.missing-id-token-refused
+    title: A token response without an ID token is a provider error
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_apple.token-error-refused
+    title: A token endpoint error is a provider error
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          "POST https://appleid.apple.com/auth/token":
+            status: 400
+            json: { error: invalid_grant }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_apple.es256-id-token-refused
+    title: An ID token signed with ES256 is refused before Apple's keys are fetched, even when the set publishes its key
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          "GET https://appleid.apple.com/auth/keys":
+            json: { $jwks: [fake, rsa] }
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: *claims, key: fake } } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_apple.other-issuer-refused
+    title: An ID token whose iss is not https://appleid.apple.com is refused
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, iss: "https://idp.test" }, key: rsa } } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *keys-request] }
+
+  - id: identity.external_apple.other-audience-refused
+    title: An ID token for another Services ID is refused
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, aud: com.example.other }, key: rsa } } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *keys-request] }
+
+  - id: identity.external_apple.nonce-mismatch
+    title: An ID token whose nonce is not the attempt's is a nonce mismatch
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, nonce: another-attempt }, key: rsa } } }
+      - <<: *finish
+        expect: { error: { code: nonce_mismatch }, events: [], upstream: [*token-request, *keys-request] }
+
+  - id: identity.external_apple.expired-id-token-refused
+    title: An ID token past its exp and the clock tolerance is refused
+    configure: *apple
+    steps:
+      - *start
+      - upstream:
+          <<: *keys
+          "POST https://appleid.apple.com/auth/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, iat: "${now_s-600}", exp: "${now_s-121}" }, key: rsa } } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *keys-request] }

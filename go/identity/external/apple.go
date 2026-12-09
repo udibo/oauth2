@@ -67,8 +67,8 @@ func (p *appleProvider) AuthorizationURL(ctx context.Context, in AuthorizationIn
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if !httpsURL(in.RedirectURI) || in.State == "" || in.Nonce == "" {
-		return "", &Error{"apple", Configuration, "authorization requires an HTTPS callback, state and nonce"}
+	if !providerURL(in.RedirectURI) || in.State == "" || in.Nonce == "" {
+		return "", &Error{"apple", Configuration, "authorization requires an HTTPS or loopback callback, state and nonce"}
 	}
 	q := url.Values{"response_type": {"code"}, "client_id": {p.clientID}, "redirect_uri": {in.RedirectURI}, "state": {in.State}, "nonce": {in.Nonce}, "scope": {strings.Join(in.Scopes, " ")}}
 	if len(in.Scopes) > 0 {
@@ -81,7 +81,7 @@ func (p *appleProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if in.Issuer != nil && *in.Issuer != AppleAudience || in.Code == "" || in.Nonce == "" || !httpsURL(in.RedirectURI) {
+	if in.Issuer != nil && *in.Issuer != AppleAudience || in.Code == "" || in.Nonce == "" || !providerURL(in.RedirectURI) {
 		return nil, &Error{"apple", InvalidCallback, "missing or mismatched callback binding"}
 	}
 	secret, err := p.secret(ctx)

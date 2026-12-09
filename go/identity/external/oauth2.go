@@ -83,7 +83,7 @@ func (p *oauthProvider) AuthorizationURL(ctx context.Context, in AuthorizationIn
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if !httpsURL(in.RedirectURI) || in.State == "" || (p.o.UsesPKCE && in.CodeChallenge == "") {
+	if !providerURL(in.RedirectURI) || in.State == "" || (p.o.UsesPKCE && in.CodeChallenge == "") {
 		return "", &Error{p.o.ID, Configuration, "missing callback URI, state or S256 binding"}
 	}
 	u, _ := url.Parse(p.o.AuthorizationEndpoint)
@@ -153,7 +153,7 @@ func (p *oauthProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if p.o.RequireIssuer && in.Issuer == nil || in.Issuer != nil && (p.o.Issuer == "" || *in.Issuer != p.o.Issuer) {
 		return nil, &Error{p.o.ID, InvalidCallback, "response issuer does not match the provider"}
 	}
-	if in.Code == "" || !httpsURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier) {
+	if in.Code == "" || !providerURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier) {
 		return nil, &Error{p.o.ID, InvalidCallback, "callback lacks authorization code, redirect or required proof key"}
 	}
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret.Expose()}}

@@ -141,6 +141,14 @@ describe("discordProvider", () => {
     expect(profile.picture!).toContain(".gif");
   });
 
+  it.each(["../../evil", "A1B2", "a_", "abc?x=1"])(
+    "gives no picture for an avatar %s that is not a hex image hash",
+    async (avatar) => {
+      const stub = createDiscordStub({ user: { ...discordUser, avatar } });
+      expect((await signIn(stub)).picture).toStrictEqual(undefined);
+    },
+  );
+
   it("surfaces a token endpoint failure diagnosably", async () => {
     const stub = createDiscordStub({ tokenStatus: 401 });
     const error = await rejection(() => signIn(stub), ExternalAuthError);

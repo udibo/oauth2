@@ -95,7 +95,7 @@ func (p *oidcProvider) metadata(ctx context.Context) (map[string]json.RawMessage
 	return doc, nil
 }
 func (p *oidcProvider) AuthorizationURL(ctx context.Context, in AuthorizationInput) (string, error) {
-	if in.State == "" || in.Nonce == "" || in.CodeChallenge == "" || !httpsURL(in.RedirectURI) {
+	if in.State == "" || in.Nonce == "" || in.CodeChallenge == "" || !providerURL(in.RedirectURI) {
 		return "", &Error{p.o.ID, Configuration, "authorization requires callback, state, nonce and S256 challenge"}
 	}
 	doc, err := p.metadata(ctx)

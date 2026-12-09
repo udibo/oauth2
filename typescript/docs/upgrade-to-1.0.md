@@ -43,6 +43,8 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.117.1 | [External sign-in: stricter ID token and JWKS handling](#external-sign-in-stricter-id-token-and-jwks-handling) |
 | 0.118.0 | [Clients and BFFs verify ID token signatures](#clients-and-bffs-verify-id-token-signatures) |
 | 0.120.0 | [The generic OAuth 2.0 connector checks its configuration and callbacks more strictly](#the-generic-oauth-20-connector-checks-its-configuration-and-callbacks-more-strictly) |
+| 0.121.0 | [GitHub and Discord sign-in check the profile more strictly](#github-and-discord-sign-in-check-the-profile-more-strictly) |
+| 0.121.0 | [External sign-in refuses an unsafe callback URI](#external-sign-in-refuses-an-unsafe-callback-uri) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -641,3 +643,32 @@ if it always sends it); otherwise every sign-in fails with `invalid_callback`.
 Move any credential out of `authorizationParams`. If you read `raw` for a
 provider without a profile endpoint, read the token response in `mapProfile`
 instead.
+
+## GitHub and Discord sign-in check the profile more strictly
+
+Released in 0.121.0.
+
+- `githubProvider` refuses a callback whose `iss` is not
+  `https://github.com` with `invalid_callback`, before the code is redeemed.
+  GitHub does not send `iss` today, so normal sign-ins are unaffected.
+- `githubProvider` refuses a profile whose `id` is not a positive integer
+  with `provider_error`, and reads `/user/emails` only after `/user`
+  succeeds.
+- `discordProvider` sets `picture` only when the avatar is a lowercase hex
+  image hash (optionally `a_`-prefixed); any other value gives no picture.
+
+**What to do:** nothing, unless you relied on one of these values passing
+through.
+
+## External sign-in refuses an unsafe callback URI
+
+Released in 0.121.0.
+
+`ExternalAuthFlow.start` refuses a `redirectUri` that is not an absolute
+https URL with `configuration`, before it builds the authorization URL. Plain
+http is allowed only on a host written exactly `localhost`, `127.0.0.1` or
+`[::1]`, for development. A callback URI with user information, a fragment or
+a backslash is refused too. The Rust and Go ports apply the same rule.
+
+**What to do:** register an https callback URI with each provider, or a
+loopback one while developing.

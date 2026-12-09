@@ -60,6 +60,10 @@ import {
   oidcProvider,
   restoreExternalAuthTransient,
   storedExternalAuthTransient,
+  discordProvider,
+  githubProvider,
+  appleProvider,
+  googleProvider,
 } from "../src/identity/external/mod.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
@@ -144,6 +148,10 @@ interface External {
   uses_pkce?: boolean;
   scope_separator?: string;
   authorization_params?: Record<string, string>;
+  azp?: "conditional" | "ignore";
+  team_id?: string;
+  key_id?: string;
+  private_key?: string;
   /** Each faked `https` host and the plain-HTTP fake upstream standing in for it. */
   upstream: Record<string, string>;
 }
@@ -177,6 +185,10 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "uses_pkce",
     "scope_separator",
     "authorization_params",
+    "azp",
+    "team_id",
+    "key_id",
+    "private_key",
     "upstream",
   ],
   mail: ["codes"],
@@ -475,6 +487,44 @@ class State {
           ...(config.authorization_params === undefined
             ? {}
             : { authorizationParams: config.authorization_params }),
+        });
+        break;
+      case "google":
+        provider = googleProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+          ...(config.azp === undefined ? {} : { azp: config.azp }),
+        });
+        break;
+      case "apple":
+        if (
+          typeof config.team_id !== "string" ||
+          typeof config.key_id !== "string" ||
+          typeof config.private_key !== "string"
+        )
+          throw new Error(
+            "provider: apple needs team_id, key_id and private_key",
+          );
+        provider = appleProvider({
+          clientId: config.client_id,
+          teamId: config.team_id,
+          keyId: config.key_id,
+          privateKey: config.private_key,
+          ...(config.scopes === undefined ? {} : { scopes: config.scopes }),
+          fetch,
+          clock,
+        });
+        break;
+      case "github":
+        provider = githubProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+        });
+        break;
+      case "discord":
+        provider = discordProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
         });
         break;
       default:

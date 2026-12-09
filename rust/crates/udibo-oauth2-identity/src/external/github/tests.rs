@@ -352,3 +352,58 @@ fn refuses_a_user_without_an_id() {
     .unwrap_err();
     assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
 }
+
+#[test]
+fn refuses_a_user_id_that_is_not_a_positive_integer() {
+    for id in [
+        json!("octocat"),
+        json!(0),
+        json!(-1),
+        json!(1.5),
+        json!("0583231"),
+    ] {
+        let http = stub(Stub {
+            user: Some(json!({ "id": id, "login": "octocat" })),
+            ..Stub::default()
+        });
+        let error = sign_in(&http).unwrap_err();
+        assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError, "{id}");
+    }
+}
+
+#[test]
+fn accepts_a_user_id_given_as_decimal_text() {
+    let http = stub(Stub {
+        user: Some(json!({ "id": "583231", "login": "octocat" })),
+        ..Stub::default()
+    });
+    assert_eq!(sign_in(&http).unwrap().subject, "583231");
+}
+
+#[test]
+fn does_not_request_the_email_list_when_the_user_cannot_be_read() {
+    let http = FakeHttp::new(|sent| match sent.url.as_str() {
+        GITHUB_TOKEN_URL => reply_json(200, &json!({ "access_token": "gh-token" })),
+        _ => respond(401, None, "no"),
+    });
+    sign_in(&http).unwrap_err();
+    let urls: Vec<String> = http.sent().iter().map(|sent| sent.url.clone()).collect();
+    assert_eq!(urls, [GITHUB_TOKEN_URL, GITHUB_USER_URL]);
+}
+
+#[test]
+fn refuses_a_callback_iss_other_than_github_before_redeeming_the_code() {
+    let http = stub(Stub::default());
+    let flow = ExternalAuthFlow::new(Arc::new(provider(&http)));
+    let started = block_on(flow.start(REDIRECT_URI, ExternalAuthStart::default())).unwrap();
+    let error = block_on(flow.finish(
+        &format!(
+            "code=gh-code&state={}&iss=https%3A%2F%2Fevil.example",
+            started.transient.state
+        ),
+        &started.transient,
+    ))
+    .unwrap_err();
+    assert_eq!(error.code(), ExternalAuthErrorCode::InvalidCallback);
+    assert!(http.sent().is_empty());
+}

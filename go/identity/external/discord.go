@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"github.com/udibo/oauth2/go"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -29,18 +29,23 @@ func NewDiscordProvider(o DiscordOptions) (Provider, error) {
 		TokenEndpoint: "https://discord.com/api/oauth2/token", UserInfoEndpoint: "https://discord.com/api/users/@me", MapProfile: discordProfile})
 }
 
+var (
+	discordAvatar = regexp.MustCompile(`^(a_)?[0-9a-f]{1,64}$`)
+	discordID     = regexp.MustCompile(`^[0-9]+$`)
+)
+
 func discordProfile(_ context.Context, fields map[string]json.RawMessage, _ TokenResult) (*Profile, error) {
 	p := &Profile{Subject: stringField(fields, "id"), Email: stringField(fields, "email"), Name: stringField(fields, "global_name")}
 	if p.Name == "" {
 		p.Name = stringField(fields, "username")
 	}
 	_ = json.Unmarshal(fields["verified"], &p.EmailVerified)
-	if avatar := stringField(fields, "avatar"); avatar != "" && p.Subject != "" {
+	if avatar := stringField(fields, "avatar"); discordAvatar.MatchString(avatar) && discordID.MatchString(p.Subject) {
 		extension := ".png"
 		if strings.HasPrefix(avatar, "a_") {
 			extension = ".gif"
 		}
-		p.Picture = "https://cdn.discordapp.com/avatars/" + url.PathEscape(p.Subject) + "/" + url.PathEscape(avatar) + extension
+		p.Picture = "https://cdn.discordapp.com/avatars/" + p.Subject + "/" + avatar + extension
 	}
 	return p, nil
 }

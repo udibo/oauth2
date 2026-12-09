@@ -59,11 +59,16 @@ from udibo.oauth2.identity import (
     identity_error_status,
 )
 from udibo.oauth2.identity.external import (
+    AzpPolicy,
     ExternalAuthError,
     ExternalAuthFlow,
     ExternalConnector,
     OAuth2ProfileMapping,
     StoredExternalAuthTransient,
+    apple_provider,
+    discord_provider,
+    github_provider,
+    google_provider,
     oauth2_provider,
     oidc_provider,
     restore_external_auth_transient,
@@ -141,6 +146,10 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "uses_pkce",
         "scope_separator",
         "authorization_params",
+        "azp",
+        "team_id",
+        "key_id",
+        "private_key",
     ),
     "mail": ("codes",),
     "mail.codes": ("digits", "ttl_ms", "max_attempts"),
@@ -158,6 +167,22 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
     "mfa.rate_limit": ("limit", "window_ms"),
 }
 _RESOLVER_RETURNS: Final = ("create", "none", "fail", "not_checked", "existing")
+
+
+def _apple_provider(
+    config: JsonObject, transport: _UpstreamTransport, clock: ManualClock
+) -> ExternalConnector:
+    apple: JsonObject = {
+        "client_id": _str(config.get("client_id")),
+        "team_id": _str(config.get("team_id")),
+        "key_id": _str(config.get("key_id")),
+        "private_key": _str(config.get("private_key")),
+        "transport": transport,
+        "clock": clock,
+    }
+    if config.get("scopes") is not None:
+        apple["scopes"] = [_str(scope) for scope in config["scopes"]]
+    return apple_provider(**apple)
 
 
 def _oauth2_provider(config: JsonObject, transport: _UpstreamTransport) -> ExternalConnector:
@@ -833,6 +858,30 @@ class State:
         kind = config.get("provider")
         if kind == "oidc":
             return self._oidc_provider(config, transport)
+        if kind == "apple":
+            return _apple_provider(config, transport, self.harness.clock)
+        if kind == "google":
+            google: JsonObject = {
+                "client_id": _str(config.get("client_id")),
+                "client_secret": _str(config.get("client_secret") or ""),
+                "transport": transport,
+                "clock": self.harness.clock,
+            }
+            if config.get("scopes") is not None:
+                google["scopes"] = [_str(scope) for scope in config["scopes"]]
+            if config.get("azp") is not None:
+                google["azp"] = AzpPolicy(_str(config["azp"]))
+            return google_provider(**google)
+        if kind in ("github", "discord"):
+            make = github_provider if kind == "github" else discord_provider
+            fixed: JsonObject = {
+                "client_id": _str(config.get("client_id")),
+                "client_secret": _str(config.get("client_secret") or ""),
+                "transport": transport,
+            }
+            if config.get("scopes") is not None:
+                fixed["scopes"] = [_str(scope) for scope in config["scopes"]]
+            return make(**fixed)
         if kind != "oauth2":
             raise ValueError(f"external.provider {kind} is not served")
         return _oauth2_provider(config, transport)

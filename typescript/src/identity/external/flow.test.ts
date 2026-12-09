@@ -539,3 +539,46 @@ describe("ExternalAuthFlow handing iss to a provider", () => {
     expect(inputs.length).toStrictEqual(1);
   });
 });
+
+describe("ExternalAuthFlow callback URI", () => {
+  const provider: ExternalProvider = {
+    id: "test",
+    displayName: "Test",
+    defaultScopes: [],
+    usesPkce: true,
+    usesNonce: false,
+    buildAuthorizationUrl: () =>
+      Promise.resolve("https://provider.example/authorize"),
+    fetchProfile: () => Promise.reject(new Error("not reached")),
+  };
+  const flow = new ExternalAuthFlow({ provider });
+
+  it("accepts https and plain http only on a host written exactly localhost, 127.0.0.1 or [::1]", async () => {
+    for (const uri of [
+      "https://app.example/callback",
+      "http://localhost:3000/callback",
+      "http://127.0.0.1:3000/callback",
+      "http://[::1]:3000/callback",
+    ]) {
+      const { transient } = await flow.start({ redirectUri: uri });
+      expect(transient.redirectUri).toStrictEqual(uri);
+    }
+  });
+
+  it("refuses any other callback URI as a configuration error before building the URL", async () => {
+    for (const uri of [
+      "http://app.example/callback",
+      "http://localhost.app.example/callback",
+      "http://127.1/callback",
+      "https://app.example/callback#done",
+      "https://user@app.example/callback",
+      "/callback",
+    ]) {
+      const error = await rejection(
+        () => flow.start({ redirectUri: uri }),
+        ExternalAuthError,
+      );
+      expect(error.code).toStrictEqual("configuration");
+    }
+  });
+});

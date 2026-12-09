@@ -152,3 +152,21 @@ func TestProviderURL(t *testing.T) {
 		}
 	}
 }
+
+func TestFlowCallbackURIMayBeLoopbackHTTP(t *testing.T) {
+	flow, err := NewFlow(Options{Provider: &testProvider{}, Clock: func() time.Time { return time.Unix(9000, 0) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, redirect := range []string{"https://app.example/callback", "http://localhost:3000/callback", "http://127.0.0.1:3000/callback", "http://[::1]:3000/callback"} {
+		if _, err := flow.Start(context.Background(), StartOptions{RedirectURI: redirect}); err != nil {
+			t.Errorf("refused %q: %v", redirect, err)
+		}
+	}
+	for _, redirect := range []string{"http://app.example/callback", "http://localhost.app.example/callback", "https://app.example/callback#done", "https://user@app.example/callback"} {
+		var refusal *Error
+		if _, err := flow.Start(context.Background(), StartOptions{RedirectURI: redirect}); !errors.As(err, &refusal) || refusal.Code != Configuration {
+			t.Errorf("allowed %q: %v", redirect, err)
+		}
+	}
+}

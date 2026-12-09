@@ -33,6 +33,10 @@ type externalConfig struct {
 	UsesPKCE              bool              `json:"uses_pkce"`
 	ScopeSeparator        string            `json:"scope_separator"`
 	AuthorizationParams   map[string]string `json:"authorization_params"`
+	AZP                   *string           `json:"azp"`
+	TeamID                string            `json:"team_id"`
+	KeyID                 string            `json:"key_id"`
+	PrivateKey            string            `json:"private_key"`
 }
 
 // externalState holds the configured flow, or what the library refused while
@@ -127,6 +131,28 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 			o.Issuer = *c.Issuer
 		}
 		provider, err = external.NewOAuth2Provider(o)
+	case "google":
+		o := external.GoogleOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Clock: h.now, Transport: transport}
+		if c.AZP != nil {
+			switch *c.AZP {
+			case "ignore":
+				o.AllowCrossClientIdentity = true
+			case "conditional":
+			default:
+				return nil, errors.New("external.azp " + *c.AZP + " is not served")
+			}
+		}
+		provider, err = external.NewGoogleProvider(o)
+	case "apple":
+		key, keyErr := oauth2.NewSecret(c.PrivateKey)
+		if keyErr != nil {
+			return nil, errors.New("provider: apple needs team_id, key_id and private_key")
+		}
+		provider, err = external.NewAppleProvider(external.AppleOptions{AppleClientSecretOptions: external.AppleClientSecretOptions{TeamID: c.TeamID, KeyID: c.KeyID, ClientID: c.ClientID, PrivateKey: key, Clock: h.now}, Scopes: c.Scopes, Transport: transport})
+	case "github":
+		provider, err = external.NewGitHubProvider(external.GitHubOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Transport: transport})
+	case "discord":
+		provider, err = external.NewDiscordProvider(external.DiscordOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Transport: transport})
 	default:
 		return nil, errors.New("external.provider " + c.Provider + " is not served")
 	}

@@ -945,6 +945,7 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
   if (configure.external) {
     const { upstream_hosts: _hosts, ...external } = configure.external as Record<string, unknown>;
     if (typeof external.client_secret === "string" && external.client_secret !== "") secrets.add(external.client_secret);
+    if (typeof external.private_key === "string") secrets.add(external.private_key);
     configure.external = { ...external, upstream: Object.fromEntries([...fakes].map(([host, fake]) => [host, fake.url])) };
   }
   const close = async (): Promise<void> => {

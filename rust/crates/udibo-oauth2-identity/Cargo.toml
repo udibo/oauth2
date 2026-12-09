@@ -17,7 +17,6 @@ async-trait.workspace = true
 base64.workspace = true
 bcrypt = { workspace = true, optional = true }
 bytes.workspace = true
-futures-util = { workspace = true, features = ["std"] }
 http.workspace = true
 indexmap.workspace = true
 scrypt = { workspace = true, optional = true }
@@ -30,6 +29,7 @@ url.workspace = true
 [dev-dependencies]
 udibo-oauth2 = { workspace = true, features = ["test-keys"] }
 futures-executor.workspace = true
+futures-util = { workspace = true, features = ["std"] }
 
 [features]
 # Built-in verifiers for imported argon2, bcrypt and scrypt password hashes.
