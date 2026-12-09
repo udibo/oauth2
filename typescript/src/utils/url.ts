@@ -70,6 +70,7 @@ export function safeReturnTo(
   options: SafeReturnToOptions = {},
 ): string {
   if (!value || !value.startsWith("/")) return fallback;
+  if (value.startsWith("//") || value.startsWith("/\\")) return fallback;
   if (value.length > (options.maxLength ?? DEFAULT_MAX_RETURN_TO_LENGTH)) {
     return fallback;
   }
