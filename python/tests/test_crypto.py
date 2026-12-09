@@ -9,7 +9,7 @@ import json
 import pickle
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from cryptography.hazmat.primitives import hashes
@@ -157,7 +157,7 @@ def test_jws_verify_signature_valid(case: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize("alg", jose.SIGNING_ALGORITHMS)
-def test_every_signing_algorithm_round_trips(alg: str) -> None:
+def test_every_signing_algorithm_round_trips(alg: jose.SigningAlgorithm) -> None:
     key = jose.generate_signing_key(alg)
     assert key.alg == alg
     assert key.public_jwk["use"] == "sig"
@@ -278,7 +278,7 @@ def test_import_refuses_mismatched_halves() -> None:
     with pytest.raises(jose.JwkError, match="kid"):
         jose.import_signing_key_jwk({**a, "kid": 1})
     with pytest.raises(jose.JwkError):
-        jose.generate_signing_key("HS256")
+        jose.generate_signing_key(cast("Any", "HS256"))
 
 
 def test_verify_only_algorithms() -> None:

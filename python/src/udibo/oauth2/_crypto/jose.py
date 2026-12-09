@@ -108,6 +108,11 @@ _MLDSA_PRIVATE: Final[Mapping[str, Callable[[bytes], _MLDSAPrivateKey]]] = {
     "ML-DSA-65": mldsa.MLDSA65PrivateKey.from_seed_bytes,
     "ML-DSA-87": mldsa.MLDSA87PrivateKey.from_seed_bytes,
 }
+_MLDSA_PRIVATE_TYPES: Final[Mapping[str, type]] = {
+    "ML-DSA-44": mldsa.MLDSA44PrivateKey,
+    "ML-DSA-65": mldsa.MLDSA65PrivateKey,
+    "ML-DSA-87": mldsa.MLDSA87PrivateKey,
+}
 _MLDSA_GENERATE: Final[Mapping[str, Callable[[], PrivateKey]]] = {
     "ML-DSA-44": mldsa.MLDSA44PrivateKey.generate,
     "ML-DSA-65": mldsa.MLDSA65PrivateKey.generate,
@@ -322,10 +327,34 @@ class SigningKey:
     kid: str
     alg: SigningAlgorithm
     private_key: PrivateKey = field(repr=False)
-    public_jwk: Mapping[str, str]
+    public_jwk: Mapping[str, str] = field(init=False, compare=False)
+    """The public JWK, derived from ``private_key``, ``kid`` and ``alg``."""
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "public_jwk", MappingProxyType(dict(self.public_jwk)))
+        """Check the key matches ``alg`` and derive its public JWK.
+
+        Raises:
+            JwkError: When ``alg`` is not a signing algorithm, the private key
+                is not one for it.
+
+        """
+        if not isinstance(self.kid, str) or not self.kid:  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise JwkError("a signing key's kid must be a non-empty string")
+        if not _is_signing_algorithm(self.alg):
+            raise JwkError(f"unsupported signing key algorithm: {self.alg!r}")
+        key = self.private_key
+        if self.alg == "ES256":
+            matches = isinstance(key, ec.EllipticCurvePrivateKey) and isinstance(
+                key.curve, ec.SECP256R1
+            )
+        elif self.alg == "RS256":
+            matches = isinstance(key, rsa.RSAPrivateKey) and key.key_size >= 2048
+        else:
+            matches = isinstance(key, _MLDSA_PRIVATE_TYPES[self.alg])
+        if not matches:
+            raise JwkError(f"the private key is not a {self.alg} signing key")
+        public_jwk = MappingProxyType(_public_jwk_of(key, self.kid, self.alg))
+        object.__setattr__(self, "public_jwk", public_jwk)
 
 
 def _public_jwk_of(key: PrivateKey, kid: str, alg: str) -> dict[str, str]:
@@ -482,9 +511,7 @@ def import_signing_key_jwk(jwk: Jwk) -> SigningKey:
         kid = jwk_thumbprint(jwk)
     if not isinstance(kid, str):
         raise JwkError('the JWK\'s "kid" must be a string')
-    key = SigningKey(
-        kid=kid, alg=alg, private_key=private, public_jwk=_public_jwk_of(private, kid, alg)
-    )
+    key = SigningKey(kid=kid, alg=alg, private_key=private)
     if (
         verify_jwt(sign_jwt(key, {}), key.public_jwk) is None
     ):  # pragma: no cover - cryptography checks the halves first
@@ -492,7 +519,7 @@ def import_signing_key_jwk(jwk: Jwk) -> SigningKey:
     return key
 
 
-def generate_signing_key(alg: str = "ES256") -> SigningKey:
+def generate_signing_key(alg: SigningAlgorithm = "ES256") -> SigningKey:
     """Generate a signing key with a random UUID kid.
 
     Raises:
@@ -509,9 +536,7 @@ def generate_signing_key(alg: str = "ES256") -> SigningKey:
     else:
         private = _MLDSA_GENERATE[alg]()
     kid = str(uuid.uuid4())
-    return SigningKey(
-        kid=kid, alg=alg, private_key=private, public_jwk=_public_jwk_of(private, kid, alg)
-    )
+    return SigningKey(kid=kid, alg=alg, private_key=private)
 
 
 def export_signing_key_jwk(key: SigningKey) -> dict[str, str]:

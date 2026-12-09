@@ -108,3 +108,11 @@ def _copy_actor(actor: object, depth: int) -> ActorClaim | None:
         return ActorClaim(sub=sub, client_id=client_id)
     inner = _copy_actor(actor.act, depth + 1)
     return None if inner is None else ActorClaim(sub=sub, client_id=client_id, act=inner)
+
+
+def actor_json(actor: ActorClaim) -> dict[str, object]:
+    """The ``act`` claim for ``actor``, outermost actor first."""
+    claim: dict[str, object] = {"sub": actor.sub, "client_id": actor.client_id}
+    if actor.act is not None:
+        claim["act"] = actor_json(actor.act)
+    return claim

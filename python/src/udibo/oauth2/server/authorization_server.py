@@ -72,7 +72,7 @@ from udibo.oauth2.pkce import validate_code_challenge
 from udibo.oauth2.scope import Scope, ScopePredicate
 from udibo.oauth2.secret import is_secret_placeholder
 from udibo.oauth2.server._asgi_routes import AuthorizationServerApp
-from udibo.oauth2.server._claims import check_clock_skew, copy_actor
+from udibo.oauth2.server._claims import actor_json, check_clock_skew, copy_actor
 from udibo.oauth2.server._endpoint import (
     NO_STORE,
     fixed_answer,
@@ -1331,7 +1331,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         if token.resource is not None:
             response["aud"] = token.resource
         if token.actor is not None:
-            response["act"] = cast("Any", _actor_json(token.actor))
+            response["act"] = cast("Any", actor_json(token.actor))
         if token.confirmation is not None:
             response["cnf"] = {"jkt": token.confirmation.jkt}
         if token.scope is not None:
@@ -1588,13 +1588,6 @@ def _with_actor(
 def _with_clock(options: DpopOptions, clock: Clock) -> DpopOptions:
 
     return replace(options, clock=clock)
-
-
-def _actor_json(actor: ActorClaim) -> dict[str, object]:
-    claim: dict[str, object] = {"sub": actor.sub, "client_id": actor.client_id}
-    if actor.act is not None:
-        claim["act"] = _actor_json(actor.act)
-    return claim
 
 
 def _grants_by_type(
