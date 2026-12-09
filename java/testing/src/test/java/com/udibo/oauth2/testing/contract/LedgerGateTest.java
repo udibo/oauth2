@@ -31,11 +31,7 @@ class LedgerGateTest {
   private static final Pattern TAG = Pattern.compile("\\[contract:([a-z0-9][a-z0-9/-]*)\\]");
 
   /** Vector files no Java test loads yet, and the issue that loads each. */
-  private static final Map<String, Integer> PENDING_VECTORS =
-      Map.ofEntries(
-          Map.entry("bff-auth-request-cookie.json", 748),
-          Map.entry("bff-cookie-header.json", 748),
-          Map.entry("bff-proxy-url.json", 748));
+  private static final Map<String, Integer> PENDING_VECTORS = Map.of();
 
   private static Path repository() {
     return Path.of(System.getProperty("udibo.repository.dir", "../.."));
