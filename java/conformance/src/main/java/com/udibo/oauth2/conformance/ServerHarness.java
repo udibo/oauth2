@@ -1,7 +1,5 @@
 package com.udibo.oauth2.conformance;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
 import com.udibo.oauth2.AccessTokenFormat;
 import com.udibo.oauth2.ActorClaim;
 import com.udibo.oauth2.AuthenticationContext;
@@ -12,12 +10,12 @@ import com.udibo.oauth2.AuthorizationCodeService;
 import com.udibo.oauth2.AuthorizationCodeTokenStore;
 import com.udibo.oauth2.AuthorizationServer;
 import com.udibo.oauth2.AuthorizationServerContext;
-import com.udibo.oauth2.AuthorizationServerEndpoint;
 import com.udibo.oauth2.Client;
 import com.udibo.oauth2.ClientCredentialsGrant;
 import com.udibo.oauth2.ClientService;
 import com.udibo.oauth2.CodeExchangeOutcome;
 import com.udibo.oauth2.ConsentDecision;
+import com.udibo.oauth2.ConsentHandler;
 import com.udibo.oauth2.DefaultTokenPolicy;
 import com.udibo.oauth2.DeviceAuthorization;
 import com.udibo.oauth2.DeviceAuthorizationGrant;
@@ -53,24 +51,29 @@ import com.udibo.oauth2.TokenPolicy;
 import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.UserAuthentication;
+import com.udibo.oauth2.UserAuthenticator;
 import com.udibo.oauth2.UserService;
 import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.internal.Json;
+import com.udibo.oauth2.servlet.AuthorizationServerServlet;
+import com.udibo.oauth2.servlet.OAuth2Filter;
 import com.udibo.oauth2.testing.MemoryAuthorizationCodeService;
 import com.udibo.oauth2.testing.MemoryClientService;
 import com.udibo.oauth2.testing.MemoryDeviceAuthorizationService;
 import com.udibo.oauth2.testing.MemoryTokenStore;
 import com.udibo.oauth2.testing.MemoryUserService;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -79,12 +82,15 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import org.apache.catalina.Context;
+import org.apache.catalina.connector.Connector;
+import org.apache.catalina.startup.Tomcat;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -92,14 +98,12 @@ import org.jspecify.annotations.Nullable;
  * authorization server's endpoints and a protected resource, with in-memory stores, driven over
  * HTTP by the conformance runner.
  *
- * <p>Java has no authorization-server adapter for a web framework, so each route calls the
- * framework-neutral {@code AuthorizationServer} handler for its endpoint, as an application's own
- * adapter would.
+ * <p>The endpoints are served through {@code AuthorizationServerServlet} and the resource through
+ * {@code OAuth2Filter}, in an embedded Tomcat, as an application would serve them.
  */
 public final class ServerHarness {
   private static final long DEFAULT_CLOCK = 1767225600L;
   private static final int MAX_CONTROL_BODY_BYTES = 1 << 20;
-  private static final int MAX_PROTOCOL_BODY_BYTES = 1 << 20;
   private static final String DEVICE_CODE = GrantType.Standard.DEVICE_CODE.value();
 
   private static final Set<String> SUPPORTED_OPTIONS =
@@ -430,6 +434,8 @@ public final class ServerHarness {
     final MemoryDeviceAuthorizationService<HarnessClient, HarnessUser> devices;
     final String issuer;
     volatile Map<String, @Nullable Object> login;
+    @Nullable AuthorizationServerServlet<HarnessClient, HarnessUser, Services> servlet;
+    @Nullable OAuth2Filter<HarnessClient, HarnessUser> filter;
 
     Built(
         AuthorizationServer<HarnessClient, HarnessUser, Services> server,
@@ -449,12 +455,10 @@ public final class ServerHarness {
 
   private final ReentrantLock lock = new ReentrantLock();
   private final ClientHarness.HarnessClock clock = new ClientHarness.HarnessClock();
-  private final String origin;
+  private volatile String origin = "";
   private volatile @Nullable Built current;
 
-  private ServerHarness(String origin) {
-    this.origin = origin;
-  }
+  private ServerHarness() {}
 
   /**
    * Starts the harness.
@@ -462,7 +466,7 @@ public final class ServerHarness {
    * @param args {@code --port <n>} and {@code --exit-with-stdin}
    * @throws IOException when the server cannot start
    */
-  public static void main(String[] args) throws IOException {
+  public static void main(String[] args) throws Exception {
     int port = 0;
     boolean exitWithStdin = false;
     for (int i = 0; i < args.length; i++) {
@@ -472,14 +476,19 @@ public final class ServerHarness {
         exitWithStdin = true;
       }
     }
-    HttpServer server =
-        HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
-    String url = "http://127.0.0.1:" + server.getAddress().getPort();
-    ServerHarness harness = new ServerHarness(url);
-    server.createContext("/", harness::handle);
-    server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-    server.start();
-    System.out.println("Listening on " + url);
+    ServerHarness harness = new ServerHarness();
+    Tomcat tomcat = new Tomcat();
+    tomcat.setBaseDir(Files.createTempDirectory("server-harness").toString());
+    Connector connector = new Connector();
+    connector.setPort(port);
+    connector.setProperty("address", "127.0.0.1");
+    tomcat.setConnector(connector);
+    Context context = tomcat.addContext("", null);
+    Tomcat.addServlet(context, "harness", new HarnessServlet(harness));
+    context.addServletMappingDecoded("/*", "harness");
+    tomcat.start();
+    harness.origin = "http://127.0.0.1:" + connector.getLocalPort();
+    System.out.println("Listening on " + harness.origin);
     System.out.flush();
     if (exitWithStdin) {
       Thread.ofVirtual()
@@ -494,44 +503,59 @@ public final class ServerHarness {
             System.exit(0);
           });
     }
+    tomcat.getServer().await();
   }
 
-  private void handle(HttpExchange exchange) throws IOException {
-    try (exchange) {
-      String path = exchange.getRequestURI().getPath();
-      if (path.equals("/__conformance/info")) {
-        reply(exchange, 200, Map.of("language", "java", "version", "dev", "features", List.of()));
-        return;
-      }
-      if (path.startsWith("/__conformance/")) {
-        control(exchange, path);
-        return;
-      }
-      Built built = current;
-      if (built == null) {
-        reply(exchange, 503, Map.of("error", "not_seeded"));
-        return;
-      }
-      HttpRequest request = request(exchange);
-      HttpResponse response;
-      try {
-        response = route(built, request, path);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        return;
-      }
-      write(exchange, response, exchange.getRequestMethod().equals("HEAD"));
+  /** Routes the control API, the protected resource and the authorization server's servlet. */
+  static final class HarnessServlet extends HttpServlet {
+    private static final long serialVersionUID = 1L;
+
+    /** The harness; never serialized. */
+    private final transient ServerHarness harness;
+
+    HarnessServlet(ServerHarness harness) {
+      this.harness = harness;
+    }
+
+    @Override
+    protected void service(HttpServletRequest request, HttpServletResponse response)
+        throws ServletException, IOException {
+      harness.handle(request, response);
     }
   }
 
-  private void control(HttpExchange exchange, String path) throws IOException {
-    if (!exchange.getRequestMethod().equals("POST")) {
+  private void handle(HttpServletRequest request, HttpServletResponse response)
+      throws ServletException, IOException {
+    String path = request.getRequestURI();
+    if (path.equals("/__conformance/info")) {
+      reply(response, 200, Map.of("language", "java", "version", "dev", "features", List.of()));
+      return;
+    }
+    if (path.startsWith("/__conformance/")) {
+      control(request, response, path);
+      return;
+    }
+    Built built = current;
+    if (built == null) {
+      reply(response, 503, Map.of("error", "not_seeded"));
+      return;
+    }
+    if (path.equals("/__resource")) {
+      resource(built, request, response);
+      return;
+    }
+    Objects.requireNonNull(built.servlet).service(request, response);
+  }
+
+  private void control(HttpServletRequest request, HttpServletResponse exchange, String path)
+      throws IOException {
+    if (!request.getMethod().equals("POST")) {
       reply(exchange, 405, error("control requests are POST"));
       return;
     }
     Map<String, @Nullable Object> body;
     try {
-      body = readBody(exchange.getRequestBody());
+      body = readBody(request.getInputStream());
     } catch (IllegalArgumentException e) {
       reply(exchange, 400, error("the body must be JSON"));
       return;
@@ -908,6 +932,8 @@ public final class ServerHarness {
     }
 
     Built built = new Built(server, resource.build(), users, devices, issuer, login);
+    built.servlet = new AuthorizationServerServlet<>(server, authenticator(built), consent(built));
+    built.filter = OAuth2Filter.builder(built.resource).build();
     holder[0] = built;
     return built;
   }
@@ -993,75 +1019,39 @@ public final class ServerHarness {
     return new ActorClaim(sub, clientId, actorOf(actor.get("act")));
   }
 
-  private HttpResponse route(Built built, HttpRequest request, String path)
-      throws InterruptedException {
-    if (path.equals("/__resource")) {
-      return resource(built, request);
-    }
-    for (AuthorizationServerEndpoint endpoint : AuthorizationServerEndpoint.values()) {
-      if (!endpoint.path().equals(path)) {
-        continue;
+  private UserAuthenticator<HarnessClient, HarnessUser> authenticator(Built built) {
+    return (httpRequest, authentication) -> {
+      Map<String, @Nullable Object> login = built.login;
+      HarnessUser user = login.get("user") instanceof String id ? built.users.get(id) : null;
+      if (user == null) {
+        return new UserAuthentication.Reply<>(
+            loginRequired(httpRequest, authentication.redirectUri(), built.issuer));
       }
-      String method = request.method().equals("HEAD") ? "GET" : request.method();
-      if (!endpoint.methods().contains(method)) {
-        List<String> allow = new ArrayList<>(endpoint.methods());
-        if (allow.contains("GET")) {
-          allow.add("HEAD");
-        }
-        return HttpResponse.of(405, HttpHeaders.of("Allow", String.join(", ", allow)), "");
-      }
-      HttpRequest call =
-          method.equals(request.method())
-              ? request
-              : HttpRequest.builder(method, request.uri()).headers(request.headers()).build();
-      return switch (endpoint) {
-        case AUTHORIZATION -> authorize(built, call);
-        case TOKEN -> built.server.handleTokenRequest(call);
-        case REVOCATION -> built.server.handleRevocationRequest(call);
-        case INTROSPECTION -> built.server.handleIntrospectionRequest(call);
-        case DEVICE_AUTHORIZATION -> built.server.handleDeviceAuthorizationRequest(call);
-        case JWKS -> built.server.handleJwksRequest(call);
-        case USERINFO -> built.server.handleUserInfoRequest(call);
-        case END_SESSION -> built.server.handleEndSessionRequest(call);
-        case METADATA -> built.server.handleMetadataRequest(call);
-        case OIDC_METADATA -> built.server.handleOidcMetadataRequest(call);
-      };
-    }
-    return HttpResponse.of(404, HttpHeaders.EMPTY, "");
+      Instant authTime =
+          login.get("auth_time") instanceof Number n
+              ? Instant.ofEpochSecond(n.longValue())
+              : Instant.ofEpochSecond(clock.instant().getEpochSecond());
+      AuthenticationContext context =
+          new AuthenticationContext(
+              authTime,
+              login.get("acr") instanceof String acr ? acr : null,
+              strings(login.get("amr")));
+      return new UserAuthentication.SignedIn<>(
+          user, null, context, false, actorOf(login.get("actor")));
+    };
   }
 
-  private HttpResponse authorize(Built built, HttpRequest request) throws InterruptedException {
-    return built.server.handleAuthorizeRequest(
-        request,
-        (httpRequest, authentication) -> {
-          Map<String, @Nullable Object> login = built.login;
-          HarnessUser user = login.get("user") instanceof String id ? built.users.get(id) : null;
-          if (user == null) {
-            return new UserAuthentication.Reply<>(
-                loginRequired(httpRequest, authentication.redirectUri(), built.issuer));
-          }
-          Instant authTime =
-              login.get("auth_time") instanceof Number n
-                  ? Instant.ofEpochSecond(n.longValue())
-                  : Instant.ofEpochSecond(clock.instant().getEpochSecond());
-          AuthenticationContext context =
-              new AuthenticationContext(
-                  authTime,
-                  login.get("acr") instanceof String acr ? acr : null,
-                  strings(login.get("amr")));
-          return new UserAuthentication.SignedIn<>(
-              user, null, context, false, actorOf(login.get("actor")));
-        },
-        (client, scope, user, authentication) -> {
-          Object approve = built.login.getOrDefault("approve", "requested");
-          if ("deny".equals(approve)) {
-            return new ConsentDecision.Declined();
-          }
-          if ("requested".equals(approve) || approve == null) {
-            return new ConsentDecision.Approved(null);
-          }
-          return new ConsentDecision.Approved(scopeOf(approve));
-        });
+  private static ConsentHandler<HarnessClient, HarnessUser> consent(Built built) {
+    return (client, scope, user, authentication) -> {
+      Object approve = built.login.getOrDefault("approve", "requested");
+      if ("deny".equals(approve)) {
+        return new ConsentDecision.Declined();
+      }
+      if ("requested".equals(approve) || approve == null) {
+        return new ConsentDecision.Approved(null);
+      }
+      return new ConsentDecision.Approved(scopeOf(approve));
+    };
   }
 
   private static HttpResponse loginRequired(
@@ -1095,58 +1085,26 @@ public final class ServerHarness {
     return null;
   }
 
-  private static HttpResponse resource(Built built, HttpRequest request)
-      throws InterruptedException {
-    if (!request.method().equals("GET") && !request.method().equals("HEAD")) {
-      return HttpResponse.of(405, HttpHeaders.of("Allow", "GET, HEAD"), "");
-    }
-    Token<HarnessClient, HarnessUser> token;
-    try {
-      token = built.resource.authenticate(request);
-    } catch (InterruptedException e) {
-      throw e;
-    } catch (Exception e) {
-      OAuth2Exception error = OAuth2Exception.from(e);
-      HttpHeaders.Builder headers = HttpHeaders.builder();
-      error.headers().map().forEach((name, values) -> values.forEach(v -> headers.add(name, v)));
-      headers.set("Content-Type", OAuth2Exception.OAUTH2_MEDIA_TYPE);
-      return HttpResponse.of(error.status(), headers.build(), error.toOAuth2JsonBytes());
-    }
-    Map<String, @Nullable Object> body = new LinkedHashMap<>();
-    body.put("sub", token.user() == null ? null : token.user().id());
-    body.put("client_id", token.client().id());
-    body.put("scope", token.scope() == null ? null : token.scope().toString());
-    return HttpResponse.of(
-        200, HttpHeaders.of("Content-Type", "application/json"), Json.write(body));
-  }
-
-  private HttpRequest request(HttpExchange exchange) throws IOException {
-    URI uri = URI.create(origin + exchange.getRequestURI().toString());
-    HttpRequest.Builder builder = HttpRequest.builder(exchange.getRequestMethod(), uri);
-    for (Map.Entry<String, List<String>> field : exchange.getRequestHeaders().entrySet()) {
-      for (String value : field.getValue()) {
-        builder.header(field.getKey(), value);
-      }
-    }
-    byte[] body = exchange.getRequestBody().readNBytes(MAX_PROTOCOL_BODY_BYTES);
-    if (body.length > 0) {
-      builder.body(body);
-    }
-    return builder.build();
-  }
-
-  private static void write(HttpExchange exchange, HttpResponse response, boolean head)
-      throws IOException {
-    for (HttpHeaders.Field field : response.headers().fields()) {
-      exchange.getResponseHeaders().add(field.name(), field.value());
-    }
-    byte[] body = response.body();
-    if (head || body.length == 0) {
-      exchange.sendResponseHeaders(response.status(), -1);
+  private static void resource(
+      Built built, HttpServletRequest request, HttpServletResponse response)
+      throws ServletException, IOException {
+    if (!request.getMethod().equals("GET") && !request.getMethod().equals("HEAD")) {
+      response.setStatus(405);
+      response.setHeader("Allow", "GET, HEAD");
       return;
     }
-    exchange.sendResponseHeaders(response.status(), body.length);
-    exchange.getResponseBody().write(body);
+    Objects.requireNonNull(built.filter)
+        .doFilter(
+            request,
+            response,
+            (req, res) -> {
+              Token<HarnessClient, HarnessUser> token = OAuth2Filter.token(req);
+              Map<String, @Nullable Object> body = new LinkedHashMap<>();
+              body.put("sub", token.user() == null ? null : token.user().id());
+              body.put("client_id", token.client().id());
+              body.put("scope", token.scope() == null ? null : token.scope().toString());
+              reply((HttpServletResponse) res, 200, body);
+            });
   }
 
   private static Map<String, @Nullable Object> error(String description) {
@@ -1167,15 +1125,16 @@ public final class ServerHarness {
     return Json.parseObject(bytes);
   }
 
-  private static void noContent(HttpExchange exchange) throws IOException {
-    exchange.sendResponseHeaders(204, -1);
+  private static void noContent(HttpServletResponse response) {
+    response.setStatus(204);
   }
 
-  private static void reply(HttpExchange exchange, int status, Map<String, ?> body)
+  private static void reply(HttpServletResponse response, int status, Map<String, ?> body)
       throws IOException {
     byte[] bytes = Json.write(body).getBytes(StandardCharsets.UTF_8);
-    exchange.getResponseHeaders().set("Content-Type", "application/json");
-    exchange.sendResponseHeaders(status, bytes.length);
-    exchange.getResponseBody().write(bytes);
+    response.setStatus(status);
+    response.setContentType("application/json");
+    response.setContentLength(bytes.length);
+    response.getOutputStream().write(bytes);
   }
 }
