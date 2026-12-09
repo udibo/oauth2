@@ -1,6 +1,7 @@
 package com.udibo.oauth2.testing.contract;
 
 import com.udibo.oauth2.AuthorizationCode;
+import com.udibo.oauth2.AuthorizationCodeService;
 import com.udibo.oauth2.AuthorizationCodeTokenStore;
 import com.udibo.oauth2.Client;
 import com.udibo.oauth2.CodeExchangeOutcome;
@@ -19,35 +20,57 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A store shaped like a durable one, for the suites' own tests: a rotation holds its family's lock
- * from its claim to its insert and calls the barrier in between, so the held cases run. Handles
- * share the backing store and its locks, as workers share a database.
+ * A store shaped like a durable one, for the suites' own tests: a rotation holds its family's lock,
+ * and a code exchange its code's lock, from its claim to its insert and calls the barrier in
+ * between, so the held cases run. Handles share the backing store and its locks, as workers share a
+ * database.
  */
 final class FamilyLockedTokenStore<C extends Client, U extends User>
     implements AuthorizationCodeTokenStore<C, U>, RefreshTokenStore<C, U> {
   private final MemoryTokenStore<C, U> backing;
+  private final AuthorizationCodeService<C, U> codes;
   private final TokenRotationBarriers barriers;
+  private final CodeExchangeBarriers exchangeBarriers;
   private final ReentrantReadWriteLock storeLock;
   private final Map<String, ReentrantLock> familyLocks;
+  private final Map<String, ReentrantLock> codeLocks;
 
-  FamilyLockedTokenStore(MemoryTokenStore<C, U> backing, TokenRotationBarriers barriers) {
-    this(backing, barriers, new ReentrantReadWriteLock(), new ConcurrentHashMap<>());
+  FamilyLockedTokenStore(
+      MemoryTokenStore<C, U> backing,
+      AuthorizationCodeService<C, U> codes,
+      TokenRotationBarriers barriers,
+      CodeExchangeBarriers exchangeBarriers) {
+    this(
+        backing,
+        codes,
+        barriers,
+        exchangeBarriers,
+        new ReentrantReadWriteLock(),
+        new ConcurrentHashMap<>(),
+        new ConcurrentHashMap<>());
   }
 
   private FamilyLockedTokenStore(
       MemoryTokenStore<C, U> backing,
+      AuthorizationCodeService<C, U> codes,
       TokenRotationBarriers barriers,
+      CodeExchangeBarriers exchangeBarriers,
       ReentrantReadWriteLock storeLock,
-      Map<String, ReentrantLock> familyLocks) {
+      Map<String, ReentrantLock> familyLocks,
+      Map<String, ReentrantLock> codeLocks) {
     this.backing = backing;
+    this.codes = codes;
     this.barriers = barriers;
+    this.exchangeBarriers = exchangeBarriers;
     this.storeLock = storeLock;
     this.familyLocks = familyLocks;
+    this.codeLocks = codeLocks;
   }
 
   /** Another handle onto the same backing store and locks. */
   FamilyLockedTokenStore<C, U> handle() {
-    return new FamilyLockedTokenStore<>(backing, barriers, storeLock, familyLocks);
+    return new FamilyLockedTokenStore<>(
+        backing, codes, barriers, exchangeBarriers, storeLock, familyLocks, codeLocks);
   }
 
   private ReentrantLock familyLock(@Nullable String familyId) {
@@ -109,7 +132,19 @@ final class FamilyLockedTokenStore<C extends Client, U extends User>
   public CodeExchangeOutcome<C, U> exchangeCode(
       String code, AuthorizationCode<C, U> authorizationCode, IssuedToken<C, U> token)
       throws Exception {
-    return backing.exchangeCode(code, authorizationCode, token);
+    storeLock.readLock().lock();
+    ReentrantLock codeLock = codeLocks.computeIfAbsent(code, k -> new ReentrantLock());
+    codeLock.lock();
+    try {
+      if (codes.get(code) == null) {
+        return new CodeExchangeOutcome.Claimed<>();
+      }
+      exchangeBarriers.afterClaim();
+      return backing.exchangeCode(code, authorizationCode, token);
+    } finally {
+      codeLock.unlock();
+      storeLock.readLock().unlock();
+    }
   }
 
   @Override

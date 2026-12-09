@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 /** A barrier the suites arm to hold one store call between its claim and its insert. */
-final class HoldPoint implements TokenRotationBarriers {
+final class HoldPoint implements TokenRotationBarriers, CodeExchangeBarriers {
   /**
    * One armed hold: completes {@code reached} when a call arrives, then waits on {@code release}.
    */

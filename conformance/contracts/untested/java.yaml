@@ -2,24 +2,6 @@
 # The Java gate (ContractCoverageTest in java/testing) fails when an id is neither tagged
 # nor listed here, when a tag names no listed id, and when a listed id is tagged.
 ids:
-  # code-exchange: udibo/oauth2#742
-  - code-exchange/claims-code-saves-token-call
-  - code-exchange/keeps-codes-resource-token-saves
-  - code-exchange/revokes-token-saved-codeverifierhash-was
-  - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
-  - code-exchange/revokecode-ignores-presented-verifier-replay
-  - code-exchange/refuses-code-was-already-claimed
-  - code-exchange/keys-claim-saved-token-presented
-  - code-exchange/gives-concurrent-exchanges-code-exactly
-  - code-exchange/revokes-exchanged-token-codes-own
-  - code-exchange/leaves-no-live-token-code
-  - code-exchange/refuses-second-exchange-starts-first
-  - code-exchange/does-not-hold-exchange-another
-  - code-exchange/leaves-code-claimable-persists-nothing
-  - code-exchange/rolls-claim-back-insert-fails
-  - code-exchange/independent-handles/exchanges-code-after-writer-closes
-  - code-exchange/independent-handles/hands-code-exactly-n-handles
-  - code-exchange/independent-handles-not-covered
   # device-authorization-service: udibo/oauth2#743
   - device-authorization-service/generatedevicecode-generateusercode-produce-unique-strings
   - device-authorization-service/save-lookup-device-code
