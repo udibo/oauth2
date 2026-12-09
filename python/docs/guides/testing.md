@@ -84,27 +84,38 @@ assert clock.now() == datetime(2030, 1, 1, 1, tzinfo=UTC)
 
 ## Seed a BFF session
 
-`create_test_session` stores a session in your BFF's session store and returns
-its `Cookie` header, so a test reaches a protected route without the sign-in
-round trip. `create_authenticated_test_session` also mints the access token in
-the token store your resource server reads, so `bff.protect` accepts it.
-Requests with the cookie also need the CSRF header.
+`create_authenticated_test_session` mints an access token in the token store
+your resource server reads, stores a session holding it, and returns the
+session's `Cookie` header, so a test reaches a route `bff.protect` guards
+without the sign-in round trip. `create_test_session` stores a session with
+whatever tokens you give it, for routes that only read the session. Requests
+with the cookie also need the CSRF header.
 
 <!-- prelude
 from typing import cast
-from udibo.oauth2.bff import Bff
+from udibo.oauth2 import Client, User
 from udibo.oauth2.asgi import ASGIApp
+from udibo.oauth2.bff import Bff
+from udibo.oauth2.server import TokenStore
 bff = cast("Bff", None)
 app = cast("ASGIApp", None)
+token_store = cast("TokenStore[Client, User]", None)
 -->
 ```python no_run
 import httpx
 
-from udibo.oauth2.bff.testing import create_test_session
+from udibo.oauth2 import Client, Scope, User
+from udibo.oauth2.bff.testing import create_authenticated_test_session
 
 
 async def test_notes() -> None:
-    cookie = await create_test_session(bff, access_token="user-token", user={"sub": "user-1"})
+    cookie = await create_authenticated_test_session(
+        bff,
+        token_service=token_store,  # the store bff's resource server reads
+        client=Client(id="web"),
+        user=User(id="user-1"),
+        scope=Scope("notes:read"),
+    )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://localhost"
     ) as http:
@@ -121,9 +132,8 @@ When you implement a service over your database, prove it with the contract
 suite for its Protocol: the same cases every implementation, in every
 language this project ships, must pass. Subclass the suite as a pytest
 `Test...` class and implement its factory methods; each case becomes a test
-marked with its id. The suites are installed as a pytest plugin, and
-`pytest --contract-coverage` fails when a case you did not run is not listed
-as skipped.
+marked with its id. The suites register their `contract` marker through the package's pytest
+plugin, so `pytest -m contract` selects them.
 
 Here `PgUsers` and `PgClients` stand for your own services; registering a
 user or client is not part of the Protocols, so the suite asks you how.

@@ -177,7 +177,15 @@ bff = cast("Bff", None)
 site = FastAPI()
 -->
 ```python no_run
-remote = bff.proxy("https://api.internal.example.com/api", strip_prefix="/remote-api")
+from udibo.oauth2.transport import AiohttpTransport
+
+remote = bff.proxy(
+    "https://api.internal.example.com/api",
+    strip_prefix="/remote-api",
+    # The default transport refuses private addresses; allow them for an
+    # API on your own network.
+    transport=AiohttpTransport(allow_private_network=True),
+)
 site.mount("/remote-api", remote)  # and `await remote.aclose()` at shutdown
 ```
 

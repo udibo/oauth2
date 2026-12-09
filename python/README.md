@@ -71,7 +71,8 @@ DPoP-bound tokens (RFC 9449).
 
 `DirectClient` talks to the authorization server itself. A service calling
 another service gets a token with client credentials and sends requests with
-it; `fetch` refreshes once when the API says the token is no longer valid:
+it. A client-credentials token has no refresh token, so call
+`get_client_credentials_token()` again when it expires:
 
 <!-- prelude
 def secret_from_vault() -> str: ...

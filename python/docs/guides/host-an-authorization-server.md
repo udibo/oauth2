@@ -168,7 +168,9 @@ signing_keys = StaticSigningKeyProvider([key])
 ```
 
 `udibo-oauth2 oidc rotate` replaces the key and keeps the old one published
-until the tokens it signed expire; `RotatingSigningKeyProvider` serves both.
+until the tokens it signed expire. Its output is a `{"current": [...],
+"previous": [...]}` set: import each JWK and serve them with
+`RotatingSigningKeyProvider(current=[...], previous=[...])`.
 `user_claims` adds profile claims to ID tokens and UserInfo; keep it free of
 side effects, because the token endpoint calls it before the token is saved.
 To issue JWT access tokens (RFC 9068) instead of opaque ones, pass

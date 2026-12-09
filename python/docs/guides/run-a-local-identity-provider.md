@@ -40,21 +40,21 @@ client become the client's settings:
 
 ```python no_run
 from udibo.oauth2.client import DirectClient
-from udibo.oauth2.transport import AiohttpTransport
 
 client = DirectClient(
     issuer="http://127.0.0.1:9000",
     client_id="dev-client",
     client_secret="dev-secret",
     redirect_uri="http://localhost:3000/callback",
-    transport=AiohttpTransport(allow_private_network=True),
 )
 ```
 
 The issuer must match character for character, including the port, and the
 redirect URI must be one the provider lists. `DirectClient` accepts plain
-`http:` only for a loopback host, and `AiohttpTransport` refuses private and
-loopback addresses unless you allow them, as here.
+`http:` only for a loopback host, and reaches loopback addresses by default.
+A resource server's token reader does not: give it
+`transport=AiohttpTransport(allow_private_network=True)` to read this
+provider's keys.
 
 The issuer is fixed at startup, never taken from a request's `Host`. If your
 app reaches the provider under another name, such as a container's service

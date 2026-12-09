@@ -56,9 +56,12 @@ Check these against the old code:
   discovery; with explicit `endpoints`, set `AuthorizationServerEndpoints(jwks=...)`
   and `expected_issuer`. Check a token that reached you any other way with
   `await client.verify_id_token(id_token)`.
-- **Private networks are refused.** `AiohttpTransport` will not call a
-  private address unless built with `allow_private_network=True`, which a
-  provider on your own network or `localhost` needs.
+- **Private networks.** `DirectClient` reaches private and loopback
+  addresses by default, for a provider on your own network; build it with
+  `allow_private_network=False` when the issuer can come from untrusted
+  input. A bare `AiohttpTransport()`, the token readers' default transport,
+  `check_permissions` and `bff.proxy` refuse private addresses unless you
+  pass `AiohttpTransport(allow_private_network=True)`.
 - **Calls are async.** The client and the BFF are `asyncio` code. A WSGI app
   reaches them through the Django and Flask adapters, which run them on one
   background event loop (`udibo.oauth2.sync.LoopRunner`).

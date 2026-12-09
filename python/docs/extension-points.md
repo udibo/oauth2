@@ -40,7 +40,7 @@ implementation, as [Test your integration](guides/testing.md) shows.
 | `TokenStore`, `AuthorizationCodeTokenStore`, `DeviceCodeTokenStore`, `RefreshTokenStore` | Token storage; each grant needs its part, which makes its exchange or rotation one atomic step | blocks |
 | `TokenPolicy` | `accepted_scope`, token expiries, the refresh family cap | blocks |
 | `TokenGenerator` | Access and refresh token strings | blocks |
-| `ResourcePolicy` (`resource_indicators`) | Which RFC 8707 resources a request may name | blocks |
+| `ResourcePolicy` (`resource_indicators`, on the grants) | Which RFC 8707 resources a request may name | blocks |
 | `AuthorizationCodeService` | Code storage for the authorization code grant | blocks |
 | `DeviceAuthorizationService` | Device and user codes for the device grant | blocks |
 | `AuthenticateUser` (`authenticate_user`) | Who is signing in at `/authorize`: an `AuthenticatedUser`, a `Response`, or `None` | blocks |
@@ -56,7 +56,7 @@ implementation, as [Test your integration](guides/testing.md) shows.
 | `on_token_reuse` (on `RefreshTokenGrant`) | Told when a replayed refresh token revoked its family | fire-and-forget |
 | `on_code_reuse` (on `AuthorizationCodeGrant`) | Told when a replayed code revoked the tokens issued from it | fire-and-forget |
 | `on_rotated_out_revocation` | Told when `/revoke` revoked a rotated-out refresh token's family | fire-and-forget |
-| `on_exchange` (on `TokenExchangeGrant`) | Told after a token exchange | fire-and-forget |
+| `on_exchange` (on `TokenExchangeGrant`) | Told after each token exchange, refused ones included | fire-and-forget |
 
 ## Resource server (`udibo.oauth2.server`)
 
@@ -100,7 +100,7 @@ succeeds, starts your session and gives the answer.
 | Protocol or option | You provide | Control |
 | ------------------ | ----------- | ------- |
 | `SessionStore` (`session_store`) | Session storage | blocks |
-| `RefreshLockStore`, `RefreshLease` | One refresh per session across instances, with a lease that expires | blocks |
+| `RefreshLockStore`, `RefreshLease` (on your `SessionStore`) | One refresh per session across instances, with a lease that expires | blocks |
 | `BackchannelLogoutStore` | Ending sessions named by a logout token | blocks |
 | `AuthRequestStorageFactory` (`auth_request_storage`) | Pending sign-ins, per request | blocks |
 | `ResolveUser` (`resolve_user`) | The session's user from your database | blocks |

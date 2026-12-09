@@ -91,6 +91,10 @@ take effect at once, ask the issuer about each token (RFC 7662) with
 endpoint as a client of its own. Swap it in for the JWKS reader above; the
 rest stays the same.
 
+<!-- prelude
+from os import environ as _environ
+_environ.setdefault("INTROSPECTION_SECRET", "example-secret")
+-->
 ```python
 import os
 
@@ -100,7 +104,10 @@ from udibo.oauth2.server import IntrospectionTokenReader
 
 
 def client_of(answer: IntrospectionResponse) -> Client:
-    return Client(id=answer.get("client_id", ""))
+    client_id = answer.get("client_id")
+    if not client_id:
+        raise ValueError("the introspection answer names no client")
+    return Client(id=client_id)
 
 
 def user_of(answer: IntrospectionResponse) -> User | None:
@@ -111,7 +118,7 @@ def user_of(answer: IntrospectionResponse) -> User | None:
 tokens = IntrospectionTokenReader(
     introspection_endpoint="https://auth.example.com/oauth2/introspect",
     client_id="my-api",
-    client_secret=os.environ.get("INTROSPECTION_SECRET", "unset"),
+    client_secret=os.environ["INTROSPECTION_SECRET"],
     get_client=client_of,
     get_user=user_of,
 )
@@ -119,8 +126,9 @@ tokens = IntrospectionTokenReader(
 
 The reader asks on every request; cache answers until the token's `exp` if
 the issuer's load matters. `CombinedTokenReader(jwt=..., introspection=...)`
-tries the JWT reader first and falls back to introspection for tokens that are
-not JWTs.
+accepts both: it sends a token shaped like a JWT whose header `typ` it expects
+to the JWT reader, and every other token to introspection. A JWT the JWT
+reader refuses is refused, not introspected.
 
 ## Require more on some routes
 
