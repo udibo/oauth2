@@ -83,7 +83,7 @@ class IdentityEventTest {
             record.getSimpleName() + "." + components[i].getName());
       }
     }
-    assertEquals(36, types.size());
+    assertEquals(43, types.size());
   }
 
   @Test

@@ -3,7 +3,7 @@ package com.udibo.oauth2.testing.contract;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.udibo.oauth2.identity.PasskeyCeremony;
+import com.udibo.oauth2.identity.PasskeyCeremonyKind;
 import com.udibo.oauth2.identity.PasskeyChallenge;
 import com.udibo.oauth2.identity.PasskeyChallengeStore;
 import java.time.Clock;
@@ -44,7 +44,7 @@ public interface PasskeyChallengeStoreContract {
   private PasskeyChallenge challenge() {
     return new PasskeyChallenge(
         "c2lnbi1tZQ",
-        PasskeyCeremony.AUTHENTICATION,
+        PasskeyCeremonyKind.AUTHENTICATION,
         "login.example.com",
         "user-1",
         clock().instant().plus(Duration.ofMinutes(1)));

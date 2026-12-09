@@ -2,6 +2,8 @@
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
 # To regenerate this file, run: ./gradlew :testing:dependencies --write-locks
+com.fasterxml.jackson.core:jackson-annotations:2.22=testCompileClasspath
+com.fasterxml.jackson.core:jackson-annotations:2.23=testRuntimeClasspath
 com.github.ben-manes.caffeine:caffeine:3.3.1=annotationProcessor,testAnnotationProcessor
 com.github.kevinstern:software-and-algorithms:1.0=annotationProcessor,testAnnotationProcessor
 com.google.auto.service:auto-service-annotations:1.1.1=annotationProcessor,testAnnotationProcessor
@@ -18,6 +20,7 @@ com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava=anno
 com.google.j2objc:j2objc-annotations:3.1=annotationProcessor,testAnnotationProcessor
 com.google.protobuf:protobuf-java:4.36.2=annotationProcessor,testAnnotationProcessor
 com.uber.nullaway:nullaway:0.14.4=annotationProcessor,testAnnotationProcessor
+com.webauthn4j:webauthn4j-core:0.32.1.RELEASE=testCompileClasspath,testRuntimeClasspath
 io.github.eisop:dataflow-errorprone:3.41.0-eisop1=annotationProcessor,testAnnotationProcessor
 io.github.java-diff-utils:java-diff-utils:4.18=annotationProcessor,testAnnotationProcessor
 javax.inject:javax.inject:1=annotationProcessor,testAnnotationProcessor
@@ -47,8 +50,15 @@ org.ow2.asm:asm-tree:9.11.1=jacocoAnt
 org.ow2.asm:asm:9.11.1=jacocoAnt
 org.pcollections:pcollections:5.0.0=annotationProcessor,testAnnotationProcessor
 org.safere:safere:1.1.0=annotationProcessor,testAnnotationProcessor
+org.slf4j:slf4j-api:2.0.20=testRuntimeClasspath
 org.snakeyaml:snakeyaml-engine:3.2=testCompileClasspath,testRuntimeClasspath
 org.yaml:snakeyaml:2.7=annotationProcessor,testAnnotationProcessor
+tools.jackson.core:jackson-core:3.2.4=testCompileClasspath
 tools.jackson.core:jackson-core:3.3.0=runtimeClasspath,testRuntimeClasspath
+tools.jackson.core:jackson-databind:3.2.4=testCompileClasspath
+tools.jackson.core:jackson-databind:3.3.0=testRuntimeClasspath
+tools.jackson.dataformat:jackson-dataformat-cbor:3.2.4=testCompileClasspath
+tools.jackson.dataformat:jackson-dataformat-cbor:3.3.0=testRuntimeClasspath
+tools.jackson:jackson-bom:3.2.4=testCompileClasspath
 tools.jackson:jackson-bom:3.3.0=runtimeClasspath,testRuntimeClasspath
 empty=

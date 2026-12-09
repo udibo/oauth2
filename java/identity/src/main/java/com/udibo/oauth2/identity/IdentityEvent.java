@@ -906,4 +906,188 @@ public sealed interface IdentityEvent {
       return "delivery.failed";
     }
   }
+
+  /**
+   * A passkey was registered.
+   *
+   * @param userId the account
+   * @param credentialId the new passkey's credential id
+   * @param multiDevice whether the passkey may sync between devices
+   */
+  record PasskeyRegistered(String userId, String credentialId, boolean multiDevice)
+      implements IdentityEvent {
+    /**
+     * Checks the fields.
+     *
+     * @param userId the account
+     * @param credentialId the new passkey's credential id
+     * @param multiDevice whether the passkey may sync between devices
+     */
+    public PasskeyRegistered {
+      Objects.requireNonNull(userId, "userId");
+      Objects.requireNonNull(credentialId, "credentialId");
+    }
+
+    @Override
+    public String type() {
+      return "passkey.registered";
+    }
+  }
+
+  /**
+   * A passkey registration was refused.
+   *
+   * @param userId the account
+   * @param reason why
+   */
+  record PasskeyRegistrationFailed(String userId, PasskeyRegistrationFailureReason reason)
+      implements IdentityEvent {
+    /**
+     * Checks the fields.
+     *
+     * @param userId the account
+     * @param reason why
+     */
+    public PasskeyRegistrationFailed {
+      Objects.requireNonNull(userId, "userId");
+      Objects.requireNonNull(reason, "reason");
+    }
+
+    @Override
+    public String type() {
+      return "passkey.registration.failed";
+    }
+  }
+
+  /**
+   * A passkey sign-in was verified.
+   *
+   * @param userId the account
+   * @param credentialId the passkey's credential id
+   * @param userVerified whether the authenticator verified the person (PIN or biometric)
+   */
+  record PasskeyVerifySucceeded(String userId, String credentialId, boolean userVerified)
+      implements IdentityEvent {
+    /**
+     * Checks the fields.
+     *
+     * @param userId the account
+     * @param credentialId the passkey's credential id
+     * @param userVerified whether the authenticator verified the person (PIN or biometric)
+     */
+    public PasskeyVerifySucceeded {
+      Objects.requireNonNull(userId, "userId");
+      Objects.requireNonNull(credentialId, "credentialId");
+    }
+
+    @Override
+    public String type() {
+      return "passkey.verify.succeeded";
+    }
+  }
+
+  /**
+   * A passkey sign-in was refused. {@link PasskeyVerifyFailureReason#SIGN_COUNT} means the
+   * authenticator's counter went backwards: a possible cloned authenticator, worth an alert.
+   *
+   * @param reason why
+   * @param userId the account, when the passkey resolved to one
+   * @param credentialId the credential id, when the response carried a well-formed one
+   */
+  record PasskeyVerifyFailed(
+      PasskeyVerifyFailureReason reason, @Nullable String userId, @Nullable String credentialId)
+      implements IdentityEvent {
+    /**
+     * Checks the fields.
+     *
+     * @param reason why
+     * @param userId the account, when the passkey resolved to one
+     * @param credentialId the credential id, when the response carried a well-formed one
+     */
+    public PasskeyVerifyFailed {
+      Objects.requireNonNull(reason, "reason");
+    }
+
+    @Override
+    public String type() {
+      return "passkey.verify.failed";
+    }
+  }
+
+  /**
+   * A passkey sign-in hit the rate limit.
+   *
+   * @param userId the account, when one is known
+   * @param credentialId the credential id, when the response carried a well-formed one
+   * @param retryAfter how long until a retry
+   * @param enforced whether the attempt was refused ({@code false} in log-only mode)
+   */
+  record PasskeyVerifyRateLimited(
+      @Nullable String userId, @Nullable String credentialId, Duration retryAfter, boolean enforced)
+      implements IdentityEvent {
+    /**
+     * Checks the fields.
+     *
+     * @param userId the account, when one is known
+     * @param credentialId the credential id, when the response carried a well-formed one
+     * @param retryAfter how long until a retry
+     * @param enforced whether the attempt was refused ({@code false} in log-only mode)
+     */
+    public PasskeyVerifyRateLimited {
+      Objects.requireNonNull(retryAfter, "retryAfter");
+    }
+
+    @Override
+    public String type() {
+      return "passkey.verify.rate_limited";
+    }
+  }
+
+  /**
+   * A passkey was renamed.
+   *
+   * @param userId the account
+   * @param credentialId the passkey's credential id
+   */
+  record PasskeyRenamed(String userId, String credentialId) implements IdentityEvent {
+    /**
+     * Checks the fields.
+     *
+     * @param userId the account
+     * @param credentialId the passkey's credential id
+     */
+    public PasskeyRenamed {
+      Objects.requireNonNull(userId, "userId");
+      Objects.requireNonNull(credentialId, "credentialId");
+    }
+
+    @Override
+    public String type() {
+      return "passkey.renamed";
+    }
+  }
+
+  /**
+   * A passkey was removed.
+   *
+   * @param userId the account
+   * @param credentialId the passkey's credential id
+   */
+  record PasskeyRemoved(String userId, String credentialId) implements IdentityEvent {
+    /**
+     * Checks the fields.
+     *
+     * @param userId the account
+     * @param credentialId the passkey's credential id
+     */
+    public PasskeyRemoved {
+      Objects.requireNonNull(userId, "userId");
+      Objects.requireNonNull(credentialId, "credentialId");
+    }
+
+    @Override
+    public String type() {
+      return "passkey.removed";
+    }
+  }
 }

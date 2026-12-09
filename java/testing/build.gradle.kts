@@ -7,6 +7,8 @@ dependencies {
     api(platform(libs.junit.bom))
     api(libs.junit.jupiter.api)
     testImplementation(libs.snakeyaml.engine)
+    // An independent WebAuthn verifier: the passkey tests check their software authenticator against it.
+    testImplementation(libs.webauthn4j.core)
 }
 
 tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {

@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record PasskeyChallenge(
     String challenge,
-    PasskeyCeremony ceremony,
+    PasskeyCeremonyKind ceremony,
     String rpId,
     @Nullable String userId,
     Instant expiresAt) {

@@ -14,6 +14,7 @@ snakeyaml-engine = "3.2"
 nimbus-jose-jwt = "10.11"
 spring-boot = "4.2.0"
 bouncycastle = "1.87"
+webauthn4j = "0.32.1.RELEASE"
 
 [libraries]
 udibo-http-error = { module = "com.udibo:udibo-http-error", version = "0.1.0-SNAPSHOT" }
@@ -31,6 +32,7 @@ tomcat-embed-core = { module = "org.apache.tomcat.embed:tomcat-embed-core" }
 servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version.ref = "servlet" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+webauthn4j-core = { module = "com.webauthn4j:webauthn4j-core", version.ref = "webauthn4j" }
 snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
