@@ -7,10 +7,10 @@ from datetime import UTC, datetime, timedelta
 from typing import ClassVar
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
-from udibo.oauth2.identity.passkeys import (
+from udibo.oauth2.identity.passkeys.store import (
     Passkey,
     PasskeyAddResult,
-    PasskeyCeremony,
+    PasskeyCeremonyKind,
     PasskeyChallenge,
     PasskeyChallengeStore,
     PasskeyStore,
@@ -200,7 +200,7 @@ class PasskeyChallengeStoreContract:
     def _challenge(self) -> PasskeyChallenge:
         return PasskeyChallenge(
             challenge="c2lnbi1tZQ",
-            ceremony=PasskeyCeremony.AUTHENTICATION,
+            ceremony=PasskeyCeremonyKind.AUTHENTICATION,
             rp_id=_RP_ID,
             user_id="user-1",
             expires_at=store_time(self.clock) + timedelta(minutes=1),

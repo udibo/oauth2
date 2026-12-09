@@ -9,7 +9,7 @@ from udibo.oauth2.identity import (
     MemoryPasskeyChallengeStore,
     MemoryPasskeyStore,
     Passkey,
-    PasskeyCeremony,
+    PasskeyCeremonyKind,
     PasskeyChallenge,
 )
 from udibo.oauth2.testing import ManualClock
@@ -45,7 +45,7 @@ async def test_put_drops_expired_challenges() -> None:
     store = MemoryPasskeyChallengeStore(clock=clock)
 
     def challenge(expires_in: timedelta) -> PasskeyChallenge:
-        return PasskeyChallenge("c", PasskeyCeremony.REGISTRATION, "rp", _NOW + expires_in)
+        return PasskeyChallenge("c", PasskeyCeremonyKind.REGISTRATION, "rp", _NOW + expires_in)
 
     await store.put("expired", challenge(timedelta(seconds=-1)))
     await store.put("live", challenge(timedelta(minutes=1)))

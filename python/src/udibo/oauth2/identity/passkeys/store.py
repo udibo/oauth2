@@ -14,7 +14,7 @@ __all__ = [
     "MemoryPasskeyStore",
     "Passkey",
     "PasskeyAddResult",
-    "PasskeyCeremony",
+    "PasskeyCeremonyKind",
     "PasskeyChallenge",
     "PasskeyChallengeStore",
     "PasskeyStore",
@@ -22,7 +22,7 @@ __all__ = [
 ]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Passkey:
     """A registered WebAuthn credential.
 
@@ -166,7 +166,7 @@ class MemoryPasskeyStore:
         return True
 
 
-class PasskeyCeremony(enum.StrEnum):
+class PasskeyCeremonyKind(enum.StrEnum):
     """The WebAuthn ceremony a challenge was issued for."""
 
     REGISTRATION = "registration"
@@ -178,7 +178,7 @@ class PasskeyChallenge:
     """A challenge issued for one ceremony, redeemable once before ``expires_at``."""
 
     challenge: str
-    ceremony: PasskeyCeremony
+    ceremony: PasskeyCeremonyKind
     rp_id: str
     expires_at: datetime
     user_id: str | None = None

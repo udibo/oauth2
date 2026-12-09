@@ -9,6 +9,7 @@ outcome of the operation that reported the event.
 
 from __future__ import annotations
 
+import enum
 import inspect
 import logging
 from collections.abc import Awaitable, Callable
@@ -39,6 +40,7 @@ __all__ = [
     "MfaVerifySucceededEvent",
     "PasskeyRegisteredEvent",
     "PasskeyRegistrationFailedEvent",
+    "PasskeyRegistrationFailureReason",
     "PasskeyRemovedEvent",
     "PasskeyRenamedEvent",
     "PasskeyVerifyFailedEvent",
@@ -88,10 +90,29 @@ PasswordResetFailureReason: TypeAlias = Literal[
 ]
 """Why a password reset failed."""
 
-PasskeyVerifyFailureReason: TypeAlias = Literal[
-    "expired_challenge", "unknown_passkey", "invalid", "sign_count", "replayed"
-]
-"""Why a passkey assertion was refused."""
+
+class PasskeyVerifyFailureReason(enum.StrEnum):
+    """Why a passkey assertion was refused.
+
+    ``SIGN_COUNT`` is a signature counter that did not grow, the sign of a
+    cloned authenticator; ``REPLAYED`` is a use another sign-in recorded first.
+    """
+
+    EXPIRED_CHALLENGE = "expired_challenge"
+    UNKNOWN_PASSKEY = "unknown_passkey"
+    INVALID = "invalid"
+    SIGN_COUNT = "sign_count"
+    REPLAYED = "replayed"
+
+
+class PasskeyRegistrationFailureReason(enum.StrEnum):
+    """Why a passkey registration was refused."""
+
+    EXPIRED_CHALLENGE = "expired_challenge"
+    INVALID = "invalid"
+    DUPLICATE = "duplicate"
+    LIMIT_REACHED = "limit_reached"
+
 
 DeliveryHookName: TypeAlias = Literal[
     "sendEmailVerification",
@@ -690,7 +711,7 @@ class PasskeyRegistrationFailedEvent:
     """
 
     user_id: str
-    reason: Literal["expired_challenge", "invalid", "duplicate", "limit_reached"]
+    reason: PasskeyRegistrationFailureReason
     type: Literal["passkey.registration.failed"] = "passkey.registration.failed"
 
 

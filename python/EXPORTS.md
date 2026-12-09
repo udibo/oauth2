@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 553 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 580 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -550,35 +550,35 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `DEFAULT_PASSKEY_ALGORITHMS` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `FinishPasskeyAuthenticationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `FinishPasskeyRegistrationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `DEFAULT_PASSKEY_ALGORITHMS` | `udibo.oauth2.identity.passkeys.DEFAULT_PASSKEY_ALGORITHMS` | Available |
+| `FinishPasskeyAuthenticationOptions` | keyword arguments of `udibo.oauth2.identity.passkeys.PasskeyService.finish_authentication` | Available |
+| `FinishPasskeyRegistrationOptions` | keyword arguments of `udibo.oauth2.identity.passkeys.PasskeyService.finish_registration` | Available |
 | `MemoryPasskeyChallengeStore` | `udibo.oauth2.identity.MemoryPasskeyChallengeStore` | Available |
 | `MemoryPasskeyStore` | `udibo.oauth2.identity.MemoryPasskeyStore` | Available |
 | `Passkey` | `udibo.oauth2.identity.Passkey` | Available |
-| `PASSKEY_AMR` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `PASSKEY_AMR` | `udibo.oauth2.identity.passkeys.PASSKEY_AMR` | Available |
 | `PasskeyAddResult` | `udibo.oauth2.identity.PasskeyAddResult` | Available |
-| `PasskeyAlgorithm` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyAuthenticationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyAuthenticationResponse` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyCeremony` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `PasskeyAlgorithm` | `udibo.oauth2.identity.passkeys.PasskeyAlgorithm` | Available |
+| `PasskeyAuthenticationOptions` | `udibo.oauth2.identity.passkeys.PasskeyAuthenticationOptions` | Available |
+| `PasskeyAuthenticationResponse` | `udibo.oauth2.identity.passkeys.PasskeyAuthenticationResponse` | Available |
+| `PasskeyCeremony` | `udibo.oauth2.identity.passkeys.PasskeyCeremony` | Available |
 | `PasskeyChallenge` | `udibo.oauth2.identity.PasskeyChallenge` | Available |
 | `PasskeyChallengeStore` | `udibo.oauth2.identity.PasskeyChallengeStore` | Available |
-| `PasskeyRegistration` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyRegistrationFailureReason` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyRegistrationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyRegistrationResponse` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyRelyingParty` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyService` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyServiceOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `PasskeyRegistration` | `udibo.oauth2.identity.passkeys.PasskeyRegistration` (`udibo.oauth2.identity.passkeys.PasskeyRegistered` or `udibo.oauth2.identity.passkeys.PasskeyRegistrationRefused`) | Available |
+| `PasskeyRegistrationFailureReason` | `udibo.oauth2.identity.passkeys.PasskeyRegistrationFailureReason` | Available |
+| `PasskeyRegistrationOptions` | `udibo.oauth2.identity.passkeys.PasskeyRegistrationOptions` | Available |
+| `PasskeyRegistrationResponse` | `udibo.oauth2.identity.passkeys.PasskeyRegistrationResponse` | Available |
+| `PasskeyRelyingParty` | `udibo.oauth2.identity.passkeys.PasskeyRelyingParty` | Available |
+| `PasskeyService` | `udibo.oauth2.identity.passkeys.PasskeyService` | Available |
+| `PasskeyServiceOptions` | keyword arguments of `udibo.oauth2.identity.passkeys.PasskeyService` | Available |
 | `PasskeyStore` | `udibo.oauth2.identity.PasskeyStore` | Available |
 | `PasskeyUse` | `udibo.oauth2.identity.PasskeyUse` | Available |
-| `PasskeyUser` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyUserVerification` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyVerification` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `PasskeyVerifyFailureReason` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `StartPasskeyAuthenticationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `StartPasskeyRegistrationOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `PasskeyUser` | `udibo.oauth2.identity.passkeys.PasskeyUser` | Available |
+| `PasskeyUserVerification` | `udibo.oauth2.identity.passkeys.PasskeyUserVerification` | Available |
+| `PasskeyVerification` | `udibo.oauth2.identity.passkeys.PasskeyVerification` (`udibo.oauth2.identity.passkeys.PasskeyVerified` or `udibo.oauth2.identity.passkeys.PasskeyRejected`) | Available |
+| `PasskeyVerifyFailureReason` | `udibo.oauth2.identity.passkeys.PasskeyVerifyFailureReason` | Available |
+| `StartPasskeyAuthenticationOptions` | keyword arguments of `udibo.oauth2.identity.passkeys.PasskeyService.start_authentication` | Available |
+| `StartPasskeyRegistrationOptions` | keyword arguments of `udibo.oauth2.identity.passkeys.PasskeyService.start_registration` | Available |
 
 ## `@udibo/oauth2/identity/migration`
 
@@ -858,12 +858,12 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `FakeTenantSubject` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `FakeTenantTokenRequest` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `FakeTenantUser` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `TestPasskeyAlgorithm` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `TestPasskeyAuthenticateOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `TestPasskeyAuthenticator` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `TestPasskeyAuthenticatorOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `TestPasskeyCredential` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `TestPasskeyRegisterOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
+| `TestPasskeyAlgorithm` | `udibo.oauth2.identity.passkeys.PasskeyAlgorithm` | Available |
+| `TestPasskeyAuthenticateOptions` | keyword arguments of `udibo.oauth2.testing.TestPasskeyAuthenticator.authenticate` | Available |
+| `TestPasskeyAuthenticator` | `udibo.oauth2.testing.TestPasskeyAuthenticator` | Available |
+| `TestPasskeyAuthenticatorOptions` | keyword arguments of `udibo.oauth2.testing.TestPasskeyAuthenticator` | Available |
+| `TestPasskeyCredential` | `udibo.oauth2.testing.TestPasskeyCredential` | Available |
+| `TestPasskeyRegisterOptions` | keyword arguments of `udibo.oauth2.testing.TestPasskeyAuthenticator.register` | Available |
 
 ## `@udibo/oauth2/testing/contract`
 
