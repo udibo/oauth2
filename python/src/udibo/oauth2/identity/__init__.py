@@ -3,9 +3,9 @@
 Here are the stores identity is built from and the pieces the identity service
 uses: password hashing and policy, the breached-password and CAPTCHA hooks,
 delivery hooks, sign-in link binding, session helpers, account lockout, rate
-limiting, one-time codes, token flows, errors and events. The identity service
-follows in later releases. Imported password hashes are verified by
-:mod:`udibo.oauth2.identity.migration`.
+limiting, one-time codes, token flows, errors and events, and
+:class:`IdentityService`, which runs the flows over them. Imported password
+hashes are verified by :mod:`udibo.oauth2.identity.migration`.
 """
 
 from udibo.oauth2.identity.captcha import (
@@ -98,6 +98,27 @@ from udibo.oauth2.identity.rate_limit import (
     RateLimitStore,
     RateLimitWindow,
 )
+from udibo.oauth2.identity.service import (
+    DEFAULT_FAILED_SIGN_IN_FLOOR,
+    AccountUnlocked,
+    ConsumeSignInLinkResult,
+    EmailVerified,
+    IdentityOtpOptions,
+    IdentityRateLimiters,
+    IdentityService,
+    IdentityTtl,
+    IdentityUser,
+    IdentityUserStore,
+    ReplaceCredentialBinding,
+    ResolveUnknownIdentifier,
+    SignInCodeVerified,
+    SignInLinkConsumed,
+    SignInLinkRefusal,
+    UnlockAccountRefusal,
+    UnlockAccountResult,
+    VerifyEmailRefusal,
+    VerifyEmailResult,
+)
 from udibo.oauth2.identity.session import (
     ListableSessionService,
     RevocableSessionService,
@@ -124,6 +145,7 @@ from udibo.oauth2.identity.token_flow import (
 )
 
 __all__ = [
+    "DEFAULT_FAILED_SIGN_IN_FLOOR",
     "DEFAULT_LOCKOUT_DURATION",
     "DEFAULT_LOCKOUT_TTL",
     "DEFAULT_MAX_LOCKOUT_ATTEMPTS",
@@ -139,12 +161,14 @@ __all__ = [
     "PBKDF2_SHA256",
     "SIGN_IN_LINK_BINDING_PARAM",
     "AccountLockout",
+    "AccountUnlocked",
     "CaptchaOutcome",
     "CaptchaProvider",
     "CaptchaVerifyContext",
     "CaptchaVerifyResult",
     "CodeDeliveryHook",
     "CodeDeliveryMessage",
+    "ConsumeSignInLinkResult",
     "CreatedToken",
     "DefaultAccountLockout",
     "DefaultRateLimiter",
@@ -152,10 +176,17 @@ __all__ = [
     "DeliveryHooks",
     "DeliveryMessage",
     "EmailOtpService",
+    "EmailVerified",
     "IdentityError",
     "IdentityErrorCode",
     "IdentityEvent",
     "IdentityEventHook",
+    "IdentityOtpOptions",
+    "IdentityRateLimiters",
+    "IdentityService",
+    "IdentityTtl",
+    "IdentityUser",
+    "IdentityUserStore",
     "ListableSessionService",
     "LockoutFailureResult",
     "LockoutRecord",
@@ -192,17 +223,26 @@ __all__ = [
     "RateLimitStore",
     "RateLimitWindow",
     "RateLimiter",
+    "ReplaceCredentialBinding",
     "RequestedOtp",
+    "ResolveUnknownIdentifier",
     "ResolvedToken",
     "RevocableSessionService",
     "SessionSummary",
+    "SignInCodeVerified",
     "SignInLinkBinding",
+    "SignInLinkConsumed",
+    "SignInLinkRefusal",
     "TokenFlowRecord",
     "TokenFlowService",
     "TokenFlowStore",
     "TokenPurpose",
     "TokenRefusal",
     "TokenStatus",
+    "UnlockAccountRefusal",
+    "UnlockAccountResult",
+    "VerifyEmailRefusal",
+    "VerifyEmailResult",
     "VerifyOtpResult",
     "assert_password_policy",
     "breached_password_validator",
