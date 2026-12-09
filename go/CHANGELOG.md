@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.7.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.7.0) (2026-12-09)
+
+### Features
+
+- let tests inject the failed-sign-in floor's sleeper (#868) (052461b6)
+
 ## [v0.6.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.6.1) (2026-12-09)
 
 ### Bug fixes
