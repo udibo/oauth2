@@ -34,9 +34,10 @@ submission to the Foundation, and this package has not been submitted.
   clients register the suite's `post_logout_redirect` URL, and their secrets
   are at least 32 bytes because one logout module signs an ID token hint with
   HS256 under the client secret.
-- **Provider:** `idp dev`, in TypeScript, Rust, Go and Java. Each provider uses the shared expected
-  files for both profiles. The compiled Rust and Go providers run in a Debian container, and the
-  Java one in an Eclipse Temurin 21 JRE container. All run with `state` required
+- **Provider:** `idp dev`, in TypeScript, Rust, Go, Java and Python. Each provider uses the shared expected
+  files for both profiles. The compiled Rust and Go providers run in a Debian container, the
+  Java one in an Eclipse Temurin 21 JRE container, and the Python one in a Python 3.13 slim
+  container. All run with `state` required
   and consent granted automatically. It holds an ES256 and an RS256 signing
   key. Two confidential clients are registered by hand, since the provider has
   no dynamic client registration: `conformance-client` gets RS256 ID tokens
@@ -50,7 +51,7 @@ submission to the Foundation, and this package has not been submitted.
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
 
-`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust, Go and Java
+`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust, Go, Java and Python
 every Tuesday and on demand. It uploads each run's exported logs as the
 `oidc-conformance-results-<language>-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
 "OIDC conformance run failed" when a run fails on `main`.
@@ -74,13 +75,18 @@ conformance/oidf/run.sh /tmp/oauth2-conformance default go
 (cd java && scripts/fetch-http-error.sh && ./gradlew :cli:installDist)
 conformance/oidf/run.sh /tmp/oauth2-conformance default java
 conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional java
+
+conformance/oidf/run.sh /tmp/oauth2-conformance default python
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional python
 ```
 
-The third argument selects `typescript` (the default), `rust`, `go` or `java`.
+The third argument selects `typescript` (the default), `rust`, `go`, `java` or `python`.
 Set `GO_BIN_DIR` to use a different directory holding the Go binary.
 `RUST_BIN_DIR` points at another directory holding the `udibo-oauth2` binary;
 it must run on Debian trixie's glibc. `JAVA_CLI_DIR` points at another
-`installDist` directory (it holds `bin/udibo-oauth2` and `lib/`).
+`installDist` directory (it holds `bin/udibo-oauth2` and `lib/`). For `python`
+the script needs `uv`: it installs the locked `python/` package and its
+dependencies for Linux and Python 3.13 into `<work-dir>/python-site`.
 
 The script exits non-zero when a result differs from the expected files,
 including an expected failure that no longer happens. The suite's own
