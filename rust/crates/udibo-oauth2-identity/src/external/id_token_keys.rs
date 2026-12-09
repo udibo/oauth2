@@ -4,15 +4,18 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{Map, Value};
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::{
     HashAlgorithm, PublicKeyAlgorithm, VerifyingKey, base64url_decode_canonical, base64url_encode,
     digest,
 };
-use udibo_oauth2::transport::HttpClient;
+use udibo_oauth2::transport::{HttpClient, HttpLimits};
 
-use super::shared::{describe, get, quote_provider_value, read_failed};
+use super::shared::{
+    PROVIDER_REQUEST_TIMEOUT, describe, get_limited, quote_provider_value, read_failed,
+};
 use super::{ExternalAuthError, ExternalAuthErrorCode};
 
 /// How long a fetched JWKS is reused before it is fetched again.
@@ -23,10 +26,44 @@ pub(crate) const ID_TOKEN_JWKS_TTL: Duration = Duration::from_secs(60 * 60);
 /// sign-in into a fetch.
 pub(crate) const UNKNOWN_KID_REFETCH_INTERVAL: Duration = Duration::from_secs(30);
 
+/// The most JWKS bytes read from a provider (`max_key_set_bytes` in
+/// `spec/defaults.yaml`).
+pub(crate) const MAX_JWKS_BYTES: usize = 256 * 1024;
+
+/// The most keys a provider's JWKS may hold.
+pub(crate) const MAX_JWKS_KEYS: usize = 128;
+
+/// The smallest RSA modulus, in bits, a published key may have.
+const MIN_RSA_BITS: usize = 2048;
+
 /// The ID token algorithms the OpenID Connect connector verifies.
 pub(crate) const DEFAULT_ID_TOKEN_ALGORITHMS: &[&str] = &["ES256", "RS256"];
 
 type Jwks = Arc<Vec<Map<String, Value>>>;
+
+#[derive(Default)]
+struct KeyCache {
+    keys: Option<(Jwks, SystemTime)>,
+    /// When the last fetch started, successful or not.
+    attempted: Option<SystemTime>,
+    /// Whether the last fetch failed.
+    failed: bool,
+    /// Counts finished fetches, so a caller that waited for another
+    /// caller's fetch uses its outcome instead of fetching again.
+    generation: u64,
+}
+
+fn rsa_modulus_bits(n: &str) -> usize {
+    let Ok(bytes) = base64url_decode_canonical(n) else {
+        return 0;
+    };
+    let Some(first) = bytes.iter().position(|byte| *byte != 0) else {
+        return 0;
+    };
+    #[allow(clippy::indexing_slicing, reason = "position found a byte at `first`")]
+    let leading = bytes[first].leading_zeros() as usize;
+    (bytes.len() - first) * 8 - leading
+}
 
 fn algorithm(alg: &str) -> Option<(PublicKeyAlgorithm, &'static str, Option<&'static str>)> {
     match alg {
@@ -39,7 +76,9 @@ fn algorithm(alg: &str) -> Option<(PublicKeyAlgorithm, &'static str, Option<&'st
 /// One provider's JWKS, cached for [`ID_TOKEN_JWKS_TTL`]. A token whose
 /// `kid` the cached set lacks fetches the set again, at most once every
 /// [`UNKNOWN_KID_REFETCH_INTERVAL`]; a token the set still cannot verify is
-/// refused.
+/// refused. Concurrent callers share one fetch. A failed fetch refuses the
+/// token, leaves the cached set as it was, and is not retried for
+/// [`UNKNOWN_KID_REFETCH_INTERVAL`].
 pub(crate) struct ProviderKeySet {
     provider: String,
     label: String,
@@ -47,7 +86,8 @@ pub(crate) struct ProviderKeySet {
     require_kid: bool,
     http: Arc<dyn HttpClient>,
     clock: Arc<dyn Clock>,
-    cache: Mutex<Option<(Jwks, SystemTime)>>,
+    cache: Mutex<KeyCache>,
+    fetching: AsyncMutex<()>,
 }
 
 impl ProviderKeySet {
@@ -64,7 +104,8 @@ impl ProviderKeySet {
             require_kid: false,
             http,
             clock,
-            cache: Mutex::new(None),
+            cache: Mutex::new(KeyCache::default()),
+            fetching: AsyncMutex::new(()),
         }
     }
 
@@ -100,19 +141,25 @@ impl ProviderKeySet {
             .unwrap_or_default()
     }
 
-    fn cached(&self) -> Option<(Jwks, SystemTime)> {
-        self.cache
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+    fn state(&self) -> std::sync::MutexGuard<'_, KeyCache> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn fetch(&self, jwks_uri: &str) -> Result<Jwks, ExternalAuthError> {
+    fn unavailable(&self) -> ExternalAuthError {
+        self.fail(format!(
+            "{}'s JWKS endpoint failed less than {}s ago; not asking again yet.",
+            self.label,
+            UNKNOWN_KID_REFETCH_INTERVAL.as_secs()
+        ))
+    }
+
+    async fn download(&self, jwks_uri: &str) -> Result<Jwks, ExternalAuthError> {
         let source = format!("{}'s JWKS endpoint", self.label);
-        let response = get(
+        let response = get_limited(
             self.http.as_ref(),
             jwks_uri,
             &[("accept", "application/json")],
+            HttpLimits::new(PROVIDER_REQUEST_TIMEOUT, MAX_JWKS_BYTES),
         )
         .await
         .map_err(|error| read_failed(&self.provider, &source, error))?;
@@ -132,19 +179,76 @@ impl ProviderKeySet {
         let Some(Value::Array(keys)) = document.get("keys") else {
             return Err(self.fail(format!("{source} returned no \"keys\" array.")));
         };
-        let keys: Jwks = Arc::new(keys.iter().filter_map(Value::as_object).cloned().collect());
-        *self.cache.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some((Arc::clone(&keys), self.clock.now()));
-        Ok(keys)
+        if keys.len() > MAX_JWKS_KEYS {
+            return Err(self.fail(format!("{source} returned more than {MAX_JWKS_KEYS} keys.")));
+        }
+        Ok(Arc::new(
+            keys.iter().filter_map(Value::as_object).cloned().collect(),
+        ))
+    }
+
+    /// Fetches the set unless another caller finished a fetch since
+    /// `seen`, in which case that fetch's outcome is used.
+    async fn fetch(&self, jwks_uri: &str, seen: u64) -> Result<Jwks, ExternalAuthError> {
+        let _flight = self.fetching.lock().await;
+        {
+            let state = self.state();
+            if state.generation != seen {
+                return match (&state.keys, state.failed) {
+                    (Some((keys, _)), false) => Ok(Arc::clone(keys)),
+                    _ => Err(self.unavailable()),
+                };
+            }
+        }
+        let started = self.clock.now();
+        let outcome = self.download(jwks_uri).await;
+        let mut state = self.state();
+        state.generation += 1;
+        state.attempted = Some(started);
+        state.failed = outcome.is_err();
+        match outcome {
+            Ok(keys) => {
+                state.keys = Some((Arc::clone(&keys), started));
+                Ok(keys)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     async fn keys(&self, jwks_uri: &str) -> Result<Jwks, ExternalAuthError> {
-        if let Some((keys, fetched_at)) = self.cached()
-            && self.age(fetched_at) < ID_TOKEN_JWKS_TTL
-        {
-            return Ok(keys);
-        }
-        self.fetch(jwks_uri).await
+        let seen = {
+            let state = self.state();
+            if let Some((keys, fetched_at)) = &state.keys
+                && self.age(*fetched_at) < ID_TOKEN_JWKS_TTL
+            {
+                return Ok(Arc::clone(keys));
+            }
+            if state.failed
+                && state
+                    .attempted
+                    .is_some_and(|at| self.age(at) < UNKNOWN_KID_REFETCH_INTERVAL)
+            {
+                return Err(self.unavailable());
+            }
+            state.generation
+        };
+        self.fetch(jwks_uri, seen).await
+    }
+
+    /// Fetches the set again for a `kid` it lacks, unless a fetch started
+    /// within [`UNKNOWN_KID_REFETCH_INTERVAL`].
+    async fn refetch_for_unknown_kid(&self, jwks_uri: &str) -> Option<Jwks> {
+        let seen = {
+            let state = self.state();
+            if state
+                .attempted
+                .is_some_and(|at| self.age(at) < UNKNOWN_KID_REFETCH_INTERVAL)
+            {
+                return None;
+            }
+            state.generation
+        };
+        self.fetch(jwks_uri, seen).await.ok()
     }
 
     fn decode_segment(
@@ -214,6 +318,16 @@ impl ProviderKeySet {
                 "{label}'s id_token has a \"crit\" header, which is refused."
             )));
         }
+        if let Some(typ) = header.get("typ")
+            && !typ.as_str().is_some_and(|typ| {
+                typ.eq_ignore_ascii_case("JWT") || typ.eq_ignore_ascii_case("application/jwt")
+            })
+        {
+            return Err(self.fail(format!(
+                "{label}'s id_token has typ \"{}\"; an ID token's typ, when present, is JWT.",
+                quote_provider_value(Some(typ))
+            )));
+        }
         let kid = match header.get("kid") {
             None => None,
             Some(Value::String(kid)) if kid.is_empty() && self.require_kid => None,
@@ -236,6 +350,8 @@ impl ProviderKeySet {
                     let text = |name: &str| jwk.get(name).and_then(Value::as_str);
                     kid.is_none_or(|kid| text("kid") == Some(kid))
                         && text("kty") == Some(kty)
+                        && (kty != "RSA"
+                            || text("n").is_some_and(|n| rsa_modulus_bits(n) >= MIN_RSA_BITS))
                         && crv.is_none_or(|crv| text("crv") == Some(crv))
                         && jwk.get("alg").is_none_or(|_| text("alg") == Some(alg_name))
                         && jwk.get("use").is_none_or(|_| text("use") == Some("sig"))
@@ -251,11 +367,9 @@ impl ProviderKeySet {
         let mut set = candidates(&self.keys(jwks_uri).await?);
         if set.is_empty()
             && kid.is_some()
-            && self
-                .cached()
-                .is_some_and(|(_, fetched_at)| self.age(fetched_at) >= UNKNOWN_KID_REFETCH_INTERVAL)
+            && let Some(keys) = self.refetch_for_unknown_kid(jwks_uri).await
         {
-            set = candidates(&self.fetch(jwks_uri).await?);
+            set = candidates(&keys);
         }
         if set.is_empty() {
             let with_kid = kid

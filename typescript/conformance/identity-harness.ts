@@ -240,7 +240,9 @@ function eventJson(event: IdentityEvent): Record<string, unknown> {
 }
 
 function errorJson(error: unknown): Record<string, unknown> {
-  if (error instanceof ExternalAuthError) return { code: error.code };
+  if (error instanceof ExternalAuthError) {
+    return { code: error.code, message: error.message };
+  }
   if (!(error instanceof IdentityError)) return { code: "unexpected" };
   return {
     code: error.code,

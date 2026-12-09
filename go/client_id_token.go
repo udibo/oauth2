@@ -139,7 +139,7 @@ func singleAudience(raw json.RawMessage, client string) bool {
 }
 
 func (c *DirectClient) verifyIssuerJWT(ctx context.Context, compact string, types ...string) ([]byte, error) {
-	reader := JWKSTokenReader{options: JWKSOptions{Issuer: c.options.Issuer, Algorithms: c.options.IDTokenAlgorithms}, http: c, keys: c.idKeys}
+	reader := JWKSTokenReader{options: JWKSOptions{Issuer: c.options.Issuer, Algorithms: c.options.IDTokenAlgorithms}, http: c, keys: c.idKeys, failedAt: c.idKeysFailed}
 	if fixed := c.options.IDTokenKeys; fixed != nil {
 		reader.options.JWKSURL = fixed.URL
 		reader.requireKeyID, reader.refreshUnknownKey = fixed.RequireKeyID, fixed.RefreshUnknownKey

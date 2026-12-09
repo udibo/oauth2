@@ -690,7 +690,10 @@ impl Harness {
                     answer.insert("error".into(), error_answer(&error));
                 }
                 Err(OpError::External(error)) => {
-                    answer.insert("error".into(), json!({ "code": error.code().as_str() }));
+                    answer.insert(
+                        "error".into(),
+                        json!({ "code": error.code().as_str(), "message": error.message() }),
+                    );
                 }
                 Err(OpError::BadArgs(message)) => self.fail(StatusCode::BAD_REQUEST, message),
                 Err(OpError::Harness(message)) => {

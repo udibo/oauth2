@@ -626,7 +626,7 @@ mod jwks {
                 respond(
                     200,
                     None,
-                    "k".repeat(crate::external::MAX_PROVIDER_RESPONSE_BYTES + 1),
+                    "k".repeat(crate::external::id_token_keys::MAX_JWKS_BYTES + 1),
                 ),
                 "exceeded",
             ),

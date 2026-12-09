@@ -23,6 +23,7 @@ impl Check {
             "aud": CLIENT_ID,
             "sub": "user-1",
             "exp": NOW_SECONDS + 600,
+            "iat": NOW_SECONDS,
         });
         if let (Some(claims), Some(overrides)) = (claims.as_object_mut(), overrides.as_object()) {
             for (name, value) in overrides {

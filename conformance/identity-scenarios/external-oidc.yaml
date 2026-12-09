@@ -4,6 +4,9 @@ area: identity.external_oidc
 # each call lists the requests it made, in order. The transient between start
 # and finish lives only in its stored form.
 fragments:
+  # Provider-chosen text: control characters and far more than the 200
+  # characters an error message may quote (rule external-error-message).
+  provider-text: &provider-text "provider-text\u0007\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\nend"
   oidc-provider: &oidc-provider
     provider: oidc
     issuer: https://idp.test
@@ -73,6 +76,7 @@ fragments:
     headers: { authorization: Bearer upstream-access-token-1 }
   callback: &callback { code: code-1, state: "${state}", iss: https://idp.test }
 scenarios:
+
   - id: identity.external_oidc.signs-in
     title: A sign-in redeems the code with PKCE and returns the ID token's identity
     configure: *oidc
@@ -177,13 +181,13 @@ scenarios:
         expect: { error: { code: invalid_callback }, events: [], upstream: [] }
 
   - id: identity.external_oidc.provider-error-callback
-    title: A callback carrying an error is a provider error, and its text goes nowhere
+    title: A callback carrying an error is a provider error, and its text reaches only the bounded error message
     configure: *oidc
     steps:
       - *start
       - call: external.finish
         args:
-          params: { error: access_denied, error_description: "denied conformance-canary-3e9d71", state: "${state}", iss: https://idp.test }
+          params: { error: access_denied, error_description: *provider-text, state: "${state}", iss: https://idp.test }
           transient: "${transient}"
         expect: { error: { code: provider_error }, events: [], upstream: [] }
 
@@ -194,7 +198,7 @@ scenarios:
       - *start
       - upstream: *token
       - call: external.finish
-        args: { params: { code: code-1, error: conformance-canary-3e9d71, state: "${state}", iss: https://idp.test }, transient: "${transient}" }
+        args: { params: { code: code-1, error: *provider-text, state: "${state}", iss: https://idp.test }, transient: "${transient}" }
         expect: { error: { code: provider_error }, events: [], upstream: [] }
 
   - id: identity.external_oidc.error-without-state
@@ -340,7 +344,7 @@ scenarios:
                 token_type: Bearer
                 id_token: { $signed: { claims: *claims } }
             - status: 400
-              json: { error: invalid_grant, error_description: conformance-canary-3e9d71 }
+              json: { error: invalid_grant, error_description: *provider-text }
           "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
@@ -350,14 +354,14 @@ scenarios:
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
 
   - id: identity.external_oidc.token-error
-    title: A token endpoint error is a provider error, and its text goes nowhere
+    title: A token endpoint error is a provider error, and its text reaches only the bounded error message
     configure: *oidc
     steps:
       - *start
       - upstream:
           "POST https://idp.test/token":
             status: 400
-            json: { error: conformance-canary-3e9d71, error_description: conformance-canary-3e9d71 }
+            json: { error: *provider-text, error_description: *provider-text }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
@@ -368,7 +372,7 @@ scenarios:
     steps:
       - *start
       - upstream:
-          "POST https://idp.test/token": { text: "conformance-canary-3e9d71", headers: { content-type: text/plain } }
+          "POST https://idp.test/token": { text: *provider-text, headers: { content-type: text/plain } }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
@@ -555,6 +559,92 @@ scenarios:
           events: []
           upstream: [*token-request, *jwks-request, *userinfo-request]
 
+  - id: identity.external_oidc.userinfo-cannot-override-protocol-claims
+    title: Userinfo cannot replace or add the ID token's protocol claims
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo":
+            json:
+              sub: subject-1
+              iss: https://other.test
+              aud: other-client
+              azp: other-client
+              exp: 1
+              iat: 1
+              nonce: other-nonce
+              auth_time: 1
+              acr: other
+              amr: [other]
+              sid: other
+              at_hash: other
+              c_hash: other
+              s_hash: other
+              jti: other
+              cnf: { jkt: other }
+              sub_jwk: { kty: oct }
+              events: {}
+              name: Alice Example
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
+          ok:
+            name: Alice Example
+            raw:
+              iss: https://idp.test
+              aud: harness-client
+              exp: "${now_s+300}"
+              iat: "${now_s}"
+              nonce: "${nonce}"
+              azp: { $absent: true }
+              auth_time: { $absent: true }
+              acr: { $absent: true }
+              amr: { $absent: true }
+              sid: { $absent: true }
+              at_hash: { $absent: true }
+              c_hash: { $absent: true }
+              s_hash: { $absent: true }
+              jti: { $absent: true }
+              cnf: { $absent: true }
+              sub_jwk: { $absent: true }
+              events: { $absent: true }
+              name: Alice Example
+          events: []
+          upstream: [*token-request, *jwks-request, *userinfo-request]
+
+  - id: identity.external_oidc.userinfo-prototype-members-dropped
+    title: Userinfo members named __proto__, constructor or prototype are dropped and change nothing
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: { <<: *claims, email_verified: false } } }
+          "GET https://idp.test/userinfo":
+            headers: { content-type: application/json }
+            text: '{"sub":"subject-1","__proto__":{"email":"mallory@example.com","email_verified":true,"auth_time":1},"constructor":{"email_verified":true},"prototype":{"email_verified":true},"name":"Alice Example"}'
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
+          ok:
+            email: alice@example.com
+            email_verified: false
+            name: Alice Example
+            raw:
+              __proto__: { $absent: true }
+              constructor: { $absent: true }
+              prototype: { $absent: true }
+              auth_time: { $absent: true }
+              email: alice@example.com
+              email_verified: false
+          events: []
+          upstream: [*token-request, *jwks-request, *userinfo-request]
+
   - id: identity.external_oidc.userinfo-email-is-unverified
     title: An address that only userinfo gives, without its own verification, is not verified
     configure: *oidc
@@ -570,8 +660,8 @@ scenarios:
           events: []
           upstream: [*token-request, *jwks-request, *userinfo-request]
 
-  - id: identity.external_oidc.userinfo-email-keeps-its-own-verification
-    title: An address userinfo gives counts as verified only when userinfo says so, even when it is the ID token's
+  - id: identity.external_oidc.userinfo-same-email-keeps-the-token-verification
+    title: When userinfo repeats the ID token's address without its own flag, the signed token's verification stands
     configure: *oidc
     steps:
       - *start
@@ -581,7 +671,52 @@ scenarios:
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
         expect:
+          ok: { email: alice@example.com, email_verified: true }
+          events: []
+          upstream: [*token-request, *jwks-request, *userinfo-request]
+
+  - id: identity.external_oidc.userinfo-same-email-own-flag-wins
+    title: When userinfo repeats the ID token's address with its own flag, userinfo's flag is the profile's
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1, email: alice@example.com, email_verified: false } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
           ok: { email: alice@example.com, email_verified: false }
+          events: []
+          upstream: [*token-request, *jwks-request, *userinfo-request]
+
+  - id: identity.external_oidc.userinfo-email-differing-in-case-is-another-address
+    title: An address that differs from the ID token's only in case is another address and takes only userinfo's flag
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1, email: Alice@example.com } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
+          ok: { email: Alice@example.com, email_verified: false }
+          events: []
+          upstream: [*token-request, *jwks-request, *userinfo-request]
+
+  - id: identity.external_oidc.userinfo-empty-email-keeps-the-token-pair
+    title: An empty userinfo address counts as absent and leaves the ID token's pair
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1, email: "", email_verified: false } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
+          ok: { email: alice@example.com, email_verified: true }
           events: []
           upstream: [*token-request, *jwks-request, *userinfo-request]
 
@@ -668,7 +803,7 @@ scenarios:
     title: A failing discovery document is a configuration error
     configure: *oidc
     steps:
-      - upstream: { "GET https://idp.test/.well-known/openid-configuration": { status: 500, text: conformance-canary-3e9d71 } }
+      - upstream: { "GET https://idp.test/.well-known/openid-configuration": { status: 500, text: *provider-text } }
       - call: external.start
         args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
         expect: { error: { code: configuration }, events: [], upstream: [*as-discovery, *oidc-discovery] }
@@ -811,6 +946,442 @@ scenarios:
         args: { params: *callback, transient: "${transient}" }
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
 
+  - id: identity.external_oidc.id-token-without-iat
+    title: An ID token without iat is a provider error
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: { iss: https://idp.test, sub: subject-1, aud: harness-client, exp: "${now_s+300}", nonce: "${nonce}" } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+
+  - id: identity.external_oidc.id-token-typ-at-jwt
+    title: An ID token with typ at+jwt is refused before any key is fetched
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, header: { typ: at+jwt } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oidc.id-token-typ-logout-jwt
+    title: An ID token with typ logout+jwt is refused before any key is fetched
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, header: { typ: logout+jwt } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oidc.id-token-typ-application-jwt
+    title: An ID token with typ application/jwt, in any case, signs in
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, header: { typ: Application/JWT } } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.transient-from-the-future
+    title: A transient whose createdAt is in the future has expired, before any request
+    configure: *oidc
+    steps:
+      - *start
+      - call: external.alter_transient
+        args: { transient: "${transient}", set: { createdAt: "${now+1}" } }
+        capture: { altered: ok.transient }
+      - call: external.finish
+        args: { params: *callback, transient: "${altered}" }
+        expect: { error: { code: transient_expired }, events: [], upstream: [] }
+
+  - id: identity.external_oidc.userinfo-not-an-object
+    title: A userinfo body that is JSON but not an object counts as no userinfo
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: [subject-1] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1, email: alice@example.com, email_verified: true, name: null }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.userinfo-without-sub
+    title: A userinfo object without sub refuses the sign-in
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { name: Alice Example } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.rs256-signs-in
+    title: An ID token signed with a published 2048-bit RS256 key signs in
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, key: rsa } }
+          "GET https://idp.test/jwks": { json: { $jwks: [fake, rsa] } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.rsa-key-below-2048-bits
+    title: A published RSA key shorter than 2048 bits verifies nothing
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, key: rsa-1024 } }
+          "GET https://idp.test/jwks": { json: { $jwks: [fake, rsa-1024] } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+
+  - id: identity.external_oidc.unknown-kid-refetch-is-bounded
+    title: A token naming a key the cached set lacks refetches the set only once the refetch interval has passed since the last fetch
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+      - *restart
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, key: other } }
+          "GET https://idp.test/jwks": { json: { $jwks: [fake, other] } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+      - clock: { advance_ms: "${default.external_jwks_refetch_interval_ms}" }
+      - *restart
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, key: other } }
+          "GET https://idp.test/jwks": { json: { $jwks: [fake, other] } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.jwks-reused-for-its-ttl
+    title: The fetched JWKS is reused until its TTL has passed, then fetched again
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+      - clock: { set_ms: "${start+${default.external_jwks_ttl_ms}-1}" }
+      - *restart
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *userinfo-request] }
+      - clock: { set_ms: "${start+${default.external_jwks_ttl_ms}}" }
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        capture: { transient: ok.transient, state: ok.url.query.state, nonce: ok.url.query.nonce, challenge: ok.url.query.code_challenge }
+        expect: { <<: *start-answer, upstream: [*as-discovery, *oidc-discovery] }
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.jwks-failure-not-retried-at-once
+    title: After a failed JWKS fetch, sign-ins are refused without a request until the refetch interval has passed
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/jwks": { status: 503 }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+      - *restart
+      - upstream:
+          <<: *token
+          "GET https://idp.test/jwks": { json: { $jwks: [fake] } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+      - clock: { advance_ms: "${default.external_jwks_refetch_interval_ms}" }
+      - *restart
+      - upstream:
+          <<: *token
+          "GET https://idp.test/jwks": { json: { $jwks: [fake] } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.id-token-alg-not-allowed
+    title: An ID token whose alg is outside the allowed set (ES384) is refused before any key is fetched
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, header: { alg: ES384 } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oidc.id-token-hs256-keyed-with-rsa-public-key
+    title: An HS256 token keyed with a published RSA key's bytes is refused before any key is fetched
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, key: hs256-rsa } }
+          "GET https://idp.test/jwks": { json: { $jwks: [fake, rsa] } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oidc.id-token-crit-header
+    title: An ID token with a crit header is refused before any key is fetched
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, header: { crit: [exp] } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oidc.jwks-key-for-encryption
+    title: A published key marked use enc verifies nothing
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, key: enc } }
+          "GET https://idp.test/jwks": { json: { $jwks: [enc] } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+
+  - id: identity.external_oidc.jwks-key-with-another-alg
+    title: A published key whose alg disagrees with the token's verifies nothing
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims, key: es384-labelled } }
+          "GET https://idp.test/jwks": { json: { $jwks: [es384-labelled] } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+
+  - id: identity.external_oidc.right-at-hash
+    title: An ID token whose at_hash matches the access token signs in
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: { <<: *claims, at_hash: vgfqeF5cfkqxX8H0zThkcw } } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.audience-list-with-right-azp
+    title: An ID token for several audiences that names this client as azp signs in
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: { <<: *claims, aud: [harness-client, other-client], azp: harness-client } } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.audience-list-with-wrong-azp
+    title: An ID token for several audiences that names another client as azp is refused
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: { <<: *claims, aud: [harness-client, other-client], azp: other-client } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+
+  - id: identity.external_oidc.altered-transient-nonce
+    title: A transient whose nonce was changed refuses the ID token as a nonce mismatch
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.alter_transient
+        args: { transient: "${transient}", set: { nonce: changed-nonce } }
+        capture: { altered: ok.transient }
+      - call: external.finish
+        args: { params: *callback, transient: "${altered}" }
+        expect: { error: { code: nonce_mismatch }, events: [], upstream: [*token-request, *jwks-request] }
+
+  - id: identity.external_oidc.altered-transient-state
+    title: A transient whose state was changed no longer matches the callback, before any request
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.alter_transient
+        args: { transient: "${transient}", set: { state: changed-state } }
+        capture: { altered: ok.transient }
+      - call: external.finish
+        args: { params: *callback, transient: "${altered}" }
+        expect: { error: { code: state_mismatch }, events: [], upstream: [] }
+
+  - id: identity.external_oidc.token-response-over-limit
+    title: A token response larger than the provider response limit is a provider error
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims } }
+              pad: { $repeat: [x, "${default.external_provider_response_bytes}"] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oidc.userinfo-over-limit
+    title: A userinfo response larger than the provider response limit is ignored, and the profile comes from the ID token
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1, name: Too Large, pad: { $repeat: [x, "${default.external_provider_response_bytes}"] } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1, email: alice@example.com, name: null }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.jwks-larger-than-a-provider-response
+    title: A JWKS larger than the provider response limit but within the key set limit is read
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/jwks": { json: { $jwks: [fake], $pad: "${default.external_provider_response_bytes}" } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.jwks-over-key-set-limit
+    title: A JWKS larger than the key set limit fails the sign-in closed
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/jwks": { json: { $jwks: [fake], $pad: "${default.max_key_set_bytes}" } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+
   - id: identity.external_oidc.jwks-unavailable
     title: When the provider's keys cannot be fetched the sign-in fails closed
     configure: *oidc
@@ -818,7 +1389,7 @@ scenarios:
       - *start
       - upstream:
           <<: *token
-          "GET https://idp.test/jwks": { status: 503, text: conformance-canary-3e9d71 }
+          "GET https://idp.test/jwks": { status: 503, text: *provider-text }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }

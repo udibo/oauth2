@@ -334,13 +334,12 @@ mod finish {
     }
 
     #[test]
-    fn treats_a_transient_from_the_future_as_fresh() {
+    fn refuses_a_transient_from_the_future() {
         let harness = harness();
         let mut transient = harness.start();
-        transient.created_at += 60_000;
-        harness
-            .finish(&format!("code=c&state={}", transient.state), &transient)
-            .unwrap();
+        transient.created_at += 1;
+        let error = harness.refused(&format!("code=c&state={}", transient.state), &transient);
+        assert_eq!(error.code(), ExternalAuthErrorCode::TransientExpired);
     }
 
     #[test]

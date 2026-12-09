@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 619 available in Python, 15 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 640 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -627,30 +627,30 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `HonoBffPaths` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
 | `HonoBffResourceServer` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
 | `SessionCookieTooLargeError` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `AuthRequestCookieOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `AuthRequestStorageFactory` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `EncryptedCookieAuthRequestStorage` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `encryptedCookieAuthRequestStorage` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `EncryptedCookieAuthRequestStorageOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `MemoryAuthRequestStorageFactory` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `AuthRequestCookieOptions` | `udibo.oauth2.bff.CookieOptions` | Available |
+| `AuthRequestStorageFactory` | `udibo.oauth2.bff.AuthRequestStorageFactory` | Available |
+| `EncryptedCookieAuthRequestStorage` | `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
+| `encryptedCookieAuthRequestStorage` | Construct EncryptedCookieAuthRequestStorage(...) directly. | Not ported |
+| `EncryptedCookieAuthRequestStorageOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
+| `MemoryAuthRequestStorageFactory` | `udibo.oauth2.bff.MemoryAuthRequestStorageFactory` | Available |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
 | `HonoBffProxyOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BackchannelLogoutStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BoundedSessionStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `DEFAULT_SESSION_MAX_AGE_MS` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `EncryptedCookieSessionStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `EncryptedCookieSessionStoreOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `MemorySessionStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `MemorySessionStoreOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `RefreshLease` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `RefreshLockStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `restoreSessionData` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `SessionData` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `SessionStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `sessionStoreMaxAgeMs` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `StoredSessionData` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `storedSessionData` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `supportsBackchannelLogout` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `BackchannelLogoutStore` | `udibo.oauth2.bff.BackchannelLogoutStore` | Available |
+| `BoundedSessionStore` | `udibo.oauth2.bff.BoundedSessionStore` | Available |
+| `DEFAULT_SESSION_MAX_AGE_MS` | `udibo.oauth2.bff.DEFAULT_SESSION_MAX_AGE` (a `timedelta`) | Available |
+| `EncryptedCookieSessionStore` | `udibo.oauth2.bff.EncryptedCookieSessionStore` | Available |
+| `EncryptedCookieSessionStoreOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieSessionStore` | Available |
+| `MemorySessionStore` | `udibo.oauth2.bff.MemorySessionStore` | Available |
+| `MemorySessionStoreOptions` | keyword arguments of `udibo.oauth2.bff.MemorySessionStore` | Available |
+| `RefreshLease` | `udibo.oauth2.bff.RefreshLease` | Available |
+| `RefreshLockStore` | `udibo.oauth2.bff.RefreshLockStore` | Available |
+| `restoreSessionData` | `udibo.oauth2.bff.restore_session_data` | Available |
+| `SessionData` | `udibo.oauth2.bff.SessionData` | Available |
+| `SessionStore` | `udibo.oauth2.bff.SessionStore` | Available |
+| `sessionStoreMaxAgeMs` | `udibo.oauth2.bff.session_store_max_age` | Available |
+| `StoredSessionData` | `udibo.oauth2.bff.StoredSessionData` | Available |
+| `storedSessionData` | `udibo.oauth2.bff.stored_session_data` | Available |
+| `supportsBackchannelLogout` | `udibo.oauth2.bff.supports_backchannel_logout` | Available |
 
 ## `@udibo/oauth2/hono/bff/testing`
 
