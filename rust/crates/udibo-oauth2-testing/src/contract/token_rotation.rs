@@ -17,6 +17,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::{RefreshToken, Token};
+use udibo_oauth2::services::TokenTypeHint;
 
 use super::grants::{GrantContext, Reuses, refresh, refresh_grant};
 use super::{
@@ -42,6 +43,7 @@ macro_rules! run_token_rotation_contract_tests {
                 leaves_no_live_member_family,
                 leaves_no_live_member_code,
                 leaves_no_live_member_users,
+                leaves_no_live_member_revoke,
                 revokes_successor_rotation_committed_before,
                 gives_concurrent_rotations_refresh_token,
                 refuses_second_rotation_starts_first,
@@ -268,6 +270,42 @@ pub async fn leaves_no_live_member_users<F: ClaimFixture>(fixture: &F) {
     assert!(
         live(fixture, &[&parent, &next]).await.is_empty(),
         "revoke_by_user must revoke each of the user's families as revoke_family does, waiting for a rotation holding one, or the successor that rotation commits afterwards stays live after the user's tokens were revoked"
+    );
+}
+
+/// Leaves no live member when the rotated-out token is revoked while its
+/// rotation is in flight.
+/// [contract:token-rotation/leaves-no-live-member-revoke]
+pub async fn leaves_no_live_member_revoke<F: ClaimFixture>(fixture: &F) {
+    let setup = setup(fixture).await;
+    let family = fixture.make_family_id();
+    let parent = saved_member(fixture, &setup, &family).await;
+    let next = member(&setup, &family);
+    let store = fixture.token_store();
+    let value = parent.refresh_token.expose_secret().to_owned();
+
+    let (rotated, revoked) = while_rotating(fixture, &parent, &next, async {
+        if store.revoke(&value, TokenTypeHint::RefreshToken).await? {
+            return Ok(());
+        }
+        let tombstone = store.get_revoked_refresh_token(&value).await?;
+        if let Some(RefreshToken {
+            rotated_at: Some(_),
+            family_id: Some(family_id),
+            ..
+        }) = tombstone
+        {
+            store.revoke_family(&family_id).await?;
+        }
+        Ok::<(), ServiceError>(())
+    })
+    .await;
+
+    revoked.unwrap();
+    assert_successor_or_none::<F>(rotated, &next);
+    assert!(
+        live(fixture, &[&parent, &next]).await.is_empty(),
+        "revoke must either remove the token before a rotation claims it or answer false once the rotation's tombstone, with rotated_at and its family, is visible to get_revoked_refresh_token, or the revocation endpoint cannot reach the family and the successor stays live after the sign-out"
     );
 }
 

@@ -24,6 +24,7 @@ from udibo.oauth2.server.grants.grant import TokenRequest
 from udibo.oauth2.server.grants.refresh_token import RefreshTokenGrant
 from udibo.oauth2.server.services import (
     ClientService,
+    TokenTypeHint,
     UserService,
     default_token_policy,
     opaque_token_generator,
@@ -295,6 +296,31 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
             "revoke_by_user must revoke each of the user's families as revoke_family does,"
             " waiting for a rotation holding one, or the successor that rotation commits"
             " afterwards stays live after the user's tokens were revoked"
+        )
+
+    async def test_rotated_out_token_revoked_during_a_rotation(self) -> None:
+        """Leaves no live member when the rotated-out token is revoked while its rotation is in flight [contract:token-rotation/leaves-no-live-member-revoke]."""
+        fixture = await self._fixture()
+        parent = await self._saved_member(fixture, fixture.family)
+        successor = self._member(fixture, fixture.family)
+        value = parent.refresh_token.expose()
+
+        async def revoke_like_the_endpoint() -> None:
+            if await fixture.tokens.revoke(value, TokenTypeHint.REFRESH_TOKEN):
+                return
+            tombstone = await fixture.tokens.get_revoked_refresh_token(value)
+            if tombstone and tombstone.rotated_at and tombstone.family_id:
+                await fixture.tokens.revoke_family(tombstone.family_id)
+
+        rotated, _ = await self._while_rotating(
+            fixture, parent, successor, revoke_like_the_endpoint
+        )
+        assert rotated in (None, successor.refresh_token.expose())
+        assert await self._live(fixture, [parent, successor]) == [], (
+            "revoke must either remove the token before a rotation claims it or answer False"
+            " once the rotation's tombstone, with rotated_at and its family, is visible to"
+            " get_revoked_refresh_token, or the revocation endpoint cannot reach the family"
+            " and the successor stays live after the sign-out"
         )
 
     async def test_revokes_the_successor_of_an_earlier_rotation(self) -> None:

@@ -18,6 +18,10 @@ cases:
     rule: "Leaves no live member when the user's tokens are revoked while a rotation is in flight"
     kind: race
     guards: "Revoking a user's tokens while a rotation inserts a successor that survives."
+  - id: token-rotation/leaves-no-live-member-revoke
+    rule: "Leaves no live member when the rotated-out token is revoked while its rotation is in flight"
+    kind: race
+    guards: "A revoke that finds the token claimed but its tombstone not yet visible, so the family is never revoked and the successor survives the sign-out."
   - id: token-rotation/revokes-successor-rotation-committed-before
     rule: "Revokes the successor of a rotation that committed before the family was revoked"
     kind: behavior

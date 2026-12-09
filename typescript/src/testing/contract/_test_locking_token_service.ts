@@ -38,17 +38,20 @@ export class LockingTokenService<
   readonly #locks = new Map<string, Promise<void>>();
   readonly #familyIdFormat: RegExp | undefined;
   readonly #revokeByUserLocksFamilies: boolean;
+  readonly #tombstoneAfterInsert: boolean;
 
   constructor(
     barriers: TokenRotationBarriers,
     options: {
       familyIdFormat?: RegExp;
       revokeByUserLocksFamilies?: boolean;
+      tombstoneAfterInsert?: boolean;
     } = {},
   ) {
     this.#barriers = barriers;
     this.#familyIdFormat = options.familyIdFormat;
     this.#revokeByUserLocksFamilies = options.revokeByUserLocksFamilies ?? true;
+    this.#tombstoneAfterInsert = options.tombstoneAfterInsert ?? false;
   }
 
   protected checkFamilyId(familyId: string | undefined): void {
@@ -123,14 +126,20 @@ export class LockingTokenService<
     return Promise.resolve(token);
   }
 
-  revoke(value: string, tokenType: TokenTypeHint): Promise<boolean> {
-    const found =
+  async revoke(value: string, tokenType: TokenTypeHint): Promise<boolean> {
+    const find = (): AnyToken<App> | undefined =>
       tokenType === "refresh_token"
         ? this.#byRefresh.get(value)
         : this.#byAccess.get(value);
-    if (!found) return Promise.resolve(false);
-    this.#remove(found);
-    return Promise.resolve(true);
+    const seen = find();
+    if (!seen) return false;
+    const familyId = "familyId" in seen ? seen.familyId : undefined;
+    return await this.#withFamilyLock(familyId, () => {
+      const found = find();
+      if (!found) return Promise.resolve(false);
+      this.#remove(found);
+      return Promise.resolve(true);
+    });
   }
 
   protected claimRotated(token: RefreshToken<App>): Promise<boolean> {
@@ -150,7 +159,16 @@ export class LockingTokenService<
       const parent = this.#byRefresh.get(current.refreshToken.expose());
       if (!parent) return undefined;
       const successor = { ...next };
-      await this.#barriers.afterClaim();
+      if (this.#tombstoneAfterInsert) {
+        this.#byAccess.delete(parent.accessToken.expose());
+        this.#byRefresh.delete(parent.refreshToken.expose());
+      }
+      try {
+        await this.#barriers.afterClaim();
+      } catch (error) {
+        if (this.#tombstoneAfterInsert) this.#insert(parent);
+        throw error;
+      }
       this.#remove(parent, new Date());
       this.#insert(successor);
       return next;

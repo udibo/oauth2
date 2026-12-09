@@ -181,6 +181,29 @@ func HeldClaims(t *testing.T, fresh func(*testing.T) HeldClaimFixture) {
 			})
 		}
 	}
+	t.Run("[contract:token-rotation/leaves-no-live-member-revoke]", func(t *testing.T) {
+		f := fresh(t)
+		c := tokenCase{t: t, ctx: t.Context(), store: f.Store, sub: f.Subject, at: f.Clock()}
+		parent, next := c.token("parent", "family"), c.token("next", "family")
+		c.save(parent)
+		rotate := func() claimResult {
+			ok, err := f.Store.Rotate(c.ctx, parent.Refresh.Value.Expose(), next)
+			return claimResult{won: ok, err: err}
+		}
+		revoke := func() claimResult {
+			ok, err := revokeLikeTheEndpoint(&c, parent.Refresh.Value.Expose())
+			return claimResult{won: ok, err: err}
+		}
+		rotated, revoked := duringClaim(t, f, false, rotate, revoke)
+		if rotated.err != nil || revoked.err != nil {
+			t.Fatal(rotated.err, revoked.err)
+		}
+		if !revoked.won {
+			t.Fatal("revoking the token being rotated found neither the live token nor its rotated-out tombstone, so the family was never revoked")
+		}
+		c.live(parent, false)
+		c.live(next, false)
+	})
 	t.Run("[contract:token-rotation/answers-replay-arrives-rotation-held]", func(t *testing.T) {
 		f := fresh(t)
 		c := tokenCase{t: t, ctx: t.Context(), store: f.Store, sub: f.Subject, at: f.Clock()}

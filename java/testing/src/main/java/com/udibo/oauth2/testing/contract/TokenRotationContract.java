@@ -17,6 +17,7 @@ import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.RefreshTokenStore;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.Token;
+import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.testing.contract.HoldPoint.Hold;
 import com.udibo.oauth2.testing.contract.HoldPoint.Outcome;
@@ -333,6 +334,48 @@ public interface TokenRotationContract<
         "revokeByUser must revoke each of the user's families as revokeFamily does, waiting for a"
             + " rotation holding one, or the successor that rotation commits afterwards stays live"
             + " after the user's tokens were revoked");
+  }
+
+  /**
+   * Leaves no live member when the rotated-out token is revoked while its rotation is in flight.
+   *
+   * @throws Exception on failure
+   */
+  @Test
+  @DisplayName(
+      "Leaves no live member when the rotated-out token is revoked while its rotation is in flight"
+          + " [contract:token-rotation/leaves-no-live-member-revoke]")
+  default void revokingTheRotatedOutTokenDuringARotationLeavesNoLiveMember() throws Exception {
+    HoldPoint barrier = new HoldPoint();
+    S store = newStore(barrier);
+    String family = familyId();
+    RefreshToken<C, U> parent = savedMember(store, family);
+    RefreshToken<C, U> next = member(family);
+    String value = parent.refreshToken().expose();
+    assertRevokedWhileRotating(
+        whileRotating(
+            barrier,
+            store,
+            parent,
+            next,
+            () -> {
+              if (store.revoke(value, TokenTypeHint.REFRESH_TOKEN)) {
+                return true;
+              }
+              @Nullable RefreshToken<C, U> tombstone = store.getRevokedRefreshToken(value);
+              @Nullable String tombstoneFamily = tombstone == null ? null : tombstone.familyId();
+              if (tombstone == null || tombstone.rotatedAt() == null || tombstoneFamily == null) {
+                return false;
+              }
+              return store.revokeFamily(tombstoneFamily);
+            }),
+        store,
+        parent,
+        next,
+        "revoke must either remove the token before a rotation claims it or answer false once the"
+            + " rotation's tombstone, with rotatedAt and its family, is visible to"
+            + " getRevokedRefreshToken, or the revocation endpoint cannot reach the family and the"
+            + " successor stays live after the sign-out");
   }
 
   /**

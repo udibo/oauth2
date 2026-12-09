@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
 public interface RefreshTokenStore<C extends Client, U extends User> extends TokenStore<C, U> {
   /**
    * Claims {@code current} and saves {@code next} as one step, stamping the rotated-out tombstone
-   * with its rotation time. When the save fails after the claim, put the claim back.
+   * with its rotation time and making it visible no later than the claim. When the save fails after
+   * the claim, put the claim back.
    *
    * @param current the refresh token being rotated out
    * @param next its successor

@@ -525,6 +525,34 @@ export function runTokenRotationContractTests<
       ).toStrictEqual([]);
     });
 
+    it("leaves no live member when the rotated-out token is revoked while its rotation is in flight [contract:token-rotation/leaves-no-live-member-revoke]", async () => {
+      const parent = await savedMember(family);
+      const next = await member(family);
+
+      const [rotated, revoked] = await whileRotating(parent, next, async () => {
+        const value = parent.refreshToken.expose();
+        if (await tokenService.revoke(value, "refresh_token")) return;
+        const tombstone = await tokenService.getRevokedRefreshToken!(value);
+        if (tombstone?.rotatedAt && tombstone.familyId) {
+          await tokenService.revokeFamily!(tombstone.familyId);
+        }
+      });
+
+      assert(revoked.status === "fulfilled");
+      assert(rotated.status === "fulfilled");
+      expect([undefined, next.refreshToken]).toContain(
+        rotated.value?.refreshToken,
+      );
+      expect(
+        await live([parent, next]),
+        "revoke must either remove the token before a rotation claims it " +
+          "or answer false once the rotation's tombstone, with rotatedAt " +
+          "and its family, is visible to getRevokedRefreshToken, or the " +
+          "revocation endpoint cannot reach the family and the successor " +
+          "stays live after the sign-out",
+      ).toStrictEqual([]);
+    });
+
     it("revokes the successor of a rotation that committed before the family was revoked [contract:token-rotation/revokes-successor-rotation-committed-before]", async () => {
       const parent = await savedMember(family);
       const next = await member(family);
