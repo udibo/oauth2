@@ -65,6 +65,15 @@ pub(crate) fn sign_test_id_token(claims: &Value) -> String {
     )
 }
 
+/// `claims` as an ES256 token from the test key with header `typ`.
+pub(crate) fn sign_test_token_typed(typ: &str, claims: &Value) -> String {
+    sign_with(
+        test_key(),
+        &json!({ "alg": "ES256", "kid": TEST_KID, "typ": typ }),
+        claims,
+    )
+}
+
 /// `claims` as an ES256 ID token signed by a key no test JWKS publishes.
 pub(crate) fn sign_with_other_key(claims: &Value) -> String {
     sign_with(

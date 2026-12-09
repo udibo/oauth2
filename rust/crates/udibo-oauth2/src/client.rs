@@ -56,8 +56,8 @@ pub use direct::{
     AuthorizationCallbackResult, AuthorizationRedirect, AuthorizationServerEndpoints,
     CLIENT_OWNED_AUTHORIZE_PARAMS, DirectClient, DirectClientOptions, ExchangeOptions,
     ExchangeResult, IntrospectionResult, LoginOptions, LogoutOptions, LogoutRedirect,
-    PollDeviceTokenOptions, RefreshExchangeOptions, SessionState, Sleep, TokenEndpointAuthMethod,
-    UserInfoClaims, VerifyIssuerOptions,
+    LogoutTokenSubject, PollDeviceTokenOptions, RefreshExchangeOptions, SessionState, Sleep,
+    TokenEndpointAuthMethod, UserInfoClaims, VerifyIssuerOptions,
 };
 pub use discovery_cache::{
     DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES, DEFAULT_DISCOVERY_TTL, DiscoveryCache,

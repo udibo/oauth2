@@ -101,7 +101,7 @@ token (`invalid_token`).
 | `AuthRequestStorageFactory`                        | Pending sign-ins, per request                                          | blocks          |
 | `ResolveUser` (`resolve_user`)                     | The session's user from your database                                  | blocks          |
 | `ResolveOrigin` (`resolve_origin`)                 | The app's public origin behind a proxy                                 | blocks          |
-| `LogoutTokenVerifier` (`BackchannelLogout::new`)   | Back-channel logout token checks                                       | blocks          |
+| `LogoutTokenVerifier` (`BackchannelLogout::new`)   | Back-channel logout token checks; `BackchannelLogout::default()` uses the client's `verify_logout_token` | blocks          |
 | `ProxyClient` (`BffRoutes::proxy`)                 | The HTTP client the proxy forwards with                                | blocks          |
 | `OnCallbackError` (`on_callback_error`)            | The response to a failed callback, such as a redirect to your sign-in page | blocks          |
 | `BffRoutes::on_error`                              | Told about each error the routes answer                                | fire-and-forget |

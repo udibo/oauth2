@@ -16,7 +16,7 @@ use serde_json::json;
 
 use super::*;
 use crate::client::id_token_keys::tests::{
-    sign_test_id_token, sign_with_other_key, test_jwks, test_key_set,
+    sign_test_id_token, sign_test_token_typed, sign_with_other_key, test_jwks, test_key_set,
 };
 use crate::client::{MemoryAuthRequestStorage, MemoryDiscoveryCache, MemoryRefreshTokenStorage};
 use crate::crypto::base64url_decode;
@@ -2370,4 +2370,174 @@ fn keeps_no_expiry_for_an_expires_in_that_is_not_a_positive_number_of_seconds() 
             "{expires_in}"
         );
     }
+}
+
+fn logout_claims() -> Value {
+    json!({
+        "iss": ISSUER,
+        "aud": "app",
+        "sub": "user-1",
+        "sid": "op-session",
+        "iat": 1_700_000_000,
+        "exp": 1_700_000_120,
+        "jti": "logout-1",
+        "events": { "http://schemas.openid.net/event/backchannel-logout": {} },
+    })
+}
+
+fn logout_refusal(client: &DirectClient, token: &str) -> String {
+    let error = block_on(client.verify_logout_token(token)).unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Server);
+    assert_eq!(error.description(), Some(LOGOUT_TOKEN_REFUSED));
+    rejection(&error).message().to_owned()
+}
+
+#[test]
+fn verify_logout_token_returns_the_subject_and_session_of_a_signed_logout_token() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    for typ in ["logout+jwt", "JWT", "application/logout+jwt"] {
+        let subject =
+            block_on(client.verify_logout_token(&sign_test_token_typed(typ, &logout_claims())))
+                .unwrap();
+        assert_eq!(
+            subject,
+            LogoutTokenSubject {
+                sub: Some("user-1".to_owned()),
+                sid: Some("op-session".to_owned()),
+            }
+        );
+    }
+    let mut sid_only = logout_claims();
+    sid_only.as_object_mut().unwrap().remove("sub");
+    let subject = block_on(client.verify_logout_token(&id_token(&sid_only))).unwrap();
+    assert_eq!(subject.sub, None);
+    assert_eq!(subject.sid.as_deref(), Some("op-session"));
+}
+
+#[test]
+fn verify_logout_token_refuses_a_token_another_key_signed() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    logout_refusal(&client, &sign_with_other_key(&logout_claims()));
+}
+
+#[test]
+fn verify_logout_token_refuses_another_typ() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let reason = logout_refusal(&client, &sign_test_token_typed("at+jwt", &logout_claims()));
+    assert!(reason.contains("typ"), "{reason}");
+}
+
+#[test]
+fn an_id_token_with_the_logout_typ_is_refused() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let error =
+        block_on(client.verify_id_token(&sign_test_token_typed("logout+jwt", &valid_id_token())))
+            .unwrap_err();
+    assert!(rejection(&error).message().contains("typ"));
+}
+
+#[test]
+fn verify_logout_token_holds_the_claims_to_back_channel_logout_section_2_6() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let event = "http://schemas.openid.net/event/backchannel-logout";
+    type Change = Box<dyn Fn(&mut Map<String, Value>)>;
+    let cases: Vec<(&str, Change)> = vec![
+        (
+            "\"aud\"",
+            Box::new(|claims| {
+                claims.insert("aud".into(), json!("other"));
+            }),
+        ),
+        (
+            "\"iss\"",
+            Box::new(|claims| {
+                claims.insert("iss".into(), json!("https://other.example"));
+            }),
+        ),
+        (
+            "expired",
+            Box::new(|claims| {
+                claims.insert("exp".into(), json!(1_600_000_000));
+            }),
+        ),
+        (
+            "events",
+            Box::new(|claims| {
+                claims.remove("events");
+            }),
+        ),
+        (
+            "events",
+            Box::new(|claims| {
+                claims.insert("events".into(), json!({ "other": {} }));
+            }),
+        ),
+        (
+            "not an object",
+            Box::new(move |claims| {
+                claims.insert("events".into(), json!({ event: true }));
+            }),
+        ),
+        (
+            "nonce",
+            Box::new(|claims| {
+                claims.insert("nonce".into(), json!("n"));
+            }),
+        ),
+        (
+            "jti",
+            Box::new(|claims| {
+                claims.remove("jti");
+            }),
+        ),
+        (
+            "jti",
+            Box::new(|claims| {
+                claims.insert("jti".into(), json!(""));
+            }),
+        ),
+        (
+            "sub",
+            Box::new(|claims| {
+                claims.insert("sub".into(), json!(7));
+            }),
+        ),
+        (
+            "sid",
+            Box::new(|claims| {
+                claims.insert("sid".into(), json!(""));
+            }),
+        ),
+        (
+            "neither",
+            Box::new(|claims| {
+                claims.remove("sub");
+                claims.remove("sid");
+            }),
+        ),
+    ];
+    for (problem, change) in cases {
+        let mut claims = logout_claims();
+        change(claims.as_object_mut().unwrap());
+        let reason = logout_refusal(&client, &id_token(&claims));
+        assert!(reason.contains(problem), "{problem}: {reason}");
+    }
+}
+
+#[test]
+fn verify_logout_token_needs_a_key_source() {
+    let setup = Setup::new();
+    let client = DirectClient::new(
+        DirectClientOptions::new("app", Arc::clone(&setup.http) as Arc<dyn HttpClient>)
+            .with_client_secret("s")
+            .with_endpoints(AuthorizationServerEndpoints::new().with_token(TOKEN)),
+    )
+    .unwrap();
+    let error = block_on(client.verify_logout_token(&id_token(&logout_claims()))).unwrap_err();
+    assert_eq!(rejection(&error).kind(), IdTokenRejectedKind::NoKeySource);
 }

@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 671 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 846 public TypeScript exports, grouped by import path: 671 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -294,6 +294,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ExchangeResult` | `udibo.oauth2.client.ExchangeResult` | Available |
 | `IntrospectionResult` | `udibo.oauth2.IntrospectionResponse` | Available |
 | `LoginOptions` | keyword arguments of `udibo.oauth2.client.DirectClient.login` | Available |
+| `LogoutTokenSubject` | Planned | [#699](https://github.com/udibo/oauth2/issues/699) |
 | `PollDeviceTokenOptions` | keyword arguments of `udibo.oauth2.client.DirectClient.poll_device_token` | Available |
 | `PrivateNetworkRefusedError` | `udibo.oauth2.client.PrivateNetworkRefusedError` | Available |
 | `VerifyIssuerOptions` | keyword arguments of `udibo.oauth2.client.DirectClient.verify_authorization_response_issuer` | Available |

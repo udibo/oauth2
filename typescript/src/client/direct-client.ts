@@ -336,6 +336,35 @@ function idTokenRefused(detail: string): OAuth2Error {
   );
 }
 
+function logoutTokenRefused(detail: string): OAuth2Error {
+  return markUpstream(
+    new ServerError(
+      "the logout_token did not verify (OpenID Connect Back-Channel Logout 1.0 §2.6)",
+      { cause: new Error(detail) },
+    ),
+  );
+}
+
+const BACKCHANNEL_LOGOUT_EVENT =
+  "http://schemas.openid.net/event/backchannel-logout";
+const LOGOUT_TOKEN_TYPES: readonly string[] = [
+  "jwt",
+  "application/jwt",
+  "logout+jwt",
+  "application/logout+jwt",
+];
+
+/**
+ * Who a verified back-channel `logout_token` says to sign out: the subject,
+ * the provider session, or both. At least one is set.
+ */
+export interface LogoutTokenSubject {
+  /** The `sub` claim: every session of this subject when no `sid` is given. */
+  sub?: string;
+  /** The `sid` claim: only the session with this provider session id. */
+  sid?: string;
+}
+
 function jwsHeaderAlg(token: string): string | undefined {
   const [header] = token.split(".");
   try {
@@ -1038,6 +1067,112 @@ export class DirectClient implements OAuth2Client {
     });
     if (problem) throw idTokenRefused(problem.message);
     return claims;
+  }
+
+  /**
+   * Verifies an OpenID Connect Back-Channel Logout `logout_token` with the
+   * same keys and algorithms this client verifies ID tokens with: its
+   * signature (a `typ` of `JWT` or `logout+jwt` when present), then `iss`,
+   * `aud`, `iat`, `exp` and `nbf` with
+   * {@link ID_TOKEN_CLOCK_TOLERANCE_SECONDS} of tolerance, the
+   * back-channel logout `events` member, a `jti`, no `nonce`, and a `sub` or
+   * `sid` (§2.6). It does not detect replay: record each `jti` after it
+   * verifies when a repeat must be refused.
+   *
+   * @example
+   * ```ts
+   * import type { DirectClient } from "@udibo/oauth2/client";
+   * declare const client: DirectClient;
+   * declare const logoutToken: string;
+   * const { sub, sid } = await client.verifyLogoutToken(logoutToken);
+   * console.log(sub, sid);
+   * ```
+   *
+   * @param logoutToken The compact JWS from the `logout_token` form field.
+   * @returns The subject and provider session to sign out.
+   * @throws {ServerError} marked upstream, with one stable message, when the
+   * token does not verify or a rule fails, or the keys cannot be fetched.
+   * Nothing from the token is in the message.
+   */
+  async verifyLogoutToken(logoutToken: string): Promise<LogoutTokenSubject> {
+    if (!this.#hasIdTokenKeySource) {
+      throw logoutTokenRefused(
+        "this client has no key source; set endpoints.jwks or idTokenKeys",
+      );
+    }
+    if (typeof logoutToken !== "string") {
+      throw logoutTokenRefused("the logout_token is not a string");
+    }
+    await this.#endpoint("token").catch(() => undefined);
+    const offered = this.#metadata?.id_token_signing_alg_values_supported;
+    const allowed = Array.isArray(offered)
+      ? this.#idTokenAlgorithms.filter((alg) => offered.includes(alg))
+      : this.#idTokenAlgorithms;
+    const header = jwsHeaderAlg(logoutToken);
+    if (header === undefined || !allowed.includes(header)) {
+      throw logoutTokenRefused("the logout_token's alg is not allowed");
+    }
+    let claims: Record<string, unknown>;
+    try {
+      ({ claims } = await this.#idTokenKeys.verify(logoutToken, {
+        types: LOGOUT_TOKEN_TYPES,
+      }));
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      throw logoutTokenRefused(
+        cause instanceof Error ? cause.message : "the signature did not verify",
+      );
+    }
+    const issuer =
+      this.#metadata?.issuer ?? this.#issuer ?? this.#expectedIssuer;
+    if (issuer === undefined) {
+      throw logoutTokenRefused("no issuer is known to check the token against");
+    }
+    const problem = idTokenClaimsProblem({
+      claims,
+      issuers: [issuer],
+      clientId: this.#clientId,
+      azp: "ignore",
+      leewaySeconds: ID_TOKEN_CLOCK_TOLERANCE_SECONDS,
+      now: this.#clock.now(),
+    });
+    if (problem) throw logoutTokenRefused(problem.message);
+    const events = claims.events;
+    if (
+      typeof events !== "object" ||
+      events === null ||
+      Array.isArray(events) ||
+      !Object.hasOwn(events, BACKCHANNEL_LOGOUT_EVENT)
+    ) {
+      throw logoutTokenRefused(
+        "the events claim has no back-channel logout member",
+      );
+    }
+    const event = (events as Record<string, unknown>)[BACKCHANNEL_LOGOUT_EVENT];
+    if (typeof event !== "object" || event === null || Array.isArray(event)) {
+      throw logoutTokenRefused(
+        "the back-channel logout event is not an object",
+      );
+    }
+    if (claims.nonce !== undefined) {
+      throw logoutTokenRefused("a logout_token carries no nonce");
+    }
+    if (typeof claims.jti !== "string" || claims.jti === "") {
+      throw logoutTokenRefused("the logout_token has no jti");
+    }
+    for (const name of ["sub", "sid"] as const) {
+      const value = claims[name];
+      if (value !== undefined && (typeof value !== "string" || value === "")) {
+        throw logoutTokenRefused(`the ${name} claim is not a non-empty string`);
+      }
+    }
+    if (claims.sub === undefined && claims.sid === undefined) {
+      throw logoutTokenRefused("the logout_token names neither sub nor sid");
+    }
+    return {
+      ...(claims.sub === undefined ? {} : { sub: claims.sub as string }),
+      ...(claims.sid === undefined ? {} : { sid: claims.sid as string }),
+    };
   }
 
   /**

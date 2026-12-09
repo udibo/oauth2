@@ -529,10 +529,13 @@ on ordinary requests, or the window never closes.
 
 If your app consumes an external IdP through `@udibo/oauth2/hono/bff` rather
 than owning its login, the provider can end sessions from its side via OIDC
-Back-Channel Logout. Configure `backchannelLogout.verifyLogoutToken` to verify
-the signature against the trusted issuer's keys and check issuer, audience,
-timestamps, event claim, and replay policy. The BFF calls that verifier before
-it calls `destroyByLogout({ sub, sid })` on your `SessionStore` — a capability
+Back-Channel Logout. Set `backchannelLogout: {}` and the BFF verifies each
+`logout_token` with its client, against the issuer keys it already uses for ID
+tokens: signature, issuer, audience, timestamps, the event claim, a `jti` and no
+`nonce`. It does not refuse a replayed `jti`; to do that, supply
+`backchannelLogout.verifyLogoutToken`, call `client.verifyLogoutToken` inside
+it, and record each `jti`. The BFF verifies the token before it calls
+`destroyByLogout({ sub, sid })` on your `SessionStore` — a capability
 stateful stores opt into by implementing it. `MemorySessionStore` does;
 `EncryptedCookieSessionStore` cannot, because a stateless store has no sessions
 to enumerate, and the route stays unavailable.
