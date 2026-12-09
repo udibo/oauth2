@@ -131,6 +131,21 @@ class DirectClientTest {
                 .issuer("http://localhost:8080")
                 .allowLoopbackHttp(true)
                 .build());
+    loopback.checkRedirectUri("http://127.0.0.1:3000/callback");
+    loopback.checkRedirectUri("http://LocalHost:3000/callback");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> loopback.checkRedirectUri("http://localhost:3000/callback#x"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> loopback.checkRedirectUri("http://app.example/callback"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            DirectClient.builder("app")
+                .issuer(ISSUER)
+                .build()
+                .checkRedirectUri("http://localhost:3000/callback"));
     assertEquals(
         "DirectClient[clientId=app, authMethod=client_secret_basic]",
         confidential(new Stub()).toString());

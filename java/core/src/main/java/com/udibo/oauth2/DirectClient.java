@@ -1108,7 +1108,25 @@ public final class DirectClient {
     return value;
   }
 
+  /**
+   * Refuses a redirect URI as {@link #checkEndpoint} refuses an endpoint, except that with {@code
+   * allowLoopbackHttp} an {@code http} redirect URI may also name {@code localhost}: the browser,
+   * not this client, resolves it, so the DNS-rebinding reason for literal addresses does not apply.
+   */
   void checkRedirectUri(String redirectUri) {
+    if (allowLoopbackHttp && redirectUri.startsWith("http://")) {
+      String asHttps = "https" + redirectUri.substring(4);
+      String host;
+      try {
+        host = new URI(asHttps).getHost();
+      } catch (URISyntaxException e) {
+        host = null;
+      }
+      if (host != null && host.equalsIgnoreCase("localhost")) {
+        checkEndpoint(asHttps, false);
+        return;
+      }
+    }
     checkEndpoint(redirectUri, allowLoopbackHttp);
   }
 

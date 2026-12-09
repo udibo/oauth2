@@ -29,11 +29,20 @@ val identityStartScripts by tasks.registering(CreateStartScripts::class) {
     classpath = tasks.named<CreateStartScripts>("startScripts").get().classpath
 }
 
+// And one for the BFF harness: bin/bff-harness.
+val bffStartScripts by tasks.registering(CreateStartScripts::class) {
+    mainClass = "com.udibo.oauth2.conformance.BffHarness"
+    applicationName = "bff-harness"
+    outputDir = layout.buildDirectory.dir("bff-scripts").get().asFile
+    classpath = tasks.named<CreateStartScripts>("startScripts").get().classpath
+}
+
 distributions {
     main {
         contents {
             from(serverStartScripts) { into("bin") }
             from(identityStartScripts) { into("bin") }
+            from(bffStartScripts) { into("bin") }
         }
     }
 }
