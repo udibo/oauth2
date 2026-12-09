@@ -71,6 +71,8 @@ function directClientWithIdToken(idToken: string): DirectClient {
   return new DirectClient({
     clientId: "spa",
     endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
     tokenStorage,
   });
 }
@@ -115,6 +117,8 @@ describe("OAuth2Callback error state", () => {
     const client = new DirectClient({
       clientId: "spa",
       endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
     });
     const originalHref = window.location.href;
     window.history.replaceState(null, "", "/callback?state=whatever");

@@ -4744,7 +4744,6 @@ const client = new DirectClient({
   clientId: "my-service",
   clientSecret: process.env.CLIENT_SECRET!,
   endpoints: {
-    authorization: "https://auth.example.com/oauth2/authorize",
     token: "https://auth.example.com/oauth2/token",
     revocation: "https://auth.example.com/oauth2/revoke",
   },
@@ -12432,6 +12431,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.5 | [A pinned `max_age=0` refuses an old `auth_time`](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#a-pinned-max_age0-refuses-an-old-auth_time) |
 | 0.117.0 | [External sign-in verifies ID token signatures](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#external-sign-in-verifies-id-token-signatures) |
 | 0.117.1 | [External sign-in: stricter ID token and JWKS handling](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#external-sign-in-stricter-id-token-and-jwks-handling) |
+| 0.118.0 | [Clients and BFFs verify ID token signatures](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#clients-and-bffs-verify-id-token-signatures) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -12943,6 +12943,59 @@ keys, Apple sign-ins can be refused for up to 30 seconds.
 **What to do:** nothing for a standard provider. If you link accounts by
 email, providers whose UserInfo repeats the address without the flag
 auto-link again, as they did before 0.117.0.
+
+## Clients and BFFs verify ID token signatures
+
+Released in 0.118.0.
+
+`DirectClient` and `HonoBff` used to accept an `id_token` from the token
+endpoint after checking only `iss`, `aud` and `exp`, without checking its
+signature. Every `id_token` the client receives, from a code exchange, a
+refresh, the device flow or a token exchange, is now verified before the
+response is returned or stored:
+
+- The signature must verify against the issuer's keys: the discovered
+  `jwks_uri` with `issuer`, `endpoints.jwks` with explicit endpoints, or a
+  key set you pass as `idTokenKeys`. `ES256` and `RS256` are accepted by
+  default (`idTokenAlgorithms` narrows them). With `issuer`, only the ones the
+  discovery document lists in `id_token_signing_alg_values_supported` are
+  accepted. Unsigned tokens and symmetric algorithms are refused.
+- The claims follow the same rules as the external sign-in connectors:
+  `iss`, `aud`, `azp` when `aud` has several values, `exp`, a required `iat`,
+  and `nbf`, with 120 seconds of clock tolerance. A refreshed `id_token` must
+  keep the session's `iss` and `sub`.
+- The JWKS is cached for an hour. A token naming an unknown key refetches it
+  at most every 30 seconds, and concurrent requests share one fetch. A JWKS
+  that cannot be fetched refuses the response.
+- Any failure throws a `ServerError` with one fixed message. Nothing from the
+  token is in the message; the reason is in its `cause`.
+- `verifyIdToken(idToken)` is new. Call it on an `id_token` you got any other
+  way. `decodeIdToken` still checks nothing, and its documentation now says so
+  first.
+
+**What to do:** a client built with `issuer` needs no change, as long as the
+server publishes `jwks_uri`. A client built with `endpoints` that include
+`authorization` or `deviceAuthorization` must now also set `endpoints.jwks`
+(or `idTokenKeys`) and `expectedIssuer`, the issuer an `id_token`'s `iss` must
+equal. Otherwise the constructor throws. `HonoBff` throws for a client that
+cannot verify ID tokens. A client with only a token endpoint may leave both
+out, but then refuses any response that carries an `id_token`. For example, a
+BFF that used explicit endpoints with no issuer check:
+
+```ts
+import { DirectClient } from "@udibo/oauth2/client";
+
+const client = new DirectClient({
+  clientId: "dashboard",
+  clientSecret: process.env.CLIENT_SECRET!,
+  endpoints: {
+    authorization: "https://auth.example.com/oauth2/authorize",
+    token: "https://auth.example.com/oauth2/token",
+    jwks: "https://auth.example.com/oauth2/jwks",
+  },
+  expectedIssuer: "https://auth.example.com",
+});
+```
 
 ---
 

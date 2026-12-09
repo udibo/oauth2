@@ -111,6 +111,8 @@ function makeBff(idp: Idp, overrides: Partial<HonoBffOptions> = {}): HonoBff {
         token: `${ISSUER}/token`,
         revocation: `${ISSUER}/revoke`,
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       fetch: idp.fetch,
     }),
     sessionStore: new MemorySessionStore(),

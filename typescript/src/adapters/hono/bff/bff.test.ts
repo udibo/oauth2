@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { Secret } from "../../../models/secret.ts";
 import {
   assert,
@@ -111,6 +112,24 @@ const RESERVED_AUTHORIZE_PARAMS = [
   "request",
   "request_uri",
 ];
+
+const testIdTokenKey = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const publishedTestKey = {
+  ...testIdTokenKey.publicKey.export({ format: "jwk" }),
+  kid: "test",
+};
+
+/** An ES256 ID token signed by {@link publishedTestKey}. */
+function signTestIdToken(claims: Record<string, unknown>): string {
+  const segment = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const input = `${segment({ alg: "ES256", kid: "test" })}.${segment(claims)}`;
+  const signature = nodeSign("sha256", Buffer.from(input), {
+    key: testIdTokenKey.privateKey,
+    dsaEncoding: "ieee-p1363",
+  });
+  return `${input}.${signature.toString("base64url")}`;
+}
 
 const testUser: TestUser = { id: "user-1", username: "demo" };
 const testClient: TestClient = {
@@ -259,6 +278,8 @@ async function buildFixture(
       token: TOKEN_URL,
       revocation: REVOKE_URL,
     },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
     fetch: localAuthServerFetch(authServer),
   });
 
@@ -376,6 +397,8 @@ describe("HonoBff", () => {
         revocation: REVOKE_URL,
         endSession: "https://idp.example/end_session",
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       fetch: localAuthServerFetch(fixture.authServer),
     });
   }
@@ -451,6 +474,8 @@ describe("HonoBff", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       return makeApp(
@@ -514,6 +539,21 @@ describe("HonoBff", () => {
           }),
         TypeError,
         "HonoBff needs a client without the `dpop` option",
+      );
+    });
+
+    it("refuses a client that cannot verify ID tokens", () => {
+      thrown(
+        () =>
+          makeBff({
+            client: new DirectClient({
+              clientId: testClient.id,
+              clientSecret: CLIENT_SECRET,
+              endpoints: { token: TOKEN_URL },
+            }),
+          }),
+        TypeError,
+        "ID tokens, which must be verified",
       );
     });
 
@@ -1914,6 +1954,8 @@ describe("HonoBff", () => {
           revocation: REVOKE_URL,
           endSession: `${ISSUER}/end_session`,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       return new HonoBff({
@@ -2408,6 +2450,8 @@ describe("HonoBff", () => {
           token: TOKEN_URL,
           revocation: REVOKE_URL,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       const bff = new HonoBff({
@@ -3052,6 +3096,8 @@ describe("HonoBff", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       return makeApp(
@@ -3319,6 +3365,8 @@ describe("HonoBff", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       return makeApp(
@@ -3369,18 +3417,15 @@ describe("HonoBff", () => {
   describe("ID token auth_time against a pinned max_age (OIDC Core §3.1.3.7)", () => {
     const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-    function segment(value: unknown): string {
-      return Buffer.from(JSON.stringify(value)).toString("base64url");
-    }
-
     function idTokenWith(claims: Record<string, unknown>): string {
-      return `${segment({ alg: "ES256" })}.${segment({
+      return signTestIdToken({
         iss: ISSUER,
         sub: testUser.id,
         aud: testClient.id,
+        iat: nowSeconds(),
         exp: nowSeconds() + 3600,
         ...claims,
-      })}.sig`;
+      });
     }
 
     function idTokenBff(
@@ -3394,6 +3439,8 @@ describe("HonoBff", () => {
           clientSecret: CLIENT_SECRET,
           redirectUri: REDIRECT_URI,
           endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+          idTokenKeys: { keys: [publishedTestKey] },
+          expectedIssuer: ISSUER,
           fetch: async (input, init) => {
             const res = await serverFetch(input, init);
             const url = input instanceof Request ? input.url : String(input);
@@ -3608,6 +3655,8 @@ describe("HonoBff", () => {
             clientSecret: CLIENT_SECRET,
             redirectUri: REDIRECT_URI,
             endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+            idTokenKeys: { keys: [] },
+            expectedIssuer: "https://auth.example.com",
             fetch: serverFetch,
           }),
         }),
@@ -4883,15 +4932,14 @@ describe("HonoBff", () => {
       const store = new LiveSessionStore();
       const app = makeApp(makeBff({ sessionStore: store }));
       const earlier = cookieValue(await completeLogin(app), "oauth2_session")!;
-      const segment = (value: unknown) =>
-        Buffer.from(JSON.stringify(value)).toString("base64url");
-      const staleIdToken = `${segment({ alg: "ES256" })}.${segment({
+      const staleIdToken = signTestIdToken({
         iss: ISSUER,
         sub: testUser.id,
         aud: testClient.id,
+        iat: Math.floor(Date.now() / 1000),
         exp: Math.floor(Date.now() / 1000) + 3600,
         auth_time: Math.floor(Date.now() / 1000) - 3600,
-      })}.sig`;
+      });
       const serverFetch = localAuthServerFetch(fixture.authServer);
       const refusing = makeApp(
         makeBff({
@@ -4902,6 +4950,8 @@ describe("HonoBff", () => {
             clientSecret: CLIENT_SECRET,
             redirectUri: REDIRECT_URI,
             endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+            idTokenKeys: { keys: [publishedTestKey] },
+            expectedIssuer: ISSUER,
             fetch: async (input, init) => {
               const res = await serverFetch(input, init);
               const url = input instanceof Request ? input.url : String(input);
@@ -6315,6 +6365,8 @@ describe("HonoBff", () => {
           clientSecret: CLIENT_SECRET,
           redirectUri: REDIRECT_URI,
           endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+          idTokenKeys: { keys: [] },
+          expectedIssuer: "https://auth.example.com",
           fetch: () => Promise.reject(new TypeError("connection reset")),
         }),
         cookie: { secure: false },
@@ -6675,6 +6727,8 @@ describe("HonoBff", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: async (input, init) => {
           const request = new Request(input, init);
           const form = await request.clone().formData();
@@ -7040,6 +7094,8 @@ describe("HonoBff", () => {
           token: TOKEN_URL,
           revocation: REVOKE_URL,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: async (input, init) => {
           const request = new Request(input, init);
           const form = await request.clone().formData();
@@ -7214,6 +7270,8 @@ describe("HonoBff", () => {
           token: TOKEN_URL,
           revocation: REVOKE_URL,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: async (input, init) => {
           const request = new Request(input, init);
           const form = await request.clone().formData();
@@ -7272,6 +7330,8 @@ describe("HonoBff", () => {
             token: TOKEN_URL,
             revocation: REVOKE_URL,
           },
+          idTokenKeys: { keys: [] },
+          expectedIssuer: "https://auth.example.com",
           fetch: async (input, init) => {
             const request = new Request(input, init);
             const form = await request.clone().formData();

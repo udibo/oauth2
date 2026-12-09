@@ -56,6 +56,8 @@ async function buildBff(
       authorization: `${ISSUER}/oauth2/authorize`,
       token: `${ISSUER}/oauth2/token`,
     },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
     fetch: oauth.fetch,
   });
   const resourceServer = new HonoResourceServer<{

@@ -44,6 +44,7 @@ import {
   errorClassForCode,
   errorFromResponse,
   receiveJson,
+  REQUEST_TIMEOUT_MS,
   sendGuarded,
 } from "./_http.ts";
 
@@ -79,7 +80,20 @@ import {
   type DiscoveryCache,
 } from "./discovery-cache.ts";
 import { withTake } from "./_auth-request-storage.ts";
-import { assertIdTokenClaims } from "./_id-token.ts";
+import {
+  CLIENTS_WITH_ID_TOKEN_KEYS,
+  ID_TOKEN_CLOCK_TOLERANCE_SECONDS,
+  ID_TOKEN_VERIFIED_BY_CALLER,
+} from "./_id-token.ts";
+import {
+  DEFAULT_ID_TOKEN_ALGORITHMS,
+  idTokenKeySet,
+  type IdTokenKeySet,
+  SUPPORTED_ID_TOKEN_ALGORITHMS,
+  unsupportedIdTokenAlgorithms,
+} from "../utils/_id-token-keys.ts";
+import { idTokenClaimsProblem } from "../utils/_id-token-claims.ts";
+import { readBoundedBody } from "../utils/_body.ts";
 import { isPrivateNetworkHost } from "./_network.ts";
 import { packageDeadlineSignal } from "../utils/_default-fetch.ts";
 import {
@@ -120,6 +134,13 @@ export interface AuthorizationServerEndpoints {
   userInfo?: string;
   /** URL of the OIDC end-session endpoint (for logout redirect). */
   endSession?: string;
+  /**
+   * URL of the issuer's JWKS (`jwks_uri`), the keys every `id_token` this
+   * client receives must be signed with. Required, or
+   * {@link DirectClientOptions.idTokenKeys}, when `authorization` or
+   * `deviceAuthorization` is set, since those flows return ID tokens.
+   */
+  jwks?: string;
 }
 
 const ENDPOINT_METADATA_FIELDS = {
@@ -130,6 +151,7 @@ const ENDPOINT_METADATA_FIELDS = {
   deviceAuthorization: "device_authorization_endpoint",
   userInfo: "userinfo_endpoint",
   endSession: "end_session_endpoint",
+  jwks: "jwks_uri",
 } as const satisfies Record<
   keyof AuthorizationServerEndpoints,
   keyof AuthorizationServerMetadata
@@ -240,6 +262,92 @@ function assertSafeConfiguredUrls(
           "two of them.",
       );
     }
+  }
+}
+
+/**
+ * Refuses, at construction, ID token settings that would leave a token
+ * unverifiable: explicit endpoints that can return an ID token without a key
+ * source or an expected issuer, or an algorithm the package cannot verify.
+ */
+function assertIdTokenSettings(options: DirectClientOptions): void {
+  const { endpoints, idTokenKeys, expectedIssuer, issuer } = options;
+  if (issuer !== undefined && expectedIssuer !== undefined) {
+    throw new TypeError(
+      "pass `expectedIssuer` only with `endpoints`; with `issuer` the " +
+        "discovered issuer is checked",
+    );
+  }
+  if (idTokenKeys !== undefined && endpoints?.jwks !== undefined) {
+    throw new TypeError(
+      "pass either `endpoints.jwks` or `idTokenKeys`, not both",
+    );
+  }
+  const unsupported = unsupportedIdTokenAlgorithms(
+    options.idTokenAlgorithms ?? [],
+  );
+  if (unsupported.length > 0) {
+    throw new TypeError(
+      `idTokenAlgorithms: "${unsupported[0]}" cannot be verified; use ` +
+        `${SUPPORTED_ID_TOKEN_ALGORITHMS.join(" or ")}`,
+    );
+  }
+  if (
+    issuer === undefined &&
+    expectedIssuer === undefined &&
+    (idTokenKeys !== undefined || endpoints?.jwks !== undefined)
+  ) {
+    throw new TypeError(
+      "an ID token key source without `issuer` needs `expectedIssuer`, the " +
+        "issuer an ID token's `iss` must equal",
+    );
+  }
+  if (options.idTokenAlgorithms?.length === 0) {
+    throw new TypeError("idTokenAlgorithms must name at least one algorithm");
+  }
+  if (
+    endpoints !== undefined &&
+    (endpoints.authorization !== undefined ||
+      endpoints.deviceAuthorization !== undefined)
+  ) {
+    if (endpoints.jwks === undefined && idTokenKeys === undefined) {
+      throw new TypeError(
+        "endpoints with `authorization` or `deviceAuthorization` return ID " +
+          "tokens, which must be verified: set `endpoints.jwks` (the " +
+          "issuer's jwks_uri) or `idTokenKeys`",
+      );
+    }
+    if (expectedIssuer === undefined) {
+      throw new TypeError(
+        "endpoints with `authorization` or `deviceAuthorization` need " +
+          "`expectedIssuer`, the issuer an ID token's `iss` must equal",
+      );
+    }
+  }
+}
+
+function idTokenRefused(detail: string): OAuth2Error {
+  return markUpstream(
+    new ServerError(
+      "the authorization server returned an id_token that did not verify " +
+        "(OpenID Connect Core 1.0 §3.1.3.7)",
+      { cause: new Error(detail) },
+    ),
+  );
+}
+
+function jwsHeaderAlg(token: string): string | undefined {
+  const [header] = token.split(".");
+  try {
+    const parsed: unknown = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(
+        base64urlDecode(header ?? ""),
+      ),
+    );
+    const alg = (parsed as { alg?: unknown } | null)?.alg;
+    return typeof alg === "string" ? alg : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -391,6 +499,28 @@ export interface DirectClientOptions extends BaseOptions {
   issuer?: string;
   /** Explicit endpoint URLs, bypassing discovery. */
   endpoints?: AuthorizationServerEndpoints;
+  /**
+   * The issuer an `id_token`'s `iss` must equal when `endpoints` are given.
+   * Compared only, never fetched: discovery stays off. Required with
+   * `endpoints` that include `authorization` or `deviceAuthorization`, since
+   * a key set can serve more than one issuer. With `issuer`, the discovered
+   * issuer is used and this must be left out.
+   */
+  expectedIssuer?: string;
+  /**
+   * A key set (`{ keys: [...] }`, JWK objects) every `id_token` must be
+   * signed with, in place of fetching `endpoints.jwks` or the discovered
+   * `jwks_uri`. For an in-process issuer, tests, or a deployment that cannot
+   * reach the issuer's JWKS. Rotation is then the application's job.
+   */
+  idTokenKeys?: { keys: readonly JsonWebKey[] };
+  /**
+   * The `alg` values an `id_token` may be signed with; `ES256` and `RS256`
+   * by default. With `issuer`, only those the discovery document also lists
+   * in `id_token_signing_alg_values_supported` (when it lists any) are
+   * accepted. Symmetric algorithms and `none` are never accepted.
+   */
+  idTokenAlgorithms?: readonly string[];
   /**
    * Accept plain `http:` URLs on any host for the `issuer`, the configured
    * and discovered endpoints, and {@link LoginOptions.origin}. For local
@@ -605,6 +735,11 @@ export interface RefreshExchangeOptions {
    * origin is accepted as well as the discovered one.
    */
   origin?: string;
+  /**
+   * The session's current `id_token`. A refreshed `id_token` must keep its
+   * `iss` and `sub` (OpenID Connect Core 1.0 §12.2), or the refresh is refused.
+   */
+  idToken?: SecretInput;
 }
 
 /** Options accepted by the low-level exchange primitives. */
@@ -723,6 +858,11 @@ export class DirectClient implements OAuth2Client {
   readonly #dpopNonces = new Map<string, string>();
 
   #endpoints: AuthorizationServerEndpoints;
+  readonly #expectedIssuer?: string;
+  readonly #idTokenAlgorithms: readonly string[];
+  readonly #idTokenKeys: IdTokenKeySet;
+  readonly #hasIdTokenKeySource: boolean;
+  readonly #callerVerifiesIdTokens: boolean;
   #metadata?: AuthorizationServerMetadata;
   #metadataExpiresAt = 0;
   #discoveryPromise?: Promise<AuthorizationServerMetadata>;
@@ -782,6 +922,122 @@ export class DirectClient implements OAuth2Client {
     this.#dpop = options.dpop !== undefined;
     const dpopKey = options.dpop?.key;
     if (dpopKey !== undefined) this.#dpopKey = Promise.resolve(dpopKey);
+    assertIdTokenSettings(options);
+    this.#callerVerifiesIdTokens =
+      (options as { [ID_TOKEN_VERIFIED_BY_CALLER]?: unknown })[
+        ID_TOKEN_VERIFIED_BY_CALLER
+      ] === true;
+    this.#expectedIssuer = options.expectedIssuer;
+    this.#idTokenAlgorithms =
+      options.idTokenAlgorithms ?? DEFAULT_ID_TOKEN_ALGORITHMS;
+    this.#hasIdTokenKeySource =
+      options.idTokenKeys !== undefined ||
+      options.issuer !== undefined ||
+      options.endpoints?.jwks !== undefined;
+    if (this.#hasIdTokenKeySource) CLIENTS_WITH_ID_TOKEN_KEYS.add(this);
+    this.#idTokenKeys = idTokenKeySet({
+      label: "the authorization server",
+      source:
+        options.idTokenKeys === undefined
+          ? { jwksUri: () => this.#jwksUri() }
+          : { keys: options.idTokenKeys.keys },
+      fetch: (input, init) => this.fetchImpl(input, init),
+      clock: { now: () => this.#clock.now() },
+      algorithms: this.#idTokenAlgorithms,
+      timeoutMs: this.#timeoutMs ?? REQUEST_TIMEOUT_MS,
+      readText: async (res, what, maxBytes) => {
+        const bytes = await readBoundedBody(res, maxBytes);
+        if (!bytes) throw idTokenRefused(`${what} response is too large`);
+        return new TextDecoder().decode(bytes);
+      },
+      fail: (message) => idTokenRefused(message),
+    });
+  }
+
+  async #jwksUri(): Promise<string> {
+    const url = await this.#endpoint("jwks");
+    if (url === undefined) {
+      throw idTokenRefused("the authorization server publishes no jwks_uri");
+    }
+    return url;
+  }
+
+  /**
+   * Verifies an `id_token`: its signature against the issuer's keys, then
+   * `iss`, `aud`, `azp`, `exp`, `iat` and `nbf` (OpenID Connect Core 1.0
+   * §3.1.3.7, with {@link ID_TOKEN_CLOCK_TOLERANCE_SECONDS} of tolerance).
+   * Every token response this client accepts has already passed this; call
+   * it on an `id_token` obtained any other way before trusting its claims.
+   *
+   * @example
+   * ```ts
+   * import type { DirectClient } from "@udibo/oauth2/client";
+   * declare const client: DirectClient;
+   * declare const idToken: string;
+   * const claims = await client.verifyIdToken(idToken);
+   * console.log(claims.sub);
+   * ```
+   *
+   * @param idToken A compact-serialized JWS.
+   * @returns The verified claims.
+   * @throws {ServerError} marked upstream, with one stable message, when the
+   * token does not verify, its claims fail a rule, or the keys cannot be
+   * fetched. Nothing from the token or the key response is in the message.
+   */
+  async verifyIdToken(idToken: string): Promise<UserInfoClaims> {
+    return (await this.#verifyIdToken(idToken, {})) as UserInfoClaims;
+  }
+
+  async #verifyIdToken(
+    idToken: unknown,
+    { origin, original }: { origin?: string; original?: Secret },
+  ): Promise<Record<string, unknown>> {
+    if (!this.#hasIdTokenKeySource) {
+      throw idTokenRefused(
+        "this client has no key source for ID tokens; set endpoints.jwks or idTokenKeys",
+      );
+    }
+    if (typeof idToken !== "string") {
+      throw idTokenRefused("the id_token is not a string");
+    }
+    await this.#endpoint("token").catch(() => undefined);
+    const offered = this.#metadata?.id_token_signing_alg_values_supported;
+    const allowed = Array.isArray(offered)
+      ? this.#idTokenAlgorithms.filter((alg) => offered.includes(alg))
+      : this.#idTokenAlgorithms;
+    const header = jwsHeaderAlg(idToken);
+    if (header === undefined || !allowed.includes(header)) {
+      throw idTokenRefused("the id_token's alg is not allowed");
+    }
+    const { claims } = await this.#idTokenKeys.verify(idToken);
+    const issuer =
+      this.#metadata?.issuer ?? this.#issuer ?? this.#expectedIssuer;
+    if (issuer === undefined) {
+      throw idTokenRefused("no issuer is known to check the id_token against");
+    }
+    const issuers = [issuer];
+    if (origin) {
+      issuers.push(issuerAtOrigin(issuer, origin));
+    }
+    let originalClaims: { iss: unknown; sub: unknown } | undefined;
+    if (original) {
+      try {
+        const decoded = this.decodeIdToken(original.expose());
+        originalClaims = { iss: decoded.iss, sub: decoded.sub };
+      } catch {
+        originalClaims = { iss: undefined, sub: undefined };
+      }
+    }
+    const problem = idTokenClaimsProblem({
+      claims,
+      issuers,
+      clientId: this.#clientId,
+      leewaySeconds: ID_TOKEN_CLOCK_TOLERANCE_SECONDS,
+      now: this.#clock.now(),
+      ...(originalClaims ? { original: originalClaims } : {}),
+    });
+    if (problem) throw idTokenRefused(problem.message);
+    return claims;
   }
 
   /**
@@ -1091,7 +1347,12 @@ export class DirectClient implements OAuth2Client {
    *
    * const client = new DirectClient({
    *   clientId: "spa",
-   *   endpoints: { authorization: "https://auth.example.com/authorize" },
+   *   endpoints: {
+   *     authorization: "https://auth.example.com/authorize",
+   *     token: "https://auth.example.com/token",
+   *     jwks: "https://auth.example.com/jwks",
+   *   },
+   *   expectedIssuer: "https://auth.example.com",
    *   redirectUri: "https://app.example.com/callback",
    * });
    * const { url, state } = await client.login({ returnTo: "/dashboard" });
@@ -1415,9 +1676,9 @@ export class DirectClient implements OAuth2Client {
    * @param refreshToken The refresh token to redeem.
    * @param options The `origin` the session signed in at, if any.
    * @returns The new tokens, the rotated refresh token, and the raw response.
-   * @throws {ServerError} when the response carries an `id_token` that is not
-   * a JWT, or whose `iss`, `aud` or `exp` fails OpenID Connect Core 1.0
-   * §3.1.3.7.
+   * @throws {ServerError} when the response carries an `id_token` that does
+   * not verify ({@link verifyIdToken}) or does not keep `options.idToken`'s
+   * `iss` and `sub`.
    * @throws {TemporarilyUnavailableError} when the token endpoint cannot be
    * reached or its response does not arrive in full before the deadline;
    * `cause` is the transport failure.
@@ -1433,6 +1694,7 @@ export class DirectClient implements OAuth2Client {
         refresh_token: Secret.from(refreshToken).expose(),
       }),
       options.origin,
+      Secret.optional(options.idToken),
     );
     return {
       tokens: responseToBundle(raw, this.#clock.now()),
@@ -1548,7 +1810,7 @@ export class DirectClient implements OAuth2Client {
     reportTransient: boolean,
     snapshot: { version?: number },
   ): Promise<Secret> {
-    const { version, refreshToken, revivesEmptyBundle } =
+    const { version, refreshToken, idToken, revivesEmptyBundle } =
       await this.#mutateSession(async () => {
         const version = (snapshot.version = this.#sessionVersion);
         const refreshToken = await this.#readRefreshToken(reportTransient);
@@ -1558,6 +1820,7 @@ export class DirectClient implements OAuth2Client {
         return {
           version,
           refreshToken,
+          idToken: bundle?.idToken,
           revivesEmptyBundle:
             bundle === null || bundle?.accessToken.isEmpty === true,
         };
@@ -1578,6 +1841,8 @@ export class DirectClient implements OAuth2Client {
             grant_type: "refresh_token",
             refresh_token: presented.expose(),
           }),
+          undefined,
+          idToken,
         );
         const tokens = await this.#saveTokens(response, version, true);
         this.emit({ type: "token_refreshed", tokens });
@@ -1883,17 +2148,13 @@ export class DirectClient implements OAuth2Client {
   }
 
   /**
-   * Base64url-decodes an OIDC `id_token` payload and returns the claims.
+   * Does not verify: base64url-decodes an `id_token` payload and returns the
+   * claims, checking nothing.
    *
-   * **Validates nothing** — not the signature, `iss`, `aud`, `exp`, or
-   * `nonce`. Use it only on an `id_token` this client received from its own
-   * token endpoint (which is what {@link getUser} does): every token response
-   * is refused unless its `id_token`'s `iss` is the issuer, its `aud`
-   * includes this client and it has not expired.
-   * The signature is not checked there either, since the token came straight
-   * from the token endpoint (OpenID Connect Core 1.0 §3.1.3.7 step 6); the
-   * client does not require that endpoint to be `https`. For a token obtained
-   * any other way, verify it with a JWT library against the server's JWKS.
+   * Use it only on an `id_token` this client already accepted from its own
+   * token endpoint, such as one held in a session, since every token response
+   * is refused unless its `id_token` passes {@link verifyIdToken}. For a token
+   * from any other source, call {@link verifyIdToken} instead.
    *
    * @param idToken A compact-serialized JWS.
    * @returns The decoded payload claims.
@@ -2356,6 +2617,7 @@ export class DirectClient implements OAuth2Client {
   async #postToken(
     body: URLSearchParams,
     origin?: string,
+    original?: Secret,
   ): Promise<TokenResponse> {
     const endpoint = await this.#requireEndpoint("token");
     const headers: Record<string, string> = {
@@ -2374,16 +2636,10 @@ export class DirectClient implements OAuth2Client {
       response = await post();
     }
     assertTokenResponse(response, "token endpoint");
-    if (response.id_token !== undefined) {
-      const issuer = this.#metadata?.issuer ?? this.#issuer;
-      const issuers = issuer === undefined ? [] : [issuer];
-      if (issuer !== undefined && origin) {
-        issuers.push(issuerAtOrigin(issuer, origin));
-      }
-      assertIdTokenClaims(response.id_token, {
-        issuers,
-        clientId: this.#clientId,
-        nowMs: this.#clock.now(),
+    if (response.id_token !== undefined && !this.#callerVerifiesIdTokens) {
+      await this.#verifyIdToken(response.id_token, {
+        ...(origin === undefined ? {} : { origin }),
+        ...(original === undefined ? {} : { original }),
       });
     }
     return response as unknown as TokenResponse;
@@ -2544,6 +2800,7 @@ function metadataToEndpoints(
   }
   if (meta.userinfo_endpoint) out.userInfo = meta.userinfo_endpoint;
   if (meta.end_session_endpoint) out.endSession = meta.end_session_endpoint;
+  if (meta.jwks_uri) out.jwks = meta.jwks_uri;
   return out;
 }
 

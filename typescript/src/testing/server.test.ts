@@ -262,6 +262,8 @@ describe("createMemoryAuthorizationServer", () => {
         authorization: "http://localhost/oauth2/authorize",
         token: "http://localhost/oauth2/token",
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "http://localhost",
       fetch: oauth.fetch,
     });
 
