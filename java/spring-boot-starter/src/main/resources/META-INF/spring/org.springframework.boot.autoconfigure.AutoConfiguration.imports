@@ -1,2 +1,3 @@
 com.udibo.oauth2.spring.UdiboResourceServerAutoConfiguration
 com.udibo.oauth2.spring.UdiboResourceServerSecurityAutoConfiguration
+com.udibo.oauth2.spring.UdiboAuthorizationServerAutoConfiguration

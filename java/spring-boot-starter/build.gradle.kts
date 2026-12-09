@@ -14,6 +14,7 @@ dependencies {
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.spring.test)
     testImplementation(libs.servlet.api)
+    testImplementation(project(":testing"))
 }
 
 // Spring is used from the class path, so the starter is an automatic module with a stable name.
