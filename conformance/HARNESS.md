@@ -419,9 +419,13 @@ an array, so an extra or duplicated event fails; batched (`repeat`, `each`)
 and `parallel` steps are exempt.
 
 A scenario a language cannot run goes in
-`conformance/identity-exclusions/<language>.yaml` as `{ id, reason }`; the
-runner fails any other scenario whose op is missing or whose `configure` is
-refused.
+`conformance/identity-exclusions/<language>.yaml` as `{ id, reason,
+fails_with }`, where `fails_with` is `unsupported` (a missing op or a refused
+`configure`) or a substring of the failure message. An excluded scenario
+still runs: it fails the suite if it passes (the exclusion is stale) or fails
+some other way. The runner fails any other scenario whose op is missing or
+whose `configure` is refused, and writes the excluded count to the CI job
+summary.
 
 ## Versioning
 

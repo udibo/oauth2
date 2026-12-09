@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
+import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
@@ -67,7 +67,10 @@ describe("the identity scenarios", () => {
   });
 });
 
-describe("each harness names the exports identity-ops.yaml lists", () => {
+// Exports read as properties rather than called; a getter cannot be told from a Map's own field by text.
+const GETTERS = new Set(["size"]);
+
+describe("each harness calls the exports identity-ops.yaml lists", () => {
   const ops = loadOps();
   for (const [language, paths] of Object.entries(HARNESS_SOURCES)) {
     it(language, () => {
@@ -75,7 +78,7 @@ describe("each harness names the exports identity-ops.yaml lists", () => {
       const missing = Object.entries(ops.ops).flatMap(([op, spec]) =>
         (spec.exports[language] ?? [`(no ${language} export)`])
           .map((name) => name.split(/[.:]+/).at(-1)!)
-          .filter((member) => !source.includes(member))
+          .filter((member) => !new RegExp(`(?:\\.|::)${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
           .map((member) => `${op}: ${member}`),
       );
       expect(missing).toEqual([]);
@@ -269,6 +272,16 @@ describe("spec/identity.yaml", () => {
   });
 });
 
+describe("checkExcludedFailure", () => {
+  const exclusion = { id: "a", reason: "r", fails_with: "waited_ms" };
+  it("accepts the expected failure and refuses any other", () => {
+    expect(() => checkExcludedFailure(exclusion, new Error("step 2: waited_ms: expected 4000"))).not.toThrow();
+    expect(() => checkExcludedFailure(exclusion, new Error("fetch failed"))).toThrow(/excluded as failing/);
+    expect(() => checkExcludedFailure({ ...exclusion, fails_with: "unsupported" }, new Unsupported("no op"))).not.toThrow();
+    expect(() => checkExcludedFailure({ ...exclusion, fails_with: "unsupported" }, new Error("boom"))).toThrow();
+  });
+});
+
 describe("loadExclusions", () => {
   const withFile = (text: string): string => {
     const root = mkdtempSync(join(tmpdir(), "exclusions-"));
@@ -278,9 +291,12 @@ describe("loadExclusions", () => {
   };
   it("refuses an entry without a reason and a duplicate id", () => {
     expect(() => loadExclusions("x", withFile("- id: a\n"))).toThrow(/reason/);
-    expect(() => loadExclusions("x", withFile("- { id: a, reason: r }\n- { id: a, reason: r }\n"))).toThrow(/twice/);
+    expect(() => loadExclusions("x", withFile("- { id: a, reason: r }\n"))).toThrow(/fails_with/);
+    expect(() =>
+      loadExclusions("x", withFile("- { id: a, reason: r, fails_with: s }\n- { id: a, reason: r, fails_with: s }\n")),
+    ).toThrow(/twice/);
   });
   it("reads a well-formed file", () => {
-    expect([...loadExclusions("x", withFile("- { id: a, reason: why }\n")).keys()]).toEqual(["a"]);
+    expect([...loadExclusions("x", withFile("- { id: a, reason: why, fails_with: unsupported }\n")).keys()]).toEqual(["a"]);
   });
 });

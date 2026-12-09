@@ -14,13 +14,13 @@
 version: 1
 ops:
   users.get:
-    summary: Read a user's stored credential shape without its hash.
+    summary: >-
+      Read a user's stored credential shape without its hash, straight from
+      the harness's own user store, so it calls no library export and trips
+      no fault.
     args: [id]
     result: [has_credential, credential_params, legacy, verified]
-    exports:
-      typescript: [UserStore.getCredential]
-      rust: [IdentityUserStore::get_credential]
-      go: [UserStore.GetCredential]
+    exports: { typescript: [], rust: [], go: [] }
   sign_up:
     exact_events: true
     summary: Create an account with a password.

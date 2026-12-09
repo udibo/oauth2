@@ -1,6 +1,8 @@
+import { appendFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
-import { loadExclusions, loadIdentityScenarioFiles, loadOps, runIdentityScenario } from "./identity.ts";
+import { checkExcludedFailure, loadExclusions, loadIdentityScenarioFiles, loadOps, runIdentityScenario } from "./identity.ts";
 
 const target = process.env.CONFORMANCE_IDENTITY_TARGET;
 const language = process.env.CONFORMANCE_LANG;
@@ -11,6 +13,9 @@ if (!target || !language) {
 const ops = loadOps();
 const files = loadIdentityScenarioFiles();
 const exclusions = loadExclusions(language);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Identity scenarios excluded for ${language}: ${exclusions.size}\n`);
+}
 const ids = new Set(files.flatMap((file) => file.scenarios.map(({ id }) => id)));
 
 describe("the identity harness", () => {
@@ -70,8 +75,15 @@ for (const file of files) {
       const excluded = exclusions.get(scenario.id);
       const name = `${scenario.id}: ${scenario.title}`;
       if (excluded) {
-        it.fails(`${name} [excluded: ${excluded.reason}; passing means the exclusion is stale]`, async () => {
-          await runIdentityScenario(target, scenario, ops);
+        it(`${name} [expected failure: ${excluded.reason}]`, async () => {
+          let failure: unknown;
+          try {
+            await runIdentityScenario(target, scenario, ops);
+          } catch (error) {
+            failure = error;
+          }
+          if (failure === undefined) throw new Error(`${scenario.id} passes, so its exclusion is stale`);
+          checkExcludedFailure(excluded, failure);
         });
       } else {
         it(name, async () => {

@@ -90,10 +90,26 @@ export interface IdentityScenarioFile {
   scenarios: IdentityScenario[];
 }
 
-/** A scenario a language may skip, with the reason, from `identity-exclusions/<language>.yaml`. */
+/**
+ * A scenario a language may skip, from `identity-exclusions/<language>.yaml`:
+ * why, and the failure it is expected to fail with (`unsupported`, or a
+ * substring of the failure message), so a different failure still fails.
+ */
 export interface Exclusion {
   id: string;
   reason: string;
+  fails_with: string;
+}
+
+/** Throws unless `error` is the failure the exclusion expects. */
+export function checkExcludedFailure(exclusion: Exclusion, error: unknown): void {
+  const expected =
+    exclusion.fails_with === "unsupported"
+      ? error instanceof Unsupported
+      : error instanceof Error && error.message.includes(exclusion.fails_with);
+  if (!expected) {
+    throw new Error(`${exclusion.id} is excluded as failing with "${exclusion.fails_with}", but failed with: ${String(error)}`);
+  }
 }
 
 const STEP_KINDS = ["call", "clock", "parallel", "faults"] as const;
@@ -142,8 +158,14 @@ export function loadExclusions(language: string, root = SUITE_ROOT): Map<string,
   const list = (parse(text) as Exclusion[] | null) ?? [];
   const map = new Map<string, Exclusion>();
   for (const entry of list) {
-    if (typeof entry?.id !== "string" || typeof entry.reason !== "string" || entry.reason.trim() === "") {
-      throw new Error(`identity-exclusions/${language}.yaml: every entry needs an id and a reason: ${JSON.stringify(entry)}`);
+    if (
+      typeof entry?.id !== "string" ||
+      typeof entry.reason !== "string" ||
+      entry.reason.trim() === "" ||
+      typeof entry.fails_with !== "string" ||
+      entry.fails_with.trim() === ""
+    ) {
+      throw new Error(`identity-exclusions/${language}.yaml: every entry needs an id, a reason and fails_with: ${JSON.stringify(entry)}`);
     }
     if (map.has(entry.id)) throw new Error(`identity-exclusions/${language}.yaml: ${entry.id} is listed twice`);
     map.set(entry.id, entry);
