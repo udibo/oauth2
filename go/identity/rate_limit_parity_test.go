@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"sort"
 	"sync"
 	"testing"
@@ -26,45 +25,6 @@ func check(t *testing.T, l identity.RateLimiter, key string) identity.RateLimitR
 	return r
 }
 
-func TestRateLimiterAllowsUpToTheLimitThenBlocksWithinTheWindow(t *testing.T) {
-	clock := newManualClock(lockNow)
-	l := rateLimiter(3, identity.NewMemoryRateLimitStore(), clock)
-	for i := 1; i <= 3; i++ {
-		if r := check(t, l, "k"); !r.Allowed || r.Remaining != 3-i {
-			t.Fatal(i, r)
-		}
-	}
-	if r := check(t, l, "k"); r.Allowed || r.Remaining != 0 || r.RetryAfter != time.Second {
-		t.Fatal(r)
-	}
-}
-
-func TestRateLimiterStartsAFreshWindowAfterItElapses(t *testing.T) {
-	clock := newManualClock(lockNow)
-	l := rateLimiter(1, identity.NewMemoryRateLimitStore(), clock)
-	if !check(t, l, "k").Allowed || check(t, l, "k").Allowed {
-		t.Fatal("first window")
-	}
-	clock.Set(lockNow + 1001)
-	if !check(t, l, "k").Allowed {
-		t.Fatal("window did not reset")
-	}
-}
-
-func TestRateLimiterTracksKeysIndependentlyAndResetClearsOne(t *testing.T) {
-	clock := newManualClock(lockNow)
-	l := rateLimiter(1, identity.NewMemoryRateLimitStore(), clock)
-	if !check(t, l, "a").Allowed || !check(t, l, "b").Allowed || check(t, l, "a").Allowed {
-		t.Fatal("keys share a window")
-	}
-	if err := l.Reset(context.Background(), "a"); err != nil {
-		t.Fatal(err)
-	}
-	if !check(t, l, "a").Allowed {
-		t.Fatal("reset kept the window")
-	}
-}
-
 func TestRateLimitersSharingAStoreAgreeOnTheLimit(t *testing.T) {
 	clock := newManualClock(lockNow)
 	store := identity.NewMemoryRateLimitStore()
@@ -82,17 +42,6 @@ func TestRateLimitersSharingAStoreAgreeOnTheLimit(t *testing.T) {
 	}
 	if !check(t, second, "signin:a").Allowed {
 		t.Fatal("reset not shared")
-	}
-}
-
-func TestRateLimiterDefaultsToTenPerFifteenMinutes(t *testing.T) {
-	clock := newManualClock(lockNow)
-	l := identity.RateLimiter{Store: identity.NewMemoryRateLimitStore(), Clock: clock.Now}
-	for range 10 {
-		check(t, l, "k")
-	}
-	if r := check(t, l, "k"); r.Allowed || r.RetryAfter != 15*time.Minute {
-		t.Fatal(r)
 	}
 }
 
@@ -136,16 +85,6 @@ func rateIncrement(t *testing.T, s *identity.MemoryRateLimitStore, key string, w
 }
 
 var rateT0 = at(1_000_000)
-
-func TestMemoryRateLimitStoreKeepsTheBucketMapBoundedWhenUniqueKeysFloodIn(t *testing.T) {
-	s := identity.NewMemoryRateLimitStore()
-	for i := range 12_000 {
-		rateIncrement(t, s, fmt.Sprintf("signin:attacker-%d", i), time.Minute, rateT0)
-	}
-	if s.Len() > 10_000 || s.Len() == 0 {
-		t.Fatal(s.Len())
-	}
-}
 
 func TestMemoryRateLimitStoreSweepsLapsedBucketsAsWritesAccumulate(t *testing.T) {
 	s := identity.NewMemoryRateLimitStore()
@@ -195,20 +134,6 @@ func TestMemoryRateLimitStoreEvictsTheColdestBucketFirstWhenEveryBucketIsLive(t 
 	}
 }
 
-func TestMemoryRateLimitStoreKeepsABlockingCounterThroughAUniqueKeyFlood(t *testing.T) {
-	s := identity.NewMemoryRateLimitStore()
-	window := 15 * time.Minute
-	for range 10 {
-		rateIncrement(t, s, "signin:victim@example.com", window, rateT0)
-	}
-	for i := range 40_000 {
-		rateIncrement(t, s, fmt.Sprintf("pwreset:junk-%d@x.com", i), window, rateT0)
-	}
-	if c := rateIncrement(t, s, "signin:victim@example.com", window, rateT0).Count; c != 11 || s.Len() > 10_000 {
-		t.Fatal(c, s.Len())
-	}
-}
-
 func TestMemoryRateLimitStoreDoesNotLoseCountsUnderConcurrentIncrements(t *testing.T) {
 	s := identity.NewMemoryRateLimitStore()
 	counts := make([]int, 100)
@@ -234,19 +159,6 @@ func TestMemoryRateLimitStoreHonoursCancellation(t *testing.T) {
 	}
 	if err := s.Reset(ctx, "k"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
-	}
-}
-
-func TestRateLimiterANeverEndingWindowDoesNotOverflowTheClock(t *testing.T) {
-	clock := newManualClock(lockNow)
-	l := rateLimiter(1, identity.NewMemoryRateLimitStore(), clock)
-	l.Window = time.Duration(math.MaxInt64)
-	if !check(t, l, "k").Allowed {
-		t.Fatal("first attempt refused")
-	}
-	clock.Set(lockNow + 10*365*24*hourMs)
-	if check(t, l, "k").Allowed {
-		t.Fatal("window ended")
 	}
 }
 
@@ -293,41 +205,6 @@ func (f *serviceLimitFixture) kinds() []string {
 	return out
 }
 
-func TestServiceRefusesWithTheLimitersRetryAfterOnceItBlocks(t *testing.T) {
-	f := newServiceLimitFixture(t, identity.NewMemoryRateLimitStore(), false)
-	if id, err := f.s.SignIn(t.Context(), "a@b.co", "wrong"); err != nil || id != "" {
-		t.Fatal(id, err)
-	}
-	_, err := f.s.SignIn(t.Context(), "a@b.co", "correct horse")
-	var limited *identity.AccountError
-	if !errors.As(err, &limited) || limited.Code != "rate_limited" || limited.RetryAfter != time.Minute {
-		t.Fatal(err)
-	}
-	last := f.events[len(f.events)-1]
-	if last.Kind != "sign_in.rate_limited" || !last.Enforced || last.RetryAfter != time.Minute || last.Identifier != "a@b.co" {
-		t.Fatalf("%+v", last)
-	}
-}
-
-func TestServiceEmitsWithoutRefusingInLogOnlyMode(t *testing.T) {
-	f := newServiceLimitFixture(t, identity.NewMemoryRateLimitStore(), true)
-	if id, err := f.s.SignIn(t.Context(), "a@b.co", "wrong"); err != nil || id != "" {
-		t.Fatal(id, err)
-	}
-	if id, err := f.s.SignIn(t.Context(), "a@b.co", "correct horse"); err != nil || id == "" {
-		t.Fatal(id, err)
-	}
-	var limited []identity.IdentityEvent
-	for _, e := range f.events {
-		if e.Kind == "sign_in.rate_limited" {
-			limited = append(limited, e)
-		}
-	}
-	if len(limited) != 1 || limited[0].Enforced || limited[0].RetryAfter != time.Minute {
-		t.Fatalf("%+v", f.events)
-	}
-}
-
 func TestServiceRefusesAsRateLimitedWhenTheCheckFailsUnderEnforcement(t *testing.T) {
 	down := errors.New("limiter backend down")
 	f := newServiceLimitFixture(t, failingRateStore{down}, false)
@@ -339,29 +216,6 @@ func TestServiceRefusesAsRateLimitedWhenTheCheckFailsUnderEnforcement(t *testing
 	for _, k := range f.kinds() {
 		if k == "sign_in.rate_limited" {
 			t.Fatal("a failed check is not a rate-limit decision", f.kinds())
-		}
-	}
-}
-
-func TestServiceLetsTheAttemptThroughWhenTheCheckFailsInLogOnlyMode(t *testing.T) {
-	f := newServiceLimitFixture(t, failingRateStore{errors.New("limiter backend down")}, true)
-	if id, err := f.s.SignIn(t.Context(), "a@b.co", "correct horse"); err != nil || id == "" {
-		t.Fatal(id, err)
-	}
-	for _, k := range f.kinds() {
-		if k == "sign_in.rate_limited" {
-			t.Fatal(f.kinds())
-		}
-	}
-}
-
-func TestServiceKeepsAnAccountErrorTheLimiterReturns(t *testing.T) {
-	for _, logOnly := range []bool{false, true} {
-		f := newServiceLimitFixture(t, failingRateStore{&identity.AccountError{Code: "invalid_token"}}, logOnly)
-		_, err := f.s.SignIn(t.Context(), "a@b.co", "correct horse")
-		var e *identity.AccountError
-		if !errors.As(err, &e) || e.Code != "invalid_token" {
-			t.Fatal(logOnly, err)
 		}
 	}
 }

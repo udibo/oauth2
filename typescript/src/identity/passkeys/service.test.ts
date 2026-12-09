@@ -8,7 +8,6 @@ import { IdentityError } from "../errors.ts";
 import type { IdentityEvent } from "../events.ts";
 import { MemoryRateLimitStore, DefaultRateLimiter } from "../rate-limit.ts";
 import {
-  DEFAULT_PASSKEY_ALGORITHMS,
   MemoryPasskeyChallengeStore,
   MemoryPasskeyStore,
   PASSKEY_AMR,
@@ -81,96 +80,6 @@ async function signIn(
 }
 
 describe("PasskeyService registration", () => {
-  it("asks for a discoverable credential without attestation and stores it", async () => {
-    const { passkeys, store, events } = setup();
-    const { ceremonyId, options } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    expect(options.attestation).toBe("none");
-    expect(options.rp).toStrictEqual({ id: RP.id, name: RP.name });
-    expect(options.authenticatorSelection?.residentKey).toBe("required");
-    expect(options.authenticatorSelection?.userVerification).toBe("preferred");
-    expect(options.pubKeyCredParams.map((param) => param.alg)).toStrictEqual([
-      -8, -7, -257,
-    ]);
-    expect(options.user.name).toBe(ADA.name);
-    expect(options.user.displayName).toBe("Ada");
-
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const result = await passkeys.finishRegistration({
-      relyingParty: RP,
-      ceremonyId,
-      userId: ADA.id,
-      response: await authenticator.register(options),
-    });
-    assert(result.registered);
-    expect(result.userVerified).toBe(true);
-    expect(result.passkey).toMatchObject({
-      userId: ADA.id,
-      rpId: RP.id,
-      signCount: 0,
-      multiDevice: true,
-      backedUp: true,
-      name: "Passkey",
-      lastUsedAt: null,
-    });
-    expect(await store.findPasskey(result.passkey.credentialId)).toStrictEqual(
-      result.passkey,
-    );
-    expect(events).toContainEqual({
-      type: "passkey.registered",
-      userId: ADA.id,
-      credentialId: result.passkey.credentialId,
-      multiDevice: true,
-    });
-  });
-
-  it("ignores an attestation statement the authenticator volunteers", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const { ceremonyId, options } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    const result = await passkeys.finishRegistration({
-      relyingParty: RP,
-      ceremonyId,
-      userId: ADA.id,
-      response: await authenticator.register(options, {
-        attestation: {
-          format: "packed",
-          statement: new Map<string, unknown>([
-            ["alg", -7],
-            ["sig", new Uint8Array([1, 2, 3])],
-          ]),
-        },
-      }),
-    });
-    assert(result.registered);
-  });
-
-  it("ignores an attestation statement in a format it does not know", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const { ceremonyId, options } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    const result = await passkeys.finishRegistration({
-      relyingParty: RP,
-      ceremonyId,
-      userId: ADA.id,
-      response: await authenticator.register(options, {
-        attestation: {
-          format: "made-up",
-          statement: new Map<string, unknown>([["x", "y"]]),
-        },
-      }),
-    });
-    expect(result.registered).toBe(true);
-  });
-
   it("refuses an attestation object that is not well-formed", async () => {
     const { passkeys } = setup();
     const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
@@ -220,29 +129,6 @@ describe("PasskeyService registration", () => {
     expect(passkey.backedUp).toBe(false);
   });
 
-  it("excludes the user's existing passkeys under the same relying party", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const first = await register(passkeys, authenticator);
-    await register(
-      passkeys,
-      new TestPasskeyAuthenticator({ origin: "https://other.example.com" }),
-      ADA,
-      {
-        id: "other.example.com",
-        name: "Other",
-        origins: ["https://other.example.com"],
-      },
-    );
-    const { options } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    expect(
-      options.excludeCredentials?.map((credential) => credential.id),
-    ).toStrictEqual([first.credentialId]);
-  });
-
   it("spends the challenge so a ceremony cannot be finished twice", async () => {
     const { passkeys } = setup();
     const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
@@ -266,45 +152,6 @@ describe("PasskeyService registration", () => {
         response,
       }),
     ).toStrictEqual({ registered: false, reason: "expired_challenge" });
-  });
-
-  it("refuses a ceremony finished for a different user", async () => {
-    const { passkeys, events } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const { ceremonyId, options } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    const result = await passkeys.finishRegistration({
-      relyingParty: RP,
-      ceremonyId,
-      userId: BOB.id,
-      response: await authenticator.register(options),
-    });
-    expect(result).toStrictEqual({ registered: false, reason: "invalid" });
-    expect(events).toContainEqual({
-      type: "passkey.registration.failed",
-      userId: BOB.id,
-      reason: "invalid",
-    });
-  });
-
-  it("refuses a response created on another origin", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const { ceremonyId, options } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    const result = await passkeys.finishRegistration({
-      relyingParty: RP,
-      ceremonyId,
-      userId: ADA.id,
-      response: await authenticator.register(options, {
-        origin: "https://login.examp1e.com",
-      }),
-    });
-    expect(result).toStrictEqual({ registered: false, reason: "invalid" });
   });
 
   it("refuses a challenge that has expired", async () => {
@@ -352,25 +199,6 @@ describe("PasskeyService registration", () => {
     expect(late).toStrictEqual({ registered: false, reason: "limit_reached" });
   });
 
-  it("refuses an authentication ceremony's challenge", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const registration = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    const authentication = await passkeys.startAuthentication({
-      relyingParty: RP,
-    });
-    const result = await passkeys.finishRegistration({
-      relyingParty: RP,
-      ceremonyId: authentication.ceremonyId,
-      userId: ADA.id,
-      response: await authenticator.register(registration.options),
-    });
-    expect(result).toStrictEqual({ registered: false, reason: "invalid" });
-  });
-
   it("rejects a relying party with no origins", async () => {
     const { passkeys } = setup();
     await rejection(
@@ -402,59 +230,6 @@ describe("PasskeyService registration", () => {
 });
 
 describe("PasskeyService authentication", () => {
-  it("signs in without an identifier and reports user verification", async () => {
-    const { passkeys, events } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const passkey = await register(passkeys, authenticator);
-
-    const { options } = await passkeys.startAuthentication({
-      relyingParty: RP,
-    });
-    expect(options.allowCredentials).toBe(undefined);
-    expect(options.userVerification).toBe("preferred");
-    expect(options.rpId).toBe(RP.id);
-
-    const result = await signIn(passkeys, authenticator);
-    assert(result.valid);
-    expect(result.userId).toBe(ADA.id);
-    expect(result.userVerified).toBe(true);
-    expect(result.passkey.credentialId).toBe(passkey.credentialId);
-    expect(result.passkey.lastUsedAt).toBeInstanceOf(Date);
-    expect(events).toContainEqual({
-      type: "passkey.verify.succeeded",
-      userId: ADA.id,
-      credentialId: passkey.credentialId,
-      userVerified: true,
-    });
-  });
-
-  it("reports a passkey used without user verification", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    await register(passkeys, authenticator);
-    const result = await signIn(passkeys, authenticator, {
-      userVerified: false,
-    });
-    assert(result.valid);
-    expect(result.userVerified).toBe(false);
-  });
-
-  it("refuses an assertion made for a lookalike origin", async () => {
-    const { passkeys, events } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const passkey = await register(passkeys, authenticator);
-    const result = await signIn(passkeys, authenticator, {
-      origin: "https://login.examp1e.com",
-    });
-    expect(result).toStrictEqual({ valid: false, reason: "invalid" });
-    expect(events).toContainEqual({
-      type: "passkey.verify.failed",
-      reason: "invalid",
-      credentialId: passkey.credentialId,
-      userId: ADA.id,
-    });
-  });
-
   it("refuses a passkey registered under another relying party", async () => {
     const { passkeys } = setup();
     const other = { id: "example.com", name: "Parent", origins: [ORIGIN] };
@@ -474,64 +249,6 @@ describe("PasskeyService authentication", () => {
         response,
       }),
     ).toStrictEqual({ valid: false, reason: "unknown_passkey" });
-  });
-
-  it("refuses an unknown credential", async () => {
-    const { passkeys } = setup();
-    const stranger = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const { options: registrationOptions } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    await stranger.register(registrationOptions);
-    expect(await signIn(passkeys, stranger)).toStrictEqual({
-      valid: false,
-      reason: "unknown_passkey",
-    });
-  });
-
-  it("spends the challenge so an assertion cannot be replayed", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    await register(passkeys, authenticator);
-    const { ceremonyId, options } = await passkeys.startAuthentication({
-      relyingParty: RP,
-    });
-    const response = await authenticator.authenticate(options);
-    const first = await passkeys.finishAuthentication({
-      relyingParty: RP,
-      ceremonyId,
-      response,
-    });
-    expect(first.valid).toBe(true);
-    expect(
-      await passkeys.finishAuthentication({
-        relyingParty: RP,
-        ceremonyId,
-        response,
-      }),
-    ).toStrictEqual({ valid: false, reason: "expired_challenge" });
-  });
-
-  it("refuses an assertion whose signature does not verify", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    await register(passkeys, authenticator);
-    const { ceremonyId, options } = await passkeys.startAuthentication({
-      relyingParty: RP,
-    });
-    const response = await authenticator.authenticate(options);
-    const signature = base64urlDecode(response.response.signature);
-    signature[signature.length - 1] =
-      (signature[signature.length - 1] ?? 0) ^ 0xff;
-    response.response.signature = base64urlEncode(signature);
-    expect(
-      await passkeys.finishAuthentication({
-        relyingParty: RP,
-        ceremonyId,
-        response,
-      }),
-    ).toStrictEqual({ valid: false, reason: "invalid" });
   });
 
   it("still signs in when resetting the rate-limit window fails", async () => {
@@ -554,43 +271,6 @@ describe("PasskeyService authentication", () => {
     expect(String(logged.mock.calls[0]?.[0])).toContain(
       "rate-limit reset failed",
     );
-  });
-
-  it("refuses an assertion signed over a different challenge", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    await register(passkeys, authenticator);
-    const first = await passkeys.startAuthentication({ relyingParty: RP });
-    const second = await passkeys.startAuthentication({ relyingParty: RP });
-    const response = await authenticator.authenticate(first.options);
-    expect(
-      await passkeys.finishAuthentication({
-        relyingParty: RP,
-        ceremonyId: second.ceremonyId,
-        response,
-      }),
-    ).toStrictEqual({ valid: false, reason: "invalid" });
-  });
-
-  it("refuses a registration ceremony's challenge for sign-in", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    await register(passkeys, authenticator);
-    const registration = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    const response = await authenticator.authenticate({
-      challenge: registration.options.challenge,
-      rpId: RP.id,
-    });
-    expect(
-      await passkeys.finishAuthentication({
-        relyingParty: RP,
-        ceremonyId: registration.ceremonyId,
-        response,
-      }),
-    ).toStrictEqual({ valid: false, reason: "invalid" });
   });
 
   it("lists only the bound user's passkeys for a second factor", async () => {
@@ -790,24 +470,6 @@ describe("PasskeyService authentication", () => {
     expect(error.code).toBe("passkey_not_registered");
   });
 
-  it("refuses a user handle that does not match the passkey's account", async () => {
-    const { passkeys } = setup();
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    await register(passkeys, authenticator);
-    const { ceremonyId, options } = await passkeys.startAuthentication({
-      relyingParty: RP,
-    });
-    const response = await authenticator.authenticate(options);
-    response.response.userHandle = "dXNlci1ib2I";
-    expect(
-      await passkeys.finishAuthentication({
-        relyingParty: RP,
-        ceremonyId,
-        response,
-      }),
-    ).toStrictEqual({ valid: false, reason: "invalid" });
-  });
-
   it("refuses an assertion whose backup eligibility changed since registration", async () => {
     const { passkeys, events } = setup();
     const synced = new TestPasskeyAuthenticator({ origin: ORIGIN });
@@ -828,28 +490,6 @@ describe("PasskeyService authentication", () => {
       reason: "invalid",
     });
     expect((await signIn(passkeys, key)).valid).toBe(true);
-  });
-
-  it("accepts an increasing counter and refuses one that goes backwards", async () => {
-    const { passkeys, events } = setup();
-    const key = new TestPasskeyAuthenticator({
-      origin: ORIGIN,
-      synced: false,
-      countSignatures: true,
-    });
-    await register(passkeys, key);
-    const used = await signIn(passkeys, key);
-    assert(used.valid);
-    expect(used.passkey.signCount).toBe(2);
-
-    expect(await signIn(passkeys, key, { signCount: 2 })).toStrictEqual({
-      valid: false,
-      reason: "sign_count",
-    });
-    expect(events.at(-1)).toMatchObject({
-      type: "passkey.verify.failed",
-      reason: "sign_count",
-    });
   });
 
   it("lets only one of two concurrent uses of a counting key through", async () => {
@@ -952,24 +592,6 @@ function coseAlgorithmOf(passkey: Passkey): unknown {
 }
 
 describe("PasskeyService algorithms", () => {
-  it("offers EdDSA, ES256 and RS256 by default", async () => {
-    const { passkeys } = setup();
-    const { options } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    expect(options.pubKeyCredParams).toStrictEqual([
-      { alg: -8, type: "public-key" },
-      { alg: -7, type: "public-key" },
-      { alg: -257, type: "public-key" },
-    ]);
-    expect(DEFAULT_PASSKEY_ALGORITHMS).toStrictEqual([
-      "EdDSA",
-      "ES256",
-      "RS256",
-    ]);
-  });
-
   it("offers the configured algorithms in preference order", async () => {
     using _importKey = vi
       .spyOn(crypto.subtle, "importKey")
@@ -1045,27 +667,6 @@ describe("PasskeyService algorithms", () => {
       );
     },
   );
-
-  it("refuses a new passkey made with an algorithm it did not offer", async () => {
-    const { passkeys, events } = setup({ algorithms: ["EdDSA"] });
-    const { ceremonyId, options } = await passkeys.startRegistration({
-      relyingParty: RP,
-      user: ADA,
-    });
-    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
-    const result = await passkeys.finishRegistration({
-      relyingParty: RP,
-      ceremonyId,
-      userId: ADA.id,
-      response: await authenticator.register(options, { algorithm: "ES256" }),
-    });
-    expect(result).toStrictEqual({ registered: false, reason: "invalid" });
-    expect(events).toContainEqual({
-      type: "passkey.registration.failed",
-      userId: ADA.id,
-      reason: "invalid",
-    });
-  });
 
   it.each([
     ["an Ed25519 key", "EdDSA", -48, ["ML-DSA-44"]],

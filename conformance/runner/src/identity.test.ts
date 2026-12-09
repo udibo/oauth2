@@ -67,6 +67,13 @@ describe("the identity scenarios", () => {
     );
     expect(Object.keys(ops.ops).filter((op) => !used.has(op))).toEqual([]);
   });
+
+  it("include every scenario identity-migration.md names for a deleted test", () => {
+    const ids = new Set(files.flatMap((file) => file.scenarios.map((scenario) => scenario.id)));
+    const named = [...readFileSync(join(SUITE_ROOT, "identity-migration.md"), "utf8").matchAll(/`(identity\.[a-z0-9.-]+)`/g)].map((match) => match[1]!);
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((id) => !ids.has(id))).toEqual([]);
+  });
 });
 
 // Exports read as properties rather than called; a getter cannot be told from a Map's own field by text.
