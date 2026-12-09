@@ -1,9 +1,11 @@
-description = "The udibo-oauth2 command line: signing key generation and rotation"
+description = "The udibo-oauth2 command line: signing keys and a development identity provider"
 
 plugins { application }
 
 dependencies {
     implementation(project(":core"))
+    // The seeded users, clients and tokens live in the testing kit's memory stores.
+    implementation(project(":testing"))
 }
 
 application {

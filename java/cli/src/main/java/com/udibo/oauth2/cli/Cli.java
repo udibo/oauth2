@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
  * <pre>{@code
  * udibo-oauth2 oidc keygen
  * udibo-oauth2 oidc rotate --keys keys.json --out keys.json --token-lifetime 3600
+ * udibo-oauth2 idp dev --port 9400
  * }</pre>
  *
  * <p>Only {@code oidc rotate --out} writes to disk.
@@ -51,6 +52,10 @@ public final class Cli {
                 + " previous.",
             Rotate.help(),
             Rotate::run));
+    commands.put(
+        "idp dev",
+        new Entry(
+            "Run a local identity provider for development and CI.", IdpDev.help(), IdpDev::run));
     return commands;
   }
 
