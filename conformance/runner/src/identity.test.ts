@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 import { expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
@@ -219,6 +220,22 @@ describe("expectAnswer on before calls", () => {
 
   it("passes when before_answers names the error", () => {
     expect(() => expectAnswer(failed, { ok: {}, before_answers: [{ error: { code: "unexpected" } }] }, "w", {})).not.toThrow();
+  });
+});
+
+describe("spec/identity.yaml", () => {
+  const spec = parse(readFileSync(new URL("../../../spec/identity.yaml", import.meta.url), "utf8")) as {
+    errors: { code: string }[];
+    rules: { id: string; scenarios: string[] }[];
+  };
+
+  it("lists the same error codes as identity-ops.yaml", () => {
+    expect(spec.errors.map(({ code }) => code).sort()).toEqual([...loadOps().error_codes].sort());
+  });
+
+  it("names only scenarios that exist", () => {
+    const ids = new Set(loadIdentityScenarioFiles().flatMap((file) => file.scenarios.map(({ id }) => id)));
+    expect(spec.rules.flatMap((rule) => rule.scenarios).filter((id) => !ids.has(id))).toEqual([]);
   });
 });
 

@@ -265,3 +265,83 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod spec_identity {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing,
+        reason = "tests fail by panicking"
+    )]
+
+    use super::IdentityErrorCode;
+
+    /// Every code but `Unexpected`. The match fails to compile when a
+    /// variant is added and not listed here.
+    const CODES: [IdentityErrorCode; 12] = [
+        IdentityErrorCode::InvalidCredentials,
+        IdentityErrorCode::InvalidToken,
+        IdentityErrorCode::RateLimited,
+        IdentityErrorCode::WeakPassword,
+        IdentityErrorCode::IdentifierTaken,
+        IdentityErrorCode::EmailNotVerified,
+        IdentityErrorCode::MfaNotEnrolled,
+        IdentityErrorCode::MfaAlreadyEnrolled,
+        IdentityErrorCode::PasskeyLimitReached,
+        IdentityErrorCode::PasskeyNotRegistered,
+        IdentityErrorCode::CaptchaFailed,
+        IdentityErrorCode::ForbiddenOrigin,
+    ];
+
+    fn listed(code: IdentityErrorCode) -> bool {
+        match code {
+            IdentityErrorCode::Unexpected => false,
+            IdentityErrorCode::InvalidCredentials
+            | IdentityErrorCode::InvalidToken
+            | IdentityErrorCode::RateLimited
+            | IdentityErrorCode::WeakPassword
+            | IdentityErrorCode::IdentifierTaken
+            | IdentityErrorCode::EmailNotVerified
+            | IdentityErrorCode::MfaNotEnrolled
+            | IdentityErrorCode::MfaAlreadyEnrolled
+            | IdentityErrorCode::PasskeyLimitReached
+            | IdentityErrorCode::PasskeyNotRegistered
+            | IdentityErrorCode::CaptchaFailed
+            | IdentityErrorCode::ForbiddenOrigin => CODES.contains(&code),
+        }
+    }
+
+    /// `(code, status)` for each entry of `spec/identity.yaml` `errors`. The
+    /// file is flat YAML written by hand, so a line reader is enough.
+    fn spec_errors() -> Vec<(String, u16)> {
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../spec/identity.yaml"
+        ))
+        .unwrap();
+        let mut out: Vec<(String, u16)> = Vec::new();
+        for line in text.lines() {
+            if let Some(code) = line.strip_prefix("  - code: ") {
+                out.push((code.trim().to_owned(), 0));
+            } else if let Some(status) = line.strip_prefix("    status: ") {
+                out.last_mut().unwrap().1 = status.trim().parse().unwrap();
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn rust_has_exactly_the_spec_identity_error_codes_and_statuses() {
+        assert!(CODES.iter().all(|code| listed(*code)));
+        let mut ours: Vec<(String, u16)> = CODES
+            .iter()
+            .map(|code| (code.as_str().to_owned(), code.status()))
+            .collect();
+        ours.sort();
+        let mut spec = spec_errors();
+        spec.sort();
+        assert_eq!(ours, spec);
+    }
+}
