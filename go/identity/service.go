@@ -34,7 +34,8 @@ type ServiceOptions[P any, U oauth2.User] struct {
 	// limiter overrides it.
 	RateLimiter *RateLimiter
 	// LogOnly records configured throttling and lockout decisions while still
-	// requiring successful credential verification and healthy protection stores.
+	// requiring successful credential verification and a healthy lockout store.
+	// A failing rate-limit store admits the attempt without an event.
 	LogOnly             bool
 	SignInLimiter       *RateLimiter
 	NormalizeIdentifier func(string) string

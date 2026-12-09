@@ -342,6 +342,7 @@ type countingLimiter struct {
 	counts    map[string]int
 	resets    int
 	failReset bool
+	failCheck error
 }
 
 func (l *countingLimiter) Check(_ context.Context, key string) (identity.RateLimitResult, error) {
@@ -351,6 +352,9 @@ func (l *countingLimiter) Check(_ context.Context, key string) (identity.RateLim
 		l.counts = map[string]int{}
 	}
 	l.counts[key]++
+	if l.failCheck != nil {
+		return identity.RateLimitResult{}, l.failCheck
+	}
 	return identity.RateLimitResult{Allowed: l.counts[key] <= l.limit, RetryAfter: time.Minute}, nil
 }
 func (l *countingLimiter) Reset(_ context.Context, key string) error {
@@ -789,5 +793,36 @@ func TestMFAFailsClosedWhenTheStoredSecretDoesNotDecode(t *testing.T) {
 		if r, err := f.s.Verify(t.Context(), "u", "123456", ""); err == nil || r.Valid {
 			t.Fatal(secret, r, err)
 		}
+	}
+}
+
+func TestMFALimiterFailureFailsClosedUnlessLogOnly(t *testing.T) {
+	down := errors.New("limiter backend down")
+	for _, logOnly := range []bool{false, true} {
+		f := newMFAFixture(t, func(o *identity.MFAOptions) { o.LogOnly = logOnly })
+		secret, _ := f.enroll("u")
+		f.limiter.failCheck = down
+		f.events = nil
+		r, err := f.s.Verify(t.Context(), "u", f.code(secret, f.now), "")
+		var limited *identity.AccountError
+		if logOnly && (err != nil || !r.Valid) {
+			t.Fatal("log-only refused on a limiter failure", r, err)
+		}
+		if !logOnly && (!errors.As(err, &limited) || limited.Code != "rate_limited" || !errors.Is(err, down)) {
+			t.Fatal("limiter failure admitted", r, err)
+		}
+		for _, e := range f.events {
+			if e.Type == "mfa.verify.rate_limited" {
+				t.Fatal("a failed check is not a rate-limit decision", f.events)
+			}
+		}
+	}
+	f := newMFAFixture(t, nil)
+	secret, _ := f.enroll("u")
+	f.limiter.failCheck = &identity.AccountError{Code: "invalid_token"}
+	_, err := f.s.Verify(t.Context(), "u", f.code(secret, f.now), "")
+	var e *identity.AccountError
+	if !errors.As(err, &e) || e.Code != "invalid_token" {
+		t.Fatal(err)
 	}
 }

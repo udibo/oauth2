@@ -47,7 +47,8 @@ type MFAOptions struct {
 	// limiter allows ten per fifteen minutes; pass one over a shared store
 	// behind a load balancer.
 	Limiter AttemptLimiter
-	// LogOnly emits rate-limit events and admits the attempt.
+	// LogOnly emits rate-limit events and admits the attempt, also when the
+	// limiter's store fails.
 	LogOnly bool
 	OnEvent func(context.Context, MFAEvent)
 }
@@ -183,14 +184,17 @@ func (s *MFAService) admit(ctx context.Context, user string) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err == nil && r.Allowed {
+	if err != nil {
+		return limiterFailure(&AccountError{Code: "rate_limited", Cause: err}, s.o.LogOnly)
+	}
+	if r.Allowed {
 		return nil
 	}
 	s.emit(ctx, MFAEvent{Type: "mfa.verify.rate_limited", UserID: user})
 	if s.o.LogOnly {
 		return nil
 	}
-	return &AccountError{Code: "rate_limited", RetryAfter: r.RetryAfter, Cause: err}
+	return &AccountError{Code: "rate_limited", RetryAfter: r.RetryAfter}
 }
 func (s *MFAService) reset(ctx context.Context, user string) {
 	if s.o.Limiter != nil {
