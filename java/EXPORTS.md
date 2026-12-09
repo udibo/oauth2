@@ -179,21 +179,21 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenExchangeEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenExchangeGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenExchangeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AccessTokenExtensions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AccessTokenRequest` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `AccessTokenExtensions` | AccessTokenExtensions (record; NONE) | Available |
+| `AccessTokenRequest` | AccessTokenRequest (record; of(client, user)) | Available |
 | `AuthorizationCodeTokenStore` | AuthorizationCodeTokenStore (interface; exchangeCode, revokeCode) | Available |
 | `CodeExchange` | CodeExchangeOutcome (sealed: Exchanged, Claimed, Refused); CodeExchange already names the DirectClient callback record | Available |
-| `defaultTokenPolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `DefaultTokenPolicyOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `defaultTokenPolicy` | DefaultTokenPolicy.create() or DefaultTokenPolicy.builder() | Available |
+| `DefaultTokenPolicyOptions` | DefaultTokenPolicy.Builder (Duration lifetimes, clock) | Available |
 | `DeviceCodeTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `opaqueTokenGenerator` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `RefreshTokenRequest` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `opaqueTokenGenerator` | TokenGenerator.opaque() | Available |
+| `RefreshTokenRequest` | RefreshTokenRequest (record) | Available |
 | `RefreshTokenStore` | RefreshTokenStore (interface; rotate, hasLiveRefreshToken, isWithinReplayGrace) | Available |
-| `ResourcePolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `ResourcePolicyContext` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `ScopeDecision` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenGenerator` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenPolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `ResourcePolicy` | ResourcePolicy (functional interface) | Available |
+| `ResourcePolicyContext` | ResourcePolicyContext (record) | Available |
+| `ScopeDecision` | ScopeDecision (sealed: Accept, Grant, Reject) | Available |
+| `TokenGenerator` | TokenGenerator (interface; returns Secret) | Available |
+| `TokenPolicy` | TokenPolicy (interface) | Available |
 | `TokenStore` | TokenStore (interface; save takes a Token, saveRefreshToken a RefreshToken) | Available |
 | `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
 | `ClientService` | ClientService (interface; methods throw Exception) | Available |
@@ -876,10 +876,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ContractTokenStore` | the TokenStoreContract type bound S extends AuthorizationCodeTokenStore & RefreshTokenStore | Available |
 | `runTokenStoreContractTests` | udibo-oauth2-testing: implement testing.contract.TokenStoreContract (JUnit test interface) | Available |
 | `TokenStoreContractOptions` | TokenStoreContract.newStore(), client(seq), user(seq), clock(), advance(), familyId(), supportedScope(), supportedResource(), supportedRefreshResource(), revokeCodeChecksClient() and revokeCodeChecksVerifier() | Available |
-| `runTokenGeneratorContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenPolicyContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenGeneratorContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenPolicyContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runTokenGeneratorContractTests` | udibo-oauth2-testing: implement testing.contract.TokenGeneratorContract (JUnit test interface) | Available |
+| `runTokenPolicyContractTests` | udibo-oauth2-testing: implement testing.contract.TokenPolicyContract (JUnit test interface) | Available |
+| `TokenGeneratorContractOptions` | TokenGeneratorContract.newGenerator(), client() and user() | Available |
+| `TokenPolicyContractOptions` | TokenPolicyContract.newPolicy(), client(), user(), supportedScope() and clock() | Available |
 | `runTokenExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DpopReplayStoreContractOptions` | DpopReplayStoreContract.newStore() and clock() | Available |
