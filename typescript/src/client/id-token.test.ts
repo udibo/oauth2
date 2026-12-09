@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHmac, generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { Secret } from "../models/secret.ts";
 import { describe, expect, it } from "vitest";
@@ -410,6 +411,35 @@ describe("ID tokens from the token endpoint (OIDC Core §3.1.3.7)", () => {
       ServerError,
     );
     expect(error.message).not.toContain("evil");
+  });
+});
+
+describe("the connectors' private skip", () => {
+  it("is not reachable from any package entry point", async () => {
+    const root = new URL("../../", import.meta.url);
+    for (const file of ["package.json", "jsr.json"]) {
+      const manifest = JSON.parse(
+        readFileSync(new URL(file, root), "utf8"),
+      ) as { exports: Record<string, unknown> };
+      const targets = JSON.stringify(manifest.exports);
+      expect(targets).not.toMatch(/_id-token|\*/);
+    }
+    const publicClient = await import("./mod.ts");
+    expect(Object.keys(publicClient)).not.toContain(
+      "ID_TOKEN_VERIFIED_BY_CALLER",
+    );
+  });
+
+  it.each([
+    ["a string key", "idTokenVerifiedByCaller"],
+    ["a registered symbol", Symbol.for("udibo.oauth2.idTokenVerifiedByCaller")],
+  ])("still verifies when a public caller passes %s", async (_, key) => {
+    await refusal(
+      exchangeWith(jwt(valid, { key: "other" }), {
+        [key]: true,
+      } as Partial<DirectClientOptions>),
+      "did not verify",
+    );
   });
 });
 
