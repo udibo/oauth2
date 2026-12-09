@@ -1,0 +1,235 @@
+# Operations the identity harness serves (HARNESS.md, "Identity harness").
+#
+# Each op names the public export it calls in every language. The harness
+# adapter may only rename arguments and serialise results: no defaults, no
+# retries, no error conversion beyond `unexpected`. The runner checks that a
+# harness serves exactly these ops and that its source names each export.
+#
+# `args` and `result` list the canonical snake_case fields. Times are epoch
+# milliseconds (`*_ms`); an absent optional time is `null`. A result of `{}`
+# means the call returns nothing an app can observe beyond success.
+version: 1
+ops:
+  users.get:
+    summary: Read a user's stored credential shape without its hash.
+    args: [id]
+    result: [has_credential, credential_params, legacy, verified]
+    exports:
+      typescript: [UserStore.getCredential]
+      rust: [IdentityUserStore::get_credential]
+      go: [UserStore.GetCredential]
+  sign_up:
+    summary: Create an account with a password.
+    args: [login, email, password]
+    result: [user_id]
+    exports:
+      typescript: [IdentityService.signUp]
+      rust: [IdentityService::sign_up]
+      go: [Service.SignUp]
+  sign_in:
+    summary: Check an identifier and password.
+    args: [identifier, password]
+    result: [user_id]
+    exports:
+      typescript: [IdentityService.signIn]
+      rust: [IdentityService::sign_in]
+      go: [Service.SignIn]
+  reset_sign_in_throttle:
+    summary: Clear the sign-in rate-limit window for an identifier.
+    args: [identifier]
+    result: []
+    exports:
+      typescript: [IdentityService.resetSignInThrottle]
+      rust: [IdentityService::reset_sign_in_throttle]
+      go: [Service.ResetSignInThrottle]
+  lockout.reserve:
+    summary: Count one attempt before its password is checked.
+    args: [user]
+    result: [failures, locked, just_locked, locked_until_ms]
+    exports:
+      typescript: [DefaultAccountLockout.reserveAttempt]
+      rust: [DefaultAccountLockout::reserve_attempt]
+      go: [AccountLockout.ReserveAttempt]
+  lockout.release:
+    summary: Take back one reserved attempt whose password was never checked.
+    args: [user]
+    result: []
+    exports:
+      typescript: [DefaultAccountLockout.releaseAttempt]
+      rust: [DefaultAccountLockout::release_attempt]
+      go: [AccountLockout.ReleaseAttempt]
+  lockout.reset:
+    summary: Clear an account's failures and lock.
+    args: [user]
+    result: []
+    exports:
+      typescript: [DefaultAccountLockout.reset]
+      rust: [DefaultAccountLockout::reset]
+      go: [AccountLockout.Reset]
+  lockout.status:
+    summary: Read an account's lock state without counting an attempt.
+    args: [user]
+    result: [failures, locked, locked_until_ms]
+    exports:
+      typescript: [DefaultAccountLockout.status]
+      rust: [DefaultAccountLockout::status]
+      go: [AccountLockout.Status]
+  lockout_store.increment:
+    summary: Count a failure in the memory lockout store at an explicit time.
+    args: [user, at_ms]
+    result: [failures, locked_until_ms]
+    exports:
+      typescript: [MemoryLockoutStore.increment]
+      rust: [MemoryLockoutStore::increment]
+      go: [MemoryLockoutStore.Increment]
+  lockout_store.get:
+    summary: Read the memory lockout store at an explicit time; null when absent.
+    args: [user, at_ms]
+    result: [failures, locked_until_ms]
+    nullable: true
+    exports:
+      typescript: [MemoryLockoutStore.get]
+      rust: [MemoryLockoutStore::get]
+      go: [MemoryLockoutStore.Get]
+  lockout_store.size:
+    summary: How many records the memory lockout store holds.
+    args: []
+    result: [size]
+    exports:
+      typescript: [MemoryLockoutStore.size]
+      rust: [MemoryLockoutStore::len]
+      go: [MemoryLockoutStore.Len]
+  rate.check:
+    summary: Count one attempt for a key and report whether it is allowed.
+    args: [key]
+    result: [allowed, remaining, reset_at_ms, retry_after_ms]
+    exports:
+      typescript: [DefaultRateLimiter.check]
+      rust: [DefaultRateLimiter::check]
+      go: [RateLimiter.Check]
+  rate.reset:
+    summary: Clear a key's window.
+    args: [key]
+    result: []
+    exports:
+      typescript: [DefaultRateLimiter.reset]
+      rust: [DefaultRateLimiter::reset]
+      go: [RateLimiter.Reset]
+  rate_store.increment:
+    summary: Count an attempt in the memory rate-limit store at an explicit time.
+    args: [key, window_ms, at_ms]
+    result: [count, reset_at_ms]
+    exports:
+      typescript: [MemoryRateLimitStore.increment]
+      rust: [MemoryRateLimitStore::increment]
+      go: [MemoryRateLimitStore.Increment]
+  rate_store.size:
+    summary: How many windows the memory rate-limit store holds.
+    args: []
+    result: [size]
+    exports:
+      typescript: [MemoryRateLimitStore.size]
+      rust: [MemoryRateLimitStore::len]
+      go: [MemoryRateLimitStore.Len]
+  mfa_store.activate:
+    summary: Store an active TOTP secret directly, through set-pending then activate, with a last used step.
+    args: [user, secret, step]
+    result: [activated]
+    exports:
+      typescript: [MemoryMfaStore.setPendingTotp, MemoryMfaStore.activateTotp]
+      rust: [MemoryMfaStore::set_pending_totp, MemoryMfaStore::activate_totp]
+      go: [MemoryMFAStore.SetPendingTOTP, MemoryMFAStore.ActivateTOTP]
+  mfa.start_enrollment:
+    summary: Start TOTP enrollment; the secret stays pending until confirmed.
+    args: [user, issuer, account_name]
+    result: [secret, provisioning_uri]
+    exports:
+      typescript: [MfaService.startEnrollment]
+      rust: [MfaService::start_enrollment]
+      go: [MFAService.StartEnrollment]
+  mfa.confirm_enrollment:
+    summary: Confirm the pending secret with a code and issue recovery codes.
+    args: [user, code]
+    result: [confirmed, recovery_codes]
+    exports:
+      typescript: [MfaService.confirmEnrollment]
+      rust: [MfaService::confirm_enrollment]
+      go: [MFAService.ConfirmEnrollment]
+  mfa.verify:
+    summary: Check a TOTP or recovery code; method is null, totp or recovery.
+    args: [user, code, method]
+    result: [valid, reason, method, remaining_recovery_codes]
+    exports:
+      typescript: [MfaService.verify]
+      rust: [MfaService::verify]
+      go: [MFAService.Verify]
+  mfa.regenerate_recovery_codes:
+    summary: Replace every recovery code.
+    args: [user]
+    result: [recovery_codes]
+    exports:
+      typescript: [MfaService.regenerateRecoveryCodes]
+      rust: [MfaService::regenerate_recovery_codes]
+      go: [MFAService.RegenerateRecoveryCodes]
+  mfa.disable:
+    summary: Remove TOTP and recovery codes.
+    args: [user]
+    result: []
+    exports:
+      typescript: [MfaService.disable]
+      rust: [MfaService::disable]
+      go: [MFAService.Disable]
+  mfa.status:
+    summary: none, pending or active.
+    args: [user]
+    result: [status]
+    exports:
+      typescript: [MfaService.enrollmentStatus]
+      rust: [MfaService::enrollment_status]
+      go: [MFAService.Status]
+
+# Event types the phase-1 scenarios observe, with their canonical fields
+# (besides `type`). `optional` fields may be absent; a language without
+# optional values serialises its documented absent value (Go's zero value) as
+# absent. Any other field is a mismatch.
+# The fault points every harness wraps (HARNESS.md, "Identity faults"). A
+# harness answers 400 to a fault at any other point, and `info` lists these.
+fault_points:
+  - users.create
+  - users.find_by_identifier
+  - users.find_by_email
+  - users.email_of
+  - users.get_credential
+  - users.set_credential
+  - users.replace_credential
+  - users.reset_credential
+  - users.mark_email_verified
+  - users.get_legacy_credential
+  - users.clear_legacy_credential
+  - lockout_store.get
+  - lockout_store.increment
+  - lockout_store.lock
+  - lockout_store.release
+  - lockout_store.clear
+  - rate_store.increment
+  - rate_store.reset
+  - mfa_store.confirm
+  - mfa_store.rotate_recovery
+  - mfa_store.advance
+  - mfa_store.spend_recovery
+  - mfa_store.disable
+  - mfa_store.get
+
+events:
+  sign_up: { fields: [user_id] }
+  sign_in.succeeded: { fields: [user_id, identifier] }
+  sign_in.failed: { fields: [identifier, reason], optional: [user_id] }
+  sign_in.rate_limited: { fields: [identifier, retry_after_ms, enforced] }
+  sign_in.locked: { fields: [user_id, identifier, enforced] }
+  lockout: { fields: [user_id, identifier, failures, enforced], optional: [locked_until_ms] }
+  mfa.enrollment.confirmed: { fields: [user_id] }
+  mfa.verify.succeeded: { fields: [user_id, method], optional: [remaining_recovery_codes] }
+  mfa.verify.failed: { fields: [user_id, reason] }
+  mfa.verify.rate_limited: { fields: [user_id, retry_after_ms, enforced] }
+  mfa.recovery_codes.regenerated: { fields: [user_id] }
+  mfa.disabled: { fields: [user_id] }

@@ -270,6 +270,118 @@ client. A client that refuses private-network addresses MAY reach the
 configured issuer and `api_upstream` origins on loopback, and MUST keep
 refusing every other private address.
 
+## Identity harness control API
+
+The identity harness drives the language's identity library (sign-in,
+lockout, rate limits, MFA) through named operations instead of HTTP routes,
+so scenarios in `identity-scenarios/` exercise library behaviour that has no
+route of its own. It follows the process rules above and answers `503
+not_seeded` to calls until the first `configure`. Control requests are `POST`
+with a JSON body:
+
+| Path | Body | Answer |
+| --- | --- | --- |
+| `/__conformance/identity/configure` | see below | `204`, or `400` `{ "error": "invalid_request", "error_description": ... }` for a field it does not know or a setting it cannot honour |
+| `/__conformance/identity/reset` | none | `204`; drops every service, store, event and fault, and sets the clock back to `1000000000000` ms |
+| `/__conformance/identity/faults` | `{ "<point>": <fault>, ... }` | `204`; replaces the armed faults and their hit counts mid-scenario. `400` as for `configure` |
+| `GET /__conformance/identity/faults` | none | `{ "fired": { "<point>": <n>, ... } }`: how many times each armed fault applied since it was armed |
+| `/__conformance/identity/call` | `{ "op", "args" }` | `200` with one answer (below); `404 unknown_op` for an op the harness does not serve |
+| `/__conformance/identity/batch` | `{ "calls": [ { "op", "args" }, ... ] }` | `200` `{ "answers": [...] }`, the calls run one after another in order |
+| `/__conformance/identity/parallel` | `{ "calls": [...] }` | `200` `{ "answers": [...] }` in request order; every call starts before any is awaited, and answers carry no `events` |
+| `/__conformance/clock` | `{ "set_ms" }` or `{ "advance_ms" }` | `200` `{ "now_ms" }`. Identity clocks count milliseconds, because lockout and TOTP need sub-second steps; a body without the `_ms` suffix is `400` |
+| `GET /__conformance/info` | none | `{ "language": "<name>", "role": "identity", "ops": [...], "fault_points": [...] }` |
+
+An answer is `{ "ok": <result> }` or `{ "error": { "code", "status",
+"retry_after_ms"? } }`, plus `events` (the identity and MFA events the call
+emitted, in order), `waited_ms` (what the failed-sign-in floor asked the
+injected sleeper for), `before_answers` (see Faults) and `now_ms`. `status`
+comes from the library's own code-to-status function (TypeScript
+`identityErrorStatus`, Rust `IdentityErrorCode::status`, Go
+`AccountError.HTTPStatus`). A failure that is not an identity error answers
+`{ "code": "unexpected" }` with nothing else, so a raw message never reaches
+the runner.
+
+`conformance/identity-ops.yaml` is the operation list: each op's arguments,
+its exact result fields, and the public export it calls in each language.
+Event field sets are listed there too. The runner refuses a result or event
+with a missing or extra field, and its own tests check that each harness's
+source names every export listed for its language.
+
+**The adapter only renames and serialises.** Each op calls the export the
+ops file names, through the library's public constructors, with no defaults,
+retries or error conversion beyond `unexpected`. Results and events use
+snake_case fields; times are epoch milliseconds under `*_ms` names, durations
+are milliseconds, and an absent time is `null`. Secrets in results (TOTP
+secrets, provisioning URIs, recovery codes) are exposed, because the runner
+needs them as inputs.
+
+`configure` builds every service anew. A field it leaves out stays at the
+library default; the harness MUST NOT pick its own value:
+
+- `password`: `{ iterations }`. The one exception to the defaults rule: the
+  runner sends `{ iterations: 10 }` unless a scenario sets `password: null`,
+  so runs stay fast. `defaults.yaml` runs without it.
+- `lockout`: `{ max_attempts, lock_duration_ms, store: { ttl_ms,
+  max_entries } }` turns account lockout on in the identity service. The
+  `lockout.*` ops always use a default lockout over the same store, with these
+  settings when given.
+- `rate_limit`: `{ limit, window_ms }` for the limiter the `rate.*` ops use.
+- `rate_limits`: `{ default, sign_in }`, each `{ limit, window_ms }`, passed
+  to the identity service.
+- `log_only`: the identity service's log-only protection mode.
+- `failed_sign_in_floor_ms`.
+- `mfa`: `{ recovery_code_count, totp: { algorithm, digits, period_ms },
+  rate_limit, log_only }`. The MFA service is always built; this changes its
+  settings.
+- `faults`: as for the faults endpoint.
+
+A duration or count that takes `"unbounded"` (`lock_duration_ms`, `ttl_ms`,
+`max_entries`, `window_ms`) means the largest the language allows: TypeScript
+`Infinity`, Rust `None` or `Duration::MAX`, Go the maximum value.
+
+### Identity faults
+
+A fault point is `<store>.<method>` on the stores the harness wraps, listed
+under `fault_points` in `identity-ops.yaml`; `info` names the same list:
+`users.<method>` for every user-store method, `lockout_store.{get, increment,
+lock, release, clear}`, `rate_store.{increment, reset}`, and semantic MFA
+points that each language maps onto its own store writes:
+`mfa_store.confirm` (the write that activates an enrollment),
+`mfa_store.rotate_recovery` (replacing recovery codes outside a confirm),
+`mfa_store.advance` (recording the last used TOTP step),
+`mfa_store.spend_recovery`, `mfa_store.disable` (the write that starts
+removing MFA) and `mfa_store.get`.
+
+A fault is `{ plain, error, refuse, after, times, before, optional }`. `plain: true`
+throws a non-identity error; `error: <code>` throws that identity error;
+`refuse: true` makes `lockout_store.lock` answer "not locked" without
+failing. `after` skips that many hits first and `times` limits how many hits
+the fault applies to. `before` is a list of `{ call, args }` and `{ clock }`
+steps that run when the fault fires, before it fails or lets the real method
+continue: that is how scenarios interleave a reset or a second attempt inside
+a lockout write. While its own `before` steps run, a fault point is disarmed,
+and `after` and `times` count only outer hits. Each `before` call's answer,
+with its own `events`, goes into the outer answer's `before_answers`; the
+outer `events` hold only the outer call's events. A `before` clock change
+persists.
+
+`configure` and `faults` answer `400` for a point the harness does not wrap,
+an unknown fault field, a `before` call to an op it does not serve, or a
+`before` clock step that is not exactly one of `set_ms` or a positive
+`advance_ms`, so an armed fault can never be a silent no-op. Each entry in
+`before_answers` names its `op`, and the runner checks its fields against
+that op. Before faults are replaced and at the end of every scenario, the
+runner reads `GET /__conformance/identity/faults` and fails the scenario if
+an armed fault never applied, unless the fault says `optional: true`.
+
+Scenarios on `parallel` may only use matchers over the whole set of answers
+(`sorted`, `count_where`), never a position.
+
+A scenario a language cannot run goes in
+`conformance/identity-exclusions/<language>.yaml` as `{ id, reason }`; the
+runner fails any other scenario whose op is missing or whose `configure` is
+refused.
+
 ## Versioning
 
 This contract is versioned with the suite. A change that a harness must
