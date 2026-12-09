@@ -22,8 +22,10 @@ import threading
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final, cast
+from urllib.parse import parse_qsl, urlsplit
 
+from ada_url import URLSearchParams
 from aiohttp import web
 
 from udibo.oauth2.clock import epoch_milliseconds
@@ -56,6 +58,15 @@ from udibo.oauth2.identity import (
     TokenFlowService,
     identity_error_status,
 )
+from udibo.oauth2.identity.external import (
+    ExternalAuthError,
+    ExternalAuthFlow,
+    ExternalConnector,
+    StoredExternalAuthTransient,
+    oidc_provider,
+    restore_external_auth_transient,
+    stored_external_auth_transient,
+)
 from udibo.oauth2.identity.mfa import (
     MemoryMfaStore,
     MfaMethod,
@@ -67,6 +78,10 @@ from udibo.oauth2.identity.mfa import (
 from udibo.oauth2.identity.migration import PasswordNotCheckedError, Pbkdf2Verifier
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.testing import ManualClock
+from udibo.oauth2.transport import AiohttpTransport, HttpLimits, RequestRefusedError
+
+if TYPE_CHECKING:
+    from udibo.oauth2.http import Request, Response
 
 START_MS: Final = 1_000_000_000_000
 UNBOUNDED: Final = "unbounded"
@@ -106,7 +121,17 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "legacy",
         "mfa",
         "mail",
+        "external",
         "faults",
+    ),
+    "external": (
+        "provider",
+        "issuer",
+        "client_id",
+        "client_secret",
+        "scopes",
+        "max_transient_age_ms",
+        "upstream",
     ),
     "mail": ("codes",),
     "mail.codes": ("digits", "ttl_ms", "max_attempts"),
@@ -198,7 +223,12 @@ def event_json(event: object) -> JsonObject:
 
 
 def error_json(error: BaseException) -> JsonObject:
-    """The outermost error: an identity error by code and status, anything else ``unexpected``."""
+    """The outermost error: identity by code and status, external by code and message.
+
+    Anything else is ``unexpected``.
+    """
+    if isinstance(error, ExternalAuthError):
+        return {"code": str(error.code), "message": error.message}
     if type(error) is not IdentityError:
         return {"code": "unexpected"}
     out: JsonObject = {"code": str(error.code), "status": identity_error_status(error.code)}
@@ -576,6 +606,36 @@ def _delivery(harness: Harness) -> DeliveryHooks:
 # State ---------------------------------------------------------------------------
 
 
+class _UpstreamTransport:
+    """Sends each ``https://<host>`` request to the fake upstream mapped for that host.
+
+    The original host goes in ``x-forwarded-host``. It rewrites scheme and
+    authority only and adds no limit of its own: the library's limits pass
+    through to the inner transport, which never follows a redirect. Any other
+    URL is recorded and refused, and the runner fails the scenario.
+    """
+
+    def __init__(self, harness: Harness, upstream: dict[str, str]) -> None:
+        self._harness = harness
+        self._upstream = upstream
+
+    async def send(self, request: Request, limits: HttpLimits, /) -> Response:
+        original = urlsplit(request.url)
+        target = self._upstream.get(original.netloc) if original.scheme == "https" else None
+        if target is None:
+            self._harness.unmapped.append(request.url)
+            raise RequestRefusedError(
+                f"no fake upstream stands in for {original.scheme}://{original.netloc}"
+            )
+        path = original.path + (f"?{original.query}" if original.query else "")
+        headers = [(name, value) for name, value in request.headers if name != "x-forwarded-host"]
+        headers.append(("x-forwarded-host", original.netloc))
+        rewritten = dataclasses.replace(
+            request, url=target.rstrip("/") + path, headers=tuple(headers)
+        )
+        return await self._harness.upstream_transport().send(rewritten, limits)
+
+
 class State:
     """Every service and store one ``configure`` builds."""
 
@@ -669,6 +729,63 @@ class State:
         self.service: IdentityService[HarnessUser] = IdentityService(**options)
         self.mfa_store = MemoryMfaStore()
         self.mfa = self._mfa_service(_section(config, "mfa") or {}, limiter)
+        self.external: ExternalAuthFlow | None = None
+        self.external_refusal: ExternalAuthError | None = None
+        self.transients: dict[str, str] = {}
+        external = _section(config, "external")
+        if external is not None:
+            try:
+                self.external = self._external(external)
+            except ExternalAuthError as error:
+                self.external_refusal = error
+
+    def _external(self, config: JsonObject) -> ExternalAuthFlow:
+        """The ``external`` setting: one provider whose every request goes to a fake upstream."""
+        clock = self.harness.clock
+        upstream: object = config.get("upstream") or {}
+        if not isinstance(upstream, dict):
+            raise ValueError("external.upstream must map hosts to fake upstream URLs")
+        transport = _UpstreamTransport(self.harness, cast("dict[str, str]", upstream))
+        if config.get("provider") != "oidc":
+            raise ValueError(f"external.provider {config.get('provider')} is not served")
+        if not isinstance(config.get("issuer"), str):
+            raise ValueError("external.issuer goes with provider: oidc")
+        options: JsonObject = {
+            "issuer": config["issuer"],
+            "client_id": _str(config.get("client_id")),
+            "transport": transport,
+            "clock": clock,
+        }
+        if config.get("client_secret") is not None:
+            options["client_secret"] = _str(config["client_secret"])
+        if config.get("scopes") is not None:
+            options["scopes"] = [_str(scope) for scope in config["scopes"]]
+        provider: ExternalConnector = oidc_provider(**options)
+        flow_options: JsonObject = {"provider": provider, "clock": clock}
+        if config.get("max_transient_age_ms") is not None:
+            flow_options["max_transient_age"] = _int(config["max_transient_age_ms"]) * _MS
+        return ExternalAuthFlow(**flow_options)
+
+    def external_flow(self) -> ExternalAuthFlow:
+        """The configured flow, or what building it threw."""
+        if self.external_refusal is not None:
+            raise self.external_refusal
+        if self.external is None:
+            raise BadArgsError("configure external first")
+        return self.external
+
+    def keep(self, stored: str) -> str:
+        """Keep a stored transient under a fresh handle."""
+        handle = f"transient-{len(self.transients) + 1}"
+        self.transients[handle] = stored
+        return handle
+
+    def stored(self, handle: str) -> str:
+        """The stored transient a handle names."""
+        stored = self.transients.get(handle)
+        if stored is None:
+            raise BadArgsError(f"no transient {handle}")
+        return stored
 
     def _mfa_service(
         self, mfa: JsonObject, limiter: Callable[[JsonObject], DefaultRateLimiter]
@@ -788,6 +905,9 @@ OP_ARGS: Final[dict[str, tuple[str, ...]]] = {
     "consume_sign_in_link": ("token", "nonce", "require_binding"),
     "request_sign_in_code": ("email",),
     "verify_sign_in_code": ("email", "code"),
+    "external.start": ("redirect_uri", "scopes", "prompt"),
+    "external.finish": ("params", "transient"),
+    "external.alter_transient": ("transient", "set"),
 }
 
 
@@ -923,6 +1043,94 @@ async def _verify_sign_in_code(state: State, args: JsonObject) -> object:
     if result is None:
         return {"status": "invalid"}
     return {"status": "success", "user_id": result.user_id}
+
+
+def _split_url(raw: str) -> JsonObject:
+    """An authorization URL as origin, path and query; a repeated query name reads as a list."""
+    url = urlsplit(raw)
+    query: JsonObject = {}
+    for key, value in parse_qsl(url.query, keep_blank_values=True):
+        current = query.get(key)
+        if current is None:
+            query[key] = value
+        elif isinstance(current, list):
+            cast("list[str]", current).append(value)
+        else:
+            query[key] = [current, value]
+    return {"origin": f"{url.scheme}://{url.netloc}", "path": url.path, "query": query}
+
+
+def _callback_params(value: object) -> URLSearchParams:
+    """Callback parameters from a map whose list values repeat the name, in order."""
+    if not isinstance(value, dict):
+        raise BadArgsError("params must map names to strings or lists of strings")
+    params = URLSearchParams("")
+    for key, inner in cast("JsonObject", value).items():
+        for item in cast("list[object]", inner) if isinstance(inner, list) else [inner]:
+            params.append(key, _str(item))
+    return params
+
+
+_STORED_NAMES: Final = {
+    "redirectUri": "redirect_uri",
+    "createdAt": "created_at",
+    "codeVerifier": "code_verifier",
+}
+
+
+async def _external_start(state: State, args: JsonObject) -> object:
+    scopes: object = args["scopes"]
+    prompt: object = args["prompt"]
+    started = await state.external_flow().start(
+        redirect_uri=_str(args["redirect_uri"]),
+        scopes=None
+        if scopes is None
+        else [
+            _str(scope)
+            for scope in (cast("list[object]", scopes) if isinstance(scopes, list) else [scopes])
+        ],
+        prompt=None if prompt is None else _str(prompt),
+    )
+    return {
+        "url": _split_url(started.url),
+        "transient": state.keep(json.dumps(stored_external_auth_transient(started.transient))),
+    }
+
+
+async def _external_finish(state: State, args: JsonObject) -> object:
+    flow = state.external_flow()
+    stored = cast("StoredExternalAuthTransient", json.loads(state.stored(_str(args["transient"]))))
+    profile = await flow.finish(
+        params=_callback_params(args["params"]),
+        transient=restore_external_auth_transient(stored),
+    )
+    return {
+        "provider": profile.provider,
+        "subject": profile.subject,
+        "email": profile.email,
+        "email_verified": profile.email_verified,
+        "name": profile.name,
+        "given_name": profile.given_name,
+        "family_name": profile.family_name,
+        "picture": profile.picture,
+        "raw": dict(profile.raw),
+    }
+
+
+async def _external_alter_transient(state: State, args: JsonObject) -> object:
+    """Change stored-form fields; the op names them as TypeScript stores them, times in ms."""
+    changes = args["set"]
+    if not isinstance(changes, dict):
+        raise BadArgsError("set must map stored-form fields to values")
+    stored = cast("JsonObject", json.loads(state.stored(_str(args["transient"]))))
+    for key, value in cast("JsonObject", changes).items():
+        name = _STORED_NAMES.get(key, key)
+        stored[name] = (
+            _at(value).isoformat()
+            if name == "created_at" and isinstance(value, int) and not isinstance(value, bool)
+            else value
+        )
+    return {"transient": state.keep(json.dumps(stored))}
 
 
 async def _sign_up(state: State, args: JsonObject) -> object:
@@ -1101,6 +1309,9 @@ OPS: Final[dict[str, Op]] = {
     "mfa.regenerate_recovery_codes": _mfa_regenerate_recovery_codes,
     "mfa.disable": _mfa_disable,
     "mfa.status": _mfa_status,
+    "external.start": _external_start,
+    "external.finish": _external_finish,
+    "external.alter_transient": _external_alter_transient,
 }
 
 FAULT_POINTS: Final = (
@@ -1214,6 +1425,14 @@ class Harness:
     waited: timedelta | None = None
     befores: list[JsonObject] | None = None
     broken: str | None = None
+    unmapped: list[str] = field(default_factory=list[str])
+    transport: AiohttpTransport | None = None
+
+    def upstream_transport(self) -> AiohttpTransport:
+        """The one transport every fake upstream request goes through, opened on first use."""
+        if self.transport is None:
+            self.transport = AiohttpTransport(allow_private_network=True)
+        return self.transport
 
     def set_faults(self, faults: JsonObject) -> None:
         """Replace the armed faults and their counts."""
@@ -1310,6 +1529,9 @@ class Harness:
             if record:
                 waited = self.waited or timedelta(0)
                 self.sink, self.outbox, self.befores, self.waited = previous
+        if self.unmapped:
+            answer["unmapped"] = self.unmapped
+            self.unmapped = []
         if record:
             answer["events"] = events
             answer["outbox"] = outbox

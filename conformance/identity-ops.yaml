@@ -13,13 +13,12 @@
 # must list its events as an array, so an extra or duplicated event fails.
 version: 1
 # Languages whose harness serves every op; no op may be pending in them.
-complete_languages: [typescript, rust, go]
+complete_languages: [typescript, rust, go, python]
 # The exact number of ops pending in each language, and of scenarios that
 # skip because they call one. Change the numbers in the same change as the
 # pending entries; they only ever go down. A port's tracking issue carries
 # its numbers, and a port is not at parity while either is above zero.
-pending_ceiling:
-  python: { ops: 3, scenarios: 85 }
+pending_ceiling: {}
 ops:
   users.get:
     summary: >-
@@ -399,7 +398,7 @@ ops:
       typescript: [ExternalAuthFlow.start]
       rust: [ExternalAuthFlow::start]
       go: [Flow.Start]
-    pending: { python: "The Python port has no external sign-in connectors yet." }
+      python: [ExternalAuthFlow.start]
   external.finish:
     exact_events: true
     exact_upstream: true
@@ -414,7 +413,7 @@ ops:
       typescript: [ExternalAuthFlow.finish]
       rust: [ExternalAuthFlow::finish]
       go: [Flow.Finish]
-    pending: { python: "The Python port has no external sign-in connectors yet." }
+      python: [ExternalAuthFlow.finish]
   external.alter_transient:
     summary: >-
       Change fields of a stored transient, as an app's own storage could, and
@@ -423,8 +422,7 @@ ops:
       codeVerifier) to new values. Calls no library export.
     args: [transient, set]
     result: [transient]
-    exports: { typescript: [], rust: [], go: [] }
-    pending: { python: "The Python port has no external sign-in connectors yet." }
+    exports: { typescript: [], rust: [], go: [], python: [] }
 
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without

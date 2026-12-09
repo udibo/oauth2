@@ -103,7 +103,7 @@ describe("ops pending in a language", () => {
   });
   it("are never in a complete language", () => {
     const complete = new Set(ops.complete_languages ?? []);
-    expect([...complete].sort()).toEqual(["go", "rust", "typescript"]);
+    expect([...complete].sort()).toEqual(["go", "python", "rust", "typescript"]);
     const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
       Object.keys(spec.pending ?? {})
         .filter((language) => complete.has(language))
