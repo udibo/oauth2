@@ -77,6 +77,27 @@ describe("runTokenRotationContractTests revokeByUser", () => {
   });
 });
 
+describe("runTokenRotationContractTests tombstone visibility", () => {
+  it("fails a store whose rotate makes the claim visible before the rotated-out tombstone", async () => {
+    const run = await runSuiteInChild(
+      "src/testing/contract/_test_late_tombstone_rotation.ts",
+    );
+    const failed = run.tests.filter((test) => test.status === "failed");
+
+    expect(
+      run.exitCode,
+      `the suite must fail this store:\n${run.output}`,
+    ).not.toBe(0);
+    expect(failed.map((test) => test.fullName)).toStrictEqual([
+      "a store whose rotate claims the parent before its insert but writes the tombstone after it leaves no live member when the user's tokens are revoked while a rotation is in flight",
+      "a store whose rotate claims the parent before its insert but writes the tombstone after it leaves no live member when the rotated-out token is revoked while its rotation is in flight",
+    ]);
+    expect(failed[1].failureMessages.join("\n")).toContain(
+      "is visible to getRevokedRefreshToken",
+    );
+  });
+});
+
 describe("runTokenRotationContractTests with makeFamilyId", () => {
   it("fails a fam_<n> store whose rotate takes no family lock", async () => {
     const run = await runSuiteInChild(
@@ -87,6 +108,7 @@ describe("runTokenRotationContractTests with makeFamilyId", () => {
       "leaves no live member when the family is revoked while a rotation is in flight",
       "leaves no live member when the code that issued the family is replayed while a rotation is in flight",
       "leaves no live member when the user's tokens are revoked while a rotation is in flight",
+      "leaves no live member when the rotated-out token is revoked while its rotation is in flight",
       "answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
       "leaves the parent live and persists nothing when the successor cannot be persisted",
       "rolls the claim back when the insert fails after it",
@@ -121,6 +143,7 @@ describe("runTokenRotationContractTests with default options", () => {
       "leaves no live member when the family is revoked while a rotation is in flight",
       "leaves no live member when the code that issued the family is replayed while a rotation is in flight",
       "leaves no live member when the user's tokens are revoked while a rotation is in flight",
+      "leaves no live member when the rotated-out token is revoked while its rotation is in flight",
       "refuses a second rotation that starts while the first is held after its claim",
       "answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
       "does not hold a rotation in another family behind a held one",
@@ -160,6 +183,7 @@ describe("runTokenRotationContractTests catches a store whose racing call arrive
         "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the family is revoked while a rotation is in flight",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the code that issued the family is replayed while a rotation is in flight",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the user's tokens are revoked while a rotation is in flight",
+        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the rotated-out token is revoked while its rotation is in flight",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves the parent live and persists nothing when the successor cannot be persisted",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late rolls the claim back when the insert fails after it",

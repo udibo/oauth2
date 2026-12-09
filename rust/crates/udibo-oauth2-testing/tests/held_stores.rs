@@ -81,7 +81,8 @@ enum Fault {
     Unwired,
     /// Takes no lock, so its claim is invisible until it commits.
     Unlocked,
-    /// Claims first and keeps the claim when the insert fails.
+    /// Claims first, as a plain revocation with no `rotated_at`, and keeps
+    /// the claim when the insert fails.
     Burns,
     /// Claims first, and its `revoke_code` takes no lock, so a replay misses
     /// the token still being inserted.
@@ -430,6 +431,17 @@ fn failed_insert_cases_fail_a_store_that_keeps_its_claim() {
     ] {
         assert!(failure.is_some());
     }
+}
+
+#[test]
+fn revoke_case_fails_a_store_whose_claim_leaves_no_rotated_out_tombstone() {
+    let failure = fails!(Burns, token_rotation::leaves_no_live_member_revoke);
+    assert!(
+        failure
+            .as_deref()
+            .is_some_and(|message| message.contains("visible to get_revoked_refresh_token")),
+        "{failure:?}"
+    );
 }
 
 #[test]

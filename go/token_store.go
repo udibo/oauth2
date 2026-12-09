@@ -187,7 +187,11 @@ type DeviceCodeTokenStore interface {
 }
 
 // RefreshTokenStore rotates refresh tokens atomically and answers replay
-// questions.
+// questions. Rotate makes the rotated-out tombstone, stamped with RotatedAt,
+// visible no later than its claim, and a Revoke racing a Rotate of the same
+// refresh token either removes it before the claim or answers false only once
+// that tombstone is visible, so a caller that falls back to the tombstone can
+// still revoke the family.
 type RefreshTokenStore interface {
 	TokenStore
 	Rotate(ctx context.Context, current string, next Token) (bool, error)

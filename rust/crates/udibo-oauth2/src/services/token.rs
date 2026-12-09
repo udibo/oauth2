@@ -84,6 +84,13 @@ pub trait TokenStore<T: OAuth2Types>: TokenReader<T> {
     ///
     /// **Compare and delete atomically**, as for
     /// [`AuthorizationCodeService::revoke`](super::AuthorizationCodeService::revoke).
+    ///
+    /// A revoke racing a rotation of the same refresh token must either
+    /// remove it before the rotation claims it, or answer `false` only once
+    /// the rotated-out tombstone is visible through
+    /// [`get_revoked_refresh_token`](Self::get_revoked_refresh_token): the
+    /// revocation endpoint then revokes the family, which it cannot find
+    /// otherwise.
     async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError>;
 
     /// A revoked or rotated-out refresh token, kept so the refresh grant can
@@ -205,7 +212,8 @@ pub trait DeviceCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
 #[async_trait]
 pub trait RefreshTokenStore<T: OAuth2Types>: TokenStore<T> {
     /// Claims `current` and saves `next` as one step, stamping the
-    /// rotated-out tombstone with its rotation time. Answers `None`, saving
+    /// rotated-out tombstone with its rotation time and making it visible no
+    /// later than the claim. Answers `None`, saving
     /// nothing, when `current` is no longer live or either token's family
     /// was revoked.
     ///

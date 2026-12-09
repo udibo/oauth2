@@ -1,6 +1,10 @@
 package contracttest
 
-import "github.com/udibo/oauth2/go"
+import (
+	"fmt"
+
+	"github.com/udibo/oauth2/go"
+)
 
 // A memory transaction has no externally visible intermediate claim. Start
 // both operations together, as the shared non-pausable adapter profile does.
@@ -48,6 +52,28 @@ func rotationRaces(run tokenTest) {
 			f.live(n, false)
 		})
 	}
+	run("leaves-no-live-member-revoke", func(f *tokenCase) {
+		for _, rotateFirst := range []bool{false, true} {
+			family := fmt.Sprintf("family-%t", rotateFirst)
+			v, n := f.token("parent-"+family, family), f.token("next-"+family, family)
+			f.save(v)
+			if rotateFirst {
+				f.rotate(v, n, true)
+			}
+			ok, err := revokeLikeTheEndpoint(f, v.Refresh.Value.Expose())
+			if err != nil {
+				f.t.Fatal(err)
+			}
+			if !ok {
+				f.t.Fatal("revoking a rotated-out token found neither the live token nor its tombstone with RotatedAt and its family, so the family was never revoked")
+			}
+			if !rotateFirst {
+				f.rotate(v, n, false)
+			}
+			f.live(v, false)
+			f.live(n, false)
+		}
+	})
 	run("does-not-hold-rotation-another", func(f *tokenCase) {
 		a, b := f.token("a", "a"), f.token("b", "b")
 		nextA, nextB := f.token("next-a", "a"), f.token("next-b", "b")
@@ -93,4 +119,19 @@ func raceStoreCalls(a, b func() (bool, error)) [2]storeCallResult {
 	close(start)
 	ok, err := b()
 	return [2]storeCallResult{<-first, {ok, err}}
+}
+
+// revokeLikeTheEndpoint revokes the parent as the TypeScript, Rust and Python
+// revocation endpoints do (Go's own endpoint revokes a live token's family
+// directly): a revoke that finds the token already rotated out must see its
+// tombstone, with RotatedAt and its family, so the family can be revoked.
+func revokeLikeTheEndpoint(f *tokenCase, value string) (bool, error) {
+	if ok, err := f.store.Revoke(f.ctx, value, oauth2.RefreshTokenHint); ok || err != nil {
+		return ok, err
+	}
+	spent, err := f.store.GetRevokedRefreshToken(f.ctx, value)
+	if err != nil || spent == nil || spent.Refresh == nil || spent.Refresh.RotatedAt == nil || spent.Refresh.FamilyID == "" {
+		return false, err
+	}
+	return f.store.RevokeFamily(f.ctx, spent.Refresh.FamilyID)
 }

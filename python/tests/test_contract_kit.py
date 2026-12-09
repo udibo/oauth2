@@ -500,6 +500,7 @@ def test_fails_a_rotation_that_commits_into_a_family_revoked_while_held(
             "test_family_revoked_during_a_rotation",
             "test_code_replayed_during_a_rotation",
             "test_users_tokens_revoked_during_a_rotation",
+            "test_rotated_out_token_revoked_during_a_rotation",
             "test_answers_a_replay_during_a_held_rotation_without_revoking_the_family",
             "test_rolls_the_claim_back_when_the_insert_fails",
         ],
@@ -772,8 +773,48 @@ def test_fails_a_rotation_that_checks_its_parent_without_a_family_lock(
                 return services(Unlocked, barriers)
         """,
         [
+            "test_rotated_out_token_revoked_during_a_rotation",
             "test_refuses_a_second_rotation_while_the_first_is_held",
             "test_answers_a_replay_during_a_held_rotation_without_revoking_the_family",
+        ],
+        _ROTATION_PRELUDE,
+    )
+
+
+def test_fails_a_rotation_that_writes_its_tombstone_after_the_claim(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class LateTombstone(LockingRotationStore):
+            async def rotate(self, current, successor, /):
+                digest = sha256_hash(current.refresh_token.expose())
+                family = self._family_of(current.refresh_token.expose())
+                async with self.families.hold_all({family, successor.family_id or ""}):
+                    prepared = self._prepare(successor)
+                    stored = self._by_refresh.pop(digest, None)
+                    if stored is None:
+                        return None
+                    self._by_access.pop(stored.access_token_hash, None)
+                    try:
+                        await self.barriers.after_claim()
+                    except BaseException:
+                        self._by_refresh[digest] = stored
+                        self._by_access[stored.access_token_hash] = stored
+                        raise
+                    stored.rotated_at = self._clock.now()
+                    self._revoked[digest] = stored
+                    self._store(prepared)
+                    return successor
+
+        class TestBroken(TestLockingTokenRotation):
+            async def make_services(self, barriers):
+                return services(LateTombstone, barriers)
+        """,
+        [
+            "test_users_tokens_revoked_during_a_rotation",
+            "test_rotated_out_token_revoked_during_a_rotation",
         ],
         _ROTATION_PRELUDE,
     )
@@ -798,6 +839,7 @@ def test_fails_a_rotation_that_leaves_the_barrier_unwired(pytester: pytest.Pytes
             "test_family_revoked_during_a_rotation",
             "test_code_replayed_during_a_rotation",
             "test_users_tokens_revoked_during_a_rotation",
+            "test_rotated_out_token_revoked_during_a_rotation",
             "test_refuses_a_second_rotation_while_the_first_is_held",
             "test_answers_a_replay_during_a_held_rotation_without_revoking_the_family",
             "test_does_not_hold_another_familys_rotation",

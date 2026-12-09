@@ -52,6 +52,11 @@ public interface TokenStore<C extends Client, U extends User> extends TokenReade
    * tombstone for {@link #getRevokedRefreshToken}, and its access token ends with it. Compare and
    * delete atomically, as for {@link AuthorizationCodeService#revoke}.
    *
+   * <p>A revoke racing a {@link RefreshTokenStore#rotate} of the same refresh token either removes
+   * it before the rotation claims it, or answers {@code false} only once the rotated-out tombstone
+   * is visible through {@link #getRevokedRefreshToken}, so a caller that falls back to the
+   * tombstone, as a revocation endpoint does, can still revoke the family.
+   *
    * @param value the token, unauthenticated input
    * @param tokenType which kind it is
    * @return whether this call removed it
