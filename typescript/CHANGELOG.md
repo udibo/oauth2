@@ -1,3 +1,9 @@
+## [0.117.1](https://github.com/udibo/oauth2/compare/0.117.0...0.117.1) (2026-12-09)
+
+### Bug Fixes
+
+* **identity:** align external ID token, JWKS and UserInfo checks ([#934](https://github.com/udibo/oauth2/issues/934)) ([dd0b9f4](https://github.com/udibo/oauth2/commit/dd0b9f49d8d71bc9b7e429d21cb34feba64b6f92))
+
 ## [0.117.0](https://github.com/udibo/oauth2/compare/0.116.1...0.117.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
