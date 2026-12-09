@@ -1,3 +1,16 @@
+## [0.121.0](https://github.com/udibo/oauth2/compare/0.120.0...0.121.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** PasskeyService throws a TypeError from every start and finish call when relyingParty.origins holds an origin that is not a serialised https origin (or http on localhost) whose host is the RP ID or a subdomain of it. Rust PasskeyRelyingParty::new returns PasskeyConfigError::Origin for it. See "Passkey origins must be on the RP ID" in docs/upgrade-to-1.0.md.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZeoUuKbrCeFu13Wn2QU
+
+### Bug Fixes
+
+* **identity:** passkey ceremony vectors and one relying-party origin rule across languages ([#974](https://github.com/udibo/oauth2/issues/974)) ([c2de515](https://github.com/udibo/oauth2/commit/c2de515ae7ddd71d030ed658693fcc631acb0118))
+
 ## [0.120.0](https://github.com/udibo/oauth2/compare/0.119.1...0.120.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
