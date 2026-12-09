@@ -48,6 +48,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		AllowPrivateNetwork *bool                   `json:"allow_private_network"`
 		DPoP                bool                    `json:"dpop"`
 		TimeoutMS           int                     `json:"timeout_ms"`
+		DeviceCode          string                  `json:"device_code"`
+		Interval            int64                   `json:"interval"`
+		Endpoints           *struct {
+			Authorization, Token, JWKS string
+			DeviceAuthorization        string `json:"device_authorization"`
+		} `json:"endpoints"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&input); err != nil {
 		http.Error(w, "invalid harness input", 400)
@@ -89,7 +95,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 			}
-			h.client, err = oauth2.NewDirectClient(oauth2.DirectClientOptions{DisallowPrivateNetwork: input.AllowPrivateNetwork != nil && !*input.AllowPrivateNetwork, DPoPKey: key, Issuer: input.Issuer, ClientID: input.ClientID, ClientSecret: input.ClientSecret, TokenEndpointAuthMethod: input.AuthMethod, Clock: func() time.Time { return time.Unix(h.seconds.Load(), 0) }, AllowLoopbackHTTP: true, HTTPClient: &http.Client{Timeout: time.Duration(input.TimeoutMS) * time.Millisecond}})
+			options := oauth2.DirectClientOptions{DisallowPrivateNetwork: input.AllowPrivateNetwork != nil && !*input.AllowPrivateNetwork, DPoPKey: key, Issuer: input.Issuer, ClientID: input.ClientID, ClientSecret: input.ClientSecret, TokenEndpointAuthMethod: input.AuthMethod, Clock: func() time.Time { return time.Unix(h.seconds.Load(), 0) }, AllowLoopbackHTTP: true, HTTPClient: &http.Client{Timeout: time.Duration(input.TimeoutMS) * time.Millisecond}}
+			if fixed := input.Endpoints; fixed != nil {
+				options.AuthorizationEndpoint, options.TokenEndpoint, options.DeviceAuthorizationEndpoint = fixed.Authorization, fixed.Token, fixed.DeviceAuthorization
+				options.IDTokenKeys = &oauth2.IDTokenKeySet{URL: fixed.JWKS}
+			}
+			h.client, err = oauth2.NewDirectClient(options)
 			if err == nil {
 				h.session = h.client.NewSession()
 			}
@@ -105,6 +116,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, err = h.session.Callback(ctx, input.URL)
 		case "refresh":
 			_, err = h.session.Refresh(ctx, input.Scope)
+		case "device_authorize":
+			var grant *oauth2.DeviceAuthorizationResponse
+			grant, err = h.client.StartDeviceAuthorization(ctx, input.Scope)
+			if err == nil {
+				device := map[string]any{"device_code": grant.DeviceCode, "user_code": grant.UserCode, "verification_uri": grant.VerificationURI, "expires_in": int64(grant.ExpiresAt.Sub(time.Unix(h.seconds.Load(), 0)) / time.Second)}
+				if grant.VerificationURIComplete != "" {
+					device["verification_uri_complete"] = grant.VerificationURIComplete
+				}
+				if grant.Interval > 0 {
+					device["interval"] = int64(grant.Interval / time.Second)
+				}
+				result = device
+			}
+		case "device_poll":
+			var token *oauth2.ClientToken
+			token, err = h.client.PollDeviceToken(ctx, input.DeviceCode, oauth2.PollDeviceTokenOptions{Interval: time.Duration(input.Interval) * time.Second})
+			if err == nil {
+				result = map[string]string{"access_token": token.AccessToken.Expose(), "refresh_token": token.RefreshToken.Expose(), "token_type": token.TokenType}
+			}
 		case "revoke":
 			token := h.session.Token()
 			if token == nil {

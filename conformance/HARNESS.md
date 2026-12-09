@@ -201,13 +201,21 @@ command is a `POST` with a JSON body and answers `200` with a JSON result or
 
 | Command | Body | Result |
 | --- | --- | --- |
-| `/__conformance/client/configure` | `issuer`, `client_id`, optional `client_secret`, `token_endpoint_auth_method`, `redirect_uri`, `dpop` (boolean), `timeout_ms`, `allow_private_network` | `{}` |
+| `/__conformance/client/configure` | `issuer`, `client_id`, optional `client_secret`, `token_endpoint_auth_method`, `redirect_uri`, `dpop` (boolean), `timeout_ms`, `allow_private_network`, `endpoints` | `{}` |
 | `/__conformance/client/authorize` | `scope`, optional `extra` parameters | `{ "url": "<authorization URL>" }` with the client's `state`, PKCE challenge and nonce held by the harness |
 | `/__conformance/client/callback` | `url` (the redirect the runner built) | the token response the client returns, with secrets included |
 | `/__conformance/client/refresh` | optional `scope` | the new token response |
 | `/__conformance/client/revoke` | `token_type_hint` (`access_token` or `refresh_token`) | `{}` |
 | `/__conformance/client/request` | `method`, `url`, optional `body` | `{ "status": ..., "headers": {...}, "body": ... }` of an authenticated call to a resource |
+| `/__conformance/client/device_authorize` | optional `scope` | the device authorization response (RFC 8628 §3.2) |
+| `/__conformance/client/device_poll` | `device_code`, optional `interval` (seconds) | the token response the poll returns, with secrets included |
 | `/__conformance/client/reset` | none | `{}`; forgets configuration, tokens and cached discovery |
+
+`endpoints` (`authorization`, `token`, `jwks`, optional `device_authorization`)
+configures the client with those fixed endpoints instead of discovery:
+`issuer` becomes the issuer it expects in ID tokens and authorization
+responses, and `jwks` is its fixed ID token key source. Such a client fetches
+no discovery document.
 
 `timeout_ms` bounds each request the client sends; a slower answer fails the
 command with `client_error`. `allow_private_network` defaults to `true`, since

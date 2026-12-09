@@ -31,6 +31,12 @@ export interface ClientConfiguration {
   dpop?: boolean;
   timeout_ms?: number;
   allow_private_network?: boolean;
+  endpoints?: {
+    authorization: string;
+    token: string;
+    jwks: string;
+    device_authorization?: string;
+  };
 }
 
 /** Thrown for a configuration this harness cannot honour; answers `400` `client_error`. */
@@ -56,8 +62,21 @@ function configure(body: ClientConfiguration, clock: ManualClock): Session {
   }
   const tokens = new MemoryTokenStorage();
   const refreshTokens = new MemoryRefreshTokenStorage();
+  const fixed = body.endpoints;
   const client = new DirectClient({
-    issuer: body.issuer,
+    ...(fixed
+      ? {
+          endpoints: {
+            authorization: fixed.authorization,
+            token: fixed.token,
+            jwks: fixed.jwks,
+            ...(fixed.device_authorization
+              ? { deviceAuthorization: fixed.device_authorization }
+              : {}),
+          },
+          expectedIssuer: body.issuer,
+        }
+      : { issuer: body.issuer }),
     clientId: body.client_id,
     ...(body.client_secret ? { clientSecret: body.client_secret } : {}),
     ...(body.redirect_uri ? { redirectUri: body.redirect_uri } : {}),
@@ -148,6 +167,19 @@ async function run(
     case "refresh":
       await client.refresh();
       return { result: await tokenResponse(session) };
+    case "device_authorize":
+      return {
+        result: await client.startDeviceAuthorization(
+          typeof body.scope === "string" ? { scope: body.scope } : {},
+        ),
+      };
+    case "device_poll":
+      await client.pollDeviceToken(String(body.device_code), {
+        ...(typeof body.interval === "number"
+          ? { interval: body.interval }
+          : {}),
+      });
+      return { result: await tokenResponse(session) };
     case "revoke": {
       const hint =
         body.token_type_hint === "refresh_token"
@@ -220,7 +252,7 @@ export function createClientHarness(): (request: Request) => Promise<Response> {
       }
       return Response.json({ now: Math.floor(clock.now() / 1000) });
     }
-    const match = /^\/__conformance\/client\/([a-z]+)$/.exec(pathname);
+    const match = /^\/__conformance\/client\/([a-z_]+)$/.exec(pathname);
     if (!match) return new Response(null, { status: 404 });
     let body: Record<string, unknown>;
     try {

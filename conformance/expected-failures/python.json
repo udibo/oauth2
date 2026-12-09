@@ -38,5 +38,25 @@
     "id": "client.id-token.refresh-foreign-signature",
     "reason": "The Python DirectClient does not verify the signature of an ID token in a token response yet.",
     "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.explicit-endpoints",
+    "reason": "The Python client harness does not take fixed endpoints in configure yet, and its DirectClient does not verify token-response ID tokens.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.explicit-endpoints-foreign-signature",
+    "reason": "The Python client harness does not take fixed endpoints in configure yet, and its DirectClient does not verify token-response ID tokens.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.device-signed",
+    "reason": "The Python client harness has no device_authorize or device_poll command yet, and its DirectClient does not verify token-response ID tokens.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.device-foreign-signature",
+    "reason": "The Python client harness has no device_authorize or device_poll command yet, and its DirectClient does not verify token-response ID tokens.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
   }
 ]
