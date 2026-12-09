@@ -729,6 +729,44 @@ describe("DirectClient.verifyLogoutToken (OpenID Connect Back-Channel Logout 1.0
     await logoutRefusal(jwt({ ...logout, sid: "" }), "sid");
   });
 
+  it("refuses an events claim that is missing, an array, or holds an array", async () => {
+    await logoutRefusal(jwt({ ...logout, events: undefined }), "events");
+    await logoutRefusal(jwt({ ...logout, events: [] }), "events");
+    await logoutRefusal(
+      jwt({
+        ...logout,
+        events: { "http://schemas.openid.net/event/backchannel-logout": [] },
+      }),
+      "not an object",
+    );
+  });
+
+  it("refuses an algorithm the discovery document does not list", async () => {
+    const client = clientFor(
+      upstream({
+        metadata: { id_token_signing_alg_values_supported: ["RS256"] },
+      }),
+    );
+    const error = await rejection(
+      client.verifyLogoutToken(jwt(logout)),
+      ServerError,
+      LOGOUT_REFUSED,
+    );
+    expect(
+      ((error as Error & { cause?: unknown }).cause as Error).message,
+    ).toContain("alg");
+    expect(
+      await client.verifyLogoutToken(jwt(logout, { key: "rsa" })),
+    ).toMatchObject({
+      sub: logout.sub,
+    });
+  });
+
+  it("refuses an empty jti and a sub that is not a string", async () => {
+    await logoutRefusal(jwt({ ...logout, jti: "" }), "jti");
+    await logoutRefusal(jwt({ ...logout, sub: 7 }), "sub");
+  });
+
   it("refuses a client without a key source and a value that is not a string", async () => {
     const tokenOnly = new DirectClient({
       clientId: "app",
