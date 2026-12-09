@@ -314,6 +314,17 @@ const implemented: Record<string, string> = {
   CombinedTokenReader: "CombinedTokenReader<C, U>",
   CombinedTokenReaderOptions: "the CombinedTokenReader constructor arguments",
   IntrospectionTokenReaderOptions: "IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient)",
+  // udibo-oauth2-identity (com.udibo.oauth2.identity)
+  classifyIdentifier: "identity.Identifiers.classify(identifier)",
+  createIdentifierResolver: "identity.IdentifierResolver.builder().email(..).username(..).phone(..).build(); resolve(identifier) returns Optional<U>",
+  IdentifierKind: "identity.IdentifierKind (enum EMAIL, USERNAME, PHONE)",
+  IdentifierLookups: "identity.UserLookup<U> per kind, set on IdentifierResolver.Builder",
+  IdentityError: "identity.IdentityException (checked; code(), status(), retryAfter())",
+  IdentityErrorCode: "identity.IdentityErrorCode (enum; value() is the wire form)",
+  IdentityErrorOptions: "the IdentityException constructor arguments (retryAfter is a Duration, cause a Throwable)",
+  IdentityErrorStatus: "the int IdentityErrorCode.status() returns",
+  identityErrorStatus: "IdentityErrorCode.status()",
+  isIdentityError: "instanceof IdentityException",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What

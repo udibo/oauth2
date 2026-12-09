@@ -365,10 +365,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PasswordIdentityServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `PBKDF2_SHA256` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `verifyPassword` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `classifyIdentifier` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `createIdentifierResolver` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentifierKind` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentifierLookups` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `classifyIdentifier` | identity.Identifiers.classify(identifier) | Available |
+| `createIdentifierResolver` | identity.IdentifierResolver.builder().email(..).username(..).phone(..).build(); resolve(identifier) returns Optional<U> | Available |
+| `IdentifierKind` | identity.IdentifierKind (enum EMAIL, USERNAME, PHONE) | Available |
+| `IdentifierLookups` | identity.UserLookup<U> per kind, set on IdentifierResolver.Builder | Available |
 | `CreatedToken` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `CreateTokenOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `MemoryTokenFlowStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
@@ -432,12 +432,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `IdentityEventHook` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `SignInCodeFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `SignInFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityError` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityErrorCode` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityErrorOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityErrorStatus` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `identityErrorStatus` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `isIdentityError` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `IdentityError` | identity.IdentityException (checked; code(), status(), retryAfter()) | Available |
+| `IdentityErrorCode` | identity.IdentityErrorCode (enum; value() is the wire form) | Available |
+| `IdentityErrorOptions` | the IdentityException constructor arguments (retryAfter is a Duration, cause a Throwable) | Available |
+| `IdentityErrorStatus` | the int IdentityErrorCode.status() returns | Available |
+| `identityErrorStatus` | IdentityErrorCode.status() | Available |
+| `isIdentityError` | instanceof IdentityException | Available |
 | `MemoryRateLimitStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `DefaultRateLimiter` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `RateLimiter` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
