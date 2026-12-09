@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 530 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 542 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -398,18 +398,18 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `RevocableSessionService` | `udibo.oauth2.identity.RevocableSessionService` | Available |
 | `SessionSummary` | `udibo.oauth2.identity.SessionSummary` | Available |
 | `supportsSessionListing` | `udibo.oauth2.identity.supports_session_listing` | Available |
-| `ConsumeSignInLinkOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `ConsumeSignInLinkResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `IdentityRateLimiters` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `IdentityService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `IdentityServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `IdentityUser` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `IdentityUserStore` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `ReplaceCredentialBinding` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `UnlockAccountResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `VerifyEmailInput` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `VerifyEmailResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `VerifySignInCodeResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `ConsumeSignInLinkOptions` | keyword arguments of `udibo.oauth2.identity.IdentityService.consume_sign_in_link` | Available |
+| `ConsumeSignInLinkResult` | `udibo.oauth2.identity.ConsumeSignInLinkResult` | Available |
+| `IdentityRateLimiters` | `udibo.oauth2.identity.IdentityRateLimiters` | Available |
+| `IdentityService` | `udibo.oauth2.identity.IdentityService` | Available |
+| `IdentityServiceOptions` | keyword arguments of `udibo.oauth2.identity.IdentityService` | Available |
+| `IdentityUser` | `udibo.oauth2.identity.IdentityUser` | Available |
+| `IdentityUserStore` | `udibo.oauth2.identity.IdentityUserStore` | Available |
+| `ReplaceCredentialBinding` | `udibo.oauth2.identity.ReplaceCredentialBinding` | Available |
+| `UnlockAccountResult` | `udibo.oauth2.identity.UnlockAccountResult` | Available |
+| `VerifyEmailInput` | arguments of `udibo.oauth2.identity.IdentityService.verify_email` | Available |
+| `VerifyEmailResult` | `udibo.oauth2.identity.VerifyEmailResult` | Available |
+| `VerifySignInCodeResult` | `udibo.oauth2.identity.SignInCodeVerified` or `None` | Available |
 | `EmailOtpService` | `udibo.oauth2.identity.EmailOtpService` | Available |
 | `EmailOtpServiceOptions` | keyword arguments of `udibo.oauth2.identity.EmailOtpService` | Available |
 | `MemoryOtpStore` | `udibo.oauth2.identity.MemoryOtpStore` | Available |

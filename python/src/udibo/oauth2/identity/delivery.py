@@ -39,7 +39,7 @@ class DeliveryMessage:
     Attributes:
         to: The recipient's email address.
         token: The single-use token the link carries.
-        subject: A suggested subject line.
+        subject: The subject the credential acts on, usually a user id.
         expires_at: When the token stops working.
         url: The link, when the service was configured with a base URL.
         binding: For a sign-in link, the value tying it to the browser that
@@ -62,7 +62,7 @@ class CodeDeliveryMessage:
     Attributes:
         to: The recipient's email address.
         code: The code.
-        subject: A suggested subject line.
+        subject: The subject the credential acts on, usually a user id.
         expires_at: When the code stops working.
 
     """
