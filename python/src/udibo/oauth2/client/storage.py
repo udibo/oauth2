@@ -1,4 +1,4 @@
-"""Where a client keeps an authorization request between redirect and callback."""
+"""Where a client keeps its tokens, and an authorization request between redirect and callback."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Final, NotRequired, Protocol, TypedDict, cast
+from typing import Final, Literal, NotRequired, Protocol, TypedDict, cast
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.presence import ABSENT, RecordedMaxAge
@@ -18,9 +18,17 @@ __all__ = [
     "AuthRequestRecord",
     "AuthRequestStorage",
     "MemoryAuthRequestStorage",
+    "MemoryRefreshTokenStorage",
+    "MemoryTokenStorage",
+    "RefreshTokenStorage",
     "StoredAuthRequestRecord",
+    "StoredTokenBundle",
+    "TokenBundle",
+    "TokenStorage",
     "restore_auth_request_record",
+    "restore_token_bundle",
     "stored_auth_request_record",
+    "stored_token_bundle",
 ]
 
 DEFAULT_AUTH_REQUEST_TTL: Final = timedelta(minutes=10)
@@ -140,12 +148,14 @@ def stored_auth_request_record(record: AuthRequestRecord) -> StoredAuthRequestRe
     return stored
 
 
-def _text(data: Mapping[str, object], key: str) -> str | None:
+def _text(
+    data: Mapping[str, object], key: str, what: str = "stored auth request record"
+) -> str | None:
     if key not in data:
         return None
     value = data[key]
     if not isinstance(value, str):
-        raise ValueError(f"stored auth request record {key} is not a string")
+        raise ValueError(f"{what} {key} is not a string")
     return value
 
 
@@ -258,3 +268,180 @@ class MemoryAuthRequestStorage:
     async def clear(self) -> None:
         """Remove every record."""
         self._records.clear()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class TokenBundle:
+    """The tokens of one session.
+
+    Attributes:
+        access_token: The access token.
+        token_type: ``"DPoP"`` for a sender-constrained token, else ``"Bearer"``.
+        access_token_expires_at: When the access token expires, if the server said.
+        scope: The scope the server granted, if it said.
+        id_token: The OpenID Connect ID token, if one was issued.
+
+    """
+
+    access_token: Secret
+    token_type: Literal["Bearer", "DPoP"] = "Bearer"
+    access_token_expires_at: datetime | None = None
+    scope: str | None = None
+    id_token: Secret | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse an expiry without a UTC offset.
+
+        Raises:
+            ValueError: When ``access_token_expires_at`` is naive.
+
+        """
+        expires_at = self.access_token_expires_at
+        if expires_at is not None and expires_at.utcoffset() is None:
+            raise ValueError("TokenBundle.access_token_expires_at must be timezone-aware")
+
+
+class TokenStorage(Protocol):
+    """Where a client keeps its current :class:`TokenBundle`."""
+
+    async def get(self) -> TokenBundle | None:
+        """Return the stored bundle, or ``None``."""
+        ...
+
+    async def set(self, bundle: TokenBundle, /) -> None:
+        """Replace the stored bundle."""
+        ...
+
+    async def clear(self) -> None:
+        """Remove the stored bundle."""
+        ...
+
+
+class RefreshTokenStorage(Protocol):
+    """Where a client keeps its refresh token, apart from the access token."""
+
+    async def get(self) -> Secret | None:
+        """Return the stored refresh token, or ``None``."""
+        ...
+
+    async def set(self, token: Secret, /) -> None:
+        """Replace the stored refresh token."""
+        ...
+
+    async def clear(self) -> None:
+        """Remove the stored refresh token."""
+        ...
+
+
+class MemoryTokenStorage:
+    """A :class:`TokenStorage` in memory, for one process."""
+
+    __slots__ = ("_bundle",)
+
+    def __init__(self) -> None:
+        """Create an empty store."""
+        self._bundle: TokenBundle | None = None
+
+    async def get(self) -> TokenBundle | None:
+        """Return the stored bundle, or ``None``."""
+        return self._bundle
+
+    async def set(self, bundle: TokenBundle, /) -> None:
+        """Replace the stored bundle."""
+        self._bundle = bundle
+
+    async def clear(self) -> None:
+        """Remove the stored bundle."""
+        self._bundle = None
+
+
+class MemoryRefreshTokenStorage:
+    """A :class:`RefreshTokenStorage` in memory, for one process, tests and development."""
+
+    __slots__ = ("_token",)
+
+    def __init__(self) -> None:
+        """Create an empty store."""
+        self._token: Secret | None = None
+
+    async def get(self) -> Secret | None:
+        """Return the stored refresh token, or ``None``."""
+        return self._token
+
+    async def set(self, token: Secret, /) -> None:
+        """Replace the stored refresh token."""
+        self._token = token
+
+    async def clear(self) -> None:
+        """Remove the stored refresh token."""
+        self._token = None
+
+
+class StoredTokenBundle(TypedDict):
+    """A :class:`TokenBundle` as JSON-ready values, for a durable store.
+
+    Secrets are exposed and ``access_token_expires_at`` is ISO 8601.
+    """
+
+    access_token: str
+    token_type: Literal["Bearer", "DPoP"]
+    access_token_expires_at: NotRequired[str]
+    scope: NotRequired[str]
+    id_token: NotRequired[str]
+
+
+def stored_token_bundle(bundle: TokenBundle) -> StoredTokenBundle:
+    """Return ``bundle`` as values a durable store can write, its secrets exposed."""
+    stored: StoredTokenBundle = {
+        "access_token": bundle.access_token.expose(),
+        "token_type": bundle.token_type,
+    }
+    if bundle.access_token_expires_at is not None:
+        stored["access_token_expires_at"] = bundle.access_token_expires_at.isoformat()
+    if bundle.scope is not None:
+        stored["scope"] = bundle.scope
+    if bundle.id_token is not None:
+        stored["id_token"] = bundle.id_token.expose()
+    return stored
+
+
+def restore_token_bundle(stored: StoredTokenBundle) -> TokenBundle:
+    """Rebuild a bundle :func:`stored_token_bundle` produced.
+
+    Raises:
+        ValueError: When a field is missing or has the wrong type, so a
+            corrupted row is refused rather than half-read.
+
+    """
+    raw = cast("object", stored)
+    if not isinstance(raw, Mapping):
+        raise ValueError("stored token bundle is not an object")
+    data = cast("Mapping[str, object]", raw)
+    access_token = _text(data, "access_token", "stored token bundle")
+    if access_token is None:
+        raise ValueError("stored token bundle needs access_token")
+    token_type = data.get("token_type")
+    if token_type not in ("Bearer", "DPoP"):
+        raise ValueError('stored token bundle token_type is not "Bearer" or "DPoP"')
+    expires_text = _text(data, "access_token_expires_at", "stored token bundle")
+    expires_at: datetime | None = None
+    if expires_text is not None:
+        try:
+            expires_at = datetime.fromisoformat(expires_text)
+        except ValueError:
+            raise ValueError(
+                "stored token bundle access_token_expires_at is not ISO 8601"
+            ) from None
+        if expires_at.utcoffset() is None:
+            raise ValueError("stored token bundle access_token_expires_at has no UTC offset")
+    id_token = _text(data, "id_token", "stored token bundle")
+    try:
+        return TokenBundle(
+            access_token=Secret(access_token),
+            token_type=token_type,
+            access_token_expires_at=expires_at,
+            scope=_text(data, "scope", "stored token bundle"),
+            id_token=None if id_token is None else Secret(id_token),
+        )
+    except TypeError as error:
+        raise ValueError(f"stored token bundle holds a placeholder: {error}") from None
