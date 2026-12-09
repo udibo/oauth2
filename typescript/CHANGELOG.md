@@ -1,3 +1,9 @@
+## [0.115.0](https://github.com/udibo/oauth2/compare/0.114.10...0.115.0) (2026-12-09)
+
+### Features
+
+* **identity:** let tests inject the failed-sign-in floor's sleeper ([#868](https://github.com/udibo/oauth2/issues/868)) ([052461b](https://github.com/udibo/oauth2/commit/052461b6cb128092b9a93311bdc5bf2368cc1587)), closes [#863](https://github.com/udibo/oauth2/issues/863) [#863](https://github.com/udibo/oauth2/issues/863)
+
 ## [0.114.10](https://github.com/udibo/oauth2/compare/0.114.9...0.114.10) (2026-12-09)
 
 ### Bug Fixes
