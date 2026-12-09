@@ -22,8 +22,12 @@ another stand-in to the same answers::
 
 Each case seeds what it needs through the fixture, so cases are independent
 and need no shared state. The permissions and resource type the suite seeds
-are namespaced ``contract``, so a tenant shared with other suites is safe as
-long as nothing else uses that namespace.
+are namespaced ``contract``, and the resource ids carry a suffix of their own
+in each case, so one long-lived tenant can serve every case, and other suites,
+as long as nothing else uses that namespace. Every case adds people, and the
+organization cases add organizations, invitations and up to five permission
+keys; run the suite against a tenant you can discard, since nothing is
+removed afterwards.
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ import uuid
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import Any, Final, Literal, Protocol, TypeAlias, TypeVar, cast
+from typing import Any, ClassVar, Final, Literal, Protocol, TypeAlias, cast
 from urllib.parse import quote, urlencode
 
 import pytest
@@ -215,9 +219,6 @@ class TenantContractFixture(Protocol):
 _CONTRACT_TENANT: Final = "contract:tenant"
 _ORGANIZATIONS_READ: Final = "identity:organizations:read"
 _APP_PERMISSION: Final = "contract:app"
-_DIRECT: Final = "type=contract_document&id=direct"
-_RANKED: Final = "type=contract_document&id=ranked"
-_T = TypeVar("_T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,19 +279,16 @@ def _new_slug() -> str:
 
 
 def _sorted(values: object) -> list[Any]:
-    return sorted(values) if isinstance(values, list) else []  # pyright: ignore[reportUnknownArgumentType, reportUnknownVariableType]
+    """A claim's list, sorted; an absent claim is empty, and any other value fails."""
+    if values is None:
+        return []
+    assert isinstance(values, list), f"expected a list, got {values!r}"
+    listed: list[Any] = values  # pyright: ignore[reportUnknownVariableType]
+    return sorted(listed)
 
 
 def _ids(rows: Sequence[Mapping[str, Any]]) -> list[Any]:
     return [row["id"] for row in rows]
-
-
-def _asyncio_tests(cls: type[_T]) -> type[_T]:
-    """Mark each coroutine ``test_`` method ``asyncio``, for pytest-asyncio's strict mode."""
-    for name, value in list(vars(cls).items()):
-        if name.startswith("test_") and callable(value):
-            setattr(cls, name, pytest.mark.asyncio(value))
-    return cls
 
 
 class _Run:
@@ -303,6 +301,11 @@ class _Run:
         assert issuer is not None, "the fixture's issuer is not a URL"
         self.origin = issuer.origin
         self.metadata: dict[str, Any] = {}
+        self.tag = uuid.uuid4().hex[:12]
+        """Suffixes the resource ids this case grants on, so a tenant shared between cases is safe."""
+        self.direct = f"direct-{self.tag}"
+        self.shared = f"shared-{self.tag}"
+        self.ranked = f"ranked-{self.tag}"
         self.people = _People()
         self.organizations = _Organizations()
 
@@ -324,9 +327,12 @@ class _Run:
 
     @staticmethod
     def _reply(response: Response) -> _Reply:
-        return _Reply(
-            response.status, response, json.loads(response.body) if response.body else None
-        )
+        # A refusal from a proxy or framework may not be JSON; its status is what the case reads.
+        try:
+            body = json.loads(response.body) if response.body else None
+        except ValueError:
+            body = None
+        return _Reply(response.status, response, body)
 
     def client_auth(self, client: TenantContractClient | None = None) -> tuple[str, str]:
         client = client or self.tenant.client
@@ -397,14 +403,14 @@ class _Run:
         await tenant.add_member(organizations.other, people.solo, ["contract:other"])
         await tenant.grant(
             resource_type="contract_document",
-            resource_id="direct",
+            resource_id=self.direct,
             subject_type="user",
             subject_id=people.outsider,
             permissions=["contract:read"],
         )
         await tenant.grant(
             resource_type="contract_document",
-            resource_id="shared",
+            resource_id=self.shared,
             subject_type="organization",
             subject_id=organizations.home,
             permissions=["contract:write"],
@@ -543,13 +549,14 @@ def _refused_fields(reply: _Reply) -> list[str]:
     return list(cast("dict[str, object]", fields))
 
 
-@_asyncio_tests
 class TenantContract:
     """The tenant contract cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_fixture`. Each case builds its own fixture, seeds
     what it reads, and closes the fixture when it ends.
     """
+
+    pytestmark: ClassVar = [pytest.mark.asyncio]
 
     async def make_fixture(self) -> TenantContractFixture:
         """Return the tenant under test."""
@@ -558,9 +565,12 @@ class TenantContract:
     @asynccontextmanager
     async def _run(self) -> AsyncGenerator[_Run]:
         tenant = await self.make_fixture()
-        owned = AiohttpTransport(allow_private_network=True) if tenant.transport is None else None
+        given: HttpTransport | None = getattr(tenant, "transport", None)
+        owned = AiohttpTransport(allow_private_network=True) if given is None else None
+        transport = given or owned
+        assert transport is not None
         try:
-            run = _Run(tenant, tenant.transport or owned)  # type: ignore[arg-type]
+            run = _Run(tenant, transport)
             response = await run.send("GET", "/.well-known/oauth-authorization-server")
             assert response.status == 200, "the tenant serves no RFC 8414 metadata"
             run.metadata = json.loads(response.body)
@@ -570,7 +580,9 @@ class TenantContract:
                 if owned is not None:
                     await owned.aclose()
             finally:
-                await tenant.aclose()
+                close = getattr(tenant, "aclose", None)
+                if close is not None:
+                    await close()
 
     # Introspection.
 
@@ -741,7 +753,7 @@ class TenantContract:
                 "/api/check",
                 {
                     "permissions": ["contract:read", "contract:write"],
-                    "resource": {"type": "contract_document", "id": "direct"},
+                    "resource": {"type": "contract_document", "id": run.direct},
                 },
             )
             assert direct.status == 200, direct.body
@@ -751,7 +763,7 @@ class TenantContract:
                 "/api/check",
                 {
                     "permissions": ["contract:write"],
-                    "resource": {"type": "contract_document", "id": "shared"},
+                    "resource": {"type": "contract_document", "id": run.shared},
                 },
             )
             assert shared.body["results"] == {"contract:write": True}
@@ -766,7 +778,7 @@ class TenantContract:
                 "/api/check",
                 {
                     "permissions": ["contract:home", _CONTRACT_TENANT],
-                    "resource": {"type": "contract_document", "id": "direct"},
+                    "resource": {"type": "contract_document", "id": run.direct},
                 },
             )
             assert answer.body["results"] == {"contract:home": False, _CONTRACT_TENANT: True}
@@ -804,7 +816,7 @@ class TenantContract:
                 "/api/check/batch",
                 {
                     "permissions": ["contract:read"],
-                    "resource": {"type": "contract_document", "ids": ["direct", "unseen"]},
+                    "resource": {"type": "contract_document", "ids": [run.direct, "unseen"]},
                 },
             )
             assert answer.status == 200, answer.body
@@ -812,7 +824,7 @@ class TenantContract:
                 "subject": run.people.outsider,
                 "resource": {"type": "contract_document"},
                 "results": {
-                    "direct": {"contract:read": True},
+                    run.direct: {"contract:read": True},
                     "unseen": {"contract:read": False},
                 },
             }
@@ -1381,8 +1393,11 @@ class TenantContract:
             _, keys, roles, member_roles = await self._member_roles(run)
             archive_read = self._naming([keys["archive_read"]])
             assert await self._offered(member_roles, roles, archive_read) == [roles["archivist"]]
+            deregister = getattr(run.tenant, "deregister_permission", None)
+            if deregister is None:
+                pytest.skip("the fixture cannot deregister a permission key")
             try:
-                await run.tenant.deregister_permission(keys["archive_read"])
+                await deregister(keys["archive_read"])
             except NotImplementedError:
                 pytest.skip("the fixture cannot deregister a permission key")
             assert await self._offered(member_roles, roles, archive_read) == []
@@ -2039,7 +2054,7 @@ class TenantContract:
         for permission, subject_type, subject_id in ranked:
             await run.tenant.grant(
                 resource_type="contract_document",
-                resource_id="ranked",
+                resource_id=run.ranked,
                 subject_type=subject_type,
                 subject_id=subject_id,
                 permissions=[permission],
@@ -2125,7 +2140,7 @@ class TenantContract:
                 "/api/check/batch",
                 {
                     "permissions": ["contract:read"],
-                    "resource": {"type": "contract_document", "ids": ["direct"]},
+                    "resource": {"type": "contract_document", "ids": [run.direct]},
                 },
             )
             assert batch.status == 403
@@ -2146,10 +2161,10 @@ class TenantContract:
         """Lists who holds a grant on a resource, roles named, and an empty list where nobody does."""
         async with self._run() as run:
             machines = await self._machines(run)
-            direct = await machines.grants_on(run, _DIRECT)
+            direct = await machines.grants_on(run, f"type=contract_document&id={run.direct}")
             assert direct.status == 200, direct.body
             assert "no-store" in direct.header("cache-control")
-            assert direct.body["resource"] == {"type": "contract_document", "id": "direct"}
+            assert direct.body["resource"] == {"type": "contract_document", "id": run.direct}
             assert len(direct.body["grants"]) == 1
             [held] = direct.body["grants"]
             assert sorted(held) == [
@@ -2174,7 +2189,7 @@ class TenantContract:
             assert held["roleSlug"], "a grant names its role's slug"
             assert held["roleName"], "a grant names its role's name"
             assert held["builtInRole"] is None
-            shared = await machines.grants_on(run, "type=contract_document&id=shared")
+            shared = await machines.grants_on(run, f"type=contract_document&id={run.shared}")
             assert shared.status == 200, shared.body
             assert [
                 [grant["subjectType"], grant["subjectId"]] for grant in shared.body["grants"]
@@ -2189,7 +2204,7 @@ class TenantContract:
         """Lists the grants on one resource in role-name order."""
         async with self._run() as run:
             machines = await self._machines(run)
-            ranked = await machines.grants_on(run, _RANKED)
+            ranked = await machines.grants_on(run, f"type=contract_document&id={run.ranked}")
             assert ranked.status == 200, ranked.body
             people, organizations = run.people, run.organizations
             assert sorted(grant["subjectId"] for grant in ranked.body["grants"]) == sorted(
@@ -2197,21 +2212,37 @@ class TenantContract:
             )
             names = [grant["roleName"] for grant in ranked.body["grants"]]
             assert len(set(names)) == len(names), "each grant confers a role of its own"
-            assert names == sorted(names, key=str.casefold)
+            assert names == sorted(names, key=lambda name: (name.casefold(), name))
 
     async def test_resource_grants_are_hidden_without_permission_or_scope(self) -> None:
         """Hides the listing from a machine token without the permission or the scope, and refuses a person's token and no token."""
         async with self._run() as run:
             machines = await self._machines(run)
             without_permission = await run.issued_to(machines.unassigned, _ORGANIZATIONS_READ)
-            assert (await machines.grants_on(run, _DIRECT, without_permission)).status == 404
+            assert (
+                await machines.grants_on(
+                    run, f"type=contract_document&id={run.direct}", without_permission
+                )
+            ).status == 404
             without_scope = await run.issued_to(machines.reader)
-            assert (await machines.grants_on(run, _DIRECT, without_scope)).status == 404
+            assert (
+                await machines.grants_on(
+                    run, f"type=contract_document&id={run.direct}", without_scope
+                )
+            ).status == 404
             tokens = await run.tenant.sign_in(run.people.member)
-            person = await run.call(tokens.access_token, "GET", f"/api/resource-grants?{_DIRECT}")
+            person = await run.call(
+                tokens.access_token,
+                "GET",
+                f"/api/resource-grants?type=contract_document&id={run.direct}",
+            )
             assert person.status == 403
             assert person.body.get("reason") == "user_token"
-            assert (await run.call(None, "GET", f"/api/resource-grants?{_DIRECT}")).status == 401
+            assert (
+                await run.call(
+                    None, "GET", f"/api/resource-grants?type=contract_document&id={run.direct}"
+                )
+            ).status == 401
 
     async def test_resource_grants_refuse_bad_resources(self) -> None:
         """Refuses a resource type the tenant has not registered, and a resource missing its id."""

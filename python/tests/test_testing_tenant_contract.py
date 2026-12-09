@@ -159,10 +159,26 @@ class _FakeTenantFixture(TenantContractFixture):
         return TenantContractClient(id=client_id, secret=secret)
 
 
+async def _new_tenant() -> FakeTenant:
+    tenant = await create_fake_tenant(issuer="http://tenant.test")
+    await tenant.add_client(
+        FakeTenantClient(id=_CLIENT.id, secret=_CLIENT.secret, redirect_uris=(_REDIRECT,))
+    )
+    return tenant
+
+
 class TestFakeTenantContract(TenantContract):
     async def make_fixture(self) -> TenantContractFixture:
-        tenant = await create_fake_tenant(issuer="http://tenant.test")
-        await tenant.add_client(
-            FakeTenantClient(id=_CLIENT.id, secret=_CLIENT.secret, redirect_uris=(_REDIRECT,))
-        )
-        return _FakeTenantFixture(tenant)
+        return _FakeTenantFixture(await _new_tenant())
+
+
+_shared: list[_FakeTenantFixture] = []
+
+
+class TestOneFakeTenantForEveryCase(TenantContract):
+    """One long-lived tenant serves every case, as a real tenant would."""
+
+    async def make_fixture(self) -> TenantContractFixture:
+        if not _shared:
+            _shared.append(_FakeTenantFixture(await _new_tenant()))
+        return _shared[0]
