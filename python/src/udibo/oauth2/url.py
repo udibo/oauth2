@@ -7,6 +7,7 @@ from typing import Final
 from urllib.parse import quote
 
 from udibo.oauth2._url import parse_url
+from udibo.oauth2.text import utf16_length
 
 __all__ = ["DEFAULT_MAX_RETURN_TO_LENGTH", "login_continuation", "safe_return_to"]
 
@@ -14,15 +15,9 @@ _RESOLUTION_ORIGIN: Final = "http://safe-return-to.invalid"
 _CONTINUATION_BASE: Final = "http://login.continuation.local"
 _CONTROL: Final = re.compile("[\x00-\x1f\x7f]")
 _SURROGATE: Final = re.compile("[\ud800-\udfff]")
-_ASTRAL: Final = re.compile("[\U00010000-\U0010ffff]")
 
 DEFAULT_MAX_RETURN_TO_LENGTH: Final = 2048
 """``safe_return_to``'s default ``max_length``, in UTF-16 code units."""
-
-
-def _utf16_length(value: str) -> int:
-    # The limit counts UTF-16 code units, as JavaScript's String.length does.
-    return len(value) + len(_ASTRAL.findall(value))
 
 
 def _encode_uri_component(value: str) -> str:
@@ -62,7 +57,7 @@ def safe_return_to(
     """
     if not value or not value.startswith("/"):
         return fallback
-    if _utf16_length(value) > max_length:
+    if utf16_length(value) > max_length:
         return fallback
     if _CONTROL.search(value) or _SURROGATE.search(value):
         return fallback
