@@ -589,11 +589,14 @@ class TestWhenAHolderLosesItsRefreshLease:
         assert world.reuse == []
 
     async def test_renews_a_running_refreshs_lease_so_a_waiter_answers_502(self) -> None:
-        # Renewal runs on asyncio's timer, so this case uses short real-time leases.
+        # Renewal runs on asyncio's timer, so this case uses real-time leases:
+        # short enough that the holder must renew several times, long enough
+        # that a slow runner's timer slipping by a few hundred milliseconds
+        # (renewal runs every third of the lease) does not lose the lease.
         world = await _instances(replay_grace=timedelta(seconds=300), lifetime=30)
         shared = MemorySessionStore(
-            refresh_lease=timedelta(milliseconds=150),
-            refresh_lock_wait=timedelta(milliseconds=300),
+            refresh_lease=timedelta(milliseconds=600),
+            refresh_lock_wait=timedelta(milliseconds=1200),
         )
         exchange = _Barrier()
         a = world.instance(shared, before=exchange.hold)
@@ -602,7 +605,7 @@ class TestWhenAHolderLosesItsRefreshLease:
         pending_a = asyncio.ensure_future(a.request("/api/me", cookies=[cookie]))
         await exchange.reached.wait()
         response_b = await b.request("/api/me", cookies=[cookie])
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(0.8)
         exchange.open()
         response_a = await pending_a
         assert world.exchanges == [1]

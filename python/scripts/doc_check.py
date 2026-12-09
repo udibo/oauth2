@@ -166,8 +166,13 @@ def _anchors(path: Path) -> set[str]:
 
 
 def broken_links() -> list[str]:
-    """Relative links in the Python pages whose file, or heading, does not exist."""
+    """Relative links in the Python pages whose file, or heading, does not exist.
+
+    The pages are the documentation, the examples' READMEs and ``llms.txt``.
+    """
     pages = [path for path in markdown_files() if path.is_relative_to(ROOT)]
+    pages += sorted((ROOT / "examples").rglob("*.md"))
+    pages.append(ROOT / "llms.txt")
     broken: list[str] = []
     for page in pages:
         text = re.sub(

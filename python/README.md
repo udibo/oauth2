@@ -128,10 +128,14 @@ code. See [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/ma
 
 ## Documentation
 
+The [quick start](https://github.com/udibo/oauth2/blob/main/python/docs/quickstart.md)
+runs sign-in, a BFF and a protected API on your machine in a few minutes,
+from the [examples](https://github.com/udibo/oauth2/tree/main/python/examples).
 The [guides](https://github.com/udibo/oauth2/blob/main/python/docs/index.md) cover each of these paths, testing with the
 in-memory server and the fake Udibo tenant, and a local identity provider
 for development (`udibo-oauth2 idp dev`). Every Python example in them is
-type-checked in CI.
+type-checked in CI. Coding agents can start from
+[`llms.txt`](https://github.com/udibo/oauth2/blob/main/python/llms.txt).
 
 ## Versions
 

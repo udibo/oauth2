@@ -84,6 +84,7 @@ dev = [
   "django>=5.2",
   "flask>=3.1",
   "django-stubs>=5.2",
+  "uvicorn>=0.35",
 ]
 
 [tool.ruff]
@@ -96,18 +97,23 @@ ignore = ["D105", "D107", "D203", "D213", "D401", "PLR0913", "TRY003", "TRY004",
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S", "PLR", "N818", "TRY301", "PT017", "E501"]
+"examples/**/test_*.py" = ["D", "S", "PLR", "E501"]
+# Examples read top to bottom: one factory builds the app, and public methods
+# implement documented protocols.
+"examples/**" = ["D102", "PLR0915", "PLC0415"]
 # Each case's docstring carries its full [contract:<id>] tag.
 "src/udibo/oauth2/testing/contract/**" = ["E501", "S101", "PLR"]
 
 [tool.mypy]
 strict = true
 python_version = "3.11"
-mypy_path = "src:conformance"
+mypy_path = "src:conformance:examples/api-service:examples/app-with-own-auth:examples/app-with-external-auth"
 explicit_package_bases = true
 namespace_packages = true
 
 [tool.pyright]
-include = ["src", "tests", "conformance"]
+include = ["src", "tests", "conformance", "examples"]
+extraPaths = ["examples/api-service", "examples/app-with-own-auth", "examples/app-with-external-auth"]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
 
@@ -115,7 +121,8 @@ typeCheckingMode = "strict"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = ["--strict-markers", "--doctest-modules", "--import-mode=importlib"]
-testpaths = ["tests", "src"]
+testpaths = ["tests", "src", "examples"]
+pythonpath = ["examples/api-service", "examples/app-with-own-auth", "examples/app-with-external-auth"]
 xfail_strict = true
 
 [tool.coverage.run]

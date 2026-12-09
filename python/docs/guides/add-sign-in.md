@@ -209,6 +209,11 @@ and sends the CSRF header for you.
 
 ## Run it locally
 
+The [`app-with-external-auth` example](../../examples/app-with-external-auth/README.md)
+is this guide as a runnable app. It signs in at the development identity
+provider on port 9000 by default, and forwards `/remote-api/*` to the
+[`api-service` example](../../examples/api-service/README.md).
+
 Browsers drop `Secure` cookies on plain `http://localhost` in some setups, so
 for local development pass `cookie=BffCookieOptions(secure=False)` and keep
 the default everywhere else. To develop against a provider without running
