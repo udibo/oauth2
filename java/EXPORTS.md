@@ -11,9 +11,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AccessTokenFormat` | AccessTokenFormat (enum) | Available |
 | `ClientCredentials` | ClientCredentials (record; clientSecret is a Secret) | Available |
 | `Client` | Client (interface; safe defaults for everything but id()) | Available |
-| `AuthorizeAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<C> (record: authentication, client, requestedScope, redirectUri) | Available |
 | `AuthenticationContext` | AuthenticationContext (record: authTime as an Instant, acr, amr) | Available |
-| `AuthenticationRequest` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
 | `ActorClaim` | ActorClaim (record: sub, clientId, act; at most ActorClaim.MAX_DEPTH deep) | Available |
 | `IntrospectionResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `RefreshToken` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
@@ -70,8 +70,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OAuth2ErrorClass` | OAuth2Exception.builder(ErrorCode.Standard) | Available |
 | `OAuth2ErrorOptions` | OAuth2Exception.Builder | Available |
 | `OAuth2ProblemDetailsExtensions` | OAuth2Exception.code(), description() and uri(); OAuth2Exception.Builder.extension | Available |
-| `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthenticationOutcome` | the authenticationContext and reauthenticated arguments of AuthenticationRequest.shortfall and satisfiedBy | Available |
+| `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
 | `TokenReader` | TokenReader<C, U> (interface; getToken throws Exception, null refuses) | Available |
 | `DPOP_SIGNING_ALGORITHMS` | DpopVerifier.SIGNING_ALGORITHMS | Available |
 | `MemoryDpopReplayStore` | MemoryDpopReplayStore (refuses new proofs when full rather than forgetting live ones) | Available |
@@ -102,9 +102,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthorizationServerContext` | AuthorizationServerContext<S> (record with builder; endpoint overrides keyed by AuthorizationServerEndpoint) | Available |
 | `AuthorizationServerOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `RotatedOutRevocationEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizeAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthenticateUserFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `HandleConsentFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<C> (record: authentication, client, requestedScope, redirectUri) | Available |
+| `AuthenticateUserFn` | UserAuthenticator<C, U> (answers a sealed UserAuthentication: SignedIn, Denied or Reply) | Available |
+| `HandleConsentFn` | ConsentHandler<C, U> (answers a sealed ConsentDecision: Approved, Declined or Reply) | Available |
 | `ResolvedEndpoints` | AuthorizationServer.resolveEndpoints(request) (Map<AuthorizationServerEndpoint, String>) | Available |
 | `EndpointKey` | AuthorizationServerEndpoint (enum) | Available |
 | `BUILT_IN_GRANT_TYPES` | GrantType.Standard.values() | Available |
@@ -207,9 +207,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `UserService` | UserService (interface; methods throw Exception) | Available |
 | `AuthorizationCode` | AuthorizationCode (record with a builder; code is a Secret) | Available |
 | `AuthorizeParameters` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AuthenticationRequest` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
+| `AuthenticationOutcome` | the authenticationContext and reauthenticated arguments of AuthenticationRequest.shortfall and satisfiedBy | Available |
+| `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
 | `DeviceAuthorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthorizationServerMetadata` | AuthorizationServer.metadata(context) (ordered Map<String, Object>) | Available |
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |

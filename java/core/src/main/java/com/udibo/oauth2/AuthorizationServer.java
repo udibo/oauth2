@@ -4,6 +4,7 @@ import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.internal.Json;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -60,6 +62,20 @@ public final class AuthorizationServer<
   private static final String FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
   private static final List<String> CLIENT_AUTH_METHODS =
       List.of("client_secret_basic", "client_secret_post", "none");
+  private static final Pattern FORM_CONTENT_TYPE =
+      Pattern.compile("^\\s*application/x-www-form-urlencoded\\s*(;|$)", Pattern.CASE_INSENSITIVE);
+  private static final List<String> BODY_FRAMING_HEADERS =
+      List.of("content-type", "content-length", "transfer-encoding", "content-encoding");
+  private static final List<String> SINGLE_VALUED_AUTHORIZE_PARAMETERS =
+      List.of(
+          "response_type",
+          "client_id",
+          "redirect_uri",
+          "state",
+          "scope",
+          "code_challenge",
+          "code_challenge_method",
+          "nonce");
   private static final System.Logger LOG = System.getLogger("com.udibo.oauth2");
 
   private final ContextResolver<S> resolver;
@@ -71,6 +87,7 @@ public final class AuthorizationServer<
   private final String discoveryCacheControl;
   private final int maxBodyBytes;
   private final List<String> promptValuesSupported;
+  private final RedirectUris.@Nullable IsPublicSuffix isPublicSuffix;
 
   private AuthorizationServer(Builder<C, U, S> b) {
     this.resolver = b.resolver;
@@ -86,6 +103,7 @@ public final class AuthorizationServer<
     this.discoveryCacheControl = b.discoveryCacheControl;
     this.maxBodyBytes = b.maxBodyBytes;
     this.promptValuesSupported = b.promptValuesSupported;
+    this.isPublicSuffix = b.isPublicSuffix;
   }
 
   /**
@@ -250,10 +268,7 @@ public final class AuthorizationServer<
       if (!contentType.contains(FORM_MEDIA_TYPE)) {
         throw invalidRequest("content-type header must be " + FORM_MEDIA_TYPE);
       }
-      if (request.bodyLength() > maxBodyBytes) {
-        return clientAuthErrorResponse(
-            request, invalidRequest("request body exceeds " + maxBodyBytes + " bytes"), 413);
-      }
+      assertBodySize(request);
       Form body = Form.parse(request.body());
       assertSingletonParameters(body, List.of("client_id", "client_secret", "grant_type"));
       String grantType = body.first("grant_type");
@@ -301,8 +316,368 @@ public final class AuthorizationServer<
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {
-      return clientAuthErrorResponse(request, OAuth2Exception.from(e), null);
+      return clientAuthErrorResponse(request, OAuth2Exception.from(e));
     }
+  }
+
+  /**
+   * The GET form of an authorization request. A {@code POST} whose URL names no {@code client_id}
+   * carries its parameters as a form body (OpenID Connect Core §3.1.2.1): they are appended to the
+   * query, the body and its framing headers are dropped, and the method becomes {@code GET}. Any
+   * other request is returned as it is.
+   *
+   * @param request the request
+   * @return the GET form
+   * @throws OAuth2Exception {@code invalid_request} when the body is not form-encoded, a 413 {@code
+   *     invalid_request} when it is larger than {@link #maxBodyBytes()}
+   */
+  public HttpRequest authorizeRequestAsGet(HttpRequest request) {
+    Form query = queryOf(request.uri());
+    if (!request.method().equals("POST") || query.has("client_id")) {
+      return request;
+    }
+    if (!FORM_CONTENT_TYPE.matcher(request.headers().first("content-type").orElse("")).find()) {
+      throw invalidRequest("content-type header must be " + FORM_MEDIA_TYPE);
+    }
+    assertBodySize(request);
+    List<Map.Entry<String, String>> pairs = new ArrayList<>(query.pairs());
+    pairs.addAll(Form.parse(request.body()).pairs());
+    String uri = request.uri().toString();
+    int cut = firstIndex(uri, '?', '#');
+    HttpHeaders.Builder headers = request.headers().toBuilder();
+    BODY_FRAMING_HEADERS.forEach(headers::remove);
+    return HttpRequest.builder("GET", URI.create(withQuery(uri.substring(0, cut), pairs, "")))
+        .headers(headers.build())
+        .build();
+  }
+
+  private static Form queryOf(URI uri) {
+    String raw = uri.getRawQuery();
+    return raw == null ? Form.EMPTY : Form.parse(raw);
+  }
+
+  private static int firstIndex(String text, char a, char b) {
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c == a || c == b) {
+        return i;
+      }
+    }
+    return text.length();
+  }
+
+  private static String withQuery(
+      String base, List<Map.Entry<String, String>> pairs, String fragment) {
+    if (pairs.isEmpty()) {
+      return base + fragment;
+    }
+    StringBuilder out = new StringBuilder(base).append('?');
+    for (int i = 0; i < pairs.size(); i++) {
+      if (i > 0) {
+        out.append('&');
+      }
+      out.append(FormUrl.encode(pairs.get(i).getKey()))
+          .append('=')
+          .append(FormUrl.encode(pairs.get(i).getValue()));
+    }
+    return out.append(fragment).toString();
+  }
+
+  /**
+   * Handles an authorization request ({@code GET} or {@code POST /authorize}) for the authorization
+   * code flow.
+   *
+   * <p>A {@code POST} is handled as its {@link #authorizeRequestAsGet GET form}, which the
+   * authenticator receives. Request objects are not supported: {@code request} is {@code
+   * request_not_supported} and {@code request_uri} is {@code request_uri_not_supported}. Once a
+   * redirect target is verified (the requested {@code redirect_uri} matched a registration, or the
+   * request omitted it and the client registers exactly one literal redirect URI), failures are
+   * sent to it as an RFC 6749 §4.1.2.1 error redirect; before that they are error responses from
+   * this endpoint. Every redirect to the client carries {@code iss} set to the resolved issuer (RFC
+   * 9207) when there is one, and {@code Cache-Control: no-store}.
+   *
+   * <p>With resource indicators on the code grant, the request may name one {@code resource} (RFC
+   * 8707); the grant's resource policy decides it after consent, and a refusal is {@code
+   * invalid_target}. Without an authorization code grant the endpoint answers {@code server_error}.
+   *
+   * @param request the request
+   * @param authenticateUser authenticates the user
+   * @param handleConsent asks for consent, or {@code null} to treat every request as consented
+   * @return the redirect to the client, the authenticator's or consent handler's response, or the
+   *     error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public HttpResponse handleAuthorizeRequest(
+      HttpRequest request,
+      UserAuthenticator<C, U> authenticateUser,
+      @Nullable ConsentHandler<C, U> handleConsent)
+      throws InterruptedException {
+    RedirectTarget target = new RedirectTarget();
+    try {
+      return authorize(authorizeRequestAsGet(request), target, authenticateUser, handleConsent);
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return authorizeErrorResponse(e, target);
+    }
+  }
+
+  /** Where an authorization failure is reported once the redirect URI is verified. */
+  private static final class RedirectTarget {
+    private @Nullable String base;
+    private final List<Map.Entry<String, String>> params = new ArrayList<>();
+    private String fragment = "";
+    private @Nullable String issuer;
+
+    void set(String name, String value) {
+      boolean replaced = false;
+      for (int i = 0; i < params.size(); i++) {
+        if (params.get(i).getKey().equals(name)) {
+          if (replaced) {
+            params.remove(i--);
+          } else {
+            params.set(i, Map.entry(name, value));
+            replaced = true;
+          }
+        }
+      }
+      if (!replaced) {
+        params.add(Map.entry(name, value));
+      }
+    }
+
+    HttpResponse redirect() {
+      String url = Objects.requireNonNull(base, "base");
+      String iss = issuer;
+      if (iss != null) {
+        set("iss", iss);
+      }
+      return HttpResponse.of(
+          302,
+          HttpHeaders.of("Location", withQuery(url, params, fragment), "Cache-Control", "no-store"),
+          new byte[0]);
+    }
+  }
+
+  @SuppressWarnings("unchecked") // the code grant's services type was checked at registration
+  private HttpResponse authorize(
+      HttpRequest request,
+      RedirectTarget target,
+      UserAuthenticator<C, U> authenticateUser,
+      @Nullable ConsentHandler<C, U> handleConsent)
+      throws Exception {
+    Form params = queryOf(request.uri());
+    for (String parameter : SINGLE_VALUED_AUTHORIZE_PARAMETERS) {
+      if (params.all(parameter).size() > 1) {
+        throw invalidRequest(parameter + " parameter must not be repeated");
+      }
+    }
+    AuthorizationCodeGrant<C, U> grant = (AuthorizationCodeGrant<C, U>) authorizationCodeGrant();
+    if (grant == null) {
+      throw OAuth2Exception.of(ErrorCode.Standard.SERVER_ERROR, "missing authorization code grant");
+    }
+    AuthorizationServerContext<S> context = authorizationContext(request);
+    AuthorizationCodeGrantServices<C, U> services =
+        (AuthorizationCodeGrantServices<C, U>) context.services();
+
+    String clientId = params.first("client_id");
+    if (clientId == null || clientId.isEmpty()) {
+      throw invalidRequest("client_id parameter required");
+    }
+    C client = grant.getClient(clientId, services.clientService());
+    if (!client.grants().contains(GrantType.Standard.AUTHORIZATION_CODE)) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.UNAUTHORIZED_CLIENT,
+          "client is not authorized to use the authorization_code grant type");
+    }
+    String requestedRedirectUri = emptyToNull(params.first("redirect_uri"));
+    String redirectUri = resolveRedirectUri(client, requestedRedirectUri);
+    int cut = firstIndex(redirectUri, '?', '#');
+    int hash = redirectUri.indexOf('#');
+    target.base = redirectUri.substring(0, cut);
+    if (cut < redirectUri.length() && redirectUri.charAt(cut) == '?') {
+      String query = redirectUri.substring(cut + 1, hash < 0 ? redirectUri.length() : hash);
+      target.params.addAll(Form.parse(query).pairs());
+    }
+    target.fragment = hash < 0 ? "" : redirectUri.substring(hash);
+    target.issuer = context.issuer();
+
+    String state = emptyToNull(params.first("state"));
+    if (state != null) {
+      target.set("state", state);
+    }
+    if (params.has("request")) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.REQUEST_NOT_SUPPORTED, "request objects are not supported");
+    }
+    if (params.has("request_uri")) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.REQUEST_URI_NOT_SUPPORTED, "request_uri is not supported");
+    }
+    if (state == null) {
+      throw invalidRequest("state required");
+    }
+    String responseType = emptyToNull(params.first("response_type"));
+    if (responseType == null) {
+      throw invalidRequest("response_type required");
+    }
+    if (!responseType.equals("code")) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.UNSUPPORTED_RESPONSE_TYPE, "response_type not supported");
+    }
+    Scope requestedScope = Grants.parseScope(params.first("scope"));
+    assertScopeSupported(requestedScope, context);
+    String challenge = emptyToNull(params.first("code_challenge"));
+    String challengeMethod = emptyToNull(params.first("code_challenge_method"));
+    validateChallenge(grant, challenge, challengeMethod);
+    ResourcePolicy<C, U> resourcePolicy = grant.resourcePolicy();
+    String resource = resourcePolicy == null ? null : Grants.resourceIndicatorOf(params);
+    AuthenticationRequest requested =
+        AuthenticationRequest.parse(params, promptValuesSupported).withResource(resource);
+    AuthorizeAuthenticationRequest<C> authentication =
+        new AuthorizeAuthenticationRequest<>(requested, client, requestedScope, redirectUri);
+    boolean silent = requested.prompts("none");
+
+    UserAuthentication<U> outcome = authenticateUser.authenticate(request, authentication);
+    UserAuthentication.SignedIn<U> signedIn =
+        switch (outcome) {
+          case UserAuthentication.Reply<U> reply -> {
+            if (!silent) {
+              yield null;
+            }
+            throw OAuth2Exception.of(ErrorCode.Standard.LOGIN_REQUIRED, "the user must sign in");
+          }
+          case UserAuthentication.Denied<U> denied ->
+              throw OAuth2Exception.of(ErrorCode.Standard.ACCESS_DENIED, "authentication required");
+          case UserAuthentication.SignedIn<U> user -> user;
+        };
+    if (signedIn == null) {
+      return ((UserAuthentication.Reply<U>) outcome).response();
+    }
+    String shortfall =
+        requested.shortfall(
+            signedIn.authenticationContext(), signedIn.reauthenticated(), clock.instant());
+    if (shortfall != null) {
+      throw OAuth2Exception.of(ErrorCode.Standard.LOGIN_REQUIRED, shortfall);
+    }
+    U user = signedIn.user();
+    ActorClaim actor = signedIn.actor();
+
+    Scope scope = Grants.acceptScope(client, user, requestedScope, services.tokenPolicy());
+    boolean forceConsent = requested.prompts("consent");
+    if (forceConsent && handleConsent == null) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.CONSENT_REQUIRED, "prompt=consent requires a consent handler");
+    }
+    Scope authorizedScope = signedIn.authorizedScope();
+    boolean needsConsent =
+        forceConsent
+            || authorizedScope == null
+            || (scope != null && !authorizedScope.containsAll(scope));
+    if (needsConsent && handleConsent != null) {
+      ConsentDecision decision =
+          handleConsent.handle(client, scope, user, requested.withActor(actor));
+      switch (decision) {
+        case ConsentDecision.Reply reply -> {
+          if (!silent) {
+            return reply.response();
+          }
+          throw OAuth2Exception.of(ErrorCode.Standard.CONSENT_REQUIRED, "the user must consent");
+        }
+        case ConsentDecision.Declined declined ->
+            throw OAuth2Exception.of(ErrorCode.Standard.ACCESS_DENIED, "user denied consent");
+        case ConsentDecision.Approved approved -> {
+          if (approved.scope() != null) {
+            scope = approved.scope();
+          }
+        }
+      }
+    }
+    if (resourcePolicy != null
+        && !resourcePolicy.acceptedResource(
+            client,
+            user,
+            resource,
+            scope,
+            new ResourcePolicyContext(AuthorizationCodeGrant.GRANT_TYPE))) {
+      throw OAuth2Exception.of(ErrorCode.Standard.INVALID_TARGET, "invalid resource");
+    }
+
+    AuthorizationCode<C, U> code =
+        grant.generateAuthorizationCode(
+            GenerateAuthorizationCodeRequest.builder(client, user)
+                .scope(scope)
+                .redirectUri(requestedRedirectUri)
+                .challenge(challenge, challengeMethod)
+                .nonce(emptyToNull(params.first("nonce")))
+                .resource(resource)
+                .authenticationContext(signedIn.authenticationContext())
+                .actor(actor)
+                .build(),
+            services);
+    if (resourcePolicy != null && !Objects.equals(code.resource(), resource)) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.SERVER_ERROR, "authorization code did not keep its resource");
+    }
+    target.set("code", code.code().expose());
+    return target.redirect();
+  }
+
+  private static @Nullable String emptyToNull(@Nullable String value) {
+    return value == null || value.isEmpty() ? null : value;
+  }
+
+  private String resolveRedirectUri(C client, @Nullable String redirectUri) {
+    List<String> registered = client.redirectUris();
+    if (registered.isEmpty()) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.UNAUTHORIZED_CLIENT, "no authorized redirect_uri");
+    }
+    if (redirectUri != null) {
+      if (RedirectUris.match(registered, redirectUri, isPublicSuffix) == null) {
+        throw OAuth2Exception.of(
+            ErrorCode.Standard.UNAUTHORIZED_CLIENT, "redirect_uri not authorized");
+      }
+      return redirectUri;
+    }
+    if (registered.size() > 1) {
+      throw invalidRequest("redirect_uri required when more than one redirect_uri is registered");
+    }
+    String only = registered.get(0);
+    if (RedirectUris.isPattern(only)) {
+      throw invalidRequest("redirect_uri required when every registered redirect_uri is a pattern");
+    }
+    return only;
+  }
+
+  private static void validateChallenge(
+      AuthorizationCodeGrant<?, ?> grant,
+      @Nullable String challenge,
+      @Nullable String challengeMethod) {
+    if (grant.requirePkce() && challenge == null) {
+      throw invalidRequest("code_challenge required (PKCE is required for this grant)");
+    }
+    if (challengeMethod != null && challenge == null) {
+      throw invalidRequest("code_challenge required when code_challenge_method is set");
+    }
+    if (challenge != null && !grant.validateChallengeMethod(challengeMethod)) {
+      throw invalidRequest("unsupported code_challenge_method");
+    }
+    if (challenge != null && !Pkce.isValidCodeChallenge(challenge, challengeMethod)) {
+      throw invalidRequest(
+          "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
+    }
+  }
+
+  private HttpResponse authorizeErrorResponse(Exception error, RedirectTarget target) {
+    if (target.base == null || !(error instanceof OAuth2Exception)) {
+      return errorResponse(OAuth2Exception.from(error), HttpHeaders.EMPTY);
+    }
+    OAuth2Exception local = OAuth2Exception.from(error);
+    target.set("error", local.code().value());
+    target.set("error_description", local.description());
+    local.uri().ifPresent(uri -> target.set("error_uri", uri));
+    return target.redirect();
   }
 
   private void revokeUnbound(Token<C, U> token, S services) throws InterruptedException {
@@ -337,6 +712,15 @@ public final class AuthorizationServer<
       if (body.all(parameter).size() > 1) {
         throw invalidRequest(parameter + " parameter must not be repeated");
       }
+    }
+  }
+
+  private void assertBodySize(HttpRequest request) {
+    if (request.bodyLength() > maxBodyBytes) {
+      throw OAuth2Exception.builder(ErrorCode.Standard.INVALID_REQUEST)
+          .description("request body exceeds " + maxBodyBytes + " bytes")
+          .status(413)
+          .build();
     }
   }
 
@@ -425,25 +809,22 @@ public final class AuthorizationServer<
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {
-      return errorResponse(OAuth2Exception.from(e), null, HttpHeaders.EMPTY);
+      return errorResponse(OAuth2Exception.from(e), HttpHeaders.EMPTY);
     }
   }
 
   // An error response from a client-authenticated endpoint: no-store cache headers, and the
   // RFC 6749 section 5.2 Basic challenge on a 401 when the request sent an Authorization header.
-  private HttpResponse clientAuthErrorResponse(
-      HttpRequest request, OAuth2Exception error, @Nullable Integer status) {
-    int answered = status != null ? status : error.status();
+  private HttpResponse clientAuthErrorResponse(HttpRequest request, OAuth2Exception error) {
     HttpHeaders.Builder extra =
         HttpHeaders.builder().set("Cache-Control", "no-store").set("Pragma", "no-cache");
-    if (answered == 401 && request.headers().first("authorization").isPresent()) {
+    if (error.status() == 401 && request.headers().first("authorization").isPresent()) {
       extra.set("WWW-Authenticate", "Basic realm=\"" + realm + "\"");
     }
-    return errorResponse(error, status, extra.build());
+    return errorResponse(error, extra.build());
   }
 
-  private static HttpResponse errorResponse(
-      OAuth2Exception error, @Nullable Integer status, HttpHeaders extra) {
+  private static HttpResponse errorResponse(OAuth2Exception error, HttpHeaders extra) {
     HttpHeaders.Builder headers = HttpHeaders.builder();
     error
         .headers()
@@ -455,8 +836,7 @@ public final class AuthorizationServer<
         });
     extra.fields().forEach(field -> headers.add(field.name(), field.value()));
     headers.set("Content-Type", OAuth2Exception.OAUTH2_MEDIA_TYPE);
-    return HttpResponse.of(
-        status != null ? status : error.status(), headers.build(), error.toOAuth2JsonBytes());
+    return HttpResponse.of(error.status(), headers.build(), error.toOAuth2JsonBytes());
   }
 
   @Override
@@ -500,6 +880,7 @@ public final class AuthorizationServer<
     private String discoveryCacheControl = DEFAULT_DISCOVERY_CACHE_CONTROL;
     private int maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
     private List<String> promptValuesSupported = DEFAULT_PROMPT_VALUES_SUPPORTED;
+    private RedirectUris.@Nullable IsPublicSuffix isPublicSuffix;
 
     private Builder(ContextResolver<S> resolver) {
       this.resolver = resolver;
@@ -609,6 +990,18 @@ public final class AuthorizationServer<
      */
     public Builder<C, U, S> promptValuesSupported(List<String> value) {
       this.promptValuesSupported = List.copyOf(value);
+      return this;
+    }
+
+    /**
+     * Sets the Public Suffix List check that lets redirect URI patterns match; without one every
+     * pattern registration is inert. Pass {@code PublicSuffixList::isPublicSuffix}.
+     *
+     * @param value the check
+     * @return this builder
+     */
+    public Builder<C, U, S> isPublicSuffix(RedirectUris.IsPublicSuffix value) {
+      this.isPublicSuffix = Objects.requireNonNull(value, "isPublicSuffix");
       return this;
     }
 
