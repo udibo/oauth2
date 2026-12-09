@@ -547,6 +547,19 @@ mod discord {
     }
 
     #[test]
+    fn gives_no_picture_for_an_avatar_that_is_not_a_hex_image_hash() {
+        for avatar in ["../../evil", "A1B2", "a_", "abc?x=1"] {
+            let mut user = discord_user();
+            user["avatar"] = json!(avatar);
+            let http = stub(Stub {
+                user: Some(user),
+                ..Stub::default()
+            });
+            assert_eq!(sign_in(&http).unwrap().picture, None, "{avatar}");
+        }
+    }
+
+    #[test]
     fn builds_the_profile_from_users_me_and_exchanges_via_client_secret_post() {
         let http = stub(Stub::default());
         let profile = sign_in(&http).unwrap();

@@ -480,11 +480,14 @@ const DISCORD_TOKEN_URL: &str = "https://discord.com/api/oauth2/token";
 const DISCORD_USER_URL: &str = "https://discord.com/api/users/@me";
 
 fn discord_avatar(user: &Map<String, Value>) -> Option<String> {
-    let id = user.get("id").and_then(Value::as_str)?;
+    let id = user
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))?;
     let avatar = user
         .get("avatar")
         .and_then(Value::as_str)
-        .filter(|avatar| !avatar.is_empty())?;
+        .filter(|avatar| is_discord_image_hash(avatar))?;
     let extension = if avatar.starts_with("a_") {
         "gif"
     } else {
@@ -493,6 +496,14 @@ fn discord_avatar(user: &Map<String, Value>) -> Option<String> {
     Some(format!(
         "https://cdn.discordapp.com/avatars/{id}/{avatar}.{extension}"
     ))
+}
+
+fn is_discord_image_hash(avatar: &str) -> bool {
+    let hash = avatar.strip_prefix("a_").unwrap_or(avatar);
+    (1..=64).contains(&hash.len())
+        && hash
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// The Discord connector: an [`OAuth2Provider`] with id `discord`, scopes

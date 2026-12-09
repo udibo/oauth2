@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -110,6 +111,20 @@ func TestOAuth2ProviderLoopbackEndpoints(t *testing.T) {
 		var e *Error
 		if _, err := NewOAuth2Provider(o); !errors.As(err, &e) || e.Code != Configuration {
 			t.Errorf("accepted %q", token)
+		}
+	}
+}
+
+func TestDiscordPictureNeedsAnImageHash(t *testing.T) {
+	for avatar, want := range map[string]string{
+		"8342729096ea3675442027381ff50dfe":   "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.png",
+		"a_1269e74af4df7417b13759eae50c83dc": "https://cdn.discordapp.com/avatars/80351110224678912/a_1269e74af4df7417b13759eae50c83dc.gif",
+		"../../evil":                         "", "A1B2": "", "a_": "", "abc?x=1": "",
+	} {
+		fields := map[string]json.RawMessage{"id": json.RawMessage(`"80351110224678912"`), "avatar": json.RawMessage(strconv.Quote(avatar))}
+		p, err := discordProfile(t.Context(), fields, TokenResult{})
+		if err != nil || p.Picture != want {
+			t.Errorf("avatar %q: picture %q", avatar, p.Picture)
 		}
 	}
 }

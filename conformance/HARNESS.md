@@ -524,12 +524,14 @@ with `configure.external` (`provider`, `issuer`, `client_id`,
 `oauth2`, display name `Example`, default scopes `[profile, email]`, and
 `authorization_endpoint`, `token_endpoint`, `userinfo_endpoint`? (`null`
 means none), `issuer`?, `require_iss`? (the provider sends `iss`),
-`uses_pkce`?, `scope_separator`? and `authorization_params`? (a map, passed
-in the order given). Its profile mapper is fixed: the subject is `id` when it
+`uses_pkce`?, `scope_separator`? and `authorization_params`? (a map). Its profile mapper is fixed: the subject is `id` when it
 is a string, or its decimal text when it is a safe integer, else empty;
 `email`, `name`, `given_name`, `family_name` and `picture` are copied when
 they are strings; `email_verified` is copied when it is a boolean, else it is
-false.
+false. `provider: github` and `provider: discord` build the library's GitHub
+and Discord connectors from `client_id`, `client_secret` and `scopes`?; their
+endpoints are fixed, so scenarios list `upstream_hosts` (`github.com` and
+`api.github.com`, or `discord.com`).
 
 The runner starts a
 fake upstream for the issuer's host (or each host in `upstream_hosts`, which

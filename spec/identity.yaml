@@ -362,3 +362,43 @@ rules:
       which carries the access token, never reaches the profile.
     scenarios:
       - identity.external_oauth2.no-userinfo-endpoint
+  - id: external-github-profile
+    rule: >-
+      The GitHub connector refuses a callback whose iss is not
+      https://github.com before it redeems the code. It reads /user first
+      and refuses a user whose id is not a positive integer, given as a JSON
+      number or its canonical decimal text; only then does it read
+      /user/emails. The email is the primary entry, else the first verified
+      one, else the first listed, skipping entries without a non-empty
+      string email, and email_verified is that entry's verified flag being
+      true. When the email list is refused or is JSON but not a list, the
+      public profile email is used, unverified; a list that is not JSON is a
+      provider error.
+    scenarios:
+      - identity.external_github.signs-in
+      - identity.external_github.unverified-primary-email
+      - identity.external_github.first-verified-without-primary
+      - identity.external_github.only-unverified-emails
+      - identity.external_github.emails-unavailable
+      - identity.external_github.emails-not-a-list
+      - identity.external_github.emails-not-json
+      - identity.external_github.user-error
+      - identity.external_github.user-without-id
+      - identity.external_github.user-id-not-a-number
+      - identity.external_github.iss-from-github
+      - identity.external_github.iss-from-another-issuer
+  - id: external-discord-profile
+    rule: >-
+      The Discord connector's subject is the user's string id; a user
+      without one is a provider error. The name is global_name when it is a
+      non-empty string, else username; email_verified is verified being
+      true. The picture is the CDN avatar URL only when the id is decimal
+      digits and the avatar is a lowercase hex image hash, optionally
+      prefixed a_ (an animated gif); any other avatar gives no picture.
+      Discord sends no iss, so a callback carrying one is refused.
+    scenarios:
+      - identity.external_discord.signs-in
+      - identity.external_discord.username-and-animated-avatar
+      - identity.external_discord.avatar-not-a-hash
+      - identity.external_discord.user-without-id
+      - identity.external_discord.iss-refused

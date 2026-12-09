@@ -127,6 +127,10 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 			o.Issuer = *c.Issuer
 		}
 		provider, err = external.NewOAuth2Provider(o)
+	case "github":
+		provider, err = external.NewGitHubProvider(external.GitHubOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Transport: transport})
+	case "discord":
+		provider, err = external.NewDiscordProvider(external.DiscordOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Transport: transport})
 	default:
 		return nil, errors.New("external.provider " + c.Provider + " is not served")
 	}

@@ -43,6 +43,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.117.1 | [External sign-in: stricter ID token and JWKS handling](#external-sign-in-stricter-id-token-and-jwks-handling) |
 | 0.118.0 | [Clients and BFFs verify ID token signatures](#clients-and-bffs-verify-id-token-signatures) |
 | 0.120.0 | [The generic OAuth 2.0 connector checks its configuration and callbacks more strictly](#the-generic-oauth-20-connector-checks-its-configuration-and-callbacks-more-strictly) |
+| 0.120.1 | [GitHub and Discord sign-in check the profile more strictly](#github-and-discord-sign-in-check-the-profile-more-strictly) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -641,3 +642,19 @@ if it always sends it); otherwise every sign-in fails with `invalid_callback`.
 Move any credential out of `authorizationParams`. If you read `raw` for a
 provider without a profile endpoint, read the token response in `mapProfile`
 instead.
+
+## GitHub and Discord sign-in check the profile more strictly
+
+Released in 0.120.1.
+
+- `githubProvider` refuses a callback whose `iss` is not
+  `https://github.com` with `invalid_callback`, before the code is redeemed.
+  GitHub does not send `iss` today, so normal sign-ins are unaffected.
+- `githubProvider` refuses a profile whose `id` is not a positive integer
+  with `provider_error`, and reads `/user/emails` only after `/user`
+  succeeds.
+- `discordProvider` sets `picture` only when the avatar is a lowercase hex
+  image hash (optionally `a_`-prefixed); any other value gives no picture.
+
+**What to do:** nothing, unless you relied on one of these values passing
+through.

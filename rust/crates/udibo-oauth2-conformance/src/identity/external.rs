@@ -16,8 +16,8 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 use udibo_oauth2_identity::external::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthFlow, ExternalAuthStart,
-    ExternalAuthTransient, ExternalProvider, OAuth2Endpoints, OAuth2ProfileMapper,
-    OAuth2ProfileMapping, OAuth2Provider, OidcProvider, OidcProviderOptions,
+    ExternalAuthTransient, ExternalProvider, GithubProvider, OAuth2Endpoints, OAuth2ProfileMapper,
+    OAuth2ProfileMapping, OAuth2Provider, OidcProvider, OidcProviderOptions, discord_provider,
 };
 
 /// The `external` setting.
@@ -172,6 +172,28 @@ pub(super) fn build(
                 params.sort();
                 for (name, value) in params {
                     provider = provider.with_authorization_param(name, value);
+                }
+                Ok(Arc::new(provider) as Arc<dyn ExternalProvider>)
+            }
+            "github" => {
+                let mut provider = GithubProvider::new(
+                    config.client_id,
+                    config.client_secret.unwrap_or_default(),
+                    http,
+                );
+                if let Some(scopes) = config.scopes {
+                    provider = provider.with_scopes(scopes);
+                }
+                Ok(Arc::new(provider) as Arc<dyn ExternalProvider>)
+            }
+            "discord" => {
+                let mut provider = discord_provider(
+                    config.client_id,
+                    config.client_secret.unwrap_or_default(),
+                    http,
+                );
+                if let Some(scopes) = config.scopes {
+                    provider = provider.with_scopes(scopes);
                 }
                 Ok(Arc::new(provider) as Arc<dyn ExternalProvider>)
             }

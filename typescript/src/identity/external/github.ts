@@ -11,6 +11,7 @@ import {
   packageDeadlineSignal,
 } from "../../utils/_default-fetch.ts";
 import {
+  assertAuthorizationResponseIssuer,
   describeError,
   PROVIDER_REQUEST_TIMEOUT_MS,
   readProviderText,
@@ -25,6 +26,7 @@ import type {
   ExternalProvider,
 } from "./provider.ts";
 
+const GITHUB_ISSUER = "https://github.com";
 const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
 const GITHUB_USER_URL = "https://api.github.com/user";
@@ -172,14 +174,17 @@ export function githubProvider(
       return url.toString();
     },
     async fetchProfile(input: ExternalProfileInput): Promise<ExternalProfile> {
+      assertAuthorizationResponseIssuer({
+        provider: id,
+        iss: input.iss,
+        issuer: GITHUB_ISSUER,
+        required: false,
+      });
       const accessToken = await exchangeCode(input);
-      const [user, emailsRaw] = await Promise.all([
-        getJson(GITHUB_USER_URL, accessToken) as Promise<Record<
-          string,
-          unknown
-        > | null>,
-        getJson(GITHUB_EMAILS_URL, accessToken),
-      ]);
+      const user = (await getJson(GITHUB_USER_URL, accessToken)) as Record<
+        string,
+        unknown
+      > | null;
       if (!user || user.id === undefined || user.id === null) {
         throw new ExternalAuthError(
           id,
@@ -189,6 +194,15 @@ export function githubProvider(
             `"read:user" scope is requested.`,
         );
       }
+      const subject = githubUserId(user.id);
+      if (subject === undefined) {
+        throw new ExternalAuthError(
+          id,
+          "provider_error",
+          `the GitHub profile's id is not a positive integer.`,
+        );
+      }
+      const emailsRaw = await getJson(GITHUB_EMAILS_URL, accessToken);
       const emails = parseGithubEmails(emailsRaw);
       const chosen =
         emails?.find((entry) => entry.primary) ??
@@ -198,7 +212,7 @@ export function githubProvider(
         typeof user.email === "string" ? user.email : undefined;
       return {
         provider: id,
-        subject: String(user.id),
+        subject,
         email: chosen?.email ?? publicEmail,
         emailVerified: chosen?.verified === true,
         name: typeof user.name === "string" ? user.name : undefined,
@@ -208,6 +222,22 @@ export function githubProvider(
       };
     },
   };
+}
+
+const MAX_GITHUB_USER_ID = 18_446_744_073_709_551_615n;
+
+function githubUserId(value: unknown): string | undefined {
+  const text =
+    typeof value === "number" && Number.isSafeInteger(value)
+      ? String(value)
+      : typeof value === "string"
+        ? value
+        : undefined;
+  return text !== undefined &&
+    /^[1-9][0-9]{0,19}$/.test(text) &&
+    BigInt(text) <= MAX_GITHUB_USER_ID
+    ? text
+    : undefined;
 }
 
 function parseGithubEmails(raw: unknown): GithubEmailEntry[] | null {

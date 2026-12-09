@@ -39,3 +39,27 @@
 - id: identity.external_oauth2.endpoint-with-credentials-refused
   reason: An endpoint with user information is accepted.
   fails_with: error expected, got ok
+- id: identity.external_discord.avatar-not-a-hash
+  reason: Any avatar string becomes a path segment of the picture URL.
+  fails_with: "ok.picture: expected null"
+- id: identity.external_discord.iss-refused
+  reason: A callback iss is ignored when no issuer is configured, and the code is redeemed.
+  fails_with: error expected, got ok
+- id: identity.external_github.user-error
+  reason: The user and email lists are fetched together, so the email list is requested even when the user request fails.
+  fails_with: "upstream: expected"
+- id: identity.external_github.user-without-id
+  reason: The user and email lists are fetched together, so the email list is requested even when the user has no id.
+  fails_with: "upstream: expected"
+- id: identity.external_github.user-id-not-a-number
+  reason: A user id that is not a positive integer becomes the subject.
+  fails_with: error expected, got ok
+- id: identity.external_github.user-redirect-not-followed
+  reason: The user and email lists are fetched together, so the email list is requested even when the user request fails.
+  fails_with: "upstream: expected"
+- id: identity.external_github.iss-from-another-issuer
+  reason: A callback iss is not checked against https://github.com.
+  fails_with: error expected, got ok
+- id: identity.external_github.user-over-limit
+  reason: The user and email lists are fetched together, so the email list is requested even when the user response is too large.
+  fails_with: "upstream: expected"

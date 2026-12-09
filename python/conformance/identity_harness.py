@@ -64,6 +64,8 @@ from udibo.oauth2.identity.external import (
     ExternalConnector,
     OAuth2ProfileMapping,
     StoredExternalAuthTransient,
+    discord_provider,
+    github_provider,
     oauth2_provider,
     oidc_provider,
     restore_external_auth_transient,
@@ -833,6 +835,16 @@ class State:
         kind = config.get("provider")
         if kind == "oidc":
             return self._oidc_provider(config, transport)
+        if kind in ("github", "discord"):
+            make = github_provider if kind == "github" else discord_provider
+            fixed: JsonObject = {
+                "client_id": _str(config.get("client_id")),
+                "client_secret": _str(config.get("client_secret") or ""),
+                "transport": transport,
+            }
+            if config.get("scopes") is not None:
+                fixed["scopes"] = [_str(scope) for scope in config["scopes"]]
+            return make(**fixed)
         if kind != "oauth2":
             raise ValueError(f"external.provider {kind} is not served")
         return _oauth2_provider(config, transport)

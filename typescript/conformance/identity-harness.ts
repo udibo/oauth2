@@ -60,6 +60,8 @@ import {
   oidcProvider,
   restoreExternalAuthTransient,
   storedExternalAuthTransient,
+  discordProvider,
+  githubProvider,
 } from "../src/identity/external/mod.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
@@ -475,6 +477,18 @@ class State {
           ...(config.authorization_params === undefined
             ? {}
             : { authorizationParams: config.authorization_params }),
+        });
+        break;
+      case "github":
+        provider = githubProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+        });
+        break;
+      case "discord":
+        provider = discordProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
         });
         break;
       default:
