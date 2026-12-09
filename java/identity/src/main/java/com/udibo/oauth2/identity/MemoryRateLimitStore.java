@@ -81,7 +81,7 @@ public final class MemoryRateLimitStore implements RateLimitStore {
     try {
       Bucket bucket = buckets.get(key);
       if (bucket == null || !bucket.resetAt.isAfter(now)) {
-        bucket = new Bucket(now.plus(window));
+        bucket = new Bucket(Instants.plus(now, window));
         buckets.put(key, bucket);
       }
       bucket.count++;

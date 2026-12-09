@@ -52,6 +52,20 @@ class AccountLockoutTest {
   }
 
   @Test
+  void aLockAtTheLargestDurationSaturatesInsteadOfOverflowing() throws Exception {
+    Duration largest = Duration.ofSeconds(Long.MAX_VALUE, 999_999_999);
+    DefaultAccountLockout lockout =
+        DefaultAccountLockout.builder(new MemoryLockoutStore(largest, Integer.MAX_VALUE, clock))
+            .maxAttempts(1)
+            .lockDuration(largest)
+            .clock(clock)
+            .build();
+    assertEquals(new LockoutAttempt(1, true, true, Instant.MAX), lockout.reserveAttempt("u"));
+    clock.advance(Duration.ofDays(3650));
+    assertEquals(new LockoutStatus(true, 1, Instant.MAX), lockout.status("u"));
+  }
+
+  @Test
   void usesTheSpecDefaults() {
     DefaultAccountLockout lockout = DefaultAccountLockout.builder(new MemoryLockoutStore()).build();
     assertEquals(10, lockout.maxAttempts());
