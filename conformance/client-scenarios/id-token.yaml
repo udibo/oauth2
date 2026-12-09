@@ -1,0 +1,128 @@
+area: client.id-token
+configure: &configure
+  client: configure
+  with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+authorize: &authorize
+  client: authorize
+  with: { scope: openid offline_access }
+  capture: { state: authorize_url.query.state }
+refused: &refused
+  client: callback
+  with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+  expect: { status: 400 }
+scenarios:
+  - id: client.id-token.signed
+    title: A signed ID token from the issuer's published key completes the callback
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200, json: { access_token: at-1 } }
+      - received: GET /jwks
+        expect: { count: { $at_least: 1 } }
+
+  - id: client.id-token.foreign-signature
+    title: An ID token signed by a key the issuer does not publish fails the callback
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" }, key: other } } } }
+      - *refused
+
+  - id: client.id-token.unsigned
+    title: An unsecured alg none ID token fails the callback
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" }, key: none } } } }
+      - *refused
+
+  - id: client.id-token.hmac-with-public-key
+    title: An ID token MACed with the issuer's public RSA key fails the callback
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" }, key: hs256-rsa } } } }
+      - *refused
+
+  - id: client.id-token.wrong-audience
+    title: An ID token for another client fails the callback after its signature is checked
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: other-client, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - *refused
+      - received: GET /jwks
+        expect: { count: { $at_least: 1 } }
+
+  - id: client.id-token.wrong-issuer
+    title: An ID token from another issuer fails the callback after its signature is checked
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "https://evil.example", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - *refused
+      - received: GET /jwks
+        expect: { count: { $at_least: 1 } }
+
+  - id: client.id-token.expired
+    title: An expired ID token fails the callback
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: 1767218400, exp: 1767222000 } } } } }
+      - *refused
+
+  - id: client.id-token.refresh-same-subject
+    title: A refreshed ID token for the same subject is accepted
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200, json: { access_token: at-1 } }
+      - fake:
+          "POST /token": { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - client: refresh
+        expect: { status: 200, json: { access_token: at-2 } }
+
+  - id: client.id-token.refresh-another-subject
+    title: A refreshed ID token for another subject fails the refresh (OpenID Connect Core 1.0 §12.2)
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200, json: { access_token: at-1 } }
+      - fake:
+          "POST /token": { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-2, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - client: refresh
+        expect: { status: 400 }
+
+  - id: client.id-token.refresh-foreign-signature
+    title: A refreshed ID token signed by a key the issuer does not publish fails the refresh
+    steps:
+      - *configure
+      - *authorize
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200, json: { access_token: at-1 } }
+      - fake:
+          "POST /token": { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2, id_token: { $signed: { claims: { iss: "${issuer}", aud: rp, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" }, key: other } } } }
+      - client: refresh
+        expect: { status: 400 }

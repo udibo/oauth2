@@ -32,3 +32,43 @@ scenarios:
           "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: 1767218400, exp: 1767222000 } } } } }
       - *login
       - *callback
+
+  - id: bff.id-token.foreign-signature
+    title: An ID token signed by a key the issuer does not publish creates no session
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" }, key: other } } } }
+      - *login
+      - *callback
+
+  - id: bff.id-token.unsigned
+    title: An unsecured alg none ID token creates no session
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" }, key: none } } } }
+      - *login
+      - *callback
+
+  - id: bff.id-token.refresh-another-subject
+    title: A refresh whose ID token names another subject is refused and the API call is not forwarded
+    steps:
+      - fake:
+          "POST /token":
+            - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+            - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2, id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-2, iat: "${now_plus_hour}", exp: 1767236400 } } } } }
+      - browser: GET /auth/login
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+      - upstream:
+          "GET /v1/items": { json: { items: [] } }
+      - clock: { advance: 3601 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: { $at_least: 400 } }
+      - received: POST /token
+        expect: { count: 2, request: { form: { grant_type: refresh_token, refresh_token: rt-1 } } }
+      - received: GET /v1/items
+        server: upstream
+        expect: { count: 0 }

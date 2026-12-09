@@ -111,10 +111,22 @@ rules:
       An ID token received at the token endpoint becomes session state only
       when its iss is the issuer, its aud contains the client id and it has
       not expired (OpenID Connect Core 1.0 section 3.1.3.7, steps 2, 3 and
-      9); otherwise the callback answers 400 and creates no session. The
-      signature check may rely on TLS to the token endpoint (step 6), so the
-      suite does not pin it.
+      9); otherwise the callback answers 400 and creates no session.
     checked_by: [bff.id-token.wrong-audience, bff.id-token.wrong-issuer, bff.id-token.expired]
+  - id: id-token-signature
+    rule: >-
+      An ID token from the token endpoint is verified with the issuer's
+      published keys before any claim is used, even over TLS: a token signed
+      by another key, or with alg none, fails the callback with no session
+      and no upstream call.
+    checked_by: [bff.id-token.foreign-signature, bff.id-token.unsigned]
+  - id: id-token-refresh-subject
+    rule: >-
+      A refresh that returns an ID token keeps the session only when that
+      token names the same subject as the one the session holds (OpenID
+      Connect Core 1.0 section 12.2); otherwise the refresh fails and the
+      upstream request is not made.
+    checked_by: [bff.id-token.refresh-another-subject]
   - id: fresh-session-id
     rule: A session cookie present before sign-in is replaced by a new one.
     checked_by: [bff.callback.fixation]

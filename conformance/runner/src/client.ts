@@ -7,6 +7,10 @@ import type { FakeServer, ReceivedRequest, ScriptedResponse } from "./fake-serve
 import { interpolate, match, type Vars } from "./match.ts";
 import { collectParams, type Params } from "./params.ts";
 import { loadSeed, mergeSeed, SUITE_ROOT } from "./scenario.ts";
+import { signAll } from "./sign.ts";
+
+/** The time a client harness clock starts at after `reset`, in seconds. */
+export const CLIENT_CLOCK_SECONDS = 1767225600;
 
 /** What a client harness command's result or a received request must look like. */
 export interface ClientExpect {
@@ -239,12 +243,17 @@ async function runStep(
   label: string,
 ): Promise<void> {
   if (step.fake) {
-    fake.script(interpolate(step.fake, vars) as Record<string, ScriptedResponse | ScriptedResponse[]>);
+    fake.script((await signAll(interpolate(step.fake, vars))) as Record<string, ScriptedResponse | ScriptedResponse[]>);
     return;
   }
   if (step.clock) {
     const result = await command(target, "clock", step.clock);
     if (result.status >= 400) throw new Error(`${label}: harness refused clock: ${JSON.stringify(result.json)}`);
+    const now = readPath(result.json, ["now"]);
+    if (typeof now === "number") {
+      vars.now = now;
+      vars.now_plus_hour = now + 3600;
+    }
     return;
   }
   const expected = step.expect ? (interpolate(step.expect, vars) as ClientExpect) : undefined;
@@ -363,8 +372,10 @@ export async function runCrossScenario(
 
 /**
  * Resets the client harness and the fake server, then runs the scenario's
- * steps in order with `issuer` (the fake server) and `target` (the harness)
- * defined; throws on the first difference.
+ * steps in order with `issuer` (the fake server), `target` (the harness),
+ * `now` and `now_plus_hour` (the harness clock, in seconds) defined; `$signed`
+ * values in `fake` scripts are signed with the key the fake server's JWKS
+ * publishes. Throws on the first difference.
  */
 export async function runClientScenario(
   target: string,
@@ -374,7 +385,12 @@ export async function runClientScenario(
   fake.reset();
   const reset = await command(target, "client/reset", {});
   if (reset.status >= 400) throw new Error(`client harness refused reset: ${JSON.stringify(reset.json)}`);
-  const vars: Vars = { issuer: fake.url, target: new URL(target).origin };
+  const vars: Vars = {
+    issuer: fake.url,
+    target: new URL(target).origin,
+    now: CLIENT_CLOCK_SECONDS,
+    now_plus_hour: CLIENT_CLOCK_SECONDS + 3600,
+  };
   for (const [index, step] of scenario.steps.entries()) {
     await runStep(target, fake, step, vars, `step ${index + 1}`);
   }
