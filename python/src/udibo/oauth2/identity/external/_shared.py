@@ -116,6 +116,29 @@ def strip_trailing_slash(value: str) -> str:
     return value.removesuffix("/")
 
 
+def bearer_get(url: str, access_token: str, *, accept: str, provider: str, source: str) -> Request:
+    """A ``GET`` of ``url`` with the provider's access token as a bearer credential.
+
+    Raises:
+        ExternalAuthError: ``PROVIDER_ERROR`` when the token cannot be sent
+            in a header (control characters or text outside Latin-1).
+
+    """
+    try:
+        return Request(
+            method="GET",
+            url=url,
+            headers=(("authorization", f"Bearer {access_token}"), ("accept", accept)),
+        )
+    except ValueError as error:
+        raise ExternalAuthError(
+            provider,
+            _PROVIDER_ERROR,
+            f"could not send the access token to {source}: the provider issued one that "
+            "is not valid in an HTTP header.",
+        ) from error
+
+
 class OwnedTransport:
     """The transport a connector sends with: the one it was given, or one it creates and closes."""
 
@@ -286,9 +309,9 @@ def assert_id_token_claims(
 ) -> None:
     """Check ``iss``, ``aud``, ``azp``, ``exp`` and ``nonce`` (OpenID Connect Core 1.0, 3.1.3.7).
 
-    A missing ``exp`` fails; ``nonce`` is checked only when
-    ``expected_nonce`` is given; ``iat``, ``acr`` and ``auth_time`` are not
-    checked. The caller establishes the token's provenance first.
+    A missing ``exp`` fails; an ``iat`` or ``nbf`` further ahead than the
+    leeway fails; ``nonce`` is checked only when ``expected_nonce`` is given;
+    ``acr`` and ``auth_time`` are not checked. The caller establishes the token's provenance first.
 
     Raises:
         ExternalAuthError: ``NONCE_MISMATCH`` for another nonce,

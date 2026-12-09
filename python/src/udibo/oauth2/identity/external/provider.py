@@ -10,13 +10,15 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import NotRequired, Protocol, TypedDict, cast
+from types import TracebackType
+from typing import NotRequired, Protocol, Self, TypedDict, cast
 
 from udibo.oauth2.secret import Secret
 
 __all__ = [
     "ExternalAuthTransient",
     "ExternalAuthorizationUrlInput",
+    "ExternalConnector",
     "ExternalProfile",
     "ExternalProfileInput",
     "ExternalProvider",
@@ -292,4 +294,31 @@ class ExternalProvider(Protocol):
                 ``INVALID_CALLBACK`` when ``callback.iss`` is refused.
 
         """
+        ...
+
+
+class ExternalConnector(ExternalProvider, Protocol):
+    """A built-in connector: an :class:`ExternalProvider` that owns resources to close.
+
+    The connector functions return one. Close it with :meth:`aclose`, or use
+    it as an async context manager, when the application shuts down: that
+    closes the HTTP transport the connector created. A transport passed in
+    as ``transport=`` stays open.
+    """
+
+    async def aclose(self) -> None:
+        """Close the HTTP transport this connector created."""
+        ...
+
+    async def __aenter__(self) -> Self:
+        """Return the connector."""
+        ...
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Close the HTTP transport this connector created."""
         ...

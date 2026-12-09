@@ -10,7 +10,7 @@ from udibo.oauth2.identity.external.oauth2 import (
     OAuth2TokenResult,
     oauth2_provider,
 )
-from udibo.oauth2.identity.external.provider import ExternalProvider
+from udibo.oauth2.identity.external.provider import ExternalConnector
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import HttpTransport
 
@@ -54,7 +54,7 @@ def discord_provider(
     client_secret: str | Secret,
     scopes: Sequence[str] = ("identify", "email"),
     transport: HttpTransport | None = None,
-) -> ExternalProvider:
+) -> ExternalConnector:
     """Create a Discord connector with id ``"discord"``.
 
     Discord speaks plain OAuth 2.0, so this is :func:`oauth2_provider` with

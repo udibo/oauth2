@@ -71,4 +71,9 @@ class ExternalAuthError(Exception):
         self.code = ExternalAuthErrorCode(code)
         self.provider = provider
         self.message = f"[{provider}] {message}"
+        self._detail = message
         super().__init__(self.message)
+
+    def __reduce__(self) -> tuple[type[ExternalAuthError], tuple[str, str, str]]:
+        """Pickle by the constructor's arguments, so the error crosses processes."""
+        return (type(self), (self.provider, str(self.code), self._detail))

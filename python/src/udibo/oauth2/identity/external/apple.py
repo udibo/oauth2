@@ -28,9 +28,9 @@ from udibo.oauth2.identity.external.apple_client_secret import (
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external.provider import (
     ExternalAuthorizationUrlInput,
+    ExternalConnector,
     ExternalProfile,
     ExternalProfileInput,
-    ExternalProvider,
 )
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import HttpTransport
@@ -41,7 +41,6 @@ _ISSUER: Final = "https://appleid.apple.com"
 _AUTHORIZE_URL: Final = "https://appleid.apple.com/auth/authorize"
 _TOKEN_URL: Final = "https://appleid.apple.com/auth/token"
 _JWKS_URL: Final = "https://appleid.apple.com/auth/keys"
-_JWKS_TTL: Final = timedelta(hours=1)
 _SIGNATURE_NOT_VERIFIED: Final = (
     "Apple id_token signature did not verify against Apple's JWKS — the token is forged, "
     "corrupted, or signed by an unpublished key."
@@ -206,16 +205,16 @@ class _AppleProvider(ClosingConnector):
 def apple_provider(
     *,
     client_id: str,
-    team_id: str = "",
-    key_id: str = "",
-    private_key: str | Secret = "",
+    team_id: str,
+    key_id: str,
+    private_key: str | Secret,
     scopes: Sequence[str] = ("name", "email"),
     expires_in: timedelta = DEFAULT_APPLE_CLIENT_SECRET_TTL,
     client_secret: AppleClientSecretFactory | None = None,
     clock_tolerance: timedelta = DEFAULT_ID_TOKEN_CLOCK_TOLERANCE,
     transport: HttpTransport | None = None,
     clock: Clock = SYSTEM_CLOCK,
-) -> ExternalProvider:
+) -> ExternalConnector:
     """Create a Sign in with Apple connector with id ``"apple"``.
 
     The authorization URL asks for ``response_mode=form_post`` whenever a
@@ -242,7 +241,8 @@ def apple_provider(
             :func:`generate_apple_client_secret`.
         clock_tolerance: The leeway on the id_token's ``exp``, ``nbf`` and
             ``iat``; 120 seconds by default.
-        client_secret: Replaces the client-secret source, such as a stub in
+        client_secret: Replaces the client-secret source (``team_id``,
+            ``key_id`` and ``private_key`` are then unused), such as a stub in
             tests or a key held elsewhere; the key material is then unused.
         transport: Sends the connector's requests; a default one when ``None``.
         clock: The time source for the client secret, the key-set cache and

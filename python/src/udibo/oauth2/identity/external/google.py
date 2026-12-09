@@ -10,7 +10,7 @@ from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.defaults import DEFAULT_ID_TOKEN_CLOCK_TOLERANCE
 from udibo.oauth2.identity.external._shared import AzpPolicy
 from udibo.oauth2.identity.external.oidc import oidc_provider
-from udibo.oauth2.identity.external.provider import ExternalProvider
+from udibo.oauth2.identity.external.provider import ExternalConnector
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import HttpTransport
 
@@ -27,7 +27,7 @@ def google_provider(
     transport: HttpTransport | None = None,
     discovery_cache: DiscoveryCache | None = None,
     clock: Clock = SYSTEM_CLOCK,
-) -> ExternalProvider:
+) -> ExternalConnector:
     """Create a Google connector with id ``"google"`` and issuer ``https://accounts.google.com``.
 
     ``email_verified`` is ``True`` only when Google asserts it, and claims
@@ -45,7 +45,8 @@ def google_provider(
             ``iat``; 120 seconds by default.
         transport: Sends the connector's requests; a default one when ``None``.
         discovery_cache: Shares Google's discovery document with other
-            connectors given the same cache.
+            connectors given the same cache (a
+            :class:`~udibo.oauth2.client.MemoryDiscoveryCache`).
         clock: The time source for id_token expiry and the discovery cache.
 
     """

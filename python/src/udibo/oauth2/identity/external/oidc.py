@@ -25,6 +25,7 @@ from udibo.oauth2.identity.external._shared import (
     assert_authorization_response_issuer,
     assert_id_token_claims,
     authorization_params,
+    bearer_get,
     describe_error,
     id_token_clock_tolerance,
     json_object,
@@ -36,9 +37,9 @@ from udibo.oauth2.identity.external._shared import (
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external.provider import (
     ExternalAuthorizationUrlInput,
+    ExternalConnector,
     ExternalProfile,
     ExternalProfileInput,
-    ExternalProvider,
 )
 from udibo.oauth2.models import AuthorizationServerMetadata
 from udibo.oauth2.presence import ABSENT
@@ -218,7 +219,14 @@ class _OidcProvider(ClosingConnector):
         self.default_scopes = tuple(scopes)
         self._issuer = issuer
         self._client_id = client_id
-        self._azp = AzpPolicy(azp)
+        try:
+            self._azp = AzpPolicy(azp)
+        except ValueError:
+            raise ExternalAuthError(
+                id,
+                ExternalAuthErrorCode.CONFIGURATION,
+                f"azp must be an AzpPolicy (conditional or ignore), not {azp!r}.",
+            ) from None
         self._clock = clock
         self._transport = OwnedTransport(transport)
         self._sender = _SecureTransport(self._transport, id)
@@ -365,13 +373,12 @@ class _OidcProvider(ClosingConnector):
         try:
             response = await send_to_provider(
                 self._sender,
-                Request(
-                    method="GET",
-                    url=endpoint,
-                    headers=(
-                        ("authorization", f"Bearer {access_token}"),
-                        ("accept", "application/json"),
-                    ),
+                bearer_get(
+                    endpoint,
+                    access_token,
+                    accept="application/json",
+                    provider=self.id,
+                    source="the UserInfo endpoint",
                 ),
                 provider=self.id,
                 source="the UserInfo endpoint",
@@ -422,7 +429,7 @@ def oidc_provider(
     transport: HttpTransport | None = None,
     discovery_cache: DiscoveryCache | None = None,
     clock: Clock = SYSTEM_CLOCK,
-) -> ExternalProvider:
+) -> ExternalConnector:
     """Create a connector for any OpenID Connect provider.
 
     Endpoints come from discovery (``/.well-known/oauth-authorization-server``,
@@ -469,8 +476,9 @@ def oidc_provider(
             ``iat``; 120 seconds by default.
         transport: Sends the connector's requests; a default one when ``None``.
         discovery_cache: Shares the discovery document with other connectors
-            given the same cache; supply one when the connector is rebuilt
-            per request.
+            given the same cache (a
+            :class:`~udibo.oauth2.client.MemoryDiscoveryCache`); supply one
+            when the connector is rebuilt per request.
         clock: The time source for id_token expiry and the discovery cache.
 
     Raises:

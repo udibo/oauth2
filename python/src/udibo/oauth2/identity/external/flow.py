@@ -7,6 +7,7 @@ normalized profile.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final
@@ -122,7 +123,7 @@ class ExternalAuthFlow:
         self,
         *,
         redirect_uri: str,
-        scopes: list[str] | tuple[str, ...] | None = None,
+        scopes: Sequence[str] | None = None,
         prompt: str | None = None,
     ) -> ExternalAuthStartResult:
         """Begin a sign-in attempt.
@@ -139,8 +140,11 @@ class ExternalAuthFlow:
         Raises:
             ExternalAuthError: ``CONFIGURATION`` when the provider cannot
                 resolve its endpoints (failed OIDC discovery).
+            TypeError: When ``scopes`` is a single string.
 
         """
+        if isinstance(scopes, str):
+            raise TypeError("scopes must be a sequence of scope strings, not one string")
         state = generate_state()
         code_verifier = generate_code_verifier() if self.provider.uses_pkce else None
         nonce = generate_state() if self.provider.uses_nonce else None

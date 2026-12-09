@@ -9,10 +9,10 @@ from typing import Final, cast
 
 from ada_url import URLSearchParams
 
-from udibo.oauth2.http import Request
 from udibo.oauth2.identity.external._shared import (
     ClosingConnector,
     OwnedTransport,
+    bearer_get,
     json_object,
     parse_provider_json,
     send_to_provider,
@@ -22,9 +22,9 @@ from udibo.oauth2.identity.external._token_exchange import run_token_exchange
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external.provider import (
     ExternalAuthorizationUrlInput,
+    ExternalConnector,
     ExternalProfile,
     ExternalProfileInput,
-    ExternalProvider,
 )
 from udibo.oauth2.pkce import s256_challenge
 from udibo.oauth2.secret import Secret
@@ -162,13 +162,12 @@ class _GithubProvider(ClosingConnector):
     async def _get(self, url: str, access_token: Secret) -> object | None:
         response = await send_to_provider(
             self._transport.get(),
-            Request(
-                method="GET",
-                url=url,
-                headers=(
-                    ("authorization", f"Bearer {access_token.expose()}"),
-                    ("accept", "application/vnd.github+json"),
-                ),
+            bearer_get(
+                url,
+                access_token.expose(),
+                accept="application/vnd.github+json",
+                provider=self.id,
+                source=url,
             ),
             provider=self.id,
             source=url,
@@ -229,7 +228,7 @@ def github_provider(
     client_secret: str | Secret,
     scopes: Sequence[str] = ("read:user", "user:email"),
     transport: HttpTransport | None = None,
-) -> ExternalProvider:
+) -> ExternalConnector:
     """Create a GitHub connector with id ``"github"``.
 
     GitHub speaks plain OAuth 2.0, so the connector uses GitHub's fixed

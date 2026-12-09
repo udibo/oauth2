@@ -15,6 +15,7 @@ by ``(provider, subject)`` in your own storage.
 - :func:`google_provider`, :func:`github_provider`, :func:`discord_provider`
   and :func:`apple_provider`: presets.
 - :class:`ExternalProvider`: the protocol to implement for another provider.
+- :class:`ExternalConnector`: what the connector functions return; close it with ``aclose``.
 - :class:`ExternalAuthError`: every failure, with a message that names the
   provider, what failed and the likely fix.
 
@@ -78,6 +79,7 @@ from udibo.oauth2.identity.external.oidc import oidc_provider
 from udibo.oauth2.identity.external.provider import (
     ExternalAuthorizationUrlInput,
     ExternalAuthTransient,
+    ExternalConnector,
     ExternalProfile,
     ExternalProfileInput,
     ExternalProvider,
@@ -99,6 +101,7 @@ __all__ = [
     "ExternalAuthStartResult",
     "ExternalAuthTransient",
     "ExternalAuthorizationUrlInput",
+    "ExternalConnector",
     "ExternalProfile",
     "ExternalProfileInput",
     "ExternalProvider",

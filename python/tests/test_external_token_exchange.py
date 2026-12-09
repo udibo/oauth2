@@ -371,7 +371,12 @@ CONNECTOR_CASES = (
         name="apple",
         token_path="/auth/token",
         provider=lambda transport: apple_provider(
-            client_id="com.example.web", client_secret=_apple_secret, transport=transport
+            client_id="com.example.web",
+            team_id="TEAM",
+            key_id="KEY",
+            private_key="unused",
+            client_secret=_apple_secret,
+            transport=transport,
         ),
         hints=(
             ("invalid_client", "client-secret JWT is wrong"),

@@ -12,12 +12,12 @@ from dataclasses import dataclass, field
 
 from ada_url import URLSearchParams
 
-from udibo.oauth2.http import Request
 from udibo.oauth2.identity.external._shared import (
     ClosingConnector,
     OwnedTransport,
     assert_authorization_response_issuer,
     authorization_params,
+    bearer_get,
     error_body_suffix,
     json_object,
     parse_provider_json,
@@ -28,9 +28,9 @@ from udibo.oauth2.identity.external._token_exchange import run_token_exchange
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external.provider import (
     ExternalAuthorizationUrlInput,
+    ExternalConnector,
     ExternalProfile,
     ExternalProfileInput,
-    ExternalProvider,
 )
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import HttpTransport
@@ -211,13 +211,12 @@ class _OAuth2Provider(ClosingConnector):
         source = f"the {self.display_name} profile endpoint"
         response = await send_to_provider(
             self._transport.get(),
-            Request(
-                method="GET",
-                url=endpoint,
-                headers=(
-                    ("authorization", f"Bearer {access_token.expose()}"),
-                    ("accept", "application/json"),
-                ),
+            bearer_get(
+                endpoint,
+                access_token.expose(),
+                accept="application/json",
+                provider=self.id,
+                source=source,
             ),
             provider=self.id,
             source=source,
@@ -293,7 +292,7 @@ def oauth2_provider(
     issuer: str | None = None,
     authorization_response_iss_parameter_supported: bool = False,
     transport: HttpTransport | None = None,
-) -> ExternalProvider:
+) -> ExternalConnector:
     """Create a connector for a plain OAuth 2.0 provider from its endpoints and a profile mapper.
 
     The exchange posts ``authorization_code`` to ``token_endpoint`` with the

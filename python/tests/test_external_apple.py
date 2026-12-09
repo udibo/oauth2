@@ -326,9 +326,11 @@ async def test_accepts_an_injected_client_secret_factory() -> None:
     assert harness.token_form["client_secret"] == "stub.secret.jwt"
 
 
-async def test_reports_missing_key_material_when_the_code_is_redeemed() -> None:
+async def test_reports_bad_key_material_when_the_code_is_redeemed() -> None:
     transport = RouteTransport()
-    provider = apple_provider(client_id=CLIENT_ID, transport=transport)
+    provider = apple_provider(
+        client_id=CLIENT_ID, team_id=" ", key_id="KEY", private_key="", transport=transport
+    )
     with pytest.raises(ExternalAuthError) as caught:
         await provider.fetch_profile(ExternalProfileInput(code="c", redirect_uri=REDIRECT_URI))
     assert caught.value.code is ExternalAuthErrorCode.CONFIGURATION
