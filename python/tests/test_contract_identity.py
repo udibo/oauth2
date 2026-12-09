@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from tests._identity_contract_fixtures import (
+    ContractListableSuite,
+    ContractRevocableSuite,
+    ContractUserStoreSuite,
+)
 from tests._otp_stores import OneCodeOtpStore
 from udibo.oauth2.identity import (
     LockoutStore,
@@ -70,3 +75,19 @@ class TestMemoryPasskeyStore(PasskeyStoreContract):
 class TestMemoryPasskeyChallengeStore(PasskeyChallengeStoreContract):
     async def make_store(self) -> PasskeyChallengeStore:
         return MemoryPasskeyChallengeStore()
+
+
+class TestContractUserStore(ContractUserStoreSuite):
+    legacy_credentials = True
+
+
+class TestContractUserStoreWithoutImportedHashes(ContractUserStoreSuite):
+    pass
+
+
+class TestContractRevocableSessionService(ContractRevocableSuite):
+    pass
+
+
+class TestContractListableSessionService(ContractListableSuite):
+    pass

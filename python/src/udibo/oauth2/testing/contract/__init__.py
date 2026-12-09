@@ -50,6 +50,16 @@ from udibo.oauth2.testing.contract.dpop_token_storage import (
     DpopTokenStorageContract,
     DpopTokenStorageServices,
 )
+from udibo.oauth2.testing.contract.identity_session import (
+    IdentitySessionContractState,
+    ListableSessionServiceContract,
+    RevocableSessionServiceContract,
+)
+from udibo.oauth2.testing.contract.identity_user_store import (
+    IdentityResetStep,
+    IdentityUserContractProfile,
+    IdentityUserStoreContract,
+)
 from udibo.oauth2.testing.contract.lockout_store import LockoutStoreContract
 from udibo.oauth2.testing.contract.mfa_store import MfaStoreContract
 from udibo.oauth2.testing.contract.otp_store import OtpStoreContract
@@ -97,12 +107,18 @@ __all__ = [
     "DpopReplayStoreContract",
     "DpopTokenStorageContract",
     "DpopTokenStorageServices",
+    "IdentityResetStep",
+    "IdentitySessionContractState",
+    "IdentityUserContractProfile",
+    "IdentityUserStoreContract",
+    "ListableSessionServiceContract",
     "LockoutStoreContract",
     "MfaStoreContract",
     "OtpStoreContract",
     "PasskeyChallengeStoreContract",
     "PasskeyStoreContract",
     "RateLimitStoreContract",
+    "RevocableSessionServiceContract",
     "TokenExchangeContract",
     "TokenExchangeServices",
     "TokenFlowStoreContract",

@@ -1,30 +1,6 @@
 # Contract cases Python lists but has not tagged yet, by the work that ports them.
 # The Python gate (pytest --contract-coverage) also requires every tagged case to pass.
 ids:
-  # identity-user-store
-  - identity-user-store/returns-undefined-unknown-lookup-keys
-  - identity-user-store/creates-distinct-users-resolves-each
-  - identity-user-store/replaces-every-credential-field-without
-  - identity-user-store/compares-credential-values-including-every
-  - identity-user-store/upgrades-absent-credential-only-once
-  - identity-user-store/allows-exactly-concurrent-replacement-same
-  - identity-user-store/resets-credential-revokes-every-session
-  - identity-user-store/changes-nothing-reset-fails-step
-  - identity-user-store/verifies-only-issued-email-idempotent
-  - identity-user-store/upgrades-imported-credential-only-imported
-  - identity-user-store/clears-selected-imported-credential-idempotent
-  # listable-session-service
-  - listable-session-service/returns-empty-list-user-without
-  - listable-session-service/lists-only-owners-live-sessions
-  - listable-session-service/removes-revoked-sessions-from-authoritative
-  # otp-store
-  - otp-store/emailotpservice-over-store/leaves-no-older-code-redeemable
-  # revocable-session-service
-  - revocable-session-service/reports-zero-users-without-sessions
-  - revocable-session-service/revokes-all-selected-users-sessions
-  - revocable-session-service/keeps-only-selected-current-session
-  - revocable-session-service/foreign-keepsessionid-cannot-exempt-selected
-  - revocable-session-service/does-not-double-count-concurrent
   # session-store
   - session-store/create-returns-non-empty-cookie
   - session-store/read-returns-null-unknown-cookie

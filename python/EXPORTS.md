@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 542 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 553 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -933,17 +933,17 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `TenantContractProfile` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TenantContractSignInOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
 | `TenantContractTokens` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `IdentityUserContractProfile` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `IdentityUserStoreContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `IdentityUserStoreContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runIdentityUserStoreContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `IdentitySessionContractState` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ListableSessionServiceContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `ListableSessionServiceContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `RevocableSessionServiceContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `RevocableSessionServiceContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runListableSessionServiceContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `runRevocableSessionServiceContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `IdentityUserContractProfile` | `udibo.oauth2.testing.contract.IdentityUserContractProfile` | Available |
+| `IdentityUserStoreContractFixture` | methods and class variables of `udibo.oauth2.testing.contract.IdentityUserStoreContract` | Available |
+| `IdentityUserStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.IdentityUserStoreContract` | Available |
+| `runIdentityUserStoreContractTests` | subclass `udibo.oauth2.testing.contract.IdentityUserStoreContract` as a pytest class | Available |
+| `IdentitySessionContractState` | `udibo.oauth2.testing.contract.IdentitySessionContractState` | Available |
+| `ListableSessionServiceContractFixture` | methods and class variables of `udibo.oauth2.testing.contract.ListableSessionServiceContract` | Available |
+| `ListableSessionServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.ListableSessionServiceContract` | Available |
+| `RevocableSessionServiceContractFixture` | methods and class variables of `udibo.oauth2.testing.contract.RevocableSessionServiceContract` | Available |
+| `RevocableSessionServiceContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.RevocableSessionServiceContract` | Available |
+| `runListableSessionServiceContractTests` | subclass `udibo.oauth2.testing.contract.ListableSessionServiceContract` as a pytest class | Available |
+| `runRevocableSessionServiceContractTests` | subclass `udibo.oauth2.testing.contract.RevocableSessionServiceContract` as a pytest class | Available |
 
 ## `@udibo/oauth2/crypto`
 

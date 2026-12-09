@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import uuid
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import ClassVar
 
 import pytest
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
-from udibo.oauth2.identity.otp import OtpRecord, OtpStore
+from udibo.oauth2.identity.otp import EmailOtpService, OtpRecord, OtpStore, VerifyOtpResult
+from udibo.oauth2.secret import Secret
 from udibo.oauth2.testing.contract._base import contract_suite, race, store_time
 
 __all__ = ["OtpStoreContract"]
@@ -387,3 +388,62 @@ class OtpStoreContract:
             "the guess budget is spent by the returned count: concurrent guesses sharing one count"
             " spend the budget once and let the rest through"
         )
+
+    # EmailOtpService over the store
+
+    async def test_email_otp_service_leaves_no_older_code_redeemable(self) -> None:
+        """Leaves no older code redeemable after a successful verify [contract:otp-store/emailotpservice-over-store/leaves-no-older-code-redeemable]."""
+        store = await self.make_store()
+        overlapping = EmailOtpService(store=_KeepOlderCodes(store), clock=self.clock)
+        codes: dict[str, str] = {}
+
+        def deliver(code: Secret, _expires_at: datetime, code_id: str) -> None:
+            codes[code_id] = code.expose()
+
+        for _ in range(2):
+            await overlapping.request(email=_EMAIL, purpose=_PURPOSE, on_deliver=deliver)
+        newest = await store.find_active(_EMAIL, _PURPOSE)
+        assert newest is not None, "a requested code must be findable"
+        newest_code = codes.get(newest.id)
+        older_code = next((code for code_id, code in codes.items() if code_id != newest.id), None)
+        assert newest_code is not None
+        assert older_code is not None
+        service = EmailOtpService(store=store, clock=self.clock)
+        assert (
+            await service.verify(email=_EMAIL, purpose=_PURPOSE, code=newest_code)
+            is VerifyOtpResult.SUCCESS
+        )
+        assert (
+            await service.verify(email=_EMAIL, purpose=_PURPOSE, code=older_code)
+            is VerifyOtpResult.INVALID
+        ), (
+            "two overlapping requests left two codes; signing in with the newest must not leave"
+            " the older one redeemable"
+        )
+
+
+class _KeepOlderCodes:
+    """Passes every call through but ``invalidate``, so two requests leave two codes."""
+
+    __slots__ = ("_store",)
+
+    def __init__(self, store: OtpStore) -> None:
+        self._store = store
+
+    async def create(self, record: OtpRecord, /) -> None:
+        await self._store.create(record)
+
+    async def find_active(self, email: str, purpose: str, /) -> OtpRecord | None:
+        return await self._store.find_active(email, purpose)
+
+    async def record_attempt(self, code_id: str, /) -> int:
+        return await self._store.record_attempt(code_id)
+
+    async def consume(self, code_id: str, /) -> bool:
+        return await self._store.consume(code_id)
+
+    async def invalidate_by_id(self, code_id: str, /) -> None:
+        await self._store.invalidate_by_id(code_id)
+
+    async def invalidate(self, email: str, purpose: str, /) -> None:
+        pass

@@ -49,6 +49,7 @@ def _run_broken(
     prelude: str = "",
     *,
     exact: bool = True,
+    messages: tuple[str, ...] = (),
 ) -> None:
     pytester.syspathinsert(PYTHON)
     pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
@@ -56,6 +57,8 @@ def _run_broken(
     result = pytester.runpytest_inprocess("-p", "no:cacheprovider", "-q", "-rf")
     result.stdout.fnmatch_lines([f"FAILED *::{name}*" for name in failing], consecutive=False)
     result.stdout.no_fnmatch_line("*not natively supported*")
+    for message in messages:
+        result.stdout.fnmatch_lines([f"*{message}*"], consecutive=False)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
     assert not exact or result.parseoutcomes().get("failed") == len(failing), (
         "the broken store must fail exactly the listed cases"
@@ -1421,6 +1424,7 @@ def test_fails_an_otp_store_that_reads_then_writes(pytester: pytest.Pytester) ->
             "test_consume_claims_once_among_racers",
             "test_consume_retires_every_older_code",
             "test_record_attempt_gives_concurrent_guesses_their_own_count",
+            "test_email_otp_service_leaves_no_older_code_redeemable",
         ],
     )
 
@@ -1519,5 +1523,135 @@ def test_fails_an_mfa_store_that_saves_the_placeholder(pytester: pytest.Pytester
             "test_activate_refuses_a_replaced_secret",
             "test_activate_admits_one_of_concurrent_confirmations",
             "test_activate_admits_one_of_two_concurrent_enrollments",
+        ],
+    )
+
+
+_RESET_STEPS = [
+    "test_failed_reset_changes_nothing?credential?",
+    "test_failed_reset_changes_nothing?legacy?",
+    "test_failed_reset_changes_nothing?sessions?",
+]
+_REPLACE = "test_replace_credential_compares_every_value"
+_IMPORTED = "test_upgrades_an_imported_credential_only_while_it_stands"
+_LISTS = "test_lists_the_owners_live_sessions_most_recent_first"
+_REVOKE_ALL = "test_revoke_all_ends_every_session_of_the_user_once"
+_REVOKE_OTHERS = "test_revoke_others_keeps_only_the_current_session"
+_CONCURRENT = "test_concurrent_revocations_count_each_session_once"
+
+# fault -> (the cases it must fail, a message the failure must show)
+_USER_STORE_FAULTS = {
+    "cas-stale": (
+        [_REPLACE],
+        "read after a lost compare-and-set must see the committed credential",
+    ),
+    "cas-params": ([_REPLACE], "assert True is False"),
+    "cas-identity": (
+        [_REPLACE, "test_one_concurrent_replacement_wins"],
+        "assert False is True",
+    ),
+    "cas-race": (
+        ["test_upgrades_an_absent_credential_once", "test_one_concurrent_replacement_wins"],
+        "exactly one concurrent replacement may win",
+    ),
+    "cas-legacy": ([_IMPORTED], "an imported upgrade must not outlive its imported hash"),
+    "email-guard": (
+        ["test_verifies_only_the_issued_for_email"],
+        "a token for an old email must not verify the new email",
+    ),
+    "legacy-clear": (
+        [_IMPORTED, "test_clears_the_selected_imported_credential"],
+        "clears the selected imported credential",
+    ),
+    "reset-sessions": (
+        ["test_reset_revokes_every_session_of_the_user"],
+        "reset_credential revokes every session of the user",
+    ),
+    "reset-not-atomic": (_RESET_STEPS, "a failed reset must leave the credential unchanged"),
+    "reset-sessions-early": (_RESET_STEPS, "a failed reset must leave the sessions live"),
+    "reset-legacy-early": (
+        _RESET_STEPS,
+        "a failed reset must leave the imported hash in place",
+    ),
+    "reset-count-bool": (
+        ["test_reset_revokes_every_session_of_the_user"],
+        "a count must be an int",
+    ),
+}
+
+_SESSION_FAULTS = {
+    "revoke-owner": (
+        [_REVOKE_ALL, _REVOKE_OTHERS, _CONCURRENT],
+        "assert 4 == 3",
+    ),
+    "revoke-advisory": (
+        [_REVOKE_ALL, _REVOKE_OTHERS, "test_foreign_kept_session_exempts_nothing", _CONCURRENT],
+        "revokes all of the selected user's sessions immediately",
+    ),
+    "list-ended": (
+        [_LISTS, "test_revoked_sessions_leave_the_list_at_once"],
+        "lists must exclude foreign and ended sessions",
+    ),
+    "list-order": ([_LISTS], "lists must exclude foreign and ended sessions"),
+    "list-secret": (
+        [_LISTS],
+        "session summaries must not expose secret/hash or token material",
+    ),
+}
+
+
+@pytest.mark.parametrize(("fault", "expected"), _USER_STORE_FAULTS.items())
+def test_fails_a_broken_identity_user_store(
+    pytester: pytest.Pytester, fault: str, expected: tuple[list[str], str]
+) -> None:
+    failing, message = expected
+    _run_broken(
+        pytester,
+        f"""
+        from tests._identity_contract_fixtures import ContractUserStoreSuite
+
+        class TestBroken(ContractUserStoreSuite):
+            legacy_credentials = True
+            fault = {fault!r}
+        """,
+        failing,
+        messages=(message,),
+    )
+
+
+@pytest.mark.parametrize(("fault", "expected"), _SESSION_FAULTS.items())
+def test_fails_a_broken_session_service(
+    pytester: pytest.Pytester, fault: str, expected: tuple[list[str], str]
+) -> None:
+    failing, message = expected
+    suite = "ContractListableSuite" if fault.startswith("list-") else "ContractRevocableSuite"
+    _run_broken(
+        pytester,
+        f"""
+        from tests._identity_contract_fixtures import {suite}
+
+        class TestBroken({suite}):
+            fault = {fault!r}
+        """,
+        failing,
+        messages=(message,),
+    )
+
+
+def test_skips_the_imported_hash_cases_without_imported_hashes(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        from tests._identity_contract_fixtures import ContractUserStoreSuite
+
+        class TestBroken(ContractUserStoreSuite):
+            fault = "legacy-clear"
+
+        class TestReset(ContractUserStoreSuite):
+            fault = "reset-not-atomic"
+        """,
+        [
+            "TestReset::test_failed_reset_changes_nothing?credential?",
+            "TestReset::test_failed_reset_changes_nothing?sessions?",
         ],
     )
