@@ -24,7 +24,3 @@ Each `spec/*.yaml` file is loaded by a test that compares the package with it, o
 
 - `bff.yaml` ([#705](https://github.com/udibo/oauth2/issues/705))
 - `check.yaml` ([#708](https://github.com/udibo/oauth2/issues/708))
-- `exchange.yaml` ([#701](https://github.com/udibo/oauth2/issues/701))
-- `identity.yaml` ([#703](https://github.com/udibo/oauth2/issues/703): identity error codes, defaults and rules, checked when `IdentityService` lands)
-- `metadata.yaml` ([#700](https://github.com/udibo/oauth2/issues/700): checked against the served metadata document)
-- `presence.yaml` ([#704](https://github.com/udibo/oauth2/issues/704): checked once both three-state fields exist; `RecordedMaxAge` is in place)
