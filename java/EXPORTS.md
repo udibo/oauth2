@@ -113,7 +113,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ENDPOINT_METHODS` | AuthorizationServerEndpoint.methods() | Available |
 | `AuthorizationServerConstructor` | AuthorizationServer.builder(context) or AuthorizationServer.builder(resolver) | Available |
 | `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `localAuthServerFetch` | AuthorizationServer.localTransport() answers an HttpTransport for DirectClient.Builder.transport | Available |
 | `AuthenticatedClient` | AuthenticatedClient (record) | Available |
 | `authenticateRequestClient` | ClientAuthentication.authenticateRequest(request, form, clientService) | Available |
 | `ClientAuthenticationMethod` | ClientAuthenticationMethod (record; NONE, CLIENT_SECRET_BASIC, CLIENT_SECRET_POST) | Available |
@@ -827,7 +827,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `ManualClock` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `ManualClock` | udibo-oauth2-testing: testing.ManualClock (a java.time.Clock; at(Instant), advance(Duration)) | Available |
 | `MemoryAuthorizationCodeService` | udibo-oauth2-testing: testing.MemoryAuthorizationCodeService | Available |
 | `MemoryAuthorizationCodeServiceOptions` | MemoryAuthorizationCodeService.create(Clock, Duration) | Available |
 | `MemoryClientService` | udibo-oauth2-testing: testing.MemoryClientService | Available |
@@ -838,13 +838,13 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryTokenStoreOptions` | MemoryTokenStore.create(AuthorizationCodeService, Clock), or create(AuthorizationCodeService, DeviceAuthorizationService, Clock) for device codes | Available |
 | `MemoryUserService` | udibo-oauth2-testing: testing.MemoryUserService | Available |
 | `MemoryUserServiceOptions` | MemoryUserService.register(user, username, password) | Available |
-| `MemoryUserShape` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `createMemoryAuthorizationServer` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `CreateMemoryAuthorizationServerOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerClientSeed` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerGrants` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerHarness` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerUserSeed` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `MemoryUserShape` | any User whose username() is present (MemoryUserService.register takes the username) | Available |
+| `createMemoryAuthorizationServer` | udibo-oauth2-testing: testing.MemoryAuthorizationServer.builder()...build() | Available |
+| `CreateMemoryAuthorizationServerOptions` | MemoryAuthorizationServer.Builder (issuer, clock, endpoint, verificationUri, scopesSupported, realm, grant switches, user, client, tokenPolicy, tokenGenerator) | Available |
+| `MemoryAuthorizationServerClientSeed` | MemoryAuthorizationServer.Builder.client(client, secret, ownerUserId) | Available |
+| `MemoryAuthorizationServerGrants` | MemoryAuthorizationServer.Builder authorizationCode, clientCredentials, refreshToken, password and deviceCode | Available |
+| `MemoryAuthorizationServerHarness` | MemoryAuthorizationServer (server(), services(), transport(), authorize, addUser, addClient) | Available |
+| `MemoryAuthorizationServerUserSeed` | MemoryAuthorizationServer.Builder.user(user, password) | Available |
 | `createFakeTenant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `FakeTenant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `FakeTenantClient` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
@@ -859,12 +859,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `FakeTenantSubject` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `FakeTenantTokenRequest` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `FakeTenantUser` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAlgorithm` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticateOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticator` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticatorOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyCredential` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyRegisterOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `TestPasskeyAlgorithm` | identity.PasskeyAlgorithm (RS256 too) | Available |
+| `TestPasskeyAuthenticateOptions` | TestPasskeyAuthenticator.AuthenticateOptions.defaults() and its setters | Available |
+| `TestPasskeyAuthenticator` | udibo-oauth2-testing: testing.TestPasskeyAuthenticator | Available |
+| `TestPasskeyAuthenticatorOptions` | TestPasskeyAuthenticator.builder(origin) with algorithms, userVerified, synced and countSignatures | Available |
+| `TestPasskeyCredential` | TestPasskeyAuthenticator.Credential | Available |
+| `TestPasskeyRegisterOptions` | TestPasskeyAuthenticator.RegisterOptions.defaults() and its setters | Available |
 
 ## `@udibo/oauth2/testing/contract`
 
