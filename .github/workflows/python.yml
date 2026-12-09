@@ -75,7 +75,7 @@ jobs:
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src tests conformance
+      - run: uv run mypy src tests conformance examples
       - run: uv run pyright
       - name: Every Python docs block type-checks and every docs link resolves
         run: uv run python scripts/doc_check.py

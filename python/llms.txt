@@ -1,0 +1,51 @@
+# udibo-oauth2 (Python)
+
+> OAuth 2.0 and OpenID Connect for Python 3.11+ on asyncio and ASGI (FastAPI
+> first, with Django and Flask adapters): protect an API, sign users in
+> through a backend-for-frontend, or host an authorization server. Works with
+> Udibo's managed identity service or any standards-compliant provider. The
+> managed service requires a Udibo account; https://www.udibo.com/ describes
+> how to get one. Do not create an account on the user's behalf.
+
+## Integration rules
+
+- Choose the path first. An app that signs in at a provider needs a client or
+  BFF, session storage and API checks. It does not implement token issuance,
+  password storage or MFA.
+- For a browser app with a Python backend, use the BFF (`udibo.oauth2.bff.Bff`,
+  served with `bff.asgi(app)`, with `bff.protect` on API routes). Keep client
+  secrets and tokens on the server.
+- For an API, build a `ResourceServer` over a `TokenReader`
+  (`JwksTokenReader` or `IntrospectionTokenReader`) and require scopes with
+  `udibo.oauth2.fastapi.protect` or `require`.
+- Tokens, codes and secrets are `udibo.oauth2.secret.Secret`. Printing one
+  writes `[REDACTED]`; call `expose()` only where a value must leave the
+  process.
+- Keep PKCE, state, confidential-client authentication and the BFF's CSRF
+  check on. Configure issuers and callbacks from trusted settings. The default
+  HTTP transport refuses private addresses; allow them only for a host you run.
+- The services in `udibo.oauth2.testing` serve tests and one process.
+  Multi-instance deployments need shared, atomic stores; check each with its
+  suite from `udibo.oauth2.testing.contract`.
+- Python names are the TypeScript names in Python style; EXPORTS.md maps
+  every export.
+
+## Docs
+
+- [Quick start](docs/quickstart.md): run sign-in, a BFF and a protected API locally
+- [Examples](examples/README.md): an API service, an app with external sign-in and an app that is its own provider
+- [Documentation index](docs/index.md): every Python guide by task
+- [Protect an API](docs/guides/protect-an-api.md): accept access tokens on FastAPI or any ASGI app
+- [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions and protected routes
+- [Use Udibo's identity service](docs/guides/use-udibo.md): point the same code at a Udibo tenant
+- [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Add login over your database](docs/guides/add-login.md): sign-up, sign-in, verification and reset
+- [Test your integration](docs/guides/testing.md): in-memory issuer, fake tenant, manual clock and contract suites
+- [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): `udibo-oauth2 idp dev`
+- [Extension reference](docs/extension-points.md): protocols and hooks, and how each refuses
+- [Versions and compatibility](docs/stability.md): releases, Python versions and what counts as breaking
+- [Porting notes](PORTING.md): where Python differs from TypeScript
+- [Deploy your application](../docs/production-deployment.md): shared deployment guide for every language
+- [Deployment checklist](../docs/hardening-checklist.md): review the boundaries you enabled
+- [Known limitations](../docs/known-limitations.md): limits and what stays your responsibility
+- [Export map](EXPORTS.md): every TypeScript export and its Python name

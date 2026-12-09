@@ -8,7 +8,8 @@ changes configuration rather than code.
 
 You need a Udibo account to register your application; see
 [udibo.com](https://www.udibo.com/) for how to get one. To develop without
-one, use [the local identity provider](run-a-local-identity-provider.md).
+one, use [the local identity provider](run-a-local-identity-provider.md) or
+the [`app-with-external-auth` example](../../examples/app-with-external-auth/README.md).
 
 ## What you need
 

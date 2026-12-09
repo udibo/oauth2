@@ -190,6 +190,14 @@ your API checks the tokens this server issues without introspection. Use it
 exactly as [Protect an API](protect-an-api.md) uses one, and pass it to
 `Bff(resource_server=...)` when your own pages sign in through a BFF.
 
+## See it run
+
+The [`app-with-own-auth` example](../../examples/app-with-own-auth/README.md)
+is a full server in one FastAPI process: a sign-in page over the identity
+service, a per-user scope cap in its token policy, ID tokens, end-session, a
+BFF for its own page that reaches the token endpoint in process, and a
+resource server over the same token store.
+
 ## Before you deploy
 
 - Replace every in-memory service with one over a shared database, and run
