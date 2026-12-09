@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.10.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.10.0) (2026-12-09)
+
+### Breaking changes
+
+- verify external ID token signatures and align claim checks (#923) (e5772378)
+
 ## [v0.9.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.9.2) (2026-12-09)
 
 ### Bug fixes
