@@ -174,11 +174,11 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DeviceAuthorizationGrant` | DeviceAuthorizationGrant (builder; initiateDeviceAuthorization and token) | Available |
 | `DeviceAuthorizationGrantOptions` | DeviceAuthorizationGrant.Builder allowRefreshToken and clock | Available |
 | `DeviceAuthorizationGrantServices` | DeviceAuthorizationGrantServices (GrantServices with a DeviceCodeTokenStore and a DeviceAuthorizationService) | Available |
-| `TokenExchangeGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenExchangeContext` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenExchangeEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenExchangeGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenExchangeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `TokenExchangeGrant` | TokenExchangeGrant (builder; GRANT_TYPE, ACCESS_TOKEN_TYPE and PARAMETERS constants) | Available |
+| `TokenExchangeContext` | TokenExchangeContext (record) | Available |
+| `TokenExchangeEvent` | TokenExchangeEvent (record; issued is a boolean, error an Exception) | Available |
+| `TokenExchangeGrantOptions` | TokenExchangeGrant.Builder resourceIndicators, maxActorDepth, issuer, mayAct, impersonation, allowPublicClient, onExchange and clock (signingKeys not yet: a signed subject token without stored claims is server_error) | Available |
+| `TokenExchangeGrantServices` | GrantServices (the grant needs no more) | Available |
 | `AccessTokenExtensions` | AccessTokenExtensions (record; NONE) | Available |
 | `AccessTokenRequest` | AccessTokenRequest (record; of(client, user)) | Available |
 | `AuthorizationCodeTokenStore` | AuthorizationCodeTokenStore (interface; exchangeCode, revokeCode) | Available |
@@ -880,8 +880,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runTokenPolicyContractTests` | udibo-oauth2-testing: implement testing.contract.TokenPolicyContract (JUnit test interface) | Available |
 | `TokenGeneratorContractOptions` | TokenGeneratorContract.newGenerator(), client() and user() | Available |
 | `TokenPolicyContractOptions` | TokenPolicyContract.newPolicy(), client(), user(), supportedScope() and clock() | Available |
-| `runTokenExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runTokenExchangeContractTests` | udibo-oauth2-testing: implement testing.contract.TokenExchangeContract (JUnit test interface) | Available |
+| `TokenExchangeContractOptions` | TokenExchangeContract.newStore(), client(id), user() and clock() | Available |
 | `DpopReplayStoreContractOptions` | DpopReplayStoreContract.newStore() and clock() | Available |
 | `DpopTokenStorageContractOptions` | the newStore, client, user and clock methods of testing.contract.DpopTokenStorageContract | Available |
 | `runDpopReplayStoreContractTests` | udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface) | Available |

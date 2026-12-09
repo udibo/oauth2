@@ -18,6 +18,7 @@ import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
+import com.udibo.oauth2.crypto.Crypto;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,7 +34,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * An in-memory token store for the authorization code, device code and refresh grants. Every
  * operation runs under one lock, so claims, rotations and revocations are linearizable. Values are
- * kept as given, not as digests. For tests and examples only.
+ * kept as given, not as digests. A token exchanged from another (its {@code exchangedFrom}) reads
+ * as revoked once any token up its chain is gone. For tests and examples only.
  *
  * @param <C> the application's client type
  * @param <U> the application's user type
@@ -111,8 +113,39 @@ public final class MemoryTokenStore<C extends Client, U extends User>
   @Override
   public @Nullable Token<C, U> getToken(String accessToken) {
     synchronized (lock) {
-      return accessTokens.get(accessToken);
+      Token<C, U> token = accessTokens.get(accessToken);
+      if (token == null) {
+        return null;
+      }
+      if (!exchangedFromLive(token)) {
+        accessTokens.remove(accessToken);
+        return null;
+      }
+      return token;
     }
+  }
+
+  // A token exchanged from another is live only while every token up its chain is.
+  private boolean exchangedFromLive(Token<C, U> token) {
+    String parent = token.exchangedFrom();
+    int steps = 0;
+    while (parent != null) {
+      Token<C, U> found = byHash(parent);
+      if (found == null || ++steps > accessTokens.size()) {
+        return false;
+      }
+      parent = found.exchangedFrom();
+    }
+    return true;
+  }
+
+  private @Nullable Token<C, U> byHash(String hash) {
+    for (Map.Entry<String, Token<C, U>> entry : accessTokens.entrySet()) {
+      if (Crypto.sha256Hex(entry.getKey()).equals(hash)) {
+        return entry.getValue();
+      }
+    }
+    return null;
   }
 
   @Override
