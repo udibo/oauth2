@@ -25,7 +25,11 @@ export interface ReceivedRequest {
   headers: Record<string, string>;
   form: Params;
   body: string;
+  /** Arrival order across every fake server in the process. */
+  seq: number;
 }
+
+let arrivals = 0;
 
 async function readBody(request: IncomingMessage): Promise<string> {
   let body = "";
@@ -111,6 +115,7 @@ export class FakeServer {
       headers,
       form: isForm ? collectParams(new URLSearchParams(body)) : {},
       body,
+      seq: ++arrivals,
     });
     for (const notify of this.#arrivals.splice(0)) notify();
     const queue = this.#script.get(route);
@@ -174,6 +179,11 @@ export class FakeServer {
     return this.#received
       .filter((entry) => entry.route === route)
       .map(({ route: _route, ...request }) => request);
+  }
+
+  /** Every request received, oldest first. */
+  all(): ReceivedRequest[] {
+    return this.#received.map(({ route: _route, ...request }) => request);
   }
 
   /** Merges `patch` into the discovery document until {@link reset}; a `null` member removes it. */

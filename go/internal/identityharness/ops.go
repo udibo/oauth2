@@ -66,6 +66,9 @@ var opArgs = map[string][]string{
 	"consume_sign_in_link":          {"token", "nonce", "require_binding"},
 	"request_sign_in_code":          {"email"},
 	"verify_sign_in_code":           {"email", "code"},
+	"external.start":                {"redirect_uri", "scopes", "prompt"},
+	"external.finish":               {"params", "transient"},
+	"external.alter_transient":      {"transient", "set"},
 }
 
 // argProblem names a missing or extra argument, so a scenario mistake is a

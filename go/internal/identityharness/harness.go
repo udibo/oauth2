@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go/identity"
+	"github.com/udibo/oauth2/go/identity/external"
 )
 
 const startMS = 1_000_000_000_000
@@ -187,9 +188,10 @@ type config struct {
 	Legacy              *struct {
 		ID string `json:"id"`
 	} `json:"legacy"`
-	MFA    *mfaConfig        `json:"mfa"`
-	Mail   *mailConfig       `json:"mail"`
-	Faults map[string]*fault `json:"faults"`
+	MFA      *mfaConfig        `json:"mfa"`
+	Mail     *mailConfig       `json:"mail"`
+	External *externalConfig   `json:"external"`
+	Faults   map[string]*fault `json:"faults"`
 }
 
 type resolverConfig struct {
@@ -263,6 +265,7 @@ type state struct {
 	mfa      *identity.MFAService
 	mfaStore *identity.MemoryMFAStore
 	tokens   *identity.MemoryTokenFlowStore
+	external *externalState
 }
 
 // Handler is the identity harness. Construct it with New.
@@ -286,6 +289,11 @@ type Handler struct {
 	brokenMu     sync.Mutex
 	brokenStatus int
 	broken       string
+
+	// unmapped lists requests the external transport refused because no fake
+	// upstream stands in for their host; the runner fails the scenario.
+	unmappedMu sync.Mutex
+	unmapped   []string
 }
 
 func (h *Handler) fail(status int, msg string) {
@@ -539,6 +547,9 @@ func (st *state) invoke(ctx context.Context, c call, record bool) map[string]any
 			answer["before_answers"] = before
 		}
 	}
+	if unmapped := h.takeUnmapped(); len(unmapped) > 0 {
+		answer["unmapped"] = unmapped
+	}
 	answer["now_ms"] = h.nowMS()
 	return answer
 }
@@ -548,6 +559,9 @@ type beforeKey struct{}
 // errorAnswer serialises an outermost identity error with the library's own
 // status; anything else is "unexpected".
 func errorAnswer(err error) map[string]any {
+	if e, ok := err.(*external.Error); ok {
+		return map[string]any{"code": string(e.Code)}
+	}
 	e, ok := err.(*identity.AccountError)
 	if !ok {
 		return map[string]any{"code": "unexpected"}
@@ -777,6 +791,11 @@ func (h *Handler) build(c config) (*state, error) {
 	}
 	if st.mfa, err = identity.NewMFAService(mfaOpts); err != nil {
 		return nil, err
+	}
+	if c.External != nil {
+		if st.external, err = h.buildExternal(c.External); err != nil {
+			return nil, err
+		}
 	}
 	return st, nil
 }

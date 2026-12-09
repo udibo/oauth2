@@ -499,6 +499,41 @@ others apart from `waited_ms`, the outbox and ignored events. There are at
 least two cases. When events are ignored on an `exact_events` op, each case
 lists its own `events`. A `same_answer` step is the scenario's last step.
 
+### External sign-in upstreams
+
+Scenarios in `identity-scenarios/external-oidc.yaml` configure one provider
+with `configure.external` (`provider`, `issuer`, `client_id`,
+`client_secret`?, `scopes`?, `max_transient_age_ms`?). The runner starts a
+fake upstream for the issuer's host (or each host in `upstream_hosts`, which
+it removes) and replaces that list with `upstream: { "<host>": "<fake URL>" }`
+before it sends `configure`. The harness gives the library an HTTP transport
+that rewrites a request for a listed host to its fake URL, keeping the path
+and query, sets `x-forwarded-host` to the original host, follows no
+redirects, and adds the host of any request for an unlisted host to the
+answer's `unmapped` list instead of sending it; the runner fails a scenario
+whose answer has one. Where the library chooses the redirect mode per
+request (TypeScript's `fetch` `redirect` option), the transport also lists
+each request whose mode would follow a redirect in `redirects_followed`, and
+the runner fails that scenario too; elsewhere the redirect scenarios show it,
+since the transport answers a redirect without following it. A library construction refusal (an invalid issuer) is
+kept and answered by every `external.*` op as its error.
+
+`external.*` errors are `{ "code" }` alone, a code from `external_error_codes`
+in `identity-ops.yaml`. The runner adds `upstream`, the requests the fakes
+received during the call (`method`, `url`, `query`, `form`, `headers` without
+transport headers), to each answer, so a step can pin exactly what the library
+sent; a repeated or parallel step that makes upstream requests fails. Every
+token request's `code_verifier` must match a `code_challenge` an
+`external.start` sent, and it joins the secrets no answer may show, as do the
+client secret and every token the fakes issued. The harness keeps a transient
+only in the library's stored form and answers a handle to it.
+
+An op whose library a language has not built yet lists that language under
+`pending` in `identity-ops.yaml`, with the reason. That harness does not serve
+the op, and every scenario that calls it is skipped for that language (and
+counted in the job summary) rather than run. An op cannot be both pending and
+list exports for a language, and a pending scenario cannot also be excluded.
+
 A scenario a language cannot run goes in
 `conformance/identity-exclusions/<language>.yaml` as `{ id, reason,
 fails_with }`, where `fails_with` is `unsupported` (a missing op or a refused

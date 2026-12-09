@@ -51,6 +51,14 @@ import {
   PasswordNotCheckedError,
   pbkdf2Verifier,
 } from "../src/identity/migration.ts";
+import {
+  ExternalAuthError,
+  ExternalAuthFlow,
+  type ExternalProvider,
+  oidcProvider,
+  restoreExternalAuthTransient,
+  storedExternalAuthTransient,
+} from "../src/identity/external/mod.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
 const START_MS = 1_000_000_000_000;
@@ -115,7 +123,20 @@ interface Configuration {
   mail?: {
     codes?: { digits?: number; ttl_ms?: number; max_attempts?: number };
   };
+  external?: External;
   faults?: Record<string, Fault>;
+}
+
+/** One external provider and client, reached only through fake upstreams. */
+interface External {
+  provider: string;
+  issuer?: string;
+  client_id: string;
+  client_secret?: string;
+  scopes?: string[];
+  max_transient_age_ms?: number;
+  /** Each faked `https` host and the plain-HTTP fake upstream standing in for it. */
+  upstream: Record<string, string>;
 }
 
 const CONFIG_KEYS: Record<string, readonly string[]> = {
@@ -130,7 +151,17 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "legacy",
     "mfa",
     "mail",
+    "external",
     "faults",
+  ],
+  external: [
+    "provider",
+    "issuer",
+    "client_id",
+    "client_secret",
+    "scopes",
+    "max_transient_age_ms",
+    "upstream",
   ],
   mail: ["codes"],
   "mail.codes": ["digits", "ttl_ms", "max_attempts"],
@@ -179,6 +210,8 @@ interface Answer {
   events?: Record<string, unknown>[];
   outbox?: Record<string, unknown>[];
   before_answers?: Answer[];
+  unmapped?: string[];
+  redirects_followed?: string[];
   now_ms?: number;
 }
 
@@ -207,6 +240,7 @@ function eventJson(event: IdentityEvent): Record<string, unknown> {
 }
 
 function errorJson(error: unknown): Record<string, unknown> {
+  if (error instanceof ExternalAuthError) return { code: error.code };
   if (!(error instanceof IdentityError)) return { code: "unexpected" };
   return {
     code: error.code,
@@ -229,6 +263,10 @@ class State {
   readonly tokenStore = new MemoryTokenFlowStore();
   readonly otpStore = new MemoryOtpStore();
   readonly mfa: MfaService;
+  readonly transients = new Map<string, string>();
+  readonly external?: ExternalAuthFlow;
+  /** What the library threw building the configured provider; every external op answers it. */
+  readonly externalRefusal?: ExternalAuthError;
 
   readonly harness: Harness;
 
@@ -354,6 +392,65 @@ class State {
         : {}),
     };
     this.mfa = new MfaService(mfaOptions);
+    if (config.external) {
+      try {
+        this.external = this.#external(config.external);
+      } catch (error) {
+        if (!(error instanceof ExternalAuthError)) throw error;
+        this.externalRefusal = error;
+      }
+    }
+  }
+
+  /** The `external` setting: one provider and client whose every request goes to a fake upstream. */
+  #external(config: External): ExternalAuthFlow {
+    const clock = this.harness.clock;
+    const fetch = this.harness.transport(config.upstream ?? {});
+    const common = {
+      clientId: config.client_id,
+      ...(config.client_secret === undefined
+        ? {}
+        : { clientSecret: config.client_secret }),
+      ...(config.scopes === undefined ? {} : { scopes: config.scopes }),
+      fetch,
+      clock,
+    };
+    let provider: ExternalProvider;
+    switch (config.provider) {
+      case "oidc":
+        if (typeof config.issuer !== "string")
+          throw new Error("external.issuer goes with provider: oidc");
+        provider = oidcProvider({ ...common, issuer: config.issuer });
+        break;
+      default:
+        throw new Error(`external.provider ${config.provider} is not served`);
+    }
+    return new ExternalAuthFlow({
+      provider,
+      clock,
+      ...(config.max_transient_age_ms === undefined
+        ? {}
+        : { maxTransientAgeMs: config.max_transient_age_ms }),
+    });
+  }
+
+  externalFlow(): ExternalAuthFlow {
+    if (this.externalRefusal) throw this.externalRefusal;
+    if (!this.external) throw new BadArgs("configure external first");
+    return this.external;
+  }
+
+  /** Keeps a stored transient under a fresh handle. */
+  keep(stored: string): string {
+    const handle = `transient-${this.transients.size + 1}`;
+    this.transients.set(handle, stored);
+    return handle;
+  }
+
+  stored(handle: string): string {
+    const stored = this.transients.get(handle);
+    if (stored === undefined) throw new BadArgs(`no transient ${handle}`);
+    return stored;
   }
 
   /** The `resolver` setting: a resolver whose answer the scenario picks. */
@@ -807,6 +904,9 @@ const OP_ARGS: Record<string, string[]> = {
   consume_sign_in_link: ["token", "nonce", "require_binding"],
   request_sign_in_code: ["email"],
   verify_sign_in_code: ["email", "code"],
+  "external.start": ["redirect_uri", "scopes", "prompt"],
+  "external.finish": ["params", "transient"],
+  "external.alter_transient": ["transient", "set"],
 };
 
 /** Names a missing or extra argument, so a scenario mistake is a 400, never an answer. */
@@ -841,7 +941,82 @@ const nullableString = (value: unknown): string | null => {
   return s(value);
 };
 
+/** An authorization URL as scenarios read it: origin, path, and the query with repeated names as lists. */
+function splitUrl(raw: string): Record<string, unknown> {
+  const url = new URL(raw);
+  const query: Record<string, string | string[]> = {};
+  for (const [key, value] of url.searchParams) {
+    const current = query[key];
+    query[key] =
+      current === undefined
+        ? value
+        : [...(Array.isArray(current) ? current : [current]), value];
+  }
+  return { origin: url.origin, path: url.pathname, query };
+}
+
+/** Callback parameters from a map whose list values repeat the name, in order. */
+function callbackParams(value: unknown): URLSearchParams {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw new BadArgs("params must map names to strings or lists of strings");
+  const params = new URLSearchParams();
+  for (const [key, inner] of Object.entries(value)) {
+    for (const item of Array.isArray(inner) ? inner : [inner])
+      params.append(key, s(item));
+  }
+  return params;
+}
+
 const OPS: Record<string, Op> = {
+  "external.start": async (state, { redirect_uri, scopes, prompt }) => {
+    const { url, transient } = await state.externalFlow().start({
+      redirectUri: s(redirect_uri),
+      ...(scopes === null
+        ? {}
+        : {
+            scopes: Array.isArray(scopes) ? scopes.map(s) : [s(scopes)],
+          }),
+      ...(prompt === null ? {} : { prompt: s(prompt) }),
+    });
+    return {
+      url: splitUrl(url),
+      transient: state.keep(
+        JSON.stringify(storedExternalAuthTransient(transient)),
+      ),
+    };
+  },
+  "external.finish": async (state, { params, transient }) => {
+    const flow = state.externalFlow();
+    const restored = restoreExternalAuthTransient(
+      JSON.parse(state.stored(s(transient))),
+    );
+    const profile = await flow.finish({
+      params: callbackParams(params),
+      transient: restored,
+    });
+    return {
+      provider: profile.provider,
+      subject: profile.subject,
+      email: profile.email ?? null,
+      email_verified: profile.emailVerified,
+      name: profile.name ?? null,
+      given_name: profile.givenName ?? null,
+      family_name: profile.familyName ?? null,
+      picture: profile.picture ?? null,
+      raw: profile.raw,
+    };
+  },
+  "external.alter_transient": async (state, { transient, set }) => {
+    if (typeof set !== "object" || set === null || Array.isArray(set))
+      throw new BadArgs("set must map stored-form fields to values");
+    const stored = JSON.parse(state.stored(s(transient))) as Record<
+      string,
+      unknown
+    >;
+    return {
+      transient: state.keep(JSON.stringify({ ...stored, ...set })),
+    };
+  },
   request_password_reset: async (state, { email }) => {
     await state.service.requestPasswordReset(s(email));
     return {};
@@ -1179,6 +1354,58 @@ class Harness {
   befores?: Answer[];
   /** Set when the harness itself failed mid-call; the call answers 500. */
   broken?: string;
+  /** Requests the transport refused because no fake upstream stands in for their host. */
+  unmapped: string[] = [];
+  /** Requests the library sent without refusing redirects (`redirect` other than "error" or "manual"). */
+  redirectsFollowed: string[] = [];
+
+  /**
+   * A `fetch` that sends each `https://<host>` request to the fake upstream
+   * mapped for that host, with the original host in `x-forwarded-host`. It
+   * rewrites scheme and authority only: it never follows a redirect, retries,
+   * or adds a timeout or size limit of its own. Any other URL is recorded and
+   * refused, and the runner fails the scenario. A request whose redirect mode
+   * would follow a redirect is recorded too, and also fails the scenario, so
+   * a scenario that answers with a redirect shows what the library itself
+   * would do rather than what this transport does.
+   */
+  transport(upstream: Record<string, string>): typeof fetch {
+    return async (input, init) => {
+      const request = input instanceof Request ? input : undefined;
+      const original = new URL(request ? request.url : String(input));
+      const target =
+        original.protocol === "https:" ? upstream[original.host] : undefined;
+      if (target === undefined) {
+        this.unmapped.push(original.href);
+        throw new TypeError(
+          `no fake upstream stands in for ${original.origin}`,
+        );
+      }
+      const mode = init?.redirect ?? request?.redirect ?? "follow";
+      if (mode !== "error" && mode !== "manual") {
+        this.redirectsFollowed.push(original.href);
+      }
+      const headers = new Headers(request?.headers);
+      new Headers(init?.headers).forEach((value, key) =>
+        headers.set(key, value),
+      );
+      headers.set("x-forwarded-host", original.host);
+      const body =
+        init?.body ?? (request ? await request.arrayBuffer() : undefined);
+      return await globalThis.fetch(
+        new URL(`${original.pathname}${original.search}`, target),
+        {
+          method: init?.method ?? request?.method ?? "GET",
+          headers,
+          ...(body === undefined || body === null ? {} : { body }),
+          ...((init?.signal ?? request?.signal)
+            ? { signal: (init?.signal ?? request?.signal)! }
+            : {}),
+          redirect: mode === "error" ? "error" : "manual",
+        },
+      );
+    };
+  }
 
   setFaults(faults: Record<string, Fault>): void {
     this.faults = faults;
@@ -1285,6 +1512,14 @@ class Harness {
         this.befores = previous.befores;
         this.waited = previous.waited;
       }
+    }
+    if (this.unmapped.length) {
+      answer.unmapped = this.unmapped;
+      this.unmapped = [];
+    }
+    if (this.redirectsFollowed.length) {
+      answer.redirects_followed = this.redirectsFollowed;
+      this.redirectsFollowed = [];
     }
     if (record) {
       answer.events = events;
