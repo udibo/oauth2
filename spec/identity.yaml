@@ -220,3 +220,26 @@ rules:
       - identity.service.resolver-runs-past-a-log-only-limit
       - identity.service.resolver-lock-status-failure-fails
       - identity.service.resolver-locked-account-admitted-under-log-only
+  - id: canonical-forms
+    rule: >-
+      Sign-in trims the identifier with JavaScript String.prototype.trim
+      whitespace and otherwise passes it to the user store as given: no case
+      folding and no Unicode normalisation, unless the app supplies an
+      identifier normaliser. An identifier that is empty after that names no
+      account: the store is not asked and the resolver is not consulted, and
+      the attempt is refused as an unknown identifier. Without a normaliser
+      the sign-in limit keys on the trimmed identifier lower-cased. A user
+      store lets one identifier reach at most one account, refusing a login
+      or email equal to any existing login or email. A password is never
+      trimmed or normalised; the default policy counts its length in UTF-16
+      code units and accepts 8 to 256.
+    scenarios:
+      - identity.canonical.identifier-case-is-not-folded
+      - identity.canonical.identifier-unicode-is-not-normalised
+      - identity.canonical.one-identifier-one-account
+      - identity.canonical.empty-identifier-names-no-account
+      - identity.canonical.empty-identifier-never-reaches-the-resolver
+      - identity.canonical.throttle-key-trims-and-folds-case
+      - identity.canonical.password-is-kept-exactly
+      - identity.canonical.password-length-counts-utf16-units
+      - identity.canonical.empty-password-refused

@@ -337,8 +337,9 @@ needs them as inputs.
 No library ships a user store, so each harness keeps an in-memory one, and
 that store MUST pass the language's run of the shared `identity-user-store`
 contract (`contracts/identity-user-store.yaml`) in CI. It matches a user by
-login, or by a non-empty email, as identifier; refuses a duplicate login or
-email with `identifier_taken`; compares credentials by value; and makes
+login, or by a non-empty email, as identifier; refuses with
+`identifier_taken` a login or email that equals any existing login or email,
+so one identifier never reaches two accounts; compares credentials by value; and makes
 `reset_credential` all-or-nothing, revoking the user's sessions. `users.get`
 reads it around the fault points, so inspecting state never trips a fault,
 and `users.seed` adds an account with no password credential the same way,

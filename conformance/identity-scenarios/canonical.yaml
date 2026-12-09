@@ -1,0 +1,198 @@
+area: identity.canonical
+# Canonical forms of sign-in identifiers and passwords. The service trims an
+# identifier (JavaScript String.prototype.trim whitespace) and otherwise
+# passes it to the store as given: no case folding and no Unicode
+# normalisation, unless the app sets normalize_identifier. A password is never
+# trimmed or normalised, and its length is counted in UTF-16 code units.
+# The harness store matches identifiers exactly.
+fragments:
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: alice, email: Alice@Example.com, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
+
+scenarios:
+  - id: identity.canonical.identifier-case-is-not-folded
+    title: The service does not fold an identifier's case; a store that matches exactly finds no account for another casing
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: alice@example.com, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice@example.com, reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: ALICE, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: ALICE, reason: unknown_identifier }]
+
+  - id: identity.canonical.identifier-unicode-is-not-normalised
+    title: The service does not normalise an identifier's Unicode form; a decomposed form of a composed login finds no account
+    configure: {}
+    steps:
+      - call: sign_up
+        args: { login: "josé", email: "", password: correct horse battery }
+        capture: { id: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${id}" }] }
+      - call: sign_in
+        args: { identifier: "josé", password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: "josé", reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: "﻿ josé ", password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: "josé" }]
+
+  - id: identity.canonical.one-identifier-one-account
+    title: A login equal to another account's email, or an email equal to another's login, is refused as taken
+    configure: {}
+    steps:
+      - call: sign_up
+        args: { login: carol@example.com, email: dave@example.com, password: correct horse battery }
+        capture: { id: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${id}" }] }
+      - call: sign_up
+        args: { login: eve, email: carol@example.com, password: correct horse battery }
+        expect: { error: { code: identifier_taken, status: 409 }, events: [] }
+      - call: sign_up
+        args: { login: dave@example.com, email: frank@example.com, password: correct horse battery }
+        expect: { error: { code: identifier_taken, status: 409 }, events: [] }
+
+  - id: identity.canonical.empty-identifier-names-no-account
+    title: An empty or all-whitespace identifier names no account, even one stored under an empty login, and is held like an unknown one
+    configure: { failed_sign_in_floor_ms: 5000 }
+    steps:
+      - call: sign_up
+        args: { login: "", email: e@example.com, password: correct horse battery }
+        capture: { id: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${id}" }] }
+      - call: sign_in
+        args: { identifier: "", password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: "", reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: " \t\n", password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: "", reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: e@example.com, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: e@example.com }]
+
+  - id: identity.canonical.empty-identifier-never-reaches-the-resolver
+    title: An empty identifier is refused without consulting the unknown-identifier resolver
+    numbered_ids: the resolver would create the account inside the call, so there is no id to capture
+    configure: { resolver: { returns: create, password: correct horse battery } }
+    steps:
+      - call: sign_in
+        args: { identifier: "  ", password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: "", reason: unknown_identifier }]
+      - call: users.get
+        args: { id: user-1 }
+        expect: { ok: { has_credential: false } }
+
+  - id: identity.canonical.throttle-key-trims-and-folds-case
+    title: Without normalize_identifier the sign-in limit keys on the trimmed, lower-cased identifier, so padding or casing is no way around it
+    configure: { rate_limits: { sign_in: { limit: 1, window_ms: 60000 } } }
+    steps:
+      - call: sign_in
+        args: { identifier: alice, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: " ALICE ", password: wrong password }
+        expect:
+          error: { code: rate_limited, status: 429, retry_after_ms: 60000 }
+          events: [{ type: sign_in.rate_limited, identifier: ALICE, retry_after_ms: 60000, enforced: true }]
+
+  - id: identity.canonical.password-is-kept-exactly
+    title: A password is never trimmed or normalised
+    configure: {}
+    steps:
+      - call: sign_up
+        args: { login: bob, email: "", password: "  padded é password  " }
+        capture: { id: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${id}" }] }
+      - call: sign_in
+        args: { identifier: bob, password: "padded é password" }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: bob, reason: wrong_password, user_id: "${id}" }]
+      - call: sign_in
+        args: { identifier: bob, password: "  padded é password  " }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: bob, reason: wrong_password, user_id: "${id}" }]
+      - call: sign_in
+        args: { identifier: bob, password: "  padded é password  " }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: bob }]
+
+  - id: identity.canonical.password-length-counts-utf16-units
+    title: The password policy counts UTF-16 code units, 8 to 256 by default
+    configure: {}
+    steps:
+      - call: sign_up
+        args: { login: p1, email: "", password: "1234567" }
+        expect: { error: { code: weak_password, status: 422 }, events: [] }
+      - call: sign_up
+        args: { login: p2, email: "", password: "12345678" }
+        capture: { a: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${a}" }] }
+      - call: sign_up
+        args: { login: p3, email: "", password: "ééééééé" }
+        expect: { error: { code: weak_password, status: 422 }, events: [] }
+      - call: sign_up
+        args: { login: p4, email: "", password: "éééé" }
+        capture: { b: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${b}" }] }
+      - call: sign_up
+        args: { login: p5, email: "", password: "\U0001F642\U0001F642\U0001F642a" }
+        expect: { error: { code: weak_password, status: 422 }, events: [] }
+      - call: sign_up
+        args: { login: p6, email: "", password: "\U0001F642\U0001F642\U0001F642\U0001F642" }
+        capture: { c: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${c}" }] }
+      - call: sign_up
+        args: { login: p7, email: "", password: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+        capture: { d: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${d}" }] }
+      - call: sign_up
+        args: { login: p8, email: "", password: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+        expect: { error: { code: weak_password, status: 422 }, events: [] }
+      - call: sign_up
+        args: { login: p9, email: "", password: "\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642" }
+        capture: { f: ok.user_id }
+        expect: { events: [{ type: sign_up, user_id: "${f}" }] }
+      - call: sign_up
+        args: { login: p10, email: "", password: "\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642\U0001F642a" }
+        expect: { error: { code: weak_password, status: 422 }, events: [] }
+
+  - id: identity.canonical.empty-password-refused
+    title: An empty password is refused at sign-up and never signs in
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_up
+        args: { login: zed, email: "", password: "" }
+        expect: { error: { code: weak_password, status: 422 }, events: [] }
+      - call: sign_in
+        args: { identifier: alice, password: "" }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: wrong_password, user_id: "${id}" }]

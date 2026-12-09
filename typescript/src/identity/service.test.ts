@@ -366,6 +366,40 @@ describe("IdentityService", () => {
     ).toStrictEqual(null);
   });
 
+  it("signIn never looks up or resolves an empty identifier, even one a store keeps under an empty login", async () => {
+    const { store } = makeStore();
+    const findByIdentifier = store.findByIdentifier.bind(store);
+    const looked: string[] = [];
+    store.findByIdentifier = (identifier) => {
+      looked.push(identifier);
+      return findByIdentifier(identifier);
+    };
+    const resolved: string[] = [];
+    const passwords = new PasswordIdentityService({ iterations: 10 });
+    const identity = serviceWithoutSignInFloor({
+      users: store,
+      passwords,
+      resolveUnknownIdentifier: ({ identifier }) => {
+        resolved.push(identifier);
+        return Promise.resolve(null);
+      },
+    });
+    await identity.signUp({
+      password: "correct horse battery",
+      profile: { username: "", email: "e@example.com" },
+    });
+    for (const identifier of ["", " \t\n"]) {
+      expect(
+        await identity.signIn({
+          identifier,
+          password: "correct horse battery",
+        }),
+      ).toBeNull();
+    }
+    expect(looked).toEqual([]);
+    expect(resolved).toEqual([]);
+  });
+
   it("signIn spends a hash even when the user has no stored credential", async () => {
     const passwords = new PasswordIdentityService();
     using hashSpy = vi.spyOn(passwords, "hash");
