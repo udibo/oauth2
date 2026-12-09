@@ -475,7 +475,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `storedExternalAuthTransient` | identity.external.ExternalAuthTransient.toJson() | Available |
 | `DEFAULT_MAX_TRANSIENT_AGE_MS` | identity.external.ExternalAuthFlow.DEFAULT_MAX_TRANSIENT_AGE (Duration) | Available |
 | `ExternalAuthFinishInput` | the ExternalAuthFlow.finish(callback, transientState) arguments (callback is a URL, path and query, query, or form body) | Available |
-| `ExternalAuthFlow` | identity.external.ExternalAuthFlow (ExternalAuthFlow.builder(provider)...build()); identity harness ops pending | Pending [#747](https://github.com/udibo/oauth2/issues/747) |
+| `ExternalAuthFlow` | identity.external.ExternalAuthFlow (ExternalAuthFlow.builder(provider)...build()) | Available |
 | `ExternalAuthFlowOptions` | identity.external.ExternalAuthFlow.Builder | Available |
 | `ExternalAuthStartInput` | the ExternalAuthFlow.start(redirectUri[, identity.external.ExternalAuthStart]) arguments | Available |
 | `ExternalAuthStartResult` | identity.external.ExternalAuthStartResult (record: url, transientState) | Available |

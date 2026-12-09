@@ -143,7 +143,9 @@ public final class IdentityHarness {
                   "legacy",
                   "mfa",
                   "mail",
+                  "external",
                   "faults")),
+          Map.entry("external", IdentityHarnessExternal.CONFIG_KEYS),
           Map.entry("mail", Set.of("codes")),
           Map.entry("mail.codes", Set.of("digits", "ttl_ms", "max_attempts")),
           Map.entry("resolver", Set.of("returns", "password", "login")),
@@ -231,6 +233,9 @@ public final class IdentityHarness {
   private @Nullable List<Object> outbox;
   private @Nullable List<Object> befores;
   private long waitedNanos;
+
+  private final ReentrantLock unmappedLock = new ReentrantLock();
+  private final List<String> unmapped = new ArrayList<>();
 
   private final ReentrantLock brokenLock = new ReentrantLock();
   private int brokenStatus;
@@ -655,6 +660,27 @@ public final class IdentityHarness {
     }
   }
 
+  /** Records a request the external transport refused because no fake upstream stands in. */
+  void unmapped(String url) {
+    unmappedLock.lock();
+    try {
+      unmapped.add(url);
+    } finally {
+      unmappedLock.unlock();
+    }
+  }
+
+  private List<String> takeUnmapped() {
+    unmappedLock.lock();
+    try {
+      List<String> out = List.copyOf(unmapped);
+      unmapped.clear();
+      return out;
+    } finally {
+      unmappedLock.unlock();
+    }
+  }
+
   void deliver(Map<String, @Nullable Object> entry) {
     sinkLock.lock();
     try {
@@ -837,12 +863,19 @@ public final class IdentityHarness {
         answer.put("before_answers", before);
       }
     }
+    List<String> refused = takeUnmapped();
+    if (!refused.isEmpty()) {
+      answer.put("unmapped", refused);
+    }
     answer.put("now_ms", clock.millis());
     return answer;
   }
 
   /** An outermost identity error with the library's own status; anything else is unexpected. */
   static Map<String, @Nullable Object> errorJson(Exception error) {
+    if (error instanceof IdentityHarnessExternal.Refused refused) {
+      return IdentityHarnessExternal.errorJson(refused);
+    }
     if (!(error instanceof IdentityException e)) {
       return Map.of("code", "unexpected");
     }
@@ -1023,6 +1056,7 @@ public final class IdentityHarness {
     final MemoryMfaStore mfaStore = new MemoryMfaStore();
     final IdentityService<IdentityHarnessUsers.User> service;
     final MfaService mfa;
+    final IdentityHarnessExternal.@Nullable ExternalState external;
 
     State(IdentityHarness harness, Map<String, @Nullable Object> config) {
       this.harness = harness;
@@ -1167,6 +1201,12 @@ public final class IdentityHarness {
         }
       }
       mfa = mfaBuilder.build();
+
+      Map<String, @Nullable Object> externalConfig = section(config, "external");
+      external =
+          externalConfig == null
+              ? null
+              : IdentityHarnessExternal.build(externalConfig, clock, harness::unmapped);
     }
 
     private static DefaultRateLimiter limiter(

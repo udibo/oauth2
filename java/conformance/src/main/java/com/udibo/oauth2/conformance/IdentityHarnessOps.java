@@ -73,6 +73,9 @@ final class IdentityHarnessOps {
     args.put("consume_sign_in_link", List.of("token", "nonce", "require_binding"));
     args.put("request_sign_in_code", List.of("email"));
     args.put("verify_sign_in_code", List.of("email", "code"));
+    args.put("external.start", List.of("redirect_uri", "scopes", "prompt"));
+    args.put("external.finish", List.of("params", "transient"));
+    args.put("external.alter_transient", List.of("transient", "set"));
     OP_ARGS = Collections.unmodifiableMap(args);
   }
 
@@ -452,6 +455,9 @@ final class IdentityHarnessOps {
               ? map("status", result.status(), "user_id", success.userId())
               : map("status", result.status());
         });
+    ops.put("external.start", IdentityHarnessExternal::start);
+    ops.put("external.finish", IdentityHarnessExternal::finish);
+    ops.put("external.alter_transient", IdentityHarnessExternal::alterTransient);
     OPS = Collections.unmodifiableMap(ops);
   }
 }

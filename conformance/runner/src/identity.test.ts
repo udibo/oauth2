@@ -15,7 +15,7 @@ const HARNESS_SOURCES: Record<string, string[]> = {
   rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs", "rust/crates/udibo-oauth2-conformance/src/identity/external.rs"],
   go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go", "go/internal/identityharness/external.go"],
   python: ["python/conformance/identity_harness.py"],
-  java: ["java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarness.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessOps.java"],
+  java: ["java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarness.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessOps.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessExternal.java"],
 };
 
 describe("the runner's TOTP", () => {
@@ -104,7 +104,7 @@ describe("ops pending in a language", () => {
   });
   it("are never in a complete language", () => {
     const complete = new Set(ops.complete_languages ?? []);
-    expect([...complete].sort()).toEqual(["go", "python", "rust", "typescript"]);
+    expect([...complete].sort()).toEqual(["go", "java", "python", "rust", "typescript"]);
     const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
       Object.keys(spec.pending ?? {})
         .filter((language) => complete.has(language))
