@@ -143,13 +143,7 @@ impl Default for BffPaths {
 }
 
 /// The subject a verified OIDC `logout_token` says to sign out.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct BackchannelLogoutSubject {
-    /// Every session of this subject, when `sid` is absent.
-    pub sub: Option<String>,
-    /// Only the session with this OP session id.
-    pub sid: Option<String>,
-}
+pub type BackchannelLogoutSubject = crate::client::LogoutTokenSubject;
 
 /// Verifies an OIDC back-channel `logout_token`: its signature against the
 /// OP's keys and its claims (`iss`, `aud`, `iat`, `exp`, the
@@ -168,10 +162,15 @@ pub trait LogoutTokenVerifier: Send + Sync {
 
 /// OIDC Back-Channel Logout. Requires a session store with
 /// [`SessionStore::backchannel_logout`](super::SessionStore::backchannel_logout).
+///
+/// [`BackchannelLogout::default`] verifies each `logout_token` with the
+/// BFF's client ([`DirectClient::verify_logout_token`](crate::client::DirectClient::verify_logout_token)),
+/// which does not detect replay; supply a verifier with
+/// [`BackchannelLogout::new`] to also refuse a repeated `jti`.
 #[derive(Clone)]
 pub struct BackchannelLogout {
-    /// Verifies each `logout_token`.
-    pub verifier: Arc<dyn LogoutTokenVerifier>,
+    /// Verifies each `logout_token`; `None` uses the BFF's client.
+    pub verifier: Option<Arc<dyn LogoutTokenVerifier>>,
     /// The largest body read; 64 KiB by default. A larger one is refused
     /// with `400 invalid_request` before the verifier runs.
     pub max_body_bytes: usize,
@@ -182,7 +181,18 @@ impl BackchannelLogout {
     /// limit.
     pub fn new(verifier: Arc<dyn LogoutTokenVerifier>) -> Self {
         Self {
-            verifier,
+            verifier: Some(verifier),
+            max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+        }
+    }
+}
+
+impl Default for BackchannelLogout {
+    /// Back-channel logout verified by the BFF's client, with the default
+    /// body limit.
+    fn default() -> Self {
+        Self {
+            verifier: None,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
         }
     }

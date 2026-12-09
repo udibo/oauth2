@@ -352,3 +352,71 @@ fn reads_none_of_a_body_whose_content_length_declares_more_than_the_limit() {
     assert_refused(&response);
     assert_eq!(pulled.load(Ordering::SeqCst), 0);
 }
+
+fn client_verified() -> (App, Arc<MemorySessionStore>) {
+    let fixture = fixture();
+    let store = Arc::new(MemorySessionStore::new());
+    let client = Arc::new(
+        DirectClient::new(
+            DirectClientOptions::new(CLIENT_ID, crate::Embedded::over(fixture.server.clone()))
+                .with_client_secret(CLIENT_SECRET)
+                .with_allow_insecure_endpoints(true)
+                .with_expected_issuer(ISSUER)
+                .with_id_token_keys(crate::test_id_token_keys())
+                .with_endpoints(
+                    AuthorizationServerEndpoints::new()
+                        .with_authorization(AUTHORIZE_URL)
+                        .with_token(TOKEN_URL),
+                ),
+        )
+        .unwrap(),
+    );
+    let bff = fixture
+        .setup(crate::Setup {
+            client: Some(client),
+            store: Some(store.clone()),
+            ..crate::Setup::default()
+        })
+        .backchannel_logout(BackchannelLogout::default())
+        .build()
+        .unwrap();
+    (App::new(bff), store)
+}
+
+fn logout_token(sub: &str) -> String {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    crate::sign_id_token(&serde_json::json!({
+        "iss": ISSUER,
+        "aud": CLIENT_ID,
+        "sub": sub,
+        "iat": now,
+        "exp": now + 120,
+        "jti": "logout-1",
+        "events": { "http://schemas.openid.net/event/backchannel-logout": {} },
+    }))
+}
+
+#[test]
+fn verifies_with_the_clients_keys_when_no_verifier_is_supplied() {
+    let (app, store) = client_verified();
+    let session = seed(&store, "user-1", None);
+    let other = seed(&store, "user-2", None);
+    let response = post(&app, &format!("logout_token={}", logout_token("user-1")));
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!live(&store, &session));
+    assert!(live(&store, &other));
+}
+
+#[test]
+fn the_default_verifier_refuses_a_logout_token_the_clients_keys_do_not_verify() {
+    let (app, store) = client_verified();
+    let session = seed(&store, "user-1", None);
+    let token = logout_token("user-1");
+    let (signed, _) = token.rsplit_once('.').unwrap();
+    let response = post(&app, &format!("logout_token={signed}.AAAA"));
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(live(&store, &session));
+}

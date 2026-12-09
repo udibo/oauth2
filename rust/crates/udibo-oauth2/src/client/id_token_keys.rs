@@ -34,6 +34,8 @@ pub const MAX_JWKS_KEYS: usize = 128;
 pub const JWKS_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The smallest RSA modulus, in bits, a published key may have.
+pub(crate) const ID_TOKEN_TYPES: &[&str] = &["JWT", "application/jwt"];
+
 const MIN_RSA_BITS: usize = 2048;
 
 /// The ID token algorithms verified unless told otherwise.
@@ -490,6 +492,15 @@ impl IdTokenKeySet {
         jwks_uri: Option<&str>,
         id_token: &str,
     ) -> Result<(Map<String, Value>, String), IdTokenRejected> {
+        self.verify_typed(jwks_uri, id_token, ID_TOKEN_TYPES).await
+    }
+
+    pub(crate) async fn verify_typed(
+        &self,
+        jwks_uri: Option<&str>,
+        id_token: &str,
+        types: &[&str],
+    ) -> Result<(Map<String, Value>, String), IdTokenRejected> {
         let label = &self.label;
         let parts: Vec<&str> = id_token.split('.').collect();
         let [header_part, payload_part, signature_part] = parts.as_slice() else {
@@ -526,12 +537,15 @@ impl IdTokenKeySet {
         }
         if let Some(typ) = header.get("typ")
             && !typ.as_str().is_some_and(|typ| {
-                typ.eq_ignore_ascii_case("JWT") || typ.eq_ignore_ascii_case("application/jwt")
+                types
+                    .iter()
+                    .any(|allowed| typ.eq_ignore_ascii_case(allowed))
             })
         {
             return Err(IdTokenRejected::new(format!(
-                "{label}'s id_token has typ \"{}\"; an ID token's typ, when present, is JWT.",
-                quote(Some(typ))
+                "{label}'s token has typ \"{}\", which is not one of {}.",
+                quote(Some(typ)),
+                types.join(", ")
             )));
         }
         let kid = match header.get("kid") {

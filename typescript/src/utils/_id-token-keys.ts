@@ -26,6 +26,9 @@ export const UNKNOWN_KID_REFETCH_INTERVAL_MS: number = 30 * 1000;
 /** The most keys a provider's JWKS may hold. */
 export const MAX_JWKS_KEYS = 128;
 
+/** The `typ` values an ID token may carry, lowercased. */
+const ID_TOKEN_TYPES: readonly string[] = ["jwt", "application/jwt"];
+
 const MIN_RSA_BITS = 2048;
 
 /** The ID token algorithms the connectors verify unless told otherwise. */
@@ -116,6 +119,7 @@ export interface IdTokenKeySet {
    */
   verify(
     idToken: string,
+    options?: { types?: readonly string[] },
   ): Promise<{ claims: Record<string, unknown>; alg: string }>;
 }
 
@@ -307,7 +311,8 @@ export function idTokenKeySet(options: IdTokenKeySetOptions): IdTokenKeySet {
   }
 
   return {
-    async verify(idToken) {
+    async verify(idToken, verifyOptions) {
+      const types = verifyOptions?.types ?? ID_TOKEN_TYPES;
       const parts = idToken.split(".");
       if (parts.length !== 3) {
         throw fail(`${label} returned a malformed id_token.`);
@@ -334,7 +339,7 @@ export function idTokenKeySet(options: IdTokenKeySetOptions): IdTokenKeySet {
         header.typ !== undefined &&
         !(
           typeof header.typ === "string" &&
-          ["jwt", "application/jwt"].includes(header.typ.toLowerCase())
+          types.includes(header.typ.toLowerCase())
         )
       ) {
         throw fail(

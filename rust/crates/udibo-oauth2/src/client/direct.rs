@@ -30,7 +30,7 @@ use super::http::{
 use super::id_token::{
     AzpPolicy, ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaimRules, check_id_token_claims,
 };
-use super::id_token_keys::{IdTokenKeySet, IdTokenRejected, IdTokenRejectedKind};
+use super::id_token_keys::{ID_TOKEN_TYPES, IdTokenKeySet, IdTokenRejected, IdTokenRejectedKind};
 use super::storage::{
     AuthRequestRecord, AuthRequestStorage, DEFAULT_AUTH_REQUEST_TTL, MemoryTokenStorage,
     RecordedMaxAge, RefreshTokenStorage, TokenBundle, TokenStorage,
@@ -617,6 +617,17 @@ pub struct AuthorizationCallbackResult {
     pub return_to: Option<String>,
 }
 
+/// Who a verified back-channel `logout_token` says to sign out: the
+/// subject, the provider session, or both. [`DirectClient::verify_logout_token`]
+/// sets at least one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LogoutTokenSubject {
+    /// The `sub` claim: every session of this subject when `sid` is absent.
+    pub sub: Option<String>,
+    /// The `sid` claim: only the session with this provider session id.
+    pub sid: Option<String>,
+}
+
 /// Options for [`DirectClient::exchange_refresh_token`].
 #[derive(Clone, Debug, Default)]
 #[must_use]
@@ -1072,18 +1083,117 @@ impl DirectClient {
         origin: Option<&str>,
         original: Option<&str>,
     ) -> Result<Map<String, Value>, OAuth2Error> {
-        if !self.has_id_token_key_source {
-            return Err(id_token_refused(IdTokenRejected::with_kind(
-                IdTokenRejectedKind::NoKeySource,
-                "this client has no key source for ID tokens; set endpoints.jwks or \
-                 id_token_keys",
-            )));
-        }
         let Some(id_token) = id_token.as_str() else {
             return Err(id_token_refused(IdTokenRejected::new(
                 "the id_token is not a string",
             )));
         };
+        let (claims, issuer) = self
+            .verified_claims(id_token, ID_TOKEN_TYPES, id_token_refused)
+            .await?;
+        let moved = origin.and_then(|origin| issuer_at_origin(&issuer, origin));
+        let issuers: Vec<String> = std::iter::once(issuer).chain(moved).collect();
+        let original_claims = original.map(|original| decode_payload(original).unwrap_or_default());
+        let mut rules = IdTokenClaimRules::new(&issuers, &self.client_id, self.clock.now())
+            .with_azp(self.id_token_azp)
+            .with_leeway(self.id_token_clock_tolerance);
+        if let Some(original) = &original_claims {
+            rules = rules.with_original(original);
+        }
+        check_id_token_claims(&claims, &rules).map_err(id_token_refused)?;
+        Ok(claims)
+    }
+
+    /// Verifies an OpenID Connect Back-Channel Logout `logout_token` with the
+    /// same keys and algorithms this client verifies ID tokens with: its
+    /// signature (a `typ` of `JWT` or `logout+jwt` when present), then `iss`,
+    /// `aud`, `iat`, `exp` and `nbf` with [`ID_TOKEN_CLOCK_TOLERANCE`], the
+    /// back-channel logout `events` member, a `jti`, no `nonce`, and a `sub`
+    /// or `sid` (Back-Channel Logout 1.0 §2.6). It does not detect replay:
+    /// record each `jti` after it verifies when a repeat must be refused.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// # async fn run(client: &udibo_oauth2::client::DirectClient, logout_token: &str) {
+    /// let subject = client.verify_logout_token(logout_token).await.unwrap();
+    /// println!("sign out {:?} {:?}", subject.sub, subject.sid);
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// `server_error` when the token does not verify or a rule fails, the
+    /// client has no key source, or the keys cannot be fetched. The reason
+    /// is the error's source, an [`IdTokenRejected`]; nothing from the token
+    /// is in the error's description.
+    pub async fn verify_logout_token(
+        &self,
+        logout_token: &str,
+    ) -> Result<LogoutTokenSubject, OAuth2Error> {
+        let (claims, issuer) = self
+            .verified_claims(logout_token, LOGOUT_TOKEN_TYPES, logout_token_refused)
+            .await?;
+        let rules = IdTokenClaimRules::new(
+            std::slice::from_ref(&issuer),
+            &self.client_id,
+            self.clock.now(),
+        )
+        .with_azp(AzpPolicy::Ignore)
+        .with_leeway(ID_TOKEN_CLOCK_TOLERANCE);
+        check_id_token_claims(&claims, &rules).map_err(logout_token_refused)?;
+        let refuse = |reason: &str| logout_token_refused(IdTokenRejected::new(reason));
+        let event = claims
+            .get("events")
+            .and_then(Value::as_object)
+            .and_then(|events| events.get(BACKCHANNEL_LOGOUT_EVENT));
+        match event {
+            None => return Err(refuse("the events claim has no back-channel logout member")),
+            Some(Value::Object(_)) => {}
+            Some(_) => return Err(refuse("the back-channel logout event is not an object")),
+        }
+        if claims.contains_key("nonce") {
+            return Err(refuse("a logout_token carries no nonce"));
+        }
+        if !claims
+            .get("jti")
+            .and_then(Value::as_str)
+            .is_some_and(|jti| !jti.is_empty())
+        {
+            return Err(refuse("the logout_token has no jti"));
+        }
+        let text = |name: &str| -> Result<Option<String>, OAuth2Error> {
+            match claims.get(name) {
+                None => Ok(None),
+                Some(Value::String(value)) if !value.is_empty() => Ok(Some(value.clone())),
+                Some(_) => Err(refuse(&format!(
+                    "the {name} claim is not a non-empty string"
+                ))),
+            }
+        };
+        let subject = LogoutTokenSubject {
+            sub: text("sub")?,
+            sid: text("sid")?,
+        };
+        if subject.sub.is_none() && subject.sid.is_none() {
+            return Err(refuse("the logout_token names neither sub nor sid"));
+        }
+        Ok(subject)
+    }
+
+    async fn verified_claims(
+        &self,
+        token: &str,
+        types: &[&str],
+        refused: fn(IdTokenRejected) -> OAuth2Error,
+    ) -> Result<(Map<String, Value>, String), OAuth2Error> {
+        if !self.has_id_token_key_source {
+            return Err(refused(IdTokenRejected::with_kind(
+                IdTokenRejectedKind::NoKeySource,
+                "this client has no key source for ID tokens; set endpoints.jwks or \
+                 id_token_keys",
+            )));
+        }
         let _ = self.endpoint(Endpoint::Token).await;
         let metadata = self.lock().metadata.clone();
         let offered = metadata
@@ -1096,16 +1206,16 @@ impl DirectClient {
                 .any(|accepted| accepted == alg)
                 && offered.is_none_or(|offered| offered.iter().any(|listed| listed == alg))
         };
-        if !jws_header_alg(id_token).is_some_and(|alg| allowed(&alg)) {
-            return Err(id_token_refused(IdTokenRejected::new(
-                "the id_token's alg is not allowed",
+        if !jws_header_alg(token).is_some_and(|alg| allowed(&alg)) {
+            return Err(refused(IdTokenRejected::new(
+                "the token's alg is not allowed",
             )));
         }
         let jwks_uri = if self.id_token_keys.is_fixed() {
             None
         } else {
             let Some(uri) = self.endpoint(Endpoint::Jwks).await? else {
-                return Err(id_token_refused(IdTokenRejected::with_kind(
+                return Err(refused(IdTokenRejected::with_kind(
                     IdTokenRejectedKind::NoKeySource,
                     "the authorization server publishes no jwks_uri",
                 )));
@@ -1114,30 +1224,20 @@ impl DirectClient {
         };
         let (claims, _) = self
             .id_token_keys
-            .verify(jwks_uri.as_deref(), id_token)
+            .verify_typed(jwks_uri.as_deref(), token, types)
             .await
-            .map_err(id_token_refused)?;
+            .map_err(refused)?;
         let Some(issuer) = metadata
             .as_ref()
             .map(|metadata| metadata.issuer.clone())
             .or_else(|| self.issuer.clone())
             .or_else(|| self.expected_issuer.clone())
         else {
-            return Err(id_token_refused(IdTokenRejected::new(
-                "no issuer is known to check the id_token against",
+            return Err(refused(IdTokenRejected::new(
+                "no issuer is known to check the token against",
             )));
         };
-        let moved = origin.and_then(|origin| issuer_at_origin(&issuer, origin));
-        let issuers: Vec<String> = std::iter::once(issuer).chain(moved).collect();
-        let original_claims = original.map(|original| decode_payload(original).unwrap_or_default());
-        let mut rules = IdTokenClaimRules::new(&issuers, &self.client_id, self.clock.now())
-            .with_azp(self.id_token_azp)
-            .with_leeway(self.id_token_clock_tolerance);
-        if let Some(original) = &original_claims {
-            rules = rules.with_original(original);
-        }
-        check_id_token_claims(&claims, &rules).map_err(id_token_refused)?;
-        Ok(claims)
+        Ok((claims, issuer))
     }
 
     /// Calls `listener` with every [`ClientEvent`] this client emits, while
@@ -2828,12 +2928,26 @@ fn rounded_seconds_until(now: SystemTime, expires_at: SystemTime) -> i64 {
 
 /// The one description every ID token refusal carries; the reason is its
 /// source.
+const LOGOUT_TOKEN_REFUSED: &str =
+    "the logout_token did not verify (OpenID Connect Back-Channel Logout 1.0 §2.6)";
 const ID_TOKEN_REFUSED: &str = "the authorization server returned an id_token that did not verify (OpenID Connect Core 1.0 \
      §3.1.3.7)";
 
 fn id_token_refused(rejected: IdTokenRejected) -> OAuth2Error {
     client_error(ErrorCode::Server, ID_TOKEN_REFUSED).with_source(rejected)
 }
+
+fn logout_token_refused(rejected: IdTokenRejected) -> OAuth2Error {
+    client_error(ErrorCode::Server, LOGOUT_TOKEN_REFUSED).with_source(rejected)
+}
+
+const LOGOUT_TOKEN_TYPES: &[&str] = &[
+    "JWT",
+    "application/jwt",
+    "logout+jwt",
+    "application/logout+jwt",
+];
+const BACKCHANNEL_LOGOUT_EVENT: &str = "http://schemas.openid.net/event/backchannel-logout";
 
 fn jws_header_alg(token: &str) -> Option<String> {
     let header = token.split('.').next()?;

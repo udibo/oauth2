@@ -1294,13 +1294,15 @@ impl Bff {
         let Some(logout_token) = logout_token else {
             return Ok(bad("missing logout_token"));
         };
-        let subject = options
-            .verifier
-            .verify_logout_token(&logout_token)
-            .await
-            .ok()
-            .flatten()
-            .filter(|subject| subject.sub.is_some() || subject.sid.is_some());
+        let subject = match &options.verifier {
+            Some(verifier) => verifier
+                .verify_logout_token(&logout_token)
+                .await
+                .ok()
+                .flatten(),
+            None => inner.client.verify_logout_token(&logout_token).await.ok(),
+        }
+        .filter(|subject| subject.sub.is_some() || subject.sid.is_some());
         let Some(subject) = subject else {
             return Ok(bad("invalid logout_token"));
         };

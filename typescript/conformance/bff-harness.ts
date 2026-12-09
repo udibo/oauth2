@@ -11,12 +11,8 @@ import type { AddressInfo } from "node:net";
 
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
-import { createLocalJWKSet, jwtVerify } from "jose";
 
-import {
-  type BackchannelLogoutSubject,
-  HonoBff,
-} from "../src/adapters/hono/bff/bff.ts";
+import { HonoBff } from "../src/adapters/hono/bff/bff.ts";
 import {
   EncryptedCookieAuthRequestStorage,
   MemoryAuthRequestStorageFactory,
@@ -68,43 +64,6 @@ const KEYS: Record<string, readonly string[]> = {
   csrf: ["enabled"],
   backchannel_logout: ["max_body_bytes"],
 };
-
-const BACKCHANNEL_LOGOUT_EVENT =
-  "http://schemas.openid.net/event/backchannel-logout";
-
-function logoutTokenVerifier(
-  client: DirectClient,
-  issuer: string,
-  clientId: string,
-  clock: ManualClock,
-): (logoutToken: string) => Promise<BackchannelLogoutSubject | null> {
-  return async (logoutToken) => {
-    const metadata = await client.discover();
-    if (!metadata.jwks_uri) return null;
-    const jwks = await (await fetch(metadata.jwks_uri)).json();
-    const { payload } = await jwtVerify(logoutToken, createLocalJWKSet(jwks), {
-      issuer,
-      audience: clientId,
-      currentDate: new Date(clock.now()),
-      requiredClaims: ["iat", "exp", "events"],
-    });
-    const events = payload.events;
-    if (
-      typeof events !== "object" ||
-      events === null ||
-      Array.isArray(events) ||
-      !(BACKCHANNEL_LOGOUT_EVENT in events) ||
-      "nonce" in payload
-    ) {
-      return null;
-    }
-    const sid = typeof payload.sid === "string" ? payload.sid : undefined;
-    return {
-      ...(payload.sub !== undefined ? { sub: payload.sub } : {}),
-      ...(sid !== undefined ? { sid } : {}),
-    };
-  };
-}
 
 const COOKIE_SECRET = "conformance-bff-cookie-secret-0123456789abcdef";
 
@@ -198,12 +157,6 @@ function build(
     ...(body.backchannel_logout
       ? {
           backchannelLogout: {
-            verifyLogoutToken: logoutTokenVerifier(
-              client,
-              body.issuer,
-              body.client_id,
-              clock,
-            ),
             ...(body.backchannel_logout.max_body_bytes !== undefined
               ? { maxBodyBytes: body.backchannel_logout.max_body_bytes }
               : {}),
