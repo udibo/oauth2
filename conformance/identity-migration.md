@@ -109,3 +109,53 @@ Kept in every language: the threshold test through `recordFailure` (no op calls 
 | TestLockoutAPermanentLockDoesNotOverflowTheClock | `identity.lockout.permanent-lock` |
 | TestLockoutDefaultsToTenAttemptsAndFifteenMinutes | `identity.lockout.defaults` |
 
+## Rate limits
+
+Kept: two limiters over one store, constructor errors, sweeping and eviction order, exact counts under concurrent store increments, a plain-object limiter, a flow with no event seam, no limiter at all, Rust's refusal message, and Go's wrapped cause on a failed check.
+
+### TypeScript: `typescript/src/identity/rate-limit.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| allows up to the limit, then blocks within the window | `identity.rate_limit.allows-up-to-limit` |
+| starts a fresh window after it elapses | `identity.rate_limit.fresh-window` |
+| tracks keys independently and reset() clears one | `identity.rate_limit.keys-independent-and-reset` |
+| keeps the bucket map bounded when unique keys flood in | `identity.rate_limit.store-bounded-under-flood` |
+| keeps a blocking counter through a unique-key flood | `identity.rate_limit.store-keeps-blocking-counter-under-flood` |
+| throws rate_limited with the limiter's retryAfterMs once it blocks | `identity.rate_limit.sign-in-refused-with-retry-after` |
+| emits without throwing in log-only mode | `identity.rate_limit.sign-in-log-only` |
+| traps a throwing check as rate_limited under enforcement | `identity.rate_limit.store-failure-refuses-without-event` |
+| lets the attempt through when the check throws in log-only mode | `identity.rate_limit.store-failure-log-only-admits` |
+| preserves an IdentityError the limiter throws itself | `identity.rate_limit.store-identity-error-passes-through`, `identity.rate_limit.store-identity-error-passes-through-log-only` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/rate_limit/tests.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| allows_up_to_the_limit_then_blocks_within_the_window | `identity.rate_limit.allows-up-to-limit` |
+| starts_a_fresh_window_after_it_elapses | `identity.rate_limit.fresh-window` |
+| tracks_keys_independently_and_reset_clears_one | `identity.rate_limit.keys-independent-and-reset` |
+| keeps_the_bucket_map_bounded_when_unique_keys_flood_in | `identity.rate_limit.store-bounded-under-flood` |
+| keeps_a_blocking_counter_through_a_unique_key_flood | `identity.rate_limit.store-keeps-blocking-counter-under-flood` |
+| emits_without_refusing_in_log_only_mode | `identity.rate_limit.sign-in-log-only` |
+| refuses_as_rate_limited_when_the_check_fails_under_enforcement | `identity.rate_limit.store-failure-refuses-without-event` |
+| lets_the_attempt_through_when_the_check_fails_in_log_only_mode | `identity.rate_limit.store-failure-log-only-admits` |
+| keeps_an_identity_error_the_limiter_returns | `identity.rate_limit.store-identity-error-passes-through`, `identity.rate_limit.store-identity-error-passes-through-log-only` |
+| a_never_ending_window_does_not_overflow_the_clock | `identity.rate_limit.never-ending-window` |
+
+### Go: `go/identity/rate_limit_parity_test.go`
+
+| Deleted test | Scenario |
+| --- | --- |
+| TestRateLimiterAllowsUpToTheLimitThenBlocksWithinTheWindow | `identity.rate_limit.allows-up-to-limit` |
+| TestRateLimiterStartsAFreshWindowAfterItElapses | `identity.rate_limit.fresh-window` |
+| TestRateLimiterTracksKeysIndependentlyAndResetClearsOne | `identity.rate_limit.keys-independent-and-reset` |
+| TestRateLimiterDefaultsToTenPerFifteenMinutes | `identity.rate_limit.defaults` |
+| TestMemoryRateLimitStoreKeepsTheBucketMapBoundedWhenUniqueKeysFloodIn | `identity.rate_limit.store-bounded-under-flood` |
+| TestMemoryRateLimitStoreKeepsABlockingCounterThroughAUniqueKeyFlood | `identity.rate_limit.store-keeps-blocking-counter-under-flood` |
+| TestRateLimiterANeverEndingWindowDoesNotOverflowTheClock | `identity.rate_limit.never-ending-window` |
+| TestServiceRefusesWithTheLimitersRetryAfterOnceItBlocks | `identity.rate_limit.sign-in-refused-with-retry-after` |
+| TestServiceEmitsWithoutRefusingInLogOnlyMode | `identity.rate_limit.sign-in-log-only` |
+| TestServiceLetsTheAttemptThroughWhenTheCheckFailsInLogOnlyMode | `identity.rate_limit.store-failure-log-only-admits` |
+| TestServiceKeepsAnAccountErrorTheLimiterReturns | `identity.rate_limit.store-identity-error-passes-through`, `identity.rate_limit.store-identity-error-passes-through-log-only` |
+
