@@ -224,7 +224,7 @@ ids:
   - token-exchange/leaves-token-saved-without-actor
   - token-exchange/ends-exchanged-tokens-recursively-subject
   - token-exchange/keeps-subject-exchanged-token-revoked
-  # token-flow-store: udibo/oauth2#742
+  # token-flow-store: udibo/oauth2#745 (identity module)
   - token-flow-store/save-get/returns-null-unknown-token-hash
   - token-flow-store/save-get/round-trips-every-field-saved
   - token-flow-store/save-get/returns-expired-record-rather-than
@@ -242,16 +242,6 @@ ids:
   - token-flow-store/deletebysubject/leaves-other-subjects-other-purposes
   - token-flow-store/deletebysubject/no-op-pair-has-no
   - token-flow-store/deletebysubject/keeps-already-consumed-record-so
-  # token-generator: udibo/oauth2#742
-  - token-generator/produces-unique-access-tokens
-  - token-generator/produces-unique-refresh-tokens
-  - token-generator/generates-access-token-client-no-user
-  # token-policy: udibo/oauth2#742
-  - token-policy/grants-supported-scope-client-user
-  - token-policy/accepts-scope-client-no-user
-  - token-policy/dates-access-expiry-after-now
-  - token-policy/dates-refresh-expiry-after-now
-  - token-policy/ends-family-after-anchor
   # token-rotation: udibo/oauth2#742
   - token-rotation/refuses-rotate-member-family-revoked
   - token-rotation/leaves-no-live-member-family
