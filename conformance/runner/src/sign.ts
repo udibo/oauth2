@@ -1,6 +1,6 @@
-import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
+import { exportJWK, generateKeyPair, type CryptoKey, type JWK } from "jose";
 
-import { createHmac, createPrivateKey, generateKeyPairSync, sign as nodeSign } from "node:crypto";
+import { createHmac, createPrivateKey, generateKeyPairSync, KeyObject, sign as nodeSign } from "node:crypto";
 
 interface Signer {
   kid: string;
@@ -84,9 +84,12 @@ export async function signToken(spec: SignSpec): Promise<string> {
     const signature = nodeSign("sha256", Buffer.from(input), key.privateKey as ReturnType<typeof createPrivateKey>);
     return `${input}.${signature.toString("base64url")}`;
   }
-  return await new SignJWT(spec.claims)
-    .setProtectedHeader({ alg: "ES256", typ: "JWT", kid: key.kid, ...spec.header })
-    .sign(key.privateKey as CryptoKey);
+  const input = `${encode({ alg: "ES256", typ: "JWT", kid: key.kid, ...spec.header })}.${encode(spec.claims)}`;
+  const signature = nodeSign("sha256", Buffer.from(input), {
+    key: KeyObject.from(key.privateKey as CryptoKey),
+    dsaEncoding: "ieee-p1363",
+  });
+  return `${input}.${signature.toString("base64url")}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
