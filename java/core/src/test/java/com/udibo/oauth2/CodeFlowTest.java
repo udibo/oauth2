@@ -407,6 +407,31 @@ class CodeFlowTest {
   }
 
   @Test
+  void aCallerVerifiedIdTokenIsOnlyCheckedToBeAString() throws Exception {
+    String expired = jwt("{\"iss\":\"https://evil.example\",\"aud\":\"app\",\"exp\":1}");
+    Stub stub =
+        discovery("")
+            .route(
+                ISSUER + "/token",
+                200,
+                "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"id_token\":\""
+                    + expired
+                    + "\"}");
+    DirectClient client =
+        com.udibo.oauth2.internal.ClientAccess.idTokenVerifiedByCaller(DirectClient.builder("app"))
+            .issuer(ISSUER)
+            .clock(CLOCK)
+            .transport(stub)
+            .build();
+    assertEquals(
+        expired,
+        client
+            .exchangeAuthorizationCode("c", REDIRECT, Pkce.generateCodeVerifier())
+            .idToken()
+            .expose());
+  }
+
+  @Test
   void authorizeRefusesUnsafeRequests() throws Exception {
     DirectClient client = client(discovery(""));
     for (String redirect :

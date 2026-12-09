@@ -25,11 +25,28 @@ public record SessionState(
   /** The signed-out state. */
   public static final SessionState SIGNED_OUT = new SessionState(false, null, null, null);
 
-  /** Copies {@code user}. */
-  public SessionState {
+  /**
+   * Copies {@code user}. The canonical constructor is written out because NullAway drops the
+   * {@code @Nullable} map values of a compact one, depending on compilation order.
+   *
+   * @param isAuthenticated whether a session is signed in
+   * @param user the user's claims, or {@code null}
+   * @param sessionExpiresIn the time left in the session, or {@code null}
+   * @param logoutUrl the logout URL, or {@code null}
+   */
+  public SessionState(
+      boolean isAuthenticated,
+      @Nullable Map<String, @Nullable Object> user,
+      @Nullable Duration sessionExpiresIn,
+      @Nullable String logoutUrl) {
+    this.isAuthenticated = isAuthenticated;
     if (user != null) {
       Map<String, @Nullable Object> copy = new LinkedHashMap<>(user);
-      user = Collections.unmodifiableMap(copy);
+      this.user = Collections.unmodifiableMap(copy);
+    } else {
+      this.user = null;
     }
+    this.sessionExpiresIn = sessionExpiresIn;
+    this.logoutUrl = logoutUrl;
   }
 }
