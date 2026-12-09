@@ -484,8 +484,7 @@ public final class ServerHarness {
     connector.setProperty("address", "127.0.0.1");
     tomcat.setConnector(connector);
     Context context = tomcat.addContext("", null);
-    Tomcat.addServlet(context, "harness", new HarnessServlet(harness));
-    context.addServletMappingDecoded("/*", "harness");
+    Tomcat.addServlet(context, "harness", new HarnessServlet(harness)).addMapping("/*");
     tomcat.start();
     harness.origin = "http://127.0.0.1:" + connector.getLocalPort();
     System.out.println("Listening on " + harness.origin);
