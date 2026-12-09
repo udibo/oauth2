@@ -354,17 +354,17 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `DEFAULT_PBKDF2_ITERATIONS` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `generateSalt` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `hashPassword` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `LEGACY_PBKDF2_ITERATIONS` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PasswordCredential` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PasswordHasher` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PasswordHashParams` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PasswordIdentityService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PasswordIdentityServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PBKDF2_SHA256` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `verifyPassword` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `DEFAULT_PBKDF2_ITERATIONS` | identity.Passwords.DEFAULT_PBKDF2_ITERATIONS | Available |
+| `generateSalt` | identity.Passwords.generateSalt() / generateSalt(int) | Available |
+| `hashPassword` | identity.Passwords.hashPassword(Secret password, String salt, int iterations) (Secret hex digest) | Available |
+| `LEGACY_PBKDF2_ITERATIONS` | identity.Passwords.LEGACY_PBKDF2_ITERATIONS | Available |
+| `PasswordCredential` | identity.PasswordCredential (record; hash and salt are Secret) | Available |
+| `PasswordHasher` | identity.PasswordHasher (interface; hash, verify, needsRehash) | Available |
+| `PasswordHashParams` | identity.PasswordHashParams (record) | Available |
+| `PasswordIdentityService` | identity.PasswordIdentityService | Available |
+| `PasswordIdentityServiceOptions` | the PasswordIdentityService(int iterations) constructor | Available |
+| `PBKDF2_SHA256` | identity.Passwords.PBKDF2_SHA256 | Available |
+| `verifyPassword` | identity.Passwords.verifyPassword(Secret password, String salt, Secret hash, int iterations) | Available |
 | `classifyIdentifier` | identity.Identifiers.classify(identifier) | Available |
 | `createIdentifierResolver` | identity.IdentifierResolver.builder().email(..).username(..).phone(..).build(); resolve(identifier) returns Optional<U> | Available |
 | `IdentifierKind` | identity.IdentifierKind (enum EMAIL, USERNAME, PHONE) | Available |
@@ -450,10 +450,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `CaptchaVerifyResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `verifyCaptcha` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `VerifyCaptchaOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `assertPasswordPolicy` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `checkPasswordPolicy` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PasswordPolicy` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PasswordPolicyResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `assertPasswordPolicy` | PasswordPolicy.enforce(Secret password) (throws IdentityException weak_password) | Available |
+| `checkPasswordPolicy` | PasswordPolicy.check(Secret password) | Available |
+| `PasswordPolicy` | identity.PasswordPolicy.builder() (minLength, maxLength, validator(PasswordValidator)) | Available |
+| `PasswordPolicyResult` | identity.PasswordPolicy.Result (record; ok(), issues()) | Available |
 | `BreachedPasswordOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `breachedPasswordValidator` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 
