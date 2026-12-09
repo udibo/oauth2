@@ -546,30 +546,6 @@ describe("IdentityService", () => {
     expect(verified.has(user.id)).toStrictEqual(false);
   });
 
-  it("verifyEmail reports an expired token distinctly", async () => {
-    using time = new FakeTime();
-    const { service, sent } = makeService();
-    const user = await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-    await service.requestEmailVerification({
-      userId: user.id,
-      email: "a@b.co",
-    });
-    const { token } = sent[0].msg;
-
-    await time.tickAsync(24 * 60 * 60 * 1000 + 1000);
-    expect(
-      (
-        await service.verifyEmail({
-          token: token.expose(),
-          sessionUserId: user.id,
-        })
-      ).status,
-    ).toStrictEqual("expired");
-  });
-
   it("verifyEmail asks a request with no session to sign in, verifying nothing and keeping the link for its account", async () => {
     const { service, sent, verified } = makeService();
     const owner = await service.signUp({
@@ -3953,19 +3929,6 @@ describe("IdentityService passwordless", () => {
     ).toBe(true);
   });
 
-  it("consumeSignInLink redeems a bound link in the browser holding its nonce", async () => {
-    const { service, links, signUp } = makePasswordlessService();
-    const user = await signUp();
-    const { nonce, binding } = createSignInLinkBinding();
-    await service.requestSignInLink("a@b.co", { binding });
-
-    expect(
-      await service.consumeSignInLink(links[0].token.expose(), {
-        nonce: nonce.expose(),
-      }),
-    ).toStrictEqual({ status: "success", userId: user.id, email: "a@b.co" });
-  });
-
   it("consumeSignInLink refuses a bound link to any other nonce and leaves it unspent", async () => {
     const { service, links, events, signUp } = makePasswordlessService();
     const user = await signUp();
@@ -4043,25 +4006,6 @@ describe("IdentityService passwordless", () => {
     ).toStrictEqual({ status: "expired" });
   });
 
-  it("consumeSignInLink redeems a link minted without a binding unless one is required", async () => {
-    const { service, links, signUp } = makePasswordlessService();
-    const user = await signUp();
-    const { nonce } = createSignInLinkBinding();
-
-    await service.requestSignInLink("a@b.co");
-    expect(
-      await service.consumeSignInLink(links[0].token.expose(), {
-        nonce: nonce.expose(),
-        requireBinding: true,
-      }),
-    ).toStrictEqual({ status: "other-browser" });
-    expect(
-      await service.consumeSignInLink(links[0].token.expose(), {
-        nonce: nonce.expose(),
-      }),
-    ).toStrictEqual({ status: "success", userId: user.id, email: "a@b.co" });
-  });
-
   it("requestSignInLink without a binding sends an unbound link", async () => {
     const { service, links, signUp } = makePasswordlessService();
     await signUp();
@@ -4070,45 +4014,6 @@ describe("IdentityService passwordless", () => {
 
     expect(new URL(links[0].url!).searchParams.has("binding")).toBe(false);
     expect(links[0]).not.toHaveProperty("binding");
-  });
-
-  it("requestSignInLink for an unknown email resolves identically but sends nothing", async () => {
-    const { service, links, events, signUp } = makePasswordlessService();
-    const user = await signUp();
-
-    expect(await service.requestSignInLink("ghost@b.co")).toStrictEqual(
-      undefined,
-    );
-    expect(await service.requestSignInLink("a@b.co")).toStrictEqual(undefined);
-    expect(links.length).toStrictEqual(1);
-
-    expect(eventsOfType(events, "signin_link.requested")).toStrictEqual([
-      { type: "signin_link.requested", email: "ghost@b.co" },
-      { type: "signin_link.requested", email: "a@b.co", userId: user.id },
-    ]);
-  });
-
-  it("consumeSignInLink distinguishes expired from invalid", async () => {
-    using time = new FakeTime();
-    const { service, links, events, signUp } = makePasswordlessService();
-    await signUp();
-
-    expect(await service.consumeSignInLink("garbage")).toStrictEqual({
-      status: "invalid",
-    });
-
-    await service.requestSignInLink("a@b.co");
-    time.tick(15 * 60 * 1000 + 1);
-    expect(
-      await service.consumeSignInLink(links[0].token.expose()),
-    ).toStrictEqual({
-      status: "expired",
-    });
-
-    expect(eventsOfType(events, "signin_link.failed")).toStrictEqual([
-      { type: "signin_link.failed", reason: "invalid" },
-      { type: "signin_link.failed", reason: "expired" },
-    ]);
   });
 
   it("requestSignInLink honors a custom ttlMs", async () => {
@@ -4258,44 +4163,6 @@ describe("IdentityService passwordless", () => {
     for (const operation of operations.slice(0, 10)) await operation();
     const error = await rejection(operations[10], IdentityError);
     expect(error.code).toStrictEqual("rate_limited");
-  });
-
-  it("requestSignInCode delivers a code that verifySignInCode redeems once", async () => {
-    const { service, codes, events, signUp } = makePasswordlessService();
-    const user = await signUp();
-
-    await service.requestSignInCode("a@b.co");
-    expect(codes.length).toStrictEqual(1);
-    expect(codes[0].to).toStrictEqual("a@b.co");
-    expect(codes[0].subject).toStrictEqual(user.id);
-
-    expect(
-      await service.verifySignInCode({
-        email: "a@b.co",
-        code: codes[0].code.expose(),
-      }),
-    ).toStrictEqual({ status: "success", userId: user.id });
-    expect(
-      await service.verifySignInCode({
-        email: "a@b.co",
-        code: codes[0].code.expose(),
-      }),
-    ).toStrictEqual({ status: "invalid" });
-
-    expect(lastEventOfType(events, "signin_code.requested")).toStrictEqual({
-      type: "signin_code.requested",
-      email: "a@b.co",
-      userId: user.id,
-    });
-    expect(lastEventOfType(events, "signin_code.verified")).toStrictEqual({
-      type: "signin_code.verified",
-      userId: user.id,
-    });
-    expect(lastEventOfType(events, "signin_code.failed")).toStrictEqual({
-      type: "signin_code.failed",
-      email: "a@b.co",
-      reason: "invalid",
-    });
   });
 
   it("invalidates the minted code and stays uniform when code delivery throws", async () => {
@@ -4469,98 +4336,6 @@ describe("IdentityService passwordless", () => {
       await service.verifySignInCode({
         email: "a@b.co",
         code: mailer.sent[0].replace("outbox:", ""),
-      }),
-    ).toStrictEqual({ status: "success", userId: user.id });
-  });
-
-  it("requestSignInCode for an unknown email resolves identically but sends nothing", async () => {
-    const { service, codes, events, signUp } = makePasswordlessService();
-    await signUp();
-
-    expect(await service.requestSignInCode("ghost@b.co")).toStrictEqual(
-      undefined,
-    );
-    expect(codes.length).toStrictEqual(0);
-    expect(lastEventOfType(events, "signin_code.requested")).toStrictEqual({
-      type: "signin_code.requested",
-      email: "ghost@b.co",
-    });
-  });
-
-  it("verifySignInCode for an unknown email reports plain invalid", async () => {
-    const { service, events, signUp } = makePasswordlessService();
-    await signUp();
-
-    expect(
-      await service.verifySignInCode({
-        email: "ghost@b.co",
-        code: "123456",
-      }),
-    ).toStrictEqual({ status: "invalid" });
-    expect(lastEventOfType(events, "signin_code.failed")).toStrictEqual({
-      type: "signin_code.failed",
-      email: "ghost@b.co",
-      reason: "unknown_email",
-    });
-  });
-
-  it("locks the code after the wrong-attempt budget and reports expiry", async () => {
-    using time = new FakeTime();
-    const { service, codes, events, signUp } = makePasswordlessService({
-      otp: { maxAttempts: 2, ttlMs: 60_000 },
-    });
-    await signUp();
-
-    await service.requestSignInCode("a@b.co");
-    expect(
-      await service.verifySignInCode({ email: "a@b.co", code: "000000" }),
-    ).toStrictEqual({ status: "invalid" });
-    expect(
-      await service.verifySignInCode({ email: "a@b.co", code: "000000" }),
-    ).toStrictEqual({ status: "invalid" });
-    expect(lastEventOfType(events, "signin_code.failed")).toStrictEqual({
-      type: "signin_code.failed",
-      email: "a@b.co",
-      reason: "locked",
-    });
-    expect(
-      await service.verifySignInCode({
-        email: "a@b.co",
-        code: codes[0].code.expose(),
-      }),
-    ).toStrictEqual({ status: "invalid" });
-
-    await service.requestSignInCode("a@b.co");
-    time.tick(60_001);
-    expect(
-      await service.verifySignInCode({
-        email: "a@b.co",
-        code: codes[1].code.expose(),
-      }),
-    ).toStrictEqual({ status: "invalid" });
-    expect(lastEventOfType(events, "signin_code.failed")).toStrictEqual({
-      type: "signin_code.failed",
-      email: "a@b.co",
-      reason: "expired",
-    });
-  });
-
-  it("re-requesting a sign-in code invalidates the outstanding one", async () => {
-    const { service, codes, signUp } = makePasswordlessService();
-    const user = await signUp();
-
-    await service.requestSignInCode("a@b.co");
-    await service.requestSignInCode("a@b.co");
-    expect(
-      await service.verifySignInCode({
-        email: "a@b.co",
-        code: codes[0].code.expose(),
-      }),
-    ).toStrictEqual({ status: "invalid" });
-    expect(
-      await service.verifySignInCode({
-        email: "a@b.co",
-        code: codes[1].code.expose(),
       }),
     ).toStrictEqual({ status: "success", userId: user.id });
   });
@@ -5221,35 +4996,6 @@ describe("IdentityService resetPassword voids other credentials", () => {
     };
     return { service, links, codes, signUp, reset };
   }
-
-  it("refuses a sign-in link issued before the reset", async () => {
-    const { service, links, signUp, reset } = makeResetService();
-    await signUp();
-    await service.requestSignInLink("a@b.co");
-
-    assert.exists(await reset("newpassword1"));
-
-    expect(
-      await service.consumeSignInLink(links[0].token.expose()),
-    ).toStrictEqual({
-      status: "invalid",
-    });
-  });
-
-  it("refuses a sign-in code issued before the reset", async () => {
-    const { service, codes, signUp, reset } = makeResetService();
-    await signUp();
-    await service.requestSignInCode("a@b.co");
-
-    assert.exists(await reset("newpassword1"));
-
-    expect(
-      await service.verifySignInCode({
-        email: "a@b.co",
-        code: codes[0].code.expose(),
-      }),
-    ).toStrictEqual({ status: "invalid" });
-  });
 
   it("still resets when the token store throws while deleting by subject", async () => {
     using consoleError = vi

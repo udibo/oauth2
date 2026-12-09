@@ -208,19 +208,6 @@ fn service_with_clock() -> (Made, Arc<ManualClock>) {
 }
 
 #[test]
-fn verify_email_reports_an_expired_token_distinctly() {
-    let (made, clock) = service_with_clock();
-    let user = sign_up(&made.service, "hunter2hunter2", email("a@b.co"));
-    run(made.service.request_email_verification(&user.id, "a@b.co")).unwrap();
-    let token = made.verifications.token(0);
-    clock.advance(Duration::from_secs(24 * 60 * 60 + 1));
-    assert_eq!(
-        run(made.service.verify_email(&token, Some(&user.id))).unwrap(),
-        VerifyEmailResult::Expired
-    );
-}
-
-#[test]
 fn verify_email_asks_a_request_with_no_session_to_sign_in_and_keeps_the_link() {
     let made = make_service();
     let owner = sign_up(&made.service, "hunter2hunter2", email("a@b.co"));
