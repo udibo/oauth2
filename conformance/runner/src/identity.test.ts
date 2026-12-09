@@ -313,3 +313,13 @@ describe("loadExclusions", () => {
     expect([...loadExclusions("x", withFile("- { id: a, reason: why, fails_with: unsupported }\n")).keys()]).toEqual(["a"]);
   });
 });
+
+describe("lintScenario on numbered user ids", () => {
+  const step = { call: "lockout.reserve", args: { user: "user-1" } };
+  it("refuses a numbered id unless numbered_ids says why", () => {
+    expect(lintScenario({ id: "x", title: "x", steps: [step] } as never, loadOps())).toEqual([
+      "x: names a numbered user id; capture it, or say in numbered_ids why it cannot be captured",
+    ]);
+    expect(lintScenario({ id: "x", title: "x", numbered_ids: "set before the create", steps: [step] } as never, loadOps())).toEqual([]);
+  });
+});

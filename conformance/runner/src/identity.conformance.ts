@@ -58,6 +58,10 @@ describe("the identity harness", () => {
     expect(await call("rate.reset", { key: "k", extra: 1 })).toBe(400);
     expect(await call("lockout_store.get", { user: "u", at_ms: "soon" })).toBe(400);
     expect(await call("mfa.verify", { user: "u", code: "000000", method: "sms" })).toBe(400);
+    expect(await call("users.seed", { login: "seeded", email: "seeded@example.com" })).toBe(200);
+    expect(await call("users.seed", { login: "other", email: "seeded@example.com" })).toBe(400);
+    expect(await post("/__conformance/identity/configure", { resolver: { returns: "create" } })).toBe(400);
+    expect(await post("/__conformance/identity/configure", { resolver: { returns: "existing", password: "p" } })).toBe(400);
     expect(await post("/__conformance/identity/faults", { "rate_store.reset": { error: "no_such_code" } })).toBe(400);
     expect(
       await post("/__conformance/identity/faults", { "rate_store.reset": { plain: true, before: [{ call: "rate.reset", args: {} }] } }),

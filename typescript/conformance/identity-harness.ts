@@ -447,7 +447,12 @@ export class HarnessUsers {
   #nextSession = 0;
 
   /** Adds a user with no password credential, around the fault points. */
-  seed(login: string, email: string): string {
+  seed(login: string, email: string): string | undefined {
+    const taken = [...this.records.values()].some(
+      ({ user }) =>
+        user.login === login || (email !== "" && user.email === email),
+    );
+    if (taken) return undefined;
     const user = { id: `user-${++this.#nextUser}`, login, email };
     this.records.set(user.id, { user, legacy: null, verified: false });
     return user.id;
@@ -693,9 +698,12 @@ const OPS: Record<string, Op> = {
       verified: record?.verified ?? false,
     };
   },
-  "users.seed": async (state, { login, email }) => ({
-    user_id: state.users.seed(s(login), s(email)),
-  }),
+  "users.seed": async (state, { login, email }) => {
+    const id = state.users.seed(s(login), s(email));
+    if (id === undefined)
+      throw new BadArgs("users.seed: the login or email is taken");
+    return { user_id: id };
+  },
   sign_up: async (state, { login, email, password }) => {
     const user = await state.service.signUp({
       password: s(password),

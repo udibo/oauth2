@@ -1,21 +1,22 @@
 area: identity.mfa
 # TOTP and recovery codes through the MFA service. `$totp` computes a code in
 # the runner from a captured secret at the current clock, or at `at_ms`.
-start: &start
-  call: mfa.start_enrollment
-  args: { user: u1, issuer: Example, account_name: u1@example.com }
-  capture: { secret: ok.secret, uri: ok.provisioning_uri }
-  expect:
-    events: []
-confirm: &confirm
-  call: mfa.confirm_enrollment
-  args: { user: u1, code: { $totp: { secret: "${secret}" } } }
-  capture: { codes: ok.recovery_codes, code0: ok.recovery_codes.0, code1: ok.recovery_codes.1 }
-  expect:
-    events: [{ type: mfa.enrollment.confirmed, user_id: u1 }]
-enroll: &enroll
-  - *start
-  - *confirm
+fragments:
+  start: &start
+    call: mfa.start_enrollment
+    args: { user: u1, issuer: Example, account_name: u1@example.com }
+    capture: { secret: ok.secret, uri: ok.provisioning_uri }
+    expect:
+      events: []
+  confirm: &confirm
+    call: mfa.confirm_enrollment
+    args: { user: u1, code: { $totp: { secret: "${secret}" } } }
+    capture: { codes: ok.recovery_codes, code0: ok.recovery_codes.0, code1: ok.recovery_codes.1 }
+    expect:
+      events: [{ type: mfa.enrollment.confirmed, user_id: u1 }]
+  enroll: &enroll
+    - *start
+    - *confirm
 scenarios:
   - id: identity.mfa.enrollment-lifecycle
     title: A started enrollment is pending until a valid code confirms it, which issues ten recovery codes and makes it active

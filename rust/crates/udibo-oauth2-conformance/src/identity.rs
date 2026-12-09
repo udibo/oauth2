@@ -1001,8 +1001,14 @@ struct Users {
 
 impl Users {
     /// Adds a user with no password credential, around the fault points.
-    fn seed(&self, login: String, email: String) -> String {
+    fn seed(&self, login: String, email: String) -> Option<String> {
         let mut records = lock(&self.records);
+        if records
+            .find(|user| user.login == login || (!email.is_empty() && user.email == email))
+            .is_some()
+        {
+            return None;
+        }
         records.next += 1;
         let user = HarnessUser {
             id: format!("user-{}", records.next),
@@ -1019,7 +1025,7 @@ impl Users {
                 verified: false,
             },
         );
-        id
+        Some(id)
     }
 
     /// Reads a user's stored state around the fault points, so inspecting
@@ -1420,7 +1426,10 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
                 email: String,
             }
             let a: A = args(raw)?;
-            Ok(json!({ "user_id": state.users.seed(a.login, a.email) }))
+            let id = state.users.seed(a.login, a.email).ok_or_else(|| {
+                OpError::BadArgs("users.seed: the login or email is taken".into())
+            })?;
+            Ok(json!({ "user_id": id }))
         }
         "sign_up" => {
             #[derive(Deserialize)]

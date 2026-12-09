@@ -114,6 +114,8 @@ rules:
       - identity.floor.success-not-held
       - identity.floor.zero-turns-it-off
       - identity.floor.default
+      - identity.floor.clock-jump-does-not-shorten
+      - identity.floor.clock-back-does-not-lengthen
   - id: lockout-reserve
     rule: >-
       Reserving an attempt first counts one failure at the current time. If
@@ -175,3 +177,37 @@ rules:
       - identity.mfa.disable-failure-keeps-mfa-active
       - identity.mfa.store-write-failure-on-confirm-allows-retry
       - identity.mfa.regenerate-failure-keeps-codes
+  - id: sign-in-user-store-fails-closed
+    rule: >-
+      When the user store fails during password sign-in (the identifier
+      lookup or the credential read) or sign-up (the create), the call fails
+      with that error, emits no event and is not held to the floor. It never
+      signs anyone in. A credential read happens only for an identifier that
+      matched an account, so while that read is failing an existing account
+      answers with an error and a missing one with the held refusal; this is
+      accepted because a caller cannot trigger a store failure, and is stated
+      in docs/known-limitations.md. It does not extend to mail and code
+      request ops, whose delivery and token-store failures must not reveal
+      whether an account exists.
+    scenarios:
+      - identity.service.lookup-failure-fails-sign-in
+      - identity.service.credential-read-failure-fails-sign-in
+      - identity.service.create-failure-fails-sign-up
+  - id: unknown-identifier-resolver
+    rule: >-
+      The unknown-identifier resolver runs only after the sign-in throttle
+      admits the attempt and the identifier matched no account. Its account
+      is signed in only when the identifier now finds that same account and
+      its stored credential accepts the submitted password; anything else,
+      including a failed or not-checked resolver, is refused exactly as an
+      unknown identifier (reason not_checked for a not-checked resolver),
+      held to the floor. A resolved account under an enforced lock is refused
+      with the single event sign_in.locked.
+    scenarios:
+      - identity.service.resolver-creates-the-account
+      - identity.service.resolver-none-refused
+      - identity.service.resolver-failure-refused
+      - identity.service.resolver-not-checked
+      - identity.service.resolver-cannot-sign-in-another-account
+      - identity.service.resolver-create-failure-refused
+      - identity.service.resolver-locked-account-refused

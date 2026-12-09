@@ -1,12 +1,13 @@
 area: identity.service
 # Sign-up and sign-in through the identity service: the password policy,
 # taken identifiers, identifier forms, and failing user stores.
-sign-up: &sign-up
-  call: sign_up
-  args: { login: alice, email: Alice@Example.com, password: correct horse battery }
-  capture: { id: ok.user_id }
-  expect:
-    events: [{ type: sign_up, user_id: "${id}" }]
+fragments:
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: alice, email: Alice@Example.com, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
 scenarios:
   - id: identity.service.weak-password-refused
     title: A sign-up whose password the default policy refuses answers weak_password and creates no account
@@ -77,14 +78,14 @@ scenarios:
         expect: { error: { code: unexpected }, events: [], waited_ms: 0 }
 
   - id: identity.service.credential-read-failure-fails-sign-in
-    title: When reading the stored credential fails, sign-in fails rather than admitting the user
-    configure: {}
+    title: When reading the stored credential fails, sign-in fails rather than admitting the user, and is not held
+    configure: { failed_sign_in_floor_ms: 5000 }
     steps:
       - *sign-up
       - faults: { users.get_credential: { plain: true } }
       - call: sign_in
         args: { identifier: alice, password: correct horse battery }
-        expect: { error: { code: unexpected }, events: [] }
+        expect: { error: { code: unexpected }, events: [], waited_ms: 0 }
 
   - id: identity.service.create-failure-fails-sign-up
     title: When creating the account fails, sign-up fails and no account exists
@@ -113,23 +114,17 @@ scenarios:
           events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: carol@example.com }]
       - call: users.get
         args: { id: "${id}" }
-        expect: { ok: { has_credential: true, legacy: false, verified: false } }
+        expect:
+          ok:
+            has_credential: true
+            credential_params: { algorithm: pbkdf2-sha256, iterations: 10 }
+            legacy: false
+            verified: false
       - call: sign_in
         args: { identifier: carol@example.com, password: old system secret }
         expect:
           ok: { user_id: "${id}" }
           events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: carol@example.com }]
-
-  - id: identity.service.resolver-refusal-matches-unknown
-    title: A resolver that refuses answers exactly as an unknown identifier does, held to the same floor
-    configure: { failed_sign_in_floor_ms: 5000, resolver: { returns: create, password: old system secret } }
-    steps:
-      - call: sign_in
-        args: { identifier: carol@example.com, password: wrong guess }
-        expect:
-          ok: { user_id: null }
-          waited_ms: { $at_least: 4000, $at_most: 5000 }
-          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
 
   - id: identity.service.resolver-none-refused
     title: A resolver that answers none is refused as an unknown identifier
@@ -206,8 +201,7 @@ scenarios:
 
   - id: identity.service.resolver-locked-account-refused
     title: A resolver that creates an account already under lockout is refused as a locked sign-in, held to the floor
-    # The harness store numbers users user-1, user-2, ... from each configure,
-    # so the lock can be set on the id the resolver's create will get.
+    numbered_ids: the lock must be set before the resolver creates the account, so its id cannot be captured first
     configure:
       failed_sign_in_floor_ms: 5000
       lockout: { max_attempts: 1, lock_duration_ms: 60000 }

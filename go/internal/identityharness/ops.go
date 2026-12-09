@@ -126,7 +126,11 @@ var ops = map[string]opFunc{
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"user_id": st.users.seed(a.Login, a.Email)}, nil
+		id, ok := st.users.seed(a.Login, a.Email)
+		if !ok {
+			return nil, &badArgs{"users.seed: the login or email is taken"}
+		}
+		return map[string]any{"user_id": id}, nil
 	},
 	"sign_up": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
 		a, err := args[struct {
