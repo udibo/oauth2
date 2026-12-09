@@ -14,6 +14,7 @@ import (
 	"github.com/udibo/oauth2/go/internal/testvectors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -359,6 +360,29 @@ func TestVerificationPolicyAndEmbeddedCeremonies(t *testing.T) {
 		})
 	}
 }
+func TestRelyingPartyOriginsAreHTTPSOnTheRPIDOrASubdomain(t *testing.T) {
+	a := setup(t)
+	opts := passkey.Options{RPID: rp, Name: "test", Clock: func() time.Time { return *a.now }, Store: a.store, Challenges: a.store}
+	for _, raw := range []string{"http://" + rp, "https://" + rp + ".evil.test", "https://evil" + rp, "https://" + rp + "/", "HTTPS://" + rp, "https://" + strings.ToUpper(rp), "https://" + rp + ":443", "https://" + rp + ":99999", "http://localhost:3000"} {
+		opts.Origins = []string{origin, raw}
+		if _, err := passkey.New(opts); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	for _, tc := range []struct {
+		id      string
+		origins []string
+	}{
+		{"example.com", []string{"https://login.example.com", "https://example.com:8443"}},
+		{"localhost", []string{"http://localhost:3000", "https://localhost"}},
+	} {
+		opts.RPID, opts.Origins = tc.id, tc.origins
+		if _, err := passkey.New(opts); err != nil {
+			t.Errorf("refused %v under %s: %v", tc.origins, tc.id, err)
+		}
+	}
+}
+
 func TestRejectInvalidPasskeyVerificationOptions(t *testing.T) {
 	a := setup(t)
 	opts := passkey.Options{RPID: rp, Name: "test", Clock: func() time.Time { return *a.now }, Store: a.store, Challenges: a.store, Origins: []string{origin}}

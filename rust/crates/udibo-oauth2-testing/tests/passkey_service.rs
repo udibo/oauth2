@@ -52,6 +52,10 @@ fn other_rp(origin: &str) -> PasskeyRelyingParty {
     PasskeyRelyingParty::new("other.example.com", "Other", [origin]).expect("relying party")
 }
 
+fn parent_rp() -> PasskeyRelyingParty {
+    PasskeyRelyingParty::new("example.com", "Parent", [ORIGIN]).expect("relying party")
+}
+
 fn ada() -> PasskeyUser {
     PasskeyUser::new("user-ada", "ada@example.com")
         .expect("user")
@@ -819,7 +823,7 @@ mod registration {
     #[test]
     fn refuses_a_ceremony_finished_under_another_relying_party() {
         let setup = setup();
-        let other = other_rp(ORIGIN);
+        let other = parent_rp();
         block_on(async {
             let ceremony = setup
                 .passkeys
@@ -852,6 +856,49 @@ mod registration {
             PasskeyRelyingParty::new("", "Example", [ORIGIN]),
             Err(PasskeyConfigError::RelyingParty)
         );
+    }
+
+    #[test]
+    fn rejects_origins_that_are_not_https_on_the_rp_id_or_a_subdomain_of_it() {
+        for origin in [
+            "http://login.example.com",
+            "https://example.com",
+            "https://login.example.com.evil.test",
+            "https://evillogin.example.com",
+            "https://login.example.com/",
+            "HTTPS://login.example.com",
+            "https://login.example.com:443",
+            "https://LOGIN.example.com",
+            "http://localhost:3000",
+            "not a url",
+            "data:text/plain,login.example.com",
+        ] {
+            assert_eq!(
+                PasskeyRelyingParty::new("login.example.com", "Example", [ORIGIN, origin]),
+                Err(PasskeyConfigError::Origin(origin.to_owned()))
+            );
+        }
+        assert_eq!(
+            PasskeyConfigError::Origin("https://example.com".into()).to_string(),
+            "relyingParty.origins must hold serialised https origins (or http://localhost) on the RP ID or a subdomain of it: https://example.com"
+        );
+    }
+
+    #[test]
+    fn accepts_https_subdomains_of_the_rp_id_and_http_on_localhost() {
+        for (id, origins) in [
+            (
+                "example.com",
+                vec!["https://login.example.com", "https://example.com:8443"],
+            ),
+            (
+                "localhost",
+                vec!["http://localhost:3000", "https://localhost"],
+            ),
+            ("LOGIN.example.com", vec![ORIGIN]),
+        ] {
+            assert!(PasskeyRelyingParty::new(id, "Example", origins).is_ok());
+        }
     }
 
     #[test]
@@ -954,7 +1001,7 @@ mod authentication {
     #[test]
     fn refuses_a_passkey_registered_under_another_relying_party() {
         let setup = setup();
-        let other = other_rp(ORIGIN);
+        let other = parent_rp();
         let authenticator = authenticator();
         let passkey = register_as(&setup.passkeys, &authenticator, &ada(), &other);
         block_on(async {
@@ -1437,7 +1484,7 @@ mod authentication {
     #[test]
     fn refuses_a_sign_in_finished_under_another_relying_party() {
         let setup = setup();
-        let other = other_rp(ORIGIN);
+        let other = parent_rp();
         let authenticator = authenticator();
         register_as(&setup.passkeys, &authenticator, &ada(), &other);
         block_on(async {
@@ -2457,6 +2504,26 @@ mod spec {
                     not_registered(PasskeyRegistrationFailureReason::Invalid)
                 );
             }
+            "relying-party-origins" => {
+                for refused in [
+                    "http://login.example.com",
+                    "https://example.com",
+                    "https://login.example.com.evil.test",
+                    "https://login.example.com/",
+                    "https://login.example.com:443",
+                ] {
+                    assert_eq!(
+                        PasskeyRelyingParty::new("login.example.com", "Example", [refused]),
+                        Err(PasskeyConfigError::Origin(refused.to_owned()))
+                    );
+                }
+                for (id, accepted) in [
+                    ("example.com", "https://login.example.com"),
+                    ("localhost", "http://localhost:3000"),
+                ] {
+                    assert!(PasskeyRelyingParty::new(id, "Example", [accepted]).is_ok());
+                }
+            }
             "rsa-key-size" => {
                 let modulus = |bytes: usize, leading_zeros: usize| {
                     let mut out = vec![0; leading_zeros];
@@ -2682,7 +2749,7 @@ mod spec {
     #[test]
     fn follows_every_rule_the_spec_declares() {
         let spec = passkeys_spec();
-        assert_eq!(spec.rules.len(), 5);
+        assert_eq!(spec.rules.len(), 6);
         for rule in &spec.rules {
             follows(rule);
         }

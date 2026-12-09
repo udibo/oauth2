@@ -457,7 +457,7 @@ describe("PasskeyService authentication", () => {
 
   it("refuses a passkey registered under another relying party", async () => {
     const { passkeys } = setup();
-    const other = { id: "other.example.com", name: "Other", origins: [ORIGIN] };
+    const other = { id: "example.com", name: "Parent", origins: [ORIGIN] };
     const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
     const passkey = await register(passkeys, authenticator, ADA, other);
     const { ceremonyId, options } = await passkeys.startAuthentication({
@@ -1462,6 +1462,68 @@ describe("PasskeyService management", () => {
       TypeError,
       "topOrigins",
     );
+  });
+
+  it("refuses origins that are not https on the RP ID or a subdomain of it", async () => {
+    const { passkeys } = setup();
+    for (const origin of [
+      "http://login.example.com",
+      "https://example.com",
+      "https://login.example.com.evil.test",
+      "https://evillogin.example.com",
+      "https://login.example.com/",
+      "https://login.example.com:443",
+      "https://LOGIN.example.com",
+      "http://localhost:3000",
+    ]) {
+      for (const start of [
+        () =>
+          passkeys.startRegistration({
+            relyingParty: { ...RP, origins: [ORIGIN, origin] },
+            user: ADA,
+          }),
+        () =>
+          passkeys.startAuthentication({
+            relyingParty: { ...RP, origins: [ORIGIN, origin] },
+          }),
+      ]) {
+        await rejection(start, TypeError, "relyingParty.origins");
+      }
+    }
+    const { ceremonyId } = await passkeys.startAuthentication({
+      relyingParty: RP,
+    });
+    await rejection(
+      () =>
+        passkeys.finishAuthentication({
+          relyingParty: { ...RP, origins: ["https://example.com"] },
+          ceremonyId,
+          response: {} as never,
+        }),
+      TypeError,
+      "relyingParty.origins",
+    );
+  });
+
+  it("accepts https subdomains of the RP ID and http on localhost", async () => {
+    const { passkeys } = setup();
+    for (const relyingParty of [
+      {
+        ...RP,
+        id: "example.com",
+        origins: ["https://login.example.com", "https://example.com:8443"],
+      },
+      {
+        ...RP,
+        id: "localhost",
+        origins: ["http://localhost:3000", "https://localhost"],
+      },
+      { ...RP, id: "LOGIN.example.com", origins: [ORIGIN] },
+    ]) {
+      await expect(
+        passkeys.startRegistration({ relyingParty, user: ADA }),
+      ).resolves.toMatchObject({ ceremonyId: expect.any(String) });
+    }
   });
 
   it("names the passkey amr value", () => {

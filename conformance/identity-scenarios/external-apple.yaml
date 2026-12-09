@@ -3,8 +3,9 @@ area: identity.external_apple
 # endpoints are fixed at appleid.apple.com: the browser goes to
 # /auth/authorize, the code is redeemed at /auth/token with an ES256
 # client-secret JWT in the form body, and the RS256 ID token is checked
-# against the keys at /auth/keys. The private key below is a throwaway P-256
-# test key that signs nothing but these client secrets.
+# against the keys at /auth/keys. The private key below is a P-256 test key
+# generated for this suite alone and used nowhere else: it signs only the
+# client secrets these scenarios check, and no Apple account knows it.
 fragments:
   apple-provider: &apple-provider
     provider: apple

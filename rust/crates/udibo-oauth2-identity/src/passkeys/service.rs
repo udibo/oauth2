@@ -123,6 +123,9 @@ pub enum PasskeyConfigError {
     /// A top origin is not a serialised http or https origin, such as
     /// `https://app.example.net` with no path or trailing slash.
     TopOrigin(String),
+    /// An origin is not a serialised https origin (or http on `localhost`)
+    /// whose host is the RP ID or a subdomain of it.
+    Origin(String),
 }
 
 impl fmt::Display for PasskeyConfigError {
@@ -133,6 +136,10 @@ impl fmt::Display for PasskeyConfigError {
             Self::NoAlgorithms => {
                 f.write_str("algorithms must list at least one passkey algorithm")
             }
+            Self::Origin(origin) => write!(
+                f,
+                "relyingParty.origins must hold serialised https origins (or http://localhost) on the RP ID or a subdomain of it: {origin}"
+            ),
             Self::TopOrigin(origin) => write!(
                 f,
                 "relyingParty.topOrigins must hold serialised origins such as https://app.example.net: {origin}"
@@ -164,7 +171,11 @@ impl PasskeyRelyingParty {
     ///
     /// # Errors
     ///
-    /// [`PasskeyConfigError::RelyingParty`] for an empty id or no origins.
+    /// [`PasskeyConfigError::RelyingParty`] for an empty id or no origins;
+    /// [`PasskeyConfigError::Origin`] for an origin that is not a serialised
+    /// https origin (or http on `localhost`) whose host is the RP ID or a
+    /// subdomain of it, such as `https://login.example.com` for the RP ID
+    /// `example.com`.
     pub fn new(
         id: impl Into<String>,
         name: impl Into<String>,
@@ -174,6 +185,12 @@ impl PasskeyRelyingParty {
         let origins: Vec<String> = origins.into_iter().map(Into::into).collect();
         if id.is_empty() || origins.is_empty() {
             return Err(PasskeyConfigError::RelyingParty);
+        }
+        if let Some(bad) = origins
+            .iter()
+            .find(|origin| !is_relying_party_origin(origin, &id))
+        {
+            return Err(PasskeyConfigError::Origin(bad.clone()));
         }
         Ok(Self {
             id,
@@ -1068,6 +1085,20 @@ fn is_serialised_origin(origin: &str) -> bool {
     url::Url::parse(origin).is_ok_and(|url| {
         matches!(url.scheme(), "http" | "https") && url.origin().ascii_serialization() == origin
     })
+}
+
+fn is_relying_party_origin(origin: &str, rp_id: &str) -> bool {
+    let Ok(url) = url::Url::parse(origin) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let id = rp_id.to_ascii_lowercase();
+    url.origin().ascii_serialization() == origin
+        && (url.scheme() == "https" || (url.scheme() == "http" && host == "localhost"))
+        && (host == id
+            || host
+                .strip_suffix(id.as_str())
+                .is_some_and(|rest| rest.ends_with('.')))
 }
 
 fn normalize_name(name: Option<&str>) -> String {

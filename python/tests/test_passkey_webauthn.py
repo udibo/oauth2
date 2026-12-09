@@ -669,6 +669,7 @@ def test_replays_the_shared_passkey_spec() -> None:
         "backup-eligibility-unchanged",
         "unrequested-attestation-ignored",
         "rsa-key-size",
+        "relying-party-origins",
         "cross-origin-refused",
         "user-verification-required",
     }

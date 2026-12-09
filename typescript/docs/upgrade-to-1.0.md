@@ -43,8 +43,9 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.117.1 | [External sign-in: stricter ID token and JWKS handling](#external-sign-in-stricter-id-token-and-jwks-handling) |
 | 0.118.0 | [Clients and BFFs verify ID token signatures](#clients-and-bffs-verify-id-token-signatures) |
 | 0.120.0 | [The generic OAuth 2.0 connector checks its configuration and callbacks more strictly](#the-generic-oauth-20-connector-checks-its-configuration-and-callbacks-more-strictly) |
-| 0.121.0 | [GitHub and Discord sign-in check the profile more strictly](#github-and-discord-sign-in-check-the-profile-more-strictly) |
-| 0.121.0 | [External sign-in refuses an unsafe callback URI](#external-sign-in-refuses-an-unsafe-callback-uri) |
+| 0.120.0 | [GitHub and Discord sign-in check the profile more strictly](#github-and-discord-sign-in-check-the-profile-more-strictly) |
+| 0.120.0 | [External sign-in refuses an unsafe callback URI](#external-sign-in-refuses-an-unsafe-callback-uri) |
+| 0.121.0 | [Passkey origins must be on the RP ID](#passkey-origins-must-be-on-the-rp-id) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -646,7 +647,7 @@ instead.
 
 ## GitHub and Discord sign-in check the profile more strictly
 
-Released in 0.121.0.
+Released in 0.120.0.
 
 - `githubProvider` refuses a callback whose `iss` is not
   `https://github.com` with `invalid_callback`, before the code is redeemed.
@@ -662,7 +663,7 @@ through.
 
 ## External sign-in refuses an unsafe callback URI
 
-Released in 0.121.0.
+Released in 0.120.0.
 
 `ExternalAuthFlow.start` refuses a `redirectUri` that is not an absolute
 https URL with `configuration`, before it builds the authorization URL. Plain
@@ -672,3 +673,20 @@ a backslash is refused too. The Rust and Go ports apply the same rule.
 
 **What to do:** register an https callback URI with each provider, or a
 loopback one while developing.
+
+## Passkey origins must be on the RP ID
+
+Released in 0.121.0.
+
+`PasskeyService` throws a `TypeError` from every start and finish call when
+an entry of `relyingParty.origins` is not a serialised https origin whose host
+is the RP ID or a subdomain of it, such as `https://login.example.com` for the
+RP ID `example.com`. Plain http is allowed only on `localhost`. A path, a
+trailing slash, a default port or upper-case letters are refused too. A
+browser never accepts a passkey for an RP ID from any other origin, so such a
+configuration could not have signed anyone in. The Rust port refuses it in
+`PasskeyRelyingParty::new` with `PasskeyConfigError::Origin`, and the Go port
+already refused it in `passkey.New`.
+
+**What to do:** list each origin exactly as the browser reports it, for
+example `https://login.example.com`, under an RP ID it belongs to.

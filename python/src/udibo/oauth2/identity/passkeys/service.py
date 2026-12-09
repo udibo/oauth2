@@ -113,6 +113,19 @@ def _is_serialised_origin(origin: object) -> bool:
     return url is not None and url.protocol in ("https:", "http:") and url.origin == origin
 
 
+def _is_relying_party_origin(origin: object, rp_id: str) -> bool:
+    if not _is_serialised_origin(origin):
+        return False
+    url = parse_url(str(origin))
+    if url is None:
+        return False
+    host = url.hostname
+    rp = rp_id.lower()
+    return (url.protocol == "https:" or host == "localhost") and (
+        host == rp or host.endswith(f".{rp}")
+    )
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PasskeyRelyingParty:
     """The site passkeys are registered for.
@@ -137,8 +150,10 @@ class PasskeyRelyingParty:
 
         Raises:
             ValueError: Without an id or an origin, given one string in place
-                of a list of origins, or when a top origin is
-                not a serialised http or https origin.
+                of a list of origins, when an origin is not a serialised https
+                origin (or http on ``localhost``) on the id or a subdomain of
+                it, or when a top origin is not a serialised http or https
+                origin.
 
         """
         if isinstance(self.origins, str) or isinstance(self.top_origins, str):  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -147,6 +162,12 @@ class PasskeyRelyingParty:
         object.__setattr__(self, "top_origins", tuple(self.top_origins))
         if not self.id or not self.origins:
             raise ValueError("relying_party needs an id and at least one origin")
+        for origin in self.origins:
+            if not _is_relying_party_origin(origin, self.id):
+                raise ValueError(
+                    "relying_party.origins must hold serialised https origins (or "
+                    f"http://localhost) on the id or a subdomain of it: {origin!r}"
+                )
         for origin in self.top_origins:
             if not _is_serialised_origin(origin):
                 raise ValueError(

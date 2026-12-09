@@ -56,6 +56,15 @@ rules:
       sign-in (a stored key outside the bounds no longer signs in). The
       failure reason is "invalid" in both ceremonies.
     reference: https://www.w3.org/TR/webauthn-3/#sctn-alg-identifier
+  - id: relying-party-origins
+    rule: >-
+      Each of the relying party's origins must be a serialised origin (no
+      path, no trailing slash, no default port, lower-case scheme and host)
+      that is https, or http on the host localhost, and whose host is the
+      RP ID or a subdomain of it. Any other origin is refused when the
+      relying party is configured, before a ceremony runs, so an origin the
+      browser would never pair with the RP ID cannot be listed.
+    reference: https://www.w3.org/TR/webauthn-3/#rp-id
   - id: cross-origin-refused
     rule: >-
       Refuse a registration or sign-in whose clientDataJSON has a truthy

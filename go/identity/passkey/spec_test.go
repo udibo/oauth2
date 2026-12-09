@@ -103,6 +103,7 @@ func TestPasskeySpec(t *testing.T) {
 		"backup-eligibility-unchanged":    TestCeremonyValidation,
 		"unrequested-attestation-ignored": TestCeremonyValidation,
 		"rsa-key-size":                    probeRSAKeySize,
+		"relying-party-origins":           TestRelyingPartyOriginsAreHTTPSOnTheRPIDOrASubdomain,
 		"cross-origin-refused":            TestVerificationPolicyAndEmbeddedCeremonies,
 		"user-verification-required":      TestVerificationPolicyAndEmbeddedCeremonies,
 	}
