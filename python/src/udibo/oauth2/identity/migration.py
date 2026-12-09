@@ -24,12 +24,13 @@ cannot read.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import hmac
 import math
 import re
-from collections.abc import Callable, Generator, Sequence
-from contextlib import contextmanager
+import threading
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol, runtime_checkable
 
@@ -65,6 +66,8 @@ _ARGON2_MAX_ITERATIONS: Final = 10
 _ARGON2_MAX_PARALLELISM: Final = 16
 _SCRYPT_MAX_MEMORY_BYTES: Final = 256 * 1024 * 1024
 _SCRYPT_MAX_PARALLELISM: Final = 4
+_SCRYPT_MAXMEM_CEILING: Final = 2**31 - 1  # hashlib.scrypt refuses a larger maxmem
+_SCRYPT_MAX_MEMORY_LIMIT: Final = _SCRYPT_MAXMEM_CEILING - (1 << 21)
 
 _PBKDF2_DIGEST: Final = {"sha1": "sha1", "sha256": "sha256", "sha512": "sha512"}
 _PBKDF2_DIGEST_BYTES: Final = {"sha1": 20, "sha256": 32, "sha512": 64}
@@ -130,7 +133,8 @@ async def verify_legacy_password(
     """Check ``password`` against ``phc`` with the verifier that reads it.
 
     Answers ``False`` when no verifier reads the hash or the chosen one raises
-    anything but :class:`PasswordNotCheckedError`.
+    anything but :class:`PasswordNotCheckedError`; only ``True`` from the
+    verifier counts as a match.
 
     Raises:
         PasswordNotCheckedError: When the verifier could not check the password.
@@ -140,7 +144,7 @@ async def verify_legacy_password(
     if verifier is None:
         return False
     try:
-        return await verifier.verify(password, phc)
+        return await verifier.verify(password, phc) is True
     except PasswordNotCheckedError:
         raise
     except Exception:  # noqa: BLE001 - a failed check is a failed sign-in
@@ -148,9 +152,15 @@ async def verify_legacy_password(
 
 
 class _VerifySlots:
-    """Caps the checks one verifier runs at once; each costs memory or a thread."""
+    """Caps the checks one verifier runs at once; each costs memory and a thread.
 
-    __slots__ = ("_limit", "_taken")
+    A slot is held until the worker thread finishes, not until the awaiting
+    task does: cancelling a check cannot stop the thread, so its slot stays
+    taken while the derivation runs. The counter is guarded by a lock, so a
+    verifier may be shared across event loops in different threads.
+    """
+
+    __slots__ = ("_limit", "_lock", "_taken")
 
     def __init__(self, limit: int) -> None:
         if isinstance(limit, bool) or not isinstance(limit, int):  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -159,18 +169,32 @@ class _VerifySlots:
             raise ValueError("max_concurrent must be at least 1")
         self._limit = limit
         self._taken = 0
+        self._lock = threading.Lock()
 
-    @contextmanager
-    def take(self, verifier_id: str) -> Generator[None]:
-        if self._taken >= self._limit:
-            raise PasswordNotCheckedError(
-                f"{verifier_id} verifier is at its limit of {self._limit} concurrent checks"
-            )
-        self._taken += 1
-        try:
-            yield
-        finally:
+    def _release(self, _future: object = None) -> None:
+        with self._lock:
             self._taken -= 1
+
+    async def run(self, verifier_id: str, work: Callable[[], bytes]) -> bytes:
+        """Run ``work`` in a worker thread under a slot.
+
+        Raises:
+            PasswordNotCheckedError: When every slot is taken.
+
+        """
+        with self._lock:
+            if self._taken >= self._limit:
+                raise PasswordNotCheckedError(
+                    f"{verifier_id} verifier is at its limit of {self._limit} concurrent checks"
+                )
+            self._taken += 1
+        try:
+            future = asyncio.get_running_loop().run_in_executor(None, work)
+        except BaseException:
+            self._release()
+            raise
+        future.add_done_callback(self._release)
+        return await asyncio.shield(future)
 
 
 def _check_id(value: object) -> str:
@@ -318,7 +342,8 @@ class Pbkdf2Verifier:
     A hash whose iterations times output blocks (a SHA-512 iteration counting
     two) exceed 2,000,000, whose checksum is under 16 or over 64 bytes, or
     whose salt is over 1 KiB is declined, as is a stored string over 2,048
-    UTF-16 code units.
+    UTF-16 code units. Checks run in the default executor with no cap of their
+    own, as in TypeScript and Rust; the bound on each one is the iteration cap.
     """
 
     __slots__ = ("_id",)
@@ -374,7 +399,7 @@ class _ScryptParsed:
 class ScryptVerifier:
     """Verifies PHC scrypt hashes (``$scrypt$ln=N,r=R,p=P$salt$hash``) with :func:`hashlib.scrypt`.
 
-    ``ln`` is 1 to 63; a hash needing more than ``max_memory_bytes``
+    ``ln`` is 1 to 63 and under ``16 * r`` (RFC 7914); a hash needing more than ``max_memory_bytes``
     (``128 * r * (2**ln + p + 1)``) or a parallelism over ``max_parallelism``
     is declined. At most ``max_concurrent`` checks run at once; one more
     raises :class:`PasswordNotCheckedError`.
@@ -394,11 +419,18 @@ class ScryptVerifier:
 
         Raises:
             TypeError: When an option is of the wrong type.
-            ValueError: When ``id`` is empty or a limit is under 1.
+            ValueError: When ``id`` is empty, a limit is under 1, or
+                ``max_memory_bytes`` is more than ``hashlib.scrypt`` can use
+                (just under 2 GiB).
 
         """
         self._id = _check_id(id)
         self._max_memory_bytes = _check_limit("max_memory_bytes", max_memory_bytes)
+        if self._max_memory_bytes > _SCRYPT_MAX_MEMORY_LIMIT:
+            raise ValueError(
+                f"max_memory_bytes must be at most {_SCRYPT_MAX_MEMORY_LIMIT}: hashlib.scrypt "
+                "cannot use more"
+            )
         self._max_parallelism = _check_limit("max_parallelism", max_parallelism)
         self._slots = _VerifySlots(max_concurrent)
 
@@ -414,7 +446,13 @@ class ScryptVerifier:
         log_n = int(parsed.params["ln"])
         r = int(parsed.params["r"])
         p = int(parsed.params["p"])
-        if not 1 <= log_n < 64 or r == 0 or not 1 <= p <= self._max_parallelism or r * p >= 1 << 30:
+        if (
+            not 1 <= log_n < 64
+            or r == 0
+            or log_n >= 16 * r  # RFC 7914: N < 2^(128 * r / 8)
+            or not 1 <= p <= self._max_parallelism
+            or r * p >= 1 << 30
+        ):
             return None
         n = 1 << log_n
         memory = 128 * r * (n + p + 1)
@@ -438,20 +476,23 @@ class ScryptVerifier:
         parsed = self._parse(phc)
         if parsed is None:
             return False
-        with self._slots.take(self._id):
-            try:
-                derived = await asyncio.to_thread(
-                    hashlib.scrypt,
-                    utf8_encode(password),
-                    salt=parsed.salt,
-                    n=parsed.n,
-                    r=parsed.r,
-                    p=parsed.p,
-                    maxmem=parsed.memory + 128 * parsed.r * parsed.p + (1 << 20),
-                    dklen=len(parsed.expected),
-                )
-            except (ValueError, MemoryError):
-                return False
+        secret = utf8_encode(password)
+        work = functools.partial(
+            hashlib.scrypt,
+            secret,
+            salt=parsed.salt,
+            n=parsed.n,
+            r=parsed.r,
+            p=parsed.p,
+            maxmem=min(
+                _SCRYPT_MAXMEM_CEILING, parsed.memory + 128 * parsed.r * parsed.p + (1 << 20)
+            ),
+            dklen=len(parsed.expected),
+        )
+        try:
+            derived = await self._slots.run(self._id, work)
+        except (ValueError, MemoryError):
+            return False
         return hmac.compare_digest(derived, parsed.expected)
 
 
@@ -578,19 +619,21 @@ class Argon2Verifier:
         parsed = self._parse(phc)
         if parsed is None:
             return False
-        with self._slots.take(self._id):
-            try:
-                derived = await asyncio.to_thread(
-                    self._hash,
-                    secret=utf8_encode(password),
-                    salt=parsed.salt,
-                    time_cost=parsed.iterations,
-                    memory_cost=parsed.memory,
-                    parallelism=parsed.parallelism,
-                    hash_len=len(parsed.expected),
-                    type=parsed.type,
-                    version=parsed.version,
-                )
-            except Exception:  # noqa: BLE001 - a hash the library refuses never matches
-                return False
+        work = functools.partial(
+            self._hash,
+            secret=utf8_encode(password),
+            salt=parsed.salt,
+            time_cost=parsed.iterations,
+            memory_cost=parsed.memory,
+            parallelism=parsed.parallelism,
+            hash_len=len(parsed.expected),
+            type=parsed.type,
+            version=parsed.version,
+        )
+        try:
+            derived = await self._slots.run(self._id, work)
+        except PasswordNotCheckedError:
+            raise
+        except Exception:  # noqa: BLE001 - a hash the library refuses never matches
+            return False
         return hmac.compare_digest(derived, parsed.expected)

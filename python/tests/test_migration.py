@@ -479,7 +479,7 @@ class TestScryptVerifier:
         assert not await verifier.verify("password", phc)
 
     async def test_declines_block_size_times_parallelism_of_2_pow_30(self) -> None:
-        verifier = ScryptVerifier(max_memory_bytes=2**64, max_parallelism=2**32 - 1)
+        verifier = ScryptVerifier(max_memory_bytes=2**31 - 1 - 2**21, max_parallelism=2**32 - 1)
         huge = SCRYPT_HASH.replace("ln=10,r=8,p=1", "ln=1,r=2147483648,p=2", 1)
         assert not verifier.can_verify(huge)
         assert not await verifier.verify("password", huge)
@@ -520,3 +520,62 @@ class TestScryptVerifier:
         assert not ScryptVerifier(max_parallelism=1).can_verify(
             SCRYPT_HASH.replace("p=1", "p=2", 1)
         )
+
+
+async def test_keeps_a_cancelled_checks_slot_until_its_thread_finishes() -> None:
+    verifier = ScryptVerifier(max_concurrent=1)
+    heavy = SCRYPT_HASH.replace("ln=10", "ln=16", 1)
+    running = asyncio.create_task(verifier.verify("wrong", heavy))
+    await asyncio.sleep(0.01)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    with pytest.raises(PasswordNotCheckedError):
+        await verifier.verify("wrong", SCRYPT_HASH)
+    for _ in range(500):
+        await asyncio.sleep(0.01)
+        try:
+            assert await verifier.verify("wrong", SCRYPT_HASH) is False
+            break
+        except PasswordNotCheckedError:
+            continue
+    else:  # pragma: no cover - the derivation takes well under five seconds
+        pytest.fail("the slot was never released")
+
+
+def test_scrypt_refuses_a_memory_limit_hashlib_cannot_use() -> None:
+    with pytest.raises(ValueError, match="max_memory_bytes must be at most"):
+        ScryptVerifier(max_memory_bytes=2**31)
+
+
+def test_scrypt_declines_a_cost_rfc_7914_forbids_for_the_block_size() -> None:
+    verifier = ScryptVerifier()
+    assert not verifier.can_verify(SCRYPT_HASH.replace("ln=10,r=8", "ln=16,r=1", 1))
+    assert verifier.can_verify(SCRYPT_HASH.replace("ln=10,r=8", "ln=15,r=1", 1))
+
+
+def test_argon2_declines_a_salt_one_byte_under_the_floor() -> None:
+    seven = base64.b64encode(b"saltsal").decode().rstrip("=")
+    eight = base64.b64encode(b"saltsalt").decode().rstrip("=")
+    verifier = Argon2Verifier()
+    assert not verifier.can_verify(ARGON2_HASH.replace("c29tZXNhbHQ", seven, 1))
+    assert verifier.can_verify(ARGON2_HASH.replace("c29tZXNhbHQ", eight, 1))
+
+
+class _Truthy:
+    id = "truthy"
+
+    def __init__(self, answer: object) -> None:
+        self.answer = answer
+
+    def can_verify(self, phc: str, /) -> bool:
+        return True
+
+    async def verify(self, password: str, phc: str, /) -> bool:
+        return self.answer  # type: ignore[return-value]
+
+
+@pytest.mark.parametrize("answer", ["yes", 1, [True]])
+async def test_counts_only_true_from_a_verifier_as_a_match(answer: object) -> None:
+    assert await verify_legacy_password([_Truthy(answer)], "pw", "$x") is False
+    assert await verify_legacy_password([_Truthy(True)], "pw", "$x") is True

@@ -77,6 +77,7 @@ class PasswordPolicyResult:
 
 
 _DEFAULT_POLICY = PasswordPolicy()
+_UNNAMED_ISSUE = "Password did not pass validation."
 
 
 async def check_password_policy(
@@ -86,7 +87,8 @@ async def check_password_policy(
 
     A value that is not a ``str`` fails without running the validators. A
     validator's exception propagates; :func:`assert_password_policy` turns it
-    into ``weak_password``.
+    into ``weak_password``. A validator returning a truthy value that is not a
+    ``str`` still fails the password, with a generic issue.
     """
     if not isinstance(password, str):  # pyright: ignore[reportUnnecessaryIsInstance]
         return PasswordPolicyResult(ok=False, issues=("Password must be a string.",))
@@ -102,7 +104,7 @@ async def check_password_policy(
         if inspect.isawaitable(issue):
             issue = await issue
         if issue:
-            issues.append(issue)
+            issues.append(issue if isinstance(issue, str) else _UNNAMED_ISSUE)  # pyright: ignore[reportUnnecessaryIsInstance]
     return PasswordPolicyResult(ok=not issues, issues=tuple(issues))
 
 

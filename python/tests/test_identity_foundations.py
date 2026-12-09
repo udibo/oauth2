@@ -282,6 +282,16 @@ class TestCheckPasswordPolicy:
             PasswordPolicy(**options)
 
 
+async def test_fails_a_password_whose_validator_returns_a_truthy_non_string() -> None:
+    def odd(_password: str) -> str | None:
+        return True  # type: ignore[return-value]
+
+    result = await check_password_policy("longenough1", PasswordPolicy(validators=[odd]))
+    assert result.issues == ("Password did not pass validation.",)
+    with pytest.raises(IdentityError, match="did not pass"):
+        await assert_password_policy("longenough1", PasswordPolicy(validators=[odd]))
+
+
 class TestAssertPasswordPolicy:
     async def test_raises_weak_password_on_failure_and_passes_otherwise(self) -> None:
         with pytest.raises(IdentityError) as caught:
@@ -477,6 +487,14 @@ class TestBreachedPasswordValidator:
         assert isinstance(events[0], PasswordPolicyCheckUnavailableEvent)
         assert events[0].failed_open is False
 
+    async def test_reads_an_invalid_utf8_body_without_raising(self) -> None:
+        digest = sha1_hex("password123")
+        body = b"\xff\xfe:9\r\n" + f"{digest[5:]}:2".encode()
+        validate = breached_password_validator(
+            transport=RangeTransport(Response(status=200, body=body))
+        )
+        assert await validate("password123") is not None
+
     async def test_emits_nothing_when_the_lookup_succeeds(self) -> None:
         events: list[IdentityEvent] = []
         validate = breached_password_validator(
@@ -574,7 +592,7 @@ class TestUrlBuilders:
 
     def test_supports_a_custom_param_name_and_an_origin_plus_prefix_base(self) -> None:
         assert (
-            build_token_url("https://app.example/app/", "verify", "t", "code")
+            build_token_url("https://app.example/app/", "verify", "t", param="code")
             == "https://app.example/app/verify?code=t"
         )
 
@@ -625,6 +643,13 @@ class TestIsRecentlyAuthenticated:
 
     def test_treats_a_missing_timestamp_as_not_recent(self) -> None:
         assert not is_recently_authenticated(None, FIVE_MIN, NOW)
+
+    def test_treats_a_time_at_or_before_the_epoch_as_unset(self) -> None:
+        epoch = datetime(1970, 1, 1, tzinfo=UTC)
+        assert not is_recently_authenticated(epoch, timedelta(days=30_000), NOW)
+        assert is_recently_authenticated(
+            epoch + timedelta(milliseconds=1), timedelta(days=30_000), NOW
+        )
 
     def test_treats_a_timestamp_after_now_as_recent_only_within_max_age(self) -> None:
         assert is_recently_authenticated(NOW + FIVE_MIN, FIVE_MIN, NOW)

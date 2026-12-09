@@ -73,9 +73,10 @@ def is_recently_authenticated(
 ) -> bool:
     """Whether ``authenticated_at`` is within ``max_age`` of ``now``, either side.
 
-    ``None`` is never recent, so a session without an authentication time
-    must re-authenticate before a sensitive step.
+    ``None``, or a time at or before the Unix epoch (an unset timestamp), is
+    never recent, so a session without an authentication time must
+    re-authenticate before a sensitive step.
     """
-    if authenticated_at is None:
+    if authenticated_at is None or authenticated_at.timestamp() <= 0:
         return False
     return abs(now - authenticated_at) <= max_age

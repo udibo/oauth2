@@ -118,7 +118,7 @@ class DeliveryHooks:
                 raise TypeError(f"{name} must be a function")
 
 
-def build_token_url(base: str, path: str, token: str | Secret, param: str = "token") -> str:
+def build_token_url(base: str, path: str, token: str | Secret, *, param: str = "token") -> str:
     """Resolve ``path`` against ``base`` and set ``param`` to ``token`` in its query.
 
     Raises:
