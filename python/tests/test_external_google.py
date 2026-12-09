@@ -71,6 +71,7 @@ class GoogleStub:
             "iss": GOOGLE,
             "aud": CLIENT_ID,
             "exp": now_seconds() + 3600,
+            "iat": now_seconds(),
             "nonce": self.nonce,
             **self.claims,
         }

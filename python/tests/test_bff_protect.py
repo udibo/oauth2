@@ -254,10 +254,17 @@ class TestAttachToken:
             replace(seeded, tokens=replace(seeded.tokens, id_token=Secret("earlier-id-token"))),
         )
         exchange = DirectClient.exchange_refresh_token
+        held: list[object] = []
 
         async def with_id_token(
-            client: DirectClient, refresh_token: str | Secret, /, *, origin: str | None = None
+            client: DirectClient,
+            refresh_token: str | Secret,
+            /,
+            *,
+            origin: str | None = None,
+            **_: Any,
         ) -> ExchangeResult:
+            held.append(_.get("id_token"))
             result = await exchange(client, refresh_token, origin=origin)
             return replace(result, tokens=replace(result.tokens, id_token=Secret("fresh-id-token")))
 
@@ -268,6 +275,9 @@ class TestAttachToken:
         assert after is not None
         assert after.tokens.id_token is not None
         assert after.tokens.id_token.expose() == "fresh-id-token"
+        assert [str(Secret.of(cast("str", token)).expose()) for token in held] == [
+            "earlier-id-token"
+        ]
 
     async def test_refreshes_at_the_origin_resolve_origin_gives(
         self, fixture: Fixture, monkeypatch: pytest.MonkeyPatch
@@ -285,7 +295,12 @@ class TestAttachToken:
         exchange = DirectClient.exchange_refresh_token
 
         async def recording(
-            client: DirectClient, refresh_token: str | Secret, /, *, origin: str | None = None
+            client: DirectClient,
+            refresh_token: str | Secret,
+            /,
+            *,
+            origin: str | None = None,
+            **_: Any,
         ) -> ExchangeResult:
             origins.append(origin)
             return await exchange(client, refresh_token, origin=origin)

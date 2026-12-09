@@ -41,12 +41,22 @@ from typing import TYPE_CHECKING, Any, Final, Literal, Self, TypeVar, cast
 
 from ada_url import URLSearchParams
 
+from udibo.oauth2 import _json
+from udibo.oauth2._crypto.encoding import decode_base64url
+from udibo.oauth2._id_token_claims import OriginalClaims, id_token_claims_problem
+from udibo.oauth2._id_token_keys import (
+    DEFAULT_ID_TOKEN_ALGORITHMS,
+    SUPPORTED_ID_TOKEN_ALGORITHMS,
+    IdTokenKeySet,
+    JwksUri,
+    static_keys,
+    unsupported_id_token_algorithms,
+)
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.basic_auth import encode_basic_auth
 from udibo.oauth2.client import _http
 from udibo.oauth2.client._checks import (
     CLIENT_OWNED_AUTHORIZE_PARAMS,
-    assert_id_token_claims,
     authorization_response_issuer_problem,
     authorize_param_name_refusal,
     decode_jwt_payload,
@@ -55,6 +65,7 @@ from udibo.oauth2.client._checks import (
     issuer_refusal,
 )
 from udibo.oauth2.client._http import upstream
+from udibo.oauth2.client._id_token import caller_verifies_id_tokens
 from udibo.oauth2.client.base import (
     SIGNED_OUT,
     LoginRedirect,
@@ -84,6 +95,7 @@ from udibo.oauth2.client.storage import (
     TokenStorage,
 )
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
+from udibo.oauth2.defaults import DEFAULT_ID_TOKEN_CLOCK_TOLERANCE
 from udibo.oauth2.errors import InvalidGrantError, OAuth2Error, ServerError
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.pkce import generate_code_verifier, generate_state, s256_challenge
@@ -108,6 +120,7 @@ __all__ = [
     "CallbackParams",
     "DirectClient",
     "ExchangeResult",
+    "LogoutTokenSubject",
     "PrivateNetworkRefusedError",
 ]
 
@@ -134,6 +147,7 @@ EndpointName = Literal[
     "device_authorization",
     "user_info",
     "end_session",
+    "jwks",
 ]
 
 _METADATA_FIELDS: Final[Mapping[EndpointName, str]] = {
@@ -144,6 +158,7 @@ _METADATA_FIELDS: Final[Mapping[EndpointName, str]] = {
     "device_authorization": "device_authorization_endpoint",
     "user_info": "userinfo_endpoint",
     "end_session": "end_session_endpoint",
+    "jwks": "jwks_uri",
 }
 
 _MISSING_AUTH_REQUEST_STORAGE: Final = (
@@ -179,6 +194,12 @@ class AuthorizationServerEndpoints:
     device_authorization: str | None = None
     user_info: str | None = None
     end_session: str | None = None
+    jwks: str | None = None
+    """The issuer's JWKS (``jwks_uri``), the keys every ``id_token`` must be signed with.
+
+    Required, or ``id_token_keys``, when ``authorization`` or
+    ``device_authorization`` is set, since those flows return ID tokens.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +292,7 @@ class DirectClient:
         "_auth_request_ttl",
         "_authorization_params",
         "_callbacks",
+        "_caller_verifies_id_tokens",
         "_client_id",
         "_client_secret",
         "_clock",
@@ -282,6 +304,10 @@ class DirectClient:
         "_dpop_nonces",
         "_endpoints",
         "_events",
+        "_expected_issuer",
+        "_has_id_token_key_source",
+        "_id_token_algorithms",
+        "_id_token_keys",
         "_issuer",
         "_metadata",
         "_metadata_expires_at",
@@ -313,6 +339,9 @@ class DirectClient:
         authorization_params: Mapping[str, str] | None = None,
         issuer: str | None = None,
         endpoints: AuthorizationServerEndpoints | None = None,
+        expected_issuer: str | None = None,
+        id_token_keys: Mapping[str, object] | None = None,
+        id_token_algorithms: Sequence[str] | None = None,
         allow_insecure_endpoints: bool = False,
         discovery_cache: DiscoveryCache | None = None,
         token_storage: TokenStorage | None = None,
@@ -347,6 +376,21 @@ class DirectClient:
                 ``code_challenge`` and the like) is refused.
             issuer: The issuer, whose discovery document names the endpoints.
             endpoints: The endpoints, in place of ``issuer``.
+            expected_issuer: The issuer an ``id_token``'s ``iss`` must equal
+                when ``endpoints`` are given; compared only, never fetched.
+                Required with endpoints that include ``authorization`` or
+                ``device_authorization``. Leave it out with ``issuer``, whose
+                discovered issuer is checked.
+            id_token_keys: A JWKS document (``{"keys": [...]}``) every
+                ``id_token`` must be signed with, in place of fetching
+                ``endpoints.jwks`` or the discovered ``jwks_uri``: for an
+                in-process issuer, tests, or a deployment that cannot reach
+                the issuer's JWKS. Rotation is then the application's job.
+            id_token_algorithms: The ``alg`` values an ``id_token`` may be
+                signed with; ES256 and RS256 by default. With ``issuer``,
+                only those the discovery document also lists in
+                ``id_token_signing_alg_values_supported`` (when it lists any)
+                are accepted. Symmetric algorithms and ``none`` never are.
             allow_insecure_endpoints: Accept plain ``http`` endpoints on any
                 host, for a private development or CI network. Loopback
                 hosts are accepted without it.
@@ -369,7 +413,9 @@ class DirectClient:
             TypeError: For an option of the wrong type, or both ``issuer``
                 and ``endpoints``.
             ValueError: For an unusable option: an empty secret, an endpoint
-                that is not https, a client-owned authorize parameter.
+                that is not https, a client-owned authorize parameter, an ID
+                token algorithm this package cannot verify, or endpoints that
+                return ID tokens without a key source and ``expected_issuer``.
 
         """
         if endpoints is not None and issuer is not None:
@@ -420,6 +466,36 @@ class DirectClient:
         self._session_version = 0
         self._session_lock = asyncio.Lock()
         self._callbacks: dict[str, asyncio.Future[AuthorizationCallbackResult]] = {}
+        _assert_id_token_settings(
+            issuer=issuer,
+            endpoints=endpoints,
+            expected_issuer=expected_issuer,
+            id_token_keys=id_token_keys,
+            id_token_algorithms=id_token_algorithms,
+        )
+        self._caller_verifies_id_tokens = caller_verifies_id_tokens()
+        self._expected_issuer = expected_issuer
+        self._id_token_algorithms = (
+            DEFAULT_ID_TOKEN_ALGORITHMS
+            if id_token_algorithms is None
+            else tuple(id_token_algorithms)
+        )
+        self._has_id_token_key_source = (
+            id_token_keys is not None or issuer is not None or "jwks" in configured
+        )
+        self._id_token_keys = IdTokenKeySet(
+            label="the authorization server",
+            source=JwksUri(
+                resolve=self._jwks_uri,
+                transport=self._http,
+                timeout=lambda: self._timeout,
+            )
+            if id_token_keys is None
+            else static_keys(id_token_keys),
+            clock=clock,
+            fail=lambda message, _cause: _token_refused(_ID_TOKEN_REFUSED, message),
+            algorithms=self._id_token_algorithms,
+        )
 
     # Lifetime ---------------------------------------------------------------
 
@@ -430,7 +506,12 @@ class DirectClient:
         """
         flights: list[asyncio.Future[Any]] = [
             flight
-            for flight in (self._discovery, self._refresh, *self._callbacks.values())
+            for flight in (
+                self._discovery,
+                self._refresh,
+                self._id_token_keys.fetching,
+                *self._callbacks.values(),
+            )
             if flight is not None
         ]
         if flights:
@@ -477,6 +558,15 @@ class DirectClient:
     def is_confidential(self) -> bool:
         """Whether the client has a secret."""
         return self._client_secret is not None
+
+    @property
+    def verifies_id_tokens(self) -> bool:
+        """Whether the client has a key source to verify ID tokens with.
+
+        ``issuer``, ``endpoints.jwks`` or ``id_token_keys``; the BFF refuses a
+        client without one.
+        """
+        return self._has_id_token_key_source
 
     @property
     def uses_dpop(self) -> bool:
@@ -874,18 +964,30 @@ class DirectClient:
         )
 
     async def exchange_refresh_token(
-        self, refresh_token: str | Secret, /, *, origin: str | None = None
+        self,
+        refresh_token: str | Secret,
+        /,
+        *,
+        origin: str | None = None,
+        id_token: str | Secret | None = None,
     ) -> ExchangeResult:
         """Redeem a refresh token the caller holds; store nothing.
 
+        ``id_token`` is the session's current ID token: a refreshed one must
+        keep its ``iss`` and ``sub`` (OpenID Connect Core 1.0 section 12.2).
+
         Raises:
             OAuth2Error: The token endpoint's error.
+            ServerError: When the response carries an ``id_token`` that does
+                not verify (:meth:`verify_id_token`) or does not keep
+                ``id_token``'s ``iss`` and ``sub``.
 
         """
         body = URLSearchParams("")
         body.set("grant_type", "refresh_token")
         body.set("refresh_token", Secret.of(refresh_token).expose())
-        raw = await self._post_token(body, origin)
+        original = None if id_token is None else Secret.of(id_token)
+        raw = await self._post_token(body, origin, original)
         return ExchangeResult(
             tokens=_response_to_bundle(raw, self._clock.now()),
             refresh_token=_refresh_token_of(raw),
@@ -960,8 +1062,10 @@ class DirectClient:
             try:
                 bundle = await self._token_storage.get()
                 revives_empty_bundle = bundle is None or bundle.access_token.is_empty
+                held_id_token = None if bundle is None else bundle.id_token
             except Exception:  # noqa: BLE001 - an unreadable bundle revives nothing
                 revives_empty_bundle = False
+                held_id_token = None
         if version != self._session_version:
             raise upstream(InvalidGrantError("session changed during refresh"))
         if refresh_token is None:
@@ -973,7 +1077,7 @@ class DirectClient:
                 body = URLSearchParams("")
                 body.set("grant_type", "refresh_token")
                 body.set("refresh_token", presented.expose())
-                response = await self._post_token(body)
+                response = await self._post_token(body, None, held_id_token)
                 tokens = await self._save_tokens(response, version, preserve_refresh_token=True)
                 self._emit(TokenRefreshedEvent(tokens))
                 if revives_empty_bundle:
@@ -1195,8 +1299,185 @@ class DirectClient:
                 )
         return claims
 
+    async def _jwks_uri(self) -> str:
+        url = await self._endpoint("jwks")
+        if url is None:
+            raise _token_refused(
+                _ID_TOKEN_REFUSED, "the authorization server publishes no jwks_uri"
+            )
+        return url
+
+    async def _allowed_algorithms(self) -> tuple[str, ...]:
+        with contextlib.suppress(Exception):  # discovery's own failure surfaces on the fetch
+            await self._endpoint("token")
+        offered = (
+            None
+            if self._metadata is None
+            else cast("Mapping[str, object]", self._metadata).get(
+                "id_token_signing_alg_values_supported"
+            )
+        )
+        if isinstance(offered, list):
+            listed = cast("list[object]", offered)
+            return tuple(alg for alg in self._id_token_algorithms if alg in listed)
+        return self._id_token_algorithms
+
+    def _known_issuer(self) -> str | None:
+        if self._metadata is not None:
+            return self._metadata["issuer"]
+        return self._issuer if self._issuer is not None else self._expected_issuer
+
+    async def verify_id_token(self, id_token: str, /) -> UserInfoClaims:
+        """Verify an ``id_token`` and return its claims.
+
+        Checks its signature against the issuer's keys, then ``iss``, ``aud``,
+        ``azp``, ``exp``, ``iat`` and ``nbf`` (OpenID Connect Core 1.0
+        section 3.1.3.7, with 120 seconds of clock tolerance). Every token
+        response this client accepts has already passed this; call it on an
+        ``id_token`` obtained any other way before trusting its claims.
+
+        Raises:
+            ServerError: Marked upstream, with one stable message, when the
+                token does not verify, a claim fails a rule, or the keys
+                cannot be fetched. Nothing from the token or the key
+                response is in the message; the reason is its ``__cause__``.
+
+        """
+        return await self._verify_id_token(id_token)
+
+    async def _verify_id_token(
+        self, id_token: object, *, origin: str | None = None, original: Secret | None = None
+    ) -> dict[str, object]:
+        if not self._has_id_token_key_source:
+            raise _token_refused(
+                _ID_TOKEN_REFUSED,
+                "this client has no key source for ID tokens; set endpoints.jwks or id_token_keys",
+            )
+        if not isinstance(id_token, str):
+            raise _token_refused(_ID_TOKEN_REFUSED, "the id_token is not a string")
+        allowed = await self._allowed_algorithms()
+        if _jws_header_alg(id_token) not in allowed:
+            raise _token_refused(_ID_TOKEN_REFUSED, "the id_token's alg is not allowed")
+        claims = (await self._id_token_keys.verify(id_token)).claims
+        issuer = self._known_issuer()
+        if issuer is None:
+            raise _token_refused(
+                _ID_TOKEN_REFUSED, "no issuer is known to check the id_token against"
+            )
+        issuers = [issuer]
+        if origin:
+            issuers.append(_issuer_at_origin(issuer, origin))
+        original_claims = None
+        if original is not None:
+            decoded = decode_jwt_payload(original.expose())
+            original_claims = (
+                OriginalClaims(ABSENT, ABSENT)
+                if decoded is None
+                else OriginalClaims(decoded.get("iss", ABSENT), decoded.get("sub", ABSENT))
+            )
+        problem = id_token_claims_problem(
+            claims,
+            issuers=issuers,
+            client_id=self._client_id,
+            leeway_seconds=DEFAULT_ID_TOKEN_CLOCK_TOLERANCE.total_seconds(),
+            now=self._clock.now(),
+            original=original_claims,
+        )
+        if problem is not None:
+            raise _token_refused(_ID_TOKEN_REFUSED, problem.message)
+        return claims
+
+    async def verify_logout_token(  # noqa: PLR0912 - one refusal per rule
+        self, logout_token: str, /
+    ) -> LogoutTokenSubject:
+        """Verify an OpenID Connect Back-Channel Logout ``logout_token``.
+
+        Uses the keys and algorithms this client verifies ID tokens with: the
+        signature (a ``typ`` of ``JWT`` or ``logout+jwt`` when present), then
+        ``iss``, ``aud``, ``iat``, ``exp`` and ``nbf`` with 120 seconds of
+        tolerance, the back-channel logout ``events`` member, a ``jti``, no
+        ``nonce``, and a ``sub`` or ``sid`` (section 2.6). It does not detect
+        replay: record each ``jti`` after it verifies when a repeat must be
+        refused.
+
+        Raises:
+            ServerError: Marked upstream, with one stable message, when the
+                token does not verify, a rule fails, or the keys cannot be
+                fetched. Nothing from the token is in the message.
+
+        """
+        if not self._has_id_token_key_source:
+            raise _token_refused(
+                _LOGOUT_TOKEN_REFUSED,
+                "this client has no key source; set endpoints.jwks or id_token_keys",
+            )
+        if not isinstance(logout_token, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise _token_refused(_LOGOUT_TOKEN_REFUSED, "the logout_token is not a string")
+        allowed = await self._allowed_algorithms()
+        if _jws_header_alg(logout_token) not in allowed:
+            raise _token_refused(_LOGOUT_TOKEN_REFUSED, "the logout_token's alg is not allowed")
+        try:
+            verified = await self._id_token_keys.verify(logout_token, types=_LOGOUT_TOKEN_TYPES)
+        except Exception as error:  # noqa: BLE001 - every failure is the one stable refusal
+            cause = error.__cause__ if isinstance(error, OAuth2Error) else None
+            refusal = _token_refused(
+                _LOGOUT_TOKEN_REFUSED, str(cause) if cause is not None else str(error)
+            )
+            raise refusal from refusal.__cause__
+        claims = verified.claims
+        issuer = self._known_issuer()
+        if issuer is None:
+            raise _token_refused(
+                _LOGOUT_TOKEN_REFUSED, "no issuer is known to check the token against"
+            )
+        problem = id_token_claims_problem(
+            claims,
+            issuers=[issuer],
+            client_id=self._client_id,
+            azp="ignore",
+            leeway_seconds=DEFAULT_ID_TOKEN_CLOCK_TOLERANCE.total_seconds(),
+            now=self._clock.now(),
+        )
+        if problem is not None:
+            raise _token_refused(_LOGOUT_TOKEN_REFUSED, problem.message)
+        events = claims.get("events")
+        if not isinstance(events, dict) or _BACKCHANNEL_LOGOUT_EVENT not in events:
+            raise _token_refused(
+                _LOGOUT_TOKEN_REFUSED, "the events claim has no back-channel logout member"
+            )
+        if not isinstance(cast("dict[str, object]", events)[_BACKCHANNEL_LOGOUT_EVENT], dict):
+            raise _token_refused(
+                _LOGOUT_TOKEN_REFUSED, "the back-channel logout event is not an object"
+            )
+        if "nonce" in claims:
+            raise _token_refused(_LOGOUT_TOKEN_REFUSED, "a logout_token carries no nonce")
+        jti = claims.get("jti")
+        if not isinstance(jti, str) or not jti:
+            raise _token_refused(_LOGOUT_TOKEN_REFUSED, "the logout_token has no jti")
+        named: dict[str, str] = {}
+        for name in ("sub", "sid"):
+            value = claims.get(name, ABSENT)
+            if value is ABSENT:
+                continue
+            if not isinstance(value, str) or not value:
+                raise _token_refused(
+                    _LOGOUT_TOKEN_REFUSED, f"the {name} claim is not a non-empty string"
+                )
+            named[name] = value
+        if not named:
+            raise _token_refused(
+                _LOGOUT_TOKEN_REFUSED, "the logout_token names neither sub nor sid"
+            )
+        return LogoutTokenSubject(sub=named.get("sub"), sid=named.get("sid"))
+
     def decode_id_token(self, id_token: str, /) -> UserInfoClaims:
-        """Return an ID token's claims without verifying it (the client received it over TLS).
+        """Return an ``id_token``'s claims without verifying anything.
+
+        Use it only on an ``id_token`` this client already accepted from its
+        own token endpoint, such as one held in a session: every token
+        response is refused unless its ``id_token`` passes
+        :meth:`verify_id_token`. For a token from any other source, call
+        :meth:`verify_id_token` instead.
 
         Raises:
             ValueError: When ``id_token`` is not a JWT with a JSON object payload.
@@ -1477,7 +1758,7 @@ class DirectClient:
             body.set("client_id", self._client_id)
 
     async def _post_token(
-        self, body: URLSearchParams, origin: str | None = None
+        self, body: URLSearchParams, origin: str | None = None, original: Secret | None = None
     ) -> dict[str, object]:
         endpoint = await self._require_endpoint("token")
         headers = {"content-type": _FORM}
@@ -1495,17 +1776,8 @@ class DirectClient:
                 raise
             response = await post()
         _http.assert_token_response(response, "token endpoint")
-        if "id_token" in response:
-            issuer = self._metadata["issuer"] if self._metadata is not None else self._issuer
-            issuers = [] if issuer is None else [issuer]
-            if issuer is not None and origin:
-                issuers.append(_issuer_at_origin(issuer, origin))
-            assert_id_token_claims(
-                response["id_token"],
-                issuers=issuers,
-                client_id=self._client_id,
-                now=self._clock.now(),
-            )
+        if "id_token" in response and not self._caller_verifies_id_tokens:
+            await self._verify_id_token(response["id_token"], origin=origin, original=original)
         return response
 
     async def _post_form(
@@ -1719,6 +1991,106 @@ def _with_origin(url: str, origin: str) -> str:
     if moved is None:
         raise ValueError(f"{origin!r} is not an origin a URL can move to")
     return moved.href
+
+
+_ID_TOKEN_REFUSED: Final = (
+    "the authorization server returned an id_token that did not verify "
+    "(OpenID Connect Core 1.0 §3.1.3.7)"
+)
+_LOGOUT_TOKEN_REFUSED: Final = (
+    "the logout_token did not verify (OpenID Connect Back-Channel Logout 1.0 §2.6)"
+)
+_BACKCHANNEL_LOGOUT_EVENT: Final = "http://schemas.openid.net/event/backchannel-logout"
+_LOGOUT_TOKEN_TYPES: Final = ("jwt", "application/jwt", "logout+jwt", "application/logout+jwt")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LogoutTokenSubject:
+    """Who a verified back-channel ``logout_token`` says to sign out; at least one is set.
+
+    Attributes:
+        sub: The ``sub`` claim: every session of this subject when no ``sid``.
+        sid: The ``sid`` claim: only the session with this provider session id.
+
+    """
+
+    sub: str | None = None
+    sid: str | None = None
+
+
+def _token_refused(message: str, detail: str) -> OAuth2Error:
+    """A refused ID or logout token: one stable message, the reason as the cause."""
+    return upstream(ServerError(message, cause=_TokenRefusal(detail)))
+
+
+class _TokenRefusal(Exception):  # noqa: N818 - a reason, never raised
+    """Why an ID or logout token was refused."""
+
+
+def _jws_header_alg(token: str) -> str | None:
+    header = token.split(".", 1)[0]
+    try:
+        parsed = _json.loads(decode_base64url(header).decode("utf-8"))
+    except (ValueError, RecursionError):
+        return None
+    alg = cast("dict[str, object]", parsed).get("alg") if isinstance(parsed, dict) else None
+    return alg if isinstance(alg, str) else None
+
+
+def _assert_id_token_settings(
+    *,
+    issuer: str | None,
+    endpoints: AuthorizationServerEndpoints | None,
+    expected_issuer: str | None,
+    id_token_keys: Mapping[str, object] | None,
+    id_token_algorithms: Sequence[str] | None,
+) -> None:
+    """Refuse ID token settings that would leave a token unverifiable."""
+    jwks = None if endpoints is None else endpoints.jwks
+    if issuer is not None and expected_issuer is not None:
+        raise TypeError(
+            "pass `expected_issuer` only with `endpoints`; with `issuer` the discovered issuer "
+            "is checked"
+        )
+    if id_token_keys is not None and jwks is not None:
+        raise TypeError("pass either `endpoints.jwks` or `id_token_keys`, not both")
+    if expected_issuer is not None and (
+        not isinstance(expected_issuer, str) or not expected_issuer  # pyright: ignore[reportUnnecessaryIsInstance]
+    ):
+        raise ValueError("expected_issuer must be a non-empty issuer identifier")
+    if isinstance(id_token_algorithms, str):
+        raise TypeError("id_token_algorithms is a sequence of algorithm names, not one string")
+    unsupported = unsupported_id_token_algorithms(id_token_algorithms or ())
+    if unsupported:
+        raise ValueError(
+            f'id_token_algorithms: "{unsupported[0]}" cannot be verified; use '
+            f"{' or '.join(SUPPORTED_ID_TOKEN_ALGORITHMS)}"
+        )
+    if (
+        issuer is None
+        and expected_issuer is None
+        and (id_token_keys is not None or jwks is not None)
+    ):
+        raise ValueError(
+            "an ID token key source without `issuer` needs `expected_issuer`, the issuer an "
+            "ID token's `iss` must equal"
+        )
+    if id_token_algorithms is not None and len(id_token_algorithms) == 0:
+        raise ValueError("id_token_algorithms must name at least one algorithm")
+    if endpoints is not None and (
+        endpoints.authorization is not None or endpoints.device_authorization is not None
+    ):
+        if jwks is None and id_token_keys is None:
+            raise ValueError(
+                "endpoints with `authorization` or `device_authorization` return ID tokens, "
+                "which must be verified: set `endpoints.jwks` (the issuer's jwks_uri) or "
+                "`id_token_keys`"
+            )
+        if expected_issuer is None:
+            raise ValueError(
+                "endpoints with `authorization` or `device_authorization` need "
+                "`expected_issuer`, the issuer an ID token's `iss` must equal"
+            )
 
 
 def _issuer_at_origin(issuer: str, origin: str) -> str:

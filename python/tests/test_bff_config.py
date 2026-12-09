@@ -328,7 +328,7 @@ async def test_fails_a_refresh_whose_ml_dsa_44_tokens_would_not_fit_and_clears_t
     large = sized_tokens(ML_DSA_44)
 
     async def exchange(
-        _client: DirectClient, _token: object, /, *, origin: str | None = None
+        _client: DirectClient, _token: object, /, *, origin: str | None = None, **_: Any
     ) -> ExchangeResult:
         return ExchangeResult(
             tokens=TokenBundle(
@@ -487,7 +487,7 @@ async def test_authenticate_raises_an_oversized_refresh_with_the_clearing_cookie
     )
 
     async def exchange(
-        _client: DirectClient, _token: object, /, *, origin: str | None = None
+        _client: DirectClient, _token: object, /, *, origin: str | None = None, **_: Any
     ) -> ExchangeResult:
         return ExchangeResult(
             tokens=TokenBundle(

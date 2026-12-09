@@ -20,6 +20,7 @@ from typing import Any
 from ada_url import URL
 
 from udibo.oauth2._crypto.encoding import encode_base64url
+from udibo.oauth2._crypto.jose import generate_signing_key, sign_jwt
 from udibo.oauth2.basic_auth import try_parse_basic_auth
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.text import decode_form
@@ -33,6 +34,7 @@ INTROSPECT_URL = f"{ISSUER}/introspect"
 DEVICE_URL = f"{ISSUER}/device_authorization"
 USERINFO_URL = f"{ISSUER}/userinfo"
 END_SESSION_URL = f"{ISSUER}/logout"
+JWKS_URL = f"{ISSUER}/jwks"
 REDIRECT_URI = "https://app.example.com/callback"
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -54,6 +56,30 @@ def unsigned_jwt(payload: dict[str, Any]) -> str:
     header = encode_base64url(json.dumps({"alg": "ES256", "typ": "JWT"}).encode())
     body = encode_base64url(json.dumps(payload).encode())
     return f"{header}.{body}.c2ln"
+
+
+ID_TOKEN_KEY = generate_signing_key("ES256")
+"""The key the fake server signs its ID tokens with; its JWKS is :data:`ID_TOKEN_JWKS`."""
+
+ID_TOKEN_JWKS: dict[str, Any] = {"keys": [dict(ID_TOKEN_KEY.public_jwk)]}
+
+
+def signed_jwt(payload: dict[str, Any], header: dict[str, Any] | None = None) -> str:
+    """Sign ``payload`` with :data:`ID_TOKEN_KEY`."""
+    return sign_jwt(ID_TOKEN_KEY, payload, header)
+
+
+def id_token(**claims: Any) -> str:
+    """A signed ID token from :data:`ISSUER` for client ``app``, valid at :data:`NOW`."""
+    return signed_jwt(
+        {
+            "iss": ISSUER,
+            "aud": "app",
+            "exp": int(NOW.timestamp()) + 3600,
+            "iat": int(NOW.timestamp()),
+            **claims,
+        }
+    )
 
 
 def form_of(request: Request) -> dict[str, str]:
@@ -103,6 +129,7 @@ class FakeAuthServer:
             "device_authorization_endpoint": DEVICE_URL,
             "userinfo_endpoint": USERINFO_URL,
             "end_session_endpoint": END_SESSION_URL,
+            "jwks_uri": JWKS_URL,
             **self.metadata,
         }
 
@@ -155,6 +182,7 @@ class FakeAuthServer:
             "/introspect": self._introspect,
             "/device_authorization": self._device,
             "/userinfo": self._userinfo,
+            "/jwks": lambda _r: json_response(200, ID_TOKEN_JWKS),
         }
         route = routes.get(path)
         if route is None:
@@ -183,11 +211,12 @@ class FakeAuthServer:
         if self.issue_refresh_tokens:
             body["refresh_token"] = self.mint_refresh_token()
         if self.id_token_claims is not None:
-            body["id_token"] = unsigned_jwt(
+            body["id_token"] = signed_jwt(
                 {
                     "iss": ISSUER,
                     "aud": self.client_id,
                     "exp": int(NOW.timestamp()) + 3600,
+                    "iat": int(NOW.timestamp()),
                     **self.id_token_claims,
                 }
             )

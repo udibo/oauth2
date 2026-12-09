@@ -342,6 +342,7 @@ const implemented: Record<string, string> = {
   LoginRequiredError: "`udibo.oauth2.LoginRequiredError`",
   LogoutOptions: "keyword arguments of `udibo.oauth2.client.DirectClient.logout`",
   LogoutRedirect: "`udibo.oauth2.client.LogoutRedirect`",
+  LogoutTokenSubject: "`udibo.oauth2.client.LogoutTokenSubject`",
   ManualClock: "`udibo.oauth2.testing.ManualClock`",
   matchRedirectUri: "`udibo.oauth2.server.match_redirect_uri`",
   MemoryAuthorizationCodeService: "`udibo.oauth2.testing.MemoryAuthorizationCodeService`",

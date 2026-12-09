@@ -8,17 +8,13 @@ from typing import TYPE_CHECKING, Final, Literal
 
 from udibo.oauth2 import _json
 from udibo.oauth2._crypto.encoding import decode_base64url
-from udibo.oauth2.clock import is_jwt_expired
-from udibo.oauth2.defaults import DEFAULT_ID_TOKEN_CLOCK_TOLERANCE
-from udibo.oauth2.errors import InvalidRequestError, OAuth2Error, ServerError
-from udibo.oauth2.presence import ABSENT
+from udibo.oauth2.errors import InvalidRequestError, OAuth2Error
 from udibo.oauth2.transport import is_public_address
 
 from ._http import upstream
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from datetime import datetime
 
 # Authorize parameters ------------------------------------------------------
 
@@ -94,45 +90,6 @@ def is_issuer_refusal(error: BaseException) -> bool:
 
 
 # ID token claims (OpenID Connect Core 1.0 section 3.1.3.7) -----------------
-
-
-def assert_id_token_claims(
-    id_token: object, *, issuers: Sequence[str], client_id: str, now: datetime
-) -> None:
-    """Refuse an ``id_token`` from the token endpoint whose claims do not fit this client.
-
-    ``exp`` gets :data:`~udibo.oauth2.defaults.DEFAULT_ID_TOKEN_CLOCK_TOLERANCE`
-    of leeway (``id_token_clock_tolerance`` in ``spec/defaults.yaml``).
-
-    The signature is not verified: the token came straight from the token
-    endpoint over TLS (OpenID Connect Core 1.0 section 3.1.3.7, item 6).
-    """
-    problem = _id_token_problem(id_token, issuers, client_id, now)
-    if problem is not None:
-        raise upstream(
-            ServerError(
-                f"the token endpoint returned an id_token {problem} "
-                "(OpenID Connect Core 1.0 §3.1.3.7)"
-            )
-        )
-
-
-def _id_token_problem(
-    id_token: object, issuers: Sequence[str], client_id: str, now: datetime
-) -> str | None:
-    claims = decode_jwt_payload(id_token)
-    if claims is None:
-        return "that is not a JWT with a JSON object payload"
-    if issuers and claims.get("iss") not in issuers:
-        return "whose iss is not the issuer"
-    aud = claims.get("aud")
-    audiences: list[object] = aud if isinstance(aud, list) else [aud]  # pyright: ignore[reportUnknownVariableType]
-    if not any(isinstance(entry, str) and entry == client_id for entry in audiences):
-        return "whose aud does not include this client"
-    tolerance = DEFAULT_ID_TOKEN_CLOCK_TOLERANCE.total_seconds()
-    if is_jwt_expired(claims.get("exp", ABSENT), now, skew_seconds=tolerance):
-        return "that has expired"
-    return None
 
 
 def decode_jwt_payload(token: object) -> dict[str, object] | None:

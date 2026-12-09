@@ -12,18 +12,17 @@ from typing import Final, Self, cast
 from ada_url import URLSearchParams
 
 from udibo.oauth2 import _json
+from udibo.oauth2._id_token_claims import id_token_claims_problem
+from udibo.oauth2._id_token_keys import quote_value
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.client._checks import authorization_response_issuer_problem
 from udibo.oauth2.client._http import sanitize_provider_text
-from udibo.oauth2.clock import epoch_seconds, is_jwt_expired
-from udibo.oauth2.crypto import timing_safe_equal_string
 from udibo.oauth2.defaults import DEFAULT_ID_TOKEN_CLOCK_TOLERANCE
 from udibo.oauth2.errors import OAuth2Error
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external.provider import ExternalAuthorizationUrlInput
 from udibo.oauth2.pkce import s256_challenge
-from udibo.oauth2.presence import ABSENT
 from udibo.oauth2.text import utf8_decode
 from udibo.oauth2.transport import (
     AiohttpTransport,
@@ -97,18 +96,7 @@ def describe_error(error: BaseException) -> str:
 
 def quote_provider_value(value: object) -> str:
     """Render a value a provider chose for a message: text as is, anything else as JSON."""
-    if isinstance(value, str):
-        return sanitize_provider_text(value)
-    if value is ABSENT:
-        return "undefined"
-    try:
-        return sanitize_provider_text(_json.dumps(value))
-    except (TypeError, ValueError):
-        return sanitize_provider_text(repr(value))
-
-
-def _seconds_text(seconds: float) -> str:
-    return str(int(seconds)) if float(seconds).is_integer() else str(seconds)
+    return quote_value(value)
 
 
 def strip_trailing_slash(value: str) -> str:
@@ -307,81 +295,34 @@ def assert_id_token_claims(
     azp: AzpPolicy = AzpPolicy.CONDITIONAL,
     leeway_seconds: float = ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
 ) -> None:
-    """Check ``iss``, ``aud``, ``azp``, ``exp`` and ``nonce`` (OpenID Connect Core 1.0, 3.1.3.7).
+    """Apply the shared ID token claim rules (OpenID Connect Core 1.0, 3.1.3.7).
 
-    A missing ``exp`` fails; an ``iat`` or ``nbf`` further ahead than the
-    leeway fails; ``nonce`` is checked only when ``expected_nonce`` is given;
-    ``acr`` and ``auth_time`` are not checked. The caller establishes the token's provenance first.
+    A missing ``exp`` or ``iat`` fails; an ``iat`` or ``nbf`` further ahead
+    than the leeway fails; ``nonce`` is checked only when ``expected_nonce``
+    is given; ``acr`` and ``auth_time`` are not checked. The caller
+    establishes the token's provenance first.
 
     Raises:
         ExternalAuthError: ``NONCE_MISMATCH`` for another nonce,
             ``PROVIDER_ERROR`` for every other rule.
 
     """
-    if claims.get("iss", ABSENT) != issuer:
+    problem = id_token_claims_problem(
+        claims,
+        issuers=[issuer],
+        client_id=client_id,
+        leeway_seconds=leeway_seconds,
+        now=now,
+        expected_nonce=expected_nonce,
+        azp="ignore" if AzpPolicy(azp) is AzpPolicy.IGNORE else "conditional",
+    )
+    if problem is not None:
         raise ExternalAuthError(
             provider,
-            _PROVIDER_ERROR,
-            f'id_token "iss" is "{quote_provider_value(claims.get("iss", ABSENT))}" but the '
-            f'expected issuer is "{issuer}" — the token was issued by a different provider, or '
-            "the configured issuer points at a proxy or the wrong tenant.",
-        )
-    aud: object = claims.get("aud", ABSENT)
-    aud_text = quote_provider_value(aud)
-    audiences = cast("list[object]", aud) if isinstance(aud, list) else None
-    if not (aud == client_id or (audiences is not None and client_id in audiences)):
-        raise ExternalAuthError(
-            provider,
-            _PROVIDER_ERROR,
-            f'id_token "aud" ({aud_text}) does not include client_id '
-            f'"{client_id}" — the token was issued to a different client registration.',
-        )
-    audience_count = len(audiences) if audiences is not None else 1
-    authorized_party = claims.get("azp", ABSENT)
-    if (
-        AzpPolicy(azp) is AzpPolicy.CONDITIONAL
-        and (audience_count > 1 or authorized_party is not ABSENT)
-        and authorized_party != client_id
-    ):
-        raise ExternalAuthError(
-            provider,
-            _PROVIDER_ERROR,
-            f'id_token "azp" ({quote_provider_value(authorized_party)}) is not this client_id '
-            f'"{client_id}" — the token\'s authorized party is a different client (OpenID '
-            "Connect Core §3.1.3.7).",
-        )
-    exp = claims.get("exp", ABSENT)
-    if is_jwt_expired(exp, now, skew_seconds=leeway_seconds):
-        raise ExternalAuthError(
-            provider,
-            _PROVIDER_ERROR,
-            f'id_token is expired or has no "exp" claim (exp={quote_provider_value(exp)}) — '
-            "reject per OpenID Connect Core §3.1.3.7. Ask the user to start again.",
-        )
-    now_seconds = epoch_seconds(now)
-    for name in ("iat", "nbf"):
-        value = claims.get(name, ABSENT)
-        if value is not ABSENT and not (
-            isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and value <= now_seconds + leeway_seconds
-        ):
-            raise ExternalAuthError(
-                provider,
-                _PROVIDER_ERROR,
-                f'id_token "{name}" ({quote_provider_value(value)}) is not a time at or before now '
-                f"plus {_seconds_text(leeway_seconds)}s of clock tolerance — the provider's clock "
-                "is wrong, or the token is not valid yet.",
-            )
-    nonce = claims.get("nonce", ABSENT)
-    if expected_nonce is not None and not (
-        isinstance(nonce, str) and timing_safe_equal_string(nonce, expected_nonce)
-    ):
-        raise ExternalAuthError(
-            provider,
-            ExternalAuthErrorCode.NONCE_MISMATCH,
-            'id_token "nonce" does not match this sign-in attempt — possible token replay or a '
-            "mixed-up callback. Ask the user to start again.",
+            ExternalAuthErrorCode.NONCE_MISMATCH
+            if problem.code == "nonce_mismatch"
+            else _PROVIDER_ERROR,
+            problem.message,
         )
 
 

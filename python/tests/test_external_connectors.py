@@ -154,7 +154,13 @@ async def test_oidc_keeps_the_id_token_claims_when_the_token_cannot_go_in_a_head
     transport = RouteTransport(routes=discovery_routes(issuer))
 
     def token(_request: Request) -> Response:
-        claims = {"iss": issuer, "aud": "c", "sub": "sso-1", "exp": now_seconds() + 60}
+        claims = {
+            "iss": issuer,
+            "aud": "c",
+            "sub": "sso-1",
+            "exp": now_seconds() + 60,
+            "iat": now_seconds(),
+        }
         return json_response(
             {
                 "access_token": BAD_TOKEN,

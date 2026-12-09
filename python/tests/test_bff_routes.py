@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from ada_url import URLSearchParams
 
+from tests._fake_auth_server import signed_jwt
 from udibo.oauth2 import Secret
 from udibo.oauth2.asgi import Message, Scope
 from udibo.oauth2.bff import (
@@ -829,3 +830,43 @@ class TestPathValidation:
                 backchannel_logout=BackchannelLogoutOptions(verify_logout_token=_sub_x),
                 paths=BffPaths(base_path="/auth", backchannel="/elsewhere"),
             )
+
+
+class TestVerifiedIdTokens:
+    def test_refuses_a_client_that_cannot_verify_id_tokens(self, fixture: Fixture) -> None:
+        client = fixture.direct_client(
+            endpoints=AuthorizationServerEndpoints(token=TOKEN_URL),
+            expected_issuer=None,
+            id_token_keys=None,
+        )
+        with pytest.raises(TypeError, match="ID tokens, which must be verified"):
+            fixture.make_bff(client=client)
+
+    async def test_verifies_logout_tokens_with_the_client_by_default(
+        self, fixture: Fixture
+    ) -> None:
+        store = MemorySessionStore(clock=fixture.clock)
+        bff = fixture.make_bff(session_store=store, backchannel_logout=BackchannelLogoutOptions())
+        now = int(fixture.clock.now().timestamp())
+        claims: dict[str, Any] = {
+            "iss": ISSUER,
+            "aud": fixture.client.client_id,
+            "iat": now,
+            "exp": now + 120,
+            "jti": "j-1",
+            "events": {"http://schemas.openid.net/event/backchannel-logout": {}},
+            "sub": "user-1",
+        }
+        target = await store_session(store, fixture.clock, user={"sub": "user-1"})
+        forged = signed_jwt({**claims, "aud": "another-client"}, {"typ": "logout+jwt"})
+        refused = await App(bff).request(
+            "/auth/backchannel", method="POST", headers=FORM, body=form({"logout_token": forged})
+        )
+        assert refused.status == 400
+        assert await store.read(target) is not None
+        token = signed_jwt(claims, {"typ": "logout+jwt"})
+        response = await App(bff).request(
+            "/auth/backchannel", method="POST", headers=FORM, body=form({"logout_token": token})
+        )
+        assert response.status == 200
+        assert await store.read(target) is None
