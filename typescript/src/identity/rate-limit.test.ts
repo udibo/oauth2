@@ -18,8 +18,6 @@ function at<T>(now: number, call: () => Promise<T>): Promise<T> {
   return call();
 }
 
-describe("DefaultRateLimiter", () => {});
-
 describe("DefaultRateLimiter store", () => {
   it("two instances sharing a store agree on the limit", async () => {
     const store = new MemoryRateLimitStore();
