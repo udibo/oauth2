@@ -379,20 +379,20 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenFlowStore` | identity.TokenFlowStore (interface; get answers Optional) | Available |
 | `TokenPurpose` | identity.TokenPurpose (String constants) | Available |
 | `TokenStatus` | identity.TokenStatus (sealed: Valid, Invalid, Expired, Consumed) | Available |
-| `buildResetUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildSignInUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildTokenUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildUnlockUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildVerificationUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CodeDeliveryHook` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CodeDeliveryMessage` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `DeliveryHook` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `DeliveryHooks` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `DeliveryMessage` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `createSignInLinkBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `SIGN_IN_LINK_BINDING_PARAM` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `SignInLinkBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `verifySignInLinkBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `buildResetUrl` | identity.DeliveryUrls.buildResetUrl(base, Secret token[, path]) | Available |
+| `buildSignInUrl` | identity.DeliveryUrls.buildSignInUrl(base, Secret token[, path]) | Available |
+| `buildTokenUrl` | identity.DeliveryUrls.buildTokenUrl(base, path, Secret token[, param]) | Available |
+| `buildUnlockUrl` | identity.DeliveryUrls.buildUnlockUrl(base, Secret token[, path]) | Available |
+| `buildVerificationUrl` | identity.DeliveryUrls.buildVerificationUrl(base, Secret token[, path]) | Available |
+| `CodeDeliveryHook` | identity.CodeDeliveryHook (interface; deliver throws Exception) | Available |
+| `CodeDeliveryMessage` | identity.CodeDeliveryMessage (record; code is a Secret, expiresAt an Instant) | Available |
+| `DeliveryHook` | identity.DeliveryHook (interface; deliver throws Exception) | Available |
+| `DeliveryHooks` | identity.DeliveryHooks (record with builder(); NONE) | Available |
+| `DeliveryMessage` | identity.DeliveryMessage (record; token is a Secret, expiresAt an Instant) | Available |
+| `createSignInLinkBinding` | identity.SignInLinkBinding.create([Secret held]) | Available |
+| `SIGN_IN_LINK_BINDING_PARAM` | identity.SignInLinkBinding.PARAM | Available |
+| `SignInLinkBinding` | identity.SignInLinkBinding (record; nonce is a Secret) | Available |
+| `verifySignInLinkBinding` | identity.SignInLinkBinding.verify(Secret nonce, String binding) | Available |
 | `isRecentlyAuthenticated` | identity.IdentitySessions.isRecentlyAuthenticated(Instant authenticatedAt, Duration maxAge, Instant now) | Available |
 | `ListableSessionService` | identity.ListableSessionService (interface; extends RevocableSessionService) | Available |
 | `RevocableSessionService` | identity.RevocableSessionService (interface) | Available |
@@ -444,18 +444,18 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `RateLimiterOptions` | identity.DefaultRateLimiter.builder(store) (limit, window, clock) | Available |
 | `RateLimitResult` | identity.RateLimitResult (record; retryAfter is a Duration) | Available |
 | `RateLimitStore` | identity.RateLimitStore (interface; increment(key, Duration window, Instant now) answers a RateLimitWindow) | Available |
-| `CaptchaOutcome` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CaptchaProvider` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CaptchaVerifyContext` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CaptchaVerifyResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `verifyCaptcha` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyCaptchaOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `CaptchaOutcome` | identity.CaptchaOutcome (record; decision is the CaptchaDecision enum) | Available |
+| `CaptchaProvider` | identity.CaptchaProvider (interface; verify throws Exception) | Available |
+| `CaptchaVerifyContext` | identity.CaptchaVerifyContext (record; EMPTY) | Available |
+| `CaptchaVerifyResult` | identity.CaptchaVerifyResult (record) | Available |
+| `verifyCaptcha` | identity.Captcha.verify(provider, token, context[, failOpen]) | Available |
+| `VerifyCaptchaOptions` | the Captcha.verify(provider, token, context, failOpen) arguments | Available |
 | `assertPasswordPolicy` | PasswordPolicy.enforce(Secret password) (throws IdentityException weak_password) | Available |
 | `checkPasswordPolicy` | PasswordPolicy.check(Secret password) | Available |
 | `PasswordPolicy` | identity.PasswordPolicy.builder() (minLength, maxLength, validator(PasswordValidator)) | Available |
 | `PasswordPolicyResult` | identity.PasswordPolicy.Result (record; ok(), issues()) | Available |
-| `BreachedPasswordOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `breachedPasswordValidator` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `BreachedPasswordOptions` | identity.BreachedPasswordValidator.builder() (threshold, failOpen, timeout, maxResponseBytes, transport, baseUrl, onEvent) | Available |
+| `breachedPasswordValidator` | identity.BreachedPasswordValidator (a PasswordValidator) | Available |
 
 ## `@udibo/oauth2/identity/external`
 

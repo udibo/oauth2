@@ -159,4 +159,33 @@ public sealed interface IdentityEvent {
       return "mfa.disabled";
     }
   }
+
+  /**
+   * A password-policy validator could not finish its check, such as a breached-password lookup
+   * whose range API was unreachable.
+   *
+   * @param validator the validator, as a stable snake_case name such as {@code breached_password}
+   * @param failedOpen {@code true} when the password was accepted anyway, {@code false} when it was
+   *     refused instead
+   * @param error what went wrong
+   */
+  record PasswordPolicyCheckUnavailable(String validator, boolean failedOpen, String error)
+      implements IdentityEvent {
+    /**
+     * Checks the fields.
+     *
+     * @param validator the validator's name
+     * @param failedOpen whether the password was accepted anyway
+     * @param error what went wrong
+     */
+    public PasswordPolicyCheckUnavailable {
+      Objects.requireNonNull(validator, "validator");
+      Objects.requireNonNull(error, "error");
+    }
+
+    @Override
+    public String type() {
+      return "password_policy.check_unavailable";
+    }
+  }
 }
