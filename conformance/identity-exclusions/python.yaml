@@ -1,20 +1,5 @@
 # Rules the TypeScript, Rust and Go external sign-in connectors gained after
 # the Python connectors were written (udibo/oauth2#692 carries the work).
-- id: identity.external_oidc.userinfo-cannot-override-protocol-claims
-  reason: UserInfo may still add c_hash, s_hash, jti, cnf and sub_jwk to the profile's raw claims.
-  fails_with: "ok.raw.c_hash: expected absent"
-- id: identity.external_oidc.userinfo-prototype-members-dropped
-  reason: UserInfo members named __proto__, constructor or prototype are kept in raw.
-  fails_with: "ok.raw.__proto__: expected absent"
-- id: identity.external_oidc.userinfo-same-email-keeps-the-token-verification
-  reason: UserInfo repeating the ID token's address without a flag drops the token's email_verified.
-  fails_with: "ok.email_verified: expected true, got false"
-- id: identity.external_oidc.userinfo-empty-email-keeps-the-token-pair
-  reason: An empty UserInfo email replaces the ID token's pair instead of counting as absent.
-  fails_with: 'ok.email: expected "alice@example.com", got ""'
-- id: identity.external_oidc.transient-from-the-future
-  reason: A transient whose created_at is in the future is not refused as expired.
-  fails_with: 'error.code: expected "transient_expired"'
 - id: identity.external_oauth2.no-userinfo-endpoint
   reason: Without a UserInfo endpoint the profile's raw is the token response, access token included.
   fails_with: ok.raw.access_token carries a secret

@@ -479,6 +479,42 @@ class TestUserInfo:
         assert profile.email == "other@sso.example"
         assert profile.email_verified is True
 
+    async def test_never_takes_protocol_or_prototype_members_from_user_info(self) -> None:
+        sent = {
+            "sub": "sso-1",
+            "nickname": "ada",
+            **dict.fromkeys(("c_hash", "s_hash", "jti", "cnf", "sub_jwk"), "evil"),
+            **{key: {"x": 1} for key in ("__proto__", "constructor", "prototype")},
+        }
+        profile = await finish(self.stub(lambda _r: json_response(sent)))
+        assert profile.raw["nickname"] == "ada"
+        for key in ("c_hash", "s_hash", "jti", "cnf", "sub_jwk"):
+            assert profile.raw.get(key) != "evil", key
+        for key in ("__proto__", "constructor", "prototype"):
+            assert key not in profile.raw, key
+
+    async def test_keeps_the_id_tokens_verification_for_the_same_address(self) -> None:
+        same = self.stub(lambda _r: json_response({"sub": "sso-1", "email": "id@sso.example"}))
+        profile = await finish(same)
+        assert (profile.email, profile.email_verified) == ("id@sso.example", True)
+        denied = self.stub(
+            lambda _r: json_response(
+                {"sub": "sso-1", "email": "id@sso.example", "email_verified": False}
+            )
+        )
+        profile = await finish(denied)
+        assert (profile.email, profile.email_verified) == ("id@sso.example", False)
+
+    @pytest.mark.parametrize("email", ["", None, 7])
+    async def test_keeps_the_id_tokens_pair_for_an_empty_or_missing_address(
+        self, email: object
+    ) -> None:
+        stub = self.stub(
+            lambda _r: json_response({"sub": "sso-1", "email": email, "email_verified": False})
+        )
+        profile = await finish(stub)
+        assert (profile.email, profile.email_verified) == ("id@sso.example", True)
+
     async def test_refuses_user_info_for_another_subject(self) -> None:
         stub = self.stub(lambda _r: json_response({"sub": "someone-else"}))
         error = await refused(stub)

@@ -124,8 +124,15 @@ _ID_TOKEN_CLAIMS: Final = frozenset(
         "amr",
         "sid",
         "events",
+        "c_hash",
+        "s_hash",
+        "jti",
+        "cnf",
+        "sub_jwk",
     }
 )
+# Member names UserInfo may not add to the profile's raw claims.
+_PROTOTYPE_KEYS: Final = frozenset({"__proto__", "constructor", "prototype"})
 
 
 def _merge_user_info(
@@ -139,15 +146,18 @@ def _merge_user_info(
         **{
             key: value
             for key, value in user_info.items()
-            if key not in _ID_TOKEN_CLAIMS and key not in ("email", "email_verified")
+            if key not in _ID_TOKEN_CLAIMS
+            and key not in _PROTOTYPE_KEYS
+            and key not in ("email", "email_verified")
         },
     }
-    if isinstance(user_info.get("email"), str):
-        merged["email"] = user_info["email"]
+    email = user_info.get("email")
+    if isinstance(email, str) and email:
         if "email_verified" in user_info:
             merged["email_verified"] = user_info["email_verified"]
-        else:
+        elif email != claims.get("email"):
             merged.pop("email_verified", None)
+        merged["email"] = email
     return merged
 
 
@@ -440,9 +450,14 @@ def oidc_provider(
     is the id_token's claims merged with the UserInfo response when the
     provider has a ``userinfo_endpoint``. UserInfo values win, except over the
     id_token's protocol claims (``iss``, ``sub``, ``aud``, ``nonce``, the
-    times). ``email`` and ``email_verified`` come from one source as a pair:
-    an address from UserInfo is verified only when UserInfo says
-    ``email_verified: true``, otherwise the id_token's pair stands. A UserInfo
+    times, the hashes, ``jti``, ``cnf`` and the rest of ``external-userinfo-merge``
+    in ``spec/identity.yaml``); members named ``__proto__``, ``constructor``
+    or ``prototype`` are dropped. ``email`` and ``email_verified`` come from
+    one source as a pair: a different address from UserInfo is verified only
+    when UserInfo says ``email_verified: true``; when UserInfo repeats the
+    id_token's address, its own ``email_verified`` wins if it has one and the
+    id_token's flag stands otherwise; a missing or empty UserInfo address
+    leaves the id_token's pair. A UserInfo
     response for another ``sub`` (OpenID Connect Core 1.0 section 5.3.2)
     refuses the sign-in; an unreachable or failing UserInfo endpoint leaves
     the id_token claims alone.
