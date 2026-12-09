@@ -1088,17 +1088,13 @@ fn is_serialised_origin(origin: &str) -> bool {
 }
 
 fn is_relying_party_origin(origin: &str, rp_id: &str) -> bool {
-    if !is_serialised_origin(origin) {
-        return false;
-    }
     let Ok(url) = url::Url::parse(origin) else {
         return false;
     };
-    let Some(host) = url.host_str() else {
-        return false;
-    };
+    let host = url.host_str().unwrap_or_default();
     let id = rp_id.to_ascii_lowercase();
-    (url.scheme() == "https" || host == "localhost")
+    url.origin().ascii_serialization() == origin
+        && (url.scheme() == "https" || (url.scheme() == "http" && host == "localhost"))
         && (host == id
             || host
                 .strip_suffix(id.as_str())

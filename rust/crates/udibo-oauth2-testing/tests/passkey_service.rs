@@ -870,12 +870,18 @@ mod registration {
             "https://login.example.com:443",
             "https://LOGIN.example.com",
             "http://localhost:3000",
+            "not a url",
+            "data:text/plain,login.example.com",
         ] {
             assert_eq!(
                 PasskeyRelyingParty::new("login.example.com", "Example", [ORIGIN, origin]),
                 Err(PasskeyConfigError::Origin(origin.to_owned()))
             );
         }
+        assert_eq!(
+            PasskeyConfigError::Origin("https://example.com".into()).to_string(),
+            "relyingParty.origins must hold serialised https origins (or http://localhost) on the RP ID or a subdomain of it: https://example.com"
+        );
     }
 
     #[test]
