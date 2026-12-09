@@ -31,9 +31,9 @@ from udibo.oauth2.identity.events import IdentityEvent, IdentityEventHook
 from udibo.oauth2.identity.hibp import DEFAULT_PWNED_PASSWORDS_URL, breached_password_validator
 from udibo.oauth2.identity.identifier import create_identifier_resolver
 from udibo.oauth2.identity.lockout import (
-    DEFAULT_LOCK_DURATION,
+    DEFAULT_LOCKOUT_DURATION,
     DEFAULT_LOCKOUT_TTL,
-    DEFAULT_MAX_ATTEMPTS,
+    DEFAULT_MAX_LOCKOUT_ATTEMPTS,
     DEFAULT_MAX_LOCKOUT_RECORDS,
     AccountLockout,
     DefaultAccountLockout,
@@ -106,9 +106,9 @@ from udibo.oauth2.identity.token_flow import (
 )
 
 __all__ = [
+    "DEFAULT_LOCKOUT_DURATION",
     "DEFAULT_LOCKOUT_TTL",
-    "DEFAULT_LOCK_DURATION",
-    "DEFAULT_MAX_ATTEMPTS",
+    "DEFAULT_MAX_LOCKOUT_ATTEMPTS",
     "DEFAULT_MAX_LOCKOUT_RECORDS",
     "DEFAULT_PBKDF2_ITERATIONS",
     "DEFAULT_PWNED_PASSWORDS_URL",

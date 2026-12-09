@@ -9,9 +9,9 @@ from typing import Final, Protocol
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 
 __all__ = [
+    "DEFAULT_LOCKOUT_DURATION",
     "DEFAULT_LOCKOUT_TTL",
-    "DEFAULT_LOCK_DURATION",
-    "DEFAULT_MAX_ATTEMPTS",
+    "DEFAULT_MAX_LOCKOUT_ATTEMPTS",
     "DEFAULT_MAX_LOCKOUT_RECORDS",
     "AccountLockout",
     "DefaultAccountLockout",
@@ -28,10 +28,10 @@ DEFAULT_LOCKOUT_TTL: Final = timedelta(hours=24)
 DEFAULT_MAX_LOCKOUT_RECORDS: Final = 10_000
 """How many accounts :class:`MemoryLockoutStore` holds records for."""
 
-DEFAULT_MAX_ATTEMPTS: Final = 10
+DEFAULT_MAX_LOCKOUT_ATTEMPTS: Final = 10
 """How many counted attempts :class:`DefaultAccountLockout` allows before it locks."""
 
-DEFAULT_LOCK_DURATION: Final = timedelta(minutes=15)
+DEFAULT_LOCKOUT_DURATION: Final = timedelta(minutes=15)
 """How long a :class:`DefaultAccountLockout` lock lasts."""
 
 _SWEEP_INTERVAL: Final = 1_000
@@ -282,8 +282,8 @@ class LockoutFailureResult:
 
     Attributes:
         failures: The count after this attempt.
-        locked: Whether a lock is in force; a locked attempt must be refused
-            unless ``just_locked`` is set, when it is the last one admitted.
+        locked: Whether a lock is in force; the identity service refuses a
+            locked attempt under enforcement unless ``just_locked`` is set.
         just_locked: Whether this attempt reached the threshold and locked
             the account; exactly one attempt reports it per lock.
         locked_until: The end of the lock in force, or ``None``.
@@ -297,33 +297,55 @@ class LockoutFailureResult:
 
 
 class AccountLockout(Protocol):
-    """Counts sign-in attempts per account and locks an account past a threshold."""
+    """Counts sign-in attempts per account and locks an account past a threshold.
+
+    The policy the identity service accepts. :class:`DefaultAccountLockout`
+    is the shipped consecutive-failure policy; implement this for another
+    (backoff, per-IP lockout, one your admin tooling owns). Prefer a
+    :class:`LockoutStore` when only the storage should change. An
+    implementation decides state only: whether a locked account is refused
+    is the identity service's protection mode.
+    """
 
     async def status(self, user_id: str, /) -> LockoutStatus:
-        """Return whether the account is locked now."""
+        """Return the account's lock state. An expired lock must read as unlocked."""
         ...
 
     async def reserve_attempt(self, user_id: str, /) -> LockoutFailureResult:
-        """Count an attempt before its password is checked, in one step."""
+        """Count one attempt atomically, before its password is checked.
+
+        ``just_locked`` must be true for exactly one attempt per lock: the
+        identity service fires the lockout event and any unlock email from
+        it. The service checks the password only when the result is
+        unlocked or ``just_locked`` (the attempt that reaches the threshold
+        is still checked) and refuses the rest under enforcement. A success
+        calls :meth:`reset`; an attempt that raises stays counted.
+        """
         ...
 
     async def release_attempt(self, user_id: str, /) -> bool:
-        """Take back a reserved attempt that turned out not to be a failure.
+        """Take back one counted attempt whose password was never checked.
 
-        Return ``True`` when the attempt was taken back.
+        Undo any lock that attempt's count created, unless the attempts still
+        counted reach the threshold on their own. Return whether the attempt
+        is no longer counted. The identity service calls it when a legacy
+        verifier raises ``PasswordNotCheckedError`` and, under enforcement,
+        for an attempt it refuses because the account is locked; never for
+        a checked password, right or wrong.
         """
         ...
 
     async def reset(self, user_id: str, /) -> None:
-        """Forget the account's attempts and lock, after a successful sign-in."""
+        """Clear the account's failures and any lock (successful sign-in, unlock)."""
         ...
 
 
 class DefaultAccountLockout:
     """Locks an account for ``lock_duration`` once it reaches ``max_attempts``.
 
-    Every count goes through the store in one step, so concurrent attempts
-    each get their own count and exactly ``max_attempts`` are admitted.
+    It records state only. Every count goes through the store in one step, so
+    with a store whose ``increment`` and ``lock`` are atomic, concurrent
+    attempts each get their own count and ``max_attempts`` are admitted.
     """
 
     __slots__ = ("_clock", "_lock_duration", "_max_attempts", "_store")
@@ -332,8 +354,8 @@ class DefaultAccountLockout:
         self,
         *,
         store: LockoutStore,
-        max_attempts: int = DEFAULT_MAX_ATTEMPTS,
-        lock_duration: timedelta = DEFAULT_LOCK_DURATION,
+        max_attempts: int = DEFAULT_MAX_LOCKOUT_ATTEMPTS,
+        lock_duration: timedelta = DEFAULT_LOCKOUT_DURATION,
         clock: Clock = SYSTEM_CLOCK,
     ) -> None:
         """Create a lockout.

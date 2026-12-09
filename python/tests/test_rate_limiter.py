@@ -278,3 +278,59 @@ class TestEnforceRateLimit:
             )
         with pytest.raises(TypeError, match="event and emit"):
             await enforce_rate_limit(_Counting(1), "k", message="m", enforce=True, emit=events.emit)
+
+
+class _Answering(_Counting):
+    def __init__(self, answer: Any) -> None:
+        super().__init__(0)
+        self.answer = answer
+
+    async def check(self, key: str, /) -> RateLimitResult:
+        answer: RateLimitResult = self.answer
+        return answer
+
+
+_MALFORMED = [
+    None,
+    "allowed",
+    RateLimitResult(allowed=False, remaining=0, reset_at=_NOW, retry_after=4242),  # type: ignore[arg-type]
+]
+
+
+class TestMalformedLimiterAnswers:
+    @pytest.mark.parametrize("answer", _MALFORMED)
+    async def test_refuses_under_enforcement(self, answer: Any) -> None:
+        events = _Events()
+        with pytest.raises(IdentityError) as caught:
+            await _enforce(_Answering(answer), events, enforce=True)
+        assert caught.value.code == IdentityErrorCode.RATE_LIMITED
+        assert caught.value.retry_after is None
+        assert events.events == []
+
+    @pytest.mark.parametrize("answer", _MALFORMED)
+    async def test_admits_and_logs_in_log_only_mode(
+        self, answer: Any, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        events = _Events()
+        with caplog.at_level(logging.ERROR, logger="udibo.oauth2.identity"):
+            await _enforce(_Answering(answer), events, enforce=False)
+        assert events.events == []
+        assert "rate limiter check failed" in caplog.text
+
+    async def test_reports_a_truthy_allowed_as_blocked_in_log_only_mode(self) -> None:
+        truthy: Any = 1
+        events = _Events()
+        answer = RateLimitResult(allowed=truthy, remaining=0, reset_at=_NOW, retry_after=_SECOND)
+        await _enforce(_Answering(answer), events, enforce=False)
+        assert events.events == [
+            SignInRateLimitedEvent(identifier="a@b.co", retry_after=_SECOND, enforced=False)
+        ]
+
+    async def test_an_emit_that_raises_still_refuses_the_hit(self) -> None:
+        async def broken(event: IdentityEvent) -> None:
+            raise RuntimeError("hook down")
+
+        with pytest.raises(RuntimeError, match="hook down"):
+            await enforce_rate_limit(
+                _Counting(0), "k", message="m", enforce=True, event=_Events.event, emit=broken
+            )

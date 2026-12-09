@@ -32,7 +32,8 @@ async def enforce_rate_limit(
 
     Without a limiter nothing is counted. A blocked hit is reported through
     ``emit`` when the flow has an event, then refused with ``rate_limited``
-    while ``enforce`` is set. A limiter that fails refuses the hit under
+    while ``enforce`` is set. A limiter that fails, or answers with
+    something other than a :class:`RateLimitResult`, refuses the hit under
     enforcement and lets it through, logged, otherwise; an
     :class:`IdentityError` it raises propagates as it is.
 
@@ -45,9 +46,12 @@ async def enforce_rate_limit(
         raise TypeError("enforce_rate_limit takes event and emit together")
     if rate_limiter is None:
         return
-    result: RateLimitResult
     try:
-        result = await rate_limiter.check(key)
+        result: RateLimitResult = await rate_limiter.check(key)
+        allowed = result.allowed is True
+        retry_after = result.retry_after
+        if not isinstance(retry_after, timedelta):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise TypeError("RateLimitResult.retry_after must be a timedelta")  # noqa: TRY301
     except IdentityError:
         raise
     except Exception as error:
@@ -57,9 +61,9 @@ async def enforce_rate_limit(
             )
             return
         raise IdentityError(IdentityErrorCode.RATE_LIMITED, message) from error
-    if result.allowed is True:
+    if allowed:
         return
     if event is not None and emit is not None:
-        await emit(event(result.retry_after, enforce))
+        await emit(event(retry_after, enforce))
     if enforce:
-        raise IdentityError(IdentityErrorCode.RATE_LIMITED, message, retry_after=result.retry_after)
+        raise IdentityError(IdentityErrorCode.RATE_LIMITED, message, retry_after=retry_after)

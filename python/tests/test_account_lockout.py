@@ -454,3 +454,17 @@ class TestReleaseAttempt:
         lockout = _lockout(clock, store)
         assert await lockout.release_attempt("u1") is True
         assert await store.get("u1", _NOW) is None
+
+
+async def test_release_after_the_lock_ended_leaves_the_record_and_the_next_count_starts_fresh(
+    clock: ManualClock,
+) -> None:
+    store = MemoryLockoutStore()
+    lockout = _lockout(clock, store, max_attempts=2)
+    await lockout.reserve_attempt("u1")
+    await lockout.reserve_attempt("u1")
+    later = _NOW + _MINUTE + _MS
+    assert await _at(clock, later, lambda: lockout.release_attempt("u1")) is True
+    assert await store.get("u1", later) == LockoutRecord(2, _NOW + _MINUTE)
+    fresh = await _at(clock, later, lambda: lockout.reserve_attempt("u1"))
+    assert fresh == LockoutFailureResult(failures=1, locked=False, just_locked=False)
