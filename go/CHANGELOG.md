@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.10.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.10.1) (2026-12-09)
+
+### Bug fixes
+
+- align external ID token, JWKS and UserInfo checks (#934) (dd0b9f49)
+
 ## [v0.10.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.10.0) (2026-12-09)
 
 ### Breaking changes
