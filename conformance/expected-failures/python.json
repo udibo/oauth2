@@ -58,5 +58,20 @@
     "id": "client.id-token.device-foreign-signature",
     "reason": "The Python client harness has no device_authorize or device_poll command yet, and its DirectClient does not verify token-response ID tokens.",
     "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "bff.id-token.foreign-signature",
+    "reason": "The Python BFF does not verify the signature of the ID token from the code exchange yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "bff.id-token.unsigned",
+    "reason": "The Python BFF does not verify the signature of the ID token from the code exchange yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "bff.id-token.refresh-another-subject",
+    "reason": "The Python BFF does not check that a refreshed ID token keeps the session's subject yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
   }
 ]
