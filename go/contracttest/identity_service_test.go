@@ -28,7 +28,7 @@ func TestIdentityPasswordService(t *testing.T) {
 	var waited time.Duration
 	cfg := identity.ServiceOptions[profile, account]{
 		Users: f.Store, Imported: f.Imported, LegacyVerifiers: []identity.LegacyPasswordVerifier{identity.PBKDF2Verifier{}},
-		Passwords: identity.PasswordHasher{Iterations: 10}, Clock: now,
+		Passwords: identity.PasswordHasher{Iterations: 10}, Clock: now, FailedSignInFloor: &testFloor,
 		Wait: func(_ context.Context, d time.Duration) error { waited = d; return nil },
 		Mail: &identity.MailOptions{Tokens: flow, Deliver: func(_ context.Context, m identity.DeliveryMessage) error { message = m; return nil }},
 	}
@@ -51,7 +51,7 @@ func TestIdentityPasswordService(t *testing.T) {
 		if err != nil || got != want {
 			t.Fatal("sign-in", got, err)
 		}
-		if (got == "" && waited != 250*time.Millisecond) || (got != "" && waited != 0) {
+		if (got == "" && !heldToFloor(waited)) || (got != "" && waited != 0) {
 			t.Fatal("wrong rejection floor", waited)
 		}
 	}
@@ -540,7 +540,7 @@ func mailedService(t *testing.T, wait func(context.Context, time.Duration) error
 	mail := &identity.MailOptions{BaseURL: "https://example.org/app/", Tokens: identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()},
 		Deliver: func(context.Context, identity.DeliveryMessage) error { return nil },
 		OTP:     otp, DeliverCode: func(_ context.Context, v identity.CodeDeliveryMessage) error { *code = v; return nil }}
-	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Wait: wait})
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Wait: wait, FailedSignInFloor: &testFloor})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +587,7 @@ func TestEmailRequestsForUnknownAndKnownAddressesAreHeldToTheFloor(t *testing.T)
 		if err := s.RequestSignInCode(ctx, email); err != nil {
 			t.Fatal(err)
 		}
-		if len(waits) != 3 || waits[0] != 250*time.Millisecond || waits[1] != waits[0] || waits[2] != waits[0] {
+		if len(waits) != 3 || !heldToFloor(waits[0]) || !heldToFloor(waits[1]) || !heldToFloor(waits[2]) {
 			t.Fatal(email, waits)
 		}
 	}
@@ -660,4 +660,13 @@ func TestMailFlowsAreLimitedPerAddressByDefault(t *testing.T) {
 			}
 		})
 	}
+}
+
+// testFloor is long enough that a slow runner's own work cannot take a
+// held wait out of heldToFloor's range: the floor is real elapsed time.
+var testFloor = 5 * time.Second
+
+// heldToFloor reports a wait testFloor asked for, less the call's own work.
+func heldToFloor(d time.Duration) bool {
+	return d > testFloor-time.Second && d <= testFloor
 }

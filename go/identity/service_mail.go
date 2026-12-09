@@ -119,7 +119,7 @@ func (s *Service[P, U]) requestByEmail(ctx context.Context, email, purpose, bind
 			return err
 		}
 	}
-	start := s.o.Clock()
+	start := time.Now()
 	return s.holdToFloor(ctx, start, s.mailByEmail(ctx, email, purpose, binding, ttl))
 }
 
@@ -129,7 +129,7 @@ func (s *Service[P, U]) holdToFloor(ctx context.Context, start time.Time, err er
 	if err != nil {
 		return err
 	}
-	if delay := s.floor - s.o.Clock().Sub(start); delay > 0 {
+	if delay := s.floor - time.Since(start); delay > 0 {
 		return s.o.Wait(ctx, delay)
 	}
 	return ctx.Err()

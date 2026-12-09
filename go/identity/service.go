@@ -46,6 +46,8 @@ type ServiceOptions[P any, U oauth2.User] struct {
 	// FailedSignInFloor is the shortest time a refused sign-in, and every
 	// password reset, sign-in link and sign-in code request, takes to answer
 	// (250 ms when nil). Delivery hooks should hand off and return within it.
+	// It is measured in real elapsed time, never Clock, because it is a
+	// timing defence.
 	FailedSignInFloor *time.Duration
 	// Wait overrides the cancellable timer used for a rejected sign-in.
 	Wait func(context.Context, time.Duration) error
@@ -166,7 +168,7 @@ func (s *Service[P, U]) ResetSignInThrottle(ctx context.Context, identifier stri
 // AccountError. Failures take the same minimum time whether or not the account
 // exists.
 func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string) (string, error) {
-	start := s.o.Clock()
+	start := time.Now()
 	identifier = s.canonical(identifier)
 	window := s.window(identifier)
 	if l := s.o.SignInLimiter; l != nil {
@@ -225,7 +227,7 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 			}
 		}
 		s.emit(ctx, failure)
-		if delay := s.floor - s.o.Clock().Sub(start); delay > 0 {
+		if delay := s.floor - time.Since(start); delay > 0 {
 			return "", s.o.Wait(ctx, delay)
 		}
 		return "", nil
