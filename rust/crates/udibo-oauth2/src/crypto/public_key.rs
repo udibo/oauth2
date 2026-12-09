@@ -150,14 +150,14 @@ impl VerifyingKey {
 /// A private key for test tooling, such as a software WebAuthn
 /// authenticator. `Debug` shows only the algorithm, and the private key
 /// cannot be exported.
-#[cfg(feature = "test-keys")]
+#[cfg(any(test, feature = "test-keys"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "test-keys")))]
 pub struct PrivateKey {
     algorithm: PublicKeyAlgorithm,
     key: <Active as Provider>::SigningKey,
 }
 
-#[cfg(feature = "test-keys")]
+#[cfg(any(test, feature = "test-keys"))]
 impl fmt::Debug for PrivateKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PrivateKey")
@@ -166,7 +166,7 @@ impl fmt::Debug for PrivateKey {
     }
 }
 
-#[cfg(feature = "test-keys")]
+#[cfg(any(test, feature = "test-keys"))]
 impl PrivateKey {
     /// A new random key. RS256 keys are 2048-bit.
     ///
