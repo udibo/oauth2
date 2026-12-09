@@ -47,19 +47,24 @@ use udibo_oauth2_identity::mfa::{
     MemoryMfaStore, MfaEnrollmentConfirmation, MfaEnrollmentStatus, MfaService, MfaStore,
     MfaTotpRecord, MfaVerification, TotpAlgorithm, TotpSettings,
 };
-use udibo_oauth2_identity::password::{PasswordCredential, PasswordIdentityService};
+use udibo_oauth2_identity::migration::PasswordNotCheckedError;
+use udibo_oauth2_identity::password::{
+    PasswordCredential, PasswordHasher, PasswordIdentityService,
+};
 use udibo_oauth2_identity::rate_limit::{
     DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitHit, RateLimitStore,
     RateLimiter,
 };
 use udibo_oauth2_identity::service::{
     IdentityRateLimiters, IdentityService, IdentityUserStore, ReplaceCredentialBinding,
+    UnknownIdentifierResolver,
 };
 
 const START_MS: i64 = 1_000_000_000_000;
 
 const OPS: &[&str] = &[
     "users.get",
+    "users.seed",
     "sign_up",
     "sign_in",
     "reset_sign_in_throttle",
@@ -87,6 +92,7 @@ const OPS: &[&str] = &[
 /// lists them.
 const OP_ARGS: &[(&str, &[&str])] = &[
     ("users.get", &["id"]),
+    ("users.seed", &["login", "email"]),
     ("sign_up", &["login", "email", "password"]),
     ("sign_in", &["identifier", "password"]),
     ("reset_sign_in_throttle", &["identifier"]),
@@ -378,6 +384,66 @@ struct MfaConfig {
     log_only: bool,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+enum ResolverReturns {
+    Create,
+    None,
+    Fail,
+    NotChecked,
+    Existing,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResolverConfig {
+    returns: ResolverReturns,
+    password: Option<String>,
+    login: Option<String>,
+}
+
+/// The `resolver` setting: answers what the scenario picked. A failure is
+/// `Ok(None)`, the only failure the resolver contract allows.
+struct Resolver {
+    config: ResolverConfig,
+    users: Arc<Users>,
+    passwords: Arc<PasswordIdentityService>,
+}
+
+#[async_trait]
+impl UnknownIdentifierResolver<HarnessUser> for Resolver {
+    async fn resolve(
+        &self,
+        identifier: &str,
+        password: &str,
+    ) -> Result<Option<HarnessUser>, PasswordNotCheckedError> {
+        match self.config.returns {
+            ResolverReturns::Create => {
+                if self.config.password.as_deref() != Some(password) {
+                    return Ok(None);
+                }
+                let profile = Profile {
+                    login: identifier.to_owned(),
+                    email: if identifier.contains('@') {
+                        identifier.to_owned()
+                    } else {
+                        String::new()
+                    },
+                };
+                let credential = self.passwords.hash(password).await;
+                Ok(self.users.create(profile, credential).await.ok())
+            }
+            ResolverReturns::None | ResolverReturns::Fail => Ok(None),
+            ResolverReturns::NotChecked => Err(PasswordNotCheckedError::default()),
+            ResolverReturns::Existing => Ok(self
+                .config
+                .login
+                .as_deref()
+                .and_then(|login| lock(&self.users.records).find(|user| user.login == login))),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
@@ -388,6 +454,7 @@ struct Config {
     #[serde(default)]
     log_only: bool,
     failed_sign_in_floor_ms: Option<u64>,
+    resolver: Option<ResolverConfig>,
     mfa: Option<MfaConfig>,
     #[serde(default)]
     faults: HashMap<String, Fault>,
@@ -679,13 +746,30 @@ impl Harness {
         if config.log_only {
             builder = builder.protection_mode(ProtectionMode::LogOnly);
         }
-        if let Some(password) = config.password {
-            builder = builder.passwords(Arc::new(
-                PasswordIdentityService::new().with_iterations(
-                    NonZeroU32::new(password.iterations)
-                        .ok_or("password.iterations must be positive")?,
-                ),
-            ));
+        let passwords = Arc::new(match &config.password {
+            Some(password) => PasswordIdentityService::new().with_iterations(
+                NonZeroU32::new(password.iterations)
+                    .ok_or("password.iterations must be positive")?,
+            ),
+            None => PasswordIdentityService::new(),
+        });
+        if config.password.is_some() {
+            builder = builder.passwords(Arc::clone(&passwords) as Arc<dyn PasswordHasher>);
+        }
+        if let Some(resolver) = config.resolver {
+            let create = matches!(resolver.returns, ResolverReturns::Create);
+            let existing = matches!(resolver.returns, ResolverReturns::Existing);
+            if create != resolver.password.is_some() {
+                return Err("resolver.password goes with returns: create, and only with it".into());
+            }
+            if existing != resolver.login.is_some() {
+                return Err("resolver.login goes with returns: existing, and only with it".into());
+            }
+            builder = builder.unknown_identifier_resolver(Arc::new(Resolver {
+                config: resolver,
+                users: Arc::clone(&users),
+                passwords,
+            }));
         }
         if config.lockout.is_some() {
             builder = builder.lockout(Arc::clone(&lockout) as Arc<dyn AccountLockout>);
@@ -916,6 +1000,28 @@ struct Users {
 }
 
 impl Users {
+    /// Adds a user with no password credential, around the fault points.
+    fn seed(&self, login: String, email: String) -> String {
+        let mut records = lock(&self.records);
+        records.next += 1;
+        let user = HarnessUser {
+            id: format!("user-{}", records.next),
+            login,
+            email,
+        };
+        let id = user.id.clone();
+        records.by_id.insert(
+            id.clone(),
+            UserRecord {
+                user,
+                credential: None,
+                legacy: None,
+                verified: false,
+            },
+        );
+        id
+    }
+
     /// Reads a user's stored state around the fault points, so inspecting
     /// state never trips or uses up a fault armed for the scenario.
     fn peek(&self, id: &str) -> (Option<PasswordCredential>, bool, bool) {
@@ -1305,6 +1411,16 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
                 "legacy": legacy,
                 "verified": verified,
             }))
+        }
+        "users.seed" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                login: String,
+                email: String,
+            }
+            let a: A = args(raw)?;
+            Ok(json!({ "user_id": state.users.seed(a.login, a.email) }))
         }
         "sign_up" => {
             #[derive(Deserialize)]

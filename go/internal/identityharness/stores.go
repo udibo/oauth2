@@ -88,6 +88,23 @@ func (s *users) peek(id string) (cred *identity.PasswordCredential, legacy, veri
 	return r.credential, r.legacy != nil, r.verified
 }
 
+// seed adds a user with no password credential, around the fault points.
+func (s *users) seed(login, email string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next++
+	u := user{ID: "user-" + strconv.Itoa(s.next), Login: login, Email: email}
+	s.byID[u.ID] = &userRecord{user: u}
+	return u.ID
+}
+
+// byLogin reads the user with a login, around the fault points.
+func (s *users) byLogin(login string) (user, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.find(func(u user) bool { return u.Login == login })
+}
+
 func (s *users) Create(ctx context.Context, p profile, c identity.PasswordCredential) (user, error) {
 	if err := s.enter(ctx, "create"); err != nil {
 		return user{}, err

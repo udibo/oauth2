@@ -21,6 +21,14 @@ ops:
     args: [id]
     result: [has_credential, credential_params, legacy, verified]
     exports: { typescript: [], rust: [], go: [] }
+  users.seed:
+    summary: >-
+      Add an account with no password credential (one made through a
+      provider or a passkey) straight to the harness's own user store, so it
+      calls no library export and trips no fault.
+    args: [login, email]
+    result: [user_id]
+    exports: { typescript: [], rust: [], go: [] }
   sign_up:
     exact_events: true
     summary: Create an account with a password.

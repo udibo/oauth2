@@ -168,8 +168,57 @@ type config struct {
 	} `json:"rate_limits"`
 	LogOnly             bool              `json:"log_only"`
 	FailedSignInFloorMS *int64            `json:"failed_sign_in_floor_ms"`
+	Resolver            *resolverConfig   `json:"resolver"`
 	MFA                 *mfaConfig        `json:"mfa"`
 	Faults              map[string]*fault `json:"faults"`
+}
+
+type resolverConfig struct {
+	Returns  string  `json:"returns"`
+	Password *string `json:"password"`
+	Login    *string `json:"login"`
+}
+
+// resolver answers what the scenario picked for the identity service's
+// unknown-identifier resolver.
+func (c *resolverConfig) resolver(st *state, hasher identity.PasswordHasher) (func(context.Context, string, string) (user, bool, error), error) {
+	switch c.Returns {
+	case "create", "none", "fail", "not_checked", "existing":
+	default:
+		return nil, errors.New("resolver.returns must be one of create, none, fail, not_checked, existing")
+	}
+	if (c.Returns == "create") != (c.Password != nil) {
+		return nil, errors.New("resolver.password goes with returns: create, and only with it")
+	}
+	if (c.Returns == "existing") != (c.Login != nil) {
+		return nil, errors.New("resolver.login goes with returns: existing, and only with it")
+	}
+	return func(ctx context.Context, identifier, password string) (user, bool, error) {
+		switch c.Returns {
+		case "create":
+			if password != *c.Password {
+				return user{}, false, nil
+			}
+			credential, err := hasher.Hash(ctx, password)
+			if err != nil {
+				return user{}, false, err
+			}
+			email := ""
+			if strings.Contains(identifier, "@") {
+				email = identifier
+			}
+			created, err := st.users.Create(ctx, profile{Login: identifier, Email: email}, credential)
+			return created, err == nil, err
+		case "fail":
+			return user{}, false, errors.New("the resolver failed")
+		case "not_checked":
+			return user{}, false, identity.ErrPasswordNotChecked
+		case "existing":
+			found, ok := st.users.byLogin(*c.Login)
+			return found, ok, nil
+		}
+		return user{}, false, nil
+	}, nil
 }
 
 type mfaConfig struct {
@@ -599,8 +648,15 @@ func (h *Handler) build(c config) (*state, error) {
 			return ctx.Err()
 		},
 	}
+	hasher := identity.PasswordHasher{}
 	if c.Password != nil {
-		opts.Passwords = identity.PasswordHasher{Iterations: c.Password.Iterations}
+		hasher.Iterations = c.Password.Iterations
+		opts.Passwords = hasher
+	}
+	if c.Resolver != nil {
+		if opts.ResolveUnknownIdentifier, err = c.Resolver.resolver(st, hasher); err != nil {
+			return nil, err
+		}
 	}
 	if c.Lockout != nil {
 		opts.Lockout = lockout
