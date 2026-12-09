@@ -100,11 +100,11 @@ DeliveryHookName: TypeAlias = Literal[
     "sendSignInLink",
     "sendSignInCode",
 ]
-"""The delivery hook that failed, by the name every language's events share.
+"""The delivery hook that failed, by its TypeScript name, as Rust and Go events carry it.
 
 ``sendPasswordReset`` is :attr:`~udibo.oauth2.identity.delivery.DeliveryHooks.send_password_reset`,
-and so on: events carry the TypeScript hook name, as Rust and Go do, so logs
-and dashboards read the same whichever language emitted them.
+and so on, so logs and dashboards read the same whichever language emitted
+the event.
 """
 
 

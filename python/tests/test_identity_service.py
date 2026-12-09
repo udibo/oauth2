@@ -640,3 +640,42 @@ async def test_log_only_mode_sends_the_email_and_never_raises_on_the_mail_thrott
     limited = last_event(events, PasswordResetRateLimitedEvent)
     assert limited.email == "a@b.co"
     assert limited.enforced is False
+
+
+@pytest.mark.parametrize(
+    ("attribute", "hook"),
+    [
+        ("send_password_reset", "sendPasswordReset"),
+        ("send_email_verification", "sendEmailVerification"),
+        ("send_account_unlock", "sendAccountUnlock"),
+        ("send_sign_in_link", "sendSignInLink"),
+    ],
+)
+async def test_a_failed_link_delivery_names_the_typescript_hook(attribute: str, hook: str) -> None:
+    store = MemoryUserStore()
+    events: list[IdentityEvent] = []
+
+    def send(_msg: DeliveryMessage) -> None:
+        raise RuntimeError("mailer down")
+
+    service = service_without_floor(
+        users=store,
+        tokens=tokens_for(),
+        delivery=DeliveryHooks(**cast("dict[str, Any]", {attribute: send})),
+        on_event=events.append,
+    )
+    user = await service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})
+    requests = {
+        "send_password_reset": lambda: service.request_password_reset("a@b.co"),
+        "send_email_verification": lambda: service.request_email_verification(
+            user_id=user.id, email="a@b.co"
+        ),
+        "send_account_unlock": lambda: service.request_account_unlock(
+            user_id=user.id, email="a@b.co"
+        ),
+        "send_sign_in_link": lambda: service.request_sign_in_link("a@b.co"),
+    }
+    await requests[attribute]()
+    assert last_event(events, DeliveryFailedEvent) == DeliveryFailedEvent(
+        hook=cast("Any", hook), invalidated=True, error="mailer down"
+    )
