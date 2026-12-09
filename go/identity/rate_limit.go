@@ -138,6 +138,14 @@ func (s *MemoryRateLimitStore) Increment(ctx context.Context, key string, window
 	return b, nil
 }
 
+// Len reports how many windows the store holds, lapsed ones not yet swept
+// included.
+func (s *MemoryRateLimitStore) Len() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.buckets)
+}
+
 // Reset clears the window for key.
 func (s *MemoryRateLimitStore) Reset(ctx context.Context, key string) error {
 	s.mu.Lock()
