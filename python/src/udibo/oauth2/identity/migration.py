@@ -171,12 +171,15 @@ class _VerifySlots:
         self._taken = 0
         self._lock = threading.Lock()
 
-    def _release(self, _future: object = None) -> None:
+    def _release(self) -> None:
         with self._lock:
             self._taken -= 1
 
     async def run(self, verifier_id: str, work: Callable[[], bytes]) -> bytes:
         """Run ``work`` in a worker thread under a slot.
+
+        The slot is free again once ``run`` returns or raises, and stays
+        taken while the worker thread runs on after a cancelled caller.
 
         Raises:
             PasswordNotCheckedError: When every slot is taken.
@@ -188,13 +191,27 @@ class _VerifySlots:
                     f"{verifier_id} verifier is at its limit of {self._limit} concurrent checks"
                 )
             self._taken += 1
+        released = False
+
+        def release(_future: object = None) -> None:
+            nonlocal released
+            if not released:
+                released = True
+                self._release()
+
         try:
             future = asyncio.get_running_loop().run_in_executor(None, work)
         except BaseException:
-            self._release()
+            release()
             raise
-        future.add_done_callback(self._release)
-        return await asyncio.shield(future)
+        future.add_done_callback(release)
+        try:
+            return await asyncio.shield(future)
+        finally:
+            # The done callback runs on a later loop turn; release now when
+            # the work has finished, so a check right after this one has a slot.
+            if future.done():
+                release()
 
 
 def _check_id(value: object) -> str:
