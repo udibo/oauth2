@@ -407,3 +407,52 @@ Kept: protocol parameters checked against a given verifier, construction errors 
 | compares_reserved_names_exactly | `identity.external_oauth2.reserved-names-compared-exactly` |
 | accepts_a_missing_iss_unless_the_provider_is_configured_as_sending_it | `identity.external_oauth2.iss-optional-unless-required` |
 
+
+## Sign-in links, sign-in codes and mail flows
+
+Kept: link and message URLs, padded addresses and links minted without one, bindings passed in other forms (empty, the binding itself) and bound links that expired or were spent, link lifetimes set per call, throttling and log-only mode, the shared code window, delivery and store failures that check return values, address stamping, verification with an empty session or another real account's session, and concurrent resets.
+
+### TypeScript: `typescript/src/identity/service.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| consumeSignInLink redeems a bound link in the browser holding its nonce | `identity.signin_link.bound-link-needs-its-browser` |
+| consumeSignInLink redeems a link minted without a binding unless one is required | `identity.signin_link.require-binding-refuses-unbound` |
+| requestSignInLink for an unknown email resolves identically but sends nothing | `identity.signin_link.request-answers-every-account-the-same` |
+| consumeSignInLink distinguishes expired from invalid | `identity.signin_link.unknown-token-is-invalid`, `identity.signin_link.link-expires` |
+| requestSignInCode delivers a code that verifySignInCode redeems once | `identity.signin_code.signs-in-once` |
+| requestSignInCode for an unknown email resolves identically but sends nothing | `identity.signin_code.request-answers-every-account-the-same` |
+| verifySignInCode for an unknown email reports plain invalid | `identity.signin_code.unknown-email-is-invalid` |
+| locks the code after the wrong-attempt budget and reports expiry | `identity.signin_code.wrong-guesses-lock-the-code`, `identity.signin_code.code-expires` |
+| re-requesting a sign-in code invalidates the outstanding one | `identity.signin_code.new-code-replaces-the-old` |
+| refuses a sign-in link issued before the reset | `identity.signin_link.password-reset-voids-links` |
+| refuses a sign-in code issued before the reset | `identity.signin_code.password-reset-voids-codes` |
+| verifyEmail reports an expired token distinctly | `identity.mail.verification-link-expires` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/service/tests/passwordless.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| consume_sign_in_link_redeems_a_bound_link_in_the_browser_holding_its_nonce | `identity.signin_link.bound-link-needs-its-browser` |
+| consume_sign_in_link_redeems_a_link_minted_without_a_binding_unless_one_is_required | `identity.signin_link.require-binding-refuses-unbound` |
+| request_sign_in_link_for_an_unknown_email_resolves_identically_but_sends_nothing | `identity.signin_link.request-answers-every-account-the-same` |
+| consume_sign_in_link_distinguishes_expired_from_invalid | `identity.signin_link.unknown-token-is-invalid`, `identity.signin_link.link-expires` |
+| request_sign_in_code_delivers_a_code_that_verify_redeems_once | `identity.signin_code.signs-in-once` |
+| request_sign_in_code_for_an_unknown_email_resolves_identically_but_sends_nothing | `identity.signin_code.request-answers-every-account-the-same` |
+| verify_sign_in_code_for_an_unknown_email_reports_plain_invalid | `identity.signin_code.unknown-email-is-invalid` |
+| locks_the_code_after_the_wrong_attempt_budget_and_reports_expiry | `identity.signin_code.wrong-guesses-lock-the-code`, `identity.signin_code.code-expires` |
+| re_requesting_a_sign_in_code_invalidates_the_outstanding_one | `identity.signin_code.new-code-replaces-the-old` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/service/tests/mailed.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| reset_refuses_a_sign_in_link_issued_before_the_reset | `identity.signin_link.password-reset-voids-links` |
+| reset_refuses_a_sign_in_code_issued_before_the_reset | `identity.signin_code.password-reset-voids-codes` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/service/tests/basics.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| verify_email_reports_an_expired_token_distinctly | `identity.mail.verification-link-expires` |
+

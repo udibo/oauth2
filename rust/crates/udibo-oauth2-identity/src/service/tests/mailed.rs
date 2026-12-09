@@ -49,14 +49,12 @@ impl TokenFlowStore for SignInVoidFails {
 struct ResetService {
     service: IdentityService<Store>,
     resets: Outbox,
-    links: Outbox,
-    codes: CodeOutbox,
 }
 
 impl ResetService {
     fn new(token_store: Arc<dyn TokenFlowStore>) -> Self {
         let store = Store::new();
-        let (resets, links, codes) = Default::default();
+        let (resets, links, codes): (Outbox, Outbox, CodeOutbox) = Default::default();
         let mut delivery = hooks();
         delivery.send_password_reset = Some(Outbox::hook(&resets));
         delivery.send_sign_in_link = Some(Outbox::hook(&links));
@@ -67,12 +65,7 @@ impl ResetService {
             .delivery(delivery)
             .build()
             .unwrap();
-        Self {
-            service,
-            resets,
-            links,
-            codes,
-        }
+        Self { service, resets }
     }
 
     fn sign_up(&self) -> TestUser {
@@ -84,41 +77,6 @@ impl ResetService {
         let token = self.resets.token(self.resets.len() - 1);
         run(self.service.reset_password(&token, password)).unwrap()
     }
-}
-
-#[test]
-fn reset_refuses_a_sign_in_link_issued_before_the_reset() {
-    let made = ResetService::new(Arc::new(MemoryTokenFlowStore::new()));
-    made.sign_up();
-    run(made
-        .service
-        .request_sign_in_link("a@b.co", SignInLinkRequest::new()))
-    .unwrap();
-
-    assert!(made.reset("newpassword1").is_some());
-
-    assert_eq!(
-        run(made
-            .service
-            .consume_sign_in_link(&made.links.token(0), ConsumeSignInLinkOptions::default()))
-        .unwrap(),
-        ConsumeSignInLinkResult::Invalid
-    );
-}
-
-#[test]
-fn reset_refuses_a_sign_in_code_issued_before_the_reset() {
-    let made = ResetService::new(Arc::new(MemoryTokenFlowStore::new()));
-    made.sign_up();
-    run(made.service.request_sign_in_code("a@b.co")).unwrap();
-
-    assert!(made.reset("newpassword1").is_some());
-
-    let code = made.codes.all()[0].code.expose_secret().to_owned();
-    assert_eq!(
-        run(made.service.verify_sign_in_code("a@b.co", &code)).unwrap(),
-        VerifySignInCodeResult::Invalid
-    );
 }
 
 #[test]
