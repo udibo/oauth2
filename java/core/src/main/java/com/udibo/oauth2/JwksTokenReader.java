@@ -38,8 +38,8 @@ import org.jspecify.annotations.Nullable;
  * {@link Builder#cacheMaxAge}, and fetched at most once per {@link Builder#minFetchInterval}, also
  * when a token names an unknown {@code kid}. A failed refresh keeps serving the cached keys until
  * {@link Builder#maxStale} has passed since the last successful fetch; with none cached, or once
- * they are dropped, {@link #getToken} throws {@code temporarily_unavailable}. Neither discovery nor the
- * key request follows a redirect.
+ * they are dropped, {@link #getToken} throws {@code temporarily_unavailable}. Neither discovery nor
+ * the key request follows a redirect.
  *
  * @param <C> the application's client type
  * @param <U> the application's user type
