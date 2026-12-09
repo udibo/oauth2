@@ -31,7 +31,7 @@ pub use base64url::{
 pub(crate) use jwk::Jwk;
 #[cfg(any(feature = "resource", all(test, feature = "client")))]
 pub(crate) use jwk::jwk_thumbprint;
-#[cfg(feature = "test-keys")]
+#[cfg(any(test, feature = "test-keys"))]
 pub use public_key::PrivateKey;
 pub use public_key::{InvalidKeyError, PublicKeyAlgorithm, VerifyingKey};
 pub use seal::{SealKey, derive_seal_key, seal, seal_json, unseal, unseal_json};

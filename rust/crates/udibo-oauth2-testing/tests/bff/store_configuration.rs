@@ -48,8 +48,10 @@ fn instance(fixture: &Fixture) -> App {
                 .with_client_secret(CLIENT_SECRET)
                 .with_redirect_uri(REDIRECT_URI)
                 .with_allow_insecure_endpoints(true)
+                .with_expected_issuer(crate::ISSUER)
                 .with_endpoints(
                     AuthorizationServerEndpoints::new()
+                        .with_jwks(crate::JWKS_URL)
                         .with_authorization(AUTHORIZE_URL)
                         .with_token(TOKEN_URL),
                 ),
@@ -114,7 +116,12 @@ fn refuses_a_client_built_with_the_dpop_option() {
             DirectClientOptions::new(CLIENT_ID, fixture.http.clone())
                 .with_client_secret(CLIENT_SECRET)
                 .with_allow_insecure_endpoints(true)
-                .with_endpoints(AuthorizationServerEndpoints::new().with_token(TOKEN_URL))
+                .with_expected_issuer(crate::ISSUER)
+                .with_endpoints(
+                    AuthorizationServerEndpoints::new()
+                        .with_jwks(crate::JWKS_URL)
+                        .with_token(TOKEN_URL),
+                )
                 .with_dpop(Some(DpopKey::generate().unwrap())),
         )
         .unwrap(),
@@ -132,4 +139,28 @@ fn refuses_a_client_built_with_the_dpop_option() {
         error.to_string().contains("needs a client without DPoP"),
         "{error}"
     );
+}
+
+#[test]
+fn refuses_a_client_that_cannot_verify_id_tokens() {
+    let fixture = fixture();
+    let client = Arc::new(
+        DirectClient::new(
+            DirectClientOptions::new(CLIENT_ID, fixture.http.clone())
+                .with_client_secret(CLIENT_SECRET)
+                .with_allow_insecure_endpoints(true)
+                .with_endpoints(AuthorizationServerEndpoints::new().with_token(TOKEN_URL)),
+        )
+        .unwrap(),
+    );
+    let error = Bff::builder(
+        client,
+        Arc::new(MemorySessionStore::new()),
+        Arc::new(MemoryAuthRequestStorageFactory::new()),
+    )
+    .spawn(thread_spawn())
+    .build()
+    .unwrap_err();
+    assert_eq!(error, BffConfigError::UnverifiedIdTokens);
+    assert!(error.to_string().contains("must be verified"));
 }

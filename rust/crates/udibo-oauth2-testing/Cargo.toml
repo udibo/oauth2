@@ -29,6 +29,7 @@ http-body-util.workspace = true
 tower = { workspace = true, features = ["util"] }
 udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, features = ["bff", "resource", "rust-crypto"] }
 p256.workspace = true
+udibo-oauth2 = { workspace = true, features = ["test-keys"] }
 serde_json.workspace = true
 sha2.workspace = true
 tracing.workspace = true

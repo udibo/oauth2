@@ -23,8 +23,8 @@ use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::bff::{AuthenticatedTestSession, create_authenticated_test_session};
 
 use crate::{
-    App, CLIENT_ID, CLIENT_SECRET, Fixture, ISSUER, REDIRECT_URI, Req, SESSION, Setup, base64url,
-    bearer_user, cookie_value, fixture, fixture_with, test_client, test_user,
+    App, CLIENT_ID, CLIENT_SECRET, Fixture, ISSUER, REDIRECT_URI, Req, SESSION, Setup, bearer_user,
+    cookie_value, fixture, fixture_with, test_client, test_user,
 };
 
 struct Subject(BackchannelLogoutSubject);
@@ -145,12 +145,9 @@ fn id_token_from(issuer: &str) -> String {
         "sub": "user-1",
         "aud": CLIENT_ID,
         "exp": 4_102_444_800_u64,
+        "iat": crate::now_seconds(),
     });
-    format!(
-        "{}.{}.sig",
-        base64url(br#"{"alg":"ES256"}"#),
-        base64url(claims.to_string().as_bytes())
-    )
+    crate::sign_id_token(&claims)
 }
 
 fn id_token(data: &SessionData) -> Option<String> {
@@ -181,12 +178,16 @@ fn replaces_the_sessions_id_token_with_the_one_a_refresh_response_carries() {
     let store = Arc::new(MemorySessionStore::new());
     let app = App::new(refreshing(&fixture, store.clone()).build().unwrap());
     let session = signed_in(&fixture, &app);
-    let seeded = seed_id_token(&store, &session);
+    let mut seeded = stored(&store, &session);
+    seeded.tokens.id_token = Some(fresh_id_token().into());
+    crate::run(store.update(&session, seeded.clone())).unwrap();
+    let fresh = fresh_id_token();
+    let issued = fresh.clone();
     fixture
         .http
-        .tamper_tokens(Some(Arc::new(|grant_type, body| {
+        .tamper_tokens(Some(Arc::new(move |grant_type, body| {
             if grant_type == "refresh_token" {
-                body["id_token"] = Value::from(fresh_id_token());
+                body["id_token"] = Value::from(issued.clone());
             }
         })));
 
@@ -194,7 +195,7 @@ fn replaces_the_sessions_id_token_with_the_one_a_refresh_response_carries() {
 
     let refreshed = stored(&store, &session);
     assert_ne!(access_token(&refreshed), access_token(&seeded));
-    assert_eq!(id_token(&refreshed), Some(fresh_id_token()));
+    assert_eq!(id_token(&refreshed), Some(fresh));
 }
 
 #[test]
@@ -238,6 +239,7 @@ fn accepts_a_refreshed_id_token_from_the_issuer_at_the_origin_resolve_origin_giv
                 .with_client_secret(CLIENT_SECRET)
                 .with_redirect_uri(REDIRECT_URI)
                 .with_issuer(ISSUER)
+                .with_id_token_keys(crate::test_id_token_keys())
                 .with_allow_insecure_endpoints(true),
         )
         .unwrap(),
@@ -254,11 +256,13 @@ fn accepts_a_refreshed_id_token_from_the_issuer_at_the_origin_resolve_origin_giv
             .build()
             .unwrap(),
     );
+    let at_preview_token = id_token_from(PREVIEW);
+    let issued = at_preview_token.clone();
     fixture
         .http
-        .tamper_tokens(Some(Arc::new(|grant_type, body| {
+        .tamper_tokens(Some(Arc::new(move |grant_type, body| {
             if grant_type == "refresh_token" {
-                body["id_token"] = Value::from(id_token_from(PREVIEW));
+                body["id_token"] = Value::from(issued.clone());
             }
         })));
 
@@ -266,5 +270,5 @@ fn accepts_a_refreshed_id_token_from_the_issuer_at_the_origin_resolve_origin_giv
 
     let refreshed = stored(&store, &session);
     assert_ne!(access_token(&refreshed), before);
-    assert_eq!(id_token(&refreshed), Some(id_token_from(PREVIEW)));
+    assert_eq!(id_token(&refreshed), Some(at_preview_token));
 }

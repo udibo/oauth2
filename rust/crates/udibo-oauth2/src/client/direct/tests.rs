@@ -15,6 +15,9 @@ use http::{Response, StatusCode};
 use serde_json::json;
 
 use super::*;
+use crate::client::id_token_keys::tests::{
+    sign_test_id_token, sign_with_other_key, test_jwks, test_key_set,
+};
 use crate::client::{MemoryAuthRequestStorage, MemoryDiscoveryCache, MemoryRefreshTokenStorage};
 use crate::crypto::base64url_decode;
 use crate::transport::{HttpError, HttpLimits};
@@ -192,11 +195,12 @@ impl Setup {
             .with_auth_request_storage(Arc::clone(&self.requests) as Arc<dyn AuthRequestStorage>)
             .with_refresh_token_storage(Arc::clone(&self.refresh) as Arc<dyn RefreshTokenStorage>)
             .with_token_storage(Arc::clone(&self.tokens) as Arc<dyn TokenStorage>)
+            .with_id_token_keys(test_key_set())
     }
 
     fn endpoints(&self) -> DirectClient {
         DirectClient::new(
-            self.options().with_endpoints(
+            self.options().with_expected_issuer(ISSUER).with_endpoints(
                 AuthorizationServerEndpoints::new()
                     .with_authorization(AUTHORIZE)
                     .with_token(TOKEN),
@@ -265,6 +269,7 @@ fn refuses_an_unusable_configuration() {
             setup
                 .options()
                 .with_issuer(ISSUER)
+                .with_expected_issuer(ISSUER)
                 .with_endpoints(endpoints(TOKEN))
         )
         .contains("not both")
@@ -290,6 +295,7 @@ fn refuses_an_unusable_configuration() {
         refused(
             setup
                 .options()
+                .with_expected_issuer(ISSUER)
                 .with_endpoints(endpoints("http://auth.example/token"))
         )
         .contains("must use https")
@@ -298,6 +304,7 @@ fn refuses_an_unusable_configuration() {
         refused(
             setup
                 .options()
+                .with_expected_issuer(ISSUER)
                 .with_endpoints(endpoints("javascript:alert(1)"))
         )
         .contains("must use https")
@@ -309,12 +316,21 @@ fn refuses_an_unusable_configuration() {
         "http://127.0.0.2/token",
         "http://[::1]/token",
     ] {
-        assert!(DirectClient::new(setup.options().with_endpoints(endpoints(loopback))).is_ok());
+        assert!(
+            DirectClient::new(
+                setup
+                    .options()
+                    .with_expected_issuer(ISSUER)
+                    .with_endpoints(endpoints(loopback))
+            )
+            .is_ok()
+        );
     }
     assert!(
         DirectClient::new(
             setup
                 .options()
+                .with_expected_issuer(ISSUER)
                 .with_endpoints(endpoints("http://idp:9000/token"))
                 .with_allow_insecure_endpoints(true)
         )
@@ -331,6 +347,7 @@ fn login_builds_a_pkce_authorize_url_and_stores_the_request() {
             .with_scope("openid read")
             .with_authorization_param("audience", "api")
             .with_authorization_param("prompt", "none")
+            .with_expected_issuer(ISSUER)
             .with_endpoints(
                 AuthorizationServerEndpoints::new()
                     .with_authorization(format!("{AUTHORIZE}?tenant=a&STATE=x&client_id=evil")),
@@ -414,6 +431,8 @@ fn login_refuses_owned_parameters_and_a_missing_store() {
 
     let bare = DirectClient::new(
         DirectClientOptions::new("app", Arc::clone(&setup.http) as Arc<dyn HttpClient>)
+            .with_id_token_keys(test_key_set())
+            .with_expected_issuer(ISSUER)
             .with_endpoints(AuthorizationServerEndpoints::new().with_authorization(AUTHORIZE)),
     )
     .unwrap();
@@ -818,6 +837,7 @@ fn a_client_secret_post_client_sends_its_credentials_in_the_body() {
             .options()
             .with_client_secret("s3cret")
             .with_token_endpoint_auth_method(TokenEndpointAuthMethod::ClientSecretPost)
+            .with_expected_issuer(ISSUER)
             .with_endpoints(
                 AuthorizationServerEndpoints::new()
                     .with_token(TOKEN)
@@ -859,6 +879,7 @@ fn a_confidential_client_authenticates_with_basic_and_gets_client_credentials() 
             .options()
             .with_client_secret("s3cret")
             .with_scope("jobs")
+            .with_expected_issuer(ISSUER)
             .with_endpoints(AuthorizationServerEndpoints::new().with_token(TOKEN)),
     )
     .unwrap();
@@ -938,7 +959,7 @@ fn maps_token_endpoint_failures() {
         Some("could not reach the token endpoint (request failed: reset)")
     );
     assert_eq!(setup.http.sent().len(), 5);
-    let missing = DirectClient::new(setup.options()).unwrap();
+    let missing = DirectClient::new(setup.options().with_expected_issuer(ISSUER)).unwrap();
     assert!(
         block_on(missing.exchange_refresh_token("r", &RefreshExchangeOptions::new()))
             .unwrap_err()
@@ -1115,6 +1136,7 @@ fn dpop_retries_with_the_servers_nonce_and_binds_requests() {
             .options()
             .with_client_secret("s3cret")
             .with_dpop(None)
+            .with_expected_issuer(ISSUER)
             .with_endpoints(AuthorizationServerEndpoints::new().with_token(TOKEN)),
     )
     .unwrap();
@@ -1193,7 +1215,13 @@ fn full_endpoints() -> AuthorizationServerEndpoints {
 }
 
 fn full(setup: &Setup) -> DirectClient {
-    DirectClient::new(setup.options().with_endpoints(full_endpoints())).unwrap()
+    DirectClient::new(
+        setup
+            .options()
+            .with_expected_issuer(ISSUER)
+            .with_endpoints(full_endpoints()),
+    )
+    .unwrap()
 }
 
 fn confidential(setup: &Setup) -> DirectClient {
@@ -1201,6 +1229,7 @@ fn confidential(setup: &Setup) -> DirectClient {
         setup
             .options()
             .with_client_secret("s3cret")
+            .with_expected_issuer(ISSUER)
             .with_endpoints(full_endpoints()),
     )
     .unwrap()
@@ -1217,10 +1246,7 @@ fn no_sleep() -> (PollDeviceTokenOptions, Arc<Mutex<Vec<Duration>>>) {
 }
 
 fn id_token(claims: &Value) -> String {
-    format!(
-        "e30.{}.sig",
-        crate::crypto::base64url_encode(claims.to_string().as_bytes())
-    )
+    sign_test_id_token(claims)
 }
 
 #[test]
@@ -1230,6 +1256,7 @@ fn the_device_flow_polls_until_approved() {
         setup
             .options()
             .with_scope("tv")
+            .with_expected_issuer(ISSUER)
             .with_endpoints(full_endpoints()),
     )
     .unwrap();
@@ -1510,10 +1537,16 @@ fn renew_session_refreshes_quietly() {
 #[test]
 fn logout_revokes_clears_and_returns_the_end_session_url() {
     let setup = Setup::new();
-    let client = DirectClient::new(setup.options().with_endpoints(full_endpoints())).unwrap();
+    let client = DirectClient::new(
+        setup
+            .options()
+            .with_expected_issuer(ISSUER)
+            .with_endpoints(full_endpoints()),
+    )
+    .unwrap();
     let state = sign_in(&client, "/");
     let mut body = token("access", Some("refresh"));
-    let hint = id_token(&json!({"aud": "app", "exp": 1_700_000_060}));
+    let hint = id_token(&valid_id_token());
     body["id_token"] = json!(hint);
     setup.http.json(TOKEN, 200, body);
     block_on(client.handle_authorization_callback(
@@ -1635,6 +1668,7 @@ fn fetch_retries_a_dpop_nonce_challenge() {
         setup
             .options()
             .with_dpop(None)
+            .with_expected_issuer(ISSUER)
             .with_endpoints(full_endpoints()),
     )
     .unwrap();
@@ -1853,7 +1887,13 @@ fn exchanging(
 }
 
 fn valid_id_token() -> Value {
-    json!({"iss": ISSUER, "aud": "app", "sub": "user-1", "exp": 1_700_000_060})
+    json!({
+        "iss": ISSUER,
+        "aud": "app",
+        "sub": "user-1",
+        "exp": 1_700_000_060,
+        "iat": 1_700_000_000,
+    })
 }
 
 fn with_claim(name: &str, value: Value) -> Value {
@@ -1871,11 +1911,30 @@ fn issuer_client(setup: &Setup) -> DirectClient {
     setup.issuer()
 }
 
+fn rejection(error: &OAuth2Error) -> &IdTokenRejected {
+    std::error::Error::source(error)
+        .and_then(|source| source.downcast_ref::<IdTokenRejected>())
+        .unwrap_or_else(|| panic!("not an ID token refusal: {error:?}"))
+}
+
 fn refused_id_token(result: Result<ExchangeResult, OAuth2Error>, problem: &str) {
     let error = result.unwrap_err();
     assert_eq!(error.code(), ErrorCode::Server);
-    let description = error.description().unwrap_or_default();
-    assert!(description.contains(problem), "{description}");
+    assert_eq!(error.description(), Some(ID_TOKEN_REFUSED));
+    let reason = rejection(&error).message();
+    assert!(reason.contains(problem), "{reason}");
+}
+
+fn exchanging_raw(
+    setup: &Setup,
+    client: &DirectClient,
+    id_token: &str,
+) -> Result<ExchangeResult, OAuth2Error> {
+    let state = sign_in(client, "/");
+    let mut body = token("access", None);
+    body["id_token"] = json!(id_token);
+    setup.http.json(TOKEN, 200, body);
+    block_on(client.exchange_authorization_code("c", &state, &ExchangeOptions::new()))
 }
 
 #[test]
@@ -1890,7 +1949,10 @@ fn an_id_token_for_this_client_from_the_issuer_that_has_not_expired_is_accepted(
         &with_claim("aud", json!(["api", "app"])),
         None,
     )
-    .unwrap();
+    .unwrap_err();
+    let mut two = with_claim("aud", json!(["api", "app"]));
+    two["azp"] = json!("app");
+    exchanging(&setup, &client, &two, None).unwrap();
 }
 
 #[test]
@@ -1904,7 +1966,7 @@ fn an_id_token_whose_aud_does_not_include_this_client_is_refused() {
             &with_claim("aud", json!(["api", "other"])),
             None,
         ),
-        "aud does not include this client",
+        "does not include clientId \"app\"",
     );
 }
 
@@ -1919,7 +1981,7 @@ fn an_id_token_from_another_issuer_is_refused() {
             &with_claim("iss", json!("https://evil.example")),
             None,
         ),
-        "iss is not the issuer",
+        "the expected issuer is \"https://auth.example\"",
     );
 }
 
@@ -1937,16 +1999,19 @@ fn the_issuer_at_the_login_origin_is_accepted() {
 }
 
 #[test]
-fn no_iss_is_checked_when_the_client_knows_no_issuer() {
+fn a_client_with_endpoints_holds_iss_to_the_expected_issuer() {
     let setup = Setup::new();
     let client = setup.endpoints();
-    exchanging(
-        &setup,
-        &client,
-        &with_claim("iss", json!("https://elsewhere.example")),
-        None,
-    )
-    .unwrap();
+    exchanging(&setup, &client, &valid_id_token(), None).unwrap();
+    refused_id_token(
+        exchanging(
+            &setup,
+            &client,
+            &with_claim("iss", json!("https://elsewhere.example")),
+            None,
+        ),
+        "the expected issuer is \"https://auth.example\"",
+    );
 }
 
 #[test]
@@ -1964,30 +2029,243 @@ fn an_id_token_past_exp_by_the_clock_tolerance_or_without_exp_is_refused() {
         exchanging(
             &setup,
             &client,
-            &with_claim("exp", json!(1_700_000_000 - 120)),
+            &with_claim("exp", json!(1_700_000_000 - 121)),
             None,
         ),
-        "has expired",
+        "expired",
     );
     let mut without_exp = valid_id_token();
     without_exp.as_object_mut().unwrap().remove("exp");
     refused_id_token(
         exchanging(&setup, &client, &without_exp, None),
-        "has expired",
+        "no \"exp\" claim",
     );
 }
 
 #[test]
-fn an_id_token_that_is_not_a_jwt_is_refused() {
+fn an_id_token_that_is_not_a_signed_jwt_is_refused() {
     let setup = Setup::new();
     let client = setup.endpoints();
+    refused_id_token(
+        exchanging_raw(&setup, &client, "not-a-jwt"),
+        "alg is not allowed",
+    );
+    let unsigned = format!(
+        "{}.{}.",
+        crate::crypto::base64url_encode(br#"{"alg":"none"}"#),
+        crate::crypto::base64url_encode(valid_id_token().to_string().as_bytes())
+    );
+    refused_id_token(
+        exchanging_raw(&setup, &client, &unsigned),
+        "alg is not allowed",
+    );
+    refused_id_token(
+        exchanging_raw(&setup, &client, &sign_with_other_key(&valid_id_token())),
+        "signature did not verify",
+    );
     let state = sign_in(&client, "/");
     let mut body = token("access", None);
-    body["id_token"] = json!("not-a-jwt");
+    body["id_token"] = json!(7);
     setup.http.json(TOKEN, 200, body);
     refused_id_token(
         block_on(client.exchange_authorization_code("c", &state, &ExchangeOptions::new())),
-        "not a JWT with a JSON object payload",
+        "not a string",
+    );
+}
+
+#[test]
+fn an_empty_id_token_is_treated_as_absent() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let exchanged = exchanging_raw(&setup, &client, "").unwrap();
+    assert!(exchanged.tokens.id_token.is_none());
+}
+
+#[test]
+fn an_alg_the_metadata_does_not_list_is_refused() {
+    let setup = Setup::new();
+    setup.discovers(json!({
+        "issuer": ISSUER,
+        "authorization_endpoint": AUTHORIZE,
+        "token_endpoint": TOKEN,
+        "id_token_signing_alg_values_supported": ["RS256"],
+    }));
+    let client = setup.issuer();
+    refused_id_token(
+        exchanging(&setup, &client, &valid_id_token(), None),
+        "alg is not allowed",
+    );
+}
+
+#[test]
+fn keys_are_fetched_from_the_discovered_jwks_uri() {
+    let setup = Setup::new();
+    setup.discovers(json!({
+        "issuer": ISSUER,
+        "authorization_endpoint": AUTHORIZE,
+        "token_endpoint": TOKEN,
+        "jwks_uri": "https://auth.example/jwks",
+    }));
+    let client = DirectClient::new(
+        setup
+            .options()
+            .with_id_token_keys(Arc::new(IdTokenKeySet::new(
+                Arc::clone(&setup.http) as Arc<dyn HttpClient>
+            )))
+            .with_issuer(ISSUER),
+    )
+    .unwrap();
+    setup
+        .http
+        .json("https://auth.example/jwks", 200, test_jwks());
+    exchanging(&setup, &client, &valid_id_token(), None).unwrap();
+    exchanging(&setup, &client, &valid_id_token(), None).unwrap();
+    let fetches = setup
+        .http
+        .sent()
+        .iter()
+        .filter(|sent| sent.method == Method::GET && sent.header("accept").is_some())
+        .count();
+    assert!(fetches >= 1);
+}
+
+#[test]
+fn an_issuer_that_publishes_no_jwks_uri_cannot_have_its_id_tokens_verified() {
+    let setup = Setup::new();
+    setup.discovers(json!({
+        "issuer": ISSUER,
+        "authorization_endpoint": AUTHORIZE,
+        "token_endpoint": TOKEN,
+    }));
+    let client = DirectClient::new(
+        DirectClientOptions::new("app", Arc::clone(&setup.http) as Arc<dyn HttpClient>)
+            .with_clock(Arc::clone(&setup.clock) as Arc<dyn Clock>)
+            .with_redirect_uri(REDIRECT)
+            .with_auth_request_storage(Arc::clone(&setup.requests) as Arc<dyn AuthRequestStorage>)
+            .with_issuer(ISSUER),
+    )
+    .unwrap();
+    assert!(client.verifies_id_tokens());
+    let error = exchanging(&setup, &client, &valid_id_token(), None).unwrap_err();
+    assert_eq!(rejection(&error).kind(), IdTokenRejectedKind::NoKeySource);
+}
+
+#[test]
+fn a_token_only_client_without_keys_refuses_an_id_token() {
+    let setup = Setup::new();
+    let client = DirectClient::new(
+        DirectClientOptions::new("app", Arc::clone(&setup.http) as Arc<dyn HttpClient>)
+            .with_client_secret("s")
+            .with_endpoints(AuthorizationServerEndpoints::new().with_token(TOKEN)),
+    )
+    .unwrap();
+    assert!(!client.verifies_id_tokens());
+    let mut body = token("access", None);
+    body["id_token"] = json!(id_token(&valid_id_token()));
+    setup.http.json(TOKEN, 200, body);
+    let error = block_on(client.get_client_credentials_token(None)).unwrap_err();
+    assert_eq!(rejection(&error).kind(), IdTokenRejectedKind::NoKeySource);
+    setup.http.json(TOKEN, 200, token("access", None));
+    block_on(client.get_client_credentials_token(None)).unwrap();
+    let error = block_on(client.verify_id_token("x")).unwrap_err();
+    assert_eq!(rejection(&error).kind(), IdTokenRejectedKind::NoKeySource);
+}
+
+#[test]
+fn verify_id_token_checks_a_token_from_any_source() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let claims = block_on(client.verify_id_token(&id_token(&valid_id_token()))).unwrap();
+    assert_eq!(claims["sub"], "user-1");
+    let error =
+        block_on(client.verify_id_token(&id_token(&with_claim("aud", json!("x"))))).unwrap_err();
+    assert!(rejection(&error).message().contains("\"aud\""));
+}
+
+#[test]
+fn the_id_token_azp_and_clock_tolerance_are_settable() {
+    let setup = Setup::new();
+    let client = DirectClient::new(
+        setup
+            .options()
+            .with_expected_issuer(ISSUER)
+            .with_id_token_azp(AzpPolicy::Ignore)
+            .with_id_token_clock_tolerance(Duration::from_secs(600))
+            .with_endpoints(full_endpoints()),
+    )
+    .unwrap();
+    let mut claims = with_claim("azp", json!("other"));
+    claims["exp"] = json!(1_700_000_000 - 500);
+    block_on(client.verify_id_token(&id_token(&claims))).unwrap();
+}
+
+#[test]
+fn id_token_settings_are_checked_at_construction() {
+    let setup = Setup::new();
+    let authorize = || AuthorizationServerEndpoints::new().with_authorization(AUTHORIZE);
+    let bare = || DirectClientOptions::new("app", Arc::clone(&setup.http) as Arc<dyn HttpClient>);
+    assert!(refused(bare().with_endpoints(authorize())).contains("must be verified"));
+    assert!(
+        refused(
+            bare().with_endpoints(
+                AuthorizationServerEndpoints::new()
+                    .with_device_authorization("https://auth.example/device")
+            )
+        )
+        .contains("must be verified")
+    );
+    assert!(
+        refused(bare().with_endpoints(authorize().with_jwks("https://auth.example/jwks")))
+            .contains("needs expected_issuer")
+    );
+    assert!(
+        refused(
+            bare()
+                .with_id_token_keys(test_key_set())
+                .with_endpoints(authorize())
+        )
+        .contains("needs expected_issuer")
+    );
+    assert!(
+        refused(bare().with_issuer(ISSUER).with_expected_issuer(ISSUER))
+            .contains("expected_issuer only with endpoints")
+    );
+    assert!(
+        refused(
+            bare()
+                .with_expected_issuer(ISSUER)
+                .with_id_token_keys(test_key_set())
+                .with_endpoints(authorize().with_jwks("https://auth.example/jwks"))
+        )
+        .contains("not both")
+    );
+    let fetching = Arc::new(IdTokenKeySet::new(
+        Arc::clone(&setup.http) as Arc<dyn HttpClient>
+    ));
+    assert!(
+        refused(
+            bare()
+                .with_expected_issuer(ISSUER)
+                .with_id_token_keys(Arc::clone(&fetching))
+                .with_endpoints(authorize())
+        )
+        .contains("need a jwks_uri")
+    );
+    let client = DirectClient::new(
+        bare()
+            .with_expected_issuer(ISSUER)
+            .with_id_token_keys(fetching)
+            .with_endpoints(authorize().with_jwks("https://auth.example/jwks")),
+    )
+    .unwrap();
+    assert!(client.verifies_id_tokens());
+    assert!(
+        refused(
+            bare()
+                .with_expected_issuer(ISSUER)
+                .with_endpoints(authorize().with_jwks("http://evil.example/jwks"))
+        )
+        .contains("endpoints.jwks")
     );
 }
 
@@ -2003,15 +2281,54 @@ fn a_refreshed_id_token_from_another_issuer_is_refused_even_at_the_session_origi
             "r",
             &RefreshExchangeOptions::new().with_origin("https://preview.example"),
         )),
-        "iss is not the issuer",
+        "the expected issuer",
     );
     let mut body = token("access", None);
     body["id_token"] = json!(id_token(&with_claim("aud", json!("other"))));
     setup.http.json(TOKEN, 200, body);
     refused_id_token(
         block_on(client.exchange_refresh_token("r", &RefreshExchangeOptions::new())),
-        "aud does not include this client",
+        "does not include clientId",
     );
+}
+
+#[test]
+fn a_refreshed_id_token_must_keep_the_original_iss_and_sub() {
+    let setup = Setup::new();
+    let client = issuer_client(&setup);
+    let original = id_token(&valid_id_token());
+    let mut body = token("access", None);
+    body["id_token"] = json!(id_token(&with_claim("sub", json!("user-2"))));
+    setup.http.json(TOKEN, 200, body);
+    refused_id_token(
+        block_on(client.exchange_refresh_token(
+            "r",
+            &RefreshExchangeOptions::new().with_id_token(original.clone()),
+        )),
+        "original \"iss\" and \"sub\"",
+    );
+    let mut body = token("access", None);
+    body["id_token"] = json!(id_token(&valid_id_token()));
+    setup.http.json(TOKEN, 200, body);
+    block_on(
+        client.exchange_refresh_token("r", &RefreshExchangeOptions::new().with_id_token(original)),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_stored_session_refresh_holds_the_new_id_token_to_the_stored_one() {
+    let setup = Setup::new();
+    let client = issuer_client(&setup);
+    let mut bundle = TokenBundle::new("old");
+    bundle.id_token = Some(SecretString::from(id_token(&valid_id_token())));
+    block_on(setup.tokens.set(bundle)).unwrap();
+    block_on(setup.refresh.set(SecretString::from("r"))).unwrap();
+    let mut body = token("access", Some("r2"));
+    body["id_token"] = json!(id_token(&with_claim("sub", json!("user-2"))));
+    setup.http.json(TOKEN, 200, body);
+    let error = block_on(client.refresh()).unwrap_err();
+    assert!(rejection(&error).message().contains("original"));
 }
 
 #[test]

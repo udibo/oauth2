@@ -266,8 +266,10 @@ fn derives_redirect_uri_from_the_callback_path_at_authorize_and_matches_it_at_ex
             DirectClientOptions::new(CLIENT_ID, fixture.http.clone())
                 .with_client_secret(CLIENT_SECRET)
                 .with_allow_insecure_endpoints(true)
+                .with_expected_issuer(crate::ISSUER)
                 .with_endpoints(
                     AuthorizationServerEndpoints::new()
+                        .with_jwks(crate::JWKS_URL)
                         .with_authorization(AUTHORIZE_URL)
                         .with_token(TOKEN_URL)
                         .with_revocation(REVOKE_URL),

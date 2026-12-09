@@ -697,21 +697,14 @@ fn keeps_the_session_held_at_login_when_max_age_refuses_a_cookie_less_callback()
     let store = LiveStore::new();
     let app = live_app(&fixture, &store);
     let earlier = sign_in(&app, &fixture);
-    let stale_id_token = format!(
-        "{}.{}.sig",
-        base64url(br#"{"alg":"ES256"}"#),
-        base64url(
-            serde_json::json!({
-                "iss": ISSUER,
-                "sub": "user-1",
-                "aud": crate::CLIENT_ID,
-                "exp": now_seconds() + 3600,
-                "auth_time": now_seconds() - 3600,
-            })
-            .to_string()
-            .as_bytes()
-        )
-    );
+    let stale_id_token = crate::sign_id_token(&serde_json::json!({
+        "iss": ISSUER,
+        "sub": "user-1",
+        "aud": crate::CLIENT_ID,
+        "exp": now_seconds() + 3600,
+        "iat": now_seconds(),
+        "auth_time": now_seconds() - 3600,
+    }));
     let refusing = App::new(
         fixture
             .setup(Setup {

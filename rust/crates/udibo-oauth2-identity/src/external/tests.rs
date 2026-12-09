@@ -89,7 +89,7 @@ fn assert_connector_limits(http: &FakeHttp) {
             sent.url
         );
         let expected = if sent.url.ends_with("/jwks") || sent.url.ends_with("/auth/keys") {
-            crate::external::id_token_keys::MAX_JWKS_BYTES
+            udibo_oauth2::client::MAX_JWKS_BYTES
         } else {
             LIMIT
         };
@@ -247,7 +247,7 @@ mod response_limit {
                 200,
                 Some("application/json"),
                 json_of_size(
-                    crate::external::id_token_keys::MAX_JWKS_BYTES + 1,
+                    udibo_oauth2::client::MAX_JWKS_BYTES + 1,
                     json!({ "keys": [] }),
                 ),
             ),
@@ -269,7 +269,7 @@ mod response_limit {
         assert!(
             error.message().contains(&format!(
                 "Apple's JWKS endpoint response exceeded {} bytes",
-                crate::external::id_token_keys::MAX_JWKS_BYTES
+                udibo_oauth2::client::MAX_JWKS_BYTES
             )),
             "{}",
             error.message()

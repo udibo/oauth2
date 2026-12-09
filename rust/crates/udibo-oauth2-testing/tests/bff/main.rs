@@ -60,6 +60,7 @@ use udibo_oauth2::bff::{
 };
 use udibo_oauth2::client::{AuthorizationServerEndpoints, DirectClient, DirectClientOptions};
 use udibo_oauth2::clock::Clock;
+use udibo_oauth2::crypto::{PrivateKey, PublicKeyAlgorithm};
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
@@ -77,6 +78,32 @@ pub(crate) const ISSUER: &str = "http://localhost";
 pub(crate) const TOKEN_URL: &str = "http://localhost/token";
 pub(crate) const AUTHORIZE_URL: &str = "http://localhost/authorize";
 pub(crate) const REVOKE_URL: &str = "http://localhost/revoke";
+pub(crate) const JWKS_URL: &str = "http://localhost/jwks";
+
+fn test_signing_key() -> &'static PrivateKey {
+    static KEY: std::sync::OnceLock<PrivateKey> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| PrivateKey::generate(PublicKeyAlgorithm::Es256).unwrap())
+}
+
+/// Fixed keys holding only the key [`sign_id_token`] signs with.
+pub(crate) fn test_id_token_keys() -> Arc<udibo_oauth2::client::IdTokenKeySet> {
+    let jwk = Value::Object(test_signing_key().public_jwk());
+    Arc::new(
+        udibo_oauth2::client::IdTokenKeySet::from_jwks(&serde_json::json!({ "keys": [jwk] }))
+            .unwrap(),
+    )
+}
+
+/// `claims` as an ES256 ID token signed by a key the embedded JWKS lists.
+pub(crate) fn sign_id_token(claims: &Value) -> String {
+    let input = format!(
+        "{}.{}",
+        base64url(br#"{"alg":"ES256"}"#),
+        base64url(claims.to_string().as_bytes())
+    );
+    let signature = test_signing_key().sign(input.as_bytes()).unwrap();
+    format!("{input}.{}", base64url(&signature))
+}
 pub(crate) const REDIRECT_URI: &str = "http://localhost/auth/callback";
 pub(crate) const CLIENT_ID: &str = "bff-client";
 pub(crate) const CLIENT_SECRET: &str = "shh";
@@ -184,6 +211,7 @@ pub(crate) trait Endpoints: Send + Sync {
     async fn token(&self, request: &Request) -> Response;
     async fn revoke(&self, request: &Request) -> Response;
     async fn metadata(&self, request: &Request) -> Response;
+    async fn jwks(&self, request: &Request) -> Response;
     async fn authorize(&self, request: &Request, signed_in: &SignedIn) -> Response;
 }
 
@@ -202,6 +230,10 @@ where
 
     async fn metadata(&self, request: &Request) -> Response {
         self.handle_metadata_request(request).await
+    }
+
+    async fn jwks(&self, request: &Request) -> Response {
+        self.handle_jwks_request(request).await
     }
 
     async fn authorize(&self, request: &Request, signed_in: &SignedIn) -> Response {
@@ -338,6 +370,17 @@ impl HttpClient for Embedded {
                 }
             }
             "/revoke" => server.revoke(&request).await,
+            "/jwks" => {
+                let (mut parts, bytes) = server.jwks(&request).await.into_parts();
+                let mut keys = serde_json::from_slice::<Value>(&bytes)
+                    .ok()
+                    .and_then(|jwks| jwks.get("keys").and_then(Value::as_array).cloned())
+                    .unwrap_or_default();
+                keys.push(Value::Object(test_signing_key().public_jwk()));
+                parts.status = StatusCode::OK;
+                let jwks = serde_json::json!({ "keys": keys });
+                http::Response::from_parts(parts, Bytes::from(serde_json::to_vec(&jwks).unwrap()))
+            }
             "/.well-known/oauth-authorization-server" | "/.well-known/openid-configuration" => {
                 server.metadata(&request).await
             }
@@ -465,8 +508,10 @@ pub(crate) fn fixture_with_refresh(
                 .with_client_secret(CLIENT_SECRET)
                 .with_redirect_uri(REDIRECT_URI)
                 .with_allow_insecure_endpoints(true)
+                .with_expected_issuer(crate::ISSUER)
                 .with_endpoints(
                     AuthorizationServerEndpoints::new()
+                        .with_jwks(crate::JWKS_URL)
                         .with_authorization(AUTHORIZE_URL)
                         .with_token(TOKEN_URL)
                         .with_revocation(REVOKE_URL),
@@ -543,10 +588,12 @@ impl Fixture {
                     .with_client_secret(CLIENT_SECRET)
                     .with_redirect_uri(REDIRECT_URI)
                     .with_allow_insecure_endpoints(true)
+                    .with_expected_issuer(ISSUER)
                     .with_endpoints(
                         AuthorizationServerEndpoints::new()
                             .with_authorization(AUTHORIZE_URL)
-                            .with_token(TOKEN_URL),
+                            .with_token(TOKEN_URL)
+                            .with_jwks(JWKS_URL),
                     ),
             )
             .unwrap(),
@@ -560,8 +607,10 @@ impl Fixture {
         let mut options = DirectClientOptions::new(CLIENT_ID, self.http.clone())
             .with_client_secret(CLIENT_SECRET)
             .with_allow_insecure_endpoints(true)
+            .with_expected_issuer(crate::ISSUER)
             .with_endpoints(
                 AuthorizationServerEndpoints::new()
+                    .with_jwks(crate::JWKS_URL)
                     .with_authorization(AUTHORIZE_URL)
                     .with_token(TOKEN_URL)
                     .with_revocation(REVOKE_URL)
@@ -1029,6 +1078,24 @@ pub(crate) fn sized_jwt(alg: Alg, claims: &Value) -> String {
     )
 }
 
+/// An ES256 ID token from [`ISSUER`] that the embedded JWKS verifies,
+/// padded with a `pad` claim to at least the length of `claims` signed with
+/// `alg`, so the session holds as many bytes as it would then.
+fn sized_id_token(alg: Alg, mut claims: Value) -> String {
+    let target = sized_jwt(alg, &claims).len();
+    claims["iss"] = Value::from(ISSUER);
+    let header_length = base64url(br#"{"alg":"ES256"}"#).len();
+    let mut pad = String::new();
+    loop {
+        claims["pad"] = Value::from(pad.clone());
+        let length = header_length + 1 + base64url(claims.to_string().as_bytes()).len() + 1 + 86;
+        if length >= target {
+            return sign_id_token(&claims);
+        }
+        pad.push('p');
+    }
+}
+
 pub(crate) struct SizedTokens {
     pub(crate) access_token: String,
     pub(crate) id_token: String,
@@ -1053,9 +1120,9 @@ pub(crate) fn sized_tokens(alg: Alg) -> SizedTokens {
                 "jti": random_id(),
             }),
         ),
-        id_token: sized_jwt(
+        id_token: sized_id_token(
             alg,
-            &serde_json::json!({
+            serde_json::json!({
                 "iss": "https://auth.example.com",
                 "sub": "9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79",
                 "iat": iat,

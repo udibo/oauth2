@@ -2,6 +2,10 @@ use futures_executor::block_on;
 use serde_json::json;
 use udibo_oauth2::crypto::base64url_encode;
 
+use std::time::Duration;
+
+use udibo_oauth2::client::{MAX_JWKS_KEYS, UNKNOWN_KID_REFETCH_INTERVAL};
+
 use super::*;
 use crate::external::test_support::{
     FakeHttp, json as reply_json, respond, sign_test_id_token, test_jwks,
@@ -184,14 +188,6 @@ fn refuses_a_key_set_over_the_key_cap() {
     );
     let error = refused(&keys, &sign_test_id_token(&json!({ "sub": "a" })));
     assert!(error.message().contains("more than 128 keys"));
-}
-
-#[test]
-fn measures_an_rsa_modulus_in_bits() {
-    assert_eq!(rsa_modulus_bits(&base64url_encode(&[0, 0x80, 0])), 16);
-    assert_eq!(rsa_modulus_bits(&base64url_encode(&[0x01, 0])), 9);
-    assert_eq!(rsa_modulus_bits(&base64url_encode(&[0; 4])), 0);
-    assert_eq!(rsa_modulus_bits("not base64!"), 0);
 }
 
 #[test]
