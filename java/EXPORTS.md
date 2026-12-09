@@ -628,12 +628,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `HonoBffPaths` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `HonoBffResourceServer` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `SessionCookieTooLargeError` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `AuthRequestCookieOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `AuthRequestStorageFactory` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `EncryptedCookieAuthRequestStorage` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `encryptedCookieAuthRequestStorage` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `EncryptedCookieAuthRequestStorageOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `MemoryAuthRequestStorageFactory` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `AuthRequestCookieOptions` | bff.CookieOptions (record: name, path, secure, sameSite, domain) | Available |
+| `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
+| `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage (builder(secret)...build()) | Available |
+| `encryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage.builder(secret) | Available |
+| `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock) | Available |
+| `MemoryAuthRequestStorageFactory` | bff.AuthRequestStorageFactory.memory() | Available |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `HonoBffProxyOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `BackchannelLogoutStore` | bff.BackchannelLogoutStore (a SessionStore subinterface: destroyByLogout(LogoutCriteria)) | Available |
@@ -974,8 +974,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `DEFAULT_MAX_RETURN_TO_LENGTH` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `SafeReturnToOptions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `safeReturnTo` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `LoginContinuationOptions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `loginContinuation` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `DEFAULT_MAX_RETURN_TO_LENGTH` | ReturnTo.DEFAULT_MAX_LENGTH | Available |
+| `SafeReturnToOptions` | ReturnTo.safe(String, String, int) (maxLength is an argument) | Available |
+| `safeReturnTo` | ReturnTo.safe(String), safe(String, String) and safe(String, String, int) | Available |
+| `LoginContinuationOptions` | LoginContinuationOptions (record with DEFAULTS and with* methods) | Available |
+| `loginContinuation` | ReturnTo.loginContinuation(String, LoginContinuationOptions) (an endpoint the URL parser refuses starts a fresh login, as in Rust) | Available |
