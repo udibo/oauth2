@@ -197,15 +197,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
 | `ClientService` | ClientService (interface; methods throw Exception) | Available |
-| `AuthorizationCodeServiceDefaults` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationCodeServiceDefaults` | AuthorizationCodeService default methods | Available |
 | `authorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeServiceDefaultsOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationCodeService` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationCodeServiceDefaultsOptions` | AuthorizationCodeService.lifetime() and clock() | Available |
+| `AuthorizationCodeService` | AuthorizationCodeService (interface; generateCode, expiresAt, lifetime and clock have defaults) | Available |
 | `DeviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DeviceAuthorizationService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `deviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `UserService` | UserService (interface; methods throw Exception) | Available |
-| `AuthorizationCode` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationCode` | AuthorizationCode (record with a builder; code is a Secret) | Available |
 | `AuthorizeParameters` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationRequest` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -827,8 +827,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
 | `ManualClock` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationCodeService` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationCodeServiceOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `MemoryAuthorizationCodeService` | udibo-oauth2-testing: testing.MemoryAuthorizationCodeService | Available |
+| `MemoryAuthorizationCodeServiceOptions` | MemoryAuthorizationCodeService.create(Clock, Duration) | Available |
 | `MemoryClientService` | udibo-oauth2-testing: testing.MemoryClientService | Available |
 | `MemoryClientServiceOptions` | MemoryClientService.create(UserService) and register(client, secret, userId) | Available |
 | `MemoryDeviceAuthorizationService` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
@@ -902,8 +902,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runTokenReaderContractTests` | udibo-oauth2-testing: implement testing.contract.TokenReaderContract (JUnit test interface) | Available |
 | `TokenReaderContractFixture` | TokenReaderContract.Fixture (record) | Available |
 | `TokenReaderContractOptions` | TokenReaderContract.newFixture() | Available |
-| `AuthorizationCodeServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runAuthorizationCodeServiceContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `AuthorizationCodeServiceContractOptions` | AuthorizationCodeServiceContract.newService(), client(), user(), supportedResource() and supportsActor() | Available |
+| `runAuthorizationCodeServiceContractTests` | udibo-oauth2-testing: implement testing.contract.AuthorizationCodeServiceContract (JUnit test interface) | Available |
 | `DeviceAuthorizationServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runDeviceAuthorizationServiceContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `MfaStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
