@@ -358,6 +358,12 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
     // Java has no Hono or Express; the servlet serves every endpoint at its default path.
     return ["servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks", "Language-specific"];
   }
+  if (/\/(hono|express)\/log$/.test(specifier)) {
+    if (name === "redactedRequestTarget") return ["servlet.RequestLogFilter.redactedRequestTarget(url)", "Available"];
+    if (name === "requestLogger") {
+      return ["servlet.RequestLogFilter (udibo-oauth2-servlet): new RequestLogFilter() logs through System.Logger; new RequestLogFilter(sink) takes a Consumer<String>", "Language-specific"];
+    }
+  }
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Pending", issue(744)];
   if (specifier.includes("/testing/contract")) return ["Pending", issue(737)];
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];

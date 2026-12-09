@@ -678,8 +678,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `redactedRequestTarget` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `requestLogger` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
+| `redactedRequestTarget` | servlet.RequestLogFilter.redactedRequestTarget(url) | Available |
+| `requestLogger` | servlet.RequestLogFilter (udibo-oauth2-servlet): new RequestLogFilter() logs through System.Logger; new RequestLogFilter(sink) takes a Consumer<String> | Language-specific |
 
 ## `@udibo/oauth2/express/resource-server`
 
