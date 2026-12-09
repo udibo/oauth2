@@ -17,7 +17,6 @@ Every file in `conformance/vectors/` is either replayed by a Python test, row by
 - `bff-proxy-url.json` ([#705](https://github.com/udibo/oauth2/issues/705))
 - `bff-session-cookie.json` ([#705](https://github.com/udibo/oauth2/issues/705))
 - `check-answer.json` ([#708](https://github.com/udibo/oauth2/issues/708))
-- `passkey-authenticator-data.json` ([#704](https://github.com/udibo/oauth2/issues/704))
 
 ## Spec files not yet checked
 
@@ -28,5 +27,4 @@ Each `spec/*.yaml` file is loaded by a test that compares the package with it, o
 - `exchange.yaml` ([#701](https://github.com/udibo/oauth2/issues/701))
 - `identity.yaml` ([#703](https://github.com/udibo/oauth2/issues/703): identity error codes, defaults and rules, checked when `IdentityService` lands)
 - `metadata.yaml` ([#700](https://github.com/udibo/oauth2/issues/700): checked against the served metadata document)
-- `passkeys.yaml` ([#704](https://github.com/udibo/oauth2/issues/704))
 - `presence.yaml` ([#704](https://github.com/udibo/oauth2/issues/704): checked once both three-state fields exist; `RecordedMaxAge` is in place)
