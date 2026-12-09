@@ -736,6 +736,8 @@ const OP_ARGS: Record<string, string[]> = {
   verify_email: ["token", "session_user"],
   request_account_unlock: ["user", "email"],
   unlock_account: ["token"],
+  request_sign_in_link: ["email", "binding"],
+  consume_sign_in_link: ["token", "nonce", "require_binding"],
 };
 
 /** Names a missing or extra argument, so a scenario mistake is a 400, never an answer. */
@@ -813,6 +815,31 @@ const OPS: Record<string, Op> = {
     const result = await state.service.unlockAccount(s(token));
     return result.status === "success"
       ? { status: result.status, user_id: result.userId }
+      : { status: result.status };
+  },
+  request_sign_in_link: async (state, { email, binding }) => {
+    const bound = nullableString(binding);
+    await state.service.requestSignInLink(
+      s(email),
+      bound === null ? undefined : { binding: bound },
+    );
+    return {};
+  },
+  consume_sign_in_link: async (state, { token, nonce, require_binding }) => {
+    if (typeof require_binding !== "boolean") {
+      throw new BadArgs("require_binding must be a boolean");
+    }
+    const held = nullableString(nonce);
+    const result = await state.service.consumeSignInLink(s(token), {
+      ...(held === null ? {} : { nonce: held }),
+      requireBinding: require_binding,
+    });
+    return result.status === "success"
+      ? {
+          status: result.status,
+          user_id: result.userId,
+          email: result.email ?? null,
+        }
       : { status: result.status };
   },
   "users.get": async (state, { id }) => {

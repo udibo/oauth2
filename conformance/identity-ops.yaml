@@ -279,6 +279,36 @@ ops:
       typescript: [IdentityService.unlockAccount]
       rust: [IdentityService::unlock_account]
       go: [Service.UnlockAccount]
+  request_sign_in_link:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Mail a sign-in link to the account holding this email, bound to a
+      browser when binding is set (null for none); answers the same whether
+      or not one does.
+    args: [email, binding]
+    result: []
+    exports:
+      typescript: [IdentityService.requestSignInLink]
+      rust: [IdentityService::request_sign_in_link]
+      go: [Service.RequestSignInLink]
+  consume_sign_in_link:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Spend a sign-in link from the browser holding nonce (null for none);
+      require_binding refuses an unbound link.
+    args: [token, nonce, require_binding]
+    result: []
+    outcomes:
+      success: [user_id, email]
+      expired: []
+      invalid: []
+      other-browser: []
+    exports:
+      typescript: [IdentityService.consumeSignInLink]
+      rust: [IdentityService::consume_sign_in_link]
+      go: [Service.ConsumeSignInLink]
 
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without
@@ -360,6 +390,10 @@ events:
   account_unlock.rate_limited: { fields: [user_id, email, retry_after_ms, enforced] }
   account_unlock.completed: { fields: [user_id] }
   account_unlock.failed: { fields: [reason] }
+  signin_link.requested: { fields: [email], optional: [user_id] }
+  signin_link.rate_limited: { fields: [email, retry_after_ms, enforced] }
+  signin_link.consumed: { fields: [user_id] }
+  signin_link.failed: { fields: [reason] }
   credential_mint.failed: { fields: [flow, error] }
   delivery.failed: { fields: [hook, invalidated, error] }
 

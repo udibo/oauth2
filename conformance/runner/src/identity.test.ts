@@ -235,7 +235,7 @@ describe("fault point coverage", () => {
       "replace_credential",
       "get_legacy_credential",
       "clear_legacy_credential",
-    ].map((method) => [`users.${method}`, "phase 2: sign-in links, sign-in codes and migration"]),
+    ].map((method) => [`users.${method}`, "phase 2: sign-in codes and migration"]),
   );
 
   it("uses every fault point in some scenario, or names the phase that will", () => {

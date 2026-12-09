@@ -61,6 +61,8 @@ var opArgs = map[string][]string{
 	"verify_email":                  {"token", "session_user"},
 	"request_account_unlock":        {"user", "email"},
 	"unlock_account":                {"token"},
+	"request_sign_in_link":          {"email", "binding"},
+	"consume_sign_in_link":          {"token", "nonce", "require_binding"},
 }
 
 // argProblem names a missing or extra argument, so a scenario mistake is a
@@ -178,6 +180,45 @@ var ops = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{}, st.service.RequestAccountUnlock(ctx, a.User, a.Email)
+	},
+	"request_sign_in_link": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Email   string  `json:"email"`
+			Binding *string `json:"binding"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		var o identity.SignInLinkOptions
+		if a.Binding != nil {
+			o.Binding = *a.Binding
+		}
+		return map[string]any{}, st.service.RequestSignInLink(ctx, a.Email, o)
+	},
+	"consume_sign_in_link": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Token          string  `json:"token"`
+			Nonce          *string `json:"nonce"`
+			RequireBinding *bool   `json:"require_binding"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		if a.RequireBinding == nil {
+			return nil, &badArgs{"consume_sign_in_link: require_binding must be a boolean"}
+		}
+		o := identity.ConsumeSignInLinkOptions{RequireBinding: *a.RequireBinding}
+		if a.Nonce != nil {
+			o.Nonce = *a.Nonce
+		}
+		r, err := st.service.ConsumeSignInLink(ctx, a.Token, o)
+		if err != nil {
+			return nil, err
+		}
+		if r.Status == identity.LinkSuccess {
+			return map[string]any{"status": string(r.Status), "user_id": r.UserID, "email": nullable(r.Email)}, nil
+		}
+		return map[string]any{"status": string(r.Status)}, nil
 	},
 	"unlock_account": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
 		a, err := args[struct {

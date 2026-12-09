@@ -24,7 +24,9 @@
 //! `IdentityService::request_email_verification`,
 //! `IdentityService::verify_email`,
 //! `IdentityService::request_account_unlock`,
-//! `IdentityService::unlock_account`.
+//! `IdentityService::unlock_account`,
+//! `IdentityService::request_sign_in_link`,
+//! `IdentityService::consume_sign_in_link`.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -63,8 +65,9 @@ use udibo_oauth2_identity::rate_limit::{
     RateLimiter,
 };
 use udibo_oauth2_identity::service::{
-    IdentityRateLimiters, IdentityService, IdentityUserStore, ReplaceCredentialBinding,
-    UnknownIdentifierResolver, UnlockAccountResult, VerifyEmailResult,
+    ConsumeSignInLinkOptions, ConsumeSignInLinkResult, IdentityRateLimiters, IdentityService,
+    IdentityUserStore, ReplaceCredentialBinding, SignInLinkRequest, UnknownIdentifierResolver,
+    UnlockAccountResult, VerifyEmailResult,
 };
 use udibo_oauth2_identity::token_flow::{
     MemoryTokenFlowStore, TokenFlowRecord, TokenFlowService, TokenFlowStore,
@@ -102,6 +105,8 @@ const OPS: &[&str] = &[
     "verify_email",
     "request_account_unlock",
     "unlock_account",
+    "request_sign_in_link",
+    "consume_sign_in_link",
 ];
 
 /// Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info`
@@ -136,6 +141,11 @@ const OP_ARGS: &[(&str, &[&str])] = &[
     ("verify_email", &["token", "session_user"]),
     ("request_account_unlock", &["user", "email"]),
     ("unlock_account", &["token"]),
+    ("request_sign_in_link", &["email", "binding"]),
+    (
+        "consume_sign_in_link",
+        &["token", "nonce", "require_binding"],
+    ),
 ];
 
 /// Names a missing or extra argument, so a scenario mistake is a 400, never
@@ -1899,6 +1909,53 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
                 UnlockAccountResult::Invalid => json!({ "status": "invalid" }),
                 _ => return Err(OpError::Harness("unknown unlock result".into())),
             })
+        }
+        "request_sign_in_link" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                email: String,
+                binding: Option<String>,
+            }
+            let a: A = args(raw)?;
+            let mut request = SignInLinkRequest::new();
+            if let Some(binding) = a.binding {
+                request = request.with_binding(binding);
+            }
+            state
+                .service
+                .request_sign_in_link(&a.email, request)
+                .await?;
+            Ok(json!({}))
+        }
+        "consume_sign_in_link" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                token: String,
+                nonce: Option<String>,
+                require_binding: bool,
+            }
+            let a: A = args(raw)?;
+            let mut options = ConsumeSignInLinkOptions::new().with_nonce(a.nonce.as_deref());
+            if a.require_binding {
+                options = options.requiring_binding();
+            }
+            Ok(
+                match state
+                    .service
+                    .consume_sign_in_link(&a.token, options)
+                    .await?
+                {
+                    ConsumeSignInLinkResult::Success { user_id, email } => {
+                        json!({ "status": "success", "user_id": user_id, "email": email })
+                    }
+                    ConsumeSignInLinkResult::Expired => json!({ "status": "expired" }),
+                    ConsumeSignInLinkResult::Invalid => json!({ "status": "invalid" }),
+                    ConsumeSignInLinkResult::OtherBrowser => json!({ "status": "other-browser" }),
+                    _ => return Err(OpError::Harness("unknown sign-in link result".into())),
+                },
+            )
         }
         other => Err(OpError::BadArgs(format!("unknown op {other}"))),
     }
