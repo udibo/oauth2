@@ -103,6 +103,16 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
   }
 
   /**
+   * The PKCE challenge method names this grant accepts, sorted, as the metadata advertises them in
+   * {@code code_challenge_methods_supported}.
+   *
+   * @return the method names
+   */
+  public List<String> challengeMethods() {
+    return challengeMethods.keySet().stream().sorted().toList();
+  }
+
+  /**
    * Whether {@code challengeMethod} is one this grant accepts ({@code null} means {@code S256}).
    *
    * @param challengeMethod the method name, or {@code null}
