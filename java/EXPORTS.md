@@ -883,9 +883,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runTokenExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DpopReplayStoreContractOptions` | DpopReplayStoreContract.newStore() and clock() | Available |
-| `DpopTokenStorageContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `DpopTokenStorageContractOptions` | the newStore, client, user and clock methods of testing.contract.DpopTokenStorageContract | Available |
 | `runDpopReplayStoreContractTests` | udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface) | Available |
-| `runDpopTokenStorageContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runDpopTokenStorageContractTests` | udibo-oauth2-testing: implement testing.contract.DpopTokenStorageContract (JUnit test interface) | Available |
 | `RotationTokenStore` | the TokenRotationContract type bound S extends AuthorizationCodeTokenStore & RefreshTokenStore | Available |
 | `runTokenRotationContractTests` | udibo-oauth2-testing: implement testing.contract.TokenRotationContract (JUnit test interface) | Available |
 | `TokenRotationBarriers` | testing.contract.TokenRotationBarriers (afterClaim throws to force a failed insert) | Available |

@@ -224,6 +224,8 @@ const implemented: Record<string, string> = {
   satisfiesAuthenticationRequest: "AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason)",
   AuthenticateUserFn: "UserAuthenticator<C, U> (answers a sealed UserAuthentication: SignedIn, Denied or Reply)",
   HandleConsentFn: "ConsentHandler<C, U> (answers a sealed ConsentDecision: Approved, Declined or Reply)",
+  runDpopTokenStorageContractTests: "udibo-oauth2-testing: implement testing.contract.DpopTokenStorageContract (JUnit test interface)",
+  DpopTokenStorageContractOptions: "the newStore, client, user and clock methods of testing.contract.DpopTokenStorageContract",
   runDpopReplayStoreContractTests: "udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface)",
   DpopReplayStoreContractOptions: "DpopReplayStoreContract.newStore() and clock()",
   BEARER_TOKEN: "ResourceServer.BEARER_TOKEN (Pattern)",

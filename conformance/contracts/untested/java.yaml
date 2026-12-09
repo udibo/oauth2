@@ -41,9 +41,6 @@ ids:
   - device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes
   - device-code-exchange/independent-handles/hands-authorization-exactly-n-handles
   - device-code-exchange/independent-handles-not-covered
-  # dpop-token-storage: udibo/oauth2#742 (server TokenStore, with token-store)
-  - dpop-token-storage/keeps-bound-tokens-confirmation-through
-  - dpop-token-storage/reads-token-saved-without-confirmation
   # identity-user-store: udibo/oauth2#745
   - identity-user-store/returns-undefined-unknown-lookup-keys
   - identity-user-store/creates-distinct-users-resolves-each

@@ -50,6 +50,18 @@ public interface Grant<C extends Client, U extends User, S extends GrantServices
   }
 
   /**
+   * The services interface {@code S} names, checked against each request's services by the server
+   * (rule 6 of the repository's {@code PORTING.md}): a raw type or a cast can hand the server
+   * services the compiler never checked. A grant whose {@code S} extends {@link GrantServices}
+   * returns that interface; the default is {@code GrantServices}.
+   *
+   * @return the services interface
+   */
+  default Class<?> servicesType() {
+    return GrantServices.class;
+  }
+
+  /**
    * Authenticates the client presenting this grant's token request and says which check ran.
    *
    * @param request the token request

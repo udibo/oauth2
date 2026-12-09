@@ -118,7 +118,9 @@ public final class AuthorizationServer<
   public static <C extends Client, U extends User, S extends GrantServices<C, U>>
       Builder<C, U, S> builder(AuthorizationServerContext<S> context) {
     Objects.requireNonNull(context, "context");
-    return new Builder<>(request -> context);
+    Builder<C, U, S> builder = new Builder<>(request -> context);
+    builder.fixedServices = context.services();
+    return builder;
   }
 
   /**
@@ -179,10 +181,35 @@ public final class AuthorizationServer<
    *
    * @param request the request
    * @return the context
+   * @throws OAuth2Exception {@code server_error} naming the grant when the services do not
+   *     implement a grant's {@link Grant#servicesType()}
    * @throws Exception when resolving fails
    */
   public AuthorizationServerContext<S> authorizationContext(HttpRequest request) throws Exception {
-    return Objects.requireNonNull(resolver.resolve(request), "the resolver returned null");
+    AuthorizationServerContext<S> context =
+        Objects.requireNonNull(resolver.resolve(request), "the resolver returned null");
+    String missing = missingGrantService(grants.values(), context.services());
+    if (missing != null) {
+      throw OAuth2Exception.of(ErrorCode.Standard.SERVER_ERROR, missing);
+    }
+    return context;
+  }
+
+  private static @Nullable String missingGrantService(
+      Iterable<? extends Grant<?, ?, ?>> grants, Object services) {
+    for (Grant<?, ?, ?> grant : grants) {
+      Class<?> type = grant.servicesType();
+      if (!type.isInstance(services)) {
+        return "the "
+            + grant.grantType()
+            + " grant needs services implementing "
+            + type.getName()
+            + ", which "
+            + services.getClass().getName()
+            + " does not";
+      }
+    }
+    return null;
   }
 
   /**
@@ -873,6 +900,7 @@ public final class AuthorizationServer<
       C extends Client, U extends User, S extends GrantServices<C, U>> {
     private final ContextResolver<S> resolver;
     private final List<Grant<C, U, ? super S>> grants = new ArrayList<>();
+    private @Nullable Object fixedServices;
     private Clock clock = Clock.systemUTC();
     private String realm = ResourceServer.DEFAULT_REALM;
     private @Nullable List<String> scopesSupported;
@@ -1010,7 +1038,8 @@ public final class AuthorizationServer<
      *
      * @return the server
      * @throws IllegalArgumentException when the realm is not printable ASCII, {@code maxBodyBytes}
-     *     is not positive, or a prompt value is empty or has a character outside visible ASCII
+     *     is not positive, a prompt value is empty or has a character outside visible ASCII, or the
+     *     fixed context's services do not implement a grant's {@link Grant#servicesType()}
      */
     public AuthorizationServer<C, U, S> build() {
       if (realm.chars().anyMatch(c -> c < 0x20 || c > 0x7e)) {
@@ -1023,6 +1052,13 @@ public final class AuthorizationServer<
         if (!GrantType.isValid(value)) {
           throw new IllegalArgumentException(
               "promptValuesSupported entries must be non-empty visible ASCII");
+        }
+      }
+      Object services = fixedServices;
+      if (services != null) {
+        String missing = missingGrantService(grants, services);
+        if (missing != null) {
+          throw new IllegalArgumentException(missing);
         }
       }
       return new AuthorizationServer<>(this);
