@@ -8,7 +8,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Builds absolute action links that carry a token as a query parameter, so apps stop assembling
@@ -55,7 +54,22 @@ public final class DeliveryUrls {
     if (baseUri.getRawPath() == null || baseUri.getRawPath().isEmpty()) {
       baseUri = baseUri.resolve("/");
     }
-    URI resolved = baseUri.resolve(URI.create(path));
+    return withParam(baseUri.resolve(URI.create(path)), param, token.expose());
+  }
+
+  /**
+   * Sets one query parameter on an absolute URL, replacing any value it had.
+   *
+   * @param url the URL
+   * @param param the parameter name
+   * @param value the value
+   * @return the URL with the parameter set
+   */
+  static String withParam(String url, String param, String value) {
+    return withParam(URI.create(url), param, value);
+  }
+
+  private static String withParam(URI resolved, String param, String value) {
     List<String[]> pairs = new ArrayList<>();
     String query = resolved.getRawQuery();
     if (query != null && !query.isEmpty()) {
@@ -65,13 +79,13 @@ public final class DeliveryUrls {
         }
         int eq = part.indexOf('=');
         String name = decode(eq < 0 ? part : part.substring(0, eq));
-        String value = eq < 0 ? "" : decode(part.substring(eq + 1));
+        String current = eq < 0 ? "" : decode(part.substring(eq + 1));
         if (!name.equals(param)) {
-          pairs.add(new String[] {name, value});
+          pairs.add(new String[] {name, current});
         }
       }
     }
-    pairs.add(new String[] {param, token.expose()});
+    pairs.add(new String[] {param, value});
     StringBuilder out = new StringBuilder();
     out.append(resolved.getScheme()).append("://").append(resolved.getRawAuthority());
     String rawPath = resolved.getRawPath();
@@ -82,7 +96,7 @@ public final class DeliveryUrls {
       }
       out.append(encode(pairs.get(i)[0])).append('=').append(encode(pairs.get(i)[1]));
     }
-    @Nullable String fragment = resolved.getRawFragment();
+    String fragment = resolved.getRawFragment();
     if (fragment != null) {
       out.append('#').append(fragment);
     }
