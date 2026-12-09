@@ -106,14 +106,14 @@ const implemented: Record<string, string> = {
   PrivateNetworkRefusedError: "UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED",
   runDiscoveryCacheContractTests: "udibo-oauth2-testing: implement testing.contract.DiscoveryCacheContract (JUnit test interface)",
   DiscoveryCacheContractOptions: "DiscoveryCacheContract.newCache() and coalescesLoads()",
-  LoginOptions: "AuthorizeOptions (record with a builder; passed to DirectClient.authorize)",
+  LoginOptions: "AuthorizeOptions (record with a builder; passed to DirectClient.authorize); origin moves the authorization endpoint, and the caller passes the redirect URI at that origin",
   AuthorizationRedirect: "the String URL DirectClient.authorize returns; state stays in AuthRequestStorage",
   ExchangeResult: "CodeExchange (record: the ClientToken plus the values recorded at sign-in)",
   AuthorizationCallbackResult: "CodeExchange, from DirectClient.callback",
   DeviceAuthorizationResponse: "DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant)",
   DeviceAuthorizationOptions: "the Scope argument of DirectClient.startDeviceAuthorization",
   PollDeviceTokenOptions: "the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits",
-  RefreshExchangeOptions: "the Scope argument of DirectClient.refresh",
+  RefreshExchangeOptions: "the Scope argument of DirectClient.refresh; its origin is VerifyIssuerOptions",
   DpopKey: "DpopKey (ES256; generate() or fromJwk(privateJwk); thumbprint())",
   generateDpopKey: "DpopKey.generate()",
   createDpopProof: "DpopKey.proof(method, target, accessToken, nonce, clock)",
@@ -139,7 +139,8 @@ const implemented: Record<string, string> = {
   DirectClient: "DirectClient (holds no user's tokens; ClientSession holds one user's)",
   DirectClientOptions: "DirectClient.Builder",
   AuthorizationServerEndpoints: "DirectClient.Builder.endpoint(name, url)",
-  ExchangeOptions: "the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback",
+  ExchangeOptions: "the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback; its origin is VerifyIssuerOptions",
+  VerifyIssuerOptions: "VerifyIssuerOptions (record: origin); taken by DirectClient.callback, exchangeAuthorizationCode, refresh and verifyIdToken",
   IntrospectionResult: "Map<String, @Nullable Object> from DirectClient.introspect",
   Token: "Token<C extends Client, U extends User> (record with a builder)",
   TokenConfirmation: "TokenConfirmation (record: jkt)",
@@ -662,7 +663,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/identity")) return ["Pending", issue(745)];
   // The browser-side BFF client talks to a BFF from a web page; Java runs the BFF itself.
   if (["BffClient", "BffClientOptions", "BffEndpoints"].includes(name)) return ["Browser UI", "TypeScript"];
-  if (/^Bff/.test(name) || name === "VerifyIssuerOptions") return ["Pending", issue(748)];
+  if (/^Bff/.test(name)) return ["Pending", issue(748)];
   if (/^(AuthorizationServer|AuthorizationCode)/.test(name)) return ["Pending", issue(742)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];
   if (specifier.endsWith("/crypto")) return ["Pending", issue(733)];

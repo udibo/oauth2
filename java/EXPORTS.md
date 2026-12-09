@@ -289,15 +289,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DeviceAuthorizationOptions` | the Scope argument of DirectClient.startDeviceAuthorization | Available |
 | `DirectClient` | DirectClient (holds no user's tokens; ClientSession holds one user's) | Available |
 | `DirectClientOptions` | DirectClient.Builder | Available |
-| `ExchangeOptions` | the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback | Available |
-| `RefreshExchangeOptions` | the Scope argument of DirectClient.refresh | Available |
+| `ExchangeOptions` | the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback; its origin is VerifyIssuerOptions | Available |
+| `RefreshExchangeOptions` | the Scope argument of DirectClient.refresh; its origin is VerifyIssuerOptions | Available |
 | `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
 | `IntrospectionResult` | Map<String, @Nullable Object> from DirectClient.introspect | Available |
-| `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize) | Available |
+| `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize); origin moves the authorization endpoint, and the caller passes the redirect URI at that origin | Available |
 | `LogoutTokenSubject` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
 | `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
-| `VerifyIssuerOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `VerifyIssuerOptions` | VerifyIssuerOptions (record: origin); taken by DirectClient.callback, exchangeAuthorizationCode, refresh and verifyIdToken | Available |
 | `createDpopProof` | DpopKey.proof(method, target, accessToken, nonce, clock) | Available |
 | `DpopKey` | DpopKey (ES256; generate() or fromJwk(privateJwk); thumbprint()) | Available |
 | `DpopProofClaims` | the arguments of DpopKey.proof | Available |
