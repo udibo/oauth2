@@ -657,12 +657,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `CreateTestSessionOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `createTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `CreateAuthenticatedTestSessionOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `createAuthenticatedTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `forceTokenExpiry` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `readTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `CreateTestSessionOptions` | testing.TestSession (tokens, refreshToken, user, createdAt, updatedAt) with with* methods; DEFAULTS | Available |
+| `createTestSession` | udibo-oauth2-testing: testing.BffTesting.createTestSession(bff, TestSession) answers the Cookie header value | Available |
+| `CreateAuthenticatedTestSessionOptions` | testing.AuthenticatedTestSession (client, user, scope, accessTokenLifetime, claims); the token store is its own argument | Available |
+| `createAuthenticatedTestSession` | testing.BffTesting.createAuthenticatedTestSession(bff, tokenStore, AuthenticatedTestSession) | Available |
+| `forceTokenExpiry` | testing.BffTesting.forceTokenExpiry(bff, cookieHeader[, expiredAt]) | Available |
+| `readTestSession` | testing.BffTesting.readTestSession(bff, cookieHeader) answers @Nullable SessionData | Available |
 | `SessionStoreContractOptions` | SessionStoreContract.newStore(), destroyClearsRead() and newBoundedStore(maxAge); a lease is always passed, so there is no refreshLockNeverExpires | Available |
 | `runSessionStoreContractTests` | udibo-oauth2-testing: implement testing.contract.SessionStoreContract (JUnit test interface) | Available |
 
