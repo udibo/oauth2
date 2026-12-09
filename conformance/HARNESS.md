@@ -378,6 +378,11 @@ library default; the harness MUST NOT pick its own value:
 - `mfa`: `{ recovery_code_count, totp: { algorithm, digits, period_ms },
   rate_limit, log_only }`. The MFA service is always built; this changes its
   settings.
+- `mail`: `{}` gives the identity service token flows over a token store the
+  harness wraps (`token_store.*` fault points, on the harness clock) and
+  delivery hooks that write to the outbox after the `delivery.send` fault
+  point. Rust and Go refuse a sign-in code hook without sign-in codes
+  configured, so their harnesses add it with the sign-in code ops.
 - `faults`: as for the faults endpoint.
 
 A duration or count that takes `"unbounded"` (`lock_duration_ms`, `ttl_ms`,
@@ -395,7 +400,9 @@ points that each language maps onto its own store writes:
 `mfa_store.rotate_recovery` (replacing recovery codes outside a confirm),
 `mfa_store.advance` (recording the last used TOTP step),
 `mfa_store.spend_recovery`, `mfa_store.disable` (the write that starts
-removing MFA) and `mfa_store.get`.
+removing MFA) and `mfa_store.get`, `token_store.{save, get, mark_consumed,
+delete_by_subject, replace_pending}`, and `delivery.send` (every delivery
+hook, before it writes to the outbox).
 
 A fault is `{ plain, error, refuse, after, times, before, optional }`. `plain: true`
 throws a non-identity error; `error: <code>` throws that identity error;

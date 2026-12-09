@@ -230,15 +230,12 @@ describe("expectAnswer on before calls", () => {
 describe("fault point coverage", () => {
   const LATER: Record<string, string> = Object.fromEntries(
     [
-      "find_by_email",
       "email_of",
       "set_credential",
       "replace_credential",
-      "reset_credential",
-      "mark_email_verified",
       "get_legacy_credential",
       "clear_legacy_credential",
-    ].map((method) => [`users.${method}`, "phase 2: service, mail, sign-in codes and migration"]),
+    ].map((method) => [`users.${method}`, "phase 2: sign-in links, sign-in codes and migration"]),
   );
 
   it("uses every fault point in some scenario, or names the phase that will", () => {
@@ -246,7 +243,9 @@ describe("fault point coverage", () => {
     for (const file of loadIdentityScenarioFiles()) {
       for (const scenario of file.scenarios) {
         for (const point of Object.keys(scenario.configure?.faults ?? {})) used.add(point);
-        for (const step of flattenSteps(scenario.steps)) for (const point of Object.keys(step.faults ?? {})) used.add(point);
+        const steps = flattenSteps(scenario.steps);
+        const inCases = steps.flatMap((step) => (step.same_answer?.cases ?? []).flatMap((item) => flattenSteps(item.steps)));
+        for (const step of [...steps, ...inCases]) for (const point of Object.keys(step.faults ?? {})) used.add(point);
       }
     }
     expect(loadOps().fault_points.filter((point) => !used.has(point) && !LATER[point])).toEqual([]);

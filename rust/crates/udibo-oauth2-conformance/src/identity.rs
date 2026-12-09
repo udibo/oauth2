@@ -18,7 +18,13 @@
 //! `MemoryMfaStore::set_pending_totp`, `MemoryMfaStore::activate_totp`,
 //! `MfaService::start_enrollment`, `MfaService::confirm_enrollment`,
 //! `MfaService::verify`, `MfaService::regenerate_recovery_codes`,
-//! `MfaService::disable`, `MfaService::enrollment_status`.
+//! `MfaService::disable`, `MfaService::enrollment_status`,
+//! `IdentityService::request_password_reset`,
+//! `IdentityService::reset_password`,
+//! `IdentityService::request_email_verification`,
+//! `IdentityService::verify_email`,
+//! `IdentityService::request_account_unlock`,
+//! `IdentityService::unlock_account`.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -38,6 +44,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use udibo_oauth2::clock::Clock;
+use udibo_oauth2_identity::delivery::{DeliveryHook, DeliveryHooks, DeliveryMessage};
 use udibo_oauth2_identity::error::{IdentityError, IdentityErrorCode};
 use udibo_oauth2_identity::events::{IdentityEvent, IdentityEventHook, MfaMethod};
 use udibo_oauth2_identity::lockout::{
@@ -57,7 +64,10 @@ use udibo_oauth2_identity::rate_limit::{
 };
 use udibo_oauth2_identity::service::{
     IdentityRateLimiters, IdentityService, IdentityUserStore, ReplaceCredentialBinding,
-    UnknownIdentifierResolver,
+    UnknownIdentifierResolver, UnlockAccountResult, VerifyEmailResult,
+};
+use udibo_oauth2_identity::token_flow::{
+    MemoryTokenFlowStore, TokenFlowRecord, TokenFlowService, TokenFlowStore,
 };
 
 const START_MS: i64 = 1_000_000_000_000;
@@ -86,6 +96,12 @@ const OPS: &[&str] = &[
     "mfa.regenerate_recovery_codes",
     "mfa.disable",
     "mfa.status",
+    "request_password_reset",
+    "reset_password",
+    "request_email_verification",
+    "verify_email",
+    "request_account_unlock",
+    "unlock_account",
 ];
 
 /// Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info`
@@ -114,6 +130,12 @@ const OP_ARGS: &[(&str, &[&str])] = &[
     ("mfa.regenerate_recovery_codes", &["user"]),
     ("mfa.disable", &["user"]),
     ("mfa.status", &["user"]),
+    ("request_password_reset", &["email"]),
+    ("reset_password", &["token", "password"]),
+    ("request_email_verification", &["user", "email"]),
+    ("verify_email", &["token", "session_user"]),
+    ("request_account_unlock", &["user", "email"]),
+    ("unlock_account", &["token"]),
 ];
 
 /// Names a missing or extra argument, so a scenario mistake is a 400, never
@@ -175,6 +197,12 @@ const FAULT_POINTS: &[&str] = &[
     "lockout_store.clear",
     "rate_store.increment",
     "rate_store.reset",
+    "token_store.save",
+    "token_store.get",
+    "token_store.mark_consumed",
+    "token_store.delete_by_subject",
+    "token_store.replace_pending",
+    "delivery.send",
     "mfa_store.confirm",
     "mfa_store.rotate_recovery",
     "mfa_store.advance",
@@ -456,9 +484,16 @@ struct Config {
     failed_sign_in_floor_ms: Option<u64>,
     resolver: Option<ResolverConfig>,
     mfa: Option<MfaConfig>,
+    mail: Option<MailConfig>,
     #[serde(default)]
     faults: HashMap<String, Fault>,
 }
+
+/// The `mail` setting: token flows over the fault-wrapped token store, with
+/// delivery hooks that write to the outbox. It takes no keys.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MailConfig {}
 
 #[derive(Default)]
 struct Faults {
@@ -472,6 +507,7 @@ struct Faults {
 #[derive(Default)]
 struct Sink {
     events: Option<Vec<Value>>,
+    outbox: Option<Vec<Value>>,
     waited: Duration,
     before: Vec<Value>,
 }
@@ -560,6 +596,12 @@ impl Harness {
         }
     }
 
+    fn deliver(&self, entry: Value) {
+        if let Some(outbox) = lock(&self.sink).outbox.as_mut() {
+            outbox.push(entry);
+        }
+    }
+
     /// Runs one op and answers it with the events, floor wait and `before`
     /// answers it caused.
     fn invoke(self: Arc<Self>, state: Arc<State>, call: Call, record: bool) -> Answer {
@@ -569,6 +611,7 @@ impl Harness {
                     &mut *lock(&self.sink),
                     Sink {
                         events: Some(Vec::new()),
+                        outbox: Some(Vec::new()),
                         ..Sink::default()
                     },
                 )
@@ -592,6 +635,10 @@ impl Harness {
                 answer.insert(
                     "events".into(),
                     Value::Array(mine.events.unwrap_or_default()),
+                );
+                answer.insert(
+                    "outbox".into(),
+                    Value::Array(mine.outbox.unwrap_or_default()),
                 );
                 answer.insert("waited_ms".into(), json!(duration_ms(mine.waited)));
                 if !mine.before.is_empty() {
@@ -784,6 +831,17 @@ impl Harness {
         }
         if let Some(floor) = config.failed_sign_in_floor_ms {
             builder = builder.failed_sign_in_floor(Duration::from_millis(floor));
+        }
+        if config.mail.is_some() {
+            builder = builder
+                .tokens(
+                    TokenFlowService::new(Arc::new(TokenFaults {
+                        inner: MemoryTokenFlowStore::new(),
+                        harness: me.clone(),
+                    }))
+                    .with_clock(Arc::clone(&clock)),
+                )
+                .delivery(outbox_hooks(&me));
         }
         let service = builder.build().map_err(|error| error.to_string())?;
 
@@ -1294,6 +1352,89 @@ impl RateLimitStore for RateStore {
     }
 }
 
+/// Passes each token store method through its fault point.
+struct TokenFaults {
+    inner: MemoryTokenFlowStore,
+    harness: Weak<Harness>,
+}
+
+#[async_trait]
+impl TokenFlowStore for TokenFaults {
+    async fn save(&self, record: TokenFlowRecord) -> Result<(), IdentityError> {
+        enter(&self.harness, "token_store.save").await?;
+        self.inner.save(record).await
+    }
+
+    async fn get(&self, token_hash: &str) -> Result<Option<TokenFlowRecord>, IdentityError> {
+        enter(&self.harness, "token_store.get").await?;
+        self.inner.get(token_hash).await
+    }
+
+    async fn mark_consumed(
+        &self,
+        token_hash: &str,
+        consumed_at: SystemTime,
+    ) -> Result<bool, IdentityError> {
+        enter(&self.harness, "token_store.mark_consumed").await?;
+        self.inner.mark_consumed(token_hash, consumed_at).await
+    }
+
+    async fn delete_by_subject(&self, purpose: &str, subject: &str) -> Result<(), IdentityError> {
+        enter(&self.harness, "token_store.delete_by_subject").await?;
+        self.inner.delete_by_subject(purpose, subject).await
+    }
+
+    async fn replace_pending(&self, record: TokenFlowRecord) -> Result<(), IdentityError> {
+        enter(&self.harness, "token_store.replace_pending").await?;
+        self.inner.replace_pending(record).await
+    }
+}
+
+/// A link delivery hook that writes what it receives to the outbox, after
+/// the `delivery.send` fault point.
+struct LinkOutbox {
+    kind: &'static str,
+    harness: Weak<Harness>,
+}
+
+#[async_trait]
+impl DeliveryHook for LinkOutbox {
+    async fn deliver(&self, message: &DeliveryMessage) -> Result<(), IdentityError> {
+        enter(&self.harness, "delivery.send").await?;
+        let mut entry = json!({
+            "kind": self.kind,
+            "to": message.to,
+            "user_id": message.subject,
+            "token": message.token.expose_secret(),
+            "expires_at_ms": epoch_ms(message.expires_at),
+        });
+        if self.kind == "sign_in_link"
+            && let Some(fields) = entry.as_object_mut()
+        {
+            fields.insert("binding".into(), json!(message.binding));
+        }
+        if let Some(harness) = self.harness.upgrade() {
+            harness.deliver(entry);
+        }
+        Ok(())
+    }
+}
+
+fn outbox_hooks(harness: &Weak<Harness>) -> DeliveryHooks {
+    let link = |kind| -> Option<Arc<dyn DeliveryHook>> {
+        Some(Arc::new(LinkOutbox {
+            kind,
+            harness: harness.clone(),
+        }))
+    };
+    let mut hooks = DeliveryHooks::default();
+    hooks.send_password_reset = link("password_reset");
+    hooks.send_email_verification = link("email_verification");
+    hooks.send_account_unlock = link("account_unlock");
+    hooks.send_sign_in_link = link("sign_in_link");
+    hooks
+}
+
 /// Maps the MFA store's writes onto the semantic fault points: confirm (the
 /// write that activates an enrollment), rotate_recovery, advance,
 /// spend_recovery, disable (clearing the recovery codes) and get.
@@ -1675,6 +1816,89 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
                 _ => return Err(OpError::Harness("unknown enrollment status".into())),
             };
             Ok(json!({ "status": status }))
+        }
+        "request_password_reset" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                email: String,
+            }
+            let a: A = args(raw)?;
+            state.service.request_password_reset(&a.email).await?;
+            Ok(json!({}))
+        }
+        "reset_password" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                token: String,
+                password: String,
+            }
+            let a: A = args(raw)?;
+            let user = state.service.reset_password(&a.token, &a.password).await?;
+            Ok(json!({ "user_id": user }))
+        }
+        "request_email_verification" | "request_account_unlock" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                user: String,
+                email: String,
+            }
+            let a: A = args(raw)?;
+            if op == "request_email_verification" {
+                state
+                    .service
+                    .request_email_verification(&a.user, &a.email)
+                    .await?;
+            } else {
+                state
+                    .service
+                    .request_account_unlock(&a.user, &a.email)
+                    .await?;
+            }
+            Ok(json!({}))
+        }
+        "verify_email" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                token: String,
+                session_user: Option<String>,
+            }
+            let a: A = args(raw)?;
+            Ok(
+                match state
+                    .service
+                    .verify_email(&a.token, a.session_user.as_deref())
+                    .await?
+                {
+                    VerifyEmailResult::Success { user_id, email } => {
+                        json!({ "status": "success", "user_id": user_id, "email": email })
+                    }
+                    VerifyEmailResult::Expired => json!({ "status": "expired" }),
+                    VerifyEmailResult::Invalid => json!({ "status": "invalid" }),
+                    VerifyEmailResult::SignInRequired => json!({ "status": "sign-in-required" }),
+                    VerifyEmailResult::WrongAccount => json!({ "status": "wrong-account" }),
+                    _ => return Err(OpError::Harness("unknown verification result".into())),
+                },
+            )
+        }
+        "unlock_account" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                token: String,
+            }
+            let a: A = args(raw)?;
+            Ok(match state.service.unlock_account(&a.token).await? {
+                UnlockAccountResult::Success { user_id } => {
+                    json!({ "status": "success", "user_id": user_id })
+                }
+                UnlockAccountResult::Expired => json!({ "status": "expired" }),
+                UnlockAccountResult::Invalid => json!({ "status": "invalid" }),
+                _ => return Err(OpError::Harness("unknown unlock result".into())),
+            })
         }
         other => Err(OpError::BadArgs(format!("unknown op {other}"))),
     }

@@ -320,6 +320,47 @@ func (s *lockStore) Clear(ctx context.Context, u string) error {
 }
 
 // rateStore passes each RateLimitStore method through its fault point.
+// tokenStore wraps the memory token store with the token_store fault points.
+type tokenStore struct {
+	*identity.MemoryTokenFlowStore
+	st *state
+}
+
+func (s *tokenStore) Save(ctx context.Context, r identity.TokenFlowRecord) error {
+	if _, err := s.st.hit(ctx, "token_store.save"); err != nil {
+		return err
+	}
+	return s.MemoryTokenFlowStore.Save(ctx, r)
+}
+
+func (s *tokenStore) Get(ctx context.Context, hash string) (*identity.TokenFlowRecord, error) {
+	if _, err := s.st.hit(ctx, "token_store.get"); err != nil {
+		return nil, err
+	}
+	return s.MemoryTokenFlowStore.Get(ctx, hash)
+}
+
+func (s *tokenStore) MarkConsumed(ctx context.Context, hash string, at time.Time) (bool, error) {
+	if _, err := s.st.hit(ctx, "token_store.mark_consumed"); err != nil {
+		return false, err
+	}
+	return s.MemoryTokenFlowStore.MarkConsumed(ctx, hash, at)
+}
+
+func (s *tokenStore) DeleteBySubject(ctx context.Context, purpose, subject string) error {
+	if _, err := s.st.hit(ctx, "token_store.delete_by_subject"); err != nil {
+		return err
+	}
+	return s.MemoryTokenFlowStore.DeleteBySubject(ctx, purpose, subject)
+}
+
+func (s *tokenStore) ReplacePending(ctx context.Context, r identity.TokenFlowRecord) error {
+	if _, err := s.st.hit(ctx, "token_store.replace_pending"); err != nil {
+		return err
+	}
+	return s.MemoryTokenFlowStore.ReplacePending(ctx, r)
+}
+
 type rateStore struct {
 	*identity.MemoryRateLimitStore
 	st *state
@@ -403,10 +444,12 @@ func identityEvent(e identity.IdentityEvent) map[string]any {
 	put("email", e.Email, e.Email == "")
 	put("reason", string(e.Reason), e.Reason == "")
 	put("flow", e.Flow, e.Flow == "")
+	put("hook", e.Hook, e.Hook == "")
+	put("error", e.Error, e.Error == "")
 	put("verifier_id", e.VerifierID, e.VerifierID == "")
 	put("retry_after_ms", e.RetryAfter.Milliseconds(), e.RetryAfter == 0 && !alwaysRetry[e.Kind])
 	put("failures", e.Failures, e.Failures == 0 && e.Kind != "lockout")
-	put("sessions_revoked", e.SessionsRevoked, e.SessionsRevoked == 0)
+	put("sessions_revoked", e.SessionsRevoked, e.SessionsRevoked == 0 && e.Kind != "password_reset.completed")
 	put("locked_until_ms", ms(e.LockedUntil), e.LockedUntil.IsZero())
 	put("invalidated", e.Invalidated, !e.Invalidated)
 	put("enforced", e.Enforced, !e.Enforced && !alwaysEnforced[e.Kind])

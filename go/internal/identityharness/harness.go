@@ -60,6 +60,9 @@ var faultPoints = []string{
 	"lockout_store.get", "lockout_store.increment", "lockout_store.lock",
 	"lockout_store.release", "lockout_store.clear",
 	"rate_store.increment", "rate_store.reset",
+	"token_store.save", "token_store.get", "token_store.mark_consumed",
+	"token_store.delete_by_subject", "token_store.replace_pending",
+	"delivery.send",
 	"mfa_store.confirm", "mfa_store.rotate_recovery", "mfa_store.advance",
 	"mfa_store.spend_recovery", "mfa_store.disable", "mfa_store.get",
 }
@@ -170,6 +173,7 @@ type config struct {
 	FailedSignInFloorMS *int64            `json:"failed_sign_in_floor_ms"`
 	Resolver            *resolverConfig   `json:"resolver"`
 	MFA                 *mfaConfig        `json:"mfa"`
+	Mail                *struct{}         `json:"mail"`
 	Faults              map[string]*fault `json:"faults"`
 }
 
@@ -243,6 +247,7 @@ type state struct {
 	rates    *identity.MemoryRateLimitStore
 	mfa      *identity.MFAService
 	mfaStore *identity.MemoryMFAStore
+	tokens   *identity.MemoryTokenFlowStore
 }
 
 // Handler is the identity harness. Construct it with New.
@@ -259,6 +264,7 @@ type Handler struct {
 
 	sinkMu sync.Mutex
 	sink   *[]map[string]any
+	outbox *[]map[string]any
 	waited time.Duration
 
 	// broken is set when a call cannot be answered as the library's outcome.
@@ -483,15 +489,16 @@ func (h *Handler) serveCalls(w http.ResponseWriter, calls []call, parallel, sing
 func (st *state) invoke(ctx context.Context, c call, record bool) map[string]any {
 	h := st.h
 	events := []map[string]any{}
+	outbox := []map[string]any{}
 	var before []map[string]any
 	if record {
 		h.sinkMu.Lock()
-		prev, prevWait := h.sink, h.waited
-		h.sink, h.waited = &events, 0
+		prev, prevOutbox, prevWait := h.sink, h.outbox, h.waited
+		h.sink, h.outbox, h.waited = &events, &outbox, 0
 		h.sinkMu.Unlock()
 		defer func() {
 			h.sinkMu.Lock()
-			h.sink, h.waited = prev, prevWait
+			h.sink, h.outbox, h.waited = prev, prevOutbox, prevWait
 			h.sinkMu.Unlock()
 		}()
 		ctx = context.WithValue(ctx, beforeKey{}, &before)
@@ -510,6 +517,7 @@ func (st *state) invoke(ctx context.Context, c call, record bool) map[string]any
 	if record {
 		h.sinkMu.Lock()
 		answer["events"] = events
+		answer["outbox"] = outbox
 		answer["waited_ms"] = h.waited.Milliseconds()
 		h.sinkMu.Unlock()
 		if before != nil {
@@ -542,6 +550,23 @@ func (h *Handler) emit(e map[string]any) {
 	if h.sink != nil {
 		*h.sink = append(*h.sink, e)
 	}
+}
+
+// deliver writes what a delivery hook received to the outbox.
+func (h *Handler) deliver(entry map[string]any) {
+	h.sinkMu.Lock()
+	defer h.sinkMu.Unlock()
+	if h.outbox != nil {
+		*h.outbox = append(*h.outbox, entry)
+	}
+}
+
+// outboxKinds names the outbox kind of each token purpose.
+var outboxKinds = map[string]string{
+	identity.PurposePasswordReset:     "password_reset",
+	identity.PurposeEmailVerification: "email_verification",
+	identity.PurposeAccountUnlock:     "account_unlock",
+	identity.PurposeSignIn:            "sign_in_link",
 }
 
 func (h *Handler) setFaults(f map[string]*fault) {
@@ -668,6 +693,26 @@ func (h *Handler) build(c config) (*state, error) {
 	if c.FailedSignInFloorMS != nil {
 		floor := time.Duration(*c.FailedSignInFloorMS) * time.Millisecond
 		opts.FailedSignInFloor = &floor
+	}
+	if c.Mail != nil {
+		st.tokens = identity.NewMemoryTokenFlowStore()
+		opts.Mail = &identity.MailOptions{
+			Tokens: identity.TokenFlow{Store: &tokenStore{MemoryTokenFlowStore: st.tokens, st: st}, Clock: h.now},
+			Deliver: func(ctx context.Context, m identity.DeliveryMessage) error {
+				if _, err := st.hit(ctx, "delivery.send"); err != nil {
+					return err
+				}
+				entry := map[string]any{"kind": outboxKinds[m.Purpose], "to": m.To, "user_id": m.Subject, "token": m.Token.Expose(), "expires_at_ms": m.ExpiresAt.UnixMilli()}
+				if m.Purpose == identity.PurposeSignIn {
+					entry["binding"] = nil
+					if m.Binding != "" {
+						entry["binding"] = m.Binding
+					}
+				}
+				h.deliver(entry)
+				return nil
+			},
+		}
 	}
 	if st.service, err = identity.NewService(opts); err != nil {
 		return nil, err

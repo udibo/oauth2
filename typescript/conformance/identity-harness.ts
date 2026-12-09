@@ -17,8 +17,11 @@ import {
 import type { AddressInfo } from "node:net";
 
 import {
+  type CodeDeliveryMessage,
   DefaultAccountLockout,
   DefaultRateLimiter,
+  type DeliveryHooks,
+  type DeliveryMessage,
   IdentityError,
   type IdentityEvent,
   identityErrorStatus,
@@ -32,6 +35,9 @@ import {
   type PasswordCredential,
   PasswordIdentityService,
   type RateLimitStore,
+  MemoryTokenFlowStore,
+  TokenFlowService,
+  type TokenFlowStore,
 } from "../src/identity/mod.ts";
 import {
   MemoryMfaStore,
@@ -100,6 +106,7 @@ interface Configuration {
     rate_limit?: Limit;
     log_only?: boolean;
   };
+  mail?: Record<string, never>;
   faults?: Record<string, Fault>;
 }
 
@@ -113,8 +120,10 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "failed_sign_in_floor_ms",
     "resolver",
     "mfa",
+    "mail",
     "faults",
   ],
+  mail: [],
   resolver: ["returns", "password", "login"],
   password: ["iterations"],
   lockout: ["max_attempts", "lock_duration_ms", "store"],
@@ -157,6 +166,7 @@ interface Answer {
   ok?: unknown;
   error?: Record<string, unknown>;
   events?: Record<string, unknown>[];
+  outbox?: Record<string, unknown>[];
   before_answers?: Answer[];
   now_ms?: number;
 }
@@ -205,6 +215,7 @@ class State {
   readonly limiter: DefaultRateLimiter;
   readonly service: IdentityService<HarnessUser>;
   readonly mfaStore = new MemoryMfaStore();
+  readonly tokenStore = new MemoryTokenFlowStore();
   readonly mfa: MfaService;
 
   readonly harness: Harness;
@@ -276,6 +287,12 @@ class State {
         : {}),
       ...(config.rate_limits?.sign_in
         ? { rateLimiters: { signIn: limiter(config.rate_limits.sign_in) } }
+        : {}),
+      ...(config.mail
+        ? {
+            tokens: new TokenFlowService({ store: this.#tokenStore(), clock }),
+            delivery: this.#delivery(),
+          }
         : {}),
     };
     this.service = new IdentityService(options);
@@ -381,6 +398,66 @@ class State {
         await hit("lockout_store.clear"),
         inner.clear(user)
       ),
+    };
+  }
+
+  #tokenStore(): TokenFlowStore {
+    const inner = this.tokenStore;
+    const hit = this.harness.hit.bind(this.harness);
+    return {
+      save: async (record) => (
+        await hit("token_store.save"),
+        inner.save(record)
+      ),
+      get: async (hash) => (await hit("token_store.get"), inner.get(hash)),
+      markConsumed: async (hash, at) => (
+        await hit("token_store.mark_consumed"),
+        inner.markConsumed(hash, at)
+      ),
+      deleteBySubject: async (purpose, subject) => (
+        await hit("token_store.delete_by_subject"),
+        inner.deleteBySubject(purpose, subject)
+      ),
+      replacePending: async (record) => (
+        await hit("token_store.replace_pending"),
+        inner.replacePending(record)
+      ),
+    };
+  }
+
+  /** Delivery hooks that write what they receive to the outbox, after the `delivery.send` fault point. */
+  #delivery(): DeliveryHooks {
+    const harness = this.harness;
+    const link =
+      (kind: string) =>
+      async (message: DeliveryMessage): Promise<void> => {
+        await harness.hit("delivery.send");
+        harness.deliver({
+          kind,
+          to: message.to,
+          user_id: message.subject,
+          token: message.token.expose(),
+          expires_at_ms: message.expiresAt,
+          ...(kind === "sign_in_link"
+            ? { binding: message.binding ?? null }
+            : {}),
+        });
+      };
+    return {
+      sendPasswordReset: link("password_reset"),
+      sendEmailVerification: link("email_verification"),
+      sendAccountUnlock: link("account_unlock"),
+      sendSignInLink: link("sign_in_link"),
+      sendSignInCode: async (message: CodeDeliveryMessage) => {
+        await harness.hit("delivery.send");
+        harness.deliver({
+          kind: "sign_in_code",
+          to: message.to,
+          user_id: message.subject,
+          code: message.code.expose(),
+          expires_at_ms: message.expiresAt,
+        });
+      },
     };
   }
 
@@ -653,6 +730,12 @@ const OP_ARGS: Record<string, string[]> = {
   "mfa.regenerate_recovery_codes": ["user"],
   "mfa.disable": ["user"],
   "mfa.status": ["user"],
+  request_password_reset: ["email"],
+  reset_password: ["token", "password"],
+  request_email_verification: ["user", "email"],
+  verify_email: ["token", "session_user"],
+  request_account_unlock: ["user", "email"],
+  unlock_account: ["token"],
 };
 
 /** Names a missing or extra argument, so a scenario mistake is a 400, never an answer. */
@@ -682,7 +765,56 @@ const ERROR_CODES: string[] = [
   "forbidden_origin",
 ];
 
+const nullableString = (value: unknown): string | null => {
+  if (value === null) return null;
+  return s(value);
+};
+
 const OPS: Record<string, Op> = {
+  request_password_reset: async (state, { email }) => {
+    await state.service.requestPasswordReset(s(email));
+    return {};
+  },
+  reset_password: async (state, { token, password }) => {
+    const reset = await state.service.resetPassword({
+      token: s(token),
+      password: s(password),
+    });
+    return { user_id: reset?.userId ?? null };
+  },
+  request_email_verification: async (state, { user, email }) => {
+    await state.service.requestEmailVerification({
+      userId: s(user),
+      email: s(email),
+    });
+    return {};
+  },
+  verify_email: async (state, { token, session_user }) => {
+    const result = await state.service.verifyEmail({
+      token: s(token),
+      sessionUserId: nullableString(session_user),
+    });
+    return result.status === "success"
+      ? {
+          status: result.status,
+          user_id: result.userId,
+          email: result.email ?? null,
+        }
+      : { status: result.status };
+  },
+  request_account_unlock: async (state, { user, email }) => {
+    await state.service.requestAccountUnlock({
+      userId: s(user),
+      email: s(email),
+    });
+    return {};
+  },
+  unlock_account: async (state, { token }) => {
+    const result = await state.service.unlockAccount(s(token));
+    return result.status === "success"
+      ? { status: result.status, user_id: result.userId }
+      : { status: result.status };
+  },
   "users.get": async (state, { id }) => {
     const record = state.users.records.get(s(id));
     const credential = record?.credential;
@@ -833,6 +965,14 @@ const FAULT_POINTS = [
   "rate_store.increment",
   "rate_store.reset",
   ...[
+    "save",
+    "get",
+    "mark_consumed",
+    "delete_by_subject",
+    "replace_pending",
+  ].map((method) => `token_store.${method}`),
+  "delivery.send",
+  ...[
     "confirm",
     "rotate_recovery",
     "advance",
@@ -911,6 +1051,7 @@ class Harness {
   fired = new Map<string, number>();
   running = new Set<string>();
   sink?: Record<string, unknown>[];
+  outbox?: Record<string, unknown>[];
   waited?: number;
   befores?: Answer[];
   /** Set when the harness itself failed mid-call; the call answers 500. */
@@ -929,6 +1070,10 @@ class Harness {
 
   emit(event: Record<string, unknown>): void {
     this.sink?.push(event);
+  }
+
+  deliver(entry: Record<string, unknown>): void {
+    this.outbox?.push(entry);
   }
 
   moveClock(body: ClockBody): string | undefined {
@@ -989,14 +1134,17 @@ class Harness {
   ): Promise<Answer> {
     const answer: Answer = {};
     const events: Record<string, unknown>[] = [];
+    const outbox: Record<string, unknown>[] = [];
     const befores: Answer[] = [];
     const previous = {
       sink: this.sink,
+      outbox: this.outbox,
       befores: this.befores,
       waited: this.waited,
     };
     if (record) {
       this.sink = events;
+      this.outbox = outbox;
       this.befores = befores;
       this.waited = 0;
     }
@@ -1010,12 +1158,14 @@ class Harness {
       if (record) {
         waited = this.waited ?? 0;
         this.sink = previous.sink;
+        this.outbox = previous.outbox;
         this.befores = previous.befores;
         this.waited = previous.waited;
       }
     }
     if (record) {
       answer.events = events;
+      answer.outbox = outbox;
       answer.waited_ms = Math.round(waited);
       if (befores.length) answer.before_answers = befores;
     }
