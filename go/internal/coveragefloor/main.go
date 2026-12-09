@@ -1,12 +1,16 @@
-// Command coveragefloor prints statement coverage per package from a Go
-// coverage profile and fails when the total or a package falls below its floor
-// in coverage-floors.json. Run from go/:
+// Command coveragefloor prints statement coverage per package from Go
+// coverage profiles and fails when the total or a package falls below its
+// floor in coverage-floors.json. The first profile is the unit tests; any
+// others come from the shared suites, such as the interop run of the identity
+// scenarios. Floors apply to all of them merged, and the table also shows the
+// unit tests alone. Run from go/:
 //
-//	go run ./internal/coveragefloor coverage.out
+//	go run ./internal/coveragefloor coverage.out [interop-coverage.out ...]
 package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,44 +47,12 @@ type block struct {
 
 // parseProfile merges duplicate blocks, which a -coverpkg run writes once per
 // test binary, so a block counts as covered when any test binary reached it.
-func parseProfile(r io.Reader) (map[string]tally, error) {
+func parseProfile(profiles ...io.Reader) (map[string]tally, error) {
 	blocks := map[string]*block{}
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 1<<20), 1<<20)
-	first := true
-	for scanner.Scan() {
-		line := scanner.Text()
-		if first {
-			first = false
-			if !strings.HasPrefix(line, "mode: ") {
-				return nil, errors.New("not a Go coverage profile")
-			}
-			continue
+	for _, r := range profiles {
+		if err := readBlocks(r, blocks); err != nil {
+			return nil, err
 		}
-		if line == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) != 3 {
-			return nil, fmt.Errorf("malformed profile line %q", line)
-		}
-		statements, err := strconv.Atoi(fields[1])
-		if err != nil {
-			return nil, fmt.Errorf("malformed profile line %q", line)
-		}
-		count, err := strconv.Atoi(fields[2])
-		if err != nil {
-			return nil, fmt.Errorf("malformed profile line %q", line)
-		}
-		b, ok := blocks[fields[0]]
-		if !ok {
-			b = &block{statements: statements}
-			blocks[fields[0]] = b
-		}
-		b.covered = b.covered || count > 0
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
 	}
 	packages := map[string]tally{}
 	for key, b := range blocks {
@@ -96,6 +68,44 @@ func parseProfile(r io.Reader) (map[string]tally, error) {
 	return packages, nil
 }
 
+func readBlocks(r io.Reader, blocks map[string]*block) error {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 1<<20), 1<<20)
+	first := true
+	for scanner.Scan() {
+		line := scanner.Text()
+		if first {
+			first = false
+			if !strings.HasPrefix(line, "mode: ") {
+				return errors.New("not a Go coverage profile")
+			}
+			continue
+		}
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			return fmt.Errorf("malformed profile line %q", line)
+		}
+		statements, err := strconv.Atoi(fields[1])
+		if err != nil {
+			return fmt.Errorf("malformed profile line %q", line)
+		}
+		count, err := strconv.Atoi(fields[2])
+		if err != nil {
+			return fmt.Errorf("malformed profile line %q", line)
+		}
+		b, ok := blocks[fields[0]]
+		if !ok {
+			b = &block{statements: statements}
+			blocks[fields[0]] = b
+		}
+		b.covered = b.covered || count > 0
+	}
+	return scanner.Err()
+}
+
 func packageName(importPath string) string {
 	if importPath == module {
 		return "."
@@ -103,18 +113,20 @@ func packageName(importPath string) string {
 	return strings.TrimPrefix(importPath, module+"/")
 }
 
-func check(packages map[string]tally, want floors, out io.Writer) error {
+func check(packages, unit map[string]tally, want floors, out io.Writer) error {
 	names := make([]string, 0, len(packages))
-	var total tally
+	var total, unitTotal tally
 	for name, t := range packages {
 		names = append(names, name)
 		total.statements += t.statements
 		total.covered += t.covered
+		unitTotal.statements += t.statements
+		unitTotal.covered += unit[name].covered
 	}
 	sort.Strings(names)
 	var failures []string
-	fmt.Fprintln(out, "| Package | Statements | Covered | Coverage | Floor |")
-	fmt.Fprintln(out, "| --- | ---: | ---: | ---: | ---: |")
+	fmt.Fprintln(out, "| Package | Statements | Covered | Coverage | Unit tests alone | Floor |")
+	fmt.Fprintln(out, "| --- | ---: | ---: | ---: | ---: | ---: |")
 	for _, name := range names {
 		t := packages[name]
 		floor, ok := want.Packages[name]
@@ -126,9 +138,10 @@ func check(packages map[string]tally, want floors, out io.Writer) error {
 		case t.percent() < floor:
 			failures = append(failures, fmt.Sprintf("%s is at %.2f%%, under its %.1f%% floor", name, t.percent(), floor))
 		}
-		fmt.Fprintf(out, "| `%s` | %d | %d | %.2f%% | %s |\n", name, t.statements, t.covered, t.percent(), floorText)
+		alone := tally{statements: t.statements, covered: unit[name].covered}
+		fmt.Fprintf(out, "| `%s` | %d | %d | %.2f%% | %.2f%% | %s |\n", name, t.statements, t.covered, t.percent(), alone.percent(), floorText)
 	}
-	fmt.Fprintf(out, "| **Total** | %d | %d | %.2f%% | %.1f%% |\n", total.statements, total.covered, total.percent(), want.Total)
+	fmt.Fprintf(out, "| **Total** | %d | %d | %.2f%% | %.2f%% | %.1f%% |\n", total.statements, total.covered, total.percent(), unitTotal.percent(), want.Total)
 	if total.percent() < want.Total {
 		failures = append(failures, fmt.Sprintf("total is at %.2f%%, under its %.1f%% floor", total.percent(), want.Total))
 	}
@@ -145,15 +158,27 @@ func check(packages map[string]tally, want floors, out io.Writer) error {
 }
 
 func run(args []string, out io.Writer) error {
-	if len(args) != 1 {
-		return errors.New("usage: coveragefloor <coverage profile>")
+	if len(args) == 0 {
+		return errors.New("usage: coveragefloor <unit coverage profile> [shared-suite coverage profile ...]")
 	}
-	profile, err := os.Open(args[0])
+	var profiles []io.Reader
+	for _, name := range args {
+		f, err := os.Open(name)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		profiles = append(profiles, f)
+	}
+	unitRaw, err := io.ReadAll(profiles[0])
 	if err != nil {
 		return err
 	}
-	defer profile.Close()
-	packages, err := parseProfile(profile)
+	unit, err := parseProfile(bytes.NewReader(unitRaw))
+	if err != nil {
+		return err
+	}
+	packages, err := parseProfile(append([]io.Reader{bytes.NewReader(unitRaw)}, profiles[1:]...)...)
 	if err != nil {
 		return err
 	}
@@ -176,7 +201,7 @@ func run(args []string, out io.Writer) error {
 		fmt.Fprintln(f)
 		writers = append(writers, f)
 	}
-	return check(packages, want, io.MultiWriter(writers...))
+	return check(packages, unit, want, io.MultiWriter(writers...))
 }
 
 func main() {

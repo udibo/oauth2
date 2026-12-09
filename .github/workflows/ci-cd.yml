@@ -90,8 +90,16 @@ jobs:
       - name: Run tests
         if: ${{ !matrix.coverage }}
         run: pnpm test
+      - name: Install the conformance runner
+        if: ${{ matrix.coverage }}
+        working-directory: conformance/runner
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      # UDIBO_SHARED_SUITES runs the shared identity suite against the harness
+      # inside the test process, so the coverage floors count what it reaches.
       - name: Run tests with coverage
         if: ${{ matrix.coverage }}
+        env:
+          UDIBO_SHARED_SUITES: "1"
         run: pnpm test:coverage
       - name: Upload coverage
         if: ${{ matrix.coverage }}
