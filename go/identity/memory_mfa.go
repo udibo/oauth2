@@ -16,9 +16,12 @@ type MemoryMFAStore struct {
 	recovery map[string][]string
 }
 
+// NewMemoryMFAStore returns an empty store.
 func NewMemoryMFAStore() *MemoryMFAStore {
 	return &MemoryMFAStore{records: map[string]TOTPRecord{}, recovery: map[string][]string{}}
 }
+
+// GetTOTP implements MFAStore and EnrollmentStore.
 func (s *MemoryMFAStore) GetTOTP(ctx context.Context, user string) (*TOTPRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -31,6 +34,8 @@ func (s *MemoryMFAStore) GetTOTP(ctx context.Context, user string) (*TOTPRecord,
 	}
 	return &r, nil
 }
+
+// SetPendingTOTP implements MFAStore.
 func (s *MemoryMFAStore) SetPendingTOTP(ctx context.Context, user, secret string) error {
 	if user == "" || secret == "" {
 		return errors.New("missing user or pending secret")
@@ -48,6 +53,8 @@ func (s *MemoryMFAStore) SetPendingTOTP(ctx context.Context, user, secret string
 	s.records[user] = r
 	return nil
 }
+
+// ActivateTOTP implements MFAStore.
 func (s *MemoryMFAStore) ActivateTOTP(ctx context.Context, user, secret string, step int64) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -61,6 +68,8 @@ func (s *MemoryMFAStore) ActivateTOTP(ctx context.Context, user, secret string, 
 	s.records[user] = TOTPRecord{Secret: oauth2.MustSecret(secret), LastStep: step}
 	return true, nil
 }
+
+// AdvanceTOTP implements MFAStore and EnrollmentStore.
 func (s *MemoryMFAStore) AdvanceTOTP(ctx context.Context, user, secret string, step int64) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -75,6 +84,8 @@ func (s *MemoryMFAStore) AdvanceTOTP(ctx context.Context, user, secret string, s
 	s.records[user] = r
 	return true, nil
 }
+
+// ClearTOTP implements MFAStore.
 func (s *MemoryMFAStore) ClearTOTP(ctx context.Context, user string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -84,6 +95,8 @@ func (s *MemoryMFAStore) ClearTOTP(ctx context.Context, user string) error {
 	delete(s.records, user)
 	return nil
 }
+
+// RecoveryHashes implements MFAStore.
 func (s *MemoryMFAStore) RecoveryHashes(ctx context.Context, user string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -92,6 +105,8 @@ func (s *MemoryMFAStore) RecoveryHashes(ctx context.Context, user string) ([]str
 	}
 	return slices.Clone(s.recovery[user]), nil
 }
+
+// SetRecoveryHashes implements MFAStore.
 func (s *MemoryMFAStore) SetRecoveryHashes(ctx context.Context, user string, hashes []string) error {
 	if user == "" {
 		return errors.New("missing recovery user")
@@ -111,6 +126,8 @@ func (s *MemoryMFAStore) SetRecoveryHashes(ctx context.Context, user string, has
 	}
 	return nil
 }
+
+// ConsumeRecoveryHash implements MFAStore.
 func (s *MemoryMFAStore) ConsumeRecoveryHash(ctx context.Context, user, hash string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -138,6 +155,7 @@ func validateHashes(hashes []string) error {
 	return nil
 }
 
+// StartMFA implements EnrollmentStore.
 func (s *MemoryMFAStore) StartMFA(ctx context.Context, user, secret string) error {
 	if secret == "" || user == "" {
 		return errors.New("missing user or pending secret")
@@ -153,6 +171,8 @@ func (s *MemoryMFAStore) StartMFA(ctx context.Context, user, secret string) erro
 	s.records[user] = TOTPRecord{Pending: oauth2.MustSecret(secret), LastStep: -1}
 	return nil
 }
+
+// ConfirmMFA implements EnrollmentStore.
 func (s *MemoryMFAStore) ConfirmMFA(ctx context.Context, user, secret string, step int64, hashes []string) (bool, error) {
 	if err := validateHashes(hashes); err != nil {
 		return false, err
@@ -170,6 +190,8 @@ func (s *MemoryMFAStore) ConfirmMFA(ctx context.Context, user, secret string, st
 	s.recovery[user] = slices.Clone(hashes)
 	return true, nil
 }
+
+// RotateRecoveryHashes implements EnrollmentStore.
 func (s *MemoryMFAStore) RotateRecoveryHashes(ctx context.Context, user, secret string, hashes []string) (bool, error) {
 	if err := validateHashes(hashes); err != nil {
 		return false, err
@@ -185,6 +207,8 @@ func (s *MemoryMFAStore) RotateRecoveryHashes(ctx context.Context, user, secret 
 	s.recovery[user] = slices.Clone(hashes)
 	return true, nil
 }
+
+// SpendRecoveryHash implements EnrollmentStore.
 func (s *MemoryMFAStore) SpendRecoveryHash(ctx context.Context, user, secret, hash string) (int, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -202,6 +226,8 @@ func (s *MemoryMFAStore) SpendRecoveryHash(ctx context.Context, user, secret, ha
 	s.recovery[user] = slices.Delete(list, i, i+1)
 	return len(s.recovery[user]), true, nil
 }
+
+// DisableMFA implements EnrollmentStore.
 func (s *MemoryMFAStore) DisableMFA(ctx context.Context, user string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

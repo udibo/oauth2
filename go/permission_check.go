@@ -9,10 +9,14 @@ import (
 	"net/http"
 )
 
+// CheckResource names the resource a permission check is about.
 type CheckResource struct {
 	Type string `json:"type"`
 	ID   string `json:"id"`
 }
+
+// PermissionCheck is a request to ask an authorization service whether a
+// token's subject holds Permissions, optionally on Resource.
 type PermissionCheck struct {
 	// Endpoint is trusted application configuration. The bearer credential is
 	// sent only to this HTTPS endpoint, and redirects are refused.
@@ -21,6 +25,9 @@ type PermissionCheck struct {
 	Resource              *CheckResource
 	HTTPClient            *http.Client
 }
+
+// PermissionCheckResult is the answer: each requested permission maps to
+// whether it is held.
 type PermissionCheckResult struct {
 	Subject  string
 	Resource *CheckResource

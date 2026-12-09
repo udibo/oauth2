@@ -18,7 +18,11 @@ type RefreshTokenGrant struct {
 	OnReuse     func(context.Context, RefreshFamilyEvent)
 }
 
+// GrantType returns RefreshTokenGrantType.
 func (RefreshTokenGrant) GrantType() GrantType { return RefreshTokenGrantType }
+
+// Exchange rotates a refresh token and issues a new token pair, revoking the
+// family when a rotated-out token is replayed.
 func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	store := s.RefreshTokens
 	value := r.Form.Get("refresh_token")

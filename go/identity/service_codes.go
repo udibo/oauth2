@@ -23,6 +23,8 @@ func (s *Service[P, U]) codeOptions() (*MailOptions, error) {
 	return m, nil
 }
 
+// RequestSignInCode emails a one-time sign-in code when email belongs to an
+// account. It reveals nothing about whether the account exists.
 func (s *Service[P, U]) RequestSignInCode(ctx context.Context, email string) error {
 	m, err := s.codeOptions()
 	if err != nil {

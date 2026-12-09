@@ -19,6 +19,7 @@ var passlibPBKDF2 = regexp.MustCompile(`^\$pbkdf2(?:-(sha1|sha256|sha512))?\$([1
 // the default verifier ID "pbkdf2". New credentials use PasswordHasher.
 type PBKDF2Verifier struct{ Name string }
 
+// ID returns Name, or "pbkdf2" when Name is empty.
 func (v PBKDF2Verifier) ID() string {
 	if v.Name == "" {
 		return "pbkdf2"
@@ -26,11 +27,13 @@ func (v PBKDF2Verifier) ID() string {
 	return v.Name
 }
 
+// CanVerify reports whether encoded is a Django or PHC PBKDF2 hash.
 func (PBKDF2Verifier) CanVerify(encoded string) bool {
 	_, ok := parseImportedPBKDF2(encoded)
 	return ok
 }
 
+// Verify checks password against encoded in constant time.
 func (PBKDF2Verifier) Verify(ctx context.Context, password, encoded string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err

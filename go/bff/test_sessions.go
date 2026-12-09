@@ -51,6 +51,8 @@ type AuthenticatedSessionOptions struct {
 	Claims   map[string]json.RawMessage
 }
 
+// CreateAuthenticated saves an access token for o.Subject in o.Tokens and
+// returns a session cookie bound to it, for tests of protected routes.
 func (f TestSessions) CreateAuthenticated(ctx context.Context, o AuthenticatedSessionOptions) (*http.Cookie, error) {
 	if o.Tokens == nil || o.Lifetime < 0 {
 		return nil, errors.New("session fixture requires a token store and nonnegative lifetime")
@@ -75,6 +77,8 @@ func (f TestSessions) CreateAuthenticated(ctx context.Context, o AuthenticatedSe
 	return cookie, nil
 }
 
+// Read returns the session behind a cookie returned by Create or
+// CreateAuthenticated.
 func (f TestSessions) Read(ctx context.Context, cookie *http.Cookie) (*Session, error) {
 	if cookie == nil || cookie.Name != f.Handler.cookieName(sessionCookie) {
 		return nil, ErrSession

@@ -1,0 +1,10 @@
+{
+  "total": 94.1,
+  "crates": {
+    "udibo-oauth2": 94.0,
+    "udibo-oauth2-axum": 86.6,
+    "udibo-oauth2-cli": 90.1,
+    "udibo-oauth2-identity": 92.6,
+    "udibo-oauth2-testing": 96.1
+  }
+}

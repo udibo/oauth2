@@ -62,6 +62,9 @@ type DirectClientOptions struct {
 	DisallowPrivateNetwork bool
 }
 
+// DirectClient talks to an authorization server for an application that holds
+// its own tokens: authorization code, device, refresh, revocation,
+// introspection and resource requests. Create one with NewDirectClient.
 type DirectClient struct {
 	options       DirectClientOptions
 	http          *http.Client

@@ -15,6 +15,8 @@ type LockoutRecord struct {
 	LockedUntil time.Time
 }
 
+// LockoutStore counts failed sign-ins per user. Increment, Lock and Release
+// must be atomic.
 type LockoutStore interface {
 	Get(ctx context.Context, user string, now time.Time) (LockoutRecord, bool, error)
 	Increment(ctx context.Context, user string, now time.Time) (LockoutRecord, error)
@@ -26,10 +28,15 @@ type LockoutStore interface {
 	Clear(ctx context.Context, user string) error
 }
 
+// LockoutStatus is a user's lockout state. JustLocked reports that this attempt
+// caused the lock.
 type LockoutStatus struct {
 	LockoutRecord
 	Locked, JustLocked bool
 }
+
+// AccountLockout locks an account after MaxAttempts failed sign-ins for
+// Duration. Zero values select 10 attempts and 15 minutes.
 type AccountLockout struct {
 	Store       LockoutStore
 	Clock       func() time.Time
@@ -50,6 +57,7 @@ func (l AccountLockout) config() (AccountLockout, error) {
 	return l, nil
 }
 
+// Status returns the user's current lockout state without counting an attempt.
 func (l AccountLockout) Status(ctx context.Context, user string) (LockoutStatus, error) {
 	l, err := l.config()
 	if err != nil {
@@ -75,7 +83,7 @@ func (l AccountLockout) ReserveAttempt(ctx context.Context, user string) (Lockou
 		return LockoutStatus{}, err
 	}
 	now := l.Clock()
-	for range 2 {
+	for attempt := 0; ; attempt++ {
 		r, err := l.Store.Increment(ctx, user, now)
 		if err != nil {
 			return LockoutStatus{}, err
@@ -103,10 +111,15 @@ func (l AccountLockout) ReserveAttempt(ctx context.Context, user string) (Lockou
 			return LockoutStatus{LockoutRecord: r, Locked: true, JustLocked: r.Failures == l.MaxAttempts}, nil
 		}
 		// A successful authentication may have cleared the observed count.
+		// The recount's own refused lock admits the attempt unlocked.
+		if attempt == 1 {
+			return LockoutStatus{LockoutRecord: r}, nil
+		}
 	}
-	return LockoutStatus{}, errors.New("lockout reservation superseded twice")
 }
 
+// ReleaseAttempt returns a reserved attempt whose password check passed, so it
+// does not count as a failure.
 func (l AccountLockout) ReleaseAttempt(ctx context.Context, user string) error {
 	l, err := l.config()
 	if err != nil {
@@ -114,6 +127,8 @@ func (l AccountLockout) ReleaseAttempt(ctx context.Context, user string) error {
 	}
 	return l.Store.Release(ctx, user, l.MaxAttempts, l.Clock())
 }
+
+// Reset clears the user's failures and lock.
 func (l AccountLockout) Reset(ctx context.Context, user string) error {
 	l, err := l.config()
 	if err != nil {
@@ -156,6 +171,9 @@ type lockoutEntry struct {
 	LockoutRecord
 	touched time.Time
 }
+
+// MemoryLockoutStore is a process-local LockoutStore for one instance in
+// development and tests.
 type MemoryLockoutStore struct {
 	mu            sync.Mutex
 	entries       map[string]lockoutEntry
@@ -163,12 +181,17 @@ type MemoryLockoutStore struct {
 	ttl           time.Duration
 	limit, writes int
 }
+
+// MemoryLockoutOptions configures NewMemoryLockoutStore. TTL and MaxEntries
+// bound memory use. Zero selects 24 hours and 10000 records; the largest
+// time.Duration keeps idle records and math.MaxInt never evicts by count.
 type MemoryLockoutOptions struct {
 	Clock      func() time.Time
 	TTL        time.Duration
 	MaxEntries int
 }
 
+// NewMemoryLockoutStore checks o and returns a store.
 func NewMemoryLockoutStore(o MemoryLockoutOptions) (*MemoryLockoutStore, error) {
 	if o.Clock == nil || o.TTL < 0 || o.MaxEntries < 0 {
 		return nil, errors.New("invalid lockout store configuration")
@@ -194,6 +217,7 @@ func (s *MemoryLockoutStore) get(user string, now time.Time) (LockoutRecord, boo
 	return e.LockoutRecord, ok
 }
 
+// Get returns the user's record and whether one exists.
 func (s *MemoryLockoutStore) Get(ctx context.Context, user string, now time.Time) (LockoutRecord, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -203,6 +227,8 @@ func (s *MemoryLockoutStore) Get(ctx context.Context, user string, now time.Time
 	r, ok := s.get(user, now)
 	return r, ok, nil
 }
+
+// Increment adds a failure and returns the new record.
 func (s *MemoryLockoutStore) Increment(ctx context.Context, user string, now time.Time) (LockoutRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -220,6 +246,8 @@ func (s *MemoryLockoutStore) Increment(ctx context.Context, user string, now tim
 	s.put(user, r, now)
 	return r, nil
 }
+
+// Set replaces the user's record.
 func (s *MemoryLockoutStore) Set(ctx context.Context, user string, r LockoutRecord) error {
 	if r.Failures < 0 {
 		return errors.New("invalid lockout count")
@@ -233,6 +261,8 @@ func (s *MemoryLockoutStore) Set(ctx context.Context, user string, r LockoutReco
 	s.put(user, r, now)
 	return nil
 }
+
+// Lock implements LockoutStore.
 func (s *MemoryLockoutStore) Lock(ctx context.Context, user string, observed int, until, now time.Time) (time.Time, error) {
 	if observed < 1 || !until.After(now) {
 		return time.Time{}, errors.New("invalid conditional lock")
@@ -254,6 +284,8 @@ func (s *MemoryLockoutStore) Lock(ctx context.Context, user string, observed int
 	s.entries[user] = e
 	return until, nil
 }
+
+// Release removes one reserved failure.
 func (s *MemoryLockoutStore) Release(ctx context.Context, user string, maxAttempts int, now time.Time) error {
 	if maxAttempts < 1 {
 		return errors.New("invalid attempt threshold")
@@ -279,6 +311,8 @@ func (s *MemoryLockoutStore) Release(ctx context.Context, user string, maxAttemp
 	s.entries[user] = e
 	return nil
 }
+
+// Clear deletes the user's record.
 func (s *MemoryLockoutStore) Clear(ctx context.Context, user string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

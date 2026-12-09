@@ -16,13 +16,18 @@ import (
 	"github.com/udibo/oauth2/go/internal/jsonobject"
 )
 
+// TokenResult is a provider's token response. Raw holds every member, including
+// tokens, so treat it as secret.
 type TokenResult struct {
 	AccessToken oauth2.Secret
 	Raw         map[string]json.RawMessage
 }
 
+// ProfileMapper turns a provider's user info and token response into a Profile.
 type ProfileMapper func(context.Context, map[string]json.RawMessage, TokenResult) (*Profile, error)
 
+// OAuth2Options configures a generic OAuth 2.0 provider. Every endpoint must be
+// HTTPS, and MapProfile is required.
 type OAuth2Options struct {
 	ID, DisplayName                                        string
 	AuthorizationEndpoint, TokenEndpoint, UserInfoEndpoint string
@@ -47,6 +52,7 @@ type oauthProvider struct {
 	http *http.Client
 }
 
+// NewOAuth2Provider checks o and returns a provider.
 func NewOAuth2Provider(o OAuth2Options) (Provider, error) {
 	if o.ID == "" || o.ClientID == "" || o.ClientSecret.IsEmpty() || o.MapProfile == nil || !httpsURL(o.AuthorizationEndpoint) || !httpsURL(o.TokenEndpoint) ||
 		o.UserInfoEndpoint != "" && !httpsURL(o.UserInfoEndpoint) || o.Issuer != "" && !httpsURL(o.Issuer) || o.RequireIssuer && o.Issuer == "" {

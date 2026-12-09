@@ -511,11 +511,22 @@ func TestIdentityObservedLimits(t *testing.T) {
 			t.Fatal("missing audit event", kind)
 		}
 	}
+	limiter.Store = downRateStore{}
+	if got, err = service.SignIn(t.Context(), p.Identifier, "valid password"); err != nil || got != id {
+		t.Fatal("log-only refused on a rate store failure", got, err)
+	}
 	limiter.Store = nil
 	if got, err = service.SignIn(t.Context(), p.Identifier, "valid password"); err == nil || got != "" {
-		t.Fatal("rate store failure admitted")
+		t.Fatal("misconfigured limiter admitted", got, err)
 	}
 }
+
+type downRateStore struct{}
+
+func (downRateStore) Increment(context.Context, string, time.Duration, time.Time) (identity.RateBucket, error) {
+	return identity.RateBucket{}, errors.New("rate store down")
+}
+func (downRateStore) Reset(context.Context, string) error { return nil }
 
 func mailedService(t *testing.T, wait func(context.Context, time.Duration) error) (*identity.Service[profile, account], string, *identity.CodeDeliveryMessage) {
 	t.Helper()

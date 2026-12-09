@@ -61,6 +61,33 @@ both. Without FastAPI, `resource_server.asgi_middleware(app)` protects any
 ASGI app. Pass `dpop=DpopOptions(...)` and an `origin` to accept
 DPoP-bound tokens (RFC 9449).
 
+## Call an API as a client
+
+`DirectClient` talks to the authorization server itself. A service calling
+another service gets a token with client credentials and sends requests with
+it; `fetch` refreshes once when the API says the token is no longer valid:
+
+```python
+from udibo.oauth2.client import DirectClient
+from udibo.oauth2.http import Request
+
+async with DirectClient(
+    client_id="reports",
+    client_secret=secret_from_vault(),
+    issuer="https://auth.example.com",
+) as client:
+    await client.get_client_credentials_token(scope="notes:read")
+    response = await client.fetch(Request(method="GET", url="https://api.example.com/notes"))
+```
+
+To sign a user in, give the client a `redirect_uri` and stores that outlive
+one request: `login()` returns the authorize URL (with PKCE and `state`), and
+`handle_authorization_callback(query_string)` checks the response's `iss`,
+redeems the code and stores the tokens. `refresh_token_storage` must keep the
+refresh token somewhere durable; the memory stores are for tests and a single
+process. Pass `dpop=True` to bind tokens to a key (RFC 9449), and
+`allow_private_network=False` when the issuer can come from untrusted input.
+
 ## Versions
 
 The package is 0.x: a minor release may change the API before the joint 1.0

@@ -9,6 +9,7 @@ import (
 	"strings"
 )
 
+// DiscordOptions configures NewDiscordProvider.
 type DiscordOptions struct {
 	ClientID     string
 	ClientSecret oauth2.Secret
@@ -16,6 +17,8 @@ type DiscordOptions struct {
 	Transport    http.RoundTripper
 }
 
+// NewDiscordProvider returns a Discord OAuth 2.0 provider. It asks for identify
+// and email when Scopes is nil.
 func NewDiscordProvider(o DiscordOptions) (Provider, error) {
 	scopes := o.Scopes
 	if scopes == nil {

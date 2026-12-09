@@ -47,6 +47,8 @@ type MemoryTokenStore struct {
 	userCodes                map[string]string
 }
 
+// NewMemoryTokenStore returns an in-memory token store for one process. lookup
+// resolves the clients and users of stored tokens.
 func NewMemoryTokenStore(now Clock, lookup ModelLookup) (*MemoryTokenStore, error) {
 	if now == nil || lookup.Client == nil || lookup.User == nil {
 		return nil, errors.New("token store requires clock and model lookups")
@@ -185,12 +187,19 @@ func (s *MemoryTokenStore) lookupToken(ctx context.Context, value string, table 
 	}
 	return &t, nil
 }
+
+// GetToken returns the live access token, or nil.
 func (s *MemoryTokenStore) GetToken(ctx context.Context, value string) (*Token, error) {
 	return s.lookupToken(ctx, value, s.access, false)
 }
+
+// GetRefreshToken returns the live token whose refresh token is value, or nil.
 func (s *MemoryTokenStore) GetRefreshToken(ctx context.Context, value string) (*Token, error) {
 	return s.lookupToken(ctx, value, s.refresh, true)
 }
+
+// GetRevokedRefreshToken returns a rotated-out or revoked refresh token, for
+// replay detection, or nil.
 func (s *MemoryTokenStore) GetRevokedRefreshToken(ctx context.Context, value string) (*Token, error) {
 	return s.lookupToken(ctx, value, s.revoked, true)
 }
@@ -230,6 +239,7 @@ func (s *MemoryTokenStore) insert(r *storedToken) {
 	s.access[r.access] = r
 }
 
+// Save stores the access and refresh tokens of t together.
 func (s *MemoryTokenStore) Save(ctx context.Context, t Token) error {
 	r, err := prepareToken(t)
 	if err != nil {
@@ -253,6 +263,8 @@ func (s *MemoryTokenStore) remove(r *storedToken) {
 		s.revoked[r.refresh] = r
 	}
 }
+
+// Revoke implements TokenStore.
 func (s *MemoryTokenStore) Revoke(ctx context.Context, value string, hint TokenHint) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -288,6 +300,8 @@ func (s *MemoryTokenStore) revokeFamily(id string) bool {
 	}
 	return found
 }
+
+// RevokeFamily revokes every token in the refresh family id.
 func (s *MemoryTokenStore) RevokeFamily(ctx context.Context, id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -296,6 +310,8 @@ func (s *MemoryTokenStore) RevokeFamily(ctx context.Context, id string) (bool, e
 	}
 	return s.revokeFamily(id), nil
 }
+
+// RevokeByUser revokes every token issued to the user id.
 func (s *MemoryTokenStore) RevokeByUser(ctx context.Context, id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -321,6 +337,8 @@ func (s *MemoryTokenStore) RevokeByUser(ctx context.Context, id string) (bool, e
 	}
 	return found, nil
 }
+
+// RevokeCode implements AuthorizationCodeTokenStore.
 func (s *MemoryTokenStore) RevokeCode(ctx context.Context, code string, clientID, verifier *string) (bool, error) {
 	key := digest(code)
 	s.mu.Lock()
@@ -343,6 +361,8 @@ func (s *MemoryTokenStore) RevokeCode(ctx context.Context, code string, clientID
 	delete(s.byCode, key)
 	return true, nil
 }
+
+// Rotate implements RefreshTokenStore.
 func (s *MemoryTokenStore) Rotate(ctx context.Context, current string, next Token) (bool, error) {
 	if next.Refresh == nil {
 		return false, errors.New("rotation requires a refresh token")
@@ -382,6 +402,9 @@ func (s *MemoryTokenStore) Rotate(ctx context.Context, current string, next Toke
 	s.insert(r)
 	return true, nil
 }
+
+// HasLiveRefreshToken reports whether the family id still has an unrevoked
+// refresh token.
 func (s *MemoryTokenStore) HasLiveRefreshToken(ctx context.Context, id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -396,6 +419,9 @@ func (s *MemoryTokenStore) HasLiveRefreshToken(ctx context.Context, id string) (
 	}
 	return false, nil
 }
+
+// IsWithinReplayGrace reports whether the rotated-out refresh token value was
+// rotated less than grace ago.
 func (s *MemoryTokenStore) IsWithinReplayGrace(ctx context.Context, value string, grace time.Duration) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

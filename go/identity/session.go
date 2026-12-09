@@ -11,10 +11,15 @@ type SessionSummary struct {
 	CreatedAt, LastSeenAt time.Time
 	UserAgent, Location   string
 }
+
+// RevocableSessions ends a user's sessions. Each method returns how many
+// sessions ended.
 type RevocableSessions interface {
 	RevokeAllByUser(context.Context, string) (int, error)
 	RevokeOthers(ctx context.Context, user, keepSessionID string) (int, error)
 }
+
+// ListableSessions lists a user's live sessions for an account page.
 type ListableSessions interface {
 	ListSessions(ctx context.Context, user string) ([]SessionSummary, error)
 }

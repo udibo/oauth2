@@ -24,6 +24,8 @@ type BFFSessionStore interface {
 	MaxAge() time.Duration
 }
 
+// BFFSessions runs the shared BFF session store contracts. fresh returns an
+// empty store and a function that advances its clock.
 func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(time.Duration))) {
 	run := func(id string, f func(*testing.T, BFFSessionStore, func(time.Duration))) {
 		t.Run("[contract:"+id+"]", func(t *testing.T) { s, advance := fresh(t); f(t, s, advance) })

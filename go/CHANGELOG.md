@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.5.4](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.4) (2026-12-09)
+
+### Bug fixes
+
+- match TS and Rust on TOTP step, log-only limiter failures and refused relocks (#855) (095edfa3)
+
 ## [v0.5.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.3) (2026-12-08)
 
 ### Bug fixes

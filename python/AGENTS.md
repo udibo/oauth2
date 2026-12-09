@@ -11,7 +11,7 @@ Run every command from `python/` with [uv](https://docs.astral.sh/uv/) 0.13 or l
 ```sh
 uv sync --locked
 uv run ruff check . && uv run ruff format --check .
-uv run mypy src tests && uv run pyright
+uv run mypy src tests conformance && uv run pyright
 uv run pytest --cov --contract-coverage
 node scripts/export-map.ts --check   # regenerate without --check
 bash scripts/check-consumer.sh

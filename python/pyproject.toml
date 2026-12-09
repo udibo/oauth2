@@ -97,7 +97,7 @@ explicit_package_bases = true
 namespace_packages = true
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "conformance"]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
 

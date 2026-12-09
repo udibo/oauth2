@@ -80,6 +80,8 @@ class ResourceServerTest {
 
     OAuth2Exception none = refused(server, get(), ErrorCode.Standard.ACCESS_DENIED);
     assertEquals("Bearer realm=\"Service\"", challenge(none));
+    assertEquals(challenge(none), challenge(server.unauthenticated()));
+    assertEquals(ErrorCode.Standard.ACCESS_DENIED, server.unauthenticated().code());
     assertEquals(401, none.code().status());
     assertNull(
         challenge(

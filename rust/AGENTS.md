@@ -35,6 +35,10 @@ fails when any of them does. Run the ones your change reaches before pushing:
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`
 - `cargo deny check`
 - `node scripts/release-age.ts` and `node --test scripts/*.test.ts`
+- `cargo llvm-cov --workspace --features <NON_FIPS from rust.yml> --all-targets --ignore-filename-regex '<as in rust.yml>' --lcov --output-path lcov.info`,
+  then `node scripts/coverage-floor.ts lcov.info`: line coverage per published
+  crate and in total stays at or above `coverage-floors.json`. Raise a floor
+  when your tests raise a crate; never lower one to merge
 - `node scripts/contract-coverage.ts --language rust`, run from `typescript/`
   after `pnpm install`: every case in `conformance/contracts/` needs a Rust
   test tagged `[contract:<id>]`, or a line in

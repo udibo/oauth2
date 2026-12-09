@@ -14,13 +14,19 @@ import (
 	"github.com/udibo/oauth2/go/identity"
 )
 
+// ErrSession reports a session that has expired, been revoked or never existed.
 var ErrSession = errors.New("session expired or revoked")
 
+// SessionLease is a session held under a refresh lock. Its methods fail once
+// the session is gone.
 type SessionLease interface {
 	Read(context.Context) (*Session, error)
 	Update(context.Context, Session) error
 	Destroy(context.Context) error
 }
+
+// SessionStore keeps server-side sessions keyed by an opaque cookie value.
+// WithRefreshLock must serialize refreshes of one session across instances.
 type SessionStore interface {
 	Create(context.Context, Session) (string, error)
 	Read(context.Context, string) (*Session, error)
@@ -71,12 +77,16 @@ type MemorySessionStore struct {
 	maxAge time.Duration
 }
 
+// NewMemorySessionStore returns a store whose sessions expire maxAge after
+// creation.
 func NewMemorySessionStore(clock func() time.Time, maxAge time.Duration) (*MemorySessionStore, error) {
 	if clock == nil || maxAge <= 0 {
 		return nil, errors.New("session store requires a clock and positive maximum age")
 	}
 	return &MemorySessionStore{rows: map[[32]byte]*sessionRow{}, clock: clock, maxAge: maxAge}, nil
 }
+
+// MaxAge returns the absolute session lifetime.
 func (s *MemorySessionStore) MaxAge() time.Duration { return s.maxAge }
 func cookieID() string {
 	var b [32]byte
@@ -96,6 +106,8 @@ func (s *MemorySessionStore) live(key [32]byte) *sessionRow {
 	}
 	return r
 }
+
+// Create stores value and returns a new random cookie value.
 func (s *MemorySessionStore) Create(ctx context.Context, value Session) (string, error) {
 	if value.Tokens.AccessToken.IsEmpty() {
 		return "", ErrSession
@@ -129,6 +141,8 @@ func (s *MemorySessionStore) Create(ctx context.Context, value Session) (string,
 	s.rows[key] = row
 	return cookie, nil
 }
+
+// Read returns the live session for cookie, or ErrSession.
 func (s *MemorySessionStore) Read(ctx context.Context, cookie string) (*Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -162,6 +176,8 @@ func (s *MemorySessionStore) update(row *sessionRow, value Session) error {
 	row.data = data
 	return nil
 }
+
+// Update replaces the session for cookie.
 func (s *MemorySessionStore) Update(ctx context.Context, cookie string, value Session) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -170,6 +186,8 @@ func (s *MemorySessionStore) Update(ctx context.Context, cookie string, value Se
 	}
 	return s.update(s.live(sha256.Sum256([]byte(cookie))), value)
 }
+
+// Destroy deletes the session for cookie.
 func (s *MemorySessionStore) Destroy(ctx context.Context, cookie string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -225,6 +243,8 @@ func (l *memoryLease) Destroy(ctx context.Context) error {
 	delete(l.s.rows, l.key)
 	return nil
 }
+
+// WithRefreshLock runs fn with exclusive access to the session for cookie.
 func (s *MemorySessionStore) WithRefreshLock(ctx context.Context, cookie string, fn func(SessionLease) error) error {
 	return s.withLease(ctx, cookie, func(l *memoryLease) error { return fn(l) })
 }
@@ -284,9 +304,12 @@ func (s *MemorySessionStore) Attach(ctx context.Context, cookie string, next Ses
 	return cookie, nil
 }
 
+// RevokeAllByUser deletes every session of user and returns how many.
 func (s *MemorySessionStore) RevokeAllByUser(ctx context.Context, user string) (int, error) {
 	return s.RevokeOthers(ctx, user, "")
 }
+
+// RevokeOthers deletes every session of user except keep and returns how many.
 func (s *MemorySessionStore) RevokeOthers(ctx context.Context, user, keep string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -306,6 +329,8 @@ func (s *MemorySessionStore) RevokeOthers(ctx context.Context, user, keep string
 	}
 	return n, nil
 }
+
+// ListSessions returns the live sessions of user.
 func (s *MemorySessionStore) ListSessions(ctx context.Context, user string) ([]identity.SessionSummary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
