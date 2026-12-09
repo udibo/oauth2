@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 500 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 530 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -512,39 +512,39 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `buildOtpauthUri` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `decodeTotpSecret` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `GeneratedTotpSecret` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `generateTotpCode` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `GenerateTotpCodeOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `generateTotpSecret` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `OtpauthUriOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TotpAlgorithm` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TotpVerification` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `verifyTotpCode` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `VerifyTotpCodeOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `GeneratedRecoveryCodes` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `generateRecoveryCodes` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `GenerateRecoveryCodesOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `hashRecoveryCode` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `normalizeRecoveryCode` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `RECOVERY_CODE_LENGTH` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `RecoveryCodeVerification` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `verifyRecoveryCode` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `VerifyRecoveryCodeOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MemoryMfaStore` | `udibo.oauth2.identity.MemoryMfaStore` | Available |
-| `MfaEnrollmentConfirmation` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaEnrollmentStart` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaEnrollmentStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaStore` | `udibo.oauth2.identity.MfaStore` | Available |
-| `MfaTotpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaTotpRecord` | `udibo.oauth2.identity.MfaTotpRecord` | Available |
-| `MfaVerification` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaVerifyFailureReason` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `MfaVerifyOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `StartEnrollmentOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `buildOtpauthUri` | `udibo.oauth2.identity.mfa.build_otpauth_uri` | Available |
+| `decodeTotpSecret` | `udibo.oauth2.identity.mfa.decode_totp_secret` | Available |
+| `GeneratedTotpSecret` | `udibo.oauth2.identity.mfa.GeneratedTotpSecret` | Available |
+| `generateTotpCode` | `udibo.oauth2.identity.mfa.generate_totp_code` (`at` is a datetime) | Available |
+| `GenerateTotpCodeOptions` | keyword arguments of `udibo.oauth2.identity.mfa.generate_totp_code` | Available |
+| `generateTotpSecret` | `udibo.oauth2.identity.mfa.generate_totp_secret` | Available |
+| `OtpauthUriOptions` | keyword arguments of `udibo.oauth2.identity.mfa.build_otpauth_uri` | Available |
+| `TotpAlgorithm` | `udibo.oauth2.identity.mfa.TotpAlgorithm` | Available |
+| `TotpVerification` | `udibo.oauth2.identity.mfa.TotpMatch` or `None` | Available |
+| `verifyTotpCode` | `udibo.oauth2.identity.mfa.verify_totp_code` | Available |
+| `VerifyTotpCodeOptions` | keyword arguments of `udibo.oauth2.identity.mfa.verify_totp_code` | Available |
+| `GeneratedRecoveryCodes` | `udibo.oauth2.identity.mfa.GeneratedRecoveryCodes` | Available |
+| `generateRecoveryCodes` | `udibo.oauth2.identity.mfa.generate_recovery_codes` | Available |
+| `GenerateRecoveryCodesOptions` | keyword arguments of `udibo.oauth2.identity.mfa.generate_recovery_codes` | Available |
+| `hashRecoveryCode` | `udibo.oauth2.identity.mfa.hash_recovery_code` | Available |
+| `normalizeRecoveryCode` | `udibo.oauth2.identity.mfa.normalize_recovery_code` | Available |
+| `RECOVERY_CODE_LENGTH` | `udibo.oauth2.identity.mfa.RECOVERY_CODE_LENGTH` | Available |
+| `RecoveryCodeVerification` | `udibo.oauth2.identity.mfa.RecoveryCodeMatch` or `None` | Available |
+| `verifyRecoveryCode` | `udibo.oauth2.identity.mfa.verify_recovery_code` | Available |
+| `VerifyRecoveryCodeOptions` | arguments of `udibo.oauth2.identity.mfa.verify_recovery_code` | Available |
+| `MemoryMfaStore` | `udibo.oauth2.identity.mfa.MemoryMfaStore` | Available |
+| `MfaEnrollmentConfirmation` | `udibo.oauth2.identity.mfa.MfaEnrollmentConfirmed` or `None` | Available |
+| `MfaEnrollmentStart` | `udibo.oauth2.identity.mfa.MfaEnrollmentStart` | Available |
+| `MfaEnrollmentStatus` | `udibo.oauth2.identity.mfa.MfaEnrollmentStatus` | Available |
+| `MfaService` | `udibo.oauth2.identity.mfa.MfaService` | Available |
+| `MfaServiceOptions` | keyword arguments of `udibo.oauth2.identity.mfa.MfaService` | Available |
+| `MfaStore` | `udibo.oauth2.identity.mfa.MfaStore` | Available |
+| `MfaTotpOptions` | `udibo.oauth2.identity.mfa.MfaTotpOptions` | Available |
+| `MfaTotpRecord` | `udibo.oauth2.identity.mfa.MfaTotpRecord` | Available |
+| `MfaVerification` | `udibo.oauth2.identity.mfa.MfaVerification` | Available |
+| `MfaVerifyFailureReason` | `udibo.oauth2.identity.mfa.MfaVerifyFailureReason` | Available |
+| `MfaVerifyOptions` | the `method` keyword of `udibo.oauth2.identity.mfa.MfaService.verify` | Available |
+| `StartEnrollmentOptions` | keyword arguments of `udibo.oauth2.identity.mfa.MfaService.start_enrollment` | Available |
 
 ## `@udibo/oauth2/identity/passkeys`
 
