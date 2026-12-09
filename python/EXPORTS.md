@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 846 public TypeScript exports, grouped by import path: 660 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 846 public TypeScript exports, grouped by import path: 671 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -598,21 +598,21 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `HonoResourceServerConstructor` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoResourceServer` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoResourceServerVariables` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `OAUTH2_CONTEXT_KEY` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `HonoResourceServerConstructor` | keyword arguments of `udibo.oauth2.server.ResourceServer` | Available |
+| `HonoResourceServer` | `udibo.oauth2.server.ResourceServer.asgi_middleware`, `udibo.oauth2.fastapi.protect` and `udibo.oauth2.django.protect` (with `require` beside each) | Available |
+| `HonoResourceServerVariables` | `udibo.oauth2.django.get_context`; under ASGI the scope key `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
+| `OAUTH2_CONTEXT_KEY` | `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
 
 ## `@udibo/oauth2/hono/authorization-server`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `HonoAuthenticateUserFn` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoHandleConsentFn` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoRoutesOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoAuthorizeHandlerOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoAuthorizationServerConstructor` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoAuthorizationServer` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `HonoAuthenticateUserFn` | `udibo.oauth2.server.AuthenticateUser` (framework state is in `Request.extensions`) | Available |
+| `HonoHandleConsentFn` | `udibo.oauth2.server.HandleConsent` | Available |
+| `HonoRoutesOptions` | keyword arguments of `udibo.oauth2.server.AuthorizationServer.asgi_app` and `udibo.oauth2.django.authorization_server_urls` (one endpoint: `udibo.oauth2.django.endpoint_view`) | Available |
+| `HonoAuthorizeHandlerOptions` | the `authenticate_user` and `handle_consent` arguments of `udibo.oauth2.server.AuthorizationServer.handle_authorize_request` | Available |
+| `HonoAuthorizationServerConstructor` | keyword arguments of `udibo.oauth2.server.AuthorizationServer` | Available |
+| `HonoAuthorizationServer` | `udibo.oauth2.server.AuthorizationServer` (serve with `asgi_app` or `udibo.oauth2.django.authorization_server_urls`) | Available |
 
 ## `@udibo/oauth2/hono/bff`
 
@@ -620,7 +620,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | --- | --- | --- |
 | `BackchannelLogoutSubject` | `udibo.oauth2.bff.BackchannelLogoutSubject` | Available |
 | `BffCallbackError` | `udibo.oauth2.bff.BffCallbackError` | Available |
-| `HonoBff` | `udibo.oauth2.bff.Bff` (serve with `Bff.handle` or `Bff.asgi`) | Available |
+| `HonoBff` | `udibo.oauth2.bff.Bff` (serve with `Bff.handle`, `Bff.asgi` or `udibo.oauth2.django.bff_urls`) | Available |
 | `HonoBffBackchannelOptions` | `udibo.oauth2.bff.BackchannelLogoutOptions` | Available |
 | `HonoBffCookieOptions` | `udibo.oauth2.bff.BffCookieOptions` | Available |
 | `HonoBffCsrfOptions` | `udibo.oauth2.bff.BffCsrfOptions` | Available |
@@ -692,7 +692,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ExpressNextFunction` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
 | `ExpressRequestLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
 | `ExpressResponseLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `OAUTH2_CONTEXT_KEY` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `OAUTH2_CONTEXT_KEY` | `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
 
 ## `@udibo/oauth2/express/authorization-server`
 

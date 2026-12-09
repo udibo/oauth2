@@ -63,6 +63,11 @@ class BffProxy:
         self._owned_transport = owned_transport
         self._max_request_bytes = max_request_bytes
 
+    @property
+    def max_request_bytes(self) -> int:
+        """The largest request body the proxy reads; a larger one is answered ``413``."""
+        return self._max_request_bytes
+
     async def handle(self, request: Request, /) -> Response:
         """Forward ``request`` upstream and return the browser-facing answer.
 
