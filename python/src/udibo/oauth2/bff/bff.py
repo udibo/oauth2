@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import contextvars
 import inspect
 import json
 import logging
@@ -11,7 +13,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Final, cast, overload
+from typing import Any, Final, Literal, TypeAlias, cast, overload
 
 from ada_url import URLSearchParams
 
@@ -24,6 +26,11 @@ from udibo.oauth2.bff._cookie_names import (
     resolve_cookie_name,
     set_cookie,
 )
+from udibo.oauth2.bff._middleware import (
+    AttachTokenMiddleware,
+    ProtectMiddleware,
+    RequireScopeMiddleware,
+)
 from udibo.oauth2.bff._rotated import RotatedCookies
 from udibo.oauth2.bff.auth_request_store import AuthRequestStorageFactory
 from udibo.oauth2.bff.cookies import CookieJar, SameSite
@@ -32,6 +39,7 @@ from udibo.oauth2.bff.options import (
     DEFAULT_REFRESH_SKEW,
     BackchannelLogoutOptions,
     BackchannelLogoutSubject,
+    BffAuthentication,
     BffCallbackError,
     BffCookieOptions,
     BffCsrfOptions,
@@ -44,10 +52,12 @@ from udibo.oauth2.bff.options import (
 from udibo.oauth2.bff.session_store import (
     DEFAULT_SESSION_MAX_AGE,
     EncryptedCookieSessionStore,
+    RefreshLease,
     SessionData,
     SessionStore,
     session_store_max_age,
     supports_backchannel_logout,
+    supports_refresh_lock,
 )
 from udibo.oauth2.client._checks import (
     CLIENT_OWNED_AUTHORIZE_PARAMS,
@@ -65,11 +75,13 @@ from udibo.oauth2.crypto import (
     timing_safe_equal_string,
 )
 from udibo.oauth2.defaults import DEFAULT_MAX_REQUEST_BODY_BYTES
-from udibo.oauth2.errors import OAuth2Error, to_oauth2_error
+from udibo.oauth2.errors import ErrorCode, InvalidRequestError, OAuth2Error, to_oauth2_error
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.presence import ABSENT
-from udibo.oauth2.secret import Secret
+from udibo.oauth2.scope import Scope
+from udibo.oauth2.secret import Secret, same_secret
 from udibo.oauth2.server._form import Form
+from udibo.oauth2.server.resource_server import ResourceServer
 from udibo.oauth2.text import utf16_length
 from udibo.oauth2.url import DEFAULT_MAX_RETURN_TO_LENGTH, login_continuation, safe_return_to
 
@@ -121,6 +133,13 @@ _UNRESERVED: Final = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"
 )
 _EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
+_MAX_ROTATED_COOKIE_HOPS: Final = 4
+# JavaScript's \s within Latin-1, as TypeScript's /^bearer\s+\S/i reads it. Header values
+# arrive Latin-1 decoded; a wider space this misses only sends the value to the
+# resource server, which refuses it.
+_BEARER_PREFIX: Final = re.compile(
+    r"bearer[\t\n\x0b\x0c\r \xa0]+[^\t\n\x0b\x0c\r \xa0]", re.IGNORECASE
+)
 
 ResolveUser = Callable[
     [TokenBundle, "UserInfoClaims | None"],
@@ -210,6 +229,93 @@ class _RequestedParams:
 class _LoginState:
     hashes: list[str]
     session: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Entry:
+    cookie_value: str
+    data: SessionData
+
+
+_RefreshOutcome: TypeAlias = "_Entry | Literal['revoked', 'unavailable']"
+_Resolution: TypeAlias = "_Entry | Literal['anonymous', 'unavailable']"
+
+
+def _refreshed_since(seen: SessionData, current: SessionData) -> bool:
+    return not same_secret(current.refresh_token, seen.refresh_token) or not same_secret(
+        current.tokens.access_token, seen.tokens.access_token
+    )
+
+
+def _is_revoked_grant(error: BaseException) -> bool:
+    return isinstance(error, OAuth2Error) and error.code in (
+        ErrorCode.INVALID_GRANT,
+        ErrorCode.INVALID_TOKEN,
+    )
+
+
+def _has_bearer(request: Request) -> bool:
+    return _BEARER_PREFIX.match(request.header("authorization") or "") is not None
+
+
+def _with_bearer(request: Request, access_token: str) -> tuple[tuple[str, str], ...]:
+    kept = tuple(pair for pair in request.headers if pair[0] != "authorization")
+    return (*kept, ("authorization", f"Bearer {access_token}"))
+
+
+def _token_error(status: int, code: str, description: str) -> Response:
+    headers: list[tuple[str, str]] = [("content-type", "application/json")]
+    if status == 401:
+        headers.append(("www-authenticate", f'Bearer error="{code}"'))
+    return Response(
+        status=status,
+        headers=tuple(headers),
+        body=_json.dumps({"error": code, "error_description": description}).encode(),
+    )
+
+
+_MALFORMED: Final = _token_error(400, "invalid_request", "malformed request")
+_TEMPORARILY_UNAVAILABLE: Final = _token_error(
+    502, "temporarily_unavailable", "token refresh temporarily unavailable"
+)
+
+
+def _check_backchannel(
+    options: BackchannelLogoutOptions | None, session_store: SessionStore
+) -> BackchannelLogoutOptions | None:
+    if options is None:
+        return None
+    max_body = options.max_body_bytes
+    if not _is_positive_int(max_body):
+        raise ValueError(
+            f"backchannel_logout.max_body_bytes must be a positive integer, got {max_body!r}"
+        )
+    if not supports_backchannel_logout(session_store):
+        raise ValueError(
+            "backchannel_logout requires a SessionStore that implements "
+            "destroy_by_logout() (a stateful store). The stateless "
+            "EncryptedCookieSessionStore cannot enumerate sessions."
+        )
+    return options
+
+
+def _check_resource_server(
+    resource_server: ResourceServer[Any, Any] | None,
+) -> ResourceServer[Any, Any] | None:
+    if resource_server is not None and not isinstance(resource_server, ResourceServer):  # pyright: ignore[reportUnnecessaryIsInstance] - checked at runtime
+        raise TypeError(
+            "Bff resource_server must be a ResourceServer; for an own issuer pass "
+            "AuthorizationServer.resource_server"
+        )
+    return resource_server
+
+
+def _scope_of(scope: Scope | str | None) -> Scope | None:
+    if scope is None or isinstance(scope, Scope):
+        return scope
+    if isinstance(scope, str):  # pyright: ignore[reportUnnecessaryIsInstance] - checked at runtime
+        return Scope(scope)
+    raise TypeError(f"a required scope must be a Scope or a string, got {scope!r}")
 
 
 class _CallbackRefusalError(Exception):
@@ -483,8 +589,10 @@ class Bff:
         "_max_return_to_length",
         "_paths",
         "_refresh_skew",
+        "_refreshes",
         "_resolve_origin",
         "_resolve_user",
+        "_resource_server",
         "_rotated",
         "_rp_initiated_logout",
         "_scope",
@@ -519,6 +627,7 @@ class Bff:
         rotated_cookie_grace: RotatedCookieGrace | None = RotatedCookieGrace(),  # noqa: B008 - frozen
         resolve_origin: ResolveOrigin | None = None,
         derive_redirect_uri: bool = False,
+        resource_server: ResourceServer[Any, Any] | None = None,
         clock: Clock = SYSTEM_CLOCK,
     ) -> None:
         """Build the BFF and check its configuration.
@@ -562,6 +671,10 @@ class Bff:
                 when it is served at more than one.
             derive_redirect_uri: Derive the redirect URI from the request's
                 origin and the callback path, in place of the client's.
+            resource_server: What :meth:`authenticate` and :meth:`protect`
+                check access tokens against: a resource server reading the
+                issuer's tokens, or an own issuer's
+                ``AuthorizationServer.resource_server``.
             clock: The clock session ages and expiry are measured on.
 
         Raises:
@@ -642,25 +755,14 @@ class Bff:
         self._refresh_skew = refresh_skew
         self._clock = clock
         self._rotated = self._resolve_rotated(rotated_cookie_grace, clock)
-        if backchannel_logout is not None:
-            max_body = backchannel_logout.max_body_bytes
-            if not _is_positive_int(max_body):
-                raise ValueError(
-                    "backchannel_logout.max_body_bytes must be a positive integer, got "
-                    f"{max_body!r}"
-                )
-            if not supports_backchannel_logout(session_store):
-                raise ValueError(
-                    "backchannel_logout requires a SessionStore that implements "
-                    "destroy_by_logout() (a stateful store). The stateless "
-                    "EncryptedCookieSessionStore cannot enumerate sessions."
-                )
-        self._backchannel = backchannel_logout
+        self._backchannel = _check_backchannel(backchannel_logout, session_store)
         self._rp_initiated_logout = rp_initiated_logout
         self._resolve_user = resolve_user
         self._callback_error = on_callback_error
         self._resolve_origin = resolve_origin
         self._derive_redirect_uri = derive_redirect_uri
+        self._resource_server = _check_resource_server(resource_server)
+        self._refreshes: dict[str, asyncio.Future[_RefreshOutcome]] = {}
         self._warned_logout_is_local_only = False
 
     @staticmethod
@@ -859,6 +961,376 @@ class Bff:
             SessionState(is_authenticated=False) if data is None else self._signed_in_state(data)
         )
         return SessionRead(state=state, set_cookie_headers=jar.set_cookie_headers)
+
+    async def authenticate(
+        self, request: Request, /, *, scope: Scope | str | None = None
+    ) -> BffAuthentication:
+        """Authenticate ``request`` by its session cookie or its own bearer token.
+
+        One check for an API both the BFF's browser frontend and other clients
+        call. A request carrying ``Authorization: Bearer`` is checked by that
+        token, as the resource server checks it, and its session is not read.
+        Otherwise the session's access token is checked, refreshed first when
+        it expires within ``refresh_skew``. A request with neither is refused
+        with the resource server's challenge.
+
+        A request with a session cookie must pass the CSRF check. Copy the
+        answer's ``set_cookie_headers`` onto the response.
+
+        Raises:
+            ValueError: When the BFF was built without a ``resource_server``,
+                as for any other option it cannot honor.
+            SessionCookieTooLargeError: When a refresh produced a session
+                cookie no browser keeps; send its ``set_cookie_headers`` with
+                the error response.
+
+        """
+        return await self._authenticate(request, scope, websocket=False)
+
+    async def _authenticate(
+        self, request: Request, required_scope: Scope | str | None, *, websocket: bool
+    ) -> BffAuthentication:
+        server = self._require_resource_server("authenticate")
+        scope = _scope_of(required_scope)
+        jar = CookieJar.from_request(request)
+        refusal: Response | None = None
+        context = None
+        try:
+            outcome = await self._session_request(request, jar, websocket=websocket)
+            if isinstance(outcome, Response):
+                refusal = outcome
+            else:
+                context = await server.authenticate(outcome, scope)
+        except SessionCookieTooLargeError:
+            raise
+        except Exception as error:  # noqa: BLE001 - every refusal is answered
+            refusal = server.handle_auth_error(error)
+        return BffAuthentication(
+            context=context, refusal=refusal, set_cookie_headers=jar.set_cookie_headers
+        )
+
+    def protect(self, app: ASGIApp, /, *, scope: Scope | str | None = None) -> ASGIApp:
+        """Wrap an ASGI app so every request must pass :meth:`authenticate` first.
+
+        A refused request is answered here and never reaches ``app``. An
+        accepted one reaches it with its
+        :class:`~udibo.oauth2.server.AuthenticatedContext` in the ASGI scope
+        under :data:`~udibo.oauth2.server.ASGI_CONTEXT_KEY`, its body
+        untouched. The ``Set-Cookie`` headers a refresh leaves are added to
+        ``app``'s response.
+
+        A WebSocket handshake is checked the same way, except that one with a
+        session cookie must come from the application's origin (``Origin`` or
+        ``Sec-Fetch-Site``) in place of the CSRF header a browser cannot send
+        on it. A refused handshake is answered over the
+        ``websocket.http.response`` extension where the server has it, and
+        closed (code 1008) otherwise. Lifespan events pass through.
+
+        When a refresh produces a session cookie no browser keeps, the request
+        is answered ``500`` with the cookie cleared (a WebSocket is closed with
+        code 1011) and :class:`SessionCookieTooLargeError` then propagates, so
+        the server logs it; an error handler must not answer again.
+
+        Raises:
+            ValueError: When the BFF was built without a ``resource_server``.
+
+        """
+        server = self._require_resource_server("protect")
+        required = _scope_of(scope)
+
+        async def check(request: Request, websocket: bool) -> BffAuthentication:
+            return await self._authenticate(request, required, websocket=websocket)
+
+        malformed = server.handle_auth_error(InvalidRequestError("malformed request"))
+        return ProtectMiddleware(app, check, server, malformed)
+
+    def require_scope(self, app: ASGIApp, scope: Scope | str, /) -> ASGIApp:
+        """Wrap an ASGI app, inside :meth:`protect`, so its requests need ``scope``.
+
+        The per-route companion to :meth:`protect` for routes that need
+        different scopes: it reads the context ``protect`` left without checking
+        the token again, and answers the resource server's
+        ``insufficient_scope`` challenge when the token lacks ``scope``.
+
+        Raises:
+            ValueError: When the BFF was built without a ``resource_server``.
+            RuntimeError: Per request, when no ``protect`` ran first.
+
+        """
+        server = self._require_resource_server("require_scope")
+        required = _scope_of(scope)
+        if required is None:
+            raise TypeError("Bff.require_scope() needs a scope")
+        return RequireScopeMiddleware(app, server, required)
+
+    def attach_token(self, app: ASGIApp, /) -> ASGIApp:
+        """Wrap an ASGI app so a request with a session reaches it with ``Authorization: Bearer``.
+
+        For composing with a guard that reads the token from the header, such
+        as :meth:`ResourceServer.asgi_middleware
+        <udibo.oauth2.server.ResourceServer.asgi_middleware>`; prefer
+        :meth:`protect`. The session's access token is refreshed first when it
+        expires within ``refresh_skew``. A request that already carries
+        ``Authorization: Bearer`` passes untouched and its session is not read.
+        One with no live session passes without the header, for the guard to
+        refuse. A request with a session cookie must pass the CSRF check
+        (``403``), and one whose tokens cannot be refreshed is answered
+        ``502``. The ``Set-Cookie`` headers a refresh leaves are added to
+        ``app``'s response. WebSocket and lifespan scopes pass through
+        untouched: a WebSocket gets no token, so its guard refuses it.
+
+        A refresh whose session cookie no browser keeps is answered ``500``
+        with the cookie cleared before :class:`SessionCookieTooLargeError`
+        propagates.
+        """
+
+        async def attach(request: Request) -> tuple[Request | Response, tuple[str, ...]]:
+            jar = CookieJar.from_request(request)
+            outcome = await self._attach(request, jar)
+            return outcome, jar.set_cookie_headers
+
+        return AttachTokenMiddleware(app, attach, _MALFORMED)
+
+    def _require_resource_server(self, method: str) -> ResourceServer[Any, Any]:
+        if self._resource_server is None:
+            raise ValueError(
+                f"Bff.{method}() requires a resource_server option. Either pass one to the "
+                "constructor or compose the ASGI middleware manually: "
+                "bff.attach_token(resource_server.asgi_middleware(app))."
+            )
+        return self._resource_server
+
+    async def _session_request(
+        self, request: Request, jar: CookieJar, *, websocket: bool = False
+    ) -> Request | Response:
+        """The request to authenticate, or a refusal.
+
+        It is ``request`` itself when it carries a bearer token, otherwise one
+        carrying the session's access token. A browser cannot add a header to a
+        WebSocket handshake, so a handshake with a session cookie must come from
+        the application's origin instead of carrying the CSRF header.
+        """
+        if _has_bearer(request):
+            return request
+        if websocket:
+            if self._handshake_refused(request, jar):
+                return self._csrf_reject()
+        elif self._csrf_refused(request, jar):
+            return self._csrf_reject()
+        resolution = await self._resolve_session_entry(request, jar)
+        if resolution == "unavailable":
+            return _TEMPORARILY_UNAVAILABLE
+        if resolution == "anonymous":
+            return Request(method="GET", url=request.url, extensions=request.extensions)
+        access_token = resolution.data.tokens.access_token.expose()
+        return Request(
+            method="GET",
+            url=request.url,
+            headers=_with_bearer(request, access_token),
+            extensions=request.extensions,
+        )
+
+    async def _attach(self, request: Request, jar: CookieJar) -> Request | Response:
+        """``request`` with the session's bearer token, untouched, or a refusal."""
+        if _has_bearer(request):
+            return request
+        if self._csrf_refused(request, jar):
+            return self._csrf_reject()
+        resolution = await self._resolve_session_entry(request, jar)
+        if resolution == "unavailable":
+            return _TEMPORARILY_UNAVAILABLE
+        if resolution == "anonymous":
+            return request
+        access_token = resolution.data.tokens.access_token.expose()
+        return replace(request, headers=_with_bearer(request, access_token))
+
+    def _handshake_refused(self, request: Request, jar: CookieJar) -> bool:
+        return (
+            self._csrf is not None
+            and jar.get(self._cookie_name) is not None
+            and not self._same_origin_ok(request)
+        )
+
+    def _csrf_refused(self, request: Request, jar: CookieJar) -> bool:
+        return (
+            self._csrf is not None
+            and jar.get(self._cookie_name) is not None
+            and not self._csrf_header_ok(request)
+        )
+
+    # -- refresh ---------------------------------------------------------------------
+
+    async def _resolve_session_entry(self, request: Request, jar: CookieJar) -> _Resolution:
+        cookie_value = jar.get(self._cookie_name)
+        if not cookie_value:
+            return "anonymous"
+        data = await self._read_live_session(jar, cookie_value)
+        if data is None:
+            return "anonymous"
+        expires_at = data.tokens.access_token_expires_at
+        needs_refresh = expires_at is not None and expires_at - self._refresh_skew < (
+            self._clock.now()
+        )
+        entry = _Entry(cookie_value, data)
+        if not needs_refresh or data.refresh_token is None:
+            return entry
+        outcome = await self._refresh_session_entry(request, jar, entry)
+        if isinstance(outcome, _Entry):
+            return outcome
+        return "unavailable" if outcome == "unavailable" else "anonymous"
+
+    async def _refresh_session_entry(
+        self, request: Request, jar: CookieJar, entry: _Entry
+    ) -> _RefreshOutcome:
+        outcome = await self._shared_refresh(entry, self._origin(request))
+        if isinstance(outcome, _Entry):
+            if outcome.cookie_value != entry.cookie_value:
+                too_large = self._session_cookie_too_large(outcome.cookie_value)
+                if too_large is not None:
+                    self._delete_session_cookie(jar)
+                    raise SessionCookieTooLargeError(
+                        too_large.size, too_large.limit, set_cookie_headers=jar.set_cookie_headers
+                    )
+                self._set_session_cookie(jar, outcome.cookie_value)
+                self._follow_recorded_session(jar, entry.cookie_value, outcome.cookie_value)
+        elif outcome == "revoked":
+            self._delete_session_cookie(jar)
+        return outcome
+
+    async def _shared_refresh(self, entry: _Entry, origin: str | None) -> _RefreshOutcome:
+        key = entry.cookie_value
+        in_flight = self._refreshes.get(key)
+        if in_flight is None:
+            # A fresh context: the refresh serves every waiting request, not
+            # only the one whose context variables started it.
+            in_flight = asyncio.get_running_loop().create_task(
+                self._refresh_unless_replaced(entry, origin), context=contextvars.Context()
+            )
+            self._refreshes[key] = in_flight
+
+            def settled(done: asyncio.Future[_RefreshOutcome]) -> None:
+                if self._refreshes.get(key) is done:
+                    del self._refreshes[key]
+                if not done.cancelled():
+                    done.exception()  # retrieved, for when every waiter went away
+
+            in_flight.add_done_callback(settled)
+        # Shielded: a caller that goes away leaves the refresh running for the rest.
+        return await asyncio.shield(in_flight)
+
+    async def _refresh_unless_replaced(self, entry: _Entry, origin: str | None) -> _RefreshOutcome:
+        memo = self._rotated
+        if memo is None:
+            return await self._locked_refresh(entry, origin)
+        latest = entry.cookie_value
+        for _ in range(_MAX_ROTATED_COOKIE_HOPS):
+            successor = memo.successor(latest)
+            if successor is None:
+                break
+            latest = successor
+        if latest != entry.cookie_value:
+            try:
+                data = await self._store.read(latest)
+            except Exception:  # noqa: BLE001 - an unreadable store keeps the session
+                return "unavailable"
+            return "revoked" if data is None else _Entry(latest, data)
+        pending = memo.start(entry.cookie_value)
+        replaced_by: str | None = None
+        try:
+            outcome = await self._locked_refresh(entry, origin)
+            if isinstance(outcome, _Entry) and outcome.cookie_value != entry.cookie_value:
+                replaced_by = outcome.cookie_value
+            return outcome
+        finally:
+            memo.finish(pending, replaced_by)
+
+    async def _locked_refresh(self, entry: _Entry, origin: str | None) -> _RefreshOutcome:
+        store = self._store
+        locker = store
+        if not supports_refresh_lock(locker):
+            return await self._exchange_refresh(entry, origin, None)
+        cookie_value = entry.cookie_value
+
+        async def refresh(lease: RefreshLease) -> _RefreshOutcome:
+            current = await store.read(cookie_value)
+            if current is None:
+                return "revoked"
+            if _refreshed_since(entry.data, current):
+                return _Entry(cookie_value, current)
+            return await self._exchange_refresh(_Entry(cookie_value, current), origin, lease)
+
+        try:
+            return await locker.with_refresh_lock(cookie_value, refresh)
+        except Exception:  # noqa: BLE001 - a lock that fails keeps the session
+            return "unavailable"
+
+    async def _exchange_refresh(
+        self, entry: _Entry, origin: str | None, lease: RefreshLease | None
+    ) -> _RefreshOutcome:
+        cookie_value, data = entry.cookie_value, entry.data
+        refresh_token = data.refresh_token
+        if refresh_token is None:
+            return "unavailable"
+        try:
+            result = await self._client.exchange_refresh_token(refresh_token, origin=origin)
+            tokens = result.tokens
+            if tokens.id_token is None and data.tokens.id_token is not None:
+                tokens = replace(tokens, id_token=data.tokens.id_token)
+            refreshed = SessionData(
+                tokens=tokens,
+                refresh_token=result.refresh_token or refresh_token,
+                user=data.user,
+                sid=data.sid,
+                created_at=data.created_at,
+                updated_at=self._clock.now(),
+            )
+            if lease is not None:
+                new_cookie_value = await lease.update(refreshed)
+            else:
+                new_cookie_value = await self._store.update(cookie_value, refreshed)
+        except Exception as error:  # noqa: BLE001 - classified below
+            return await self._after_refused_refresh(error, cookie_value, refresh_token, lease)
+        return _Entry(new_cookie_value, refreshed)
+
+    async def _after_refused_refresh(
+        self,
+        error: Exception,
+        cookie_value: str,
+        refresh_token: Secret,
+        lease: RefreshLease | None,
+    ) -> _RefreshOutcome:
+        if not _is_revoked_grant(error):
+            return "unavailable"
+        current = await self._store.read(cookie_value)
+        if current is not None and not same_secret(current.refresh_token, refresh_token):
+            return _Entry(cookie_value, current)
+        if lease is None:
+            await self._destroy_session(cookie_value)
+            return "revoked"
+        if current is not None and not await lease.destroy(refresh_token):
+            return await self._after_refused_destroy(cookie_value, refresh_token)
+        if self._rotated is not None:
+            self._rotated.forget(cookie_value)
+        return "revoked"
+
+    async def _after_refused_destroy(
+        self, cookie_value: str, refresh_token: Secret
+    ) -> _RefreshOutcome:
+        current = await self._store.read(cookie_value)
+        if current is None:
+            return "revoked"
+        if not same_secret(current.refresh_token, refresh_token):
+            return _Entry(cookie_value, current)
+        return "unavailable"
+
+    def _follow_recorded_session(self, jar: CookieJar, previous: str, successor: str) -> None:
+        login_state = self._login_state(jar)
+        if login_state.session != previous:
+            return
+        login_state.session = (
+            successor if self._records_session_for_pending_sign_ins(successor) else None
+        )
+        self._write_login_state(jar, login_state)
 
     # -- shared helpers --------------------------------------------------------------
 

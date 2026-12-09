@@ -1,8 +1,5 @@
 """Ported from the ``a sign-in in a browser that already holds a session`` and
 ``session-sharing mode`` cases of ``typescript/src/adapters/hono/bff/bff.test.ts``.
-
-The cases where a refresh rotates the recorded session move with the refresh
-machinery.
 """
 
 from __future__ import annotations
@@ -39,6 +36,7 @@ from ._bff import (
     TEST_USER,
     TOKEN_URL,
     App,
+    Echo,
     Fixture,
     begin_login,
     body_json,
@@ -480,7 +478,9 @@ class StrictCookieBrowser:
         ]
 
 
-class TestParallelSignInsWithoutTheSessionCookie:
+class StrictSignIns:
+    """Helpers for sign-ins in a browser that leaves the SameSite=Strict session off callbacks."""
+
     def strict_app(self, fixture: Fixture, **extra: Any) -> App:
         extra.setdefault("cookie", BffCookieOptions(secure=False, same_site=SameSite.STRICT))
         return App(fixture.make_bff(**extra))
@@ -497,6 +497,8 @@ class TestParallelSignInsWithoutTheSessionCookie:
         browser.keep(response)
         return response
 
+
+class TestParallelSignInsWithoutTheSessionCookie(StrictSignIns):
     async def test_destroys_the_session_an_earlier_callback_opened(self, fixture: Fixture) -> None:
         store = live_store(fixture)
         app = self.strict_app(fixture, session_store=store)
@@ -647,6 +649,65 @@ class TestParallelSignInsWithoutTheSessionCookie:
         expected = base64.urlsafe_b64encode(session.encode()).decode().rstrip("=")
         assert recorded == f"s{expected}"
         assert len(hashes) == 64
+
+
+class TestARefreshRotatingTheRecordedSession(StrictSignIns):
+    """The parallel sign-in cases where a refresh rotates the session first."""
+
+    def api_app(self, fixture: Fixture, store: MemorySessionStore) -> App:
+        fixture.short_lived_access_tokens()
+        bff = fixture.make_bff(
+            session_store=store,
+            refresh_skew=timedelta(seconds=60),
+            cookie=BffCookieOptions(secure=False, same_site=SameSite.STRICT),
+        )
+        guarded = fixture.resource_server().asgi_middleware(Echo())
+        return App(bff, bff.asgi(bff.attach_token(guarded)))
+
+    async def test_follows_the_session_to_the_value_a_refresh_rotates_it_to(
+        self, fixture: Fixture
+    ) -> None:
+        class RotatingStore(LiveSessionStore):
+            async def update(self, cookie_value: str, data: SessionData) -> str:
+                await super().update(cookie_value, data)
+                rotated = await self.create(data)
+                await self.destroy(cookie_value)
+                return rotated
+
+        store = RotatingStore(clock=fixture.clock)
+        app = self.api_app(fixture, store)
+        browser = StrictCookieBrowser()
+        first = await self.start(fixture, app, browser, False)
+        second = await self.start(fixture, app, browser, False)
+        await self.finish(app, browser, first)
+        opened_value = browser.cookie("oauth2_session")
+        response = await app.request("/api/me", cookies=browser.cookies(True))
+        assert response.status == 200
+        browser.keep(response)
+        rotated = browser.cookie("oauth2_session")
+        assert rotated is not None
+        assert rotated != opened_value
+        await self.finish(app, browser, second)
+        assert not await probe(app, rotated)
+        assert store.live == [browser.cookie("oauth2_session")]
+
+    async def test_drops_the_recorded_session_rotated_to_a_value_too_long_to_record(
+        self, fixture: Fixture
+    ) -> None:
+        class LongRotatingStore(LiveSessionStore):
+            async def update(self, cookie_value: str, data: SessionData) -> str:
+                await super().update(cookie_value, data)
+                return f"{cookie_value}{'x' * 600}"
+
+        app = self.api_app(fixture, LongRotatingStore(clock=fixture.clock))
+        browser = StrictCookieBrowser()
+        first = await self.start(fixture, app, browser, False)
+        await self.start(fixture, app, browser, False)
+        await self.finish(app, browser, first)
+        response = await app.request("/api/me", cookies=browser.cookies(True))
+        assert response.status == 200
+        browser.keep(response)
+        assert re.fullmatch(r"[0-9a-f]{64}", browser.cookie("oauth2_login_state") or "")
 
 
 class TestSessionSharingMode:

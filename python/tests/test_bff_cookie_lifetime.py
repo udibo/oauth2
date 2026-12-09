@@ -1,8 +1,6 @@
 """Ported from the ``cookie defaults (IETF BCP)`` and ``session lifetime``
 cases of ``typescript/src/adapters/hono/bff/bff.test.ts``.
 
-The cases that re-stamp the cookie on a refresh move with the refresh
-machinery.
 """
 
 from __future__ import annotations
@@ -31,6 +29,7 @@ from udibo.oauth2.http import Request
 from ._bff import (
     TEST_USER,
     App,
+    Echo,
     Fixture,
     body_json,
     build_fixture,
@@ -315,6 +314,59 @@ class TestSessionLifetime:
         stored = await store.read(app_session)
         assert stored is not None
         assert stored.tokens.access_token.expose() != ""
+
+    async def test_never_re_stamps_the_apps_cookie_on_a_refresh_in_shared_mode(
+        self, fixture: Fixture
+    ) -> None:
+        fixture.short_lived_access_tokens()
+        store = MemorySessionStore(clock=fixture.clock)
+        now = fixture.clock.now()
+        app_session = await store.create(
+            SessionData(tokens=TokenBundle(access_token=Secret("")), created_at=now, updated_at=now)
+        )
+        bff = fixture.make_csrf_bff(
+            session_store=store,
+            session_mode=SessionMode.SHARED,
+            session_max_age=timedelta(minutes=1),
+            refresh_skew=timedelta(seconds=60),
+            cookie=BffCookieOptions(name="session_id", secure=False),
+        )
+        app = App(
+            bff, bff.asgi(bff.attach_token(fixture.resource_server().asgi_middleware(Echo())))
+        )
+        await complete_login(fixture, app, cookies=[f"session_id={app_session}"])
+        before = await store.read(app_session)
+        refreshed = await app.request(
+            "/api/me", headers={"x-csrf": "1"}, cookies=[f"session_id={app_session}"]
+        )
+        assert refreshed.status == 200
+        assert set_cookies(refreshed) == []
+        after = await store.read(app_session)
+        assert before is not None
+        assert after is not None
+        assert not after.tokens.access_token.equals(before.tokens.access_token)
+
+    async def test_re_stamps_the_max_age_when_a_refresh_rotates_the_cookie(
+        self, fixture: Fixture
+    ) -> None:
+        fixture.short_lived_access_tokens()
+        bff = fixture.make_csrf_bff(
+            refresh_skew=timedelta(seconds=60),
+            session_store=EncryptedCookieSessionStore(secret=os.urandom(32), clock=fixture.clock),
+        )
+        app = App(
+            bff, bff.asgi(bff.attach_token(fixture.resource_server().asgi_middleware(Echo())))
+        )
+        session = cookie_value(await complete_login(fixture, app), "oauth2_session")
+        response = await app.request(
+            "/api/me", headers={"x-csrf": "1"}, cookies=[f"oauth2_session={session}"]
+        )
+        assert response.status == 200
+        rotated = next(
+            cookie for cookie in set_cookies(response) if cookie.startswith("oauth2_session=")
+        )
+        assert not rotated.startswith(f"oauth2_session={session};")
+        assert f"Max-Age={DEFAULT_SECONDS}" in rotated
 
     async def test_mints_an_ephemeral_cookie_in_shared_mode(self, fixture: Fixture) -> None:
         bff = fixture.make_bff(
