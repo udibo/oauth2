@@ -18,6 +18,13 @@ export interface OpSpec {
   nullable?: boolean;
   /** Every single-call step of this op must list its events as an array. */
   exact_events?: boolean;
+  /** Every single-call step of this op must list its outbox as an array. */
+  exact_outbox?: boolean;
+  /**
+   * A result union: each `status` the op may answer, with the fields that
+   * status carries besides `status`. Replaces `result` for the shape check.
+   */
+  outcomes?: Record<string, string[]>;
   exports: Record<string, string[]>;
 }
 
@@ -35,6 +42,8 @@ export interface OpsFile {
   /** Every identity error code a library may answer; `error:` faults must use one. */
   error_codes: string[];
   events: Record<string, EventSpec>;
+  /** Each outbox entry kind with its exact fields besides `kind`. */
+  outbox?: Record<string, { fields: string[] }>;
 }
 
 /** What a harness answers for one call. */
@@ -42,6 +51,8 @@ export interface CallAnswer {
   ok?: unknown;
   error?: { code: string; status?: number; retry_after_ms?: number };
   events?: Record<string, unknown>[];
+  /** What the call handed the delivery hooks, in order. */
+  outbox?: Record<string, unknown>[];
   waited_ms?: number;
   before_answers?: (CallAnswer & { op?: string })[];
 }
@@ -51,6 +62,7 @@ export interface IdentityExpect {
   ok?: unknown;
   error?: unknown;
   events?: unknown;
+  outbox?: unknown;
   waited_ms?: unknown;
   before_answers?: unknown;
 }
@@ -59,6 +71,29 @@ export interface IdentityExpect {
 export interface ParallelExpect {
   sorted?: { field: string; equals: unknown[] };
   count_where?: { where: Record<string, unknown>; equals: number }[];
+}
+
+/** One case of a `same_answer` step: its own setup, arguments and outbox. */
+export interface SameAnswerCase {
+  name: string;
+  steps: IdentityScenario["steps"];
+  args: Record<string, unknown>;
+  outbox: unknown[];
+  /** This case's own events, required when the step ignores events on an `exact_events` op. */
+  events?: unknown[];
+}
+
+/**
+ * Runs one request op once per case, each from a fresh configuration, and
+ * requires every case to give the shared `expect` and the same answer, so a
+ * port cannot tell account classes apart through it.
+ */
+export interface SameAnswer {
+  call: string;
+  expect: IdentityExpect;
+  /** Only `events` may be ignored when comparing answers. */
+  ignore?: string[];
+  cases: SameAnswerCase[];
 }
 
 /** One step of an identity scenario. */
@@ -71,6 +106,7 @@ export interface IdentityStep {
   parallel?: { call: string; args?: Record<string, unknown>; count: number };
   /** Replaces the armed faults, in the same shape as `configure.faults`. */
   faults?: Record<string, unknown>;
+  same_answer?: SameAnswer;
   expect?: IdentityExpect | ParallelExpect;
   capture?: Record<string, string>;
 }
@@ -114,11 +150,13 @@ export function checkExcludedFailure(exclusion: Exclusion, error: unknown): void
   }
 }
 
-const STEP_KINDS = ["call", "clock", "parallel", "faults"] as const;
+const STEP_KINDS = ["call", "clock", "parallel", "faults", "same_answer"] as const;
 const FILE_KEYS = ["area", "fragments", "scenarios"];
 const SCENARIO_KEYS = ["id", "title", "numbered_ids", "configure", "steps"];
-const STEP_KEYS = ["call", "args", "repeat", "each", "clock", "parallel", "faults", "expect", "capture"];
-const EXPECT_KEYS = ["ok", "error", "events", "waited_ms", "before_answers"];
+const STEP_KEYS = ["call", "args", "repeat", "each", "clock", "parallel", "faults", "same_answer", "expect", "capture"];
+const EXPECT_KEYS = ["ok", "error", "events", "outbox", "waited_ms", "before_answers"];
+const SAME_ANSWER_KEYS = ["call", "expect", "ignore", "cases"];
+const CASE_KEYS = ["name", "steps", "args", "outbox", "events"];
 const FAULT_KEYS = ["plain", "error", "refuse", "after", "times", "before", "optional"];
 const BEFORE_KEYS = ["call", "args", "clock"];
 
@@ -256,6 +294,17 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
       const events = (step.expect as IdentityExpect | undefined)?.events;
       if (!Array.isArray(events)) problems.push(`${where}: ${step.call} steps must list their events as an array`);
     }
+    if (single && ops.ops[step.call!]?.exact_outbox) {
+      const outbox = (step.expect as IdentityExpect | undefined)?.outbox;
+      if (!Array.isArray(outbox)) problems.push(`${where}: ${step.call} steps must list their outbox as an array`);
+    }
+    if (step.same_answer) {
+      if (index !== flattenSteps(scenario.steps).length - 1) problems.push(`${where}: a same_answer step must be the last step`);
+      problems.push(...lintSameAnswer(step.same_answer, where, ops, checkCall));
+      for (const item of step.same_answer.cases ?? []) {
+        problems.push(...lintScenario({ id: `${where} case ${item.name}`, title: "", numbered_ids: scenario.numbered_ids, steps: item.steps ?? [] }, ops));
+      }
+    }
     if (step.parallel) {
       checkCall(where, step.parallel.call, step.parallel.args);
       const keys = Object.keys(step.expect ?? {});
@@ -295,6 +344,51 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
       problems.push(`${scenario.id} step ${index + 1}: a fault with before steps is armed across a parallel step`);
     }
   });
+  return problems;
+}
+
+function lintSameAnswer(
+  step: SameAnswer,
+  where: string,
+  ops: OpsFile,
+  checkCall: (where: string, op: string, args: Record<string, unknown> | undefined) => void,
+): string[] {
+  const problems = unknownKeys(step, SAME_ANSWER_KEYS, `${where} same_answer`);
+  if (!step.expect) problems.push(`${where}: same_answer needs the shared expect`);
+  else {
+    problems.push(...unknownKeys(step.expect, EXPECT_KEYS, `${where} same_answer expect`));
+    if ("outbox" in step.expect) problems.push(`${where}: same_answer lists each case's outbox, not a shared one`);
+    if (!("waited_ms" in step.expect)) problems.push(`${where}: same_answer expect must state waited_ms`);
+  }
+  const ignore = step.ignore ?? [];
+  for (const key of ignore) {
+    if (key !== "events") problems.push(`${where}: same_answer may ignore only events, not ${key}`);
+  }
+  const cases = step.cases ?? [];
+  if (cases.length < 2) problems.push(`${where}: same_answer needs at least two cases`);
+  if (!cases.some((item) => item.name === "unknown")) problems.push(`${where}: same_answer needs a case named unknown`);
+  const names = cases.map((item) => item.name);
+  if (new Set(names).size !== names.length) problems.push(`${where}: same_answer case names repeat`);
+  const exactEvents = ops.ops[step.call]?.exact_events;
+  if (exactEvents && !ignore.includes("events") && !Array.isArray(step.expect?.events)) {
+    problems.push(`${where}: ${step.call} needs the shared events as an array`);
+  }
+  for (const item of cases) {
+    const at = `${where} case ${item.name}`;
+    problems.push(...unknownKeys(item, CASE_KEYS, at));
+    if (!Array.isArray(item.steps)) problems.push(`${at}: needs steps, [] for none`);
+    if (!Array.isArray(item.outbox)) problems.push(`${at}: needs its outbox as an array`);
+    if (item.name === "unknown" && Array.isArray(item.outbox) && item.outbox.length) {
+      problems.push(`${at}: an unknown case delivers nothing`);
+    }
+    if (exactEvents && ignore.includes("events") && !Array.isArray(item.events)) {
+      problems.push(`${at}: ${step.call} needs this case's events as an array when events are ignored`);
+    }
+    if (!ignore.includes("events") && item.events !== undefined) {
+      problems.push(`${at}: case events are only for a step that ignores events`);
+    }
+    checkCall(at, step.call, item.args);
+  }
   return problems;
 }
 
@@ -355,10 +449,29 @@ export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): str
       problems.push(`${op}: ok must be an object, got ${JSON.stringify(answer.ok)}`);
     } else {
       const got = Object.keys(answer.ok as object).sort();
-      const want = [...spec.result].sort();
+      let want = [...spec.result].sort();
+      if (spec.outcomes) {
+        const status = (answer.ok as { status?: unknown }).status;
+        const fields = typeof status === "string" && Object.hasOwn(spec.outcomes, status) ? spec.outcomes[status] : undefined;
+        if (!fields) problems.push(`${op}: status ${JSON.stringify(status)} is not one of ${Object.keys(spec.outcomes).join(", ")}`);
+        want = ["status", ...(fields ?? [])].sort();
+      }
       if (JSON.stringify(got) !== JSON.stringify(want)) {
         problems.push(`${op}: result fields ${JSON.stringify(got)}, spec says ${JSON.stringify(want)}`);
       }
+    }
+  }
+  for (const entry of answer.outbox ?? []) {
+    const kind = String(entry.kind);
+    const entrySpec = ops.outbox?.[kind];
+    if (!entrySpec) {
+      problems.push(`${op}: outbox kind ${kind} is not in identity-ops.yaml`);
+      continue;
+    }
+    const got = Object.keys(entry).filter((key) => key !== "kind").sort();
+    const want = [...entrySpec.fields].sort();
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      problems.push(`${op}: outbox ${kind} fields ${JSON.stringify(got)}, spec says ${JSON.stringify(want)}`);
     }
   }
   for (const event of answer.events ?? []) {
@@ -419,6 +532,88 @@ export function pick(value: unknown, path: string): unknown {
   }, value);
 }
 
+/** The secrets a call handed the delivery hooks: every outbox `token` and `code`. */
+export function outboxSecrets(answer: CallAnswer): string[] {
+  return (answer.outbox ?? []).flatMap((entry) =>
+    ["token", "code"].map((key) => entry[key]).filter((value): value is string => typeof value === "string" && value !== ""),
+  );
+}
+
+// A short secret, such as a deliberately weak password, would match ordinary words inside longer strings.
+const SUBSTRING_SECRET_LENGTH = 8;
+
+/** Every place a known secret occurs in `value`: as a whole string, or inside one when it is long enough. */
+export function leaks(value: unknown, secrets: Iterable<string>, path: string): string[] {
+  const found: string[] = [];
+  const list = [...secrets];
+  const walk = (item: unknown, at: string): void => {
+    if (typeof item === "string") {
+      for (const secret of list) {
+        if (item === secret || (secret.length >= SUBSTRING_SECRET_LENGTH && item.includes(secret))) {
+          found.push(`${at} carries a secret`);
+          return;
+        }
+      }
+    } else if (Array.isArray(item)) item.forEach((inner, index) => walk(inner, `${at}.${index}`));
+    else if (typeof item === "object" && item !== null) {
+      for (const [key, inner] of Object.entries(item)) walk(inner, `${at}.${key}`);
+    }
+  };
+  walk(value, path);
+  return found;
+}
+
+/**
+ * Tokens and codes appear only in the outbox, and passwords nowhere in an
+ * answer: checks one call's answer against the scenario's secrets so far,
+ * plus the secrets this call delivered.
+ */
+export function secretProblems(answer: CallAnswer, secrets: Set<string>, passwords: Set<string>): string[] {
+  const all = new Set([...secrets, ...passwords, ...outboxSecrets(answer)]);
+  return [
+    ...leaks(answer.ok, all, "ok"),
+    ...leaks(answer.error, all, "error"),
+    ...leaks(answer.events, all, "events"),
+    ...leaks(answer.before_answers, all, "before_answers"),
+    ...leaks(answer.outbox, passwords, "outbox"),
+  ];
+}
+
+/** The fields two `same_answer` answers are compared on. */
+function comparable(answer: CallAnswer, ignore: string[]): unknown {
+  const { now_ms: _now, waited_ms: _waited, outbox: _outbox, ...rest } = answer as CallAnswer & { now_ms?: number };
+  if (ignore.includes("events")) delete rest.events;
+  return rest;
+}
+
+/**
+ * Checks a `same_answer` step's answers: each case meets the shared expect
+ * and its own outbox (and its own events when events are ignored), and every
+ * answer is equal apart from ignored events, timing and the outbox.
+ */
+export function sameAnswerProblems(step: SameAnswer, answers: CallAnswer[], vars: Vars[]): string[] {
+  const problems: string[] = [];
+  const ignore = step.ignore ?? [];
+  step.cases.forEach((item, index) => {
+    const answer = answers[index]!;
+    const at = `case ${item.name}`;
+    try {
+      const { events: _shared, ...rest } = step.expect;
+      const want = !ignore.includes("events") ? step.expect : item.events === undefined ? rest : { ...rest, events: item.events };
+      expectAnswer(answer, want, at, vars[index]!);
+    } catch (error) {
+      problems.push((error as Error).message);
+    }
+    problems.push(...match(answer.outbox ?? [], resolve(item.outbox, vars[index]!), `${at} outbox`));
+  });
+  const first = JSON.stringify(comparable(answers[0]!, ignore));
+  answers.slice(1).forEach((answer, index) => {
+    const other = JSON.stringify(comparable(answer, ignore));
+    if (other !== first) problems.push(`case ${step.cases[index + 1]!.name} answered ${other}, case ${step.cases[0]!.name} answered ${first}`);
+  });
+  return problems;
+}
+
 async function post(target: string, path: string, body: unknown): Promise<{ status: number; json: unknown }> {
   const response = await fetch(new URL(path, target), {
     method: "POST",
@@ -456,6 +651,7 @@ export function expectAnswer(answer: CallAnswer, expected: IdentityExpect | unde
     problems.push(`unexpected error ${JSON.stringify(answer.error)}`);
   }
   if ("events" in want) problems.push(...match(answer.events ?? [], want.events, "events"));
+  if ("outbox" in want) problems.push(...match(answer.outbox ?? [], want.outbox, "outbox"));
   if ("waited_ms" in want) problems.push(...match(answer.waited_ms, want.waited_ms, "waited_ms"));
   if ("before_answers" in want) problems.push(...match(answer.before_answers ?? [], want.before_answers, "before_answers"));
   if (problems.length) throw new Error(`${where}:\n  ${problems.join("\n  ")}\n  answer: ${JSON.stringify(answer)}`);
@@ -485,9 +681,47 @@ function expectParallel(answers: CallAnswer[], expected: ParallelExpect | undefi
  * Configures a fresh identity harness for the scenario and runs its steps.
  * Throws `Unsupported` when the harness refuses the configuration or an op,
  * which the suite fails unless the language's exclusion file names the
- * scenario.
+ * scenario. Every answer is held to the secrets rule: a delivered token or
+ * code, or a password sent, never shows up in a later result, error or event.
  */
 export async function runIdentityScenario(target: string, scenario: IdentityScenario, ops: OpsFile): Promise<void> {
+  const secrets = new Set<string>();
+  const passwords = new Set<string>();
+  const run = await startRun(target, scenario, ops, secrets, passwords);
+  const steps = flattenSteps(scenario.steps);
+  for (const [index, step] of steps.entries()) {
+    const where = `${scenario.id} step ${index + 1}`;
+    if (!step.same_answer) {
+      await run.step(step, where);
+      continue;
+    }
+    await run.checkFired(`${where} (before the cases)`);
+    const { same_answer: same } = step;
+    const answers: CallAnswer[] = [];
+    const caseVars: Vars[] = [];
+    for (const item of same.cases) {
+      const at = `${where} case ${item.name}`;
+      const fresh = await startRun(target, scenario, ops, secrets, passwords);
+      for (const [n, inner] of flattenSteps(item.steps).entries()) await fresh.step(inner, `${at} step ${n + 1}`);
+      answers.push(await fresh.call(same.call, resolve(item.args, fresh.vars), at));
+      caseVars.push({ ...fresh.vars });
+      await fresh.checkFired(at);
+    }
+    const problems = sameAnswerProblems(same, answers, caseVars);
+    if (problems.length) throw new Error(`${where}:\n  ${problems.join("\n  ")}`);
+    return;
+  }
+  await run.checkFired(`${scenario.id} end`);
+}
+
+interface Run {
+  vars: Vars;
+  call(op: string, args: unknown, where: string): Promise<CallAnswer>;
+  step(step: IdentityStep, where: string): Promise<void>;
+  checkFired(where: string): Promise<void>;
+}
+
+async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile, secrets: Set<string>, passwords: Set<string>): Promise<Run> {
   const vars: Vars = { start: START_MS, now: START_MS };
   const reset = await post(target, "/__conformance/identity/reset", undefined);
   if (reset.status !== 204) throw new Error(`reset answered ${reset.status}`);
@@ -508,29 +742,37 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
     if (idle.length) throw new Error(`${where}: armed faults never fired: ${idle.join(", ")}`);
   };
 
+  const remember = (args: unknown): void => {
+    const password = (args as { password?: unknown } | null)?.password;
+    if (typeof password === "string" && password !== "") passwords.add(password);
+  };
+  const checked = (op: string, answer: CallAnswer, where: string): void => {
+    const shape = shapeProblems(op, answer, ops);
+    if (shape.length) throw new Error(`${where}: ${shape.join("; ")}`);
+    const leaked = secretProblems(answer, secrets, passwords);
+    if (leaked.length) throw new Error(`${where}: ${leaked.join("; ")}`);
+    for (const secret of outboxSecrets(answer)) secrets.add(secret);
+  };
+
   const call = async (op: string, args: unknown, where: string): Promise<CallAnswer> => {
-    const response = await post(target, "/__conformance/identity/call", {
-      op,
-      args: evaluateArgs(args, Number(vars.now)),
-    });
+    const evaluated = evaluateArgs(args, Number(vars.now));
+    remember(evaluated);
+    const response = await post(target, "/__conformance/identity/call", { op, args: evaluated });
     if (response.status === 404) throw new Unsupported(`${where}: harness does not serve ${op}`);
     if (response.status !== 200) throw new Error(`${where}: call answered ${response.status} ${JSON.stringify(response.json)}`);
     const answer = response.json as CallAnswer & { now_ms?: number };
     if (typeof answer.now_ms === "number") vars.now = answer.now_ms;
-    const shape = shapeProblems(op, answer, ops);
-    if (shape.length) throw new Error(`${where}: ${shape.join("; ")}`);
+    checked(op, answer, where);
     return answer;
   };
 
-  const steps = flattenSteps(scenario.steps);
-  for (const [index, step] of steps.entries()) {
-    const where = `${scenario.id} step ${index + 1}`;
+  const step = async (step: IdentityStep, where: string): Promise<void> => {
     if (step.clock) {
       const body = resolve(step.clock, vars);
       const response = await post(target, "/__conformance/clock", body);
       if (response.status !== 200) throw new Error(`${where}: clock answered ${response.status}`);
       vars.now = (response.json as { now_ms: number }).now_ms;
-      continue;
+      return;
     }
     if (step.faults) {
       await checkFired(`${where} (before replacing faults)`);
@@ -538,23 +780,22 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
       const response = await post(target, "/__conformance/identity/faults", armed);
       if (response.status === 400) throw new Unsupported(`${where}: faults refused: ${JSON.stringify(response.json)}`);
       if (response.status !== 204) throw new Error(`${where}: faults answered ${response.status}`);
-      continue;
+      return;
     }
+    if (step.same_answer) throw new Error(`${where}: a same_answer step cannot run inside a case`);
     if (step.parallel) {
       const { call: op, args, count } = step.parallel;
       const resolved = evaluateArgs(resolve(args ?? {}, vars), Number(vars.now));
+      remember(resolved);
       const response = await post(target, "/__conformance/identity/parallel", {
         calls: Array.from({ length: count }, () => ({ op, args: resolved })),
       });
       if (response.status === 404) throw new Unsupported(`${where}: harness does not serve ${op}`);
       if (response.status !== 200) throw new Error(`${where}: parallel answered ${response.status}`);
       const answers = (response.json as { answers: CallAnswer[] }).answers;
-      for (const answer of answers) {
-        const shape = shapeProblems(op, answer, ops);
-        if (shape.length) throw new Error(`${where}: ${shape.join("; ")}`);
-      }
+      for (const answer of answers) checked(op, answer, where);
       expectParallel(answers, step.expect as ParallelExpect | undefined, where);
-      continue;
+      return;
     }
     const op = step.call!;
     const iterations: Vars[] = [];
@@ -569,6 +810,7 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
         op,
         args: evaluateArgs(resolve(step.args ?? {}, { ...vars, ...extra }), Number(vars.now)),
       }));
+      for (const item of calls) remember(item.args);
       const response = await post(target, "/__conformance/identity/batch", { calls });
       if (response.status === 404) throw new Unsupported(`${where}: harness does not serve ${op}`);
       if (response.status !== 200) throw new Error(`${where}: batch answered ${response.status}`);
@@ -576,8 +818,7 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
       const lastNow = answers.at(-1)?.now_ms;
       if (typeof lastNow === "number") vars.now = lastNow;
       answers.forEach((answer, n) => {
-        const shape = shapeProblems(op, answer, ops);
-        if (shape.length) throw new Error(`${where} #${n + 1}: ${shape.join("; ")}`);
+        checked(op, answer, `${where} #${n + 1}`);
         expectAnswer(answer, step.expect as IdentityExpect | undefined, `${where} #${n + 1}`, vars);
       });
       const last = answers.at(-1);
@@ -588,7 +829,7 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
           vars[name] = value;
         }
       }
-      continue;
+      return;
     }
     const answer = await call(op, resolve(step.args ?? {}, vars), where);
     for (const [name, path] of Object.entries(step.capture ?? {})) {
@@ -599,6 +840,7 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
       vars[name] = value;
     }
     expectAnswer(answer, step.expect as IdentityExpect | undefined, where, vars);
-  }
-  await checkFired(`${scenario.id} end`);
+  };
+
+  return { vars, call, step, checkFired };
 }

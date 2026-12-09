@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems, withDefaults } from "./identity.ts";
+import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, resolve, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type OpsFile, type SameAnswer } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
@@ -321,5 +321,126 @@ describe("lintScenario on numbered user ids", () => {
       "x: names a numbered user id; capture it, or say in numbered_ids why it cannot be captured",
     ]);
     expect(lintScenario({ id: "x", title: "x", numbered_ids: "set before the create", steps: [step] } as never, loadOps())).toEqual([]);
+  });
+});
+
+function mailOps(): OpsFile {
+  const ops = loadOps();
+  return {
+    ...ops,
+    ops: {
+      ...ops.ops,
+      request_password_reset: { summary: "", args: ["email"], result: [], exact_outbox: true, exports: {} },
+      verify_email: {
+        summary: "",
+        args: ["token", "session_user"],
+        result: [],
+        outcomes: { success: ["user_id", "email"], expired: [], invalid: [] },
+        exports: {},
+      },
+    },
+    outbox: { password_reset: { fields: ["to", "user_id", "token"] } },
+  };
+}
+
+describe("shapeProblems on result unions and the outbox", () => {
+  const ops = mailOps();
+
+  it("accepts each status with exactly its fields and refuses an unlisted status or field", () => {
+    expect(shapeProblems("verify_email", { ok: { status: "success", user_id: "u", email: "a@b.co" } }, ops)).toEqual([]);
+    expect(shapeProblems("verify_email", { ok: { status: "expired" } }, ops)).toEqual([]);
+    expect(shapeProblems("verify_email", { ok: { status: "consumed" } }, ops)).toHaveLength(1);
+    expect(shapeProblems("verify_email", { ok: { status: "expired", user_id: "u" } }, ops)).toHaveLength(1);
+  });
+
+  it("refuses an outbox entry of an unknown kind or with a missing or extra field", () => {
+    const entry = { kind: "password_reset", to: "a@b.co", user_id: "u", token: "t" };
+    expect(shapeProblems("request_password_reset", { ok: {}, outbox: [entry] }, ops)).toEqual([]);
+    expect(shapeProblems("request_password_reset", { ok: {}, outbox: [{ ...entry, kind: "postcard" }] }, ops)).toHaveLength(1);
+    expect(shapeProblems("request_password_reset", { ok: {}, outbox: [{ ...entry, url: "x" }] }, ops)).toHaveLength(1);
+    const { token: _token, ...missing } = entry;
+    expect(shapeProblems("request_password_reset", { ok: {}, outbox: [missing] }, ops)).toHaveLength(1);
+  });
+});
+
+describe("secretProblems", () => {
+  const token = "tok_0123456789abcdef";
+
+  it("refuses a delivered token anywhere outside the outbox, whole or inside a string", () => {
+    const outbox = [{ kind: "password_reset", to: "a@b.co", user_id: "u", token }];
+    expect(secretProblems({ ok: {}, outbox }, new Set(), new Set())).toEqual([]);
+    expect(secretProblems({ ok: { token }, outbox }, new Set(), new Set())).toEqual(["ok.token carries a secret"]);
+    expect(secretProblems({ ok: {}, events: [{ type: "x", link: `https://a/?t=${token}` }] }, new Set([token]), new Set())).toEqual([
+      "events.0.link carries a secret",
+    ]);
+  });
+
+  it("refuses a password in any answer or outbox, and matches a short one only whole", () => {
+    expect(secretProblems({ error: { code: "x", status: 400 }, events: [{ type: "y", why: "correct horse" }] }, new Set(), new Set(["correct horse"]))).toHaveLength(1);
+    expect(secretProblems({ ok: {}, outbox: [{ kind: "password_reset", note: "correct horse battery" }] }, new Set(), new Set(["correct horse"]))).toHaveLength(1);
+    expect(secretProblems({ error: { code: "too_short", status: 422 } }, new Set(), new Set(["short"]))).toEqual([]);
+    expect(secretProblems({ ok: { echo: "short" } }, new Set(), new Set(["short"]))).toHaveLength(1);
+  });
+});
+
+describe("same_answer", () => {
+  const ops = mailOps();
+  const reset = { email: "a@b.co" };
+  const good = (): SameAnswer => ({
+    call: "request_password_reset",
+    expect: { ok: {}, waited_ms: { $at_least: 0 } },
+    ignore: ["events"],
+    cases: [
+      { name: "unknown", steps: [], args: { email: "nobody@b.co" }, outbox: [] },
+      { name: "known", steps: [], args: reset, outbox: [{ kind: "password_reset", to: "a@b.co", user_id: "u", token: { $type: "string" } }] },
+    ],
+  });
+  const lint = (same: SameAnswer, extra: object[] = []): string[] =>
+    lintScenario({ id: "x", title: "x", steps: [...extra, { same_answer: same }] } as never, ops);
+
+  it("lints a well-formed step clean", () => {
+    expect(lint(good())).toEqual([]);
+  });
+
+  it("refuses ignoring anything but events, a missing expect or waited_ms, a shared outbox", () => {
+    expect(lint({ ...good(), ignore: ["ok"] })).toEqual(["x step 1: same_answer may ignore only events, not ok"]);
+    expect(lint({ ...good(), expect: undefined as never })).toEqual(["x step 1: same_answer needs the shared expect"]);
+    expect(lint({ ...good(), expect: { ok: {} } })).toEqual(["x step 1: same_answer expect must state waited_ms"]);
+    expect(lint({ ...good(), expect: { ok: {}, waited_ms: 0, outbox: [] } })).toEqual(["x step 1: same_answer lists each case's outbox, not a shared one"]);
+  });
+
+  it("refuses a single case, no unknown case, a missing case outbox, or mail to the unknown address", () => {
+    expect(lint({ ...good(), cases: [good().cases[0]!] })).toEqual(["x step 1: same_answer needs at least two cases"]);
+    expect(lint({ ...good(), cases: good().cases.map((item) => ({ ...item, name: `${item.name}!` })) })).toEqual([
+      "x step 1: same_answer needs a case named unknown",
+    ]);
+    const [unknown, known] = good().cases;
+    expect(lint({ ...good(), cases: [unknown!, { ...known!, outbox: undefined as never }] })).toEqual(["x step 1 case known: needs its outbox as an array"]);
+    expect(lint({ ...good(), cases: [{ ...unknown!, outbox: known!.outbox }, known!] })).toEqual(["x step 1 case unknown: an unknown case delivers nothing"]);
+  });
+
+  it("must be the last step", () => {
+    const problems = lintScenario({ id: "x", title: "x", steps: [{ same_answer: good() }, { clock: { advance_ms: 1 } }] } as never, ops);
+    expect(problems).toEqual(["x step 1: a same_answer step must be the last step"]);
+  });
+
+  const outbox = [{ kind: "password_reset", to: "a@b.co", user_id: "u", token: "t" }];
+  const vars = [{}, {}];
+
+  it("passes equal answers that meet the expect with each case's own outbox", () => {
+    expect(sameAnswerProblems(good(), [{ ok: {}, waited_ms: 5 }, { ok: {}, waited_ms: 7, outbox, events: [{ type: "x" }] }], vars)).toEqual([]);
+  });
+
+  it("fails unequal answers, a wrong outbox, and identical answers that miss the expect", () => {
+    expect(sameAnswerProblems(good(), [{ ok: {}, waited_ms: 5 }, { error: { code: "rate_limited", status: 429 }, waited_ms: 5, outbox }], vars).length).toBeGreaterThan(0);
+    expect(sameAnswerProblems(good(), [{ ok: {}, waited_ms: 5 }, { ok: {}, waited_ms: 5 }], vars)).toHaveLength(1);
+    expect(sameAnswerProblems(good(), [{ ok: {}, waited_ms: 5, outbox }, { ok: {}, waited_ms: 5, outbox }], vars)).toHaveLength(1);
+    const vacuous = { error: { code: "unexpected" } };
+    expect(sameAnswerProblems(good(), [vacuous, { ...vacuous, outbox }], vars)).toHaveLength(2);
+  });
+
+  it("compares events when they are not ignored", () => {
+    const strict = { ...good(), ignore: [] };
+    expect(sameAnswerProblems(strict, [{ ok: {}, waited_ms: 1 }, { ok: {}, waited_ms: 1, outbox, events: [{ type: "x" }] }], vars)).toHaveLength(1);
   });
 });
