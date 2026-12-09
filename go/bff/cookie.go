@@ -150,6 +150,8 @@ func decodeSession(data []byte) (Session, error) {
 // Pending is the authorization record carried in a sealed browser cookie.
 type Pending = oauth2.AuthRequestRecord
 
+// CookieKeys seals and opens the BFF's session and pending-login cookies.
+// Create them with NewCookieKeys.
 type CookieKeys struct {
 	session, requests []*oauthcrypto.SealKey
 	clock             func() time.Time
@@ -189,6 +191,8 @@ func NewCookieKeys(secrets [][]byte, keyContext string, clock func() time.Time) 
 	return k, nil
 }
 
+// ErrCookie reports a cookie that does not open with any configured key or has
+// expired.
 var ErrCookie = errors.New("invalid or expired BFF cookie")
 
 func openCookie(keys []*oauthcrypto.SealKey, value string, out any) error {
@@ -222,6 +226,7 @@ type envelope struct {
 	Data     StoredSession `json:"data"`
 }
 
+// SealSession encrypts s for a session cookie with the newest key.
 func (k *CookieKeys) SealSession(s Session) (string, error) {
 	return k.sealSession(sessionCookie, s)
 }
@@ -231,6 +236,8 @@ func (k *CookieKeys) sealSession(name string, s Session) (string, error) {
 	}
 	return sealCookie(k.session[0], name, envelope{new(k.clock().UnixMilli()), s.Stored()})
 }
+
+// OpenSession decrypts a session cookie and refuses one older than maxAge.
 func (k *CookieKeys) OpenSession(value string, maxAge time.Duration) (*Session, error) {
 	var e envelope
 	if maxAge <= 0 || openCookie(k.session, value, &e) != nil || e.IssuedAt == nil || e.Data.Tokens.AccessToken == "" || e.Data.Tokens.TokenType == "" {
@@ -247,6 +254,9 @@ func (k *CookieKeys) OpenSession(value string, maxAge time.Duration) (*Session, 
 	}
 	return &data, nil
 }
+
+// SealPending encrypts the pending authorization requests for the login-state
+// cookie.
 func (k *CookieKeys) SealPending(p map[string]Pending) (string, error) {
 	return k.sealPending(pendingCookie, p)
 }
@@ -257,6 +267,8 @@ func (k *CookieKeys) sealPending(name string, p map[string]Pending) (string, err
 	}
 	return sealCookie(k.requests[0], name, stored)
 }
+
+// OpenPending decrypts the login-state cookie.
 func (k *CookieKeys) OpenPending(value string) (map[string]Pending, error) {
 	var stored map[string]oauth2.StoredAuthRequestRecord
 	if openCookie(k.requests, value, &stored) != nil || stored == nil {

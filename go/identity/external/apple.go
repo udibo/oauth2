@@ -30,6 +30,8 @@ type appleProvider struct {
 	verifier *oauth2.DirectClient
 }
 
+// NewAppleProvider returns a Sign in with Apple provider. It checks the client
+// ID and builds the client secret factory at startup.
 func NewAppleProvider(o AppleOptions) (Provider, error) {
 	if o.Clock == nil || o.ClientID == "" || strings.TrimSpace(o.ClientID) != o.ClientID {
 		return nil, &Error{"apple", Configuration, "set the Services ID and clock"}

@@ -37,13 +37,21 @@ export function urlAuthorityMatchesHost(url: URL, host: string): boolean {
  * alone. Without `wireTarget`, as for a request built in process, a request
  * with no `Host` header has nothing to disagree with.
  *
- * @throws {InvalidRequestError} When the two disagree, or when an
- * absolute-form `wireTarget` arrives with no `Host` header.
+ * A URL whose host name ends in `.` is refused whatever the `Host` header
+ * says, so the request reaches handlers and hooks with one spelling of its
+ * host.
+ *
+ * @throws {InvalidRequestError} When the two disagree, when the URL's host
+ * name ends in `.`, or when an absolute-form `wireTarget` arrives with no
+ * `Host` header.
  */
 export function assertRequestAuthority(
   request: Request,
   wireTarget?: string,
 ): void {
+  if (new URL(request.url).hostname.endsWith(".")) {
+    throw new InvalidRequestError("request host ends in a dot");
+  }
   const host = request.headers.get("host");
   if (host === null) {
     if (wireTarget !== undefined && !wireTarget.startsWith("/")) {

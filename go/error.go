@@ -17,7 +17,10 @@ import (
 type ErrorFormat int
 
 const (
+	// OAuthFormat writes an RFC 6749 error object.
 	OAuthFormat ErrorFormat = iota
+	// ProblemDetailsFormat writes an RFC 9457 Problem Details object that keeps
+	// the OAuth error members.
 	ProblemDetailsFormat
 )
 
@@ -188,7 +191,10 @@ func fixedServiceError(ctx context.Context, err error, refusal string) error {
 	return privateServerError(err)
 }
 
+// Error returns the OAuth error code and description.
 func (e *Error) Error() string { return e.problem.Error() }
+
+// Unwrap returns the underlying HTTP error.
 func (e *Error) Unwrap() error { return e.problem }
 
 // StatusCode returns the HTTP response status.

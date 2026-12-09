@@ -43,6 +43,7 @@ func (s *Scope) add(token string) {
 	}
 }
 
+// ParseScope parses a space-separated scope value, refusing invalid characters.
 func ParseScope(value string) (Scope, error) {
 	if value == "" {
 		return NewScope()
@@ -61,11 +62,23 @@ func scopeParameter(form url.Values) (Scope, error) {
 	return scope, nil
 }
 
-func (s Scope) Present() bool         { return s.tokens != nil }
-func (s Scope) Len() int              { return len(s.tokens) }
-func (s Scope) Tokens() []string      { return slices.Clone(s.tokens) }
-func (s Scope) String() string        { return strings.Join(s.tokens, " ") }
+// Present reports whether a scope was given at all; an empty but present scope
+// reports true.
+func (s Scope) Present() bool { return s.tokens != nil }
+
+// Len returns the number of distinct scope tokens.
+func (s Scope) Len() int { return len(s.tokens) }
+
+// Tokens returns a copy of the scope tokens in order.
+func (s Scope) Tokens() []string { return slices.Clone(s.tokens) }
+
+// String returns the space-separated scope value.
+func (s Scope) String() string { return strings.Join(s.tokens, " ") }
+
+// Has reports whether token is in the scope.
 func (s Scope) Has(token string) bool { _, ok := s.members[token]; return ok }
+
+// Contains reports whether every token of required is in the scope.
 func (s Scope) Contains(required Scope) bool {
 	for _, token := range required.tokens {
 		if !s.Has(token) {
@@ -74,6 +87,8 @@ func (s Scope) Contains(required Scope) bool {
 	}
 	return true
 }
+
+// Equal reports whether both scopes hold the same tokens, in any order.
 func (s Scope) Equal(other Scope) bool {
 	return s.Present() == other.Present() && s.Len() == other.Len() && s.Contains(other)
 }
@@ -125,6 +140,8 @@ func (s Scope) Difference(other Scope) Scope {
 	return out
 }
 
+// MarshalJSON encodes the scope as a space-separated string, or null when
+// absent.
 func (s Scope) MarshalJSON() ([]byte, error) {
 	if !s.Present() {
 		return []byte("null"), nil
@@ -132,6 +149,7 @@ func (s Scope) MarshalJSON() ([]byte, error) {
 	return json.Marshal(s.String())
 }
 
+// UnmarshalJSON decodes and validates a space-separated scope string.
 func (s *Scope) UnmarshalJSON(raw []byte) error {
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		*s = Scope{}

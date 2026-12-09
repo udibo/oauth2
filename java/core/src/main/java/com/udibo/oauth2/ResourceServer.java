@@ -335,6 +335,17 @@ public final class ResourceServer<C extends Client, U extends User> {
     return m.matches() ? m.group(1) : null;
   }
 
+  /**
+   * The refusal of a request that carries no credential: {@code access_denied} with a bare
+   * challenge, as {@link #authenticate} throws it. For an adapter whose framework decides later
+   * that a request needed authentication, such as a Spring Security entry point.
+   *
+   * @return the refusal
+   */
+  public OAuth2Exception unauthenticated() {
+    return refusal(ErrorCode.Standard.ACCESS_DENIED, requiredScope);
+  }
+
   private OAuth2Exception refusal(ErrorCode.Standard code, Scope required) {
     OAuth2Exception plain = OAuth2Exception.builder(code).build();
     OAuth2Exception.Builder out = OAuth2Exception.builder(code);

@@ -14,17 +14,27 @@ import (
 	"github.com/udibo/oauth2/go"
 )
 
+// DefaultMaxTransientAge is how long a sign-in may take between Start and the
+// callback.
 const DefaultMaxTransientAge = 10 * time.Minute
 
+// ErrorCode classifies an external sign-in failure.
 type ErrorCode string
 
 const (
-	Configuration    ErrorCode = "configuration"
-	ProviderError    ErrorCode = "provider_error"
-	InvalidCallback  ErrorCode = "invalid_callback"
-	StateMismatch    ErrorCode = "state_mismatch"
+	// Configuration reports invalid provider options.
+	Configuration ErrorCode = "configuration"
+	// ProviderError reports a failed or malformed provider response.
+	ProviderError ErrorCode = "provider_error"
+	// InvalidCallback reports a callback with missing or unexpected parameters.
+	InvalidCallback ErrorCode = "invalid_callback"
+	// StateMismatch reports a callback whose state does not match the
+	// browser's.
+	StateMismatch ErrorCode = "state_mismatch"
+	// TransientExpired reports a callback after MaxTransientAge.
 	TransientExpired ErrorCode = "transient_expired"
-	NonceMismatch    ErrorCode = "nonce_mismatch"
+	// NonceMismatch reports an ID token whose nonce does not match.
+	NonceMismatch ErrorCode = "nonce_mismatch"
 )
 
 // Error describes a provider failure without exposing authorization codes or tokens.
@@ -34,6 +44,7 @@ type Error struct {
 	Message  string
 }
 
+// Error returns the provider ID and message.
 func (e *Error) Error() string { return "[" + e.Provider + "] " + e.Message }
 
 // Profile identifies a user by the pair (Provider, Subject).
@@ -80,17 +91,20 @@ func (t StoredTransient) Restore() (Transient, error) {
 	return Transient{State: t.State, CodeVerifier: verifier, Nonce: t.Nonce, Provider: t.Provider, RedirectURI: t.RedirectURI, CreatedAt: t.CreatedAt}, nil
 }
 
+// ProviderInfo describes a provider and which protections it supports.
 type ProviderInfo struct {
 	ID, DisplayName     string
 	DefaultScopes       []string
 	UsesPKCE, UsesNonce bool
 }
 
+// AuthorizationInput is what a provider needs to build its authorization URL.
 type AuthorizationInput struct {
 	RedirectURI, State, CodeChallenge, Nonce, Prompt string
 	Scopes                                           []string
 }
 
+// ProfileInput is what a provider needs to exchange the callback code.
 type ProfileInput struct {
 	Code, RedirectURI, CodeVerifier, Nonce string
 	// Issuer is the RFC 9207 response parameter, or nil when omitted.
@@ -106,17 +120,22 @@ type Provider interface {
 	FetchProfile(context.Context, ProfileInput) (*Profile, error)
 }
 
+// Options configures NewFlow. A zero MaxTransientAge selects
+// DefaultMaxTransientAge.
 type Options struct {
 	Provider        Provider
 	Clock           oauth2.Clock
 	MaxTransientAge time.Duration
 }
 
+// Flow runs one provider's sign-in: Start builds the redirect and Finish checks
+// the callback and returns the verified profile.
 type Flow struct {
 	options Options
 	info    ProviderInfo
 }
 
+// NewFlow requires a provider with an ID and a clock.
 func NewFlow(o Options) (*Flow, error) {
 	if o.Provider == nil || o.Clock == nil || o.MaxTransientAge < 0 {
 		return nil, errors.New("external sign-in requires a provider, a clock and a nonnegative transient lifetime")
@@ -132,10 +151,15 @@ func NewFlow(o Options) (*Flow, error) {
 	return &Flow{options: o, info: info}, nil
 }
 
+// StartOptions controls Start. RedirectURI must be an HTTPS callback registered
+// with the provider.
 type StartOptions struct {
 	RedirectURI, Prompt string
 	Scopes              []string
 }
+
+// StartResult is the provider URL to redirect to and the Transient state to
+// keep in the browser until the callback.
 type StartResult struct {
 	URL       string
 	Transient Transient
@@ -146,6 +170,8 @@ func httpsURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(raw, "#\\")
 }
 
+// Start creates state, a PKCE verifier and a nonce as the provider needs them
+// and returns the authorization URL.
 func (f *Flow) Start(ctx context.Context, o StartOptions) (*StartResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

@@ -47,6 +47,8 @@ func (s *SQLiteAuthRequestStorage) binding(state string) string {
 	return s.namespace + "\x00" + s.owner + "\x00" + state
 }
 
+// NewSQLiteAuthRequestStorage creates the table when needed and returns a store
+// for namespace in the caller's database.
 func NewSQLiteAuthRequestStorage(ctx context.Context, db *sql.DB, now Clock, namespace string) (*SQLiteAuthRequestStorage, error) {
 	if db == nil || now == nil || namespace == "" {
 		return nil, errors.New("database, clock and authorization request namespace required")
@@ -73,6 +75,7 @@ func (s *SQLiteAuthRequestStorage) ForUser(owner string) (*SQLiteAuthRequestStor
 	return &v, nil
 }
 
+// Set seals and stores r under key.
 func (s *SQLiteAuthRequestStorage) Set(ctx context.Context, key string, r AuthRequestRecord) error {
 	if key == "" {
 		return errors.New("empty authorization request key")
@@ -168,9 +171,12 @@ func (s *SQLiteAuthRequestStorage) decode(row *sql.Row, state string) (*AuthRequ
 	return &r, nil
 }
 
+// Get returns the unexpired record for key, or nil.
 func (s *SQLiteAuthRequestStorage) Get(ctx context.Context, key string) (*AuthRequestRecord, error) {
 	return s.decode(s.db.QueryRowContext(ctx, `SELECT record FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND state=?`, s.namespace, s.owner, key), key)
 }
+
+// Take removes and returns the unexpired record for key in one transaction.
 func (s *SQLiteAuthRequestStorage) Take(ctx context.Context, key string) (*AuthRequestRecord, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -186,10 +192,14 @@ func (s *SQLiteAuthRequestStorage) Take(ctx context.Context, key string) (*AuthR
 	}
 	return r, nil
 }
+
+// Delete removes the record for key.
 func (s *SQLiteAuthRequestStorage) Delete(ctx context.Context, key string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND state=?`, s.namespace, s.owner, key)
 	return err
 }
+
+// Clear removes every record in this store's namespace.
 func (s *SQLiteAuthRequestStorage) Clear(ctx context.Context) error {
 	if s.owner != "" {
 		_, err := s.db.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=?`, s.namespace, s.owner)

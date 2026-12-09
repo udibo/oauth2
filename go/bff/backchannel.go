@@ -64,6 +64,8 @@ func (h *Handler) backchannel(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// DestroyByLogout deletes every session bound to the issuer, client and subject
+// or sid of a back-channel logout token.
 func (s *MemorySessionStore) DestroyByLogout(ctx context.Context, target LogoutBinding) error {
 	if target.Issuer == "" || target.ClientID == "" || target.LogoutSubject == (oauth2.LogoutSubject{}) {
 		return errors.New("missing issuer, client, or logout subject")

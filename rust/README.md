@@ -1,5 +1,7 @@
 # Udibo OAuth2 for Rust
 
+[![Rust CI](https://github.com/udibo/oauth2/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/udibo/oauth2/actions/workflows/rust.yml?query=branch%3Amain) [![Coverage](https://codecov.io/gh/udibo/oauth2/branch/main/graph/badge.svg?flag=rust)](https://app.codecov.io/gh/udibo/oauth2?flags%5B0%5D=rust)
+
 OAuth 2.0 and OpenID Connect for Rust applications: protect an API with
 access tokens, sign users in to a browser app through a backend-for-frontend,
 or host your own authorization server, with axum adapters and test helpers.

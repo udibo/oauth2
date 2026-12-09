@@ -13,7 +13,10 @@ type ManualClock struct {
 	now time.Time
 }
 
+// NewManualClock returns a clock stopped at start.
 func NewManualClock(start time.Time) *ManualClock { return &ManualClock{now: start} }
+
+// Now returns the clock's current time.
 func (c *ManualClock) Now() time.Time {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

@@ -617,7 +617,8 @@ export interface JwtTokenGeneratorOptions {
    * claims computation can feed both. Called only when a user is present: a
    * client-credentials token has no resource owner, so it never carries user
    * claims. The protocol claims (`iss`, `sub`, `aud`, `client_id`, `iat`,
-   * `exp`, `jti`, `scope`, `act`, `cnf`) always win — a returned claim under one of those
+   * `exp`, `jti`, `scope`, `act`, `cnf`) always win, and `scp`, which readers
+   * take as the scope, is never emitted — a returned claim under one of those
    * names is discarded, never merged.
    * The fourth argument is the token's recorded authentication event. Return
    * its fields to emit them, without consulting a newer session.
@@ -703,6 +704,7 @@ export function jwtTokenGenerator<App extends OAuth2Types<User>>(
       exp: Math.min(now + lifetime, storedExp),
       jti: crypto.randomUUID(),
     };
+    delete payload.scp;
     const scopeText = scope?.toString();
     if (scopeText) payload.scope = scopeText;
     else delete payload.scope;

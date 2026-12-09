@@ -13,6 +13,7 @@ import (
 	"unicode"
 )
 
+// OTPRecord is a stored one-time code. Only the code's hash is kept.
 type OTPRecord struct {
 	ID, Email, Purpose, CodeHash string
 	// Subject binds a sign-in code to the local account it was issued to.
@@ -20,6 +21,8 @@ type OTPRecord struct {
 	CreatedAt, ExpiresAt  time.Time
 	Attempts, MaxAttempts int
 }
+
+// OTPStore keeps one-time codes. Consume and RecordAttempt must be atomic.
 type OTPStore interface {
 	Create(context.Context, OTPRecord) error
 	FindActive(ctx context.Context, email, purpose string) (*OTPRecord, error)
@@ -30,6 +33,9 @@ type OTPStore interface {
 	InvalidateByID(ctx context.Context, id string) error
 	Invalidate(ctx context.Context, email, purpose string) error
 }
+
+// EmailOTPOptions configures NewEmailOTP. Zero values select 6 digits, 5
+// attempts and a 10 minute lifetime.
 type EmailOTPOptions struct {
 	Store               OTPStore
 	Clock               func() time.Time
@@ -38,20 +44,32 @@ type EmailOTPOptions struct {
 	// RateLimit admits a send for the supplied reference-format OTP rate key.
 	RateLimit func(context.Context, string) error
 }
+
+// EmailOTP issues and verifies numeric one-time codes sent by email. Create one
+// with NewEmailOTP.
 type EmailOTP struct{ o EmailOTPOptions }
+
+// IssuedOTP identifies an issued code without revealing it.
 type IssuedOTP struct {
 	ID        string
 	ExpiresAt time.Time
 }
+
+// OTPStatus is the result of verifying a one-time code.
 type OTPStatus string
 
 const (
+	// OTPSuccess reports a correct code, now spent.
 	OTPSuccess OTPStatus = "success"
+	// OTPInvalid reports a wrong or unknown code.
 	OTPInvalid OTPStatus = "invalid"
+	// OTPExpired reports a code past its lifetime.
 	OTPExpired OTPStatus = "expired"
-	OTPLocked  OTPStatus = "locked"
+	// OTPLocked reports a code retired after too many wrong attempts.
+	OTPLocked OTPStatus = "locked"
 )
 
+// NewEmailOTP checks o and applies its defaults.
 func NewEmailOTP(o EmailOTPOptions) (*EmailOTP, error) {
 	if o.Store == nil || o.Clock == nil || o.Digits < 0 || o.Digits > 128 || o.MaxAttempts < 0 || o.Lifetime < 0 {
 		return nil, errors.New("invalid email OTP configuration")
@@ -68,6 +86,8 @@ func NewEmailOTP(o EmailOTPOptions) (*EmailOTP, error) {
 	return &EmailOTP{o}, nil
 }
 
+// OTPRateKey returns the rate-limit key for sending a code to email for
+// purpose, with the address case-folded.
 func OTPRateKey(purpose, email string) string { return "otp:" + purpose + ":" + foldEmail(email) }
 func otpHash(email, purpose, code string) string {
 	return flowDigest(purpose + "\n" + email + "\n" + code)
@@ -122,6 +142,8 @@ func (s *EmailOTP) request(ctx context.Context, email, purpose, subject string, 
 	return issued, nil
 }
 
+// Verify checks code for email and purpose, spending it on success and counting
+// a failed attempt otherwise.
 func (s *EmailOTP) Verify(ctx context.Context, email, purpose, code string) (OTPStatus, error) {
 	return s.verify(ctx, email, purpose, "", code)
 }
@@ -185,6 +207,7 @@ type MemoryOTPStore struct {
 	active map[otpPair][]string
 }
 
+// NewMemoryOTPStore returns a process-local OTPStore for development and tests.
 func NewMemoryOTPStore() *MemoryOTPStore {
 	return &MemoryOTPStore{records: make(map[string]OTPRecord), active: make(map[otpPair][]string)}
 }
@@ -196,6 +219,8 @@ func NewSingleCodeOTPStore() *MemoryOTPStore {
 	s.oneActive = true
 	return s
 }
+
+// Create stores r.
 func (s *MemoryOTPStore) Create(ctx context.Context, r OTPRecord) error {
 	if r.ID == "" || r.Email == "" || r.Purpose == "" || r.CodeHash == "" || r.Attempts < 0 || r.MaxAttempts < 1 {
 		return errors.New("invalid OTP record")
@@ -217,6 +242,9 @@ func (s *MemoryOTPStore) Create(ctx context.Context, r OTPRecord) error {
 	s.active[k] = append(ids, r.ID)
 	return nil
 }
+
+// FindActive returns the newest unexpired, unspent code for email and purpose,
+// or nil.
 func (s *MemoryOTPStore) FindActive(ctx context.Context, email, purpose string) (*OTPRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -235,6 +263,8 @@ func (s *MemoryOTPStore) FindActive(ctx context.Context, email, purpose string) 
 	}
 	return &latest, nil
 }
+
+// RecordAttempt counts a failed attempt on id and returns the new count.
 func (s *MemoryOTPStore) RecordAttempt(ctx context.Context, id string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -275,13 +305,19 @@ func (s *MemoryOTPStore) deactivate(ctx context.Context, id string, older bool) 
 	}
 	return true, nil
 }
+
+// Consume implements OTPStore.
 func (s *MemoryOTPStore) Consume(ctx context.Context, id string) (bool, error) {
 	return s.deactivate(ctx, id, true)
 }
+
+// InvalidateByID retires the code id.
 func (s *MemoryOTPStore) InvalidateByID(ctx context.Context, id string) error {
 	_, err := s.deactivate(ctx, id, false)
 	return err
 }
+
+// Invalidate retires every active code for email and purpose.
 func (s *MemoryOTPStore) Invalidate(ctx context.Context, email, purpose string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

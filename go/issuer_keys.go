@@ -225,7 +225,7 @@ func (g issuerTokenGenerator) GenerateAccessToken(ctx context.Context, r AccessT
 		}
 		for name, value := range extra {
 			switch name {
-			case "iss", "sub", "aud", "client_id", "iat", "exp", "jti", "scope", "act", "cnf":
+			case "iss", "sub", "aud", "client_id", "iat", "exp", "jti", "scope", "scp", "act", "cnf":
 				continue
 			}
 			claims[name] = value

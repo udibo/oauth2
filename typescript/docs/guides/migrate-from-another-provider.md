@@ -206,6 +206,16 @@ users simply have no usable password until you enable it.
 The seam is three members: a stable `id`, a synchronous `canVerify` format
 sniff, and an async constant-time `verify`.
 
+Check a hash's cost in `canVerify`, as the examples below do. A bcrypt cost,
+an argon2 memory or iteration count, or scrypt's `N`, `r` and `p` are read from
+the stored string, so one hash with an extreme cost would make every sign-in
+attempt against it spend seconds of CPU or gigabytes of memory. Returning
+`false` declines the hash, which reads to the user as a wrong password, the
+same as the built-in PBKDF2 verifier's caps. The ceilings below match the Rust
+port's built-in verifiers; lower them to the largest cost your old system
+actually stored. The Rust and Go verifiers also run at most four checks at once;
+put a similar limit around a verifier that can use this much CPU or memory.
+
 ### bcrypt (the common case)
 
 The app adds a bcrypt dependency — e.g. `npm:bcryptjs` (pure JS, no native
@@ -215,11 +225,53 @@ build) — the package never does:
 import { compare } from "bcryptjs";
 import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
 
+const MAX_BCRYPT_COST = 15;
+
 const bcryptVerifier: LegacyPasswordVerifier = {
   id: "bcrypt",
-  canVerify: (phc) => /^\$2[aby]?\$/.test(phc),
+  canVerify: (phc) => {
+    const cost = /^\$2[aby]?\$(\d\d)\$[./A-Za-z0-9]{53}$/.exec(phc)?.[1];
+    return cost !== undefined && Number(cost) <= MAX_BCRYPT_COST;
+  },
   verify: (password, phc) => compare(password, phc),
 };
+```
+
+### A strict PHC reader for argon2 and scrypt
+
+`parsePhc` is lenient: it keeps the last of a repeated parameter and puts no
+limit on the salt or hash. Before trusting a cost, read the string strictly.
+Accept only the parameters you expect, each exactly once, as plain decimals,
+with the same size limits the built-in PBKDF2 verifier uses:
+
+```ts
+import { parsePhc } from "@udibo/oauth2/identity/migration";
+
+function strictPhc(phc: string, id: RegExp, names: string[]) {
+  if (phc.length > 2048) return null;
+  const versions = phc.split("$").filter((field) => field.startsWith("v="));
+  if (versions.length > 1 || !versions.every((v) => /^v=\d{1,3}$/.test(v))) {
+    return null;
+  }
+  const parsed = parsePhc(phc);
+  if (!parsed || !id.test(parsed.id) || !parsed.salt || !parsed.hash) {
+    return null;
+  }
+  if (parsed.salt.length > 1024) return null;
+  if (parsed.hash.length < 16 || parsed.hash.length > 64) return null;
+  const segment = phc
+    .split("$")
+    .find((field) => field.includes("=") && !field.startsWith("v="));
+  const pairs = segment?.split(",") ?? [];
+  if (pairs.length !== names.length) return null;
+  const params: Record<string, number> = {};
+  for (const pair of pairs) {
+    const match = /^([a-z]+)=(0|[1-9]\d{0,8})$/i.exec(pair);
+    if (!match || !names.includes(match[1]) || match[1] in params) return null;
+    params[match[1]] = Number(match[2]);
+  }
+  return { salt: parsed.salt, hash: parsed.hash, params };
+}
 ```
 
 ### argon2
@@ -228,44 +280,73 @@ const bcryptVerifier: LegacyPasswordVerifier = {
 import { verify as argon2Verify } from "@node-rs/argon2";
 import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
 
+const MAX_ARGON2_MEMORY_KIB = 262_144;
+const MAX_ARGON2_ITERATIONS = 10;
+const MAX_ARGON2_PARALLELISM = 16;
+
 const argon2Verifier: LegacyPasswordVerifier = {
   id: "argon2",
-  canVerify: (phc) => phc.startsWith("$argon2"),
+  canVerify: (phc) => {
+    const parsed = strictPhc(phc, /^argon2(id|i|d)$/, ["m", "t", "p"]);
+    if (!parsed) return false;
+    const { m, t, p } = parsed.params;
+    return (
+      m <= MAX_ARGON2_MEMORY_KIB &&
+      t >= 1 &&
+      t <= MAX_ARGON2_ITERATIONS &&
+      p >= 1 &&
+      p <= MAX_ARGON2_PARALLELISM
+    );
+  },
   verify: (password, phc) => argon2Verify(phc, password).catch(() => false),
 };
 ```
 
 ### scrypt
 
-`parsePhc` gives you the parameters and salt/hash bytes; feed them to your
-scrypt dependency and compare:
+Feed the strictly read parameters and salt/hash bytes to your scrypt dependency
+and compare. passlib writes its scrypt salt and hash in a base64 variant with
+`.` in place of `+`, so translate that first. scrypt needs about `128 × N × r` bytes, and `r × p` multiplies
+its CPU time:
 
 ```ts ignore
 import { scrypt, timingSafeEqual } from "node:crypto";
-import {
-  type LegacyPasswordVerifier,
-  parsePhc,
-} from "@udibo/oauth2/identity/migration";
+import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
+
+const MAX_SCRYPT_MEMORY_BYTES = 256 * 1024 * 1024;
+const MAX_SCRYPT_BLOCK_SIZE = 32;
+const MAX_SCRYPT_PARALLELISM = 4;
+
+function scryptParams(phc: string) {
+  const parsed = strictPhc(phc.replaceAll(".", "+"), /^scrypt$/, [
+    "ln",
+    "r",
+    "p",
+  ]);
+  if (!parsed) return null;
+  const { ln, r, p } = parsed.params;
+  if (ln < 1 || ln > 30 || r < 1 || p < 1) return null;
+  if (r > MAX_SCRYPT_BLOCK_SIZE || p > MAX_SCRYPT_PARALLELISM) return null;
+  const N = 2 ** ln;
+  if (128 * N * r > MAX_SCRYPT_MEMORY_BYTES) return null;
+  return { salt: parsed.salt, hash: parsed.hash, N, r, p };
+}
 
 const scryptVerifier: LegacyPasswordVerifier = {
   id: "scrypt",
-  canVerify: (phc) => phc.startsWith("$scrypt$"),
+  canVerify: (phc) => scryptParams(phc) !== null,
   verify: (password, phc) =>
     new Promise((resolve) => {
-      const parsed = parsePhc(phc);
-      if (!parsed?.salt || !parsed.hash) return resolve(false);
-      const N = Number(
-        parsed.params.ln ? 2 ** Number(parsed.params.ln) : parsed.params.N,
-      );
-      const r = Number(parsed.params.r);
-      const p = Number(parsed.params.p);
+      const params = scryptParams(phc);
+      if (!params) return resolve(false);
+      const { salt, hash, N, r, p } = params;
       scrypt(
         password,
-        parsed.salt,
-        parsed.hash.length,
-        { N, r, p },
+        salt,
+        hash.length,
+        { N, r, p, maxmem: 128 * r * (N + p + 2) },
         (err, dk) => {
-          resolve(!err && timingSafeEqual(dk, parsed.hash!));
+          resolve(!err && timingSafeEqual(dk, hash));
         },
       );
     }),

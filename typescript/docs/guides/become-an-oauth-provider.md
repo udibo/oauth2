@@ -664,7 +664,8 @@ configuration, and check the host against a list you trust before keying
 anything on it.
 
 The Hono adapters answer `400 invalid_request`, before `resolve` runs, when the
-URL names another host than the `Host` header, and, under `@hono/node-server`,
+URL names another host than the `Host` header or a host name ending in `.`,
+and, under `@hono/node-server`,
 when an absolute-form target arrives with no `Host` header, as HTTP/1.0
 allows. They compare the host and port, never the scheme. A request your own
 code builds, such as `app.request("/path")`, carries no `Host` header and is
@@ -779,7 +780,8 @@ The request URL the core and your `resolve` see is built from the `Host` header
 and `req.originalUrl`. Under `trust proxy`, only an exact
 `X-Forwarded-Proto: https` switches it to `https`; any other value leaves it
 `http`. The adapter passes an error to `next`, rather than guess, for a missing
-`Host`, a `Host` carrying anything beyond a host and port, a request target that
+or repeated `Host`, a `Host` carrying anything beyond a host and port or naming
+a host that ends in `.`, a request target that
 resolves to another host or carries a backslash or a `.` or `..` segment, and a `req.hostname` that differs from `Host` — as
 Express reports when `trust proxy` reads an `X-Forwarded-Host`. Behind a proxy,
 forward the original `Host` header. The URL keeps the request's percent-encoding while
@@ -1804,8 +1806,9 @@ The generator's `userClaims` option is the same seam the server's `userClaims`
 option gives the id_token, so one claims computation (roles, permissions, an
 organization) can feed both. It runs only when a resource owner is behind the
 token — a client-credentials token never carries user claims — and the protocol
-claims (`iss`, `sub`, `aud`, `client_id`, `iat`, `exp`, `jti`, `scope`) always
-win over anything it returns.
+claims (`iss`, `sub`, `aud`, `client_id`, `iat`, `exp`, `jti`, `scope`, `act`,
+`cnf`) always win over anything it returns. An `scp` it returns is dropped,
+since token readers take `scp` as the scope.
 
 ### Preserve the authentication event
 

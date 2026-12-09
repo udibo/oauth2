@@ -29,6 +29,8 @@ type MemoryCookieUses struct {
 	nextPrune time.Time
 }
 
+// NewMemoryCookieUses returns a process-local CookieUses. It panics when clock
+// is nil.
 func NewMemoryCookieUses(clock func() time.Time) *MemoryCookieUses {
 	if clock == nil {
 		panic("bff: nil cookie clock")
@@ -36,6 +38,8 @@ func NewMemoryCookieUses(clock func() time.Time) *MemoryCookieUses {
 	return &MemoryCookieUses{clock: clock, rows: make(map[[32]byte]*cookieUse)}
 }
 
+// Use runs fn while holding key and marks the cookie spent until expires when
+// fn reports true.
 func (m *MemoryCookieUses) Use(ctx context.Context, key [32]byte, expires time.Time, fn func() bool) error {
 	m.mu.Lock()
 	now := m.clock()

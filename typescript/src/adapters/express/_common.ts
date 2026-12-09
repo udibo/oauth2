@@ -85,7 +85,8 @@ const FORM_TYPE = "application/x-www-form-urlencoded";
  * request: the full original URL, every header as received, and the body as
  * `source` says.
  *
- * @throws {Error} When `Host` is missing or not a plain host and port, when
+ * @throws {Error} When `Host` is missing, repeated, or not a plain host and
+ * port (a host ending in `.` is not plain), when
  * `req.hostname` or the request target would give the URL another host, when
  * the target has a backslash or a `.` or `..` segment, which the URL would
  * read differently from the path Express routes on, or,
@@ -126,13 +127,27 @@ export function toFetchRequest(
   return new Request(url, { method, headers, body: parsedFormBody(req) });
 }
 
+function hostHeaderCount(rawHeaders: string[]): number {
+  let count = 0;
+  for (let i = 0; i < rawHeaders.length; i += 2) {
+    if (rawHeaders[i].toLowerCase() === "host") count++;
+  }
+  return count;
+}
+
 function requestUrl(req: ExpressRequestLike): URL {
   const host = req.headers.host?.toLowerCase();
   if (!host) throw new Error("The request has no Host header.");
+  if (hostHeaderCount(req.rawHeaders) > 1) {
+    throw new Error("The request has more than one Host header.");
+  }
   const scheme = req.protocol === "https" ? "https" : "http";
   const origin = new URL(`${scheme}://${host}`);
   const defaultPort = scheme === "https" ? "443" : "80";
-  if (host !== origin.host && host !== `${origin.host}:${defaultPort}`) {
+  if (
+    origin.hostname.endsWith(".") ||
+    (host !== origin.host && host !== `${origin.host}:${defaultPort}`)
+  ) {
     throw new Error("The Host header is not a plain host and port.");
   }
   if (

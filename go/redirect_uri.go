@@ -23,18 +23,29 @@ func IsPublicSuffix(domain string) bool {
 type RedirectPatternRule string
 
 const (
-	RedirectPatternSyntax        RedirectPatternRule = "syntax"
-	RedirectPatternScheme        RedirectPatternRule = "scheme"
+	// RedirectPatternSyntax reports a pattern that is not a valid URL.
+	RedirectPatternSyntax RedirectPatternRule = "syntax"
+	// RedirectPatternScheme reports a pattern whose scheme cannot carry a
+	// wildcard.
+	RedirectPatternScheme RedirectPatternRule = "scheme"
+	// RedirectPatternWildcardCount reports more than one wildcard.
 	RedirectPatternWildcardCount RedirectPatternRule = "wildcard-count"
-	RedirectPatternPlacement     RedirectPatternRule = "wildcard-placement"
-	RedirectPatternParentDomain  RedirectPatternRule = "parent-domain"
+	// RedirectPatternPlacement reports a wildcard outside the leftmost host
+	// label.
+	RedirectPatternPlacement RedirectPatternRule = "wildcard-placement"
+	// RedirectPatternParentDomain reports a wildcard directly under a public
+	// suffix.
+	RedirectPatternParentDomain RedirectPatternRule = "parent-domain"
 )
 
+// RedirectPatternViolation explains why a wildcard redirect registration was
+// refused.
 type RedirectPatternViolation struct {
 	Rule    RedirectPatternRule
 	Message string
 }
 
+// Error returns the violation message.
 func (e *RedirectPatternViolation) Error() string { return e.Message }
 
 // IsRedirectURIPattern reports whether the registration contains a literal wildcard.

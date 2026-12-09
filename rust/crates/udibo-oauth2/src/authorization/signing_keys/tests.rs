@@ -753,7 +753,8 @@ mod jwt_token_generator {
         let hook = claims(json!({
             "email": "ada@example.com",
             "iss": "evil", "sub": "evil", "aud": "evil", "client_id": "evil",
-            "iat": 1, "exp": 1, "jti": "evil", "scope": "admin", "act": "evil", "cnf": "evil",
+            "iat": 1, "exp": 1, "jti": "evil", "scope": "admin", "scp": ["admin"], "act": "evil",
+            "cnf": "evil",
         }));
         let generator = generator(StaticSigningKeyProvider::new([es256()]).unwrap())
             .with_user_claims(hook.clone());
@@ -776,7 +777,7 @@ mod jwt_token_generator {
         assert_eq!(payload["iat"], NOW);
         assert_eq!(payload["exp"], NOW + 3600);
         assert_ne!(payload["jti"], "evil");
-        for claim in ["scope", "act", "cnf"] {
+        for claim in ["scope", "scp", "act", "cnf"] {
             assert!(!payload.contains_key(claim), "{claim}");
         }
         assert_eq!(

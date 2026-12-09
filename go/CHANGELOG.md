@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.5.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.3) (2026-12-08)
+
+### Bug fixes
+
+- keep scp out of JWT access tokens built with user claims (#848) (376bcbe8)
+
 ## [v0.5.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.2) (2026-12-08)
 
 ### Bug fixes

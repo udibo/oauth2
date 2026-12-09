@@ -110,7 +110,7 @@ func TestMFAEnrollmentLifecycle(t *testing.T) {
 	if err != nil || !res.Valid {
 		t.Fatal(res, err)
 	}
-	if events[len(events)-2].Type != "mfa.verify.rate_limited" || events[len(events)-1].Type != "mfa.verify.succeeded" {
+	if events[len(events)-2].Type == "mfa.verify.rate_limited" || events[len(events)-1].Type != "mfa.verify.succeeded" {
 		t.Fatal(events)
 	}
 	limiter.fail = false

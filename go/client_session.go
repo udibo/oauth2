@@ -13,10 +13,14 @@ import (
 type ClientEventKind string
 
 const (
-	ClientAuthenticated  ClientEventKind = "authenticated"
+	// ClientAuthenticated reports a completed sign-in.
+	ClientAuthenticated ClientEventKind = "authenticated"
+	// ClientTokenRefreshed reports a refreshed token.
 	ClientTokenRefreshed ClientEventKind = "token_refreshed"
-	ClientLoggedOut      ClientEventKind = "logged_out"
-	ClientFailed         ClientEventKind = "error"
+	// ClientLoggedOut reports that the session ended.
+	ClientLoggedOut ClientEventKind = "logged_out"
+	// ClientFailed reports a failed refresh or sign-in.
+	ClientFailed ClientEventKind = "error"
 )
 
 // ClientEvent describes committed session state or an unsuccessful operation.
@@ -77,6 +81,7 @@ type ClientEvents struct {
 	delivering bool
 }
 
+// NewSession returns a session that holds one user's tokens for this client.
 func (c *DirectClient) NewSession() *ClientSession {
 	return &ClientSession{client: c, gate: make(chan struct{}, 1)}
 }
@@ -90,6 +95,9 @@ func (s *ClientSession) Token() *ClientToken { return copyClientToken(s.current.
 func (s *ClientSession) Subscribe(receive func(ClientEvent)) (stop func()) {
 	return s.events.Subscribe(receive)
 }
+
+// Subscribe adds a listener and returns a function that removes it. See
+// ClientSession.Subscribe for delivery order.
 func (s *ClientEvents) Subscribe(receive func(ClientEvent)) func() {
 	if receive == nil {
 		panic("oauth2: nil session listener")

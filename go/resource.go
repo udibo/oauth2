@@ -263,6 +263,7 @@ func BearerHandler(reader TokenReader, clock Clock, required []string, next http
 	return requirement.BearerHandler(reader, clock, next)
 }
 
+// BearerHandler protects next with a bearer access token that meets s.
 func (s ScopeRequirement) BearerHandler(reader TokenReader, clock Clock, next http.Handler) http.Handler {
 	return protectedHandler(reader, clock, s.allows, next, "", nil, resourceProtection{realm: defaultRealm})
 }
@@ -278,6 +279,8 @@ func DPoPHandler(reader TokenReader, clock Clock, required []string, next http.H
 	return (ScopeRequirement{Required: scopes}).DPoPHandler(reader, clock, next, origin, replay)
 }
 
+// DPoPHandler is like BearerHandler and also verifies DPoP-bound tokens against
+// origin.
 func (s ScopeRequirement) DPoPHandler(reader TokenReader, clock Clock, next http.Handler, origin string, replay DPoPReplayStore) (http.Handler, error) {
 	if replay == nil {
 		return nil, errors.New("DPoP replay store required")

@@ -21,6 +21,9 @@ type BrowserSession struct {
 	Binding string
 	User    User
 }
+
+// HandlerOptions configures the passkey routes. Session is required and must
+// return the browser's binding and, when signed in, its user.
 type HandlerOptions struct {
 	// AnonymousRateKey selects a trusted rate bucket for discoverable assertions.
 	// With a service Limiter it throttles anonymous ceremony starts and

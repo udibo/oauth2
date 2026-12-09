@@ -12,6 +12,9 @@ import (
 
 // DefaultDiscoveryTTL bounds the lifetime of the direct client’s cached metadata.
 const DefaultDiscoveryTTL = time.Hour
+
+// DefaultDiscoveryCacheMaxEntries is the number of issuers a
+// MemoryDiscoveryCache keeps by default.
 const DefaultDiscoveryCacheMaxEntries = 100
 
 // DiscoveryNeverExpires explicitly selects an unlimited discovery lifetime.
@@ -24,6 +27,7 @@ type DiscoveryEntry struct {
 	NeverExpires bool
 }
 
+// DiscoveryLoader fetches an issuer's metadata document.
 type DiscoveryLoader func(context.Context) (json.RawMessage, error)
 
 // DiscoveryCache caches a discovery document keyed by issuer.

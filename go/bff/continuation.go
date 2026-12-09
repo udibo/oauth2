@@ -7,8 +7,11 @@ import (
 	"unicode/utf8"
 )
 
+// DefaultMaxReturnToLength is the longest return path SafeReturnTo accepts by
+// default, in UTF-16 code units.
 const DefaultMaxReturnToLength = 2048
 
+// ReturnToOptions controls SafeReturnTo.
 type ReturnToOptions struct {
 	// Fallback is trusted application configuration and defaults to "/".
 	Fallback string
@@ -83,6 +86,7 @@ func resolvedReturnPath(value string, limit *int) (string, bool) {
 	return normalized, !strings.HasPrefix(normalized, "//")
 }
 
+// LoginContinuationOptions controls LoginContinuation.
 type LoginContinuationOptions struct {
 	ReturnToOptions
 	// AuthorizeEndpoint is a trusted path or absolute authorization endpoint.
