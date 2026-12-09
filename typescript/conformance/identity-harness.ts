@@ -39,6 +39,7 @@ import {
   type MfaServiceOptions,
   type MfaStore,
 } from "../src/identity/mfa/mod.ts";
+import { PasswordNotCheckedError } from "../src/identity/migration.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
 const START_MS = 1_000_000_000_000;
@@ -65,6 +66,14 @@ interface Fault {
   before?: Step[];
 }
 
+interface Resolver {
+  returns?: string;
+  password?: string;
+  login?: string;
+}
+
+const RESOLVER_RETURNS = ["create", "none", "fail", "not_checked", "existing"];
+
 interface Limit {
   limit?: number;
   window_ms?: number | typeof UNBOUNDED;
@@ -84,6 +93,7 @@ interface Configuration {
   rate_limits?: { default?: Limit; sign_in?: Limit };
   log_only?: boolean;
   failed_sign_in_floor_ms?: number;
+  resolver?: Resolver;
   mfa?: {
     recovery_code_count?: number;
     totp?: { algorithm?: string; digits?: number; period_ms?: number };
@@ -101,9 +111,11 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "rate_limits",
     "log_only",
     "failed_sign_in_floor_ms",
+    "resolver",
     "mfa",
     "faults",
   ],
+  resolver: ["returns", "password", "login"],
   password: ["iterations"],
   lockout: ["max_attempts", "lock_duration_ms", "store"],
   "lockout.store": ["ttl_ms", "max_entries"],
@@ -235,16 +247,23 @@ class State {
               : {}),
           });
     this.limiter = limiter(config.rate_limit ?? {})!;
+    const users = this.users.store(harness.hit.bind(harness));
+    const passwords = config.password
+      ? new PasswordIdentityService({ iterations: config.password.iterations })
+      : new PasswordIdentityService();
     const options: IdentityServiceOptions<HarnessUser> = {
-      users: this.users.store(harness.hit.bind(harness)),
+      users,
       clock,
       onEvent: (event) => harness.emit(eventJson(event)),
       sleep: async (ms) => harness.wait(ms),
-      ...(config.password
+      ...(config.password ? { passwords } : {}),
+      ...(config.resolver
         ? {
-            passwords: new PasswordIdentityService({
-              iterations: config.password.iterations,
-            }),
+            resolveUnknownIdentifier: this.#resolver(
+              config.resolver,
+              users,
+              passwords,
+            ),
           }
         : {}),
       ...(config.lockout ? { lockout: this.lockout } : {}),
@@ -287,6 +306,54 @@ class State {
         : {}),
     };
     this.mfa = new MfaService(mfaOptions);
+  }
+
+  /** The `resolver` setting: a resolver whose answer the scenario picks. */
+  #resolver(
+    config: Resolver,
+    users: IdentityUserStore<HarnessUser>,
+    passwords: PasswordIdentityService,
+  ): NonNullable<
+    IdentityServiceOptions<HarnessUser>["resolveUnknownIdentifier"]
+  > {
+    const { returns, password, login } = config;
+    if (!returns || !RESOLVER_RETURNS.includes(returns))
+      throw new Error(
+        `resolver.returns must be one of ${RESOLVER_RETURNS.join(", ")}`,
+      );
+    if ((returns === "create") !== (typeof password === "string"))
+      throw new Error(
+        "resolver.password goes with returns: create, and only with it",
+      );
+    if ((returns === "existing") !== (typeof login === "string"))
+      throw new Error(
+        "resolver.login goes with returns: existing, and only with it",
+      );
+    return async ({ identifier, password: submitted }) => {
+      switch (returns) {
+        case "create":
+          if (submitted !== password) return null;
+          return await users.create(
+            {
+              login: identifier,
+              email: identifier.includes("@") ? identifier : "",
+            },
+            await passwords.hash(submitted),
+          );
+        case "fail":
+          throw new Error("the resolver failed");
+        case "not_checked":
+          throw new PasswordNotCheckedError();
+        case "existing": {
+          const record = [...this.users.records.values()].find(
+            (candidate) => candidate.user.login === login,
+          );
+          return record ? { ...record.user } : null;
+        }
+        default:
+          return null;
+      }
+    };
   }
 
   #lockStore(): LockoutStore {
@@ -378,6 +445,18 @@ export class HarnessUsers {
   failReset?: string;
   #nextUser = 0;
   #nextSession = 0;
+
+  /** Adds a user with no password credential, around the fault points. */
+  seed(login: string, email: string): string | undefined {
+    const taken = [...this.records.values()].some(
+      ({ user }) =>
+        user.login === login || (email !== "" && user.email === email),
+    );
+    if (taken) return undefined;
+    const user = { id: `user-${++this.#nextUser}`, login, email };
+    this.records.set(user.id, { user, legacy: null, verified: false });
+    return user.id;
+  }
 
   /** Records a live session for the user, for the contract's revocation cases. */
   startSession(userId: string): string {
@@ -552,6 +631,7 @@ const method = (
 /** Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info` lists them. */
 const OP_ARGS: Record<string, string[]> = {
   "users.get": ["id"],
+  "users.seed": ["login", "email"],
   sign_up: ["login", "email", "password"],
   sign_in: ["identifier", "password"],
   reset_sign_in_throttle: ["identifier"],
@@ -617,6 +697,12 @@ const OPS: Record<string, Op> = {
       legacy: record?.legacy !== null && record?.legacy !== undefined,
       verified: record?.verified ?? false,
     };
+  },
+  "users.seed": async (state, { login, email }) => {
+    const id = state.users.seed(s(login), s(email));
+    if (id === undefined)
+      throw new BadArgs("users.seed: the login or email is taken");
+    return { user_id: id };
   },
   sign_up: async (state, { login, email, password }) => {
     const user = await state.service.signUp({

@@ -79,6 +79,8 @@ export interface IdentityStep {
 export interface IdentityScenario {
   id: string;
   title: string;
+  /** Why the scenario names a harness user id (`user-1`) instead of capturing it. */
+  numbered_ids?: string;
   configure?: Record<string, unknown>;
   steps: (IdentityStep | IdentityStep[])[];
 }
@@ -113,7 +115,8 @@ export function checkExcludedFailure(exclusion: Exclusion, error: unknown): void
 }
 
 const STEP_KINDS = ["call", "clock", "parallel", "faults"] as const;
-const SCENARIO_KEYS = ["id", "title", "configure", "steps"];
+const FILE_KEYS = ["area", "fragments", "scenarios"];
+const SCENARIO_KEYS = ["id", "title", "numbered_ids", "configure", "steps"];
 const STEP_KEYS = ["call", "args", "repeat", "each", "clock", "parallel", "faults", "expect", "capture"];
 const EXPECT_KEYS = ["ok", "error", "events", "waited_ms", "before_answers"];
 const FAULT_KEYS = ["plain", "error", "refuse", "after", "times", "before", "optional"];
@@ -181,6 +184,8 @@ export function loadIdentityScenarioFiles(root = SUITE_ROOT): IdentityScenarioFi
         area: string;
         scenarios: IdentityScenario[];
       };
+      const extra = Object.keys(raw).filter((key) => !FILE_KEYS.includes(key));
+      if (extra.length) throw new Error(`${name}: unknown top-level key ${extra.join(", ")}; reusable steps go under fragments`);
       return { path: relative(root, path), area: raw.area, scenarios: raw.scenarios };
     });
 }
@@ -223,6 +228,8 @@ export function flattenSteps(steps: IdentityScenario["steps"]): IdentityStep[] {
  */
 export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[] {
   const problems: string[] = unknownKeys(scenario, SCENARIO_KEYS, scenario.id);
+  if (!scenario.numbered_ids && /"user-\d+"/.test(JSON.stringify(scenario.steps)))
+    problems.push(`${scenario.id}: names a numbered user id; capture it, or say in numbered_ids why it cannot be captured`);
   const checkCall = (where: string, op: string, args: Record<string, unknown> | undefined): void => {
     const spec = ops.ops[op];
     if (!spec) {

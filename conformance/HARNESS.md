@@ -340,7 +340,12 @@ contract (`contracts/identity-user-store.yaml`) in CI. It matches a user by
 login, or by a non-empty email, as identifier; refuses a duplicate login or
 email with `identifier_taken`; compares credentials by value; and makes
 `reset_credential` all-or-nothing, revoking the user's sessions. `users.get`
-reads it around the fault points, so inspecting state never trips a fault.
+reads it around the fault points, so inspecting state never trips a fault,
+and `users.seed` adds an account with no password credential the same way,
+refusing a taken login or email with `400`. User ids are `user-1`,
+`user-2`, ... in creation order from each `configure`, across `create` and
+`users.seed`. A scenario names a numbered id only when it cannot capture it,
+and says why in `numbered_ids`.
 
 `configure` builds every service anew. A field it leaves out stays at the
 library default; the harness MUST NOT pick its own value:
@@ -357,6 +362,18 @@ library default; the harness MUST NOT pick its own value:
   to the identity service.
 - `log_only`: the identity service's log-only protection mode.
 - `failed_sign_in_floor_ms`.
+- `resolver`: `{ returns, password, login }` sets the identity service's
+  unknown-identifier resolver to one whose answer the scenario picks.
+  `create` (with `password`) creates the account through the wrapped user
+  store, login = the identifier and email = the identifier when it holds an
+  `@`, hashed by the service's own hasher, when the submitted password equals
+  `password`, and answers none otherwise; `none` answers none; `fail` fails
+  (Rust answers `None`, the only failure its resolver contract allows);
+  `not_checked` raises the library's password-not-checked error; `existing`
+  (with `login`) answers the stored account with that login, read around the
+  fault points. Rust's resolver can only answer `None` for a failure, so a
+  failed `create` is `None` there too: in Rust, `none`, `fail` and a failing
+  `create` run one library path.
 - `mfa`: `{ recovery_code_count, totp: { algorithm, digits, period_ms },
   rate_limit, log_only }`. The MFA service is always built; this changes its
   settings.

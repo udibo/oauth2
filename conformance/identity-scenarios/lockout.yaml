@@ -1,12 +1,13 @@
 area: identity.lockout
 # Account lockout over the library's memory lockout store. `${start}` is the
 # clock after reset; `${now}` is the clock at the step; `${now+N}` adds N ms.
-reserve: &reserve
-  call: lockout.reserve
-  args: { user: u1 }
-status: &status
-  call: lockout.status
-  args: { user: u1 }
+fragments:
+  reserve: &reserve
+    call: lockout.reserve
+    args: { user: u1 }
+  status: &status
+    call: lockout.status
+    args: { user: u1 }
 scenarios:
   - id: identity.lockout.locks-at-threshold
     title: The attempt that reaches max_attempts locks the account and is the only one reported as locking it

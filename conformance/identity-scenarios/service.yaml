@@ -1,0 +1,317 @@
+area: identity.service
+# Sign-up and sign-in through the identity service: the password policy,
+# taken identifiers, identifier forms, and failing user stores.
+fragments:
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: alice, email: Alice@Example.com, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
+scenarios:
+  - id: identity.service.weak-password-refused
+    title: A sign-up whose password the default policy refuses answers weak_password and creates no account
+    configure: {}
+    steps:
+      - call: sign_up
+        args: { login: alice, email: alice@example.com, password: "1234567" }
+        expect: { error: { code: weak_password, status: 422 }, events: [] }
+      - call: sign_in
+        args: { identifier: alice, password: "1234567" }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: unknown_identifier }]
+
+  - id: identity.service.taken-login-refused
+    title: A second sign-up with a taken login answers identifier_taken
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_up
+        args: { login: alice, email: other@example.com, password: correct horse battery }
+        expect: { error: { code: identifier_taken, status: 409 }, events: [] }
+
+  - id: identity.service.taken-email-refused
+    title: A second sign-up with a taken email answers identifier_taken
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_up
+        args: { login: bob, email: Alice@Example.com, password: correct horse battery }
+        expect: { error: { code: identifier_taken, status: 409 }, events: [] }
+
+  - id: identity.service.sign-in-by-login-or-email
+    title: An account signs in by its login or by its email, trimmed of whitespace
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: alice }]
+      - call: sign_in
+        args: { identifier: "  Alice@Example.com\t", password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: Alice@Example.com }]
+
+  - id: identity.service.wrong-password-refused
+    title: A wrong password is refused with a failure event that names the account
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: alice, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: wrong_password, user_id: "${id}" }]
+
+  - id: identity.service.lookup-failure-fails-sign-in
+    title: When looking up the identifier fails, sign-in fails and is not held
+    configure: { failed_sign_in_floor_ms: 5000 }
+    steps:
+      - *sign-up
+      - faults: { users.find_by_identifier: { plain: true } }
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [], waited_ms: 0 }
+
+  - id: identity.service.credential-read-failure-fails-sign-in
+    title: When reading the stored credential fails, sign-in fails rather than admitting the user, and is not held
+    configure: { failed_sign_in_floor_ms: 5000 }
+    steps:
+      - *sign-up
+      - faults: { users.get_credential: { plain: true } }
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [], waited_ms: 0 }
+
+  - id: identity.service.create-failure-fails-sign-up
+    title: When creating the account fails, sign-up fails and no account exists
+    configure: {}
+    steps:
+      - faults: { users.create: { plain: true } }
+      - call: sign_up
+        args: { login: alice, email: alice@example.com, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: {}
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: unknown_identifier }]
+
+  - id: identity.service.resolver-creates-the-account
+    title: A resolver that creates the account for an unknown identifier signs it in, and the next sign-in finds it in the store
+    configure: { resolver: { returns: create, password: old system secret } }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        capture: { id: ok.user_id }
+        expect:
+          ok: { user_id: { $type: string } }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: carol@example.com }]
+      - call: users.get
+        args: { id: "${id}" }
+        expect:
+          ok:
+            has_credential: true
+            credential_params: { algorithm: pbkdf2-sha256, iterations: 10 }
+            legacy: false
+            verified: false
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: carol@example.com }]
+
+  - id: identity.service.resolver-none-refused
+    title: A resolver that answers none is refused as an unknown identifier
+    configure: { failed_sign_in_floor_ms: 5000, resolver: { returns: none } }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: any password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+
+  - id: identity.service.resolver-failure-refused
+    title: A resolver that fails is refused as an unknown identifier, never as an error
+    configure: { failed_sign_in_floor_ms: 5000, resolver: { returns: fail } }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: any password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+
+  - id: identity.service.resolver-not-checked
+    title: A resolver that could not check the password is refused with reason not_checked, held to the floor
+    configure: { failed_sign_in_floor_ms: 5000, resolver: { returns: not_checked } }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: any password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: not_checked }]
+
+  - id: identity.service.resolver-cannot-sign-in-another-account
+    title: A resolver that answers an account the identifier does not reach is refused, even with that account's password
+    configure: { failed_sign_in_floor_ms: 5000, resolver: { returns: existing, login: alice } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: mallory@example.com, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: mallory@example.com, reason: unknown_identifier }]
+
+  - id: identity.service.resolver-create-failure-refused
+    title: A resolver whose account create fails is refused as an unknown identifier
+    configure:
+      failed_sign_in_floor_ms: 5000
+      resolver: { returns: create, password: old system secret }
+      faults: { users.create: { plain: true } }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+
+  - id: identity.service.passwordless-account-refused
+    title: A password sign-in to an account with no password is refused with reason no_password and held to the floor
+    configure: { failed_sign_in_floor_ms: 5000 }
+    steps:
+      - call: users.seed
+        args: { login: dave, email: dave@example.com }
+        capture: { id: ok.user_id }
+      - call: sign_in
+        args: { identifier: dave@example.com, password: any password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: dave@example.com, reason: no_password, user_id: "${id}" }]
+
+  - id: identity.service.resolver-locked-account-refused
+    title: A resolver that creates an account already under lockout is refused as a locked sign-in, held to the floor
+    numbered_ids: the lock must be set before the resolver creates the account, so its id cannot be captured first
+    configure:
+      failed_sign_in_floor_ms: 5000
+      lockout: { max_attempts: 1, lock_duration_ms: 60000 }
+      resolver: { returns: create, password: old system secret }
+    steps:
+      - call: lockout.reserve
+        args: { user: user-1 }
+        expect: { ok: { locked: true } }
+      - clock: { advance_ms: 1 }
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.locked, user_id: user-1, identifier: carol@example.com, enforced: true }]
+      - call: lockout.status
+        args: { user: user-1 }
+        expect: { ok: { failures: 1, locked: true, locked_until_ms: "${start+60000}" } }
+      - call: users.get
+        args: { id: user-1 }
+        expect: { ok: { has_credential: true } }
+      - clock: { set_ms: "${start+60000}" }
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          ok: { user_id: user-1 }
+          events: [{ type: sign_in.succeeded, user_id: user-1, identifier: carol@example.com }]
+
+  - id: identity.service.resolver-refusals-count-against-the-sign-in-limit
+    title: Refused resolver sign-ins count against the sign-in limit, and a limited sign-in never consults the resolver
+    configure:
+      failed_sign_in_floor_ms: 5000
+      rate_limits: { sign_in: { limit: 2, window_ms: 60000 } }
+      resolver: { returns: create, password: old system secret }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: wrong guess }
+        repeat: 2
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          error: { code: rate_limited, status: 429, retry_after_ms: 60000 }
+          events: [{ type: sign_in.rate_limited, identifier: carol@example.com, retry_after_ms: 60000, enforced: true }]
+      - clock: { advance_ms: 60000 }
+      # No account was created on the limited attempt: a password the resolver
+      # refuses still reads as an unknown identifier, not a wrong password.
+      - call: sign_in
+        args: { identifier: carol@example.com, password: wrong guess }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+
+  - id: identity.service.resolver-runs-past-a-log-only-limit
+    title: Under log-only protection a limited sign-in is reported and still consults the resolver
+    configure:
+      log_only: true
+      rate_limits: { sign_in: { limit: 1, window_ms: 60000 } }
+      resolver: { returns: create, password: old system secret }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: wrong guess }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        capture: { id: ok.user_id }
+        expect:
+          ok: { user_id: { $type: string } }
+          events:
+            - { type: sign_in.rate_limited, identifier: carol@example.com, retry_after_ms: 60000, enforced: false }
+            - { type: sign_in.succeeded, user_id: "${id}", identifier: carol@example.com }
+
+  - id: identity.service.resolver-lock-status-failure-fails
+    title: When reading a resolved account's lock state fails, sign-in fails rather than admitting it, and the account stays created
+    numbered_ids: the resolver creates the account inside the call, so its id cannot be captured before the step
+    configure:
+      failed_sign_in_floor_ms: 5000
+      lockout: { max_attempts: 3, lock_duration_ms: 60000 }
+      resolver: { returns: create, password: old system secret }
+      faults: { lockout_store.get: { plain: true } }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect: { error: { code: unexpected }, events: [], waited_ms: 0 }
+      - call: users.get
+        args: { id: user-1 }
+        expect: { ok: { has_credential: true } }
+
+  - id: identity.service.resolver-locked-account-admitted-under-log-only
+    title: Under log-only protection a resolved account under lockout is admitted and the lock is reported
+    numbered_ids: the lock must be set before the resolver creates the account, so its id cannot be captured first
+    configure:
+      log_only: true
+      lockout: { max_attempts: 1, lock_duration_ms: 60000 }
+      resolver: { returns: create, password: old system secret }
+    steps:
+      - call: lockout.reserve
+        args: { user: user-1 }
+        expect: { ok: { locked: true } }
+      - clock: { advance_ms: 1 }
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          ok: { user_id: user-1 }
+          events:
+            - { type: sign_in.locked, user_id: user-1, identifier: carol@example.com, enforced: false }
+            - { type: sign_in.succeeded, user_id: user-1, identifier: carol@example.com }

@@ -1,15 +1,16 @@
 area: identity.rate_limit
 # The default rate limiter over the memory store (`rate.*`), and the sign-in
 # throttle inside the identity service.
-check: &check
-  call: rate.check
-  args: { key: k }
-sign-up: &sign-up
-  call: sign_up
-  args: { login: a@b.co, email: a@b.co, password: correct horse battery }
-  capture: { id: ok.user_id }
-  expect:
-    events: [{ type: sign_up, user_id: "${id}" }]
+fragments:
+  check: &check
+    call: rate.check
+    args: { key: k }
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: a@b.co, email: a@b.co, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
 scenarios:
   - id: identity.rate_limit.allows-up-to-limit
     title: A key is allowed up to the limit and then blocked until its window resets
