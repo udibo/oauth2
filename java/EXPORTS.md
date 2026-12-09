@@ -201,16 +201,16 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `authorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `AuthorizationCodeServiceDefaultsOptions` | AuthorizationCodeService.lifetime() and clock() | Available |
 | `AuthorizationCodeService` | AuthorizationCodeService (interface; generateCode, expiresAt, lifetime and clock have defaults) | Available |
-| `DeviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `DeviceAuthorizationService` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `deviceAuthorizationKey` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `DeviceAuthorizationKey` | DeviceAuthorizationKey (sealed: DeviceCode(Secret) | UserCode(Secret)) | Available |
+| `DeviceAuthorizationService` | DeviceAuthorizationService (interface; lifetime, interval, clock, generateDeviceCode, generateUserCode and expiresAt have defaults) | Available |
+| `deviceAuthorizationKey` | DeviceAuthorizationKey.of(DeviceAuthorization) | Available |
 | `UserService` | UserService (interface; methods throw Exception) | Available |
 | `AuthorizationCode` | AuthorizationCode (record with a builder; code is a Secret) | Available |
 | `AuthorizeParameters` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
 | `AuthenticationOutcome` | the authenticationContext and reauthenticated arguments of AuthenticationRequest.shortfall and satisfiedBy | Available |
 | `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
-| `DeviceAuthorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `DeviceAuthorization` | DeviceAuthorization (record; deviceCode and userCode are Secrets, interval a Duration; builder and toBuilder) | Available |
 | `AuthorizationServerMetadata` | AuthorizationServer.metadata(context) (ordered Map<String, Object>) | Available |
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
@@ -831,8 +831,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryAuthorizationCodeServiceOptions` | MemoryAuthorizationCodeService.create(Clock, Duration) | Available |
 | `MemoryClientService` | udibo-oauth2-testing: testing.MemoryClientService | Available |
 | `MemoryClientServiceOptions` | MemoryClientService.create(UserService) and register(client, secret, userId) | Available |
-| `MemoryDeviceAuthorizationService` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryDeviceAuthorizationServiceOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `MemoryDeviceAuthorizationService` | udibo-oauth2-testing: testing.MemoryDeviceAuthorizationService | Available |
+| `MemoryDeviceAuthorizationServiceOptions` | MemoryDeviceAuthorizationService.create(Clock, Duration lifetime, Duration interval) | Available |
 | `MemoryTokenStore` | udibo-oauth2-testing: testing.MemoryTokenStore | Available |
 | `MemoryTokenStoreOptions` | MemoryTokenStore.create(AuthorizationCodeService, Clock) | Available |
 | `MemoryUserService` | udibo-oauth2-testing: testing.MemoryUserService | Available |
@@ -904,8 +904,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenReaderContractOptions` | TokenReaderContract.newFixture() | Available |
 | `AuthorizationCodeServiceContractOptions` | AuthorizationCodeServiceContract.newService(), client(), user(), supportedResource() and supportsActor() | Available |
 | `runAuthorizationCodeServiceContractTests` | udibo-oauth2-testing: implement testing.contract.AuthorizationCodeServiceContract (JUnit test interface) | Available |
-| `DeviceAuthorizationServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runDeviceAuthorizationServiceContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `DeviceAuthorizationServiceContractOptions` | DeviceAuthorizationServiceContract.newService(), client(), user(), otherUser() and clock() | Available |
+| `runDeviceAuthorizationServiceContractTests` | udibo-oauth2-testing: implement testing.contract.DeviceAuthorizationServiceContract (JUnit test interface) | Available |
 | `MfaStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runMfaStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `PasskeyChallengeStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
