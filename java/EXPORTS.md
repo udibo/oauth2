@@ -81,12 +81,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DpopProof` | DpopProof (record: thumbprint, publicJwk) | Available |
 | `DpopProofTarget` | DpopVerifier.Target (record; the nonce requirement is the verifier's NoncePolicy) | Available |
 | `DpopReplayStore` | DpopReplayStore (interface; spend throws Exception) | Available |
-| `checkRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `isRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `matchRedirectUri` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `IsPublicSuffix` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RedirectUriPatternRule` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RedirectUriPatternViolation` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `checkRedirectUriPattern` | RedirectUris.checkPattern (answers null when the pattern is safe) | Available |
+| `isRedirectUriPattern` | RedirectUris.isPattern | Available |
+| `matchRedirectUri` | RedirectUris.match (answers null when nothing matches) | Available |
+| `IsPublicSuffix` | RedirectUris.IsPublicSuffix (functional interface; no I/O, so no throws Exception) | Available |
+| `RedirectUriPatternRule` | RedirectUris.PatternRule (enum; value() is the TypeScript spelling) | Available |
+| `RedirectUriPatternViolation` | RedirectUris.PatternViolation (record) | Available |
 
 ## `@udibo/oauth2/server/authorization`
 
@@ -232,12 +232,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `parseBasicAuth` | BasicAuth.parse(String) | Available |
 | `tryParseBasicAuth` | BasicAuth.tryParse(String) | Available |
 | `BasicAuth` | BasicAuth (record; pass is a Secret) | Available |
-| `checkRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `isRedirectUriPattern` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `matchRedirectUri` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `IsPublicSuffix` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RedirectUriPatternRule` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RedirectUriPatternViolation` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `checkRedirectUriPattern` | RedirectUris.checkPattern (answers null when the pattern is safe) | Available |
+| `isRedirectUriPattern` | RedirectUris.isPattern | Available |
+| `matchRedirectUri` | RedirectUris.match (answers null when nothing matches) | Available |
+| `IsPublicSuffix` | RedirectUris.IsPublicSuffix (functional interface; no I/O, so no throws Exception) | Available |
+| `RedirectUriPatternRule` | RedirectUris.PatternRule (enum; value() is the TypeScript spelling) | Available |
+| `RedirectUriPatternViolation` | RedirectUris.PatternViolation (record) | Available |
 
 ## `@udibo/oauth2/server/resource`
 

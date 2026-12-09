@@ -42,7 +42,6 @@ class LedgerGateTest {
           Map.entry("pbkdf2.json", 745),
           Map.entry("phc.json", 745),
           Map.entry("recovery-codes.json", 745),
-          Map.entry("redirect-uri.json", 742),
           Map.entry("totp.json", 745));
 
   private static Path repository() {
