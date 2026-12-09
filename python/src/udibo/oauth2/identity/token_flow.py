@@ -190,7 +190,8 @@ class TokenRefusal(enum.StrEnum):
 
     ``INVALID`` covers an unknown token and one for another purpose. A
     32-byte random token cannot be enumerated, so telling ``EXPIRED`` from
-    ``INVALID`` leaks nothing useful.
+    ``INVALID`` leaks nothing useful. Match on :class:`ResolvedToken`: every
+    member is a non-empty string, so every member is truthy.
     """
 
     INVALID = "invalid"
@@ -269,7 +270,7 @@ class TokenFlowService:
                 step as saving this one, through ``replace_pending``.
 
         Raises:
-            ValueError: When ``ttl`` is not positive.
+            ValueError: When ``ttl`` is not a positive ``timedelta``.
 
         """
         if not isinstance(ttl, timedelta) or ttl <= timedelta(0):  # pyright: ignore[reportUnnecessaryIsInstance]

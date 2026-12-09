@@ -151,6 +151,10 @@ async def test_inspect_tells_valid_invalid_expired_and_consumed_apart() -> None:
     assert await tokens.inspect(purpose, expiring.token) is TokenRefusal.EXPIRED
     await tokens.consume(purpose, text)
     assert await tokens.inspect(purpose, text) is TokenRefusal.CONSUMED
+    assert await tokens.inspect(TokenPurpose.PASSWORD_RESET, text) is TokenRefusal.INVALID
+    clock.advance(_HOUR)
+    # Consumed is reported before expired.
+    assert await tokens.inspect(purpose, text) is TokenRefusal.CONSUMED
 
 
 async def test_issues_distinct_tokens_and_can_invalidate_prior_ones() -> None:

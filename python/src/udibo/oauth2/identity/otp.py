@@ -16,7 +16,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import Final, Protocol
+from typing import Final, Protocol, TypeAlias
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.crypto import sha256_hash, timing_safe_equal_string
@@ -190,7 +190,7 @@ class MemoryOtpStore:
         ]
 
 
-OtpDeliver = Callable[[Secret, datetime, str], Awaitable[None] | None]
+OtpDeliver: TypeAlias = Callable[[Secret, datetime, str], Awaitable[None] | None]
 """Send a code: called with the code, its expiry and the stored record's id.
 
 This is the only place the code exists; it is not stored or recoverable.
@@ -218,7 +218,8 @@ class VerifyOtpResult(enum.StrEnum):
     ``INVALID`` covers both a wrong code and no active code, so the two
     cannot be told apart. ``LOCKED`` answers the check that spends the
     budget (and any concurrent check past it); the code is then gone and
-    later checks answer ``INVALID``.
+    later checks answer ``INVALID``. Compare with ``SUCCESS``: every member
+    is a non-empty string, so every member is truthy.
     """
 
     SUCCESS = "success"
@@ -314,8 +315,8 @@ class EmailOtpService:
 
         Raises:
             TypeError: When ``store`` is ``None``.
-            ValueError: When a count is out of range, ``ttl`` is not
-                positive or ``protection_mode`` is unknown.
+            ValueError: When a count is not an int in range, ``ttl`` is not a
+                positive ``timedelta`` or ``protection_mode`` is unknown.
 
         """
         if store is None:  # pyright: ignore[reportUnnecessaryComparison]
@@ -335,7 +336,11 @@ class EmailOtpService:
     async def request(self, *, email: str, purpose: str, on_deliver: OtpDeliver) -> RequestedOtp:
         """Retire the pair's codes, store a new one and hand it to ``on_deliver``.
 
-        The email is folded, so its casing need not match later.
+        The email is folded, so its casing need not match later. A refused
+        request stores and delivers nothing and leaves the active code alone.
+        An error from ``on_deliver`` propagates and the stored code stays
+        active: catch it and call :meth:`invalidate_code` with the id you were
+        handed when a live, unsent code matters.
 
         Raises:
             IdentityError: ``rate_limited`` when the request is throttled.
@@ -371,7 +376,12 @@ class EmailOtpService:
         return RequestedOtp(expires_at=expires_at, id=code_id)
 
     async def invalidate(self, email: str, purpose: str) -> None:
-        """Retire every active code for ``(email, purpose)``."""
+        """Retire every active code for ``(email, purpose)``, such as for an abandoned flow.
+
+        Not for a failed send: a slow failure would drop whatever code is
+        active now, which may be a newer one a retry already delivered. Use
+        :meth:`invalidate_code` there.
+        """
         await self._store.invalidate(fold_email(email), purpose)
 
     async def invalidate_code(self, code_id: str) -> None:
@@ -381,7 +391,13 @@ class EmailOtpService:
     async def verify(self, *, email: str, purpose: str, code: str) -> VerifyOtpResult:
         """Check ``code`` against the pair's newest active code, spending one guess.
 
-        Whitespace in ``code`` is ignored and the email is folded.
+        Whitespace in ``code`` is ignored and the email is folded. The
+        submitted code is hashed and compared in constant time even when no
+        code is active, but timing is not fully uniform: an expired code
+        answers before a guess is counted, and a live code adds the
+        ``record_attempt`` write. The guess is counted before the compare, so
+        at most ``max_attempts`` guesses reach it. A store that counts no
+        guess (answers below 1) gets ``INVALID`` without a compare.
         """
         email = fold_email(email)
         submitted = _code_hash(email, purpose, _without_whitespace(code))
@@ -391,7 +407,14 @@ class EmailOtpService:
             return VerifyOtpResult.INVALID
         if record.expires_at <= self._clock.now():
             return VerifyOtpResult.EXPIRED
+        return await self._spend_guess(record, email, purpose, submitted)
+
+    async def _spend_guess(
+        self, record: OtpRecord, email: str, purpose: str, submitted: str
+    ) -> VerifyOtpResult:
         attempts = await self._store.record_attempt(record.id)
+        if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:  # pyright: ignore[reportUnnecessaryIsInstance]
+            return VerifyOtpResult.INVALID
         if attempts > record.max_attempts:
             await self._store.invalidate(email, purpose)
             return VerifyOtpResult.LOCKED

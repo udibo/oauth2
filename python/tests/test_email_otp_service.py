@@ -53,9 +53,9 @@ class _Harness:
         return await self.service.verify(email=email, purpose=purpose, code=code)
 
 
-def _harness(store: Any = None, **options: Any) -> _Harness:
-    memory = MemoryOtpStore()
-    return _Harness(EmailOtpService(store=memory if store is None else store, **options), memory)
+def _harness(store: MemoryOtpStore | None = None, **options: Any) -> _Harness:
+    memory = MemoryOtpStore() if store is None else store
+    return _Harness(EmailOtpService(store=memory, **options), memory)
 
 
 async def test_delivers_a_numeric_code_of_the_configured_length() -> None:
@@ -306,6 +306,8 @@ async def test_throttles_requests_per_purpose_and_email() -> None:
     assert caught.value.message == "too many code requests"
     assert isinstance(caught.value.retry_after, timedelta)
     assert len(h.delivered) == 2
+    # A refused request leaves the code already sent alive.
+    assert await h.verify(h.code(1)) is VerifyOtpResult.SUCCESS
     await h.request("a@b.co", "step-up")
     await h.request("other@b.co")
     assert len(h.delivered) == 4
@@ -417,10 +419,11 @@ class _Overspent(MemoryOtpStore):
 
 
 async def test_a_guess_past_the_budget_is_locked_even_with_the_right_code() -> None:
-    h = _harness(_Overspent())
+    store = _Overspent()
+    h = _harness(store)
     await h.request("a@b.co")
     assert await h.verify(h.code()) is VerifyOtpResult.LOCKED
-    assert await h.store.find_active("a@b.co", "signin") is None
+    assert await store.find_active("a@b.co", "signin") is None
 
 
 def test_requires_a_store_naming_the_choices() -> None:
@@ -454,3 +457,24 @@ async def test_accepts_the_protection_mode_by_its_value() -> None:
     await h.request("a@b.co")
     await h.request("a@b.co")
     assert len(h.delivered) == 2
+
+
+async def test_strips_a_byte_order_mark_but_not_next_line() -> None:
+    h = _harness()
+    await h.request("a@b.co")
+    code = h.code()
+    assert await h.verify(f"{code[:3]}\x85{code[3:]}") is VerifyOtpResult.INVALID
+    assert await h.verify(f"\ufeff{code}") is VerifyOtpResult.SUCCESS
+
+
+class _CountsNothing(MemoryOtpStore):
+    async def record_attempt(self, code_id: str, /) -> int:
+        return 0
+
+
+async def test_a_store_that_counts_no_guess_gets_no_compare() -> None:
+    store = _CountsNothing()
+    h = _harness(store)
+    await h.request("a@b.co")
+    assert await h.verify(h.code()) is VerifyOtpResult.INVALID
+    assert await store.find_active("a@b.co", "signin") is not None
