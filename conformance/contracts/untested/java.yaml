@@ -2,18 +2,6 @@
 # The Java gate (ContractCoverageTest in java/testing) fails when an id is neither tagged
 # nor listed here, when a tag names no listed id, and when a listed id is tagged.
 ids:
-  # identity-user-store: udibo/oauth2#745
-  - identity-user-store/returns-undefined-unknown-lookup-keys
-  - identity-user-store/creates-distinct-users-resolves-each
-  - identity-user-store/replaces-every-credential-field-without
-  - identity-user-store/compares-credential-values-including-every
-  - identity-user-store/upgrades-absent-credential-only-once
-  - identity-user-store/allows-exactly-concurrent-replacement-same
-  - identity-user-store/resets-credential-revokes-every-session
-  - identity-user-store/changes-nothing-reset-fails-step
-  - identity-user-store/verifies-only-issued-email-idempotent
-  - identity-user-store/upgrades-imported-credential-only-imported
-  - identity-user-store/clears-selected-imported-credential-idempotent
   # passkey-challenge-store: udibo/oauth2#746
   - passkey-challenge-store/returns-stored-challenge-once
   - passkey-challenge-store/returns-undefined-unknown-ceremony

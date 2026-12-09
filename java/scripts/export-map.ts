@@ -459,6 +459,16 @@ const implemented: Record<string, string> = {
   VerifyCaptchaOptions: "the Captcha.verify(provider, token, context, failOpen) arguments",
   BreachedPasswordOptions: "identity.BreachedPasswordValidator.builder() (threshold, failOpen, timeout, maxResponseBytes, transport, baseUrl, onEvent)",
   breachedPasswordValidator: "identity.BreachedPasswordValidator (a PasswordValidator)",
+  IdentityRateLimiters: "identity.IdentityRateLimiters (record with builder(); NONE)",
+  IdentityUser: "identity.IdentityUser (interface; id())",
+  IdentityUserStore: "identity.IdentityUserStore<U> (interface; lookups answer Optional, getLegacyCredential an Optional<Secret>)",
+  ReplaceCredentialBinding: "identity.ReplaceCredentialBinding (record; legacyCredential is a Secret)",
+  SignInCodeFailureReason: "identity.SignInCodeFailureReason (enum)",
+  SignInFailureReason: "identity.SignInFailureReason (enum)",
+  IdentityUserContractProfile: "testing.contract.IdentityUserContractProfile (record)",
+  IdentityUserStoreContractFixture: "testing.contract.IdentityUserStoreFixture<U>",
+  IdentityUserStoreContractOptions: "testing.contract.IdentityUserStoreContract (newFixture(), legacyCredentials())",
+  runIdentityUserStoreContractTests: "implement testing.contract.IdentityUserStoreContract in a JUnit test class",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
