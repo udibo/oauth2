@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.8.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.1) (2026-12-09)
+
+### Bug fixes
+
+- measure the failed-sign-in floor in real elapsed time (#880) (5d56f815)
+
 ## [v0.8.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.0) (2026-12-09)
 
 ### Breaking changes
