@@ -2,7 +2,7 @@
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans,
 # and with pkce-optional the RP-Initiated Logout OP plan,
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
-#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java]
+#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java|python]
 # `default` runs idp.json as written; `pkce-optional` runs it with
 # "requirePKCE": false, checked against expected-failures-pkce-optional.json.
 # `typescript` (the default) runs the package's `idp dev`; `rust` runs the
@@ -10,6 +10,8 @@
 # udibo-oauth2-cli`). Go runs the default profile using GO_BIN_DIR/udibo-oauth2.
 # `java` runs the CLI that `./gradlew :cli:installDist` installs under
 # java/cli/build/install/udibo-oauth2 (JAVA_CLI_DIR overrides it).
+# `python` installs the locked python/ package and its dependencies for
+# Linux into <work-dir>/python-site with uv, and runs `idp dev` from there.
 # Needs Docker with Compose, python3, openssl, git and a built provider.
 # Exits non-zero when a result differs from expected-failures.json or
 # expected-skips.json.
@@ -51,6 +53,18 @@ case "$LANGUAGE" in
   java)
     test -x "${JAVA_CLI_DIR:-$HERE/../../java/cli/build/install/udibo-oauth2}/bin/udibo-oauth2" ||
       { echo "Run ./gradlew :cli:installDist in java/ first" >&2; exit 2; } ;;
+  python)
+    command -v uv >/dev/null || { echo "Install uv first" >&2; exit 2; }
+    export PYTHON_SITE_DIR="$WORK/python-site"
+    rm -rf "$PYTHON_SITE_DIR"
+    (
+      cd "$HERE/../../python"
+      uv export --frozen --no-dev --no-emit-project --no-hashes -o "$WORK/python-requirements.txt" >/dev/null
+      # The image's Python and libc, whatever the host runs.
+      uv pip install -q --target "$PYTHON_SITE_DIR" --python-version 3.13 \
+        --python-platform "$(uname -m)-manylinux_2_28" \
+        -r "$WORK/python-requirements.txt" --no-deps .
+    ) ;;
   *) echo "Unknown language: $LANGUAGE" >&2; exit 2 ;;
 esac
 

@@ -1,5 +1,5 @@
-# OpenID Foundation conformance suite against `idp dev` (TypeScript, Rust, Go
-# or Java),
+# OpenID Foundation conformance suite against `idp dev` (TypeScript, Rust, Go,
+# Java or Python),
 # on a private network.
 # Images are pinned by digest; override with the *_IMAGE variables only to
 # run a locally built copy of the same suite release.
@@ -37,6 +37,7 @@ services:
       idp-http-rust: { condition: service_started, required: false }
       idp-http-go: { condition: service_started, required: false }
       idp-http-java: { condition: service_started, required: false }
+      idp-http-python: { condition: service_started, required: false }
   # The selected provider answers as idp-http behind the TLS proxy.
   idp-http-typescript:
     profiles: [typescript]
@@ -99,6 +100,28 @@ services:
       - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
     command:
       - /udibo-oauth2/bin/udibo-oauth2
+      - idp
+      - dev
+      - --config
+      - /config/idp.json
+      - --unsafe-remote-access
+  idp-http-python:
+    profiles: [python]
+    image: ${PYTHON_IMAGE:-python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7}
+    networks:
+      default:
+        aliases: [idp-http]
+    environment:
+      PYTHONPATH: /site
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ${PYTHON_SITE_DIR:-./python-site}:/site:ro
+      - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
+    command:
+      - python
+      - -m
+      - udibo.oauth2.cli
       - idp
       - dev
       - --config

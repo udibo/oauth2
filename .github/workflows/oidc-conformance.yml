@@ -24,7 +24,7 @@ jobs:
         # flows the suite cannot reach past the PKCE requirement are tested too.
         profile: [default, pkce-optional]
         # Every provider uses the shared expected files for both profiles.
-        language: [typescript, rust, go, java]
+        language: [typescript, rust, go, java, python]
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -84,6 +84,12 @@ jobs:
         run: |
           scripts/fetch-http-error.sh
           ./gradlew :cli:installDist
+      - name: Setup uv
+        if: matrix.language == 'python'
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          enable-cache: false
       - name: Run the conformance suite
         run: conformance/oidf/run.sh "$RUNNER_TEMP/conformance" "${{ matrix.profile }}" "${{ matrix.language }}"
       - name: Upload the suite results
