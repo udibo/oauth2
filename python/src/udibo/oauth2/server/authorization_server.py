@@ -1874,7 +1874,11 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         DPoP-bound tokens need a proof naming the UserInfo URL.
         """
         try:
-            return json_response(await self._userinfo_claims(request), headers=NO_STORE)
+            # Cache-Control alone, as TypeScript answers: Pragma is for the
+            # token endpoint's HTTP/1.0 caches (RFC 6749 section 5.1).
+            return json_response(
+                await self._userinfo_claims(request), headers=(("cache-control", "no-store"),)
+            )
         except Exception as error:  # noqa: BLE001 - every failure is answered
             return self._userinfo_resource_server.handle_auth_error(error)
 
