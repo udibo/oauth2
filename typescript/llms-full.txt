@@ -8075,9 +8075,11 @@ differences the example met; compare each with your inventory:
   `login({ returnTo })` brings the user back to the page they left.
 - **An expired access token with no refresh token needs a new sign-in.**
   `getAccessToken()` throws `InvalidGrantError` in that case.
-- **The ID token is decoded, not verified.** The client reads the claims of
-  the `id_token` it received from its own token request. Verify a token that
-  reached you any other way with a JWT library.
+- **The ID token is verified.** The client checks the signature of every
+  `id_token` it receives against the provider's JWKS, then its issuer,
+  audience and expiry. With `issuer` the JWKS comes from discovery; with
+  explicit `endpoints`, set `endpoints.jwks` and `expectedIssuer`. Check a
+  token that reached you any other way with `client.verifyIdToken`.
 
 ## An authorization server built on another library
 
