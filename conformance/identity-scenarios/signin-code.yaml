@@ -1,0 +1,271 @@
+area: identity.signin_code
+# One-time sign-in codes. A code goes to the address stored on the account,
+# signs in once, and expires after the code lifetime. Wrong guesses spend an
+# attempt budget; the last one locks the code. A wrong, expired, spent,
+# locked or unknown code answers invalid alike, and only the event names the
+# reason. A newer code replaces an older one, and a password reset voids
+# both. A request answers the same, held to the floor, whatever the account.
+fragments:
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: alice, email: alice@example.com, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
+  held: &held { $at_least: 4000, $at_most: 5000 }
+  request-code: &request-code
+    call: request_sign_in_code
+    args: { email: alice@example.com }
+    capture: { code: outbox.0.code }
+    expect:
+      ok: {}
+      events: [{ type: signin_code.requested, email: alice@example.com, user_id: "${id}" }]
+      outbox:
+        - { kind: sign_in_code, to: alice@example.com, user_id: "${id}", code: { $type: string }, expires_at_ms: "${now+600000}" }
+  signed-in: &signed-in
+    ok: { status: success, user_id: "${id}" }
+    events: [{ type: signin_code.verified, user_id: "${id}" }]
+    outbox: []
+  refused: &refused
+    ok: { status: invalid }
+    events: [{ type: signin_code.failed, email: alice@example.com, reason: invalid }]
+    outbox: []
+
+scenarios:
+  - id: identity.signin_code.signs-in-once
+    title: A sign-in code signs its account in once and cannot be reused
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - *request-code
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: *signed-in
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: *refused
+
+  - id: identity.signin_code.code-expires
+    title: A sign-in code at the end of its lifetime is refused, with reason expired
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - *request-code
+      - clock: { advance_ms: 600000 }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: signin_code.failed, email: alice@example.com, reason: expired }]
+          outbox: []
+
+  - id: identity.signin_code.wrong-guesses-lock-the-code
+    title: The last wrong guess in the attempt budget locks the code, and the right code is refused after it
+    configure: { mail: { codes: { max_attempts: 3 } } }
+    steps:
+      - *sign-up
+      - *request-code
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "0000000" }
+        expect: *refused
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "0000000" }
+        expect: *refused
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "0000000" }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: signin_code.failed, email: alice@example.com, reason: locked }]
+          outbox: []
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: *refused
+
+  - id: identity.signin_code.unknown-email-is-invalid
+    title: A code for an address no account holds is invalid, with reason unknown_email
+    configure: { mail: { codes: {} } }
+    steps:
+      - call: verify_sign_in_code
+        args: { email: nobody@example.com, code: "123456" }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: signin_code.failed, email: nobody@example.com, reason: unknown_email }]
+          outbox: []
+
+  - id: identity.signin_code.new-code-replaces-the-old
+    title: Requesting a second code makes the first one invalid
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - *request-code
+      - call: request_sign_in_code
+        args: { email: alice@example.com }
+        capture: { second: outbox.0.code }
+        expect:
+          ok: {}
+          events: [{ type: signin_code.requested, email: alice@example.com, user_id: "${id}" }]
+          outbox:
+            - { kind: sign_in_code, to: alice@example.com, user_id: "${id}", code: { $type: string }, expires_at_ms: "${now+600000}" }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: *refused
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${second}" }
+        expect: *signed-in
+
+  - id: identity.signin_code.password-reset-voids-codes
+    title: A password reset voids the account's outstanding sign-in code
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - *request-code
+      - call: request_password_reset
+        args: { email: alice@example.com }
+        capture: { reset: outbox.0.token }
+        expect:
+          ok: {}
+          events: [{ type: password_reset.requested, email: alice@example.com, user_id: "${id}" }]
+          outbox:
+            - { kind: password_reset, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+3600000}" }
+      - call: reset_password
+        args: { token: "${reset}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: *refused
+
+  - id: identity.signin_code.request-answers-every-account-the-same
+    title: A sign-in code request answers the same, held to the floor, for an unknown address and for a known one whose delivery or code store fails
+    configure: { mail: { codes: {} }, failed_sign_in_floor_ms: 5000 }
+    steps:
+      - same_answer:
+          call: request_sign_in_code
+          expect: { ok: {}, waited_ms: *held }
+          ignore: [events]
+          cases:
+            - name: unknown
+              steps: []
+              args: { email: nobody@example.com }
+              outbox: []
+              events: [{ type: signin_code.requested, email: nobody@example.com }]
+            - name: known
+              steps: [*sign-up]
+              args: { email: alice@example.com }
+              outbox:
+                - { kind: sign_in_code, to: alice@example.com, user_id: "${id}", code: { $type: string }, expires_at_ms: { $type: number } }
+              events: [{ type: signin_code.requested, email: alice@example.com, user_id: "${id}" }]
+            - name: known, delivery failing
+              steps: [*sign-up, { faults: { delivery.send: { plain: true } } }]
+              args: { email: alice@example.com }
+              outbox: []
+              events:
+                - { type: delivery.failed, hook: sendSignInCode, invalidated: true, error: { $type: string } }
+                - { type: signin_code.requested, email: alice@example.com, user_id: "${id}" }
+            - name: known, code store failing
+              steps: [*sign-up, { faults: { otp_store.create: { plain: true } } }]
+              args: { email: alice@example.com }
+              outbox: []
+              events: [{ type: credential_mint.failed, flow: signin_code, error: { $type: string } }]
+
+  - id: identity.signin_code.verify-store-failure-fails-closed
+    title: A verification whose code lookup fails answers the store's error and the code still signs in afterwards
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - *request-code
+      - { faults: { otp_store.find_active: { plain: true } } }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+      - { faults: {} }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: *signed-in
+
+  - id: identity.signin_code.attempt-store-failure-fails-closed
+    title: A verification whose attempt count cannot be recorded answers the store's error, and the code signs in afterwards
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - *request-code
+      - { faults: { otp_store.record_attempt: { plain: true } } }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+      - { faults: {} }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: *signed-in
+
+  - id: identity.signin_code.spend-failure-fails-closed
+    title: A right code whose spend fails answers the store's error and signs nobody in
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - *request-code
+      - { faults: { otp_store.consume: { plain: true } } }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+
+  - id: identity.signin_code.lock-failure-fails-closed
+    title: The wrong guess that would lock the code answers the store's error when the lock write fails
+    configure: { mail: { codes: { max_attempts: 1 } } }
+    steps:
+      - *sign-up
+      - *request-code
+      - { faults: { otp_store.invalidate: { plain: true } } }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "0000000" }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+
+  - id: identity.signin_code.reset-survives-a-failed-code-void
+    title: A password reset whose voiding of the account's sign-in code fails still sets the new password
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - *request-code
+      - call: request_password_reset
+        args: { email: alice@example.com }
+        capture: { reset: outbox.0.token }
+        expect:
+          ok: {}
+          events: [{ type: password_reset.requested, email: alice@example.com, user_id: "${id}" }]
+          outbox:
+            - { kind: password_reset, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+3600000}" }
+      - { faults: { otp_store.invalidate: { plain: true } } }
+      - call: reset_password
+        args: { token: "${reset}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+
+  - id: identity.signin_code.delivery-failure-with-a-failed-void
+    title: A code whose delivery fails and whose voiding also fails still answers, and reports the code as not invalidated
+    configure: { mail: { codes: {} } }
+    steps:
+      - *sign-up
+      - { faults: { delivery.send: { plain: true }, otp_store.invalidate_by_id: { plain: true } } }
+      - call: request_sign_in_code
+        args: { email: alice@example.com }
+        expect:
+          ok: {}
+          events:
+            - { type: delivery.failed, hook: sendSignInCode, invalidated: false, error: { $type: string } }
+            - { type: signin_code.requested, email: alice@example.com, user_id: "${id}" }
+          outbox: []
+
+  - id: identity.signin_code.needs-codes-configured
+    title: Without sign-in codes configured, the code ops fail instead of pretending to send
+    configure: { mail: {} }
+    steps:
+      - call: request_sign_in_code
+        args: { email: alice@example.com }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "123456" }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }

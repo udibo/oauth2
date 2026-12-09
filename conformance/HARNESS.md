@@ -343,9 +343,10 @@ so one identifier never reaches two accounts; compares credentials by value; and
 `reset_credential` all-or-nothing, revoking the user's sessions. `users.get`
 reads it around the fault points, so inspecting state never trips a fault,
 and `users.seed` adds an account with no password credential the same way,
-refusing a taken login or email with `400`. User ids are `user-1`,
-`user-2`, ... in creation order from each `configure`, across `create` and
-`users.seed`. A scenario names a numbered id only when it cannot capture it,
+refusing a taken login or email with `400`; `users.import` does the same with
+an imported hash as the account's legacy credential. User ids are `user-1`,
+`user-2`, ... in creation order from each `configure`, across `create`,
+`users.seed` and `users.import`. A scenario names a numbered id only when it cannot capture it,
 and says why in `numbered_ids`.
 
 `configure` builds every service anew. A field it leaves out stays at the
@@ -375,9 +376,19 @@ library default; the harness MUST NOT pick its own value:
   fault points. Rust's resolver can only answer `None` for a failure, so a
   failed `create` is `None` there too: in Rust, `none`, `fail` and a failing
   `create` run one library path.
+- `legacy`: `{ id }` gives the identity service the language's PBKDF2 legacy
+  verifier (Django, PHC or passlib hashes), under verifier id `id` (default
+  `pbkdf2`), and reads imported hashes from the harness user store, which
+  `users.import` fills.
 - `mfa`: `{ recovery_code_count, totp: { algorithm, digits, period_ms },
   rate_limit, log_only }`. The MFA service is always built; this changes its
   settings.
+- `mail`: `{ codes: { digits, ttl_ms, max_attempts } }` gives the identity
+  service token flows over a token store the harness wraps (`token_store.*`
+  fault points, on the harness clock) and delivery hooks that write to the
+  outbox after the `delivery.send` fault point. `codes` (`{}` for the
+  defaults) adds sign-in codes over an OTP store the harness wraps
+  (`otp_store.*`) and the code delivery hook; without it the code ops fail.
 - `faults`: as for the faults endpoint.
 
 A duration or count that takes `"unbounded"` (`lock_duration_ms`, `ttl_ms`,
@@ -395,7 +406,10 @@ points that each language maps onto its own store writes:
 `mfa_store.rotate_recovery` (replacing recovery codes outside a confirm),
 `mfa_store.advance` (recording the last used TOTP step),
 `mfa_store.spend_recovery`, `mfa_store.disable` (the write that starts
-removing MFA) and `mfa_store.get`.
+removing MFA) and `mfa_store.get`, `token_store.{save, get, mark_consumed,
+delete_by_subject, replace_pending}`, `otp_store.{create, find_active,
+record_attempt, consume, invalidate_by_id, invalidate}`, and `delivery.send` (every delivery
+hook, before it writes to the outbox).
 
 A fault is `{ plain, error, refuse, after, times, before, optional }`. `plain: true`
 throws a non-identity error; `error: <code>` throws that identity error;

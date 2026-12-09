@@ -103,7 +103,7 @@ func clashes(u user, login, email string) bool {
 }
 
 // seed adds a user with no password credential, around the fault points.
-func (s *users) seed(login, email string) (string, bool) {
+func (s *users) seed(login, email string, legacy *string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, taken := s.find(func(u user) bool { return clashes(u, login, email) }); taken {
@@ -111,7 +111,7 @@ func (s *users) seed(login, email string) (string, bool) {
 	}
 	s.next++
 	u := user{ID: "user-" + strconv.Itoa(s.next), Login: login, Email: email}
-	s.byID[u.ID] = &userRecord{user: u}
+	s.byID[u.ID] = &userRecord{user: u, legacy: legacy}
 	return u.ID, true
 }
 
@@ -320,6 +320,47 @@ func (s *lockStore) Clear(ctx context.Context, u string) error {
 }
 
 // rateStore passes each RateLimitStore method through its fault point.
+// tokenStore wraps the memory token store with the token_store fault points.
+type tokenStore struct {
+	*identity.MemoryTokenFlowStore
+	st *state
+}
+
+func (s *tokenStore) Save(ctx context.Context, r identity.TokenFlowRecord) error {
+	if _, err := s.st.hit(ctx, "token_store.save"); err != nil {
+		return err
+	}
+	return s.MemoryTokenFlowStore.Save(ctx, r)
+}
+
+func (s *tokenStore) Get(ctx context.Context, hash string) (*identity.TokenFlowRecord, error) {
+	if _, err := s.st.hit(ctx, "token_store.get"); err != nil {
+		return nil, err
+	}
+	return s.MemoryTokenFlowStore.Get(ctx, hash)
+}
+
+func (s *tokenStore) MarkConsumed(ctx context.Context, hash string, at time.Time) (bool, error) {
+	if _, err := s.st.hit(ctx, "token_store.mark_consumed"); err != nil {
+		return false, err
+	}
+	return s.MemoryTokenFlowStore.MarkConsumed(ctx, hash, at)
+}
+
+func (s *tokenStore) DeleteBySubject(ctx context.Context, purpose, subject string) error {
+	if _, err := s.st.hit(ctx, "token_store.delete_by_subject"); err != nil {
+		return err
+	}
+	return s.MemoryTokenFlowStore.DeleteBySubject(ctx, purpose, subject)
+}
+
+func (s *tokenStore) ReplacePending(ctx context.Context, r identity.TokenFlowRecord) error {
+	if _, err := s.st.hit(ctx, "token_store.replace_pending"); err != nil {
+		return err
+	}
+	return s.MemoryTokenFlowStore.ReplacePending(ctx, r)
+}
+
 type rateStore struct {
 	*identity.MemoryRateLimitStore
 	st *state
@@ -403,12 +444,14 @@ func identityEvent(e identity.IdentityEvent) map[string]any {
 	put("email", e.Email, e.Email == "")
 	put("reason", string(e.Reason), e.Reason == "")
 	put("flow", e.Flow, e.Flow == "")
+	put("hook", e.Hook, e.Hook == "")
+	put("error", e.Error, e.Error == "")
 	put("verifier_id", e.VerifierID, e.VerifierID == "")
 	put("retry_after_ms", e.RetryAfter.Milliseconds(), e.RetryAfter == 0 && !alwaysRetry[e.Kind])
 	put("failures", e.Failures, e.Failures == 0 && e.Kind != "lockout")
-	put("sessions_revoked", e.SessionsRevoked, e.SessionsRevoked == 0)
+	put("sessions_revoked", e.SessionsRevoked, e.SessionsRevoked == 0 && e.Kind != "password_reset.completed")
 	put("locked_until_ms", ms(e.LockedUntil), e.LockedUntil.IsZero())
-	put("invalidated", e.Invalidated, !e.Invalidated)
+	put("invalidated", e.Invalidated, !e.Invalidated && e.Kind != "delivery.failed")
 	put("enforced", e.Enforced, !e.Enforced && !alwaysEnforced[e.Kind])
 	return out
 }
@@ -438,4 +481,52 @@ func mfaEvent(e identity.MFAEvent) map[string]any {
 		out["enforced"] = e.Enforced
 	}
 	return out
+}
+
+// otpStore passes each OTP store method through its fault point.
+type otpStore struct {
+	*identity.MemoryOTPStore
+	st *state
+}
+
+func (s *otpStore) Create(ctx context.Context, r identity.OTPRecord) error {
+	if _, err := s.st.hit(ctx, "otp_store.create"); err != nil {
+		return err
+	}
+	return s.MemoryOTPStore.Create(ctx, r)
+}
+
+func (s *otpStore) FindActive(ctx context.Context, email, purpose string) (*identity.OTPRecord, error) {
+	if _, err := s.st.hit(ctx, "otp_store.find_active"); err != nil {
+		return nil, err
+	}
+	return s.MemoryOTPStore.FindActive(ctx, email, purpose)
+}
+
+func (s *otpStore) RecordAttempt(ctx context.Context, id string) (int, error) {
+	if _, err := s.st.hit(ctx, "otp_store.record_attempt"); err != nil {
+		return 0, err
+	}
+	return s.MemoryOTPStore.RecordAttempt(ctx, id)
+}
+
+func (s *otpStore) Consume(ctx context.Context, id string) (bool, error) {
+	if _, err := s.st.hit(ctx, "otp_store.consume"); err != nil {
+		return false, err
+	}
+	return s.MemoryOTPStore.Consume(ctx, id)
+}
+
+func (s *otpStore) InvalidateByID(ctx context.Context, id string) error {
+	if _, err := s.st.hit(ctx, "otp_store.invalidate_by_id"); err != nil {
+		return err
+	}
+	return s.MemoryOTPStore.InvalidateByID(ctx, id)
+}
+
+func (s *otpStore) Invalidate(ctx context.Context, email, purpose string) error {
+	if _, err := s.st.hit(ctx, "otp_store.invalidate"); err != nil {
+		return err
+	}
+	return s.MemoryOTPStore.Invalidate(ctx, email, purpose)
 }

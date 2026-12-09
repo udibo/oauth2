@@ -34,6 +34,7 @@ func args[T any](raw json.RawMessage) (T, error) {
 var opArgs = map[string][]string{
 	"users.get":                     {"id"},
 	"users.seed":                    {"login", "email"},
+	"users.import":                  {"login", "email", "legacy"},
 	"sign_up":                       {"login", "email", "password"},
 	"sign_in":                       {"identifier", "password"},
 	"reset_sign_in_throttle":        {"identifier"},
@@ -55,6 +56,16 @@ var opArgs = map[string][]string{
 	"mfa.regenerate_recovery_codes": {"user"},
 	"mfa.disable":                   {"user"},
 	"mfa.status":                    {"user"},
+	"request_password_reset":        {"email"},
+	"reset_password":                {"token", "password"},
+	"request_email_verification":    {"user", "email"},
+	"verify_email":                  {"token", "session_user"},
+	"request_account_unlock":        {"user", "email"},
+	"unlock_account":                {"token"},
+	"request_sign_in_link":          {"email", "binding"},
+	"consume_sign_in_link":          {"token", "nonce", "require_binding"},
+	"request_sign_in_code":          {"email"},
+	"verify_sign_in_code":           {"email", "code"},
 }
 
 // argProblem names a missing or extra argument, so a scenario mistake is a
@@ -103,7 +114,157 @@ func recordResult(r identity.LockoutRecord) map[string]any {
 	return map[string]any{"failures": r.Failures, "locked_until_ms": ms(r.LockedUntil)}
 }
 
+// nullable answers an empty ID as null.
+func nullable(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
+}
+
 var ops = map[string]opFunc{
+	"request_password_reset": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Email string `json:"email"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{}, st.service.RequestPasswordReset(ctx, a.Email)
+	},
+	"reset_password": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Token    string `json:"token"`
+			Password string `json:"password"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		id, err := st.service.ResetPassword(ctx, a.Token, a.Password)
+		return map[string]any{"user_id": nullable(id)}, err
+	},
+	"request_email_verification": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			User  string `json:"user"`
+			Email string `json:"email"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{}, st.service.RequestEmailVerification(ctx, a.User, a.Email)
+	},
+	"verify_email": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Token       string  `json:"token"`
+			SessionUser *string `json:"session_user"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		session := ""
+		if a.SessionUser != nil {
+			session = *a.SessionUser
+		}
+		r, err := st.service.VerifyEmail(ctx, a.Token, session)
+		if err != nil {
+			return nil, err
+		}
+		if r.Status == identity.VerifyEmailSuccess {
+			return map[string]any{"status": string(r.Status), "user_id": r.UserID, "email": r.Email}, nil
+		}
+		return map[string]any{"status": string(r.Status)}, nil
+	},
+	"request_account_unlock": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			User  string `json:"user"`
+			Email string `json:"email"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{}, st.service.RequestAccountUnlock(ctx, a.User, a.Email)
+	},
+	"request_sign_in_link": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Email   string  `json:"email"`
+			Binding *string `json:"binding"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		var o identity.SignInLinkOptions
+		if a.Binding != nil {
+			o.Binding = *a.Binding
+		}
+		return map[string]any{}, st.service.RequestSignInLink(ctx, a.Email, o)
+	},
+	"consume_sign_in_link": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Token          string  `json:"token"`
+			Nonce          *string `json:"nonce"`
+			RequireBinding *bool   `json:"require_binding"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		if a.RequireBinding == nil {
+			return nil, &badArgs{"consume_sign_in_link: require_binding must be a boolean"}
+		}
+		o := identity.ConsumeSignInLinkOptions{RequireBinding: *a.RequireBinding}
+		if a.Nonce != nil {
+			o.Nonce = *a.Nonce
+		}
+		r, err := st.service.ConsumeSignInLink(ctx, a.Token, o)
+		if err != nil {
+			return nil, err
+		}
+		if r.Status == identity.LinkSuccess {
+			return map[string]any{"status": string(r.Status), "user_id": r.UserID, "email": nullable(r.Email)}, nil
+		}
+		return map[string]any{"status": string(r.Status)}, nil
+	},
+	"request_sign_in_code": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Email string `json:"email"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{}, st.service.RequestSignInCode(ctx, a.Email)
+	},
+	"verify_sign_in_code": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Email string `json:"email"`
+			Code  string `json:"code"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		id, err := st.service.VerifySignInCode(ctx, a.Email, a.Code)
+		if err != nil {
+			return nil, err
+		}
+		if id == "" {
+			return map[string]any{"status": "invalid"}, nil
+		}
+		return map[string]any{"status": "success", "user_id": id}, nil
+	},
+	"unlock_account": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Token string `json:"token"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		r, err := st.service.UnlockAccount(ctx, a.Token)
+		if err != nil {
+			return nil, err
+		}
+		if r.Status == identity.LinkSuccess {
+			return map[string]any{"status": string(r.Status), "user_id": r.UserID}, nil
+		}
+		return map[string]any{"status": string(r.Status)}, nil
+	},
 	"users.get": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
 		a, err := args[struct {
 			ID string `json:"id"`
@@ -126,9 +287,24 @@ var ops = map[string]opFunc{
 		if err != nil {
 			return nil, err
 		}
-		id, ok := st.users.seed(a.Login, a.Email)
+		id, ok := st.users.seed(a.Login, a.Email, nil)
 		if !ok {
 			return nil, &badArgs{"users.seed: the login or email is taken"}
+		}
+		return map[string]any{"user_id": id}, nil
+	},
+	"users.import": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Login  string `json:"login"`
+			Email  string `json:"email"`
+			Legacy string `json:"legacy"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		id, ok := st.users.seed(a.Login, a.Email, &a.Legacy)
+		if !ok {
+			return nil, &badArgs{"users.import: the login or email is taken"}
 		}
 		return map[string]any{"user_id": id}, nil
 	},

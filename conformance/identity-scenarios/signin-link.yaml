@@ -1,0 +1,211 @@
+area: identity.signin_link
+# Passwordless sign-in links. A link goes to the address stored on the
+# account, signs in once, and expires after the sign-in link lifetime. A
+# link requested with a browser binding redeems only for the nonce that
+# hashes to it (binding = base64url(SHA-256(nonce))); require_binding also
+# refuses an unbound link. A request answers the same, held to the floor,
+# whatever the account. A password reset voids the account's sign-in links.
+fragments:
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: alice, email: alice@example.com, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
+  held: &held { $at_least: 4000, $at_most: 5000 }
+  request-link: &request-link
+    call: request_sign_in_link
+    args: { email: alice@example.com, binding: null }
+    capture: { token: outbox.0.token }
+    expect:
+      ok: {}
+      events: [{ type: signin_link.requested, email: alice@example.com, user_id: "${id}" }]
+      outbox:
+        - { kind: sign_in_link, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+900000}", binding: null }
+  request-bound-link: &request-bound-link
+    call: request_sign_in_link
+    args: { email: alice@example.com, binding: aSC5Xp-HNsKU0lQRgfKps70vF0F4oDAc0LbrxuASjOo }
+    capture: { token: outbox.0.token }
+    expect:
+      ok: {}
+      events: [{ type: signin_link.requested, email: alice@example.com, user_id: "${id}" }]
+      outbox:
+        - kind: sign_in_link
+          to: alice@example.com
+          user_id: "${id}"
+          token: { $type: string }
+          expires_at_ms: "${now+900000}"
+          binding: aSC5Xp-HNsKU0lQRgfKps70vF0F4oDAc0LbrxuASjOo
+  signed-in: &signed-in
+    ok: { status: success, user_id: "${id}", email: alice@example.com }
+    events: [{ type: signin_link.consumed, user_id: "${id}" }]
+    outbox: []
+  other-browser: &other-browser
+    ok: { status: other-browser }
+    events: [{ type: signin_link.failed, reason: other_browser }]
+    outbox: []
+
+scenarios:
+  - id: identity.signin_link.signs-in-once
+    title: A sign-in link signs its account in once and cannot be reused
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-link
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: null, require_binding: false }
+        expect: *signed-in
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: null, require_binding: false }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: signin_link.failed, reason: invalid }]
+          outbox: []
+
+  - id: identity.signin_link.link-expires
+    title: A sign-in link past its lifetime answers expired and signs nobody in
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-link
+      - clock: { advance_ms: 900001 }
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: null, require_binding: false }
+        expect:
+          ok: { status: expired }
+          events: [{ type: signin_link.failed, reason: expired }]
+          outbox: []
+
+  - id: identity.signin_link.bound-link-needs-its-browser
+    title: A bound link answers other-browser, unspent, for a missing or different nonce and signs in for its own
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-bound-link
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: null, require_binding: false }
+        expect: *other-browser
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm, require_binding: false }
+        expect: *other-browser
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn, require_binding: true }
+        expect: *signed-in
+
+  - id: identity.signin_link.require-binding-refuses-unbound
+    title: With require_binding an unbound link answers other-browser and stays usable without it
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-link
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn, require_binding: true }
+        expect: *other-browser
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: null, require_binding: false }
+        expect: *signed-in
+
+  - id: identity.signin_link.unknown-token-is-invalid
+    title: A token that was never issued is an invalid sign-in link
+    configure: { mail: {} }
+    steps:
+      - call: consume_sign_in_link
+        args: { token: never-issued, nonce: null, require_binding: false }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: signin_link.failed, reason: invalid }]
+          outbox: []
+
+  - id: identity.signin_link.password-reset-voids-links
+    title: A password reset voids the account's outstanding sign-in links
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-link
+      - call: request_password_reset
+        args: { email: alice@example.com }
+        capture: { reset: outbox.0.token }
+        expect:
+          ok: {}
+          events: [{ type: password_reset.requested, email: alice@example.com, user_id: "${id}" }]
+          outbox:
+            - { kind: password_reset, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+3600000}" }
+      - call: reset_password
+        args: { token: "${reset}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+      - call: consume_sign_in_link
+        args: { token: "${token}", nonce: null, require_binding: false }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: signin_link.failed, reason: invalid }]
+          outbox: []
+
+  - id: identity.signin_link.request-answers-every-account-the-same
+    title: A sign-in link request answers the same, held to the floor, for an unknown address and for a known one whose delivery or token store fails
+    configure: { mail: {}, failed_sign_in_floor_ms: 5000 }
+    steps:
+      - same_answer:
+          call: request_sign_in_link
+          expect: { ok: {}, waited_ms: *held }
+          ignore: [events]
+          cases:
+            - name: unknown
+              steps: []
+              args: { email: nobody@example.com, binding: null }
+              outbox: []
+              events: [{ type: signin_link.requested, email: nobody@example.com }]
+            - name: known
+              steps: [*sign-up]
+              args: { email: alice@example.com, binding: null }
+              outbox:
+                - { kind: sign_in_link, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: { $type: number }, binding: null }
+              events: [{ type: signin_link.requested, email: alice@example.com, user_id: "${id}" }]
+            - name: known, delivery failing
+              steps: [*sign-up, { faults: { delivery.send: { plain: true } } }]
+              args: { email: alice@example.com, binding: null }
+              outbox: []
+              events:
+                - { type: delivery.failed, hook: sendSignInLink, invalidated: true, error: { $type: string } }
+                - { type: signin_link.requested, email: alice@example.com, user_id: "${id}" }
+            - name: known, token store failing
+              steps: [*sign-up, { faults: { token_store.replace_pending: { plain: true, optional: true }, token_store.save: { plain: true, optional: true } } }]
+              args: { email: alice@example.com, binding: null }
+              outbox: []
+              events: [{ type: credential_mint.failed, flow: signin_link, error: { $type: string } }]
+
+  - id: identity.signin_link.request-user-store-fails-closed
+    title: A sign-in link request whose user-store lookup fails answers the store's error and mails nothing
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - { faults: { users.find_by_email: { plain: true } } }
+      - call: request_sign_in_link
+        args: { email: alice@example.com, binding: null }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+
+  - id: identity.signin_link.needs-mail-configured
+    title: Without token storage and delivery, sign-in link ops fail instead of pretending to send
+    configure: {}
+    steps:
+      - call: request_sign_in_link
+        args: { email: alice@example.com, binding: null }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+      - call: consume_sign_in_link
+        args: { token: anything, nonce: null, require_binding: false }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+
+  - id: identity.signin_link.request-is-throttled-per-address
+    title: A second sign-in link request for the same address inside the window is refused as rate_limited and mails nothing
+    configure: { mail: {}, rate_limits: { default: { limit: 1, window_ms: 60000 } } }
+    steps:
+      - *sign-up
+      - *request-link
+      - call: request_sign_in_link
+        args: { email: alice@example.com, binding: null }
+        expect:
+          error: { code: rate_limited, status: 429, retry_after_ms: 60000 }
+          events: [{ type: signin_link.rate_limited, email: alice@example.com, retry_after_ms: 60000, enforced: true }]
+          outbox: []
