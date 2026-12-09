@@ -73,6 +73,10 @@ async def test_reads_the_request_with_its_whole_body() -> None:
             {"raw_path": None, "path": "/a/b%2F?#c d\u00e9", "query_string": b""},
             "https://login.example.com/a/b%252F%3F%23c%20d%C3%A9",
         ),
+        (
+            {"raw_path": None, "path": "/a|b^[c]{d}", "query_string": b""},
+            "https://login.example.com/a|b^[c]%7Bd%7D",
+        ),
     ],
 )
 async def test_rebuilds_the_url(overrides: dict[str, Any], url: str) -> None:

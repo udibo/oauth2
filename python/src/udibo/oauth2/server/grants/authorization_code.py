@@ -8,7 +8,7 @@ from __future__ import annotations
 import hmac
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final, Generic, Literal, cast
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, is_past
@@ -98,9 +98,9 @@ class CodeReuseEvent(Generic[ClientT]):
 
 @dataclass(frozen=True, slots=True)
 class _CodeReplay(Generic[ClientT]):
-    code: str
+    code: str = field(repr=False)
     client: AuthenticatedClient[ClientT]
-    code_verifier: str | None
+    code_verifier: str | None = field(repr=False)
 
 
 class AuthorizationCodeGrant(Generic[ClientT, UserT]):

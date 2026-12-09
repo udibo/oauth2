@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Final, Protocol, cast
 
@@ -43,7 +43,6 @@ DPOP_SIGNING_ALGORITHMS: Final = ("ES256",)
 """The proof algorithms a DPoP proof may use (``dpop_signing_alg_values_supported``)."""
 
 _PRUNE_INTERVAL: Final = timedelta(seconds=1)
-_MAX_REPLAY_ENTRIES: Final = 100_000
 
 _MAX_WINDOW: Final = timedelta(days=1)
 _MAX_PROOF_BYTES: Final = 8 * 1024
@@ -72,29 +71,29 @@ class MemoryDpopReplayStore:
     Each instance keeps its own record, so a multi-instance deployment needs a
     shared :class:`DpopReplayStore`.
 
-    The record holds at most ``max_entries`` unexpired keys. When it is full,
-    ``spend`` answers ``False``, so new proofs are refused until spent keys
-    expire: a flood of proofs cannot grow memory without bound, and the store
-    never forgets a key early to make room.
+    The record grows with the rate of accepted proofs over their lifetime.
+    ``max_entries`` caps it: when that many unexpired keys are held, ``spend``
+    answers ``False`` for every new key until some expire, so a full store
+    refuses all DPoP proofs, valid ones included, and reports them as reused.
+    It never forgets a key early to make room. Without ``max_entries`` the
+    record is unbounded, as in the other languages.
     """
 
     __slots__ = ("_clock", "_max_entries", "_next_prune", "_spent")
 
-    def __init__(
-        self, *, clock: Clock = SYSTEM_CLOCK, max_entries: int = _MAX_REPLAY_ENTRIES
-    ) -> None:
+    def __init__(self, *, clock: Clock = SYSTEM_CLOCK, max_entries: int | None = None) -> None:
         """Create an empty store.
 
         Args:
             clock: Decides when spent keys expire.
             max_entries: How many unexpired keys the store holds before it
-                refuses new proofs.
+                refuses every new proof; unbounded when omitted.
 
         Raises:
             ValueError: When ``max_entries`` is not a positive integer.
 
         """
-        if type(max_entries) is not int or max_entries < 1:
+        if max_entries is not None and (type(max_entries) is not int or max_entries < 1):
             raise ValueError(f"max_entries must be a positive integer, got {max_entries!r}")
         self._clock = clock
         self._max_entries = max_entries
@@ -109,13 +108,23 @@ class MemoryDpopReplayStore:
 
         """
         now = self._clock.now()
-        if self._next_prune is None or now >= self._next_prune:
+        pruned = self._next_prune is None or now >= self._next_prune
+        if pruned:
             self._next_prune = now + _PRUNE_INTERVAL
             self._prune(now)
         until = self._spent.get(key)
         if until is not None and until > now:
             return False
-        if until is None and len(self._spent) >= self._max_entries:
+        if (
+            until is None
+            and self._max_entries is not None
+            and len(self._spent) >= self._max_entries
+        ):
+            # A full store prunes at most once per interval, so a flood that
+            # keeps it full cannot make every refusal walk the whole record.
+            if pruned:
+                return False
+            self._next_prune = now + _PRUNE_INTERVAL
             self._prune(now)
             if len(self._spent) >= self._max_entries:
                 return False
@@ -196,7 +205,7 @@ class DpopProofTarget:
 
     method: str
     url: str
-    access_token: str | None = None
+    access_token: str | None = field(default=None, repr=False)
     nonce_required: bool = False
 
 

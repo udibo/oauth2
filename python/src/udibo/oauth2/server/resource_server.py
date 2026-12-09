@@ -14,7 +14,7 @@ from __future__ import annotations
 import inspect
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING, Final, Generic, Literal, cast
 
@@ -165,7 +165,7 @@ class AuthenticatedContext(Generic[ClientT, UserT]):
 
 @dataclass(frozen=True, slots=True)
 class _Presented:
-    access_token: str
+    access_token: str = field(repr=False)
     scheme: Literal["Bearer", "DPoP"]
 
 

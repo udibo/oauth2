@@ -94,8 +94,9 @@ def test_ok_is_2xx() -> None:
 def test_repr_redacts_credential_headers_and_leaves_out_the_body() -> None:
     request = Request(
         method="POST",
-        url="https://api.example/x",
+        url="https://api.example/x?code=secret-code#secret-fragment",
         headers=(
+            ("X-CSRF", "secret-csrf"),
             ("Authorization", "Bearer secret-at"),
             ("Proxy-Authorization", "Basic c2VjcmV0"),
             ("Cookie", "sid=secret-sid"),
@@ -106,12 +107,20 @@ def test_repr_redacts_credential_headers_and_leaves_out_the_body() -> None:
         body=b"client_secret=secret-body",
     )
     response = Response(
-        status=200, headers=(("Set-Cookie", "sid=secret-sid"), ("Vary", "Cookie")), body=b"secret"
+        status=302,
+        headers=(
+            ("Set-Cookie", "sid=secret-sid"),
+            ("Location", "https://app.example/cb?code=secret-code&state=s"),
+            ("Vary", "Cookie"),
+        ),
+        body=b"secret",
     )
     for shown in (repr(request), str(request), repr(response)):
         assert "secret" not in shown
         assert "[REDACTED]" in shown
     assert "application/json" in repr(request)
-    assert "https://api.example/x" in repr(request)
+    assert "'https://api.example/x?[REDACTED]'" in repr(request)
+    assert "('location', 'https://app.example/cb?[REDACTED]')" in repr(response)
+    assert "'https://api.example/y'" in repr(Request(method="GET", url="https://api.example/y"))
     assert "('vary', 'Cookie')" in repr(response)
     assert request.header("authorization") == "Bearer secret-at", "only the repr is redacted"

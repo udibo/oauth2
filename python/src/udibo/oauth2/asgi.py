@@ -52,7 +52,9 @@ _BAD_REQUEST: Final = Response(
     headers=(("content-type", "text/plain;charset=UTF-8"),),
     body=b"malformed request",
 )
-_SAFE_PATH: Final = "/!$&'()*+,;=:@-._~"
+# What a WHATWG URL path leaves unencoded among the characters quote() would
+# encode, so a re-encoded path matches the URL a client builds.
+_SAFE_PATH: Final = "/!$&'()*+,;=:@-._~|^[]"
 _HOST: Final = re.compile(r"(?:[A-Za-z0-9\-._~!$&'()*+,;=%]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?")
 
 
@@ -157,14 +159,18 @@ async def request_from_asgi(
     """Read an HTTP request from ASGI, its whole body included.
 
     The URL is rebuilt from the scheme, the ``Host`` header (or the server
-    address) and the raw path, so the handler sees what the client sent.
+    address) and ``raw_path``, so the handler sees what the client sent.
+    Without ``raw_path``, the decoded ``root_path`` and ``path`` (as the ASGI
+    spec requires them) are percent-encoded again; a server that puts the
+    still-encoded path there has it encoded twice.
 
     The ``Host`` header must be one host and optional port: a value that
     would move the path, add userinfo or repeat is refused.
 
     Raises:
         RequestBodyTooLargeError: When the body passes ``max_body_bytes``.
-        MalformedRequestError: When the host, path, method or a header is malformed.
+        MalformedRequestError: When the host, path, method or a header is
+            malformed, or the decoded path cannot be encoded as UTF-8.
         ValueError: When ``scope`` is not an HTTP scope.
 
     """
