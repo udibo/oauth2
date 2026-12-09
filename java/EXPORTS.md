@@ -553,17 +553,17 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DEFAULT_PASSKEY_ALGORITHMS` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `FinishPasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `FinishPasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `MemoryPasskeyChallengeStore` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `MemoryPasskeyStore` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `Passkey` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `MemoryPasskeyChallengeStore` | testing.MemoryPasskeyChallengeStore (udibo-oauth2-testing; optional java.time.Clock) | Available |
+| `MemoryPasskeyStore` | testing.MemoryPasskeyStore (udibo-oauth2-testing) | Available |
+| `Passkey` | identity.Passkey (final class; Passkey.builder(credentialId, userId, rpId, publicKey, createdAt), toBuilder()) | Available |
 | `PASSKEY_AMR` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyAddResult` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `PasskeyAddResult` | identity.PasskeyAddResult (enum) | Available |
 | `PasskeyAlgorithm` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyAuthenticationResponse` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyCeremony` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyChallenge` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyChallengeStore` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `PasskeyCeremony` | identity.PasskeyCeremony (enum) | Available |
+| `PasskeyChallenge` | identity.PasskeyChallenge (record) | Available |
+| `PasskeyChallengeStore` | identity.PasskeyChallengeStore (interface; take answers Optional) | Available |
 | `PasskeyRegistration` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyRegistrationFailureReason` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
@@ -571,8 +571,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PasskeyRelyingParty` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyService` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyServiceOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyStore` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyUse` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `PasskeyStore` | identity.PasskeyStore (interface; findPasskey answers Optional) | Available |
+| `PasskeyUse` | identity.PasskeyUse (record) | Available |
 | `PasskeyUser` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyUserVerification` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyVerification` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
@@ -908,10 +908,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runDeviceAuthorizationServiceContractTests` | udibo-oauth2-testing: implement testing.contract.DeviceAuthorizationServiceContract (JUnit test interface) | Available |
 | `MfaStoreContractOptions` | testing.contract.MfaStoreContract (newStore(), userId(), otherUserId()) | Available |
 | `runMfaStoreContractTests` | implement testing.contract.MfaStoreContract in a JUnit test class | Available |
-| `PasskeyChallengeStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `PasskeyStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runPasskeyChallengeStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runPasskeyStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `PasskeyChallengeStoreContractOptions` | testing.contract.PasskeyChallengeStoreContract (newStore(), clock()) | Available |
+| `PasskeyStoreContractOptions` | testing.contract.PasskeyStoreContract (newStore(), userId(), otherUserId(), clock()) | Available |
+| `runPasskeyChallengeStoreContractTests` | implement testing.contract.PasskeyChallengeStoreContract in a JUnit test class | Available |
+| `runPasskeyStoreContractTests` | implement testing.contract.PasskeyStoreContract in a JUnit test class | Available |
 | `runTokenFlowStoreContractTests` | implement testing.contract.TokenFlowStoreContract in a JUnit test class | Available |
 | `TokenFlowStoreContractOptions` | testing.contract.TokenFlowStoreContract (newStore(), subject(), otherSubject(), clock()) | Available |
 | `OtpStoreContractOptions` | testing.contract.OtpStoreContract (newStore(), clock(), oneActiveCode()) | Available |
