@@ -29,11 +29,9 @@ class _RevocableListable(RevocableSessionService, ListableSessionService, Protoc
 
 S = TypeVar("S", bound=RevocableSessionService)
 
-_SUMMARY_FIELDS = frozenset({"id", "created_at", "last_seen_at", "user_agent", "location"})
-
 
 class IdentitySessionContractState(enum.StrEnum):
-    """The state :meth:`RevocableSessionServiceContract.add_session` stores a session in."""
+    """The state a session suite's ``add_session`` stores a session in."""
 
     LIVE = "live"
     """Usable."""
@@ -99,7 +97,9 @@ class RevocableSessionServiceContract(_SessionSuite[RevocableSessionService]):
 
     Implement :meth:`make_service`, :meth:`add_session` and :meth:`is_live`.
     Override :attr:`user_id`, :attr:`other_user_id` and :meth:`session_id`
-    when the service only takes ids of its own format, such as UUIDs.
+    when the service only takes ids of its own format, such as UUIDs. The race
+    case starts concurrent calls on one event loop, so it catches a
+    read-then-write service but cannot prove every interleaving.
     """
 
     async def _seed(self, service: RevocableSessionService) -> None:
@@ -110,35 +110,35 @@ class RevocableSessionServiceContract(_SessionSuite[RevocableSessionService]):
     async def test_reports_zero_without_sessions(self) -> None:
         """Reports zero for users without sessions [contract:revocable-session-service/reports-zero-users-without-sessions]."""
         service = await self._setup()
-        assert await service.revoke_all_by_user(self.user_id) == 0
-        assert await service.revoke_others(self.user_id, self.session_id(99)) == 0
+        assert _count(await service.revoke_all_by_user(self.user_id)) == 0
+        assert _count(await service.revoke_others(self.user_id, self.session_id(99))) == 0
 
     async def test_revoke_all_ends_every_session_of_the_user_once(self) -> None:
         """Revokes all of the selected user's sessions immediately and only once [contract:revocable-session-service/revokes-all-selected-users-sessions]."""
         service = await self._setup()
         await self._seed(service)
-        assert await service.revoke_all_by_user(self.user_id) == 3
+        assert _count(await service.revoke_all_by_user(self.user_id)) == 3
         assert await self._liveness(service, 1, 2, 3) == [False, False, False], (
             "revokes all of the selected user's sessions immediately"
         )
         assert await self.is_live(service, self.session_id(4)) is True, (
             "revoking one user's sessions must leave another user's live"
         )
-        assert await service.revoke_all_by_user(self.user_id) == 0
+        assert _count(await service.revoke_all_by_user(self.user_id)) == 0
 
     async def test_revoke_others_keeps_only_the_current_session(self) -> None:
         """Keeps only the selected current session and preserves another user's sessions [contract:revocable-session-service/keeps-only-selected-current-session]."""
         service = await self._setup()
         await self._seed(service)
-        assert await service.revoke_others(self.user_id, self.session_id(2)) == 2
+        assert _count(await service.revoke_others(self.user_id, self.session_id(2))) == 2
         assert await self._liveness(service, 1, 3, 2, 4) == [False, False, True, True]
-        assert await service.revoke_others(self.user_id, self.session_id(2)) == 0
+        assert _count(await service.revoke_others(self.user_id, self.session_id(2))) == 0
 
     async def test_foreign_kept_session_exempts_nothing(self) -> None:
         """A foreign kept session cannot exempt the selected user's sessions [contract:revocable-session-service/foreign-keepsessionid-cannot-exempt-selected]."""
         service = await self._setup()
         await self._seed(service)
-        assert await service.revoke_others(self.user_id, self.session_id(4)) == 3
+        assert _count(await service.revoke_others(self.user_id, self.session_id(4))) == 3
         assert await self._liveness(service, 1, 2, 3, 4) == [False, False, False, True]
 
     async def test_concurrent_revocations_count_each_session_once(self) -> None:
@@ -148,6 +148,8 @@ class RevocableSessionServiceContract(_SessionSuite[RevocableSessionService]):
         counts = await asyncio.gather(
             *(service.revoke_all_by_user(self.user_id) for _ in range(CONCURRENT_CALLERS))
         )
+        for count in counts:
+            _count(count)
         assert sum(counts) == 3, "concurrent revocation counts must not count a live session twice"
         assert await self._liveness(service, 1, 2, 3, 4) == [False, False, False, True]
 
@@ -157,7 +159,10 @@ class ListableSessionServiceContract(_SessionSuite[_RevocableListable]):
     """The shared ``listable-session-service`` cases. Subclass it as a pytest test class.
 
     The service both revokes and lists sessions. Implement and override as
-    for :class:`RevocableSessionServiceContract`.
+    for :class:`RevocableSessionServiceContract`. Ended sessions may be kept
+    or deleted: the cases only require that they are not listed. A row may
+    leave out ``user_agent`` and ``location``; when it has them they must be
+    the stored values.
     """
 
     async def _listed(self, service: _RevocableListable, user_id: str) -> list[str]:
@@ -210,17 +215,21 @@ class ListableSessionServiceContract(_SessionSuite[_RevocableListable]):
         await self._add_live(service, self.user_id, 1)
         await self._add_live(service, self.user_id, 2)
         await self._add_live(service, self.other_user_id, 4)
-        assert await service.revoke_others(self.user_id, self.session_id(1)) == 1
+        assert _count(await service.revoke_others(self.user_id, self.session_id(1))) == 1
         assert await self._listed(service, self.user_id) == [self.session_id(1)]
         assert await self.is_live(service, self.session_id(2)) is False
-        assert await service.revoke_all_by_user(self.user_id) == 1
+        assert _count(await service.revoke_all_by_user(self.user_id)) == 1
         assert await service.list_by_user(self.user_id) == []
         assert await self._listed(service, self.other_user_id) == [self.session_id(4)]
 
 
 def _assert_no_secrets(row: object) -> None:
-    message = "session summaries must not expose secret/hash or token material"
-    assert isinstance(row, SessionSummary), message
-    names = {field.name for field in dataclasses.fields(row)}
-    extra = set(getattr(row, "__dict__", {}))
-    assert names | extra <= _SUMMARY_FIELDS, message
+    assert type(row) is SessionSummary, (
+        "session summaries must not expose secret/hash or token material: list plain"
+        " SessionSummary rows, not a subclass that can carry more"
+    )
+
+
+def _count(value: object) -> object:
+    assert type(value) is int, "a count must be an int, not a bool or another number"
+    return value

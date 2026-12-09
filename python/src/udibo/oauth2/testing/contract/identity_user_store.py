@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import enum
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -37,6 +38,13 @@ _REPLACEMENT = PasswordCredential(
     params=PasswordHashParams(algorithm="pbkdf2-sha256", iterations=700_000),
 )
 _BARE_ORIGINAL = PasswordCredential(hash=_ORIGINAL.hash, salt=_ORIGINAL.salt)
+
+
+def _fresh(credential: PasswordCredential) -> PasswordCredential:
+    """An equal copy, so a store that compares by identity fails as it would after a database read."""
+    return copy.deepcopy(credential)
+
+
 _MISSING = "missing-identity-contract@example.invalid"
 _CHANGED_EMAIL = "changed-identity-contract@example.invalid"
 _IMPORTED = "imported-hash-one"
@@ -80,6 +88,11 @@ class IdentityUserStoreContract(Generic[U]):
     :meth:`set_legacy_credential`; the imported-hash cases skip otherwise.
     Override :attr:`unknown_user_id` with an id the store accepts but does not
     hold, such as a UUID nobody was given.
+
+    The credentials are fixed test values, not real password hashes. The race
+    cases start concurrent calls on one event loop, so they catch a
+    read-then-write store but cannot prove every interleaving a database
+    allows. Validating and normalizing profiles stays the application's.
     """
 
     legacy_credentials: ClassVar[bool] = False
@@ -120,11 +133,16 @@ class IdentityUserStoreContract(Generic[U]):
         raise NotImplementedError
 
     async def fail_next_reset(self, store: IdentityUserStore[U], step: IdentityResetStep) -> None:
-        """Make the next ``reset_credential`` raise at ``step``, after the earlier steps ran."""
+        """Make the next ``reset_credential`` raise at ``step``.
+
+        Raise after the reset's other writes have had their chance to run
+        inside its transaction, whatever order the store makes them in, so
+        the case proves that none of them survives a failure at any step.
+        """
         raise NotImplementedError
 
     async def _create(self, store: IdentityUserStore[U], sequence: int = 1) -> U:
-        return await store.create(self.make_profile(sequence).profile, _ORIGINAL)
+        return await store.create(self.make_profile(sequence).profile, _fresh(_ORIGINAL))
 
     def _require_legacy(self) -> None:
         if not self.legacy_credentials:
@@ -174,10 +192,10 @@ class IdentityUserStoreContract(Generic[U]):
         store = await self.make_store()
         first = await self._create(store)
         second = await self._create(store, 2)
-        await store.set_credential(first.id, _REPLACEMENT)
+        await store.set_credential(first.id, _fresh(_REPLACEMENT))
         assert await store.get_credential(first.id) == _REPLACEMENT
         assert await store.get_credential(second.id) == _ORIGINAL
-        await store.set_credential(first.id, _BARE_ORIGINAL)
+        await store.set_credential(first.id, _fresh(_BARE_ORIGINAL))
         assert await store.get_credential(first.id) == _BARE_ORIGINAL, (
             "a credential without params must read back without params"
         )
@@ -197,18 +215,25 @@ class IdentityUserStoreContract(Generic[U]):
             _BARE_ORIGINAL,
         ]
         for expected in mismatches:
-            assert await store.replace_credential(user.id, expected, _REPLACEMENT) is False
+            assert await store.replace_credential(user.id, expected, _fresh(_REPLACEMENT)) is False
             assert await store.get_credential(user.id) == _ORIGINAL, (
                 "a failed compare-and-set must preserve the winner"
             )
-        assert await store.replace_credential(user.id, _ORIGINAL, _REPLACEMENT) is True
+        assert (
+            await store.replace_credential(user.id, _fresh(_ORIGINAL), _fresh(_REPLACEMENT)) is True
+        )
         assert await store.get_credential(user.id) == _REPLACEMENT
-        assert await store.replace_credential(user.id, _ORIGINAL, _ORIGINAL) is False
+        assert (
+            await store.replace_credential(user.id, _fresh(_ORIGINAL), _fresh(_ORIGINAL)) is False
+        )
         assert await store.get_credential(user.id) == _REPLACEMENT, (
             "read after a lost compare-and-set must see the committed credential"
         )
-        await store.set_credential(user.id, _BARE_ORIGINAL)
-        assert await store.replace_credential(user.id, _BARE_ORIGINAL, _REPLACEMENT) is True
+        await store.set_credential(user.id, _fresh(_BARE_ORIGINAL))
+        assert (
+            await store.replace_credential(user.id, _fresh(_BARE_ORIGINAL), _fresh(_REPLACEMENT))
+            is True
+        )
 
     async def test_upgrades_an_absent_credential_once(self) -> None:
         """Upgrades an absent credential only once [contract:identity-user-store/upgrades-absent-credential-only-once]."""
@@ -216,7 +241,9 @@ class IdentityUserStoreContract(Generic[U]):
         user = await self._create(store)
         await self.remove_credential(store, user.id)
         assert await store.get_credential(user.id) is None
-        results = await race(lambda _: store.replace_credential(user.id, None, _REPLACEMENT))
+        results = await race(
+            lambda _: store.replace_credential(user.id, None, _fresh(_REPLACEMENT))
+        )
         assert results.count(True) == 1, "exactly one concurrent imported upgrade may win"
         assert await store.get_credential(user.id) == _REPLACEMENT
 
@@ -227,10 +254,10 @@ class IdentityUserStoreContract(Generic[U]):
         other = await self._create(store, 2)
 
         def candidate(caller: int) -> PasswordCredential:
-            return replace(_REPLACEMENT, hash=f"{caller + 5:02x}" * 32)
+            return replace(_fresh(_REPLACEMENT), hash=f"{caller + 5:02x}" * 32)
 
         results = await race(
-            lambda caller: store.replace_credential(user.id, _ORIGINAL, candidate(caller))
+            lambda caller: store.replace_credential(user.id, _fresh(_ORIGINAL), candidate(caller))
         )
         assert results.count(True) == 1, "exactly one concurrent replacement may win"
         assert await store.get_credential(user.id) == candidate(results.index(True))
@@ -240,7 +267,7 @@ class IdentityUserStoreContract(Generic[U]):
         """Resets the credential and revokes every session of the user, and only that user [contract:identity-user-store/resets-credential-revokes-every-session]."""
         store = await self.make_store()
         user, other, sessions, other_session = await self._reset_setup(store)
-        assert await store.reset_credential(user.id, _REPLACEMENT) == 2, (
+        assert _count(await store.reset_credential(user.id, _fresh(_REPLACEMENT))) == 2, (
             "reset_credential must report the sessions it revoked"
         )
         assert await store.get_credential(user.id) == _REPLACEMENT
@@ -255,7 +282,7 @@ class IdentityUserStoreContract(Generic[U]):
         assert await self.is_session_live(store, other_session) is True, (
             "reset_credential must not revoke another user's sessions"
         )
-        assert await store.reset_credential(user.id, _REPLACEMENT) == 0
+        assert _count(await store.reset_credential(user.id, _fresh(_REPLACEMENT))) == 0
 
     @pytest.mark.parametrize("step", list(IdentityResetStep))
     async def test_failed_reset_changes_nothing(self, step: IdentityResetStep) -> None:
@@ -266,7 +293,7 @@ class IdentityUserStoreContract(Generic[U]):
         user, _, sessions, _ = await self._reset_setup(store)
         await self.fail_next_reset(store, step)
         with pytest.raises(Exception):  # noqa: B017, PT011  # any error the store raises
-            await store.reset_credential(user.id, _REPLACEMENT)
+            await store.reset_credential(user.id, _fresh(_REPLACEMENT))
         assert await store.get_credential(user.id) == _ORIGINAL, (
             "a failed reset must leave the credential unchanged"
         )
@@ -304,15 +331,17 @@ class IdentityUserStoreContract(Generic[U]):
         await self.set_legacy_credential(store, user.id, _IMPORTED)
         message = "an imported upgrade must not outlive its imported hash"
         stale = ReplaceCredentialBinding(legacy_credential=_OTHER_IMPORTED)
-        assert await store.replace_credential(user.id, None, _REPLACEMENT, stale) is False, message
+        assert (
+            await store.replace_credential(user.id, None, _fresh(_REPLACEMENT), stale) is False
+        ), message
         await store.clear_legacy_credential(user.id)
         binding = ReplaceCredentialBinding(legacy_credential=_IMPORTED)
-        assert await store.replace_credential(user.id, None, _REPLACEMENT, binding) is False, (
-            message
-        )
+        assert (
+            await store.replace_credential(user.id, None, _fresh(_REPLACEMENT), binding) is False
+        ), message
         assert await store.get_credential(user.id) is None
         await self.set_legacy_credential(store, user.id, _IMPORTED)
-        assert await store.replace_credential(user.id, None, _REPLACEMENT, binding) is True
+        assert await store.replace_credential(user.id, None, _fresh(_REPLACEMENT), binding) is True
         assert await store.get_credential(user.id) == _REPLACEMENT
 
     async def test_clears_the_selected_imported_credential(self) -> None:
@@ -332,3 +361,8 @@ class IdentityUserStoreContract(Generic[U]):
         )
         assert await store.get_legacy_credential(other.id) == _OTHER_IMPORTED
         assert await store.get_credential(user.id) == _ORIGINAL
+
+
+def _count(value: object) -> object:
+    assert type(value) is int, "a count must be an int, not a bool or another number"
+    return value

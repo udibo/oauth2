@@ -129,6 +129,8 @@ class ContractUserStore:
         current = self.credentials.get(user_id)
         if expected is None:
             same = current is None
+        elif self.fault == "cas-identity":
+            same = current is expected
         else:
             same = (
                 current is not None
@@ -195,6 +197,8 @@ class ContractUserStore:
         for step in IdentityResetStep:
             self._take_reset_fault(step)
         self.credentials, self.legacy, self.sessions = credentials, legacy, sessions
+        if self.fault == "reset-count-bool":
+            return bool(revoked)
         return revoked
 
     def start_session(self, user_id: str) -> str:
