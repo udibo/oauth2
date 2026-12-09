@@ -62,4 +62,16 @@ describe("coverage-floor", () => {
       "udibo-oauth2-gone has a floor but no coverage data",
     ]);
   });
+
+  it("shows the unit tests alone beside the merged coverage", () => {
+    const unit = parseLcov(lcov.replace("LH:9", "LH:5"), workspace);
+    const { table, failures } = check(
+      parseLcov(lcov, workspace),
+      { total: 87.5, crates: { "udibo-oauth2": 95, "udibo-oauth2-axum": 50 } },
+      unit,
+    );
+    assert.deepEqual(failures, []);
+    assert.match(table, /\| `udibo-oauth2` \| 20 \| 19 \| 95\.00% \| 75\.00% \| 95\.0% \|/);
+    assert.match(table, /\| \*\*Total\*\* \| 24 \| 21 \| 87\.50% \| 70\.83% \| 87\.5% \|/);
+  });
 });

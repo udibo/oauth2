@@ -219,16 +219,29 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
+      - name: Install the conformance runner
+        working-directory: conformance/runner
+        run: pnpm install --frozen-lockfile --ignore-scripts
       # The published crates only: the conformance harness and the guide
       # doc tests are not shipped, and test-only files are left out as
-      # TypeScript leaves out *.test.ts.
+      # TypeScript leaves out *.test.ts. The shared identity suite then runs
+      # against the harness inside a test process, and its coverage merges
+      # with the unit tests' before the floors apply.
       - name: Run tests with coverage
-        run: >-
-          cargo llvm-cov --locked --workspace --features $NON_FIPS --all-targets
-          --ignore-filename-regex '(/tests?\.rs$|_tests?\.rs$|/tests/|/test_support\.rs$|udibo-oauth2-(conformance|docs)/)'
-          --lcov --output-path lcov.info
+        env:
+          IGNORE: '(/tests?\.rs$|_tests?\.rs$|/tests/|/test_support\.rs$|udibo-oauth2-(conformance|docs)/)'
+        run: |
+          cargo llvm-cov clean --workspace
+          cargo llvm-cov --locked --workspace --features $NON_FIPS --all-targets --no-report
+          cargo llvm-cov report --ignore-filename-regex "$IGNORE" --lcov --output-path unit-lcov.info
+          UDIBO_SHARED_SUITES=1 cargo llvm-cov --locked --workspace --features $NON_FIPS --all-targets --no-report -- shared_identity_suite
+          cargo llvm-cov report --ignore-filename-regex "$IGNORE" --lcov --output-path lcov.info
       - name: Check coverage floors per crate
-        run: node scripts/coverage-floor.ts lcov.info
+        run: node scripts/coverage-floor.ts lcov.info unit-lcov.info
       - name: Upload coverage
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
         with:
