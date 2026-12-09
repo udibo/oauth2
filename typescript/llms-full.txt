@@ -11345,6 +11345,23 @@ has these limits:
   callback with more than one `iss` and hands a single one to `fetchProfile` as
   `input.iss`; comparing it with the provider's issuer is the connector's job.
 
+## Sign-in while the user store is failing
+
+Password sign-in fails closed. If the user store throws while it looks up the
+identifier, reads the stored credential or creates an account, the sign-in
+fails with that error and is not held to the failed-sign-in floor. It never
+signs anyone in.
+
+A credential read happens only for an identifier that matched an account. So
+while the credential store is failing, an existing account answers with an
+error and a missing one with the normal held refusal. Someone who can watch
+sign-in responses during such an outage can tell which identifiers exist.
+Store failures are not something a caller can trigger, so the libraries choose
+failing closed over hiding this. If an outage like that matters to you, alert
+on store errors and rate-limit sign-in. The shared conformance scenarios fix
+this behaviour for every language (`spec/identity.yaml`,
+`protection-stores-fail-closed`).
+
 ## Deliberate deviations (stricter than spec)
 
 - **Resource indicators are opt-in and single-resource.** Pass a
