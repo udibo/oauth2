@@ -2232,6 +2232,9 @@ mod spec {
         opt_in_algorithms: Vec<String>,
         defaults: BTreeMap<String, String>,
         rules: Vec<String>,
+        /// Rules that name vectors; `passkey_ceremony_vectors.rs` in
+        /// udibo-oauth2-identity replays those.
+        vector_rules: Vec<String>,
     }
 
     fn list(value: &str) -> Vec<String> {
@@ -2254,6 +2257,7 @@ mod spec {
             opt_in_algorithms: Vec::new(),
             defaults: BTreeMap::new(),
             rules: Vec::new(),
+            vector_rules: Vec::new(),
         };
         let mut name = None;
         for line in text.lines() {
@@ -2268,6 +2272,8 @@ mod spec {
                     .insert(name.take().unwrap(), value.trim().to_owned());
             } else if let Some(id) = line.strip_prefix("  - id: ") {
                 spec.rules.push(id.trim().to_owned());
+            } else if line == "    vectors:" {
+                spec.vector_rules.extend(spec.rules.pop());
             }
         }
         spec
@@ -2750,6 +2756,7 @@ mod spec {
     fn follows_every_rule_the_spec_declares() {
         let spec = passkeys_spec();
         assert_eq!(spec.rules.len(), 6);
+        assert_eq!(spec.vector_rules.len(), 4);
         for rule in &spec.rules {
             follows(rule);
         }

@@ -833,7 +833,8 @@ export class PasskeyService {
     }
     if (
       !crossOriginAllowed(response, relyingParty) ||
-      !rsaKeySizeAllowed(passkey.publicKey)
+      !rsaKeySizeAllowed(passkey.publicKey) ||
+      !signatureEncodingAllowed(response, passkey.publicKey)
     ) {
       return await this.#verifyFailed("invalid", credentialId, passkey.userId);
     }
@@ -1043,9 +1044,11 @@ const COSE_KEY_CURVE_OR_PUBLIC = -1;
 function withoutAttestationStatement(
   response: RegistrationResponseJSON,
 ): RegistrationResponseJSON {
-  const attestation = isoCBOR.decodeFirst<unknown>(
-    isoBase64URL.toBuffer(response.response.attestationObject),
-  );
+  const bytes = isoBase64URL.toBuffer(response.response.attestationObject);
+  if (cborItemEnd(bytes, 0, 0) !== bytes.length) {
+    throw new TypeError("malformed attestation object");
+  }
+  const attestation = isoCBOR.decodeFirst<unknown>(bytes);
   if (
     !(attestation instanceof Map) ||
     typeof attestation.get("fmt") !== "string" ||
@@ -1150,9 +1153,7 @@ function crossOriginAllowed(
   if (typeof encoded !== "string") return false;
   let clientData: unknown;
   try {
-    clientData = JSON.parse(
-      new TextDecoder().decode(isoBase64URL.toBuffer(encoded)),
-    );
+    clientData = parseClientData(isoBase64URL.toBuffer(encoded));
   } catch {
     return false;
   }
@@ -1167,6 +1168,154 @@ function crossOriginAllowed(
     typeof topOrigin === "string" &&
     (relyingParty.topOrigins ?? []).includes(topOrigin)
   );
+}
+
+const MAX_NESTING = 16;
+
+/**
+ * Where the CBOR item at `start` ends, or -1 when it uses an indefinite
+ * length or a tag, nests deeper than 16, or runs past the input. Shortest
+ * form is not required.
+ */
+function cborItemEnd(bytes: Uint8Array, start: number, depth: number): number {
+  if (depth > MAX_NESTING || start >= bytes.length) return -1;
+  const major = bytes[start]! >> 5;
+  const info = bytes[start]! & 31;
+  let offset = start + 1;
+  let value = 0;
+  if (info < 24) {
+    value = info;
+  } else if (info <= 27) {
+    const size = 1 << (info - 24);
+    if (offset + size > bytes.length) return -1;
+    for (let i = 0; i < size; i++) value = value * 256 + bytes[offset + i]!;
+    offset += size;
+  } else {
+    return -1;
+  }
+  switch (major) {
+    case 0:
+    case 1:
+    case 7:
+      return offset;
+    case 2:
+    case 3:
+      return value > bytes.length - offset ? -1 : offset + value;
+    case 4:
+    case 5: {
+      const items = major === 5 ? value * 2 : value;
+      if (items > bytes.length - offset) return -1;
+      for (let i = 0; i < items; i++) {
+        offset = cborItemEnd(bytes, offset, depth + 1);
+        if (offset < 0) return -1;
+      }
+      return offset;
+    }
+    default:
+      return -1;
+  }
+}
+
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/**
+ * Parses clientDataJSON as strictly as every port does: UTF-8 without a
+ * byte-order mark, no object naming a member twice and no string escaping a
+ * lone surrogate, so no two parsers can read different client data.
+ */
+function parseClientData(bytes: Uint8Array): unknown {
+  const text = new TextDecoder("utf-8", {
+    fatal: true,
+    ignoreBOM: true,
+  }).decode(bytes);
+  if (text.startsWith("\uFEFF")) throw new TypeError("byte-order mark");
+  const parsed: unknown = JSON.parse(text);
+  let at = 0;
+  const space = () => {
+    while (/[ \t\n\r]/.test(text[at] ?? "")) at++;
+  };
+  const string = (): string => {
+    const start = at;
+    at++;
+    while (text[at] !== '"') at += text[at] === "\\" ? 2 : 1;
+    at++;
+    const parsed = JSON.parse(text.slice(start, at)) as string;
+    if (LONE_SURROGATE.test(parsed)) throw new TypeError("lone surrogate");
+    return parsed;
+  };
+  const value = (): void => {
+    space();
+    const open = text[at];
+    if (open === '"') {
+      string();
+    } else if (open === "{" || open === "[") {
+      at++;
+      const names = new Set<string>();
+      space();
+      while (text[at] !== (open === "{" ? "}" : "]")) {
+        if (open === "{") {
+          space();
+          const name = string();
+          if (names.has(name)) throw new TypeError("duplicate member");
+          names.add(name);
+          space();
+          at++;
+        }
+        value();
+        space();
+        if (text[at] === ",") at++;
+      }
+      at++;
+    } else {
+      while (at < text.length && !/[,\]} \t\n\r]/.test(text[at]!)) at++;
+    }
+  };
+  value();
+  return parsed;
+}
+
+/**
+ * Whether an ES256 assertion's signature is strict DER (short-form lengths,
+ * minimal positive integers, nothing after the sequence). Other key types
+ * pass.
+ */
+function signatureEncodingAllowed(
+  response: PasskeyAuthenticationResponse,
+  publicKey: Uint8Array,
+): boolean {
+  let key: Map<number, unknown>;
+  try {
+    key = decodeCredentialPublicKey(new Uint8Array(publicKey)) as Map<
+      number,
+      unknown
+    >;
+  } catch {
+    return true;
+  }
+  if (key.get(COSE_KEY_TYPE) !== 2) return true;
+  const encoded = response?.response?.signature;
+  if (typeof encoded !== "string") return false;
+  let der: Uint8Array;
+  try {
+    der = isoBase64URL.toBuffer(encoded);
+  } catch {
+    return false;
+  }
+  if (der[0] !== 0x30 || der[1]! >= 0x80 || der[1] !== der.length - 2) {
+    return false;
+  }
+  let at = 2;
+  for (let i = 0; i < 2; i++) {
+    const length = der[at + 1] ?? 0;
+    if (der[at] !== 0x02 || length === 0 || length > 33) return false;
+    const first = der[at + 2] ?? 0;
+    const second = der[at + 3] ?? 0;
+    if (first & 0x80) return false;
+    if (first === 0 && length > 1 && !(second & 0x80)) return false;
+    at += 2 + length;
+  }
+  return at === der.length;
 }
 
 function validateAlgorithms(

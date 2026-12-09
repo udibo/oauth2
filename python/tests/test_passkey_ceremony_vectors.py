@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from tests._shared import vector
+from tests._shared import spec, vector
 from udibo.oauth2.identity.passkeys import (
     MemoryPasskeyChallengeStore,
     MemoryPasskeyStore,
@@ -118,5 +118,20 @@ async def _replay(case: dict[str, Any]) -> dict[str, Any]:
 
 @pytest.mark.parametrize("case", CEREMONIES["cases"], ids=[c["name"] for c in CEREMONIES["cases"]])
 async def test_passkey_ceremony(case: dict[str, Any]) -> None:
+    answer = await _replay(case)
+    assert {key: answer.get(key) for key in case["expected"]} == case["expected"]
+
+
+RULE_VECTORS = [
+    (rule["id"], name)
+    for rule in spec("passkeys.yaml")["rules"]
+    for name in rule.get("vectors", [])
+]
+
+
+@pytest.mark.parametrize(("rule", "name"), RULE_VECTORS, ids=[f"{r}:{n}" for r, n in RULE_VECTORS])
+async def test_follows_the_spec_rules_that_name_vectors(rule: str, name: str) -> None:
+    case = next((c for c in CEREMONIES["cases"] if c["name"] == name), None)
+    assert case is not None, f"{rule}: no ceremony vector {name}"
     answer = await _replay(case)
     assert {key: answer.get(key) for key in case["expected"]} == case["expected"]

@@ -830,6 +830,663 @@
         "valid": false,
         "reason": "invalid"
       }
+    },
+    {
+      "name": "registration-cbor-duplicate-key",
+      "source": "derived from none-attestation-es256: the attestation object map repeats its fmt entry",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "pGNmbXRkbm9uZWNmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDJiABIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAiWCDUVnB39FlGypL-qAoIO9xWHtJygo2jfDmHl-_eKFRLDA",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-cbor-indefinite-length-map",
+      "source": "derived from none-attestation-es256: the attestation object is an indefinite-length map",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "v2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDJiABIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAiWCDUVnB39FlGypL-qAoIO9xWHtJygo2jfDmHl-_eKFRLDP8",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-cbor-non-minimal-length",
+      "source": "derived from none-attestation-es256: authData declares its length in two bytes where one is enough; the shortest form is not required, so it registers",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVkAxEmWDeWIDoxodDQXD2R2YFuP5K65ooYyx5lc87qDHZdjRQAAABcAAAAAAAAAAAAAAAAAAAAAAED3LXEDxOaDUUSZP5zv9-9Zn-6hO6iKHc69Hjn-gAr5zAdaEBteuXarraItVOOLIRns7uf4JE45jj3iTtDfGuz_pQECAyYgASFYIEhW1CRfuNlIN6XTPKw0RbvzeaIlRMrDwwep-uq_-3WQIlgg1FZwd_RZRsqS_qgKCDvcVh7ScoKNo3w5h5fv3ihUSww",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": true,
+        "credential_id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "public_key": "pQECAyYgASFYIEhW1CRfuNlIN6XTPKw0RbvzeaIlRMrDwwep-uq_-3WQIlgg1FZwd_RZRsqS_qgKCDvcVh7ScoKNo3w5h5fv3ihUSww",
+        "sign_count": 23,
+        "multi_device": false,
+        "backed_up": false,
+        "user_verified": true,
+        "transports": [
+          "nfc",
+          "usb"
+        ]
+      }
+    },
+    {
+      "name": "registration-cbor-tag",
+      "source": "derived from none-attestation-es256: authData is wrapped in tag 24 (encoded CBOR data item)",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YdgYWMRJlg3liA6MaHQ0Fw9kdmBbj-SuuaKGMseZXPO6gx2XY0UAAAAXAAAAAAAAAAAAAAAAAAAAAABA9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_6UBAgMmIAEhWCBIVtQkX7jZSDel0zysNEW783miJUTKw8MHqfrqv_t1kCJYINRWcHf0WUbKkv6oCgg73FYe0nKCjaN8OYeX794oVEsM",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-cbor-trailing-bytes",
+      "source": "derived from none-attestation-es256: one byte follows the attestation object",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDJiABIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAiWCDUVnB39FlGypL-qAoIO9xWHtJygo2jfDmHl-_eKFRLDAA",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-cbor-huge-declared-length",
+      "source": "derived from none-attestation-es256: attStmt holds a byte string that declares 2^32 bytes and has none",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oWF4WwAAAAEAAAAAaGF1dGhEYXRhWMRJlg3liA6MaHQ0Fw9kdmBbj-SuuaKGMseZXPO6gx2XY0UAAAAXAAAAAAAAAAAAAAAAAAAAAABA9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_6UBAgMmIAEhWCBIVtQkX7jZSDel0zysNEW783miJUTKw8MHqfrqv_t1kCJYINRWcHf0WUbKkv6oCgg73FYe0nKCjaN8OYeX794oVEsM",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-cbor-deep-nesting",
+      "source": "derived from none-attestation-es256: attStmt holds arrays nested 64 deep",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oWF4gYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgQBoYXV0aERhdGFYxEmWDeWIDoxodDQXD2R2YFuP5K65ooYyx5lc87qDHZdjRQAAABcAAAAAAAAAAAAAAAAAAAAAAED3LXEDxOaDUUSZP5zv9-9Zn-6hO6iKHc69Hjn-gAr5zAdaEBteuXarraItVOOLIRns7uf4JE45jj3iTtDfGuz_pQECAyYgASFYIEhW1CRfuNlIN6XTPKw0RbvzeaIlRMrDwwep-uq_-3WQIlgg1FZwd_RZRsqS_qgKCDvcVh7ScoKNo3w5h5fv3ihUSww",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-cose-key-non-minimal-integer",
+      "source": "derived from none-attestation-es256: the credential public key encodes its alg (-7) in two bytes",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjFSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDOAYgASFYIEhW1CRfuNlIN6XTPKw0RbvzeaIlRMrDwwep-uq_-3WQIlgg1FZwd_RZRsqS_qgKCDvcVh7ScoKNo3w5h5fv3ihUSww",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-client-data-duplicate-key",
+      "source": "derived from none-attestation-es256: clientDataJSON states type twice, webauthn.get then webauthn.create",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwidHlwZSI6IndlYmF1dGhuLmNyZWF0ZSIsImNoYWxsZW5nZSI6IlR3TjduNFdUeUdLTGM0WlktcUdzRnFLbkhNNG5nbHFzeVYwSUNKbE4yVE85WGlSeUZ0cmthRHdVdnNxbC1na0xKWFA2Zm5GMU1sclo1M01tNFI3Q3Z3Iiwib3JpZ2luIjoiaHR0cDovL2xvY2FsaG9zdDo1MDAwIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDJiABIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAiWCDUVnB39FlGypL-qAoIO9xWHtJygo2jfDmHl-_eKFRLDA",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-client-data-byte-order-mark",
+      "source": "derived from none-attestation-es256: clientDataJSON starts with a UTF-8 byte-order mark",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "77u_eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDJiABIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAiWCDUVnB39FlGypL-qAoIO9xWHtJygo2jfDmHl-_eKFRLDA",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-client-data-lone-surrogate",
+      "source": "derived from none-attestation-es256: clientDataJSON carries an extra member whose value escapes a lone surrogate",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2UsIngiOiJcdWQ4MDAifQ",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDJiABIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAiWCDUVnB39FlGypL-qAoIO9xWHtJygo2jfDmHl-_eKFRLDA",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-client-data-extra-field",
+      "source": "derived from none-attestation-es256: clientDataJSON carries an extra member",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2UsIm90aGVyX2tleXNfY2FuX2JlX2FkZGVkX2hlcmUiOiJkbyBub3QgY29tcGFyZSBjbGllbnREYXRhSlNPTiBhZ2FpbnN0IGEgdGVtcGxhdGUifQ",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDJiABIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAiWCDUVnB39FlGypL-qAoIO9xWHtJygo2jfDmHl-_eKFRLDA",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": true,
+        "credential_id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "public_key": "pQECAyYgASFYIEhW1CRfuNlIN6XTPKw0RbvzeaIlRMrDwwep-uq_-3WQIlgg1FZwd_RZRsqS_qgKCDvcVh7ScoKNo3w5h5fv3ihUSww",
+        "sign_count": 23,
+        "multi_device": false,
+        "backed_up": false,
+        "user_verified": true,
+        "transports": [
+          "nfc",
+          "usb"
+        ]
+      }
+    },
+    {
+      "name": "registration-client-data-escaped-origin",
+      "source": "derived from none-attestation-es256: clientDataJSON escapes the slashes in origin",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOlwvXC9sb2NhbGhvc3Q6NTAwMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lAQIDJiABIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAiWCDUVnB39FlGypL-qAoIO9xWHtJygo2jfDmHl-_eKFRLDA",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": true,
+        "credential_id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "public_key": "pQECAyYgASFYIEhW1CRfuNlIN6XTPKw0RbvzeaIlRMrDwwep-uq_-3WQIlgg1FZwd_RZRsqS_qgKCDvcVh7ScoKNo3w5h5fv3ihUSww",
+        "sign_count": 23,
+        "multi_device": false,
+        "backed_up": false,
+        "user_verified": true,
+        "transports": [
+          "nfc",
+          "usb"
+        ]
+      }
+    },
+    {
+      "name": "assertion-der-integer-padded",
+      "source": "derived from assertion-es256: the signature pads r with an extra leading zero byte",
+      "ceremony": "authentication",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "xi30GPGAFYRxVDpY1sM10DaLzVQG66nv-_7RUazH0vI2YvG8LYgDEnvN5fZZNVuvEDuMi9te3VLqb42N0fkLGA",
+        "ceremony": "authentication"
+      },
+      "stored": {
+        "credential_id": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "user_id": "vector-user",
+        "rp_id": "localhost",
+        "public_key": "pQECAyYgASFYIIeDTe-gN8A-zQclHoRnGFWN8ehM1b7yAsa8I8KIvmplIlgg4nFGT5px8o6gpPZZhO01wdy9crDSA_Ngtkx0vGpvPHI",
+        "sign_count": 77,
+        "multi_device": false
+      },
+      "response": {
+        "id": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "rawId": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJjaGFsbGVuZ2UiOiJ4aTMwR1BHQUZZUnhWRHBZMXNNMTBEYUx6VlFHNjZudi1fN1JVYXpIMHZJMll2RzhMWWdERW52TjVmWlpOVnV2RUR1TWk5dGUzVkxxYjQyTjBma0xHQSIsImNsaWVudEV4dGVuc2lvbnMiOnt9LCJoYXNoQWxnb3JpdGhtIjoiU0hBLTI1NiIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTAwMCIsInR5cGUiOiJ3ZWJhdXRobi5nZXQifQ",
+          "authenticatorData": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MBAAAATg",
+          "signature": "MEYCIQBorFWTgWqQlm5ySb43pSM8KYscSMJIwgm-Wgh2n0LuvAIhAPPL_tqSTTQKTxcAChYjbn_NvtoQcWFuZBsFcHnqMQsK"
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "valid": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "assertion-der-long-form-length",
+      "source": "derived from assertion-es256: the signature states its sequence length in long form",
+      "ceremony": "authentication",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "xi30GPGAFYRxVDpY1sM10DaLzVQG66nv-_7RUazH0vI2YvG8LYgDEnvN5fZZNVuvEDuMi9te3VLqb42N0fkLGA",
+        "ceremony": "authentication"
+      },
+      "stored": {
+        "credential_id": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "user_id": "vector-user",
+        "rp_id": "localhost",
+        "public_key": "pQECAyYgASFYIIeDTe-gN8A-zQclHoRnGFWN8ehM1b7yAsa8I8KIvmplIlgg4nFGT5px8o6gpPZZhO01wdy9crDSA_Ngtkx0vGpvPHI",
+        "sign_count": 77,
+        "multi_device": false
+      },
+      "response": {
+        "id": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "rawId": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJjaGFsbGVuZ2UiOiJ4aTMwR1BHQUZZUnhWRHBZMXNNMTBEYUx6VlFHNjZudi1fN1JVYXpIMHZJMll2RzhMWWdERW52TjVmWlpOVnV2RUR1TWk5dGUzVkxxYjQyTjBma0xHQSIsImNsaWVudEV4dGVuc2lvbnMiOnt9LCJoYXNoQWxnb3JpdGhtIjoiU0hBLTI1NiIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTAwMCIsInR5cGUiOiJ3ZWJhdXRobi5nZXQifQ",
+          "authenticatorData": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MBAAAATg",
+          "signature": "MIFFAiBorFWTgWqQlm5ySb43pSM8KYscSMJIwgm-Wgh2n0LuvAIhAPPL_tqSTTQKTxcAChYjbn_NvtoQcWFuZBsFcHnqMQsK"
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "valid": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "assertion-der-trailing-bytes",
+      "source": "derived from assertion-es256: one byte follows the signature sequence",
+      "ceremony": "authentication",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "xi30GPGAFYRxVDpY1sM10DaLzVQG66nv-_7RUazH0vI2YvG8LYgDEnvN5fZZNVuvEDuMi9te3VLqb42N0fkLGA",
+        "ceremony": "authentication"
+      },
+      "stored": {
+        "credential_id": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "user_id": "vector-user",
+        "rp_id": "localhost",
+        "public_key": "pQECAyYgASFYIIeDTe-gN8A-zQclHoRnGFWN8ehM1b7yAsa8I8KIvmplIlgg4nFGT5px8o6gpPZZhO01wdy9crDSA_Ngtkx0vGpvPHI",
+        "sign_count": 77,
+        "multi_device": false
+      },
+      "response": {
+        "id": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "rawId": "EDx9FfAbp4obx6oll2oC4-CZuDidRVV4gZhxC529ytlnqHyqCStDUwfNdm1SNHAe3X5KvueWQdAX3x9R1a2b9Q",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJjaGFsbGVuZ2UiOiJ4aTMwR1BHQUZZUnhWRHBZMXNNMTBEYUx6VlFHNjZudi1fN1JVYXpIMHZJMll2RzhMWWdERW52TjVmWlpOVnV2RUR1TWk5dGUzVkxxYjQyTjBma0xHQSIsImNsaWVudEV4dGVuc2lvbnMiOnt9LCJoYXNoQWxnb3JpdGhtIjoiU0hBLTI1NiIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTAwMCIsInR5cGUiOiJ3ZWJhdXRobi5nZXQifQ",
+          "authenticatorData": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MBAAAATg",
+          "signature": "MEUCIGisVZOBapCWbnJJvjelIzwpixxIwkjCCb5aCHafQu68AiEA88v-2pJNNApPFwAKFiNuf82-2hBxYW5kGwVweeoxCwoA"
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "valid": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "registration-cose-key-entries-reordered",
+      "source": "derived from none-attestation-es256: the credential public key lists its entries in reverse order; it registers and is stored as sent",
+      "ceremony": "registration",
+      "relying_party": {
+        "id": "localhost",
+        "origins": [
+          "http://localhost:5000"
+        ]
+      },
+      "user_verification": "preferred",
+      "challenge": {
+        "challenge": "TwN7n4WTyGKLc4ZY-qGsFqKnHM4nglqsyV0ICJlN2TO9XiRyFtrkaDwUvsql-gkLJXP6fnF1MlrZ53Mm4R7Cvw",
+        "ceremony": "registration",
+        "user_id": "vector-user"
+      },
+      "user_id": "vector-user",
+      "response": {
+        "id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "rawId": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "type": "public-key",
+        "response": {
+          "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiVHdON240V1R5R0tMYzRaWS1xR3NGcUtuSE00bmdscXN5VjBJQ0psTjJUTzlYaVJ5RnRya2FEd1V2c3FsLWdrTEpYUDZmbkYxTWxyWjUzTW00UjdDdnciLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjUwMDAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+          "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjESZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAFwAAAAAAAAAAAAAAAAAAAAAAQPctcQPE5oNRRJk_nO_371mf7qE7qIodzr0eOf6ACvnMB1oQG165dqutoi1U44shGezu5_gkTjmOPeJO0N8a7P-lIlgg1FZwd_RZRsqS_qgKCDvcVh7ScoKNo3w5h5fv3ihUSwwhWCBIVtQkX7jZSDel0zysNEW783miJUTKw8MHqfrqv_t1kCABAyYBAg",
+          "transports": [
+            "nfc",
+            "usb"
+          ]
+        },
+        "clientExtensionResults": {}
+      },
+      "expected": {
+        "registered": true,
+        "credential_id": "9y1xA8Tmg1FEmT-c7_fvWZ_uoTuoih3OvR45_oAK-cwHWhAbXrl2q62iLVTjiyEZ7O7n-CROOY494k7Q3xrs_w",
+        "public_key": "pSJYINRWcHf0WUbKkv6oCgg73FYe0nKCjaN8OYeX794oVEsMIVggSFbUJF-42Ug3pdM8rDRFu_N5oiVEysPDB6n66r_7dZAgAQMmAQI",
+        "sign_count": 23,
+        "multi_device": false,
+        "backed_up": false,
+        "user_verified": true,
+        "transports": [
+          "nfc",
+          "usb"
+        ]
+      }
     }
   ]
 }

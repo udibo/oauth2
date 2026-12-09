@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -107,7 +108,7 @@ func replayCeremony(t *testing.T, c ceremonyVector) map[string]any {
 	return map[string]any{"valid": true, "user_id": v.UserID, "sign_count": float64(v.Credential.Counter), "user_verified": v.UserVerified, "backed_up": v.Credential.BackedUp}
 }
 
-func TestCeremonyVectors(t *testing.T) {
+func ceremonyVectors(t *testing.T) []ceremonyVector {
 	var file struct {
 		Description string            `json:"description"`
 		Sources     map[string]string `json:"sources"`
@@ -117,14 +118,37 @@ func TestCeremonyVectors(t *testing.T) {
 	if len(file.Cases) == 0 {
 		t.Fatal("no cases")
 	}
-	for _, c := range file.Cases {
-		t.Run(c.Name, func(t *testing.T) {
-			got := replayCeremony(t, c)
-			for key, want := range c.Expected {
-				if !reflect.DeepEqual(got[key], want) {
-					t.Errorf("%s = %#v, want %#v (answer %v)", key, got[key], want, got)
-				}
-			}
-		})
+	return file.Cases
+}
+
+func checkCeremonyVector(t *testing.T, c ceremonyVector) {
+	got := replayCeremony(t, c)
+	for key, want := range c.Expected {
+		if !reflect.DeepEqual(got[key], want) {
+			t.Errorf("%s = %#v, want %#v (answer %v)", key, got[key], want, got)
+		}
 	}
 }
+
+func TestCeremonyVectors(t *testing.T) {
+	for _, c := range ceremonyVectors(t) {
+		t.Run(c.Name, func(t *testing.T) { checkCeremonyVector(t, c) })
+	}
+}
+
+func replayNamedVectors(names []string) func(*testing.T) {
+	return func(t *testing.T) {
+		cases := ceremonyVectors(t)
+		for _, name := range names {
+			i := slices.IndexFunc(cases, func(c ceremonyVector) bool { return c.Name == name })
+			if i < 0 {
+				t.Errorf("no ceremony vector %s", name)
+				continue
+			}
+			t.Run(name, func(t *testing.T) { checkCeremonyVector(t, cases[i]) })
+		}
+	}
+}
+
+// ReplayNamedVectors lets the spec test in passkey_test replay the vectors a rule names.
+var ReplayNamedVectors = replayNamedVectors
