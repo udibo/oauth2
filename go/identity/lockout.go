@@ -312,6 +312,14 @@ func (s *MemoryLockoutStore) Release(ctx context.Context, user string, maxAttemp
 	return nil
 }
 
+// Len reports how many records the store holds, expired ones not yet swept
+// included.
+func (s *MemoryLockoutStore) Len() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.entries)
+}
+
 // Clear deletes the user's record.
 func (s *MemoryLockoutStore) Clear(ctx context.Context, user string) error {
 	s.mu.Lock()

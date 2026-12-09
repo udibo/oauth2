@@ -571,7 +571,7 @@ func TestMFARateLimitsVerifyAndConfirmPerUser(t *testing.T) {
 	if _, err := f.s.Verify(t.Context(), "other", "000000", ""); err != nil {
 		t.Fatal("the limit is not per user", err)
 	}
-	if f.events[len(f.events)-2].Type != "mfa.verify.rate_limited" {
+	if e := f.events[len(f.events)-2]; e.Type != "mfa.verify.rate_limited" || e.RetryAfter != time.Minute || !e.Enforced {
 		t.Fatal(f.events)
 	}
 }
@@ -614,7 +614,7 @@ func TestMFALogOnlyAdmitsLimitedAttempts(t *testing.T) {
 	if r := f.verify("u", f.code(secret, f.now), ""); !r.Valid {
 		t.Fatal(r)
 	}
-	if f.events[len(f.events)-2].Type != "mfa.verify.rate_limited" {
+	if e := f.events[len(f.events)-2]; e.Type != "mfa.verify.rate_limited" || e.Enforced {
 		t.Fatal(f.events)
 	}
 }

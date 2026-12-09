@@ -1,0 +1,41 @@
+area: identity.defaults
+# Services built with the library's own defaults. The runner normally sets a
+# low PBKDF2 iteration count to keep runs fast; `password: null` removes it.
+scenarios:
+  - id: identity.defaults.password-hash-parameters
+    title: A new password is hashed with PBKDF2-SHA-256 at the spec's default iteration count
+    configure: { password: null }
+    steps:
+      - call: sign_up
+        args: { login: a@b.co, email: a@b.co, password: correct horse battery }
+        capture: { id: ok.user_id }
+        expect:
+          ok: { user_id: { $type: string } }
+          events: [{ type: sign_up, user_id: "${id}" }]
+      - call: users.get
+        args: { id: "${id}" }
+        expect:
+          ok:
+            has_credential: true
+            credential_params: { algorithm: pbkdf2-sha256, iterations: 600000 }
+            legacy: false
+            verified: false
+
+  - id: identity.defaults.reset-sign-in-throttle
+    title: Resetting the sign-in throttle for an identifier lets it sign in again within the window
+    configure: { rate_limits: { sign_in: { limit: 1, window_ms: 60000 } } }
+    steps:
+      - call: sign_up
+        args: { login: a@b.co, email: a@b.co, password: correct horse battery }
+        capture: { id: ok.user_id }
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong }
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect: { error: { code: rate_limited } }
+      - call: reset_sign_in_throttle
+        args: { identifier: a@b.co }
+        expect: { ok: {} }
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect: { ok: { user_id: "${id}" } }

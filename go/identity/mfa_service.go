@@ -33,6 +33,10 @@ type AttemptLimiter interface {
 type MFAEvent struct {
 	Type, UserID, Method, Reason string
 	RemainingRecoveryCodes       int
+	// RetryAfter and Enforced describe an mfa.verify.rate_limited event:
+	// the time left in the window and whether the attempt was refused.
+	RetryAfter time.Duration
+	Enforced   bool
 }
 
 // MFAOptions configures NewMFAService. Store and Clock are required.
@@ -190,7 +194,7 @@ func (s *MFAService) admit(ctx context.Context, user string) error {
 	if r.Allowed {
 		return nil
 	}
-	s.emit(ctx, MFAEvent{Type: "mfa.verify.rate_limited", UserID: user})
+	s.emit(ctx, MFAEvent{Type: "mfa.verify.rate_limited", UserID: user, RetryAfter: r.RetryAfter, Enforced: !s.o.LogOnly})
 	if s.o.LogOnly {
 		return nil
 	}

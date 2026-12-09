@@ -4210,11 +4210,19 @@ endpoint; the cost is that a rotation is picked up at most one interval late.
 
 A refresh that fails is absorbed — the cached keys keep serving — and once keys
 are cached the refresh happens **in the background**: requests are answered from
-the cache rather than blocked behind the issuer. Requests are bounded by
-`fetchTimeoutMs` (default 5 seconds), so a blackholed JWKS host fails fast
-instead of hanging every request that joins the shared fetch. On Deno, a fetch
-that misses that deadline also moves the next one to a new connection rather
-than the pooled HTTP/2 connection it stalled on; see
+the cache rather than blocked behind the issuer. That lasts for `maxStaleMs`
+(default 24 hours) after the last successful fetch; past it the cached keys are
+dropped and requests get `temporarily_unavailable` (or `server_error`, when the
+JWKS answers with an error status or a body that is not a key set) until a fetch
+succeeds, so a key the issuer withdrew stops verifying even on a server that
+cannot reach it. Keep `maxStaleMs` at least `minFetchIntervalMs`; the
+constructor refuses a shorter value. A background refresh that fails is silent,
+so alert on the JWKS endpoint itself if you want warning before that point.
+
+Requests are bounded by `fetchTimeoutMs` (default 5 seconds), so a blackholed
+JWKS host fails fast instead of hanging every request that joins the shared
+fetch. On Deno, a fetch that misses that deadline also moves the next one to a
+new connection rather than the pooled HTTP/2 connection it stalled on; see
 [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime).
 
 **Errors.** An unreachable or 5xx JWKS endpoint throws
@@ -8265,6 +8273,9 @@ That single constraint decides what can be built-in:
 | **scrypt**                 | BYO          | Not exposed by Web Crypto (Node has `node:crypto` `scrypt`); memory-hard (Salsa20/8 core).             |
 | **MD5-crypt / SHA-crypt**  | BYO          | `$1$` / `$5$` / `$6$` use custom multi-round mixing, not a single digest.                              |
 
+`pbkdf2Verifier()` reads Django (`pbkdf2_sha256$…`), PHC (`$pbkdf2-sha256$i=…`)
+and passlib (`$pbkdf2-sha256$29000$…`, `$pbkdf2$…` for SHA-1) hashes.
+
 `pbkdf2Verifier()` declines a hash it would be expensive to check, and a
 declined hash reads to your app as a wrong password. It declines a stored string
 longer than 2,048 characters, a checksum shorter than 16 or longer than 64
@@ -9655,7 +9666,8 @@ After a suspected leak, delete the old key from `previous` sooner and have
 users sign in again: an API that verifies offline keeps accepting tokens the
 old key signed for as long as the key is published, and for as long as it
 stays in the API's cached copy of the JWKS after that (`JwksTokenReader`
-refreshes it every 10 minutes by default).
+refreshes it every 10 minutes by default, and while those refreshes fail it
+keeps the cached copy for up to 24 hours after the last one that succeeded).
 
 ## Move a client between JWT and opaque access tokens
 

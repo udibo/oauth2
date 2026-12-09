@@ -43,6 +43,47 @@ describe("pbkdf2Verifier", () => {
     expect(await verifier.verify("nope", PHC_HASH)).toBeFalsy();
   });
 
+  it("verifies passlib's PBKDF2 hashes, whose salt and checksum write . for +", async () => {
+    for (const [password, hash] of [
+      [
+        "password",
+        "$pbkdf2-sha256$6400$0ZrzXitFSGltTQnBWOsdAw$Y11AchqV4b0sUisdZd0Xr97KWoymNE0LNNrnEgY4H9M",
+      ],
+      [
+        "correct horse battery staple",
+        "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      ],
+      [
+        "correct horse battery staple",
+        "$pbkdf2-sha512$25000$ep1XkerBkkQ9nEqf2h7GMA$OHC.QKuoWT.0XCH3ZICo1XISuV8XWl0/QCT9n37aobxKzOdjc1zmFFVaM0XiKLGJcOV8vojkMdu6SrOpqMcH7Q",
+      ],
+      [
+        "correct horse battery staple",
+        "$pbkdf2$131000$wReUNvFYXAr3uXZKEzChSw$o/M4.bR5yaQYiGcm4royyrwt4ds",
+      ],
+    ]) {
+      assert(verifier.canVerify(hash), hash);
+      assert(await verifier.verify(password, hash), hash);
+      expect(await verifier.verify("wrong password", hash), hash).toBe(false);
+    }
+  });
+
+  it("declines a passlib-shaped hash with malformed rounds, digest, fields or checksum", async () => {
+    for (const hash of [
+      "$pbkdf2-sha256$029000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-sha256$0$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-sha256$2000001$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-md5$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk$extra",
+      "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EF",
+      "$pbkdf2-sha256$29000$abcde$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-sha256$29000$SZSo+P6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+    ]) {
+      expect(verifier.canVerify(hash), hash).toBe(false);
+      expect(await verifier.verify(DJANGO_PASSWORD, hash), hash).toBe(false);
+    }
+  });
+
   it("canVerify is false for malformed or foreign hashes", () => {
     expect(verifier.canVerify("$2b$12$abcdefghijklmnopqrstuv")).toBeFalsy();
     expect(

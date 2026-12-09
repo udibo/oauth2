@@ -2466,6 +2466,7 @@ dependencies = [
  "tower",
  "udibo-oauth2",
  "udibo-oauth2-axum",
+ "udibo-oauth2-identity",
  "udibo-oauth2-testing",
  "url",
 ]

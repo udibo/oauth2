@@ -195,7 +195,8 @@ After a suspected leak, delete the old key from `previous` sooner and have
 users sign in again: an API that verifies offline keeps accepting tokens the
 old key signed for as long as the key is published, and for as long as it
 stays in the API's cached copy of the JWKS after that (`JwksTokenReader`
-refreshes it every 10 minutes by default).
+refreshes it every 10 minutes by default, and while those refreshes fail it
+keeps the cached copy for up to 24 hours after the last one that succeeded).
 
 ## Move a client between JWT and opaque access tokens
 

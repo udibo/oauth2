@@ -114,33 +114,33 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthorizationServerConstructor` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthenticatedClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `authenticateRequestClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientAuthenticationMethod` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `acceptScope` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `bindingExtensions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `capAtFamilyExpiry` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `generateToken` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GenerateTokenRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `Grant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GrantServiceRequirements` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `grantServiceRequirements` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GrantSettings` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `grantSettings` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `parseScope` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `saveIssuedToken` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenRequestBinding` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthenticatedClient` | AuthenticatedClient (record) | Available |
+| `authenticateRequestClient` | ClientAuthentication.authenticateRequest(request, form, clientService) | Available |
+| `ClientAuthenticationMethod` | ClientAuthenticationMethod (record; NONE, CLIENT_SECRET_BASIC, CLIENT_SECRET_POST) | Available |
+| `acceptScope` | Grants.acceptScope | Available |
+| `bindingExtensions` | TokenRequestBinding.extensions() | Available |
+| `capAtFamilyExpiry` | Grants.capAtFamilyExpiry (returns the clamped IssuedToken; records are immutable) | Available |
+| `generateToken` | Grants.generateToken (returns an unsaved IssuedToken) | Available |
+| `GenerateTokenRequest` | GenerateTokenRequest (record with builder) | Available |
+| `Grant` | Grant<C, U, S extends GrantServices> (interface; token answers an IssuedToken) | Available |
+| `GrantOptions` | the clock and resourceIndicators methods on each grant's Builder | Available |
+| `GrantServiceRequirements` | not needed: the services type S states what a grant calls, and javac checks it | Available |
+| `grantServiceRequirements` | not needed: the services type S states what a grant calls, and javac checks it | Available |
+| `GrantServices` | GrantServices (interface; GrantServices.of) | Available |
+| `GrantSettings` | GrantSettings (record) | Available |
+| `grantSettings` | new GrantSettings(allowRefreshToken, clock) or GrantSettings.of(allowRefreshToken) | Available |
+| `parseScope` | Grants.parseScope | Available |
+| `saveIssuedToken` | Grants.saveIssuedToken | Available |
+| `TokenRequest` | TokenRequest (record: HttpRequest, Form, PrepareResponse) | Available |
+| `TokenRequestBinding` | TokenRequestBinding (record; NONE) | Available |
 | `AuthorizationCodeGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizationCodeGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizationCodeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `CodeReuseEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `GenerateAuthorizationCodeOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientCredentialsGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientCredentialsGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientCredentialsGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
+| `ClientCredentialsGrantOptions` | ClientCredentialsGrant.Builder (clock, resourceIndicators) | Available |
+| `ClientCredentialsGrantServices` | GrantServices | Available |
 | `checkClientTokenSizes` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `CheckClientTokenSizesOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ClientTokenSizes` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -164,10 +164,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenSize` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `verifyJwt` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `VerifyJwtOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RefreshTokenGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RefreshTokenGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RefreshTokenGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenReuseEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `RefreshTokenGrant` | RefreshTokenGrant | Available |
+| `RefreshTokenGrantOptions` | RefreshTokenGrant.Builder (clock, onTokenReuse, replayGrace as a Duration, resourceIndicators) | Available |
+| `RefreshTokenGrantServices` | RefreshTokenGrantServices (GrantServices with a RefreshTokenStore) | Available |
+| `TokenReuseEvent` | TokenReuseEvent (record) | Available |
 | `PasswordGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `PasswordGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `PasswordGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -179,22 +179,22 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenExchangeEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenExchangeGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenExchangeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AccessTokenExtensions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AccessTokenRequest` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `AuthorizationCodeTokenStore` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `CodeExchange` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `defaultTokenPolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `DefaultTokenPolicyOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `AccessTokenExtensions` | AccessTokenExtensions (record; NONE) | Available |
+| `AccessTokenRequest` | AccessTokenRequest (record; of(client, user)) | Available |
+| `AuthorizationCodeTokenStore` | AuthorizationCodeTokenStore (interface; exchangeCode, revokeCode) | Available |
+| `CodeExchange` | CodeExchangeOutcome (sealed: Exchanged, Claimed, Refused); CodeExchange already names the DirectClient callback record | Available |
+| `defaultTokenPolicy` | DefaultTokenPolicy.create() or DefaultTokenPolicy.builder() | Available |
+| `DefaultTokenPolicyOptions` | DefaultTokenPolicy.Builder (Duration lifetimes, clock) | Available |
 | `DeviceCodeTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `opaqueTokenGenerator` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `RefreshTokenRequest` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `RefreshTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `ResourcePolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `ResourcePolicyContext` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `ScopeDecision` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenGenerator` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenPolicy` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `opaqueTokenGenerator` | TokenGenerator.opaque() | Available |
+| `RefreshTokenRequest` | RefreshTokenRequest (record) | Available |
+| `RefreshTokenStore` | RefreshTokenStore (interface; rotate, hasLiveRefreshToken, isWithinReplayGrace) | Available |
+| `ResourcePolicy` | ResourcePolicy (functional interface) | Available |
+| `ResourcePolicyContext` | ResourcePolicyContext (record) | Available |
+| `ScopeDecision` | ScopeDecision (sealed: Accept, Grant, Reject) | Available |
+| `TokenGenerator` | TokenGenerator (interface; returns Secret) | Available |
+| `TokenPolicy` | TokenPolicy (interface) | Available |
+| `TokenStore` | TokenStore (interface; save takes a Token, saveRefreshToken a RefreshToken) | Available |
 | `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
 | `ClientService` | ClientService (interface; methods throw Exception) | Available |
 | `AuthorizationCodeServiceDefaults` | AuthorizationCodeService default methods | Available |
@@ -833,8 +833,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryClientServiceOptions` | MemoryClientService.create(UserService) and register(client, secret, userId) | Available |
 | `MemoryDeviceAuthorizationService` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `MemoryDeviceAuthorizationServiceOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryTokenStore` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryTokenStoreOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `MemoryTokenStore` | udibo-oauth2-testing: testing.MemoryTokenStore | Available |
+| `MemoryTokenStoreOptions` | MemoryTokenStore.create(AuthorizationCodeService, Clock) | Available |
 | `MemoryUserService` | udibo-oauth2-testing: testing.MemoryUserService | Available |
 | `MemoryUserServiceOptions` | MemoryUserService.register(user, username, password) | Available |
 | `MemoryUserShape` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
@@ -873,24 +873,24 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `UserServiceContractOptions` | UserServiceContract.newService(), addUser and user(int) | Available |
 | `ClientServiceContractOptions` | ClientServiceContract.Fixture, client(int) and user(int) | Available |
 | `runClientServiceContractTests` | udibo-oauth2-testing: implement testing.contract.ClientServiceContract (JUnit test interface) | Available |
-| `ContractTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenGeneratorContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenPolicyContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenGeneratorContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenPolicyContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `ContractTokenStore` | the TokenStoreContract type bound S extends AuthorizationCodeTokenStore & RefreshTokenStore | Available |
+| `runTokenStoreContractTests` | udibo-oauth2-testing: implement testing.contract.TokenStoreContract (JUnit test interface) | Available |
+| `TokenStoreContractOptions` | TokenStoreContract.newStore(), client(seq), user(seq), clock(), advance(), familyId(), supportedScope(), supportedResource(), supportedRefreshResource(), revokeCodeChecksClient() and revokeCodeChecksVerifier() | Available |
+| `runTokenGeneratorContractTests` | udibo-oauth2-testing: implement testing.contract.TokenGeneratorContract (JUnit test interface) | Available |
+| `runTokenPolicyContractTests` | udibo-oauth2-testing: implement testing.contract.TokenPolicyContract (JUnit test interface) | Available |
+| `TokenGeneratorContractOptions` | TokenGeneratorContract.newGenerator(), client() and user() | Available |
+| `TokenPolicyContractOptions` | TokenPolicyContract.newPolicy(), client(), user(), supportedScope() and clock() | Available |
 | `runTokenExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DpopReplayStoreContractOptions` | DpopReplayStoreContract.newStore() and clock() | Available |
 | `DpopTokenStorageContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runDpopReplayStoreContractTests` | udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface) | Available |
 | `runDpopTokenStorageContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `RotationTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenRotationContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenRotationBarriers` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenRotationContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenRotationContractServices` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `RotationTokenStore` | the TokenRotationContract type bound S extends AuthorizationCodeTokenStore & RefreshTokenStore | Available |
+| `runTokenRotationContractTests` | udibo-oauth2-testing: implement testing.contract.TokenRotationContract (JUnit test interface) | Available |
+| `TokenRotationBarriers` | testing.contract.TokenRotationBarriers (afterClaim throws to force a failed insert) | Available |
+| `TokenRotationContractOptions` | TokenRotationContract.newStore(barriers), client(seq), user(seq), rotateAwaitsBarrier(), blockedAfter(), familyId(), clock(), openHandle(), closeHandle() and unpersistable() | Available |
+| `TokenRotationContractServices` | TokenRotationContract.newStore(barriers): the suite needs only the store | Available |
 | `CodeExchangeBarriers` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `CodeExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `CodeExchangeContractServices` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |

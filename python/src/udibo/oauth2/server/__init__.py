@@ -100,6 +100,7 @@ from udibo.oauth2.server.introspection_token_reader import (
 from udibo.oauth2.server.jwks_token_reader import (
     DEFAULT_JWKS_CACHE_MAX_AGE,
     DEFAULT_JWKS_FETCH_TIMEOUT,
+    DEFAULT_JWKS_MAX_STALE,
     DEFAULT_JWKS_MIN_FETCH_INTERVAL,
     JwksTokenReader,
     JwtAccessTokenClaims,
@@ -173,6 +174,7 @@ __all__ = [
     "DEFAULT_INTROSPECTION_TIMEOUT",
     "DEFAULT_JWKS_CACHE_MAX_AGE",
     "DEFAULT_JWKS_FETCH_TIMEOUT",
+    "DEFAULT_JWKS_MAX_STALE",
     "DEFAULT_JWKS_MIN_FETCH_INTERVAL",
     "DEFAULT_PROMPT_VALUES_SUPPORTED",
     "DEFAULT_SIGNING_ALGORITHMS",

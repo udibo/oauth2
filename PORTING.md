@@ -311,6 +311,23 @@ withdrawn rule keeps its number and says so.
     cases as concurrent tasks. The coverage check compares the tags with
     `conformance/contracts/` and that language's `untested` list.
 
+    Identity behaviour is tested once, in `conformance/identity-scenarios/`,
+    through each language's identity harness (`conformance/HARNESS.md`,
+    _Identity harness control API_). A port writes the harness and keeps in
+    its own tests only what the scenarios cannot reach:
+
+    - Secret redaction on every default print, format, log, reflection and
+      serialise path the language has.
+    - Error identity and wrapping: the language's error type, its cause
+      chain, and matching on codes.
+    - Type and builder errors: a configuration the compiler or constructor
+      must refuse.
+    - Cancellation and timeouts through the language's own mechanism.
+    - Concurrency under the language's race tooling, beyond the scenarios'
+      `parallel` steps.
+    - Real elapsed time for the failed-sign-in floor; the scenarios see only
+      what the injected sleeper was asked for.
+
 ## Packaging, release and operations
 
 21. **Versions.** Every package stays below 1.0 until its API follows this

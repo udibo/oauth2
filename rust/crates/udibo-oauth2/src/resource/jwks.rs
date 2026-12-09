@@ -26,6 +26,10 @@ use crate::transport::{HttpClient, HttpLimits, send_for_json};
 /// it, by default.
 pub const DEFAULT_JWKS_CACHE_MAX_AGE: Duration = Duration::from_secs(600);
 
+/// How long after the last successful fetch a [`JwksTokenReader`] keeps
+/// serving cached keys while refreshes fail, by default.
+pub const DEFAULT_JWKS_MAX_STALE: Duration = Duration::from_secs(86_400);
+
 /// The shortest time between two key set fetches by default.
 pub const DEFAULT_JWKS_MIN_FETCH_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -166,6 +170,7 @@ pub struct JwksTokenReader<T: OAuth2Types, M, H> {
     clock_skew: Duration,
     clock: Arc<dyn Clock>,
     cache_max_age: Duration,
+    max_stale: Duration,
     min_fetch_interval: Duration,
     timeout: Duration,
     max_response_bytes: NonZeroUsize,
@@ -260,6 +265,7 @@ impl<T: OAuth2Types, M, H> JwksTokenReader<T, M, H> {
             clock_skew: DEFAULT_JWT_CLOCK_SKEW,
             clock: Arc::new(SystemClock),
             cache_max_age: DEFAULT_JWKS_CACHE_MAX_AGE,
+            max_stale: DEFAULT_JWKS_MAX_STALE,
             min_fetch_interval: DEFAULT_JWKS_MIN_FETCH_INTERVAL,
             timeout: DEFAULT_JWKS_TIMEOUT,
             max_response_bytes: NonZeroUsize::new(DEFAULT_MAX_KEY_SET_BYTES)
@@ -354,10 +360,27 @@ impl<T: OAuth2Types, M, H> JwksTokenReader<T, M, H> {
     }
 
     /// Sets how long a fetched key set is served before a read refreshes
-    /// it. A refresh that fails keeps the cached keys.
+    /// it. A refresh that fails keeps the cached keys, for up to the max
+    /// stale age ([`with_max_stale`](Self::with_max_stale)).
     #[must_use]
     pub fn with_cache_max_age(mut self, cache_max_age: Duration) -> Self {
         self.cache_max_age = cache_max_age;
+        self
+    }
+
+    /// Sets how long after the last successful fetch the cached keys keep
+    /// serving while refreshes fail ([`DEFAULT_JWKS_MAX_STALE`] unless set).
+    /// Past it the cached keys are dropped and reads fail with
+    /// `temporarily_unavailable` until a fetch succeeds (or `server_error`
+    /// when the key set answers with an error status or a malformed body),
+    /// so a key the issuer has withdrawn stops verifying even when the key
+    /// set is unreachable. A value shorter than the minimum fetch interval
+    /// counts as that interval, so a dropped key set can always be fetched
+    /// again. [`Duration::MAX`] keeps serving them for as long as refreshes
+    /// fail.
+    #[must_use]
+    pub fn with_max_stale(mut self, max_stale: Duration) -> Self {
+        self.max_stale = max_stale;
         self
     }
 
@@ -603,19 +626,32 @@ where
     }
 
     async fn ensure_keys(&self) -> Result<(), OAuth2Error> {
-        let (empty, fetched_at) = {
-            let cache = self.lock_cache();
-            (cache.entries.is_empty(), cache.fetched_at)
-        };
-        if empty {
+        if self.drop_expired_keys() {
             return self.refresh().await;
         }
+        let fetched_at = self.lock_cache().fetched_at;
         let stale =
             elapsed_since(self.clock.now(), fetched_at).is_some_and(|age| age > self.cache_max_age);
         if stale && let Some(guard) = self.refreshing.try_lock() {
             let _ = self.refresh_holding(guard, None).await;
+            if self.drop_expired_keys() {
+                return Err(OAuth2Error::new(
+                    ErrorCode::TemporarilyUnavailable,
+                    "jwks is unavailable",
+                ));
+            }
         }
         Ok(())
+    }
+
+    fn drop_expired_keys(&self) -> bool {
+        let now = self.clock.now();
+        let mut cache = self.lock_cache();
+        let max_stale = self.max_stale.max(self.min_fetch_interval);
+        if elapsed_since(now, cache.fetched_at).is_some_and(|age| age > max_stale) {
+            cache.entries = Arc::from(Vec::new());
+        }
+        cache.entries.is_empty()
     }
 
     async fn refresh(&self) -> Result<(), OAuth2Error> {
@@ -754,7 +790,8 @@ where
     /// concurrent callers. A token whose `kid` matched a cached key and
     /// still failed is a forgery, not a rotation, and causes no fetch. A
     /// stale cache is refreshed by the first read that finds it stale while
-    /// no refresh is running; others keep the cached keys.
+    /// no refresh is running; others keep the cached keys until the max
+    /// stale age has passed.
     ///
     /// # Errors
     ///
