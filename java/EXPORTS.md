@@ -618,16 +618,16 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `BackchannelLogoutSubject` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffCallbackError` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBff` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffBackchannelOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffCookieOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffCsrfOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffPaths` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `BackchannelLogoutSubject` | bff.LogoutCriteria (what bff.LogoutTokenVerifier answers) | Available |
+| `BffCallbackError` | bff.BffCallbackError (record; bff.OnCallbackError answers it) | Available |
+| `HonoBff` | bff.Bff (framework-neutral handle* methods over oauth2.http; the Servlet adapter is pending) | Available |
+| `HonoBffBackchannelOptions` | bff.BackchannelLogout (verifier: bff.LogoutTokenVerifier, maxBodyBytes) | Available |
+| `HonoBffCookieOptions` | bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge) | Available |
+| `HonoBffCsrfOptions` | bff.CsrfOptions (DEFAULTS, DISABLED) | Available |
+| `HonoBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage)) | Available |
+| `HonoBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
 | `HonoBffResourceServer` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionCookieTooLargeError` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `SessionCookieTooLargeError` | bff.SessionCookieTooLargeException | Available |
 | `AuthRequestCookieOptions` | bff.CookieOptions (record: name, path, secure, sameSite, domain) | Available |
 | `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
 | `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage (builder(secret)...build()) | Available |

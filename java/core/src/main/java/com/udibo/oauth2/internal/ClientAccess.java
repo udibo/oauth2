@@ -12,6 +12,22 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ClientAccess {
   private static volatile @Nullable Consumer<DirectClient.Builder> idTokenVerifiedByCaller;
+  private static volatile @Nullable IssuerCheck issuerCheck;
+
+  /** Checks an authorization response's {@code iss} before anything else reads the response. */
+  @FunctionalInterface
+  public interface IssuerCheck {
+    /**
+     * Checks the response's {@code iss} as {@link DirectClient#callback} does.
+     *
+     * @param client the client
+     * @param iss the response's {@code iss} values
+     * @return why the response is refused, or {@code null} when it may proceed
+     * @throws InterruptedException when the thread is interrupted
+     */
+    @Nullable String problem(DirectClient client, java.util.List<String> iss)
+        throws InterruptedException;
+  }
 
   private ClientAccess() {}
 
@@ -19,9 +35,27 @@ public final class ClientAccess {
    * Installs the hook. Called once, by {@link DirectClient}.
    *
    * @param hook marks a builder's ID tokens as verified by the caller
+   * @param check checks an authorization response's {@code iss}
    */
-  public static void install(Consumer<DirectClient.Builder> hook) {
+  public static void install(Consumer<DirectClient.Builder> hook, IssuerCheck check) {
     idTokenVerifiedByCaller = hook;
+    issuerCheck = check;
+  }
+
+  /**
+   * Checks an authorization response's {@code iss} values the way {@link DirectClient#callback}
+   * does, so the BFF can refuse a mixed-up response before it reads the error or the state.
+   *
+   * @param client the client
+   * @param iss the response's {@code iss} values
+   * @return why the response is refused, or {@code null}
+   * @throws com.udibo.oauth2.UpstreamOAuth2Exception when discovery fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public static @Nullable String issuerProblem(DirectClient client, java.util.List<String> iss)
+      throws InterruptedException {
+    return Objects.requireNonNull(issuerCheck, "DirectClient is not initialized")
+        .problem(client, iss);
   }
 
   /**

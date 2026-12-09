@@ -64,6 +64,17 @@ public interface SessionStore {
   void destroy(String cookieValue) throws Exception;
 
   /**
+   * Whether the cookie value is the whole session rather than an id, as in {@link
+   * EncryptedCookieSessionStore}. The BFF then neither records the session for pending sign-ins nor
+   * looks it up to replace it, since the server keeps nothing to destroy.
+   *
+   * @return {@code false} unless the store keeps the session in the cookie
+   */
+  default boolean keepsSessionInCookie() {
+    return false;
+  }
+
+  /**
    * The age past which {@code store} stops honoring a session, when it is a {@link
    * BoundedSessionStore}. TypeScript's {@code sessionStoreMaxAgeMs}.
    *

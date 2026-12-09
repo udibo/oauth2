@@ -293,7 +293,7 @@ final class ProxyUrl {
   }
 
   /** The application/x-www-form-urlencoded parser: {@code +} is a space, bad escapes kept. */
-  private static List<Map.Entry<String, String>> formParse(String query) {
+  static List<Map.Entry<String, String>> formParse(String query) {
     List<Map.Entry<String, String>> pairs = new ArrayList<>();
     for (String part : query.split("&", -1)) {
       if (part.isEmpty()) {

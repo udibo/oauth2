@@ -152,6 +152,25 @@ class DirectClientTest {
   }
 
   @Test
+  void knowsItsAuthorizationEndpointWithoutARequest() throws Exception {
+    Stub stub = discovery();
+    DirectClient client = confidential(stub);
+    assertNull(client.authorizationEndpoint());
+    client.discover();
+    // This issuer's metadata names no authorization endpoint.
+    assertNull(client.authorizationEndpoint());
+    assertEquals(1, stub.sent.size());
+    DirectClient fixed =
+        DirectClient.builder("app")
+            .issuer(ISSUER)
+            .endpoint("authorization_endpoint", ISSUER + "/authorize")
+            .transport(stub)
+            .build();
+    assertEquals(ISSUER + "/authorize", fixed.authorizationEndpoint());
+    assertFalse(fixed.usesDpop());
+  }
+
+  @Test
   void ownDiscoveryCacheExpiresOnTheClientClock() throws Exception {
     Stub stub = discovery();
     Instant[] now = {Instant.parse("2026-01-01T00:00:00Z")};
