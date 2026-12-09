@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.9.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.9.0) (2026-12-09)
+
+### Breaking changes
+
+- answer mail flows like TypeScript and Rust (#897) (3562e753)
+
 ## [v0.8.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.3) (2026-12-09)
 
 ### Bug fixes
