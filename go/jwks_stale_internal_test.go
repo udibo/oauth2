@@ -128,3 +128,15 @@ func TestIDTokenKeyCacheLifetimeIsCappedAtMaxStale(t *testing.T) {
 		t.Fatalf("ID token key cache lifetime %v, want %v", c.idKeys.ttl, jwksMaxStale)
 	}
 }
+
+func TestUnknownKidRefetchKeepsANeverExpiringKeySetPastMaxStale(t *testing.T) {
+	f := newStaleKeyFixture(t, DiscoveryNeverExpires)
+	f.down.Store(true)
+	f.now = f.start.Add(2 * jwksMaxStale)
+	if payload, err := f.reader.verifyJWT(t.Context(), f.unknown, "jwt"); err != nil || payload != nil {
+		t.Fatalf("a failed refetch of a never-expiring key set returned %v, %v", payload, err)
+	}
+	if payload, err := f.reader.verifyJWT(t.Context(), f.known, "jwt"); err != nil || payload == nil {
+		t.Fatalf("a never-expiring key set stopped verifying after a failed refetch: %v", err)
+	}
+}
