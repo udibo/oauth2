@@ -66,6 +66,11 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
   }
 
   @Override
+  public Class<?> servicesType() {
+    return AuthorizationCodeGrantServices.class;
+  }
+
+  @Override
   public boolean issuesIdToken() {
     return true;
   }

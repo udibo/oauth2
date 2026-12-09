@@ -115,6 +115,7 @@ public class OAuth2Exception extends HttpException {
     copy.description = message();
     copy.uri = uri;
     copy.expose = exposed();
+    copy.status = status();
     extensions()
         .forEach((name, value) -> {
           if (!RESERVED.contains(name)) {
@@ -227,11 +228,22 @@ public class OAuth2Exception extends HttpException {
     private @Nullable Boolean expose;
     private @Nullable Throwable cause;
     private @Nullable String contentType;
+    private int status;
     private final Map<String, @Nullable Object> extensions = new LinkedHashMap<>();
     private final HttpException.Builder headers = HttpException.builder();
 
     private Builder(ErrorCode.Standard code) {
       this.code = code;
+      this.status = code.status();
+    }
+
+    /**
+     * Overrides the status the code fixes, for the one answer an endpoint sends with another
+     * status: a body past the size limit is a 413 {@code invalid_request}.
+     */
+    Builder status(int value) {
+      this.status = value;
+      return this;
     }
 
     /**
@@ -324,7 +336,7 @@ public class OAuth2Exception extends HttpException {
 
     private HttpException.Builder http() {
       HttpException.Builder http =
-          headers.status(code.status()).title(code.title()).extension("error", code.value());
+          headers.status(status).title(code.title()).extension("error", code.value());
       if (contentType != null) {
         http.header("content-type", contentType);
       }

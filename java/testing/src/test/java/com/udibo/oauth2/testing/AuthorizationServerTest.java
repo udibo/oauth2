@@ -619,4 +619,32 @@ class AuthorizationServerTest {
         "/.well-known/oauth-authorization-server", AuthorizationServerEndpoint.METADATA.path());
     assertSame(services, context.services());
   }
+
+  @Test
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  void checksEachGrantsServicesWhereTheCompilerCannot() throws Exception {
+    GrantServices<App, Person> plain =
+        GrantServices.of(clients, store, services.tokenPolicy(), services.tokenGenerator());
+    AuthorizationServer.Builder raw =
+        AuthorizationServer.builder(
+            AuthorizationServerContext.builder(plain).issuer(ISSUER).build());
+    raw.grant(RefreshTokenGrant.<App, Person>builder().build());
+    IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, raw::build);
+    assertTrue(refused.getMessage().contains("refresh_token"), refused.getMessage());
+
+    AuthorizationServer.Builder resolved =
+        AuthorizationServer.builder(
+            (AuthorizationServer.ContextResolver)
+                request -> AuthorizationServerContext.builder(plain).issuer(ISSUER).build());
+    resolved.grant(AuthorizationCodeGrant.<App, Person>builder().build());
+    AuthorizationServer server = resolved.build();
+    HttpResponse response = server.handleMetadataRequest(HttpRequest.get(URI.create(ISSUER)));
+    assertError(response, 500, ErrorCode.Standard.SERVER_ERROR, null);
+    OAuth2Exception error =
+        assertThrows(
+            OAuth2Exception.class,
+            () -> server.authorizationContext(HttpRequest.get(URI.create(ISSUER))));
+    assertTrue(error.getMessage().contains("AuthorizationCodeGrantServices"), error.getMessage());
+    assertEquals(GrantServices.class, new FixedGrant(EXTENSION, null, null).servicesType());
+  }
 }

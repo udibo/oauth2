@@ -58,6 +58,11 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
   }
 
   @Override
+  public Class<?> servicesType() {
+    return RefreshTokenGrantServices.class;
+  }
+
+  @Override
   public boolean issuesIdToken() {
     return true;
   }
