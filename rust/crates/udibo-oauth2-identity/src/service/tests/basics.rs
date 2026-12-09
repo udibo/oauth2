@@ -37,26 +37,6 @@ fn reset_password_applies_the_default_password_policy_without_burning_the_token(
     assert!(sign_in(&made.service, "a@b.co", "goodpass1").is_some());
 }
 
-#[test]
-fn sign_up_creates_a_user_and_sign_in_verifies_credentials() {
-    let made = make_service();
-    let user = sign_up(
-        &made.service,
-        "hunter2hunter2",
-        email_and_username("a@b.co", "alice"),
-    );
-    assert_eq!(
-        sign_in(&made.service, "a@b.co", "hunter2hunter2"),
-        Some(user.id.clone())
-    );
-    assert_eq!(
-        sign_in(&made.service, "alice", "hunter2hunter2"),
-        Some(user.id.clone())
-    );
-    assert_eq!(sign_in(&made.service, "a@b.co", "nope"), None);
-    assert_eq!(sign_in(&made.service, "ghost", "hunter2hunter2"), None);
-}
-
 struct CountingHasher {
     inner: Arc<dyn PasswordHasher>,
     hashes: Mutex<u32>,

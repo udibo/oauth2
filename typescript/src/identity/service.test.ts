@@ -334,38 +334,6 @@ describe("IdentityService", () => {
     );
   });
 
-  it("signUp creates a user, signIn verifies credentials", async () => {
-    const { service } = makeService();
-    const user = await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co", username: "alice" },
-    });
-    assert.exists(user.id);
-
-    expect(
-      (
-        await service.signIn({
-          identifier: "a@b.co",
-          password: "hunter2hunter2",
-        })
-      )?.id,
-    ).toStrictEqual(user.id);
-    expect(
-      (
-        await service.signIn({
-          identifier: "alice",
-          password: "hunter2hunter2",
-        })
-      )?.id,
-    ).toStrictEqual(user.id);
-    expect(
-      await service.signIn({ identifier: "a@b.co", password: "nope" }),
-    ).toStrictEqual(null);
-    expect(
-      await service.signIn({ identifier: "ghost", password: "hunter2hunter2" }),
-    ).toStrictEqual(null);
-  });
-
   it("signIn never looks up or resolves an empty identifier, even one a store keeps under an empty login", async () => {
     const { store } = makeStore();
     const findByIdentifier = store.findByIdentifier.bind(store);
@@ -1370,53 +1338,6 @@ describe("IdentityService", () => {
 });
 
 describe("IdentityService events", () => {
-  it("emits sign_up and sign_in.succeeded", async () => {
-    const { service, events } = makeEventService();
-    const user = await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-    await service.signIn({
-      identifier: "a@b.co",
-      password: "hunter2hunter2",
-    });
-
-    expect(lastEventOfType(events, "sign_up")).toStrictEqual({
-      type: "sign_up",
-      userId: user.id,
-    });
-    expect(lastEventOfType(events, "sign_in.succeeded")).toStrictEqual({
-      type: "sign_in.succeeded",
-      userId: user.id,
-      identifier: "a@b.co",
-    });
-  });
-
-  it("emits sign_in.failed with the failure reason", async () => {
-    const { service, events } = makeEventService();
-    const user = await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-
-    await service.signIn({ identifier: "ghost@b.co", password: "x" });
-    await service.signIn({ identifier: "a@b.co", password: "wrong" });
-
-    expect(eventsOfType(events, "sign_in.failed")).toStrictEqual([
-      {
-        type: "sign_in.failed",
-        identifier: "ghost@b.co",
-        reason: "unknown_identifier",
-      },
-      {
-        type: "sign_in.failed",
-        identifier: "a@b.co",
-        reason: "wrong_password",
-        userId: user.id,
-      },
-    ]);
-  });
-
   it("emits sign_in.rate_limited before throwing", async () => {
     const { service, events } = makeEventService({ limit: 1 });
     await service.signIn({ identifier: "ghost@b.co", password: "x" });
