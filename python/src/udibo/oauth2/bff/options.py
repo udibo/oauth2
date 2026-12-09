@@ -10,6 +10,7 @@ from typing import Any, Final, Literal
 
 from udibo.oauth2.bff.cookies import CookieOptions
 from udibo.oauth2.client.base import SessionState
+from udibo.oauth2.client.direct_client import LogoutTokenSubject
 from udibo.oauth2.http import Response
 from udibo.oauth2.server.resource_server import AuthenticatedContext
 
@@ -98,15 +99,11 @@ class BffPaths:
     backchannel: str = "/auth/backchannel"
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class BackchannelLogoutSubject:
-    """Whom a validated logout token signs out.
+BackchannelLogoutSubject = LogoutTokenSubject
+"""Whom a validated logout token signs out: :class:`~udibo.oauth2.client.LogoutTokenSubject`.
 
-    ``sid`` names one identity provider session; ``sub`` alone, every session of that user.
-    """
-
-    sub: str | None = None
-    sid: str | None = None
+``sid`` names one identity provider session; ``sub`` alone, every session of that user.
+"""
 
 
 VerifyLogoutToken = Callable[
@@ -119,14 +116,17 @@ class BackchannelLogoutOptions:
     """The OpenID Connect Back-Channel Logout receiver.
 
     Attributes:
-        verify_logout_token: Validates a logout token (signature, ``iss``,
-            ``aud``, ``iat``, ``exp``, the back-channel ``events`` member and
-            no ``nonce``) and returns whom it signs out, or ``None`` to refuse it.
+        verify_logout_token: Validates a logout token and returns whom it
+            signs out, or ``None`` to refuse it. By default the BFF's client
+            verifies it with the keys it verifies ID tokens with
+            (:meth:`~udibo.oauth2.client.DirectClient.verify_logout_token`).
+            A replacement, for example one that also refuses a replayed
+            ``jti``, must check the signature and every claim rule itself.
         max_body_bytes: The largest request body read.
 
     """
 
-    verify_logout_token: VerifyLogoutToken
+    verify_logout_token: VerifyLogoutToken | None = None
     max_body_bytes: int = DEFAULT_BACKCHANNEL_MAX_BODY_BYTES
 
 

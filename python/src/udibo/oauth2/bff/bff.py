@@ -372,6 +372,11 @@ def _check_client(client: object) -> None:
             "the session cookie already constrains who can use them, and the BFF sends its "
             "tokens as bearer tokens."
         )
+    if not client.verifies_id_tokens:
+        raise TypeError(
+            "Bff signs users in with ID tokens, which must be verified: build its client with "
+            "`issuer`, or with `endpoints.jwks` or `id_token_keys` and `expected_issuer`."
+        )
 
 
 def _check_option_types(**options: tuple[object, type]) -> None:
@@ -1494,7 +1499,9 @@ class Bff:
         if refresh_token is None:
             return "unavailable"
         try:
-            result = await self._client.exchange_refresh_token(refresh_token, origin=origin)
+            result = await self._client.exchange_refresh_token(
+                refresh_token, origin=origin, id_token=data.tokens.id_token
+            )
             tokens = result.tokens
             if tokens.id_token is None and data.tokens.id_token is not None:
                 tokens = replace(tokens, id_token=data.tokens.id_token)
@@ -2000,8 +2007,12 @@ class Bff:
             return replace(response, headers=response.headers + no_store)
         subject: BackchannelLogoutSubject | None
         try:
-            answer = options.verify_logout_token(logout_token)
-            subject = await answer if inspect.isawaitable(answer) else answer
+            verify = options.verify_logout_token
+            if verify is None:
+                subject = await self._client.verify_logout_token(logout_token)
+            else:
+                answer = verify(logout_token)
+                subject = await answer if inspect.isawaitable(answer) else answer
         except Exception:  # noqa: BLE001 - any failure refuses the token
             subject = None
         if not isinstance(subject, BackchannelLogoutSubject) or (

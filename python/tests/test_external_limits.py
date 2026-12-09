@@ -22,6 +22,7 @@ from aiohttp import web
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from udibo.oauth2.defaults import DEFAULT_MAX_KEY_SET_BYTES
 from udibo.oauth2.identity.external import (
     ExternalAuthError,
     ExternalAuthErrorCode,
@@ -194,6 +195,7 @@ def oidc_routes(userinfo: Reply) -> dict[str, Reply]:
             "sub": "sso-1",
             "email": "id-token@example.com",
             "exp": now_seconds() + 3600,
+            "iat": now_seconds(),
         }
     )
     return {
@@ -312,15 +314,20 @@ class TestResponseSizeLimit:
         profile = await oidc(server).fetch_profile(CALLBACK)
         assert profile.email == "id-token@example.com"
 
-    async def test_refuses_an_apple_jwks_over_64_kib(self, routes_server: Start) -> None:
+    async def test_refuses_an_apple_jwks_over_the_key_set_limit(self, routes_server: Start) -> None:
         server = await start_server(
             routes_server,
             {
                 "/auth/token": APPLE_TOKEN,
-                "/auth/keys": Reply(json_of_size(LIMIT + 1, {"keys": []}), "chunked"),
+                "/auth/keys": Reply(
+                    json_of_size(DEFAULT_MAX_KEY_SET_BYTES + 1, {"keys": []}), "chunked"
+                ),
             },
         )
-        await refused(apple(server), f"Apple's JWKS endpoint response exceeded {LIMIT} bytes")
+        await refused(
+            apple(server),
+            f"Apple's JWKS endpoint response exceeded {DEFAULT_MAX_KEY_SET_BYTES} bytes",
+        )
 
 
 STALL_POINTS = ["before the response headers", "before the first body byte", "after a partial body"]

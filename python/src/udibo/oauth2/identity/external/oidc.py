@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import Final
 
 from udibo.oauth2._url import parse_url
+from udibo.oauth2.client._id_token import id_tokens_verified_by_caller
 from udibo.oauth2.client.direct_client import DirectClient
 from udibo.oauth2.client.discovery_cache import DiscoveryCache
 from udibo.oauth2.client.storage import AuthRequestRecord, MemoryAuthRequestStorage
@@ -230,14 +231,15 @@ class _OidcProvider(ClosingConnector):
         self._clock = clock
         self._transport = OwnedTransport(transport)
         self._sender = _SecureTransport(self._transport, id)
-        self._client = DirectClient(
-            client_id=client_id,
-            client_secret=client_secret,
-            issuer=issuer,
-            transport=self._sender,
-            discovery_cache=discovery_cache,
-            clock=clock,
-        )
+        with id_tokens_verified_by_caller():
+            self._client = DirectClient(
+                client_id=client_id,
+                client_secret=client_secret,
+                issuer=issuer,
+                transport=self._sender,
+                discovery_cache=discovery_cache,
+                clock=clock,
+            )
         self._keys = ProviderKeySet(
             provider=id,
             label=f'issuer "{issuer}"',

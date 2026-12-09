@@ -47,6 +47,7 @@ def check(claims: dict[str, object] | None = None, **options: Any) -> None:
         "aud": CLIENT_ID,
         "sub": "user-1",
         "exp": NOW_SECONDS + 600,
+        "iat": NOW_SECONDS,
         **(claims or {}),
     }
     assert_id_token_claims(

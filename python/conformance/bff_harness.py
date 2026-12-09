@@ -21,13 +21,11 @@ from typing import Any, Final, cast
 
 from aiohttp import web
 
-from udibo.oauth2._crypto.jose import verify_jwt
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.asgi import ASGIApp, Message, Receive, Send
 from udibo.oauth2.asgi import Scope as AsgiScope
 from udibo.oauth2.bff import (
     BackchannelLogoutOptions,
-    BackchannelLogoutSubject,
     Bff,
     BffCookieOptions,
     BffCsrfOptions,
@@ -41,7 +39,7 @@ from udibo.oauth2.bff import (
 from udibo.oauth2.client import DirectClient
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.testing import ManualClock
-from udibo.oauth2.transport import AiohttpTransport, HttpLimits, HttpTransport
+from udibo.oauth2.transport import AiohttpTransport, HttpLimits
 
 DEFAULT_CLOCK_SECONDS: Final = 1767225600
 """The default clock, 2026-01-01T00:00:00Z, per ``conformance/HARNESS.md``."""
@@ -69,9 +67,7 @@ _KEYS: Final[dict[str, frozenset[str]]] = {
     "csrf": frozenset({"enabled"}),
     "backchannel_logout": frozenset({"max_body_bytes"}),
 }
-_BACKCHANNEL_LOGOUT_EVENT: Final = "http://schemas.openid.net/event/backchannel-logout"
 _COOKIE_SECRET: Final = "conformance-bff-cookie-secret-0123456789abcdef"
-_JWKS_LIMITS: Final = HttpLimits(timeout=5.0, max_response_bytes=1 << 20)
 _NOT_FOUND: Final = Response(status=404)
 
 
@@ -130,62 +126,6 @@ class LoopbackOriginsTransport:
         """Close both transports."""
         await self._local.aclose()
         await self._public.aclose()
-
-
-def _logout_token_verifier(
-    client: DirectClient,
-    transport: HttpTransport,
-    issuer: str,
-    client_id: str,
-    clock: ManualClock,
-) -> Any:
-    """The verifier every language writes the same way (``conformance/HARNESS.md``)."""
-
-    async def verify(logout_token: str) -> BackchannelLogoutSubject | None:
-        metadata = await client.discover()
-        jwks_uri = metadata.get("jwks_uri")
-        if not isinstance(jwks_uri, str):
-            return None
-        answer = await transport.send(Request(method="GET", url=jwks_uri), _JWKS_LIMITS)
-        if not answer.ok:
-            return None
-        keys = json.loads(answer.body).get("keys")
-        if not isinstance(keys, list):
-            return None
-        claims = None
-        for key in keys:  # pyright: ignore[reportUnknownVariableType]
-            if isinstance(key, dict):
-                with contextlib.suppress(Exception):
-                    claims = verify_jwt(logout_token, cast("Any", key), clock=clock)
-                if claims is not None:
-                    break
-        if claims is None:
-            return None
-        aud = claims.get("aud")
-        audience = aud == client_id or (
-            isinstance(aud, list) and client_id in cast("list[object]", aud)
-        )
-        events = claims.get("events")
-        numeric = all(
-            isinstance(claims.get(name), (int, float)) and not isinstance(claims.get(name), bool)
-            for name in ("iat", "exp")
-        )
-        if not (
-            claims.get("iss") == issuer
-            and audience
-            and numeric
-            and isinstance(events, dict)
-            and _BACKCHANNEL_LOGOUT_EVENT in events
-            and "nonce" not in claims
-        ):
-            return None
-        sub, sid = claims.get("sub"), claims.get("sid")
-        return BackchannelLogoutSubject(
-            sub=sub if isinstance(sub, str) else None,
-            sid=sid if isinstance(sid, str) else None,
-        )
-
-    return verify
 
 
 def _check_keys(body: dict[str, Any]) -> None:
@@ -309,11 +249,7 @@ def build(body: dict[str, Any], listening: str, clock: ManualClock) -> Built:
     }
     backchannel = body.get("backchannel_logout")
     if backchannel is not None:
-        settings: dict[str, Any] = {
-            "verify_logout_token": _logout_token_verifier(
-                client, transport, issuer, client_id, clock
-            )
-        }
+        settings: dict[str, Any] = {}
         if (cap := _optional(backchannel, "max_body_bytes", int)) is not None:
             settings["max_body_bytes"] = cap
         options["backchannel_logout"] = BackchannelLogoutOptions(**settings)

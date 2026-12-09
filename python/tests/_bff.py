@@ -22,6 +22,7 @@ from urllib.parse import unquote
 
 from ada_url import URL, URLSearchParams
 
+from tests._fake_auth_server import ID_TOKEN_JWKS
 from udibo.oauth2 import Client, Scope, Secret, User
 from udibo.oauth2.asgi import ASGIApp, request_from_asgi, send_asgi_response
 from udibo.oauth2.bff import (
@@ -180,8 +181,12 @@ class Fixture:
             ),
             "transport": LocalAuthServerTransport(self.server),
             "clock": self.clock,
+            "expected_issuer": ISSUER,
+            "id_token_keys": ID_TOKEN_JWKS,
         }
         settings.update(options)
+        if settings.get("issuer") is not None:
+            settings.pop("expected_issuer", None)
         return DirectClient(**settings)
 
     def proxied_client(
