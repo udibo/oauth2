@@ -23,6 +23,8 @@ func (s *Service[P, U]) codeOptions() (*MailOptions, error) {
 	return m, nil
 }
 
+// RequestSignInCode emails a one-time sign-in code when email belongs to an
+// account. It reveals nothing about whether the account exists.
 func (s *Service[P, U]) RequestSignInCode(ctx context.Context, email string) error {
 	m, err := s.codeOptions()
 	if err != nil {
@@ -34,7 +36,7 @@ func (s *Service[P, U]) RequestSignInCode(ctx context.Context, email string) err
 			return err
 		}
 	}
-	start := s.o.Clock()
+	start := time.Now()
 	return s.holdToFloor(ctx, start, s.requestSignInCode(ctx, m, email))
 }
 
@@ -43,16 +45,18 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 	if err != nil {
 		return err
 	}
-	event := IdentityEvent{Kind: "signin_code.requested", Email: email}
-	if found {
-		event.UserID = u.UserID()
-	}
-	s.emit(ctx, event)
+	unmailed := IdentityEvent{Kind: "signin_code.requested", Email: email}
 	if !found {
+		s.emit(ctx, unmailed)
 		return nil
 	}
 	address, err := s.o.Users.EmailOf(ctx, u)
-	if err != nil || strings.TrimSpace(address) == "" || u.UserID() == "" {
+	if err != nil {
+		s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code", Error: err.Error()})
+		return ctx.Err()
+	}
+	if strings.TrimSpace(address) == "" || u.UserID() == "" {
+		s.emit(ctx, unmailed)
 		return ctx.Err()
 	}
 	_, err = m.OTP.request(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
@@ -60,12 +64,13 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 	})
 	if err != nil {
 		var delivery *codeDeliveryError
-		if errors.As(err, &delivery) {
-			s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Flow: "signin_code", Invalidated: delivery.invalidated})
-		} else {
-			s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code"})
+		if !errors.As(err, &delivery) {
+			s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code", Error: err.Error()})
+			return ctx.Err()
 		}
+		s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Hook: "sendSignInCode", Error: delivery.Error(), Invalidated: delivery.invalidated})
 	}
+	s.emit(ctx, IdentityEvent{Kind: "signin_code.requested", Email: email, UserID: u.UserID()})
 	return ctx.Err()
 }
 

@@ -13,10 +13,17 @@ import pytest
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.crypto import sha256_hash
+from udibo.oauth2.errors import InvalidGrantError
 from udibo.oauth2.grant_types import GrantType
+from udibo.oauth2.http import Request
 from udibo.oauth2.models import AuthorizationCode, Client, ClientT, Token, UserT
 from udibo.oauth2.pkce import generate_code_verifier, s256_challenge
 from udibo.oauth2.secret import Secret
+from udibo.oauth2.server._form import Form
+from udibo.oauth2.server.authorization_services import AuthorizationServerServices
+from udibo.oauth2.server.client_authentication import AuthenticatedClient
+from udibo.oauth2.server.grants.authorization_code import AuthorizationCodeGrant
+from udibo.oauth2.server.grants.grant import TokenRequest
 from udibo.oauth2.server.services import (
     AuthorizationCodeService,
     AuthorizationCodeTokenStore,
@@ -26,6 +33,8 @@ from udibo.oauth2.server.services import (
     CodeExchanged,
     CodeRefused,
     UserService,
+    default_token_policy,
+    opaque_token_generator,
 )
 from udibo.oauth2.testing.contract._base import (
     CONCURRENT_CALLERS,
@@ -377,6 +386,94 @@ class CodeExchangeContract(ModelFactory[ClientT, UserT]):
         assert held_result.access_token.expose() == first.access_token.expose()
         assert await racing is None
         assert await self._live(fixture, [first, second]) == [first.access_token.expose()]
+
+    def _code_grant(self, reuse_events: list[object]) -> AuthorizationCodeGrant[ClientT, UserT]:
+        def on_code_reuse(event: object) -> None:
+            reuse_events.append(event)
+
+        return AuthorizationCodeGrant(
+            require_pkce=False,
+            require_client_authentication=False,
+            on_code_reuse=on_code_reuse,
+            clock=self.clock,
+        )
+
+    async def _redeem(
+        self,
+        fixture: _Fixture[ClientT, UserT],
+        grant: AuthorizationCodeGrant[ClientT, UserT],
+        authorization_code: AuthorizationCode[ClientT, UserT],
+    ) -> Token[ClientT, UserT]:
+        code = authorization_code.code.expose()
+        body = Form(
+            (
+                ("grant_type", "authorization_code"),
+                ("code", code),
+                ("client_id", fixture.client.id),
+                ("code_verifier", fixture.verifiers[code]),
+            )
+        )
+        services = AuthorizationServerServices(
+            client_service=fixture.services.client_service,
+            token_service=fixture.tokens,
+            authorization_code_service=fixture.codes,
+            token_policy=default_token_policy(clock=self.clock),
+            token_generator=opaque_token_generator(),
+        )
+        return await grant.token(
+            TokenRequest(request=Request(method="POST", url="https://as.test/token"), body=body),
+            services,
+            AuthenticatedClient(client=fixture.client, method="none"),
+            None,
+        )
+
+    async def test_revokes_the_exchanged_token_when_its_own_client_replays_the_code(self) -> None:
+        """Revokes the exchanged token when the code's own client replays it through the grant [contract:code-exchange/revokes-exchanged-token-codes-own]."""
+        fixture = await self._fixture()
+        code = await self._saved_code(fixture)
+        reuse_events: list[object] = []
+        grant = self._code_grant(reuse_events)
+        issued = await self._redeem(fixture, grant, code)
+        with pytest.raises(InvalidGrantError):
+            await self._redeem(fixture, grant, code)
+        assert await self._live(fixture, [issued]) == [], (
+            "a replayed code must revoke the token it was exchanged for"
+        )
+        assert len(reuse_events) == 1
+
+    async def test_leaves_no_live_token_when_a_replay_lands_during_the_exchange(self) -> None:
+        """Leaves no live token when the code is replayed through the grant while its exchange is in flight [contract:code-exchange/leaves-no-live-token-code]."""
+        fixture = await self._fixture()
+        code = await self._saved_code(fixture)
+        reuse_events: list[object] = []
+        grant = self._code_grant(reuse_events)
+        if self.exchange_awaits_barrier:
+            fixture.hold.arm()
+            first = asyncio.ensure_future(self._redeem(fixture, grant, code))
+            await until_held(fixture.hold, first, "exchange_code", "exchange_awaits_barrier")
+            replay = asyncio.ensure_future(self._redeem(fixture, grant, code))
+            await settled_within(replay, self.blocked_after)
+            fixture.hold.release()
+            outcomes = await asyncio.gather(first, replay, return_exceptions=True)
+        else:
+            outcomes = await asyncio.gather(
+                self._redeem(fixture, grant, code),
+                self._redeem(fixture, grant, code),
+                return_exceptions=True,
+            )
+        for outcome in outcomes:
+            if isinstance(outcome, BaseException) and not isinstance(outcome, InvalidGrantError):
+                raise outcome
+        issued = [outcome for outcome in outcomes if not isinstance(outcome, BaseException)]
+        refused = [outcome for outcome in outcomes if isinstance(outcome, InvalidGrantError)]
+        assert len(issued) == 1
+        assert len(refused) == 1
+        assert await self._live(fixture, issued) == [], (
+            "a replay that lands while the exchange is between its claim and its insert must "
+            "still leave no live token issued from the code: revoke_code has to see the token, "
+            "or the replay has to wait for the exchange and lose the claim"
+        )
+        assert len(reuse_events) == 1
 
     async def test_does_not_hold_another_codes_exchange(self) -> None:
         """Does not hold an exchange of another code behind a held one [contract:code-exchange/does-not-hold-exchange-another]."""

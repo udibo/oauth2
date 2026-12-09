@@ -1,5 +1,94 @@
 # Changelog
 
+## [v0.10.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.10.0) (2026-12-09)
+
+### Breaking changes
+
+- verify external ID token signatures and align claim checks (#923) (e5772378)
+
+## [v0.9.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.9.2) (2026-12-09)
+
+### Bug fixes
+
+- sign-in code, address-lookup and credential-write failures answer like TypeScript and Rust (#906) (34ffd56a)
+
+## [v0.9.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.9.1) (2026-12-09)
+
+### Bug fixes
+
+- mail failure events and lockout order match TypeScript and Rust (#903) (991f077d)
+
+## [v0.9.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.9.0) (2026-12-09)
+
+### Breaking changes
+
+- answer mail flows like TypeScript and Rust (#897) (3562e753)
+
+## [v0.8.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.3) (2026-12-09)
+
+### Bug fixes
+
+- an empty sign-in identifier names no account (#892) (12c3ff69)
+
+## [v0.8.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.2) (2026-12-09)
+
+### Bug fixes
+
+- refuse a resolved locked account with only the sign_in.locked event (#886) (3aa14596)
+
+## [v0.8.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.1) (2026-12-09)
+
+### Bug fixes
+
+- measure the failed-sign-in floor in real elapsed time (#880) (5d56f815)
+
+## [v0.8.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.0) (2026-12-09)
+
+### Breaking changes
+
+- check that a revoke racing a rotation leaves the family revocable (#875) (f195a097)
+
+## [v0.7.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.7.0) (2026-12-09)
+
+### Features
+
+- let tests inject the failed-sign-in floor's sleeper (#868) (052461b6)
+
+## [v0.6.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.6.1) (2026-12-09)
+
+### Bug fixes
+
+- evict the oldest of equally locked lockout records (#866) (a1d1fea1)
+- stop renewing kept ID-token keys past 24 hours (#864) (6eec4a2e)
+
+## [v0.6.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.6.0) (2026-12-09)
+
+### Features
+
+- expose memory store sizes and MFA rate-limit event details (#859) (9c5f1ece)
+
+### Bug fixes
+
+- verify passlib PBKDF2 hashes on import (#852) (0fcd0f03)
+
+## [v0.5.4](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.4) (2026-12-09)
+
+### Bug fixes
+
+- match TS and Rust on TOTP step, log-only limiter failures and refused relocks (#855) (095edfa3)
+
+## [v0.5.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.3) (2026-12-08)
+
+### Bug fixes
+
+- keep scp out of JWT access tokens built with user claims (#848) (376bcbe8)
+
+## [v0.5.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.2) (2026-12-08)
+
+### Bug fixes
+
+- accept current Django PBKDF2 iteration counts in imported hashes (#836) (f7642d34)
+
 ## [v0.5.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.5.1) (2026-12-08)
 
 ### Bug fixes

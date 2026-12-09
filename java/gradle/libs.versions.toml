@@ -12,14 +12,25 @@ google-java-format = "2.0.0"
 jacoco = "0.8.16"
 snakeyaml-engine = "3.2"
 nimbus-jose-jwt = "10.11"
+spring-boot = "4.2.0"
+bouncycastle = "1.87"
 
 [libraries]
 udibo-http-error = { module = "com.udibo:udibo-http-error", version = "0.1.0-SNAPSHOT" }
 jackson-core = { module = "tools.jackson.core:jackson-core", version.ref = "jackson" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
+spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+spring-boot-test = { module = "org.springframework.boot:spring-boot-test" }
+spring-security-config = { module = "org.springframework.security:spring-security-config" }
+spring-security-web = { module = "org.springframework.security:spring-security-web" }
+spring-test = { module = "org.springframework:spring-test" }
+tomcat-embed-core = { module = "org.apache.tomcat.embed:tomcat-embed-core" }
 servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version.ref = "servlet" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
+bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }

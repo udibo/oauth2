@@ -13,6 +13,7 @@ import (
 	"time"
 )
 
+// Credential is a registered passkey.
 type Credential struct {
 	ID, UserID, RPID      string
 	PublicKey             []byte
@@ -23,19 +24,30 @@ type Credential struct {
 	CreatedAt             time.Time
 	LastUsedAt            *time.Time
 }
+
+// Challenge is a pending ceremony's challenge and what it is bound to.
 type Challenge struct {
 	Value, Kind, RPID, UserID, Session string
 	ExpiresAt                          time.Time
 }
+
+// ChallengeStore keeps pending ceremonies. Take must remove the challenge
+// atomically, so each is used once.
 type ChallengeStore interface {
 	Put(context.Context, string, Challenge) error
 	Take(context.Context, string) (*Challenge, error)
 }
+
+// AddResult is the outcome of Store.Add.
 type AddResult int
 
 const (
+	// Added reports a stored credential.
 	Added AddResult = iota + 1
+	// Duplicate reports a credential ID that already exists.
 	Duplicate
+	// LimitReached reports that the user already has the maximum number of
+	// passkeys.
 	LimitReached
 )
 
@@ -47,6 +59,8 @@ type Use struct {
 	BackedUp          bool
 	At                time.Time
 }
+
+// Store keeps passkeys. Add and RecordUse must be atomic.
 type Store interface {
 	List(ctx context.Context, user, rp string) ([]Credential, error)
 	Find(context.Context, string) (*Credential, error)
@@ -65,6 +79,7 @@ type MemoryStore struct {
 	challenges  map[string]Challenge
 }
 
+// NewMemoryStore returns an empty store.
 func NewMemoryStore(clock func() time.Time) (*MemoryStore, error) {
 	if clock == nil {
 		return nil, errors.New("missing passkey clock")
@@ -79,6 +94,9 @@ func clone(c Credential) Credential {
 	}
 	return c
 }
+
+// List returns the user's passkeys, oldest first. An empty rp includes every
+// relying party.
 func (s *MemoryStore) List(ctx context.Context, user, rp string) ([]Credential, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -99,6 +117,8 @@ func (s *MemoryStore) List(ctx context.Context, user, rp string) ([]Credential, 
 	})
 	return out, nil
 }
+
+// Find returns the credential id, or nil.
 func (s *MemoryStore) Find(ctx context.Context, id string) (*Credential, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -111,6 +131,8 @@ func (s *MemoryStore) Find(ctx context.Context, id string) (*Credential, error) 
 	}
 	return new(clone(c)), nil
 }
+
+// Add stores c unless its ID exists or its user already has limit passkeys.
 func (s *MemoryStore) Add(ctx context.Context, c Credential, limit int) (AddResult, error) {
 	if c.ID == "" || c.UserID == "" || c.RPID == "" || len(c.PublicKey) == 0 || limit < 1 {
 		return 0, errors.New("invalid passkey or limit")
@@ -135,6 +157,8 @@ func (s *MemoryStore) Add(ctx context.Context, c Credential, limit int) (AddResu
 	s.credentials[c.ID] = clone(c)
 	return Added, nil
 }
+
+// RecordUse implements Store.
 func (s *MemoryStore) RecordUse(ctx context.Context, id string, u Use) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,6 +182,8 @@ func credentialName(s string) string {
 	}
 	return string(name[:min(64, len(name))])
 }
+
+// Rename implements Store.
 func (s *MemoryStore) Rename(ctx context.Context, user, id, name string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -172,6 +198,8 @@ func (s *MemoryStore) Rename(ctx context.Context, user, id, name string) (bool, 
 	s.credentials[id] = c
 	return true, nil
 }
+
+// Remove implements Store.
 func (s *MemoryStore) Remove(ctx context.Context, user, id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -189,6 +217,7 @@ func (s *MemoryStore) Remove(ctx context.Context, user, id string) (bool, error)
 // when the store is full, so an insert does not scan every challenge.
 const memoryChallengeCap = 10000
 
+// Put implements ChallengeStore.
 func (s *MemoryStore) Put(ctx context.Context, id string, c Challenge) error {
 	if id == "" || c.Value == "" {
 		return errors.New("missing ceremony ID or challenge")
@@ -215,6 +244,8 @@ func (s *MemoryStore) Put(ctx context.Context, id string, c Challenge) error {
 	s.challenges[id] = c
 	return nil
 }
+
+// Take implements ChallengeStore.
 func (s *MemoryStore) Take(ctx context.Context, id string) (*Challenge, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

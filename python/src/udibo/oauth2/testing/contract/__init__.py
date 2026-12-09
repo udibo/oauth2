@@ -24,6 +24,7 @@ Race cases start concurrent tasks on one event loop.
 """
 
 from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS
+from udibo.oauth2.testing.contract.auth_request_storage import AuthRequestStorageContract
 from udibo.oauth2.testing.contract.authorization_code import (
     AuthorizationCodeServiceContract,
     AuthorizationCodeServices,
@@ -43,15 +44,37 @@ from udibo.oauth2.testing.contract.device_code_exchange import (
     DeviceCodeExchangeContract,
     DeviceCodeExchangeServices,
 )
+from udibo.oauth2.testing.contract.discovery_cache import DiscoveryCacheContract
+from udibo.oauth2.testing.contract.dpop_replay_store import DpopReplayStoreContract
 from udibo.oauth2.testing.contract.dpop_token_storage import (
     DpopTokenStorageContract,
     DpopTokenStorageServices,
 )
+from udibo.oauth2.testing.contract.identity_session import (
+    IdentitySessionContractState,
+    ListableSessionServiceContract,
+    RevocableSessionServiceContract,
+)
+from udibo.oauth2.testing.contract.identity_user_store import (
+    IdentityResetStep,
+    IdentityUserContractProfile,
+    IdentityUserStoreContract,
+)
+from udibo.oauth2.testing.contract.lockout_store import LockoutStoreContract
+from udibo.oauth2.testing.contract.mfa_store import MfaStoreContract
+from udibo.oauth2.testing.contract.otp_store import OtpStoreContract
+from udibo.oauth2.testing.contract.passkey_store import (
+    PasskeyChallengeStoreContract,
+    PasskeyStoreContract,
+)
+from udibo.oauth2.testing.contract.rate_limit_store import RateLimitStoreContract
 from udibo.oauth2.testing.contract.token_exchange import (
     TokenExchangeContract,
     TokenExchangeServices,
 )
+from udibo.oauth2.testing.contract.token_flow_store import TokenFlowStoreContract
 from udibo.oauth2.testing.contract.token_policy import TokenGeneratorContract, TokenPolicyContract
+from udibo.oauth2.testing.contract.token_reader import TokenReaderContract, TokenReaderFixture
 from udibo.oauth2.testing.contract.token_rotation import (
     TokenRotationBarriers,
     TokenRotationContract,
@@ -66,6 +89,7 @@ from udibo.oauth2.testing.contract.user import UserServiceContract
 
 __all__ = [
     "CONCURRENT_CALLERS",
+    "AuthRequestStorageContract",
     "AuthorizationCodeServiceContract",
     "AuthorizationCodeServices",
     "ClientServiceContract",
@@ -79,12 +103,29 @@ __all__ = [
     "DeviceCodeExchangeBarriers",
     "DeviceCodeExchangeContract",
     "DeviceCodeExchangeServices",
+    "DiscoveryCacheContract",
+    "DpopReplayStoreContract",
     "DpopTokenStorageContract",
     "DpopTokenStorageServices",
+    "IdentityResetStep",
+    "IdentitySessionContractState",
+    "IdentityUserContractProfile",
+    "IdentityUserStoreContract",
+    "ListableSessionServiceContract",
+    "LockoutStoreContract",
+    "MfaStoreContract",
+    "OtpStoreContract",
+    "PasskeyChallengeStoreContract",
+    "PasskeyStoreContract",
+    "RateLimitStoreContract",
+    "RevocableSessionServiceContract",
     "TokenExchangeContract",
     "TokenExchangeServices",
+    "TokenFlowStoreContract",
     "TokenGeneratorContract",
     "TokenPolicyContract",
+    "TokenReaderContract",
+    "TokenReaderFixture",
     "TokenRotationBarriers",
     "TokenRotationContract",
     "TokenRotationServices",

@@ -37,7 +37,7 @@ func TestSharedScenarios(t *testing.T) {
 		}
 		cmd := exec.CommandContext(t.Context(), "node", "node_modules/vitest/vitest.mjs", "run", "--project", project, "--testNamePattern", pattern, "--reporter=json", "--outputFile="+report)
 		cmd.Dir = "../../conformance/runner"
-		cmd.Env = append(os.Environ(), "CONFORMANCE_TARGET="+target, "CONFORMANCE_BFF_TARGET="+target, "CONFORMANCE_CLIENT_TARGET="+clientTarget, "CONFORMANCE_LANG=go")
+		cmd.Env = append(os.Environ(), "CONFORMANCE_TARGET="+target, "CONFORMANCE_BFF_TARGET="+target, "CONFORMANCE_IDENTITY_TARGET="+target, "CONFORMANCE_CLIENT_TARGET="+clientTarget, "CONFORMANCE_LANG=go")
 		out, runErr := cmd.CombinedOutput()
 		data, err := os.ReadFile(report)
 		if err != nil {
@@ -78,9 +78,10 @@ func TestSharedScenarios(t *testing.T) {
 	sharedDPoPResource(t, run)
 	sharedGoAuthorizationServer(t, run)
 	sharedBFF(t, run)
+	sharedIdentity(t, run)
 	const root = "../../conformance"
 	catalog := map[string]bool{}
-	for _, dir := range []string{"scenarios", "client-scenarios", "cross-scenarios", "bff-scenarios"} {
+	for _, dir := range []string{"scenarios", "client-scenarios", "cross-scenarios", "bff-scenarios", "identity-scenarios"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -122,6 +123,18 @@ func TestSharedScenarios(t *testing.T) {
 			t.Errorf("invalid ledger entry %s", g.ID)
 		}
 		ledger[g.ID] = true
+	}
+	if data, err = os.ReadFile(filepath.Join(root, "identity-exclusions/go.yaml")); err == nil {
+		var excluded []struct{ ID, Reason string }
+		if err = yaml.Unmarshal(data, &excluded); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range excluded {
+			if ledger[e.ID] || !catalog[e.ID] || strings.TrimSpace(e.Reason) == "" {
+				t.Errorf("invalid identity exclusion %s", e.ID)
+			}
+			ledger[e.ID] = true
+		}
 	}
 	for id := range passed {
 		if !catalog[id] {

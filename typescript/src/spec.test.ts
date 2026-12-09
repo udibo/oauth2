@@ -12,6 +12,10 @@ import {
 } from "./_error-headers.ts";
 import * as errors from "./errors.ts";
 import {
+  identityErrorStatus,
+  type IdentityErrorCode,
+} from "./identity/errors.ts";
+import {
   DEFAULT_PBKDF2_ITERATIONS,
   LEGACY_PBKDF2_ITERATIONS,
 } from "./identity/password.ts";
@@ -47,6 +51,8 @@ import {
   signJwt,
   StaticSigningKeyProvider,
 } from "./server/signing-keys.ts";
+import { ID_TOKEN_EXPIRY_LEEWAY_SECONDS } from "./identity/external/_shared.ts";
+import { ID_TOKEN_CLOCK_TOLERANCE_SECONDS } from "./client/_id-token.ts";
 import { TestPasskeyAuthenticator } from "./testing/passkey-authenticator.ts";
 import {
   basicAuthHeader,
@@ -245,6 +251,7 @@ describe("spec files", () => {
       "endpoints.yaml": ["endpoints"],
       "errors.yaml": ["errors", "responses"],
       "exchange.yaml": ["outcomes"],
+      "identity.yaml": ["defaults", "errors", "rules"],
       "expiry.yaml": ["cases", "rules", "scope"],
       "scope.yaml": ["cases", "rules"],
       "metadata.yaml": ["conditions", "fields", "grant_type_order"],
@@ -329,6 +336,40 @@ describe("spec files", () => {
       }
     }
   });
+});
+
+describe("TypeScript matches spec/identity.yaml", () => {
+  const spec = readSpec<{
+    errors: { code: string; status: number; retry_after: string }[];
+  }>("identity.yaml");
+  const codes: Record<IdentityErrorCode, true> = {
+    invalid_credentials: true,
+    invalid_token: true,
+    rate_limited: true,
+    weak_password: true,
+    identifier_taken: true,
+    email_not_verified: true,
+    mfa_not_enrolled: true,
+    mfa_already_enrolled: true,
+    passkey_limit_reached: true,
+    passkey_not_registered: true,
+    captcha_failed: true,
+    forbidden_origin: true,
+  };
+
+  it("has exactly the identity error codes", () => {
+    expect(Object.keys(codes).toSorted(byText)).toEqual(
+      spec.errors.map((entry) => entry.code).toSorted(byText),
+    );
+  });
+
+  for (const entry of spec.errors) {
+    it(`${entry.code} answers status ${entry.status}`, () => {
+      expect(identityErrorStatus(entry.code as IdentityErrorCode)).toBe(
+        entry.status,
+      );
+    });
+  }
 });
 
 describe("TypeScript matches spec/errors.yaml", () => {
@@ -591,6 +632,7 @@ describe("TypeScript matches spec/defaults.yaml", () => {
       "max_access_token_bytes",
       "resource_server_clock_skew",
       "jwks_token_reader_clock_skew",
+      "id_token_clock_tolerance",
       "realm",
       "discovery_cache_control",
       "jwks_cache_control",
@@ -652,6 +694,7 @@ describe("TypeScript matches spec/defaults.yaml", () => {
       max_id_token_bytes: DEFAULT_MAX_ID_TOKEN_BYTES,
       max_access_token_bytes: DEFAULT_MAX_ACCESS_TOKEN_BYTES,
       resource_server_clock_skew: resourceServer.clockSkewSeconds,
+      id_token_clock_tolerance: ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
       realm: resourceServer.realm,
     }).toEqual(
       Object.fromEntries(
@@ -665,9 +708,16 @@ describe("TypeScript matches spec/defaults.yaml", () => {
           "max_id_token_bytes",
           "max_access_token_bytes",
           "resource_server_clock_skew",
+          "id_token_clock_tolerance",
           "realm",
         ].map((name) => [name, specDefault(name)]),
       ),
+    );
+  });
+
+  it("uses one id_token clock tolerance in connectors and clients", () => {
+    expect(ID_TOKEN_CLOCK_TOLERANCE_SECONDS).toStrictEqual(
+      ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
     );
   });
 

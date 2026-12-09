@@ -6,8 +6,10 @@
 @SuppressWarnings("module")
 module com.udibo.oauth2.testing {
   requires transitive com.udibo.oauth2;
+  requires transitive com.udibo.oauth2.identity;
   requires transitive org.junit.jupiter.api;
   requires static transitive org.jspecify;
 
+  exports com.udibo.oauth2.testing;
   exports com.udibo.oauth2.testing.contract;
 }

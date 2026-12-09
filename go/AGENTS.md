@@ -14,6 +14,7 @@ This directory is the Go port of `@udibo/oauth2`, the module `github.com/udibo/o
 | `skills/udibo-oauth2-go` | The agent skill; the release job moves its version and pins |
 | `cmd/conformance-server`, `cmd/udibo-oauth2` | Conformance harness and the CLI |
 | `internal/secretflow` | Static check that no `Secret` reaches an interface conversion outside print paths |
+| `internal/doccheck` | Fails when an exported identifier in a public package has no doc comment |
 
 Read [`PORTING.md`](PORTING.md) before changing public API. [`EXPORTS.md`](EXPORTS.md) maps each TypeScript export to Go; regenerate it with `node scripts/export-map.ts`.
 
@@ -23,8 +24,10 @@ CI (`.github/workflows/go.yml`) runs these; run the ones your change reaches bef
 
 - `gofmt -l .` prints nothing, `go vet ./...` passes, and no executable is committed (build into `bin/` or `/tmp`).
 - `go test -race -json ./... | go run ./internal/contractcoverage`: every shared contract passes, with 0 untested.
+- `go run ./internal/coveragefloor <profile>` on a profile from `go test -coverpkg=<the public packages, as in go.yml> -coverprofile=<profile> ./...`: statement coverage per public package and in total stays at or above `coverage-floors.json`. Raise a floor when your tests raise a package; never lower one to merge.
 - `go test -tags=interop ./interop` after `pnpm --filter @udibo/oauth2 install` in `typescript/` and `pnpm install` in `conformance/runner/`: the shared scenario, client, BFF and tenant suites.
 - `node scripts/export-map.ts --check`.
+- `go run ./internal/doccheck`: every exported identifier in a public package has a doc comment.
 - `scripts/fuzz.sh 30`: every fuzz target.
 - Before a behavior change merges, run the differential runner against the TypeScript harness (`conformance/README.md`, "Diff two servers", with `--right-name go`) and turn each difference into a scenario and a fix.
 

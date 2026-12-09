@@ -1,3 +1,78 @@
+## [0.117.0](https://github.com/udibo/oauth2/compare/0.116.1...0.117.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** External sign-in connectors previously accepted ID tokens
+from the token endpoint without a signature check; they now verify them
+against the provider's JWKS, and a provider whose discovery document has no
+jwks_uri fails with configuration. A UserInfo address is now unverified
+unless UserInfo itself says email_verified: true, and a UserInfo response for
+another subject refuses the sign-in.
+
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Bug Fixes
+
+* **identity:** verify external ID token signatures and align claim checks ([#923](https://github.com/udibo/oauth2/issues/923)) ([e577237](https://github.com/udibo/oauth2/commit/e577237882df009c3cd6f881911ef815801cdc34))
+
+## [0.116.1](https://github.com/udibo/oauth2/compare/0.116.0...0.116.1) (2026-12-09)
+
+### Bug Fixes
+
+* **identity:** an empty sign-in identifier names no account ([#892](https://github.com/udibo/oauth2/issues/892)) ([12c3ff6](https://github.com/udibo/oauth2/commit/12c3ff6961dc99f9aa8dd38cba5a93a72db88f17))
+
+## [0.116.0](https://github.com/udibo/oauth2/compare/0.115.0...0.116.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **testing:** runTokenRotationContractTests (and the Rust, Go, Python
+and Java rotation contract suites) has a new case. A token store whose
+revoke can miss a rotation in flight (answering false before the
+rotated-out tombstone is visible, or removing a token a rotation has
+claimed while it still commits) now fails it.
+
+### Bug Fixes
+
+* **testing:** check that a revoke racing a rotation leaves the family revocable ([#875](https://github.com/udibo/oauth2/issues/875)) ([f195a09](https://github.com/udibo/oauth2/commit/f195a097f2c1ed080659f161c6613691537a47ff))
+
+## [0.115.0](https://github.com/udibo/oauth2/compare/0.114.10...0.115.0) (2026-12-09)
+
+### Features
+
+* **identity:** let tests inject the failed-sign-in floor's sleeper ([#868](https://github.com/udibo/oauth2/issues/868)) ([052461b](https://github.com/udibo/oauth2/commit/052461b6cb128092b9a93311bdc5bf2368cc1587)), closes [#863](https://github.com/udibo/oauth2/issues/863) [#863](https://github.com/udibo/oauth2/issues/863)
+
+## [0.114.10](https://github.com/udibo/oauth2/compare/0.114.9...0.114.10) (2026-12-09)
+
+### Bug Fixes
+
+* **jwks:** stop serving cached keys after 24 hours of failed refreshes ([#861](https://github.com/udibo/oauth2/issues/861)) ([56badc4](https://github.com/udibo/oauth2/commit/56badc458770c14fe92fcf69b2ff6a992a6ce062))
+* **identity:** verify passlib PBKDF2 hashes on import ([#852](https://github.com/udibo/oauth2/issues/852)) ([0fcd0f0](https://github.com/udibo/oauth2/commit/0fcd0f03c3e052b3ada3d59cf307e32122d0ef3b))
+
+## [0.114.9](https://github.com/udibo/oauth2/compare/0.114.8...0.114.9) (2026-12-08)
+
+### Bug Fixes
+
+* **server:** keep scp out of JWT access tokens built with user claims ([#848](https://github.com/udibo/oauth2/issues/848)) ([376bcbe](https://github.com/udibo/oauth2/commit/376bcbe8832dce2e7ac21bcb188d19a3c29be84a))
+
+## [0.114.8](https://github.com/udibo/oauth2/compare/0.114.7...0.114.8) (2026-12-08)
+
+### Bug Fixes
+
+* **adapters:** refuse a repeated Host header and a host name ending in a dot ([#845](https://github.com/udibo/oauth2/issues/845)) ([e5d51e6](https://github.com/udibo/oauth2/commit/e5d51e63db371546d1e834e32a1088750b22a0da))
+
+## [0.114.7](https://github.com/udibo/oauth2/compare/0.114.6...0.114.7) (2026-12-08)
+
+### Bug Fixes
+
+* **client:** keep no access token expiry for an expires_in that is not a positive number ([#840](https://github.com/udibo/oauth2/issues/840)) ([51694f5](https://github.com/udibo/oauth2/commit/51694f5453f275570633d2a542c3c490a67b84e4))
+
+## [0.114.6](https://github.com/udibo/oauth2/compare/0.114.5...0.114.6) (2026-12-08)
+
+### Bug Fixes
+
+* **identity:** accept current Django PBKDF2 iteration counts in imported hashes ([#836](https://github.com/udibo/oauth2/issues/836)) ([f7642d3](https://github.com/udibo/oauth2/commit/f7642d34909dbdfa073eb90c63c8071383fdfac7))
+
 ## [0.114.5](https://github.com/udibo/oauth2/compare/0.114.4...0.114.5) (2026-12-08)
 
 ### Bug Fixes

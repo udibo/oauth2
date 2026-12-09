@@ -10,11 +10,14 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/internal/jsonobject"
 )
 
+// OIDCOptions configures an OpenID Connect provider found by discovery from
+// Issuer.
 type OIDCOptions struct {
 	ID, DisplayName, Issuer, ClientID string
 	ClientSecret                      oauth2.Secret
@@ -25,6 +28,9 @@ type OIDCOptions struct {
 	// AllowCrossClientIdentity ignores azp while still checking the signature,
 	// issuer and audience. It supports providers with multiple related clients.
 	AllowCrossClientIdentity bool
+	// ClockTolerance is the leeway on the ID token's exp, iat and nbf. Zero
+	// selects oauth2.DefaultIDTokenClockTolerance.
+	ClockTolerance time.Duration
 }
 
 type oidcProvider struct {
@@ -32,6 +38,8 @@ type oidcProvider struct {
 	client *oauth2.DirectClient
 }
 
+// NewOIDCProvider requires an HTTPS issuer. It asks for openid, email and
+// profile when Scopes is nil.
 func NewOIDCProvider(o OIDCOptions) (Provider, error) {
 	if o.ID == "" {
 		o.ID = "oidc"
@@ -47,13 +55,14 @@ func NewOIDCProvider(o OIDCOptions) (Provider, error) {
 	if !httpsURL(o.Issuer) {
 		return nil, &Error{o.ID, Configuration, "configure an HTTPS OIDC issuer"}
 	}
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret, DiscoveryCache: o.DiscoveryCache, Clock: o.Clock, HTTPClient: &http.Client{Transport: o.Transport}})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret, DiscoveryCache: o.DiscoveryCache, Clock: o.Clock, HTTPClient: &http.Client{Transport: o.Transport}, IDTokenClockTolerance: o.ClockTolerance})
 	if err != nil {
 		return nil, &Error{o.ID, Configuration, "invalid OIDC client configuration"}
 	}
 	return &oidcProvider{o: o, client: c}, nil
 }
 
+// GoogleOptions configures NewGoogleProvider.
 type GoogleOptions struct {
 	ClientID                 string
 	ClientSecret             oauth2.Secret
@@ -62,11 +71,13 @@ type GoogleOptions struct {
 	DiscoveryCache           oauth2.DiscoveryCache
 	Transport                http.RoundTripper
 	AllowCrossClientIdentity bool
+	ClockTolerance           time.Duration
 }
 
+// NewGoogleProvider returns an OpenID Connect provider for Google accounts.
 func NewGoogleProvider(o GoogleOptions) (Provider, error) {
 	return NewOIDCProvider(OIDCOptions{ID: "google", DisplayName: "Google", Issuer: "https://accounts.google.com", ClientID: o.ClientID, ClientSecret: o.ClientSecret, Scopes: o.Scopes,
-		Clock: o.Clock, DiscoveryCache: o.DiscoveryCache, Transport: o.Transport, AllowCrossClientIdentity: o.AllowCrossClientIdentity})
+		Clock: o.Clock, DiscoveryCache: o.DiscoveryCache, Transport: o.Transport, AllowCrossClientIdentity: o.AllowCrossClientIdentity, ClockTolerance: o.ClockTolerance})
 }
 
 func (p *oidcProvider) Info() ProviderInfo {
@@ -155,19 +166,24 @@ func (p *oidcProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Prof
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if stringField(extra, "sub") == stringField(claims, "sub") {
-			// A replacement email needs its own verification assertion.
-			if stringField(extra, "email") == "" {
-				delete(extra, "email_verified")
+		if extra != nil {
+			if extra["sub"] == nil || stringField(extra, "sub") != stringField(claims, "sub") {
+				return nil, &Error{p.o.ID, ProviderError, "the UserInfo response describes another user"}
 			}
-			if extra["email"] != nil && stringField(extra, "email") != stringField(claims, "email") {
-				delete(claims, "email_verified")
-			}
-			// Keep the token's verified protocol claims authoritative.
-			for _, k := range []string{"iss", "aud", "azp", "exp", "iat", "nbf", "nonce", "sub", "at_hash", "auth_time", "acr", "amr", "sid", "events"} {
+			email, verified := extra["email"], extra["email_verified"]
+			for _, k := range []string{"email", "email_verified", "iss", "aud", "azp", "exp", "iat", "nbf", "nonce", "sub", "at_hash", "auth_time", "acr", "amr", "sid", "events"} {
 				delete(extra, k)
 			}
 			maps.Copy(claims, extra)
+			// email and email_verified come from one source as a pair.
+			if len(email) > 0 && email[0] == '"' {
+				claims["email"] = email
+				if verified == nil {
+					delete(claims, "email_verified")
+				} else {
+					claims["email_verified"] = verified
+				}
+			}
 		}
 	}
 	return &Profile{Provider: p.o.ID, Subject: stringField(claims, "sub"), Email: stringField(claims, "email"), EmailVerified: string(claims["email_verified"]) == "true",

@@ -17,6 +17,8 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 )
 
+// JWKSOptions configures a JWKSTokenReader. Clock, Audience and a client lookup
+// are required.
 type JWKSOptions struct {
 	Issuer, Audience, JWKSURL string
 	Lookup                    ModelLookup
@@ -38,6 +40,9 @@ type JWKSOptions struct {
 // DefaultJWKSClockSkew is the JWKS token reader's leeway on exp and nbf.
 const DefaultJWKSClockSkew = 30 * time.Second
 
+// JWKSTokenReader verifies JWT access tokens with keys fetched from the
+// issuer's JWKS endpoint. It refetches the key set, at most every 30 seconds,
+// when a token names an unknown key.
 type JWKSTokenReader struct {
 	options                         JWKSOptions
 	skew                            time.Duration
@@ -51,6 +56,12 @@ type JWKSTokenReader struct {
 // into an amplifier against the key endpoint.
 const unknownKeyRefetchInterval = 30 * time.Second
 
+// jwksMaxStale bounds how long after their fetch a key set kept by a failed
+// refetch may keep verifying, so a key the issuer has withdrawn stops being
+// trusted even while its key endpoint is unreachable.
+const jwksMaxStale = 24 * time.Hour
+
+// NewJWKSTokenReader checks o and returns a reader.
 func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 	if o.Clock == nil || (o.Lookup.Client == nil && o.Project.Client == nil) || o.Audience == "" {
 		return nil, errors.New("JWKS reader requires clock, client lookup and audience")
@@ -195,9 +206,15 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 	if err != nil || !canonicalCompactJWS(compact) {
 		return nil, nil
 	}
-	load := r.load
+	load := func(ctx context.Context) (cacheEntry, error) {
+		doc, err := r.load(ctx)
+		if err != nil {
+			return cacheEntry{}, err
+		}
+		return r.keys.fetchedEntry(doc), nil
+	}
 	for attempt := 0; attempt < 2; attempt++ {
-		entry, err := r.keys.Resolve(ctx, r.options.Issuer, load)
+		entry, err := r.keys.resolveEntry(ctx, r.options.Issuer, load)
 		if err != nil {
 			e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
 			return nil, e
@@ -216,14 +233,27 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 		r.keys.forget(r.options.Issuer, entry)
 		// A failed refetch keeps the known keys cached for another TTL, so
 		// tokens with unknown kids do not each start a fetch while the key
-		// endpoint is down.
-		previous := entry.Metadata
-		load = func(ctx context.Context) (json.RawMessage, error) {
-			fetched, err := r.load(ctx)
-			if err != nil && ctx.Err() == nil {
-				return previous, nil
+		// endpoint is down, but never past jwksMaxStale after their fetch.
+		load = func(ctx context.Context) (cacheEntry, error) {
+			doc, err := r.load(ctx)
+			if err == nil {
+				return r.keys.fetchedEntry(doc), nil
 			}
-			return fetched, err
+			if ctx.Err() != nil {
+				return cacheEntry{}, err
+			}
+			if entry.NeverExpires {
+				return entry, nil
+			}
+			if r.keys.now().Sub(entry.fetchedAt) > jwksMaxStale {
+				return cacheEntry{}, err
+			}
+			kept := r.keys.fetchedEntry(entry.Metadata)
+			kept.fetchedAt = entry.fetchedAt
+			if bound := entry.fetchedAt.Add(jwksMaxStale); kept.ExpiresAt.After(bound) {
+				kept.ExpiresAt = bound
+			}
+			return kept, nil
 		}
 	}
 	return nil, nil

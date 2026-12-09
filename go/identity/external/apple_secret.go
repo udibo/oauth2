@@ -18,11 +18,18 @@ import (
 )
 
 const (
-	AppleAudience                    = "https://appleid.apple.com"
-	MaxAppleClientSecretLifetime     = 15777000 * time.Second
+	// AppleAudience is the aud of an Apple client secret.
+	AppleAudience = "https://appleid.apple.com"
+	// MaxAppleClientSecretLifetime is the longest lifetime Apple accepts for a
+	// client secret, about six months.
+	MaxAppleClientSecretLifetime = 15777000 * time.Second
+	// DefaultAppleClientSecretLifetime is the client secret lifetime used when
+	// none is set, 180 days.
 	DefaultAppleClientSecretLifetime = 15552000 * time.Second
 )
 
+// AppleClientSecretOptions configures NewAppleClientSecretFactory with the
+// team, key and service IDs from the Apple developer account.
 type AppleClientSecretOptions struct {
 	TeamID, KeyID, ClientID string
 	// PrivateKey contains Apple's PKCS#8 .p8 PEM or its base64 body.
@@ -34,6 +41,8 @@ type AppleClientSecretOptions struct {
 	RenewBefore *time.Duration
 }
 
+// AppleClientSecretFactory returns a signed client secret for Apple's token
+// endpoint.
 type AppleClientSecretFactory func(context.Context) (string, error)
 
 // NewAppleClientSecretFactory validates the key and registration at startup.

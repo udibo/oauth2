@@ -1,0 +1,433 @@
+area: identity.mail
+# Emailed token flows: password reset, email verification and account
+# unlock. Delivery hooks write to the harness outbox; tokens appear only
+# there (HARNESS.md, "The outbox"). Mail goes to the address stored on the
+# account, never the submitted text. A request for a password reset answers
+# the same, held to the floor, whether the address is unknown, known, or
+# known with delivery or the token store failing.
+fragments:
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: alice, email: alice@example.com, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
+  held: &held { $at_least: 4000, $at_most: 5000 }
+  request-reset: &request-reset
+    call: request_password_reset
+    args: { email: alice@example.com }
+    capture: { token: outbox.0.token }
+    expect:
+      ok: {}
+      events: [{ type: password_reset.requested, email: alice@example.com, user_id: "${id}" }]
+      outbox:
+        - { kind: password_reset, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+3600000}" }
+  request-verification: &request-verification
+    call: request_email_verification
+    args: { user: "${id}", email: alice@example.com }
+    capture: { token: outbox.0.token }
+    expect:
+      ok: {}
+      events: [{ type: email_verification.requested, user_id: "${id}", email: alice@example.com }]
+      outbox:
+        - { kind: email_verification, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+86400000}" }
+
+scenarios:
+  - id: identity.mail.reset-sets-the-password-once
+    title: A reset link sets the new password once; the old password stops working and the link cannot be reused
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-reset
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+      - call: sign_in
+        args: { identifier: alice, password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: alice }]
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: wrong_password, user_id: "${id}" }]
+      - call: reset_password
+        args: { token: "${token}", password: yet another passphrase }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: password_reset.failed, reason: invalid_token }]
+          outbox: []
+
+  - id: identity.mail.reset-survives-a-failed-link-void
+    title: A reset whose voiding of the account's sign-in links fails still sets the new password
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-reset
+      - { faults: { token_store.delete_by_subject: { plain: true } } }
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+      - { faults: {} }
+      - call: sign_in
+        args: { identifier: alice, password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: alice }]
+
+  - id: identity.mail.reset-link-expires
+    title: A reset link past its lifetime is refused and changes nothing
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-reset
+      - clock: { advance_ms: 3600001 }
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: password_reset.failed, reason: invalid_token }]
+          outbox: []
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: alice }]
+
+  - id: identity.mail.reset-weak-password-keeps-the-link
+    title: A reset to a password the policy refuses answers weak_password and leaves the link usable
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-reset
+      - call: reset_password
+        args: { token: "${token}", password: "1234567" }
+        expect: { error: { code: weak_password, status: 422 }, events: [], outbox: [] }
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+
+  - id: identity.mail.reset-goes-to-the-stored-address
+    title: A reset requested with a padded address mails the address stored on the account
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - call: request_password_reset
+        args: { email: "  alice@example.com  " }
+        expect:
+          ok: {}
+          events: [{ type: password_reset.requested, email: alice@example.com, user_id: "${id}" }]
+          outbox:
+            - { kind: password_reset, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+3600000}" }
+
+  - id: identity.mail.reset-answers-every-account-the-same
+    title: A reset request answers the same, held to the floor, for an unknown address and for a known one whose delivery or token store fails
+    configure: { mail: {}, failed_sign_in_floor_ms: 5000 }
+    steps:
+      - same_answer:
+          call: request_password_reset
+          expect: { ok: {}, waited_ms: *held }
+          ignore: [events]
+          cases:
+            - name: unknown
+              steps: []
+              args: { email: nobody@example.com }
+              outbox: []
+              events: [{ type: password_reset.requested, email: nobody@example.com }]
+            - name: known
+              steps: [*sign-up]
+              args: { email: alice@example.com }
+              outbox:
+                - { kind: password_reset, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: { $type: number } }
+              events: [{ type: password_reset.requested, email: alice@example.com, user_id: "${id}" }]
+            - name: known, delivery failing
+              steps: [*sign-up, { faults: { delivery.send: { plain: true } } }]
+              args: { email: alice@example.com }
+              outbox: []
+              events:
+                - { type: delivery.failed, hook: { $type: string }, invalidated: true, error: { $type: string } }
+                - { type: password_reset.requested, email: alice@example.com, user_id: "${id}" }
+            - name: known, token store failing
+              steps: [*sign-up, { faults: { token_store.replace_pending: { plain: true, optional: true }, token_store.save: { plain: true, optional: true } } }]
+              args: { email: alice@example.com }
+              outbox: []
+              events: [{ type: credential_mint.failed, flow: password_reset, error: { $type: string } }]
+
+  - id: identity.mail.verification-needs-the-owners-session
+    title: A verification link verifies only for the session of the account it was minted for, stays unspent until then, and cannot be reused
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-verification
+      - call: verify_email
+        args: { token: "${token}", session_user: null }
+        expect: { ok: { status: sign-in-required }, events: [], outbox: [] }
+      - call: verify_email
+        args: { token: "${token}", session_user: someone-else }
+        expect: { ok: { status: wrong-account }, events: [], outbox: [] }
+      - call: users.get
+        args: { id: "${id}" }
+        expect: { ok: { verified: false } }
+      - call: verify_email
+        args: { token: "${token}", session_user: "${id}" }
+        expect:
+          ok: { status: success, user_id: "${id}", email: alice@example.com }
+          events: [{ type: email_verification.completed, user_id: "${id}", email: alice@example.com }]
+          outbox: []
+      - call: users.get
+        args: { id: "${id}" }
+        expect: { ok: { verified: true } }
+      - call: verify_email
+        args: { token: "${token}", session_user: "${id}" }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: email_verification.failed, reason: invalid }]
+          outbox: []
+
+  - id: identity.mail.verification-link-expires
+    title: A verification link past its lifetime answers expired and verifies nothing
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-verification
+      - clock: { advance_ms: 86400001 }
+      - call: verify_email
+        args: { token: "${token}", session_user: "${id}" }
+        expect:
+          ok: { status: expired }
+          events: [{ type: email_verification.failed, reason: expired }]
+          outbox: []
+      - call: users.get
+        args: { id: "${id}" }
+        expect: { ok: { verified: false } }
+
+  - id: identity.mail.unknown-token-is-invalid
+    title: A token that was never issued is invalid for every flow
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - call: verify_email
+        args: { token: never-issued, session_user: "${id}" }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: email_verification.failed, reason: invalid }]
+          outbox: []
+      - call: unlock_account
+        args: { token: never-issued }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: account_unlock.failed, reason: invalid }]
+          outbox: []
+      - call: reset_password
+        args: { token: never-issued, password: a brand new passphrase }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: password_reset.failed, reason: invalid_token }]
+          outbox: []
+
+  - id: identity.mail.unlock-clears-the-lock
+    title: An unlock link clears a lockout so the right password signs in again, once
+    configure: { mail: {}, lockout: { max_attempts: 1 } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: alice, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          events:
+            - { type: sign_in.failed, identifier: alice, reason: wrong_password, user_id: "${id}" }
+            - { type: lockout, user_id: "${id}", identifier: alice, failures: 1, enforced: true, locked_until_ms: { $type: number } }
+      - call: request_account_unlock
+        args: { user: "${id}", email: alice@example.com }
+        capture: { token: outbox.0.token }
+        expect:
+          ok: {}
+          events: [{ type: account_unlock.requested, user_id: "${id}", email: alice@example.com }]
+          outbox:
+            - { kind: account_unlock, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+3600000}" }
+      - call: unlock_account
+        args: { token: "${token}" }
+        expect:
+          ok: { status: success, user_id: "${id}" }
+          events: [{ type: account_unlock.completed, user_id: "${id}" }]
+          outbox: []
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: alice }]
+      - call: unlock_account
+        args: { token: "${token}" }
+        expect:
+          ok: { status: invalid }
+          events: [{ type: account_unlock.failed, reason: invalid }]
+          outbox: []
+
+
+
+  - id: identity.mail.new-reset-link-voids-the-old-one
+    title: Requesting a second reset link voids the first
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-reset
+      - call: request_password_reset
+        args: { email: alice@example.com }
+        capture: { second: outbox.0.token }
+        expect:
+          ok: {}
+          events: [{ type: password_reset.requested, email: alice@example.com, user_id: "${id}" }]
+          outbox:
+            - { kind: password_reset, to: alice@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+3600000}" }
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: password_reset.failed, reason: invalid_token }]
+          outbox: []
+      - call: reset_password
+        args: { token: "${second}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+
+  - id: identity.mail.reset-request-user-store-fails-closed
+    title: A reset request whose user-store lookup fails answers the store's error and mails nothing
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - { faults: { users.find_by_email: { plain: true } } }
+      - call: request_password_reset
+        args: { email: alice@example.com }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+
+  - id: identity.mail.reset-address-lookup-failure-sends-nothing
+    title: A reset request whose stored-address lookup fails answers as usual, reports credential_mint.failed, and mails nothing
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - { faults: { users.email_of: { plain: true } } }
+      - call: request_password_reset
+        args: { email: alice@example.com }
+        expect:
+          ok: {}
+          events: [{ type: credential_mint.failed, flow: password_reset, error: { $type: string } }]
+          outbox: []
+
+  - id: identity.mail.reset-token-store-read-fails-closed
+    title: A reset whose token lookup fails answers the store's error and leaves the link usable
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-reset
+      - { faults: { token_store.get: { plain: true } } }
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+      - { faults: {} }
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+
+  - id: identity.mail.reset-credential-write-failure
+    title: A reset whose password write fails spends the link, reports credential_write_failed, and keeps the old password
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-reset
+      - { faults: { users.reset_credential: { plain: true } } }
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          error: { code: unexpected }
+          events: [{ type: password_reset.failed, reason: credential_write_failed, user_id: "${id}" }]
+          outbox: []
+      - { faults: {} }
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: alice }]
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: password_reset.failed, reason: invalid_token }]
+          outbox: []
+
+  - id: identity.mail.verification-store-failure-keeps-the-link
+    title: A verification whose user-store write fails answers the store's error and the same link verifies on retry
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-verification
+      - { faults: { users.mark_email_verified: { plain: true } } }
+      - call: verify_email
+        args: { token: "${token}", session_user: "${id}" }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+      - { faults: {} }
+      - call: verify_email
+        args: { token: "${token}", session_user: "${id}" }
+        expect:
+          ok: { status: success, user_id: "${id}", email: alice@example.com }
+          events: [{ type: email_verification.completed, user_id: "${id}", email: alice@example.com }]
+          outbox: []
+
+  - id: identity.mail.verification-spend-failure
+    title: A verification whose token spend fails answers the store's error
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - *request-verification
+      - { faults: { token_store.mark_consumed: { plain: true } } }
+      - call: verify_email
+        args: { token: "${token}", session_user: "${id}" }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+
+  - id: identity.mail.verification-delivery-failure
+    title: A verification request whose delivery fails still answers, reports delivery.failed, and leaves no live link
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - { faults: { delivery.send: { plain: true } } }
+      - call: request_email_verification
+        args: { user: "${id}", email: alice@example.com }
+        expect:
+          ok: {}
+          events:
+            - { type: delivery.failed, hook: { $type: string }, invalidated: true, error: { $type: string } }
+            - { type: email_verification.requested, user_id: "${id}", email: alice@example.com }
+          outbox: []
+
+  - id: identity.mail.verification-token-store-fails-closed
+    title: A verification request whose token store fails answers the store's error and mails nothing
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - { faults: { token_store.replace_pending: { plain: true, optional: true }, token_store.save: { plain: true, optional: true } } }
+      - call: request_email_verification
+        args: { user: "${id}", email: alice@example.com }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }
+
+  - id: identity.mail.needs-mail-configured
+    title: Without token storage and delivery, a mail flow fails instead of pretending to send
+    configure: {}
+    steps:
+      - *sign-up
+      - call: request_password_reset
+        args: { email: alice@example.com }
+        expect: { error: { code: unexpected }, events: [], outbox: [] }

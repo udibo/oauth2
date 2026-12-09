@@ -15,12 +15,17 @@ import (
 )
 
 const (
+	// PurposeEmailVerification is the purpose of email verification tokens.
 	PurposeEmailVerification = "email-verification"
-	PurposePasswordReset     = "password-reset"
-	PurposeAccountUnlock     = "account-unlock"
-	PurposeSignIn            = "signin"
+	// PurposePasswordReset is the purpose of password reset tokens.
+	PurposePasswordReset = "password-reset"
+	// PurposeAccountUnlock is the purpose of account unlock tokens.
+	PurposeAccountUnlock = "account-unlock"
+	// PurposeSignIn is the purpose of sign-in link tokens.
+	PurposeSignIn = "signin"
 )
 
+// TokenFlowRecord is a stored one-time token. Only the token's hash is kept.
 type TokenFlowRecord struct {
 	TokenHash, Purpose, Subject string
 	Data                        map[string]json.RawMessage
@@ -38,26 +43,38 @@ type TokenFlowStore interface {
 	ReplacePending(context.Context, TokenFlowRecord) error
 }
 
+// TokenFlow issues and checks one-time tokens for emailed links.
 type TokenFlow struct {
 	Store TokenFlowStore
 	Clock func() time.Time
 }
+
+// TokenOptions describes a token to create. Purpose, Subject and a positive
+// Lifetime are required.
 type TokenOptions struct {
 	Purpose, Subject string
 	Data             map[string]json.RawMessage
 	Lifetime         time.Duration
 	ReplacePending   bool
 }
+
+// CreatedToken is a new token, to put in a link, and its expiry.
 type CreatedToken struct {
 	Token     oauth2.Secret
 	ExpiresAt time.Time
 }
+
+// TokenStatus is the result of checking a one-time token.
 type TokenStatus string
 
 const (
-	TokenValid    TokenStatus = "valid"
-	TokenInvalid  TokenStatus = "invalid"
-	TokenExpired  TokenStatus = "expired"
+	// TokenValid reports a usable token.
+	TokenValid TokenStatus = "valid"
+	// TokenInvalid reports an unknown token or one for another purpose.
+	TokenInvalid TokenStatus = "invalid"
+	// TokenExpired reports a token past its lifetime.
+	TokenExpired TokenStatus = "expired"
+	// TokenConsumed reports a token already spent.
 	TokenConsumed TokenStatus = "consumed"
 )
 
@@ -71,6 +88,7 @@ func flowDigest(value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// Create issues a random token and stores its hash.
 func (f TokenFlow) Create(ctx context.Context, o TokenOptions) (CreatedToken, error) {
 	if f.Store == nil || f.Clock == nil || o.Purpose == "" || o.Subject == "" || o.Lifetime <= 0 {
 		return CreatedToken{}, errors.New("invalid token flow options")
@@ -139,6 +157,8 @@ type MemoryTokenFlowStore struct {
 	records map[string]TokenFlowRecord
 }
 
+// NewMemoryTokenFlowStore returns a process-local TokenFlowStore for
+// development and tests.
 func NewMemoryTokenFlowStore() *MemoryTokenFlowStore {
 	return &MemoryTokenFlowStore{records: make(map[string]TokenFlowRecord)}
 }
@@ -174,12 +194,19 @@ func (s *MemoryTokenFlowStore) put(ctx context.Context, r TokenFlowRecord, repla
 	s.records[r.TokenHash] = cloneFlow(r)
 	return nil
 }
+
+// Save stores r, refusing a hash that already exists.
 func (s *MemoryTokenFlowStore) Save(ctx context.Context, r TokenFlowRecord) error {
 	return s.put(ctx, r, false)
 }
+
+// ReplacePending stores r and removes the subject's other unspent tokens for
+// the same purpose.
 func (s *MemoryTokenFlowStore) ReplacePending(ctx context.Context, r TokenFlowRecord) error {
 	return s.put(ctx, r, true)
 }
+
+// Get returns the record for hash, or nil.
 func (s *MemoryTokenFlowStore) Get(ctx context.Context, hash string) (*TokenFlowRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -193,6 +220,9 @@ func (s *MemoryTokenFlowStore) Get(ctx context.Context, hash string) (*TokenFlow
 	r = cloneFlow(r)
 	return &r, nil
 }
+
+// MarkConsumed spends hash once. It reports false when it was already spent or
+// unknown.
 func (s *MemoryTokenFlowStore) MarkConsumed(ctx context.Context, hash string, at time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -214,6 +244,8 @@ func (s *MemoryTokenFlowStore) deletePending(purpose, subject string) {
 		}
 	}
 }
+
+// DeleteBySubject removes every token of purpose for subject.
 func (s *MemoryTokenFlowStore) DeleteBySubject(ctx context.Context, purpose, subject string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

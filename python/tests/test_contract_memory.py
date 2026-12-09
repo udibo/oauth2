@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from tests import _sqlite_stores
 from tests._locking_stores import (
@@ -11,12 +11,22 @@ from tests._locking_stores import (
     locking_device_code_exchange_services,
     locking_rotation_services,
 )
-from udibo.oauth2 import Client, User
-from udibo.oauth2.clock import Clock
+from udibo.oauth2 import Client, Secret, Token, User
+from udibo.oauth2.client import (
+    AuthRequestStorage,
+    DiscoveryCache,
+    MemoryAuthRequestStorage,
+    MemoryDiscoveryCache,
+)
+from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
+from udibo.oauth2.scope import Scope
 from udibo.oauth2.server import (
     ClientService,
+    DpopReplayStore,
+    MemoryDpopReplayStore,
     TokenGenerator,
     TokenPolicy,
+    TokenTypeHint,
     UserService,
     default_token_policy,
     opaque_token_generator,
@@ -32,6 +42,7 @@ from udibo.oauth2.testing import (
 from udibo.oauth2.testing.contract import (
     AuthorizationCodeServiceContract,
     AuthorizationCodeServices,
+    AuthRequestStorageContract,
     ClientServiceContract,
     ClientServices,
     CodeExchangeBarriers,
@@ -42,12 +53,16 @@ from udibo.oauth2.testing.contract import (
     DeviceCodeExchangeBarriers,
     DeviceCodeExchangeContract,
     DeviceCodeExchangeServices,
+    DiscoveryCacheContract,
+    DpopReplayStoreContract,
     DpopTokenStorageContract,
     DpopTokenStorageServices,
     TokenExchangeContract,
     TokenExchangeServices,
     TokenGeneratorContract,
     TokenPolicyContract,
+    TokenReaderContract,
+    TokenReaderFixture,
     TokenRotationBarriers,
     TokenRotationContract,
     TokenRotationServices,
@@ -302,3 +317,65 @@ class TestSqliteTokenRotation(_MemoryRegistration, TokenRotationContract[Client,
 
     async def close_handle(self, services: TokenRotationServices[Client, User]) -> None:
         _sqlite_stores.close(services)
+
+
+class TestMemoryDiscoveryCache(DiscoveryCacheContract):
+    async def make_cache(self) -> DiscoveryCache:
+        return MemoryDiscoveryCache()
+
+
+class TestMemoryTokenReader(TokenReaderContract[Client, User]):
+    """MemoryTokenStore as a reader: a saved token, plus unknown, revoked and empty ones."""
+
+    async def make_fixture(self) -> TokenReaderFixture[Client, User]:
+        users, clients = _services()
+        user, client = User(id="user-1", username="user-1"), Client(id="client-1")
+        await users.add(user, "pw")
+        await clients.add(client)
+        store = MemoryTokenStore[Client, User](client_service=clients, user_service=users)
+        later = SYSTEM_CLOCK.now() + timedelta(hours=1)
+        valid, revoked = "valid-access-token", "revoked-access-token"
+        for value in (valid, revoked):
+            await store.save(
+                Token(
+                    access_token=Secret(value),
+                    access_token_expires_at=later,
+                    client=client,
+                    user=user,
+                    scope=Scope("read write"),
+                )
+            )
+        await store.revoke(revoked, TokenTypeHint.ACCESS_TOKEN)
+        return TokenReaderFixture(
+            reader=store,
+            valid_access_token=valid,
+            client_id="client-1",
+            user_id="user-1",
+            scope="read write",
+            invalid_access_tokens=("unknown-access-token", revoked, ""),
+        )
+
+
+class TestMemoryAuthRequestStorage(AuthRequestStorageContract):
+    async def make_store(self) -> AuthRequestStorage:
+        return MemoryAuthRequestStorage()
+
+
+class TestSqliteAuthRequestStorage(AuthRequestStorageContract):
+    """A store shared by every user, reached through a connection per call."""
+
+    clear_scope: ClassVar[Literal["all", "scoped"]] = "scoped"
+
+    async def make_store(self) -> AuthRequestStorage:
+        return _sqlite_stores.auth_request_storage()
+
+    async def open_handle(self, store: AuthRequestStorage) -> AuthRequestStorage:
+        return _sqlite_stores.open_auth_request_handle(store)
+
+    async def close_handle(self, store: AuthRequestStorage) -> None:
+        _sqlite_stores.close_auth_request_handle(store)
+
+
+class TestMemoryDpopReplayStore(DpopReplayStoreContract):
+    async def make_store(self) -> DpopReplayStore:
+        return MemoryDpopReplayStore()

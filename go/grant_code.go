@@ -89,6 +89,8 @@ type ConsentResult struct {
 	Interaction http.Handler
 }
 
+// AuthorizationCodeGrant serves the authorization endpoint and redeems its
+// codes at the token endpoint.
 type AuthorizationCodeGrant struct {
 	GrantSettings
 	ResourcePolicy ResourcePolicy
@@ -112,6 +114,7 @@ type AuthorizationCodeGrant struct {
 	Approve func(context.Context, *http.Request, AuthorizationPrompt) (AuthorizationApproval, error)
 }
 
+// GrantType returns AuthorizationCodeGrantType.
 func (AuthorizationCodeGrant) GrantType() GrantType { return AuthorizationCodeGrantType }
 
 // SatisfiesAuthenticationRequest checks the evidence for prompt=login and
@@ -584,6 +587,8 @@ func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code Authori
 	return &code, nil
 }
 
+// Exchange redeems an authorization code, checking the client, redirect URI and
+// PKCE verifier.
 func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	store := s.AuthorizationCodes
 	value := r.Form.Get("code")

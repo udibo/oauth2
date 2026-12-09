@@ -23,10 +23,33 @@ import { ExternalAuthError } from "./errors.ts";
 export { PROVIDER_TEXT_MAX_LENGTH, sanitizeProviderText };
 
 /**
- * Clock-skew allowance, in seconds, when checking an id_token's `exp` claim.
- * The default for {@link assertIdTokenClaims}.
+ * Clock tolerance, in seconds, when checking an id_token's `exp`, `nbf` and
+ * `iat` claims (`id_token_clock_tolerance` in `spec/defaults.yaml`). The
+ * default for {@link assertIdTokenClaims}.
  */
 export const ID_TOKEN_EXPIRY_LEEWAY_SECONDS = 120;
+
+/**
+ * Returns the configured id_token clock tolerance, or the default.
+ *
+ * @throws {ExternalAuthError} `configuration` unless the value is a finite,
+ *   non-negative number of seconds.
+ */
+export function idTokenClockTolerance(
+  provider: string,
+  seconds: number | undefined,
+): number {
+  if (seconds === undefined) return ID_TOKEN_EXPIRY_LEEWAY_SECONDS;
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+    throw new ExternalAuthError(
+      provider,
+      "configuration",
+      `clockToleranceSeconds must be a finite, non-negative number of ` +
+        `seconds (got ${String(seconds)}).`,
+    );
+  }
+  return seconds;
+}
 
 /**
  * Renders a thrown value for an error message, unwrapping an OAuth2 error into
@@ -194,11 +217,11 @@ export interface IdTokenClaimsInput {
   /** How to check `azp`. Defaults to `"conditional"`. */
   azp?: AzpPolicy;
   /**
-   * Clock-skew allowance for `exp`, in seconds. Defaults to
-   * {@link ID_TOKEN_EXPIRY_LEEWAY_SECONDS}.
+   * Clock-skew allowance for `exp`, `nbf` and a future `iat`, in seconds.
+   * Defaults to {@link ID_TOKEN_EXPIRY_LEEWAY_SECONDS}.
    */
   leewaySeconds?: number;
-  /** The current time in epoch milliseconds, for the `exp` check. */
+  /** The current time in epoch milliseconds, for the time checks. */
   now: number;
 }
 
@@ -270,6 +293,22 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
       `id_token is expired or has no "exp" claim (exp=${quoteProviderValue(exp)}) — reject per OpenID Connect Core §3.1.3.7. Ask the user to start ` +
         `again.`,
     );
+  }
+  const nowSeconds = Math.floor(input.now / 1000);
+  for (const name of ["iat", "nbf"] as const) {
+    const value = claims[name];
+    if (
+      value !== undefined &&
+      !(typeof value === "number" && value <= nowSeconds + leewaySeconds)
+    ) {
+      throw new ExternalAuthError(
+        provider,
+        "provider_error",
+        `id_token "${name}" (${quoteProviderValue(value)}) is not a time at ` +
+          `or before now plus ${leewaySeconds}s of clock tolerance — the ` +
+          `provider's clock is wrong, or the token is not valid yet.`,
+      );
+    }
   }
   if (
     expectedNonce !== undefined &&

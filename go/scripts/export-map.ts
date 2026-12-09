@@ -262,7 +262,7 @@ const implemented: Record<string, string> = {
   IdentityEvent: "identity.IdentityEvent, identity.MFAEvent and passkey.Event", IdentityEventHook: "identity.IdentityEventHook and the service-specific OnEvent hooks",
   SignInFailureReason: "identity.FailureReason", SignInCodeFailureReason: "identity.FailureReason",
   IdentityRateLimiters: "identity.ServiceOptions.SignInLimiter and the five identity.MailOptions limiters",
-  VerifyEmailResult: "identity.VerifiedEmail and identity.AccountError", AccountLockout: "identity.AccountLockoutPolicy",
+  VerifyEmailResult: "identity.VerifyEmailResult", AccountLockout: "identity.AccountLockoutPolicy",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
   EndSessionContext: "LogoutRequest and *http.Request", EndSessionResult: "LogoutResult", EndSessionFn: "EndSessionHandler",
   TokenExchangeContext: "TokenExchangeContext", TokenExchangeGrantServices: "ServerServices",

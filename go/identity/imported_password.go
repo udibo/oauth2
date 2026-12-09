@@ -36,7 +36,7 @@ func VerifyImportedPassword(ctx context.Context, password, encoded string) (bool
 		}
 		// bcrypt counts UTF-8 bytes, including when the boundary splits a rune.
 		match = bcrypt.CompareHashAndPassword([]byte(encoded), []byte(password[:min(72, len(password))])) == nil
-	case strings.HasPrefix(encoded, "pbkdf2_"), strings.HasPrefix(encoded, "$pbkdf2-"):
+	case strings.HasPrefix(encoded, "pbkdf2_"), strings.HasPrefix(encoded, "$pbkdf2-"), strings.HasPrefix(encoded, "$pbkdf2$"):
 		return (PBKDF2Verifier{}).Verify(ctx, password, encoded)
 	case Argon2Verifier.CanVerify(encoded):
 		match = verifyArgon2(password, encoded)
@@ -77,12 +77,18 @@ func verifyScrypt(password, encoded string) bool {
 type ImportedHashVerifier string
 
 const (
+	// Argon2Verifier verifies argon2d, argon2i and argon2id PHC hashes.
 	Argon2Verifier ImportedHashVerifier = "argon2"
+	// BcryptVerifier verifies $2a$, $2b$ and $2y$ bcrypt hashes.
 	BcryptVerifier ImportedHashVerifier = "bcrypt"
+	// ScryptVerifier verifies $scrypt$ PHC hashes.
 	ScryptVerifier ImportedHashVerifier = "scrypt"
 )
 
+// ID returns the verifier name.
 func (v ImportedHashVerifier) ID() string { return string(v) }
+
+// CanVerify reports whether encoded is in this verifier's format.
 func (v ImportedHashVerifier) CanVerify(encoded string) bool {
 	switch v {
 	case Argon2Verifier:
@@ -95,6 +101,8 @@ func (v ImportedHashVerifier) CanVerify(encoded string) bool {
 		return false
 	}
 }
+
+// Verify checks password against encoded in constant time.
 func (v ImportedHashVerifier) Verify(ctx context.Context, password, encoded string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err

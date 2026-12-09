@@ -11,6 +11,12 @@ const config: ViteUserConfig = defineConfig({
       reporter: ["text-summary", "lcov"],
       include: ["src/**/*.ts", "src/**/*.tsx"],
       exclude: ["**/*.test.ts", "**/*.test.tsx", "**/_test_*", "**/*.e2e.ts"],
+      thresholds: {
+        statements: 97.3,
+        branches: 93.9,
+        functions: 97.1,
+        lines: 98.1,
+      },
     },
     projects: [
       "examples/hono/*",

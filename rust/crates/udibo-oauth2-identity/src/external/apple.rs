@@ -10,20 +10,20 @@
 //! the callback route's job, since only it sees the form body.
 
 use std::fmt;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 use udibo_oauth2::clock::{Clock, SystemClock};
-use udibo_oauth2::crypto::{PublicKeyAlgorithm, VerifyingKey, base64url_decode_canonical};
 use udibo_oauth2::transport::HttpClient;
 
 use super::apple_client_secret::{
     AppleClientSecretFactory, AppleClientSecretOptions, AppleClientSecretSource,
 };
+use super::id_token_keys::ProviderKeySet;
 use super::shared::{
-    AzpPolicy, ID_TOKEN_EXPIRY_LEEWAY, IdTokenClaims, assert_authorization_response_issuer,
-    assert_id_token_claims, describe, get, quote_provider_value, read_failed, with_query_params,
+    AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims,
+    assert_authorization_response_issuer, assert_id_token_claims, with_query_params,
 };
 use super::token_exchange::{TokenExchange, run_token_exchange};
 use super::{
@@ -36,25 +36,15 @@ const APPLE_ISSUER: &str = "https://appleid.apple.com";
 const APPLE_AUTHORIZE_URL: &str = "https://appleid.apple.com/auth/authorize";
 const APPLE_TOKEN_URL: &str = "https://appleid.apple.com/auth/token";
 const APPLE_JWKS_URL: &str = "https://appleid.apple.com/auth/keys";
-const APPLE_JWKS_SOURCE: &str = "Apple's JWKS endpoint";
-
-/// How long a fetched JWKS is reused before it is fetched again.
-const JWKS_CACHE_TTL: Duration = Duration::from_secs(60 * 60);
-
-type Jwks = Arc<Vec<Map<String, Value>>>;
-
-const SIGNATURE_NOT_VERIFIED: &str = "Apple id_token signature did not verify against Apple's \
-                                      JWKS — the token is forged, corrupted, or signed by an \
-                                      unpublished key.";
-
 /// The Sign in with Apple connector (id `apple`, scopes `name email`).
 ///
 /// Any requested scope adds `response_mode=form_post`. The code is
 /// redeemed at Apple's token endpoint with the client-secret JWT (by default
 /// cached and signed again an hour before it expires), and the `id_token`'s
-/// RS256 signature is verified against Apple's published keys before its
-/// claims are checked (`iss`, `aud`, `azp`, `exp`, and `nonce` when one was
-/// sent). A callback `iss` (RFC 9207) other than `https://appleid.apple.com`
+/// RS256 signature is verified against Apple's published keys (an unknown
+/// `kid` fetches them again at most once every 30 seconds) before its
+/// claims are checked (`iss`, `aud`, `azp`, `exp`, `nbf` and `iat` with
+/// 120 seconds of clock tolerance, and `nonce` when one was sent). A callback `iss` (RFC 9207) other than `https://appleid.apple.com`
 /// is refused before the code is redeemed; Apple does not advertise the
 /// parameter, so a callback without one is accepted. `email_verified` is
 /// true when Apple's claim is `true` or `"true"`; private-relay addresses are
@@ -90,7 +80,8 @@ pub struct AppleProvider {
     default_scopes: Vec<String>,
     http: Arc<dyn HttpClient>,
     clock: Arc<dyn Clock>,
-    jwks: Mutex<Option<(Jwks, SystemTime)>>,
+    clock_tolerance: Duration,
+    key_set: ProviderKeySet,
 }
 
 impl fmt::Debug for AppleProvider {
@@ -121,20 +112,6 @@ fn token_error_hint(error: Option<&str>) -> String {
         }
     }
     .to_owned()
-}
-
-fn decode_json(segment: &str, what: &str) -> Result<Map<String, Value>, ExternalAuthError> {
-    let fail = |problem: String| {
-        provider_error(format!(
-            "Apple {what} was not valid base64url JSON ({problem})."
-        ))
-    };
-    let bytes = base64url_decode_canonical(segment).map_err(|error| fail(describe(&error)))?;
-    match serde_json::from_slice::<Value>(&bytes) {
-        Ok(Value::Object(object)) => Ok(object),
-        Ok(_) => Err(fail("not a JSON object".to_owned())),
-        Err(error) => Err(fail(describe(&error))),
-    }
 }
 
 fn is_apple_true(value: Option<&Value>) -> bool {
@@ -185,9 +162,17 @@ impl AppleProvider {
             client_id: client_id.into(),
             client_secret,
             default_scopes: vec!["name".to_owned(), "email".to_owned()],
+            key_set: ProviderKeySet::new(
+                APPLE_ID,
+                "Apple",
+                Arc::clone(&http),
+                Arc::new(SystemClock),
+            )
+            .with_algorithms(&["RS256"])
+            .requiring_kid(),
             http,
             clock: Arc::new(SystemClock),
-            jwks: Mutex::new(None),
+            clock_tolerance: DEFAULT_ID_TOKEN_CLOCK_TOLERANCE,
         }
     }
 
@@ -202,7 +187,16 @@ impl AppleProvider {
     /// Defaults to [`SystemClock`]; [`new`](Self::new) takes the key's.
     #[must_use]
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.key_set.set_clock(Arc::clone(&clock));
         self.clock = clock;
+        self
+    }
+
+    /// The clock tolerance for the `id_token`'s `exp`, `nbf` and `iat`.
+    /// Defaults to [`DEFAULT_ID_TOKEN_CLOCK_TOLERANCE`].
+    #[must_use]
+    pub fn with_clock_tolerance(mut self, tolerance: Duration) -> Self {
+        self.clock_tolerance = tolerance;
         self
     }
 
@@ -235,121 +229,12 @@ impl AppleProvider {
         Ok(result.value)
     }
 
-    fn cached_jwks(&self) -> Option<Jwks> {
-        let cache = self
-            .jwks
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let (keys, fetched_at) = cache.as_ref()?;
-        let age = self
-            .clock
-            .now()
-            .duration_since(*fetched_at)
-            .unwrap_or_default();
-        (age < JWKS_CACHE_TTL).then(|| Arc::clone(keys))
-    }
-
-    async fn load_jwks(&self, refresh: bool) -> Result<Jwks, ExternalAuthError> {
-        if !refresh && let Some(keys) = self.cached_jwks() {
-            return Ok(keys);
-        }
-        let response = get(
-            self.http.as_ref(),
-            APPLE_JWKS_URL,
-            &[("accept", "application/json")],
-        )
-        .await
-        .map_err(|error| read_failed(APPLE_ID, APPLE_JWKS_SOURCE, error))?;
-        if !response.status().is_success() {
-            return Err(provider_error(format!(
-                "Apple's JWKS endpoint responded with HTTP {}.",
-                response.status().as_u16()
-            )));
-        }
-        let document: Value = serde_json::from_slice(response.body()).map_err(|error| {
-            provider_error(format!(
-                "Apple's JWKS endpoint returned invalid JSON ({}).",
-                describe(&error)
-            ))
-            .with_source(error)
-        })?;
-        let Some(Value::Array(keys)) = document.get("keys") else {
-            return Err(provider_error(
-                "Apple's JWKS endpoint returned no \"keys\" array.",
-            ));
-        };
-        let keys: Jwks = Arc::new(keys.iter().filter_map(Value::as_object).cloned().collect());
-        *self
-            .jwks
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            Some((Arc::clone(&keys), self.clock.now()));
-        Ok(keys)
-    }
-
-    /// The JWKS key with `kid`, fetching the JWKS again once when the cached
-    /// one has none (Apple rotated its keys).
-    async fn verification_key(&self, kid: &str) -> Result<Map<String, Value>, ExternalAuthError> {
-        let pick = |keys: &[Map<String, Value>]| {
-            keys.iter()
-                .find(|key| key.get("kid").and_then(Value::as_str) == Some(kid))
-                .cloned()
-        };
-        if let Some(key) = pick(&self.load_jwks(false).await?) {
-            return Ok(key);
-        }
-        pick(&self.load_jwks(true).await?).ok_or_else(|| {
-            provider_error(format!(
-                "Apple's JWKS has no key with kid \"{}\" — the id_token was signed by a key \
-                 Apple no longer publishes.",
-                quote_provider_value(Some(&Value::String(kid.to_owned())))
-            ))
-        })
-    }
-
     async fn verify_id_token(
         &self,
         id_token: &str,
         expected_nonce: Option<&str>,
     ) -> Result<Map<String, Value>, ExternalAuthError> {
-        let parts: Vec<&str> = id_token.split('.').collect();
-        let [header, payload, signature] = parts.as_slice() else {
-            return Err(provider_error(
-                "Apple returned a malformed id_token (expected three segments).",
-            ));
-        };
-        let header_claims = decode_json(header, "id_token header")?;
-        let alg = header_claims.get("alg");
-        if alg.and_then(Value::as_str) != Some("RS256") {
-            return Err(provider_error(format!(
-                "Apple id_token is signed with \"{}\", expected RS256.",
-                quote_provider_value(alg)
-            )));
-        }
-        let Some(kid) = header_claims
-            .get("kid")
-            .and_then(Value::as_str)
-            .filter(|kid| !kid.is_empty())
-        else {
-            return Err(provider_error(
-                "Apple id_token header has no \"kid\" — refusing to bind it to an arbitrary JWKS \
-                 key. Apple always sets \"kid\" on a real token.",
-            ));
-        };
-        let jwk = self.verification_key(kid).await?;
-        let key = VerifyingKey::from_jwk(PublicKeyAlgorithm::Rs256, &jwk).map_err(|error| {
-            provider_error(format!(
-                "Apple's signing key could not be imported ({}).",
-                describe(&error)
-            ))
-            .with_source(error)
-        })?;
-        let signature = base64url_decode_canonical(signature)
-            .map_err(|error| provider_error(SIGNATURE_NOT_VERIFIED).with_source(error))?;
-        if !key.verify(format!("{header}.{payload}").as_bytes(), &signature) {
-            return Err(provider_error(SIGNATURE_NOT_VERIFIED));
-        }
-        let claims = decode_json(payload, "id_token payload")?;
+        let claims = self.key_set.verify(APPLE_JWKS_URL, id_token).await?;
         assert_id_token_claims(&IdTokenClaims {
             provider: APPLE_ID,
             claims: &claims,
@@ -357,7 +242,7 @@ impl AppleProvider {
             client_id: &self.client_id,
             expected_nonce,
             azp: AzpPolicy::Conditional,
-            leeway: ID_TOKEN_EXPIRY_LEEWAY,
+            leeway: self.clock_tolerance,
             now: self.clock.now(),
         })?;
         Ok(claims)

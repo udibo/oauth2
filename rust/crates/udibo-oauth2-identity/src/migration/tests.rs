@@ -48,6 +48,51 @@ fn verifies_django_and_phc_hashes() {
 }
 
 #[test]
+fn verifies_passlib_pbkdf2_hashes_whose_salt_and_checksum_write_dot_for_plus() {
+    let verifier = Pbkdf2Verifier::new();
+    for (password, phc) in [
+        (
+            "password",
+            "$pbkdf2-sha256$6400$0ZrzXitFSGltTQnBWOsdAw$Y11AchqV4b0sUisdZd0Xr97KWoymNE0LNNrnEgY4H9M",
+        ),
+        (
+            "correct horse battery staple",
+            "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        ),
+        (
+            "correct horse battery staple",
+            "$pbkdf2-sha512$25000$ep1XkerBkkQ9nEqf2h7GMA$OHC.QKuoWT.0XCH3ZICo1XISuV8XWl0/QCT9n37aobxKzOdjc1zmFFVaM0XiKLGJcOV8vojkMdu6SrOpqMcH7Q",
+        ),
+        (
+            "correct horse battery staple",
+            "$pbkdf2$131000$wReUNvFYXAr3uXZKEzChSw$o/M4.bR5yaQYiGcm4royyrwt4ds",
+        ),
+    ] {
+        assert!(verifier.can_verify(phc), "{phc}");
+        assert!(verify(&verifier, password, phc), "{phc}");
+        assert!(!verify(&verifier, "wrong password", phc), "{phc}");
+    }
+}
+
+#[test]
+fn declines_a_passlib_shaped_hash_with_malformed_rounds_digest_fields_or_checksum() {
+    let verifier = Pbkdf2Verifier::new();
+    for phc in [
+        "$pbkdf2-sha256$029000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$0$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$2000001$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-md5$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk$extra",
+        "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EF",
+        "$pbkdf2-sha256$29000$abcde$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$29000$SZSo+P6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+    ] {
+        assert!(!verifier.can_verify(phc), "{phc}");
+        assert!(!verify(&verifier, DJANGO_PASSWORD, phc), "{phc}");
+    }
+}
+
+#[test]
 fn declines_malformed_or_foreign_hashes() {
     let verifier = Pbkdf2Verifier::new();
     for phc in [
@@ -88,20 +133,59 @@ fn bounds_iterations_times_checksum_blocks() {
     assert!(verifier.can_verify(two_blocks));
     assert!(verify(&verifier, DJANGO_PASSWORD, two_blocks));
     assert!(verifier.can_verify(&format!(
-        "pbkdf2_sha256$500000$saltysaltZ12${}",
+        "pbkdf2_sha256$1000000$saltysaltZ12${}",
         checksum(64)
     )));
     assert!(!verifier.can_verify(&format!(
-        "pbkdf2_sha256$500001$saltysaltZ12${}",
+        "pbkdf2_sha256$1000001$saltysaltZ12${}",
         checksum(64)
     )));
+    assert!(verifier.can_verify(&format!(
+        "pbkdf2_sha256$2000000$saltysaltZ12${}",
+        checksum(32)
+    )));
+    assert!(!verifier.can_verify(&format!(
+        "pbkdf2_sha256$2000001$saltysaltZ12${}",
+        checksum(32)
+    )));
     assert!(
-        !verifier.can_verify(&format!(
-            "pbkdf2_sha1$1000000$saltysaltZ12${}",
-            checksum(64)
-        )),
+        !verifier.can_verify(&format!("pbkdf2_sha1$500001$saltysaltZ12${}", checksum(64))),
         "a SHA-1 checksum of 64 bytes is four derives"
     );
+}
+
+#[test]
+fn counts_a_sha512_iteration_as_two_and_a_sha1_iteration_as_one() {
+    let verifier = Pbkdf2Verifier::new();
+    assert!(verifier.can_verify(&format!(
+        "pbkdf2_sha512$1000000$saltysaltZ12${}",
+        checksum(64)
+    )));
+    assert!(!verifier.can_verify(&format!(
+        "pbkdf2_sha512$1000001$saltysaltZ12${}",
+        checksum(64)
+    )));
+    assert!(verifier.can_verify(&format!(
+        "pbkdf2_sha1$2000000$saltysaltZ12${}",
+        checksum(20)
+    )));
+    assert!(!verifier.can_verify(&format!(
+        "pbkdf2_sha1$2000001$saltysaltZ12${}",
+        checksum(20)
+    )));
+    assert!(verifier.can_verify(&format!("pbkdf2_sha1$666666$saltysaltZ12${}", checksum(60))));
+    assert!(!verifier.can_verify(&format!("pbkdf2_sha1$666667$saltysaltZ12${}", checksum(60))));
+}
+
+#[test]
+fn verifies_django_60_and_main_default_iterations() {
+    let verifier = Pbkdf2Verifier::new();
+    for phc in [
+        "pbkdf2_sha256$1200000$saltysaltZ12$C9Ifu/vf0K7rJtbR8AmpoVjsmuYPx6DNvrPlgF9JKWc=",
+        "pbkdf2_sha256$1800000$saltysaltZ12$0KmWmJyDys3Z8//2oLAh7w4d3jPTAc+YCm331V4cTxI=",
+    ] {
+        assert!(verify(&verifier, DJANGO_PASSWORD, phc), "{phc}");
+    }
 }
 
 #[test]

@@ -8,14 +8,18 @@ import (
 	"crypto/sha512"
 	"crypto/subtle"
 	"hash"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
-// PBKDF2Verifier checks imported Django or PHC credentials. Name overrides
+var passlibPBKDF2 = regexp.MustCompile(`^\$pbkdf2(?:-(sha1|sha256|sha512))?\$([1-9][0-9]{0,9})\$([./A-Za-z0-9]+)\$([./A-Za-z0-9]+)$`)
+
+// PBKDF2Verifier checks imported Django, PHC or passlib credentials. Name overrides
 // the default verifier ID "pbkdf2". New credentials use PasswordHasher.
 type PBKDF2Verifier struct{ Name string }
 
+// ID returns Name, or "pbkdf2" when Name is empty.
 func (v PBKDF2Verifier) ID() string {
 	if v.Name == "" {
 		return "pbkdf2"
@@ -23,11 +27,13 @@ func (v PBKDF2Verifier) ID() string {
 	return v.Name
 }
 
+// CanVerify reports whether encoded is a Django or PHC PBKDF2 hash.
 func (PBKDF2Verifier) CanVerify(encoded string) bool {
 	_, ok := parseImportedPBKDF2(encoded)
 	return ok
 }
 
+// Verify checks password against encoded in constant time.
 func (PBKDF2Verifier) Verify(ctx context.Context, password, encoded string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -71,6 +77,21 @@ func parseImportedPBKDF2(encoded string) (p importedPBKDF2, ok bool) {
 			return p, false
 		}
 		p.checksum = sum
+	case passlibPBKDF2.MatchString(encoded):
+		fields := passlibPBKDF2.FindStringSubmatch(encoded)
+		algorithm, rounds = fields[1], fields[2]
+		if algorithm == "" {
+			algorithm = "sha1"
+		}
+		salt, err := decodePasswordBase64(strings.ReplaceAll(fields[3], ".", "+"), false)
+		if err != nil {
+			return p, false
+		}
+		sum, err := decodePasswordBase64(strings.ReplaceAll(fields[4], ".", "+"), false)
+		if err != nil {
+			return p, false
+		}
+		p.salt, p.checksum = salt, sum
 	case strings.HasPrefix(encoded, "$pbkdf2-"):
 		h, err := parsePHC(encoded, true)
 		if err != nil || h.Version != nil || len(h.Params) != 1 || len(h.Salt) == 0 {
@@ -101,7 +122,11 @@ func parseImportedPBKDF2(encoded string) (p importedPBKDF2, ok bool) {
 	n, err := strconv.ParseUint(rounds, 10, 32)
 	blockSize := p.digest().Size()
 	blocks := (len(p.checksum) + blockSize - 1) / blockSize
-	if err != nil || n == 0 || n > uint64(1_000_000/blocks) {
+	iterationCost := 1
+	if algorithm == "sha512" {
+		iterationCost = 2
+	}
+	if err != nil || n == 0 || n > uint64(2_000_000/(blocks*iterationCost)) {
 		return p, false
 	}
 	p.iterations = int(n)

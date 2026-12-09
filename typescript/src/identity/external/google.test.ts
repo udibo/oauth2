@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import { rejection } from "../../_test_assert.ts";
-import { encodeBase64Url } from "../../utils/_encoding.ts";
+import { signTestIdToken, testJwks } from "./_test_id_token.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
 import { googleProvider, type GoogleProviderOptions } from "./google.ts";
@@ -8,14 +8,6 @@ import { googleProvider, type GoogleProviderOptions } from "./google.ts";
 const clientId = "google-client-id";
 const clientSecret = "google-client-secret";
 const redirectUri = "https://app.example/auth/social/google/callback";
-
-function segment(value: unknown): string {
-  return encodeBase64Url(new TextEncoder().encode(JSON.stringify(value)));
-}
-
-function unsignedIdToken(claims: Record<string, unknown>): string {
-  return `${segment({ alg: "ES256", typ: "JWT" })}.${segment(claims)}.sig`;
-}
 
 function createGoogleStub(options: {
   claims: Record<string, unknown>;
@@ -43,6 +35,7 @@ function createGoogleStub(options: {
           authorization_endpoint:
             "https://accounts.google.com/o/oauth2/v2/auth",
           token_endpoint: "https://oauth2.googleapis.com/token",
+          jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
           ...(options.advertisesIss
             ? { authorization_response_iss_parameter_supported: true }
             : {}),
@@ -63,7 +56,7 @@ function createGoogleStub(options: {
           token_type: "Bearer",
           access_token: "google-access-token",
           expires_in: 3600,
-          id_token: unsignedIdToken({
+          id_token: await signTestIdToken({
             iss: "https://accounts.google.com",
             aud: clientId,
             exp: Math.floor(Date.now() / 1000) + 3600,
@@ -71,6 +64,8 @@ function createGoogleStub(options: {
             ...options.claims,
           }),
         });
+      case "https://www.googleapis.com/oauth2/v3/certs":
+        return Response.json(await testJwks());
       case "https://openidconnect.googleapis.com/v1/userinfo":
         return Response.json(options.userinfo);
       default:
@@ -233,14 +228,58 @@ describe("googleProvider", () => {
     expect(profile.email).toStrictEqual("ada@example.com");
   });
 
-  it("ignores a userinfo response whose sub does not match the id_token", async () => {
+  it("refuses a userinfo response whose sub does not match the id_token", async () => {
     const stub = createGoogleStub({
       claims: { sub: "g-123", email: "ada@example.com", email_verified: true },
       userinfo: { sub: "g-999", email: "attacker@example.com" },
     });
+    const error = await rejection(() => signIn(stub), ExternalAuthError);
+    expect(error.code).toStrictEqual("provider_error");
+    expect(error.message).not.toContain("attacker@example.com");
+  });
+
+  it("verifies a userinfo address only when userinfo says so", async () => {
+    const stub = createGoogleStub({
+      claims: { sub: "g-123", email: "ada@example.com", email_verified: true },
+      userinfo: { sub: "g-123", email: "ada@example.com" },
+    });
     const profile = await signIn(stub);
     expect(profile.email).toStrictEqual("ada@example.com");
-    expect(profile.subject).toStrictEqual("g-123");
+    expect(profile.emailVerified).toStrictEqual(false);
+  });
+
+  it("takes a userinfo address with its own verification over the id_token's", async () => {
+    const stub = createGoogleStub({
+      claims: { sub: "g-123", email: "ada@example.com", email_verified: false },
+      userinfo: {
+        sub: "g-123",
+        email: "ada@new.example",
+        email_verified: true,
+      },
+    });
+    const profile = await signIn(stub);
+    expect(profile.email).toStrictEqual("ada@new.example");
+    expect(profile.emailVerified).toStrictEqual(true);
+  });
+
+  it("keeps the id_token's address pair when userinfo sends email_verified alone", async () => {
+    const stub = createGoogleStub({
+      claims: { sub: "g-123", email: "ada@example.com", email_verified: false },
+      userinfo: { sub: "g-123", email_verified: true },
+    });
+    const profile = await signIn(stub);
+    expect(profile.email).toStrictEqual("ada@example.com");
+    expect(profile.emailVerified).toStrictEqual(false);
+  });
+
+  it("keeps the id_token's protocol claims over userinfo's", async () => {
+    const stub = createGoogleStub({
+      claims: { sub: "g-123" },
+      userinfo: { sub: "g-123", iss: "https://evil.example", aud: "other" },
+    });
+    const profile = await signIn(stub);
+    expect(profile.raw.iss).toStrictEqual("https://accounts.google.com");
+    expect(profile.raw.aud).not.toStrictEqual("other");
   });
 
   it("refuses a callback iss naming another issuer before redeeming the code", async () => {

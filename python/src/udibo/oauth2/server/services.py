@@ -173,6 +173,12 @@ class TokenStore(TokenReader[ClientT, UserT], Protocol[ClientT, UserT]):
         ``False`` for every other call, concurrent calls for the same token
         included. **Compare and delete atomically**: single-use checks are
         built on this answer. In SQL it is a ``DELETE``'s affected-row count.
+
+        A revoke racing a :meth:`RefreshTokenStore.rotate` of the same refresh
+        token either removes it before the rotation claims it, or answers
+        ``False`` only once the rotated-out tombstone is visible through
+        :meth:`get_revoked_refresh_token`: the revocation endpoint then revokes
+        the family, which it cannot find otherwise.
         """
         ...
 
@@ -309,7 +315,8 @@ class RefreshTokenStore(TokenStore[ClientT, UserT], Protocol[ClientT, UserT]):
         ``current`` was already claimed or revoked or its family was revoked.
         Concurrent calls produce exactly one successor. Stamp the rotated-out
         record's ``rotated_at``, keep it findable through
-        :meth:`TokenStore.get_revoked_refresh_token`, revoke its access token,
+        :meth:`TokenStore.get_revoked_refresh_token` from the moment the claim
+        is visible, revoke its access token,
         and stay linearizable with :meth:`TokenStore.revoke_family`.
         """
         ...

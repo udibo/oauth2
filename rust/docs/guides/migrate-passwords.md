@@ -24,7 +24,7 @@ send the remaining ones a password-reset link and drop the column.
 
 | Format | Verifier | Feature |
 | --- | --- | --- |
-| PBKDF2 (Django `pbkdf2_sha256$`, PHC `$pbkdf2-sha256$`, and SHA-1/SHA-512 variants) | `Pbkdf2Verifier` | always |
+| PBKDF2 (Django `pbkdf2_sha256$`, PHC `$pbkdf2-sha256$i=`, passlib `$pbkdf2-sha256$`, and SHA-1/SHA-512 variants) | `Pbkdf2Verifier` | always |
 | bcrypt (`$2a$`, `$2b$`, `$2y$`) | `BcryptVerifier` | `bcrypt` |
 | argon2 (`$argon2id$`, `$argon2i$`, `$argon2d$`) | `Argon2Verifier` | `argon2` |
 | scrypt (`$scrypt$`) | `ScryptVerifier` | `scrypt` |

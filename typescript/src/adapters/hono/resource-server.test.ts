@@ -639,6 +639,23 @@ describe("HonoResourceServer request target authority", () => {
     expect(resolved).toStrictEqual([]);
   });
 
+  it("refuses a Host whose host name ends in a dot before resolving services", async () => {
+    const { server, resolved } = await setup();
+    const app = new Hono();
+    app.use("/api/*", server.protect());
+    app.get("/api/me", (c) => c.text("ok"));
+    await using listening = await serve(app.fetch);
+    const { port } = new URL(listening.origin);
+
+    const refused = await requestTarget(listening.origin, "/api/me", {
+      headers: { ...headers, host: `localhost.:${port}` },
+    });
+
+    expect(refused.status).toBe(400);
+    expect(JSON.parse(refused.body).error).toBe("invalid_request");
+    expect(resolved).toStrictEqual([]);
+  });
+
   it("refuses an absolute-form target sent with no Host header before resolving services", async () => {
     const { server, resolved } = await setup();
     const app = new Hono();

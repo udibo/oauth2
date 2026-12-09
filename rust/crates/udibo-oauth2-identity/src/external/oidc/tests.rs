@@ -4,10 +4,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use futures_executor::block_on;
 use serde_json::json;
 use udibo_oauth2::client::MemoryDiscoveryCache;
-use udibo_oauth2::crypto::base64url_encode;
 
 use super::*;
-use crate::external::test_support::{FakeHttp, Sent, json as reply_json, respond};
+use crate::external::test_support::{
+    FakeHttp, Sent, json as reply_json, respond, sign_test_id_token, test_jwks,
+};
 use crate::external::{ExternalAuthFlow, ExternalAuthStart};
 
 const CLIENT_ID: &str = "web-app";
@@ -22,16 +23,8 @@ fn now_seconds() -> u64 {
         .as_secs()
 }
 
-fn segment(value: &Value) -> String {
-    base64url_encode(value.to_string().as_bytes())
-}
-
-fn unsigned_id_token(claims: &Value) -> String {
-    format!(
-        "{}.{}.sig",
-        segment(&json!({ "alg": "ES256", "typ": "JWT" })),
-        segment(claims)
-    )
+fn signed_id_token(claims: &Value) -> String {
+    sign_test_id_token(claims)
 }
 
 fn discovery(
@@ -43,11 +36,15 @@ fn discovery(
     if path.ends_with("/.well-known/oauth-authorization-server") {
         return Some(respond(404, None, "Not Found"));
     }
+    if path.ends_with("/jwks") {
+        return Some(reply_json(200, &test_jwks()));
+    }
     if path.ends_with("/.well-known/openid-configuration") {
         let mut metadata = json!({
             "issuer": issuer,
             "authorization_endpoint": format!("{issuer}/authorize"),
             "token_endpoint": format!("{issuer}/token"),
+            "jwks_uri": format!("{issuer}/jwks"),
         });
         for (name, value) in extra.as_object().unwrap() {
             metadata[name] = value.clone();
@@ -93,7 +90,7 @@ impl TokenStub {
                     "token_type": "Bearer",
                     "access_token": "sso-access-token",
                     "expires_in": 3600,
-                    "id_token": unsigned_id_token(&payload),
+                    "id_token": signed_id_token(&payload),
                 }),
             )
         });
@@ -511,6 +508,40 @@ mod issuer {
     }
 }
 
+#[test]
+fn checks_at_hash_against_the_access_token_when_present() {
+    let hash = crate::external::id_token_keys::access_token_hash("sso-access-token");
+    sign_in(json!({ "at_hash": hash })).unwrap();
+    let error = sign_in(json!({ "at_hash": "AAAAAAAAAAAAAAAAAAAAAA" })).unwrap_err();
+    assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
+    assert!(error.message().contains("at_hash"));
+}
+
+#[test]
+fn applies_a_configured_clock_tolerance() {
+    let expired = json!({ "exp": now_seconds() - 5 });
+    sign_in(expired.clone()).unwrap();
+    let error = sign_in_with(
+        &TokenStub::new(expired, json!({})),
+        OidcProviderOptions::new().with_clock_tolerance(Duration::ZERO),
+        &[],
+    )
+    .unwrap_err();
+    assert!(error.message().contains("expired"));
+}
+
+#[test]
+fn refuses_discovery_without_a_jwks_uri() {
+    let error = sign_in_with(
+        &TokenStub::new(json!({}), json!({ "jwks_uri": null })),
+        OidcProviderOptions::new(),
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
+    assert!(error.message().contains("jwks_uri"));
+}
+
 mod google {
     use super::*;
 
@@ -536,6 +567,7 @@ mod google {
                     "issuer": "https://accounts.google.com",
                     "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
                     "token_endpoint": "https://oauth2.googleapis.com/token",
+                    "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
                 });
                 if advertises_iss {
                     metadata["authorization_response_iss_parameter_supported"] = json!(true);
@@ -561,10 +593,11 @@ mod google {
                         "token_type": "Bearer",
                         "access_token": "google-access-token",
                         "expires_in": 3600,
-                        "id_token": unsigned_id_token(&payload),
+                        "id_token": signed_id_token(&payload),
                     }),
                 )
             }
+            "https://www.googleapis.com/oauth2/v3/certs" => reply_json(200, &test_jwks()),
             USERINFO => reply_json(200, userinfo.as_ref().unwrap()),
             other => panic!("unexpected request: {} {other}", sent.method),
         });
@@ -758,15 +791,46 @@ mod google {
     }
 
     #[test]
-    fn ignores_a_userinfo_response_whose_sub_does_not_match_the_id_token() {
+    fn refuses_a_userinfo_response_whose_sub_does_not_match_the_id_token() {
         let stub = google_stub(
             json!({ "sub": "g-123", "email": "ada@example.com", "email_verified": true }),
             Some(json!({ "sub": "g-999", "email": "attacker@example.com" })),
             false,
         );
+        let error = default_sign_in(&stub).unwrap_err();
+        assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
+        assert!(error.message().contains("\"sub\""));
+    }
+
+    #[test]
+    fn takes_email_and_email_verified_from_userinfo_as_a_pair() {
+        let stub = google_stub(
+            json!({ "sub": "g-123", "email": "ada@example.com", "email_verified": true }),
+            Some(json!({ "sub": "g-123", "email": "other@example.com" })),
+            false,
+        );
+        let profile = default_sign_in(&stub).unwrap();
+        assert_eq!(profile.email.as_deref(), Some("other@example.com"));
+        assert!(!profile.email_verified);
+    }
+
+    #[test]
+    fn keeps_the_id_token_pair_and_protocol_claims_when_userinfo_lacks_an_email() {
+        let stub = google_stub(
+            json!({ "sub": "g-123", "email": "ada@example.com", "email_verified": true }),
+            Some(json!({
+                "sub": "g-123",
+                "email_verified": false,
+                "iss": "https://evil.example",
+                "name": "Ada",
+            })),
+            false,
+        );
         let profile = default_sign_in(&stub).unwrap();
         assert_eq!(profile.email.as_deref(), Some("ada@example.com"));
-        assert_eq!(profile.subject, "g-123");
+        assert!(profile.email_verified);
+        assert_eq!(profile.name.as_deref(), Some("Ada"));
+        assert_eq!(profile.raw["iss"], json!("https://accounts.google.com"));
     }
 
     #[test]

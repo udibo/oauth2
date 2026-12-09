@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+// SignInLinkBindingParam is the query parameter that carries a sign-in link's
+// browser binding.
 const SignInLinkBindingParam = "binding"
 
 var browserNonce = regexp.MustCompile("^[A-Za-z0-9_-]{43}$")
@@ -25,6 +27,8 @@ type SignInLinkBinding struct {
 	Binding string
 }
 
+// NewSignInLinkBinding derives a binding from nonce, or from a new random nonce
+// when nonce is not a valid 43-character value.
 func NewSignInLinkBinding(nonce string) SignInLinkBinding {
 	if !browserNonce.MatchString(nonce) {
 		nonce = randomFlowToken()
@@ -32,6 +36,8 @@ func NewSignInLinkBinding(nonce string) SignInLinkBinding {
 	sum := sha256.Sum256([]byte(nonce))
 	return SignInLinkBinding{oauth2.MustSecret(nonce), base64.RawURLEncoding.EncodeToString(sum[:])}
 }
+
+// VerifySignInLinkBinding reports whether binding was derived from nonce.
 func VerifySignInLinkBinding(nonce, binding string) bool {
 	return browserNonce.MatchString(nonce) && subtle.ConstantTimeCompare([]byte(binding), []byte(NewSignInLinkBinding(nonce).Binding)) == 1
 }
@@ -61,29 +67,44 @@ func TokenURL(base, path, token, param string) (string, error) {
 	return u.String(), nil
 }
 
+// SignInLinkOptions controls RequestSignInLink. A zero Lifetime selects the
+// service default or 15 minutes.
 type SignInLinkOptions struct {
 	Lifetime time.Duration
 	Binding  string
 }
+
+// ConsumeSignInLinkOptions controls ConsumeSignInLink. Nonce is the requesting
+// browser's secret.
 type ConsumeSignInLinkOptions struct {
 	Nonce          string
 	RequireBinding bool
 }
 
+// LinkStatus is the result of spending a link token.
 type LinkStatus string
 
 const (
-	LinkSuccess      LinkStatus = "success"
-	LinkExpired      LinkStatus = "expired"
-	LinkInvalid      LinkStatus = "invalid"
+	// LinkSuccess reports a valid link, now spent.
+	LinkSuccess LinkStatus = "success"
+	// LinkExpired reports a link past its lifetime.
+	LinkExpired LinkStatus = "expired"
+	// LinkInvalid reports an unknown or spent link.
+	LinkInvalid LinkStatus = "invalid"
+	// LinkOtherBrowser reports a bound link opened in a browser other than the
+	// one that requested it.
 	LinkOtherBrowser LinkStatus = "other-browser"
 )
 
+// LinkResult is the outcome of spending a link and, on success, its user and
+// address.
 type LinkResult struct {
 	Status        LinkStatus
 	UserID, Email string
 }
 
+// RequestSignInLink emails a one-time sign-in link when email belongs to an
+// account. It reveals nothing about whether the account exists.
 func (s *Service[P, U]) RequestSignInLink(ctx context.Context, email string, o SignInLinkOptions) error {
 	m, err := s.mail()
 	if err != nil {
@@ -102,6 +123,8 @@ func (s *Service[P, U]) RequestSignInLink(ctx context.Context, email string, o S
 	return s.requestByEmail(ctx, email, PurposeSignIn, o.Binding, ttl, m.SignInLinkLimiter, "pwless:")
 }
 
+// ConsumeSignInLink spends a sign-in link token. With RequireBinding, the link
+// only works in the browser that requested it.
 func (s *Service[P, U]) ConsumeSignInLink(ctx context.Context, token string, o ConsumeSignInLinkOptions) (LinkResult, error) {
 	v, err := s.consumeAddressed(ctx, PurposeSignIn, token, o)
 	if err == nil {
@@ -110,6 +133,7 @@ func (s *Service[P, U]) ConsumeSignInLink(ctx context.Context, token string, o C
 	return v, err
 }
 
+// RequestAccountUnlock emails an unlock link to a locked user.
 func (s *Service[P, U]) RequestAccountUnlock(ctx context.Context, id, email string) error {
 	m, err := s.mail()
 	if err != nil {
@@ -124,10 +148,10 @@ func (s *Service[P, U]) RequestAccountUnlock(ctx context.Context, id, email stri
 	if ttl == 0 {
 		ttl = time.Hour
 	}
-	s.emit(ctx, IdentityEvent{Kind: "account_unlock.requested", UserID: id, Email: email})
-	return s.issueMail(ctx, PurposeAccountUnlock, email, id, "", ttl)
+	return s.issueMail(ctx, PurposeAccountUnlock, email, id, "", ttl, IdentityEvent{Kind: "account_unlock.requested", UserID: id, Email: email})
 }
 
+// UnlockAccount spends an unlock token and clears the user's lockout.
 func (s *Service[P, U]) UnlockAccount(ctx context.Context, token string) (LinkResult, error) {
 	result, err := s.consumeAddressed(ctx, PurposeAccountUnlock, token, ConsumeSignInLinkOptions{})
 	if err == nil && result.Status == LinkSuccess && s.o.Lockout != nil {

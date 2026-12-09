@@ -12,10 +12,23 @@ from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast
 import pytest
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
+from udibo.oauth2.errors import InvalidGrantError
 from udibo.oauth2.grant_types import GrantType
-from udibo.oauth2.models import Client, ClientT, RefreshToken, UserT
+from udibo.oauth2.http import Request
+from udibo.oauth2.models import Client, ClientT, RefreshToken, Token, UserT
 from udibo.oauth2.secret import Secret
-from udibo.oauth2.server.services import ClientService, UserService
+from udibo.oauth2.server._form import Form
+from udibo.oauth2.server.authorization_services import AuthorizationServerServices
+from udibo.oauth2.server.client_authentication import AuthenticatedClient
+from udibo.oauth2.server.grants.grant import TokenRequest
+from udibo.oauth2.server.grants.refresh_token import RefreshTokenGrant
+from udibo.oauth2.server.services import (
+    ClientService,
+    TokenTypeHint,
+    UserService,
+    default_token_policy,
+    opaque_token_generator,
+)
 from udibo.oauth2.testing.contract._base import (
     CONCURRENT_CALLERS,
     ModelFactory,
@@ -285,6 +298,31 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
             " afterwards stays live after the user's tokens were revoked"
         )
 
+    async def test_rotated_out_token_revoked_during_a_rotation(self) -> None:
+        """Leaves no live member when the rotated-out token is revoked while its rotation is in flight [contract:token-rotation/leaves-no-live-member-revoke]."""
+        fixture = await self._fixture()
+        parent = await self._saved_member(fixture, fixture.family)
+        successor = self._member(fixture, fixture.family)
+        value = parent.refresh_token.expose()
+
+        async def revoke_like_the_endpoint() -> None:
+            if await fixture.tokens.revoke(value, TokenTypeHint.REFRESH_TOKEN):
+                return
+            tombstone = await fixture.tokens.get_revoked_refresh_token(value)
+            if tombstone and tombstone.rotated_at and tombstone.family_id:
+                await fixture.tokens.revoke_family(tombstone.family_id)
+
+        rotated, _ = await self._while_rotating(
+            fixture, parent, successor, revoke_like_the_endpoint
+        )
+        assert rotated in (None, successor.refresh_token.expose())
+        assert await self._live(fixture, [parent, successor]) == [], (
+            "revoke must either remove the token before a rotation claims it or answer False"
+            " once the rotation's tombstone, with rotated_at and its family, is visible to"
+            " get_revoked_refresh_token, or the revocation endpoint cannot reach the family"
+            " and the successor stays live after the sign-out"
+        )
+
     async def test_revokes_the_successor_of_an_earlier_rotation(self) -> None:
         """Revokes the successor of a rotation that committed before the family was revoked [contract:token-rotation/revokes-successor-rotation-committed-before]."""
         fixture = await self._fixture()
@@ -322,6 +360,115 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
         assert held == first.refresh_token.expose()
         assert racing is None
         assert await self._live(fixture, [parent, first, second]) == [first.refresh_token.expose()]
+
+    def _observe(
+        self,
+        fixture: _Fixture[ClientT, UserT],
+        before_rotate: Callable[[], Awaitable[None]] | None = None,
+    ) -> tuple[AuthorizationServerServices[ClientT, UserT], list[str]]:
+        """Grant services over the store that record issued refresh tokens and may pause rotate."""
+        issued: list[str] = []
+        opaque = opaque_token_generator()
+
+        class Generator:
+            async def generate_access_token(self, request: Any, /) -> str | Secret:
+                return await opaque.generate_access_token(request)
+
+            async def generate_refresh_token(self, request: Any, /) -> str | Secret:
+                value = await opaque.generate_refresh_token(request)
+                issued.append(Secret.of(value).expose())
+                return value
+
+        services = AuthorizationServerServices(
+            client_service=fixture.services.client_service,
+            token_service=cast(
+                "Any", _Observed(fixture.tokens, before_rotate) if before_rotate else fixture.tokens
+            ),
+            token_policy=default_token_policy(clock=self.clock),
+            token_generator=cast("Any", Generator()),
+        )
+        return services, issued
+
+    def _refresh_grant(self, reuse_events: list[object]) -> RefreshTokenGrant[ClientT, UserT]:
+        def on_token_reuse(event: object) -> None:
+            reuse_events.append(event)
+
+        return RefreshTokenGrant(on_token_reuse=on_token_reuse, clock=self.clock)
+
+    async def _refresh(
+        self,
+        fixture: _Fixture[ClientT, UserT],
+        grant: RefreshTokenGrant[ClientT, UserT],
+        services: AuthorizationServerServices[ClientT, UserT],
+        refresh_token: str,
+    ) -> Token[ClientT, UserT]:
+        body = Form((("grant_type", "refresh_token"), ("refresh_token", refresh_token)))
+        return await grant.token(
+            TokenRequest(request=Request(method="POST", url="https://as.test/token"), body=body),
+            services,
+            AuthenticatedClient(client=fixture.client, method="none"),
+            None,
+        )
+
+    async def test_answers_a_refresh_that_loses_the_claim_with_invalid_grant(self) -> None:
+        """Answers a refresh that loses the claim to a concurrent one with invalid_grant, keeping the winner's successor [contract:token-rotation/answers-refresh-loses-claim-concurrent]."""
+        fixture = await self._fixture()
+        parent = await self._saved_member(fixture, fixture.family)
+        held: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        release = asyncio.Event()
+        rotations = 0
+
+        async def before_rotate() -> None:
+            nonlocal rotations
+            rotations += 1
+            if rotations == 1:
+                held.set_result(None)
+                await release.wait()
+
+        services, issued = self._observe(fixture, before_rotate)
+        reuse_events: list[object] = []
+        grant = self._refresh_grant(reuse_events)
+        value = parent.refresh_token.expose()
+        first = asyncio.ensure_future(self._refresh(fixture, grant, services, value))
+        waiting: set[asyncio.Future[Any]] = {first, held}
+        await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+        assert held.done(), "the refresh grant settled without calling rotate"
+        second = await self._refresh(fixture, grant, services, value)
+        release.set()
+        with pytest.raises(InvalidGrantError):
+            await first
+        assert reuse_events == [], "losing the claim is a race, not a replay of a rotated-out token"
+        assert isinstance(second, RefreshToken)
+        assert await self._live_of(fixture, [value, *issued]) == [second.refresh_token.expose()]
+
+    async def test_answers_a_replay_during_a_held_rotation_without_revoking_the_family(
+        self,
+    ) -> None:
+        """Answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family [contract:token-rotation/answers-replay-arrives-rotation-held]."""
+        self._require_barrier()
+        fixture = await self._fixture()
+        parent = await self._saved_member(fixture, fixture.family)
+        services, issued = self._observe(fixture)
+        reuse_events: list[object] = []
+        grant = self._refresh_grant(reuse_events)
+        value = parent.refresh_token.expose()
+        fixture.hold.arm()
+        first = asyncio.ensure_future(self._refresh(fixture, grant, services, value))
+        await self._until_held(fixture, first)
+        replay = asyncio.ensure_future(self._refresh(fixture, grant, services, value))
+        await settled_within(replay, self.blocked_after)
+        fixture.hold.release()
+        first_outcome, replay_outcome = await asyncio.gather(first, replay, return_exceptions=True)
+        if isinstance(first_outcome, BaseException):
+            raise first_outcome
+        assert isinstance(replay_outcome, InvalidGrantError), replay_outcome
+        assert reuse_events == [], (
+            "a replay inside the claim-to-insert gap found no live successor and was taken for theft"
+        )
+        assert isinstance(first_outcome, RefreshToken)
+        assert await self._live_of(fixture, [value, *issued]) == [
+            first_outcome.refresh_token.expose()
+        ]
 
     async def test_does_not_hold_another_familys_rotation(self) -> None:
         """Does not hold a rotation in another family behind a held one [contract:token-rotation/does-not-hold-rotation-another]."""
@@ -478,6 +625,21 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
             " mint a successor"
         )
         assert len(await self._live(fixture, [parent, *successors])) == 1
+
+
+class _Observed:
+    """The store, with ``rotate`` awaiting a hook first."""
+
+    def __init__(self, target: object, before_rotate: Callable[[], Awaitable[None]]) -> None:
+        self._target = target
+        self._before_rotate = before_rotate
+
+    async def rotate(self, current: object, successor: object, /) -> object:
+        await self._before_rotate()
+        return await cast("Any", self._target).rotate(current, successor)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._target, name)
 
 
 @dataclass(frozen=True, slots=True)

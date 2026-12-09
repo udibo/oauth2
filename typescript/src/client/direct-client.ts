@@ -2504,13 +2504,22 @@ function asksForDpopNonce(res: Response): boolean {
   );
 }
 
+function expiresAtFrom(expiresIn: unknown, now: number): number | undefined {
+  const seconds =
+    typeof expiresIn === "number"
+      ? expiresIn
+      : typeof expiresIn === "string" && /^\d+(\.\d+)?$/.test(expiresIn)
+        ? Number(expiresIn)
+        : Number.NaN;
+  const expiresAt = now + seconds * 1000;
+  return seconds > 0 && Number.isFinite(expiresAt) ? expiresAt : undefined;
+}
+
 function responseToBundle(response: TokenResponse, now: number): TokenBundle {
   return {
     accessToken: new Secret(response.access_token),
     tokenType: /^dpop$/i.test(response.token_type) ? "DPoP" : "Bearer",
-    accessTokenExpiresAt: response.expires_in
-      ? now + response.expires_in * 1000
-      : undefined,
+    accessTokenExpiresAt: expiresAtFrom(response.expires_in, now),
     scope: response.scope,
     idToken: Secret.optional(
       (response as TokenResponse & { id_token?: string }).id_token,

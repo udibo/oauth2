@@ -9,14 +9,14 @@ import json
 import pickle
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
-from tests._shared import VECTORS, vector
+from tests._shared import vector
 from udibo.oauth2 import _json, crypto
 from udibo.oauth2._crypto import encoding, jose, password, recovery_codes, totp
 from udibo.oauth2._crypto.seeded_random import SeededRandom
@@ -30,9 +30,8 @@ PHC = vector("phc.json")
 TOTP = vector("totp.json")
 RECOVERY = vector("recovery-codes.json")
 LEGACY = vector("legacy-password-hashes.json")
-# jws.json's `accepted` column needs the access token reader (#698); until it
-# lands the file stays pending in VECTORS.md, so it is read without recording.
-JWS: Any = json.loads((VECTORS / "jws.json").read_text(encoding="utf-8"))
+# jws.json's `accepted` column is replayed by tests/test_token_readers.py.
+JWS: Any = vector("jws.json")
 PRIVATE_MEMBERS = {"d", "p", "q", "dp", "dq", "qi", "priv"}
 
 
@@ -158,7 +157,7 @@ def test_jws_verify_signature_valid(case: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize("alg", jose.SIGNING_ALGORITHMS)
-def test_every_signing_algorithm_round_trips(alg: str) -> None:
+def test_every_signing_algorithm_round_trips(alg: jose.SigningAlgorithm) -> None:
     key = jose.generate_signing_key(alg)
     assert key.alg == alg
     assert key.public_jwk["use"] == "sig"
@@ -279,7 +278,7 @@ def test_import_refuses_mismatched_halves() -> None:
     with pytest.raises(jose.JwkError, match="kid"):
         jose.import_signing_key_jwk({**a, "kid": 1})
     with pytest.raises(jose.JwkError):
-        jose.generate_signing_key("HS256")
+        jose.generate_signing_key(cast("Any", "HS256"))
 
 
 def test_verify_only_algorithms() -> None:

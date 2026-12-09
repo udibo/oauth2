@@ -20,19 +20,25 @@ type Token struct {
 	Claims        map[string]json.RawMessage
 }
 
+// RefreshCredential is the refresh token half of a stored token.
 type RefreshCredential struct {
 	Value                                 Secret
 	FamilyID                              string
 	ExpiresAt, FamilyCreatedAt, RotatedAt *time.Time
 }
 
+// TokenHint is a token_type_hint for revocation and introspection.
 type TokenHint string
 
 const (
-	AccessTokenHint  TokenHint = "access_token"
+	// AccessTokenHint hints an access token.
+	AccessTokenHint TokenHint = "access_token"
+	// RefreshTokenHint hints a refresh token.
 	RefreshTokenHint TokenHint = "refresh_token"
 )
 
+// TokenReader looks up an access token. It returns (nil, nil) when the token is
+// unknown.
 type TokenReader interface {
 	GetToken(context.Context, string) (*Token, error)
 }
@@ -49,6 +55,7 @@ type TokenStore interface {
 	RevokeByUser(context.Context, string) (bool, error)
 }
 
+// AuthorizationCode is an issued authorization code and the request it answers.
 type AuthorizationCode struct {
 	GrantSubject
 	Actor *Actor
@@ -60,6 +67,8 @@ type AuthorizationCode struct {
 	Authentication                                           *AuthenticationContext
 	ExpiresAt                                                time.Time
 }
+
+// DeviceAuthorization is a pending RFC 8628 device request.
 type DeviceAuthorization struct {
 	GrantSubject
 	DeviceCode, UserCode Secret
@@ -79,7 +88,9 @@ type DeviceKey struct {
 // ByDeviceCode and ByUserCode build a lookup key. The empty string and
 // [SecretPlaceholder] give the zero key, which finds nothing.
 func ByDeviceCode(code string) DeviceKey { return deviceKey(code, 1) }
-func ByUserCode(code string) DeviceKey   { return deviceKey(code, 2) }
+
+// ByUserCode builds a key that finds a device authorization by its user code.
+func ByUserCode(code string) DeviceKey { return deviceKey(code, 2) }
 
 func deviceKey(code string, kind uint8) DeviceKey {
 	if code == "" || IsSecretPlaceholder(code) {
@@ -95,6 +106,8 @@ func (k DeviceKey) DeviceCode() (string, bool) {
 	}
 	return "", false
 }
+
+// UserCode returns the user code when the key looks up by user code.
 func (k DeviceKey) UserCode() (string, bool) {
 	if k.kind == 2 {
 		return k.value, true
@@ -106,11 +119,15 @@ func (k DeviceKey) UserCode() (string, bool) {
 type ExchangeKind uint8
 
 const (
+	// Exchanged reports that the store issued the token.
 	Exchanged ExchangeKind = iota + 1
+	// Claimed reports that another request already redeemed the code.
 	Claimed
+	// Refused reports that the store refused the code; Refusal holds the error.
 	Refused
 )
 
+// CodeExchange is a store's answer to a code redemption.
 type CodeExchange struct {
 	Kind    ExchangeKind
 	Token   *Token
@@ -162,10 +179,19 @@ type AuthorizationCodeTokenStore interface {
 	ExchangeCode(context.Context, string, AuthorizationCode, Token) (CodeExchange, error)
 	RevokeCode(ctx context.Context, code string, clientID, verifierHash *string) (bool, error)
 }
+
+// DeviceCodeTokenStore redeems device codes atomically.
 type DeviceCodeTokenStore interface {
 	TokenStore
 	ExchangeDeviceCode(context.Context, string, DeviceAuthorization, Token) (CodeExchange, error)
 }
+
+// RefreshTokenStore rotates refresh tokens atomically and answers replay
+// questions. Rotate makes the rotated-out tombstone, stamped with RotatedAt,
+// visible no later than its claim, and a Revoke racing a Rotate of the same
+// refresh token either removes it before the claim or answers false only once
+// that tombstone is visible, so a caller that falls back to the tombstone can
+// still revoke the family.
 type RefreshTokenStore interface {
 	TokenStore
 	Rotate(ctx context.Context, current string, next Token) (bool, error)

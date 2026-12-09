@@ -167,10 +167,15 @@ fn rust_defaults() -> BTreeMap<String, String> {
 fn identity_defaults() -> Vec<(String, String)> {
     #[cfg(feature = "identity")]
     {
+        use udibo_oauth2_identity::external::DEFAULT_ID_TOKEN_CLOCK_TOLERANCE;
         use udibo_oauth2_identity::password::{
             DEFAULT_PBKDF2_ITERATIONS, LEGACY_PBKDF2_ITERATIONS,
         };
         vec![
+            (
+                "id_token_clock_tolerance".to_owned(),
+                DEFAULT_ID_TOKEN_CLOCK_TOLERANCE.as_secs().to_string(),
+            ),
             (
                 "pbkdf2_iterations".to_owned(),
                 DEFAULT_PBKDF2_ITERATIONS.to_string(),
@@ -190,12 +195,13 @@ fn every_default_matches_the_spec() {
     let mut spec = spec_defaults();
     assert_eq!(
         spec.len(),
-        18,
+        19,
         "a default was added to or removed from the spec"
     );
     if cfg!(not(feature = "identity")) {
         spec.remove("pbkdf2_iterations");
         spec.remove("pbkdf2_legacy_iterations");
+        spec.remove("id_token_clock_tolerance");
     }
     assert_eq!(rust_defaults(), spec);
 }

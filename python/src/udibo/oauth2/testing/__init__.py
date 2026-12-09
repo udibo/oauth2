@@ -16,6 +16,11 @@ from udibo.oauth2.testing._memory import (
     MemoryTokenStore,
     MemoryUserService,
 )
+from udibo.oauth2.testing._passkeys import (
+    TestPasskeyAttestation,
+    TestPasskeyAuthenticator,
+    TestPasskeyCredential,
+)
 
 __all__ = [
     "ManualClock",
@@ -24,6 +29,9 @@ __all__ = [
     "MemoryDeviceAuthorizationService",
     "MemoryTokenStore",
     "MemoryUserService",
+    "TestPasskeyAttestation",
+    "TestPasskeyAuthenticator",
+    "TestPasskeyCredential",
 ]
 
 

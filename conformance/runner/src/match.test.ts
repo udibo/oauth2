@@ -63,4 +63,13 @@ describe("match", () => {
     ]);
     expect(match("opaque", { $jwt: {} })).toEqual(['$: expected a JWT, got "opaque"']);
   });
+
+  it("matches every entry of a list with $each and repeated entries with $distinct", () => {
+    expect(match(["a1", "b2"], { $each: { $regex: "^[a-z][0-9]$" } })).toEqual([]);
+    expect(match(["a1", "B2"], { $each: { $regex: "^[a-z][0-9]$" } })).toHaveLength(1);
+    expect(match("a1", { $each: {} })).toHaveLength(1);
+    expect(match(["a", "b"], { $distinct: true })).toEqual([]);
+    expect(match(["a", "a"], { $distinct: true })).toHaveLength(1);
+    expect(match(["a", "a"], { $distinct: false })).toEqual([]);
+  });
 });

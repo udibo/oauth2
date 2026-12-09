@@ -20,9 +20,15 @@ func TestImportedPBKDF2(t *testing.T) {
 	for _, tc := range []struct{ password, encoded string }{
 		{"correct horse battery staple", "pbkdf2_sha256$100000$saltysaltZ12$EQSwFOiYCoPexswCmQxKexbKLdLHxTCke89Wx+gNvTs="},
 		{"correct horse battery staple", "$pbkdf2-sha256$i=100000$AQIDBAUGBwgJCgsMDQ4PEA$ftOFRW9rEf44G4LTTpOER237yEdk9NMG/2LcdIRmFaQ"},
+		{"correct horse battery staple", "pbkdf2_sha256$1200000$saltysaltZ12$C9Ifu/vf0K7rJtbR8AmpoVjsmuYPx6DNvrPlgF9JKWc="},
+		{"correct horse battery staple", "pbkdf2_sha256$1800000$saltysaltZ12$0KmWmJyDys3Z8//2oLAh7w4d3jPTAc+YCm331V4cTxI="},
 		{"päss", "$pbkdf2-sha1$rounds=1$c2FsdA==$8zA11a8XrCanW1PF6SXY9A=="},
 		{"päss", "pbkdf2_sha512$2$salt$k8Jcr5ecoTSUhMopzxkGny+niQ5GI+p/E5eVT5/tBj5L/0kSEuhYIS+hmeOhlNotwAkkGLhHqLFkCUe6PwEujQ=="},
 		{"päss", "pbkdf2_sha256$2$salt$Ec51fziCXiee3LOoTXtGqrB9UPAwkeKdvK4QgwRkAJ63mLRE1W6cTuzeX89EsmHMURm5ay60R6hQYYXcOZtQSA=="},
+		{"password", "$pbkdf2-sha256$6400$0ZrzXitFSGltTQnBWOsdAw$Y11AchqV4b0sUisdZd0Xr97KWoymNE0LNNrnEgY4H9M"},
+		{"correct horse battery staple", "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk"},
+		{"correct horse battery staple", "$pbkdf2-sha512$25000$ep1XkerBkkQ9nEqf2h7GMA$OHC.QKuoWT.0XCH3ZICo1XISuV8XWl0/QCT9n37aobxKzOdjc1zmFFVaM0XiKLGJcOV8vojkMdu6SrOpqMcH7Q"},
+		{"correct horse battery staple", "$pbkdf2$131000$wReUNvFYXAr3uXZKEzChSw$o/M4.bR5yaQYiGcm4royyrwt4ds"},
 	} {
 		if !v.CanVerify(tc.encoded) {
 			t.Fatal("unrecognized credential")
@@ -38,11 +44,33 @@ func TestImportedPBKDF2(t *testing.T) {
 	}
 }
 
+func TestImportedPasslibPBKDF2Malformed(t *testing.T) {
+	v := identity.PBKDF2Verifier{}
+	for _, encoded := range []string{
+		"$pbkdf2-sha256$029000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-sha256$0$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-sha256$2000001$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-md5$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk$extra",
+		"$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EF",
+		"$pbkdf2-sha256$29000$abcde$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+		"$pbkdf2-sha256$29000$SZSo+P6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+	} {
+		if v.CanVerify(encoded) {
+			t.Fatal("malformed passlib hash accepted", encoded)
+		}
+	}
+}
+
 func TestImportedPBKDF2Bounds(t *testing.T) {
 	b64 := func(n int) string { return base64.StdEncoding.EncodeToString(make([]byte, n)) }
 	v := identity.PBKDF2Verifier{}
 	for _, s := range []string{
-		"pbkdf2_sha256$500000$salt$" + b64(64),
+		"pbkdf2_sha256$1000000$salt$" + b64(64),
+		"pbkdf2_sha256$2000000$salt$" + b64(32),
+		"pbkdf2_sha512$1000000$salt$" + b64(64),
+		"pbkdf2_sha1$2000000$salt$" + b64(20),
+		"pbkdf2_sha1$666666$salt$" + b64(60),
 		"$pbkdf2-sha256$i=1$" + b64(1024) + "$" + b64(16),
 	} {
 		if !v.CanVerify(s) {
@@ -50,7 +78,9 @@ func TestImportedPBKDF2Bounds(t *testing.T) {
 		}
 	}
 	for _, s := range []string{
-		"pbkdf2_sha256$500001$salt$" + b64(64), "pbkdf2_sha1$1000000$salt$" + b64(64),
+		"pbkdf2_sha256$1000001$salt$" + b64(64), "pbkdf2_sha1$500001$salt$" + b64(64),
+		"pbkdf2_sha256$2000001$salt$" + b64(32), "pbkdf2_sha512$1000001$salt$" + b64(64),
+		"pbkdf2_sha1$2000001$salt$" + b64(20), "pbkdf2_sha1$666667$salt$" + b64(60),
 		"pbkdf2_sha256$1$salt$", "pbkdf2_sha256$1$salt$" + b64(15), "pbkdf2_sha256$1$salt$" + b64(65),
 		"pbkdf2_sha256$1$" + strings.Repeat("x", 1025) + "$" + b64(32),
 		"$pbkdf2-sha256$i=1$" + b64(1025) + "$" + b64(32),

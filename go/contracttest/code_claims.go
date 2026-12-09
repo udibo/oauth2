@@ -14,6 +14,8 @@ type CodeClaimStore interface {
 	ConsumeDeviceAuthorization(context.Context, oauth2.DeviceKey) (bool, error)
 }
 
+// CodeClaims runs the shared code claim contracts. fresh returns an empty
+// store, a grant subject and its clock.
 func CodeClaims(t *testing.T, fresh func(*testing.T) (CodeClaimStore, oauth2.GrantSubject, oauth2.Clock)) {
 	t.Helper()
 	for _, tc := range []struct {

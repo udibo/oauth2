@@ -304,10 +304,12 @@ mod finish {
     }
 
     #[test]
-    fn rejects_a_transient_older_than_the_default_10_minute_window() {
+    fn rejects_a_transient_once_it_reaches_the_default_10_minute_window() {
         let harness = harness();
         let transient = harness.start();
-        harness.clock.advance(DEFAULT_MAX_TRANSIENT_AGE);
+        harness
+            .clock
+            .advance(DEFAULT_MAX_TRANSIENT_AGE - Duration::from_millis(1));
         harness
             .finish(&format!("code=c&state={}", transient.state), &transient)
             .unwrap();
@@ -473,6 +475,26 @@ mod finish {
         );
         assert_eq!(error.code(), ExternalAuthErrorCode::InvalidCallback);
         assert!(error.message().contains("more than one `iss`"));
+    }
+
+    #[test]
+    fn refuses_a_callback_that_repeats_state_code_or_an_error_parameter() {
+        for repeated in ["state", "code", "error", "error_description"] {
+            let harness = harness();
+            let transient = harness.start();
+            let error = harness.refused(
+                &format!("code=c&state={}&{repeated}=x&{repeated}=y", transient.state),
+                &transient,
+            );
+            assert_eq!(error.code(), ExternalAuthErrorCode::InvalidCallback);
+            assert!(
+                error
+                    .message()
+                    .contains(&format!("repeats the \"{repeated}\" parameter")),
+                "{}",
+                error.message()
+            );
+        }
     }
 }
 

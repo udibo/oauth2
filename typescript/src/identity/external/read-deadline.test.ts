@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { assert, describe, expect, it, vi } from "vitest";
+import { signTestIdToken, testJwks } from "./_test_id_token.ts";
 import {
   type Reply,
   type ReplyServer,
@@ -297,13 +298,13 @@ describe("external provider read deadline", () => {
       it("gives up on OIDC UserInfo at the deadline and keeps the id_token claims", async () => {
         using timeouts = controlTimeouts();
         const issuer = "https://sso.example";
-        const idToken = `${segment({ alg: "ES256" })}.${segment({
+        const idToken = await signTestIdToken({
           iss: issuer,
           aud: "client",
           sub: "sso-1",
           email: "id-token@example.com",
           exp: Math.floor(Date.now() / 1000) + 3600,
-        })}.sig`;
+        });
         await using server = await serveReplies(
           routes({
             "/.well-known/openid-configuration": {
@@ -312,7 +313,12 @@ describe("external provider read deadline", () => {
                 authorization_endpoint: `${issuer}/authorize`,
                 token_endpoint: `${issuer}/token`,
                 userinfo_endpoint: `${issuer}/userinfo`,
+                jwks_uri: `${issuer}/jwks`,
               }),
+              transfer: "length",
+            },
+            "/jwks": {
+              body: JSON.stringify(await testJwks()),
               transfer: "length",
             },
             "/token": {

@@ -1,9 +1,10 @@
 //! [`OidcProvider`]: a generic OpenID Connect connector over discovery,
-//! redeeming the code through `DirectClient` and trusting the ID token
-//! because it arrives directly from the token endpoint over TLS.
+//! redeeming the code through `DirectClient` and verifying the ID token
+//! against the provider's JWKS.
 
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
 use serde_json::{Map, Value};
@@ -12,17 +13,18 @@ use udibo_oauth2::client::{
     ExchangeOptions, MemoryAuthRequestStorage,
 };
 use udibo_oauth2::clock::{Clock, SystemClock};
-use udibo_oauth2::crypto::random_token;
+use udibo_oauth2::crypto::{random_token, timing_safe_equal_string};
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::AuthorizationServerMetadata;
 use udibo_oauth2::pkce::generate_code_challenge;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
+use super::id_token_keys::{ProviderKeySet, access_token_hash};
 use super::shared::{
-    AzpPolicy, ID_TOKEN_EXPIRY_LEEWAY, IdTokenClaims, assert_authorization_response_issuer,
-    assert_id_token_claims, describe, describe_oauth2_error, get, sanitize_provider_text,
-    strip_trailing_slash, with_query_params,
+    AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims,
+    assert_authorization_response_issuer, assert_id_token_claims, describe, describe_oauth2_error,
+    get, sanitize_provider_text, strip_trailing_slash, with_query_params,
 };
 use super::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthorizationUrlInput, ExternalProfile,
@@ -78,9 +80,8 @@ fn assert_secure_url(id: &str, url: &str) -> Result<(), ExternalAuthError> {
         id,
         ExternalAuthErrorCode::Configuration,
         format!(
-            "issuer \"{url}\" must use https — this connector trusts the id_token because it \
-             arrives directly from the token endpoint over TLS, so a non-TLS issuer removes that \
-             guarantee. Only localhost may use http, for development."
+            "issuer \"{url}\" must use https — discovery, the token exchange and the JWKS all \
+             depend on TLS. Only localhost may use http, for development."
         ),
     ))
 }
@@ -105,8 +106,19 @@ fn token_exchange_hint(error: &OAuth2Error) -> &'static str {
 /// A generic OpenID Connect connector (id `oidc`, scopes
 /// `openid email profile`, PKCE and nonce). The issuer must be `https`
 /// (`http` only on localhost); every request it sends must be too, and no
-/// redirect is followed. UserInfo claims are merged over the ID token's
-/// when their `sub` matches; a failed UserInfo read keeps the ID token's.
+/// redirect is followed.
+///
+/// The ID token's signature is verified against the discovered `jwks_uri`
+/// (ES256 or RS256; an unsecured token is refused, and a JWKS that cannot be
+/// fetched refuses the sign-in), then `iss`, `aud`, `azp`, `exp`, `nbf`,
+/// `iat` (with [`OidcProviderOptions::clock_tolerance`]), `nonce` and, when
+/// present, `at_hash` are checked.
+///
+/// UserInfo claims are merged over the ID token's, except its protocol
+/// claims. A UserInfo response for another `sub` refuses the sign-in; a
+/// failed UserInfo read keeps the ID token's claims. `email` and
+/// `email_verified` come from one source as a pair: a UserInfo address wins,
+/// and is verified only if UserInfo itself says `email_verified: true`.
 pub struct OidcProvider {
     id: String,
     display_name: String,
@@ -114,8 +126,10 @@ pub struct OidcProvider {
     client_id: String,
     default_scopes: Vec<String>,
     azp: AzpPolicy,
+    clock_tolerance: Duration,
     clock: Arc<dyn Clock>,
     http: Arc<dyn HttpClient>,
+    key_set: ProviderKeySet,
     auth_requests: Arc<MemoryAuthRequestStorage>,
     client: DirectClient,
 }
@@ -148,6 +162,9 @@ pub struct OidcProviderOptions {
     pub discovery_cache: Option<Arc<dyn DiscoveryCache>>,
     /// The time source for ID token expiry.
     pub clock: Option<Arc<dyn Clock>>,
+    /// The clock tolerance for the ID token's `exp`, `nbf` and `iat`;
+    /// defaults to [`DEFAULT_ID_TOKEN_CLOCK_TOLERANCE`].
+    pub clock_tolerance: Option<Duration>,
 }
 
 impl fmt::Debug for OidcProviderOptions {
@@ -214,6 +231,13 @@ impl OidcProviderOptions {
         self.clock = Some(clock);
         self
     }
+
+    /// The ID token clock tolerance.
+    #[must_use]
+    pub fn with_clock_tolerance(mut self, tolerance: Duration) -> Self {
+        self.clock_tolerance = Some(tolerance);
+        self
+    }
 }
 
 impl OidcProvider {
@@ -273,6 +297,15 @@ impl OidcProvider {
                 ]
             }),
             azp: options.azp,
+            clock_tolerance: options
+                .clock_tolerance
+                .unwrap_or(DEFAULT_ID_TOKEN_CLOCK_TOLERANCE),
+            key_set: ProviderKeySet::new(
+                id.clone(),
+                format!("issuer \"{issuer}\""),
+                Arc::clone(&secure),
+                Arc::clone(&clock),
+            ),
             id,
             issuer,
             client_id,
@@ -318,6 +351,7 @@ impl OidcProvider {
             &metadata.authorization_endpoint,
             &metadata.token_endpoint,
             &metadata.userinfo_endpoint,
+            &metadata.jwks_uri,
         ]
         .into_iter()
         .flatten()
@@ -367,7 +401,7 @@ impl OidcProvider {
         })
     }
 
-    fn validate_id_token(
+    async fn validate_id_token(
         &self,
         response: &Map<String, Value>,
         metadata: &AuthorizationServerMetadata,
@@ -388,16 +422,17 @@ impl OidcProvider {
                 ),
             ));
         };
-        let claims = self.client.decode_id_token(id_token).map_err(|error| {
-            self.fail(
-                ExternalAuthErrorCode::ProviderError,
+        let Some(jwks_uri) = metadata.jwks_uri.as_deref() else {
+            return Err(self.fail(
+                ExternalAuthErrorCode::Configuration,
                 format!(
-                    "token endpoint returned a malformed id_token ({}).",
-                    describe_oauth2_error(&error)
+                    "issuer \"{}\" metadata does not advertise a jwks_uri, so its id_token \
+                     signatures cannot be verified.",
+                    self.issuer
                 ),
-            )
-            .with_source(error)
-        })?;
+            ));
+        };
+        let claims = self.key_set.verify(jwks_uri, id_token).await?;
         assert_id_token_claims(&IdTokenClaims {
             provider: &self.id,
             claims: &claims,
@@ -405,9 +440,27 @@ impl OidcProvider {
             client_id: &self.client_id,
             expected_nonce,
             azp: self.azp,
-            leeway: ID_TOKEN_EXPIRY_LEEWAY,
+            leeway: self.clock_tolerance,
             now: self.clock.now(),
         })?;
+        if let Some(at_hash) = claims.get("at_hash") {
+            let matches = at_hash.as_str().is_some_and(|at_hash| {
+                response
+                    .get("access_token")
+                    .and_then(Value::as_str)
+                    .is_some_and(|token| {
+                        timing_safe_equal_string(at_hash, &access_token_hash(token))
+                    })
+            });
+            if !matches {
+                return Err(self.fail(
+                    ExternalAuthErrorCode::ProviderError,
+                    "id_token \"at_hash\" does not match the access token it came with (OpenID \
+                     Connect Core §3.1.3.8)."
+                        .to_owned(),
+                ));
+            }
+        }
         Ok(claims)
     }
 
@@ -416,8 +469,10 @@ impl OidcProvider {
         metadata: &AuthorizationServerMetadata,
         access_token: Option<&str>,
         id_token_sub: Option<&Value>,
-    ) -> Option<Map<String, Value>> {
-        let endpoint = metadata.userinfo_endpoint.as_deref()?;
+    ) -> Result<Option<Map<String, Value>>, ExternalAuthError> {
+        let Some(endpoint) = metadata.userinfo_endpoint.as_deref() else {
+            return Ok(None);
+        };
         let authorization = format!("Bearer {}", access_token.unwrap_or("undefined"));
         let response = get(
             self.http.as_ref(),
@@ -427,20 +482,68 @@ impl OidcProvider {
                 ("accept", "application/json"),
             ],
         )
-        .await
-        .ok()?;
+        .await;
+        let Ok(response) = response else {
+            return Ok(None);
+        };
         if !response.status().is_success() {
-            return None;
+            return Ok(None);
         }
         let Ok(Value::Object(info)) = serde_json::from_slice::<Value>(response.body()) else {
-            return None;
+            return Ok(None);
         };
-        (info.get("sub") == id_token_sub).then_some(info)
+        if info.get("sub") != id_token_sub {
+            return Err(self.fail(
+                ExternalAuthErrorCode::ProviderError,
+                "the UserInfo response's \"sub\" does not match the id_token's — the provider \
+                 described another user (OpenID Connect Core §5.3.2)."
+                    .to_owned(),
+            ));
+        }
+        Ok(Some(info))
     }
 
     /// The connector's issuer.
     pub fn issuer(&self) -> &str {
         &self.issuer
+    }
+}
+
+/// The ID token's protocol claims, which UserInfo never overrides.
+const ID_TOKEN_CLAIMS: [&str; 14] = [
+    "iss",
+    "aud",
+    "azp",
+    "exp",
+    "iat",
+    "nbf",
+    "nonce",
+    "sub",
+    "at_hash",
+    "auth_time",
+    "acr",
+    "amr",
+    "sid",
+    "events",
+];
+
+/// Merges UserInfo over the ID token's claims, keeping the protocol claims,
+/// and moving `email` and `email_verified` together from UserInfo when it
+/// gives an address.
+fn merge_user_info(claims: &mut Map<String, Value>, mut info: Map<String, Value>) {
+    let email = info.remove("email");
+    let email_verified = info.remove("email_verified");
+    for (name, value) in info {
+        if !ID_TOKEN_CLAIMS.contains(&name.as_str()) {
+            claims.insert(name, value);
+        }
+    }
+    if let Some(email) = email.filter(Value::is_string) {
+        claims.insert("email".to_owned(), email);
+        match email_verified {
+            Some(verified) => claims.insert("email_verified".to_owned(), verified),
+            None => claims.remove("email_verified"),
+        };
     }
 }
 
@@ -532,16 +635,18 @@ impl ExternalProvider for OidcProvider {
             metadata.authorization_response_iss_parameter_supported == Some(true),
         )?;
         let response = self.exchange_code(&input).await?;
-        let mut claims = self.validate_id_token(&response, &metadata, input.nonce)?;
+        let mut claims = self
+            .validate_id_token(&response, &metadata, input.nonce)
+            .await?;
         let user_info = self
             .user_info(
                 &metadata,
                 response.get("access_token").and_then(Value::as_str),
                 claims.get("sub"),
             )
-            .await;
+            .await?;
         if let Some(info) = user_info {
-            claims.extend(info);
+            merge_user_info(&mut claims, info);
         }
         let Some(subject) = string(&claims, "sub").filter(|sub| !sub.is_empty()) else {
             return Err(self.fail(

@@ -2859,6 +2859,22 @@ fn string_field(object: &Map<String, Value>, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn expires_in_seconds(value: &Value) -> Option<f64> {
+    match value {
+        Value::String(text) => {
+            let (whole, fraction) = text.split_once('.').unwrap_or((text, "0"));
+            let digits =
+                |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+            if digits(whole) && digits(fraction) {
+                text.parse().ok()
+            } else {
+                None
+            }
+        }
+        _ => value.as_f64(),
+    }
+}
+
 fn response_to_bundle(response: &Map<String, Value>, now: SystemTime) -> TokenBundle {
     let mut bundle = TokenBundle::new(string_field(response, "access_token").unwrap_or_default());
     bundle.token_type = match response.get("token_type").and_then(Value::as_str) {
@@ -2867,7 +2883,7 @@ fn response_to_bundle(response: &Map<String, Value>, now: SystemTime) -> TokenBu
     };
     bundle.access_token_expires_at = response
         .get("expires_in")
-        .and_then(Value::as_f64)
+        .and_then(expires_in_seconds)
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
         .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
         .and_then(|lifetime| now.checked_add(lifetime));

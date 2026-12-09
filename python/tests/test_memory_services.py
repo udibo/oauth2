@@ -7,6 +7,7 @@ the Python implementations, with the negative paths first.
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -91,7 +92,9 @@ async def test_user_service_refuses_a_concurrent_add_of_the_same_user() -> None:
     )
     refused = [result for result in results if isinstance(result, ValueError)]
     assert len(refused) == 1
-    assert "concurrently" in str(refused[0])
+    # The loser is refused after hashing ("concurrently") when the two overlap,
+    # or up front ("already exists") when the winner's hash finished first.
+    assert re.search("added concurrently|id 'u1' already exists", str(refused[0]))
     # Either add may finish hashing first; exactly one password is stored.
     accepted = [pw for pw in ("a", "b") if await users.get_authenticated("user1", pw) is USER]
     assert len(accepted) == 1

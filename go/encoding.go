@@ -59,7 +59,9 @@ func NewVerifier() string {
 }
 
 const (
+	// MinVerifierLength is the shortest PKCE code verifier RFC 7636 allows.
 	MinVerifierLength = 43
+	// MaxVerifierLength is the longest PKCE code verifier RFC 7636 allows.
 	MaxVerifierLength = 128
 )
 
@@ -69,6 +71,8 @@ type ChallengeMethod func(string) string
 // ChallengeMethods contains application-defined transforms. S256 is built in.
 type ChallengeMethods map[string]ChallengeMethod
 
+// Lookup returns the transform for name. An empty name and S256 select
+// S256Challenge; an unknown name returns nil.
 func (m ChallengeMethods) Lookup(name string) ChallengeMethod {
 	if name == "" || name == "S256" {
 		return S256Challenge

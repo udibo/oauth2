@@ -1,0 +1,427 @@
+area: identity.lockout
+# Account lockout over the library's memory lockout store. `${start}` is the
+# clock after reset; `${now}` is the clock at the step; `${now+N}` adds N ms.
+fragments:
+  reserve: &reserve
+    call: lockout.reserve
+    args: { user: u1 }
+  status: &status
+    call: lockout.status
+    args: { user: u1 }
+scenarios:
+  - id: identity.lockout.locks-at-threshold
+    title: The attempt that reaches max_attempts locks the account and is the only one reported as locking it
+    configure: { lockout: { max_attempts: 3, lock_duration_ms: 60000 } }
+    steps:
+      - <<: *reserve
+        repeat: 2
+        expect: { ok: { locked: false, just_locked: false, locked_until_ms: null } }
+      - <<: *reserve
+        expect: { ok: { failures: 3, locked: true, just_locked: true, locked_until_ms: "${start+60000}" } }
+      - clock: { advance_ms: 1 }
+      - <<: *status
+        expect: { ok: { failures: 3, locked: true, locked_until_ms: "${start+60000}" } }
+
+  - id: identity.lockout.defaults
+    title: Without options an account locks on the tenth attempt for fifteen minutes
+    configure: { lockout: {} }
+    steps:
+      - <<: *reserve
+        repeat: 9
+        expect: { ok: { locked: false } }
+      - <<: *reserve
+        expect:
+          ok:
+            failures: "${default.lockout_max_attempts}"
+            locked: true
+            just_locked: true
+            locked_until_ms: "${start+${default.lockout_duration_ms}}"
+
+  - id: identity.lockout.expired-lock-reads-unlocked-and-counts-fresh
+    title: A lock holds until the instant it ends, then reads as unlocked, and the next attempt starts a fresh count
+    configure: { lockout: { max_attempts: 2, lock_duration_ms: 1000 } }
+    steps:
+      - <<: *reserve
+        repeat: 2
+      - clock: { set_ms: "${start+999}" }
+      - <<: *status
+        expect: { ok: { locked: true, locked_until_ms: "${start+1000}" } }
+      - clock: { set_ms: "${start+1000}" }
+      - <<: *status
+        expect: { ok: { locked: false } }
+      - clock: { set_ms: "${start+1001}" }
+      - <<: *status
+        expect: { ok: { locked: false, locked_until_ms: null } }
+      - clock: { set_ms: "${start+2000}" }
+      - <<: *reserve
+        expect: { ok: { failures: 1, locked: false, just_locked: false, locked_until_ms: null } }
+
+  - id: identity.lockout.attempts-during-lock-keep-it
+    title: Attempts during an active lock are counted and refused without moving or re-reporting the lock
+    configure: { lockout: { max_attempts: 2, lock_duration_ms: 60000 } }
+    steps:
+      - <<: *reserve
+        repeat: 2
+      - clock: { set_ms: "${start+5000}" }
+      - <<: *reserve
+        expect: { ok: { failures: 3, locked: true, just_locked: false, locked_until_ms: "${start+60000}" } }
+      - <<: *status
+        expect: { ok: { failures: 3, locked: true, locked_until_ms: "${start+60000}" } }
+
+  - id: identity.lockout.reset-clears
+    title: Reset clears the failures and the lock
+    configure: { lockout: { max_attempts: 2, lock_duration_ms: 60000 } }
+    steps:
+      - <<: *reserve
+        repeat: 2
+      - call: lockout.reset
+        args: { user: u1 }
+        expect: { ok: {} }
+      - <<: *status
+        expect: { ok: { failures: 0, locked: false, locked_until_ms: null } }
+
+  - id: identity.lockout.accounts-independent
+    title: Each account is counted and locked on its own
+    configure: { lockout: { max_attempts: 2, lock_duration_ms: 60000 } }
+    steps:
+      - <<: *reserve
+        repeat: 2
+      - <<: *status
+        expect: { ok: { locked: true } }
+      - call: lockout.status
+        args: { user: u2 }
+        expect: { ok: { failures: 0, locked: false, locked_until_ms: null } }
+
+  - id: identity.lockout.concurrent-reservations
+    title: Of many concurrent attempts none loses its count, exactly one reports the lock, and only max_attempts are admitted
+    configure: { lockout: { max_attempts: 3, lock_duration_ms: 60000 } }
+    steps:
+      - parallel: { <<: *reserve, count: 10 }
+        expect:
+          sorted: { field: failures, equals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+          count_where:
+            - { where: { just_locked: true }, equals: 1 }
+            - { where: { locked: false }, equals: 2 }
+      - <<: *status
+        expect: { ok: { failures: 10, locked: true } }
+
+  - id: identity.lockout.release-takes-back-one
+    title: Releasing a reserved attempt takes back one count
+    configure: { lockout: { max_attempts: 3, lock_duration_ms: 60000 } }
+    steps:
+      - <<: *reserve
+        repeat: 2
+      - call: lockout.release
+        args: { user: u1 }
+        expect: { ok: {} }
+      - <<: *status
+        expect: { ok: { failures: 1, locked: false } }
+
+  - id: identity.lockout.release-undoes-the-lock-it-created
+    title: Releasing the attempt that created a lock drops the lock, and the next attempt locks again and says so
+    configure: { lockout: { max_attempts: 3, lock_duration_ms: 60000 } }
+    steps:
+      - <<: *reserve
+        repeat: 3
+      - call: lockout.release
+        args: { user: u1 }
+      - <<: *status
+        expect: { ok: { failures: 2, locked: false, locked_until_ms: null } }
+      - clock: { set_ms: "${start+4000}" }
+      - <<: *reserve
+        expect: { ok: { failures: 3, locked: true, just_locked: true, locked_until_ms: "${start+64000}" } }
+
+  - id: identity.lockout.release-keeps-a-lock-still-reached
+    title: Releasing one attempt keeps a lock that the remaining attempts still reach
+    configure: { lockout: { max_attempts: 3, lock_duration_ms: 60000 } }
+    steps:
+      - <<: *reserve
+        repeat: 4
+      - call: lockout.release
+        args: { user: u1 }
+      - <<: *status
+        expect: { ok: { failures: 3, locked: true, locked_until_ms: "${start+60000}" } }
+
+  - id: identity.lockout.release-without-record
+    title: Releasing for an account with no record creates nothing
+    configure: { lockout: { max_attempts: 3 } }
+    steps:
+      - call: lockout.release
+        args: { user: u1 }
+        expect: { ok: {} }
+      - call: lockout_store.get
+        args: { user: u1, at_ms: "${now}" }
+        expect: { ok: null }
+
+  - id: identity.lockout.over-budget-lock-lands-first
+    title: When an over-budget attempt locks first, the threshold attempt reports the stored lock end and still reports the lock
+    configure:
+      lockout: { max_attempts: 3, lock_duration_ms: 60000 }
+      faults:
+        lockout_store.lock:
+          after: 0
+          times: 1
+          before:
+            - clock: { advance_ms: 1 }
+            - <<: *reserve
+    steps:
+      - call: lockout_store.increment
+        args: { user: u1, at_ms: "${now}" }
+        repeat: 2
+      - <<: *reserve
+        expect:
+          ok: { failures: 3, locked: true, just_locked: true, locked_until_ms: "${start+60001}" }
+          before_answers:
+            - ok: { failures: 4, locked: true, just_locked: false, locked_until_ms: "${start+60001}" }
+
+  - id: identity.lockout.reset-before-lock-does-not-relock
+    title: A reset that lands between the count and the lock is not undone, and no lock is reported
+    configure:
+      lockout: { max_attempts: 3, lock_duration_ms: 60000 }
+      faults:
+        lockout_store.lock:
+          before:
+            - call: lockout.reset
+              args: { user: u1 }
+    steps:
+      - call: lockout_store.increment
+        args: { user: u1, at_ms: "${now}" }
+        repeat: 3
+      - <<: *reserve
+        expect: { ok: { failures: 1, locked: false, just_locked: false, locked_until_ms: null } }
+      - clock: { advance_ms: 1 }
+      - <<: *status
+        expect: { ok: { failures: 1, locked: false } }
+
+  - id: identity.lockout.recount-lock-refused-admits-unlocked
+    title: When the recount's conditional lock is refused too, the attempt is admitted unlocked after one recount
+    configure:
+      lockout: { max_attempts: 2, lock_duration_ms: 60000 }
+      faults: { lockout_store.lock: { refuse: true } }
+    steps:
+      - call: lockout_store.increment
+        args: { user: u1, at_ms: "${now}" }
+      - <<: *reserve
+        expect: { ok: { failures: 3, locked: false, just_locked: false, locked_until_ms: null } }
+      - <<: *status
+        expect: { ok: { failures: 3, locked: false } }
+
+  - id: identity.lockout.permanent-lock
+    title: A lock duration at the largest the language allows does not overflow the clock
+    configure: { lockout: { max_attempts: 1, lock_duration_ms: unbounded } }
+    steps:
+      - <<: *reserve
+        expect: { ok: { just_locked: true, locked: true } }
+      - clock: { advance_ms: 315360000000 }
+      - <<: *status
+        expect: { ok: { locked: true } }
+
+  - id: identity.lockout.store-ttl
+    title: An idle record is dropped once its TTL has passed since its last write
+    configure: { lockout: { store: { ttl_ms: 3600000 } } }
+    steps:
+      - call: lockout_store.increment
+        args: { user: u1, at_ms: "${start}" }
+      - call: lockout_store.increment
+        args: { user: u1, at_ms: "${start+10}" }
+      - call: lockout_store.get
+        args: { user: u1, at_ms: "${start+3600009}" }
+        expect: { ok: { failures: 2, locked_until_ms: null } }
+      - call: lockout_store.get
+        args: { user: u1, at_ms: "${start+3600010}" }
+        expect: { ok: null }
+      - call: lockout_store.increment
+        args: { user: u1, at_ms: "${start+3600010}" }
+        expect: { ok: { failures: 1, locked_until_ms: null } }
+
+  - id: identity.lockout.store-default-ttl
+    title: The memory store keeps an idle record for 24 hours by default
+    configure: { lockout: {} }
+    steps:
+      - call: lockout_store.increment
+        args: { user: u1, at_ms: "${start}" }
+      - call: lockout_store.get
+        args: { user: u1, at_ms: "${start+${default.lockout_store_ttl_ms}-1}" }
+        expect: { ok: { failures: 1 } }
+      - call: lockout_store.get
+        args: { user: u1, at_ms: "${start+${default.lockout_store_ttl_ms}}" }
+        expect: { ok: null }
+
+  - id: identity.lockout.store-unbounded-ttl
+    title: An unbounded TTL keeps an idle record
+    configure: { lockout: { store: { ttl_ms: unbounded } } }
+    steps:
+      - call: lockout_store.increment
+        args: { user: u1, at_ms: "${start}" }
+      - call: lockout_store.get
+        args: { user: u1, at_ms: "${start+31536000000}" }
+        expect: { ok: { failures: 1 } }
+
+  - id: identity.lockout.store-keeps-locked-record-past-ttl
+    title: A locked record outlives the TTL until the lock ends
+    configure: { lockout: { max_attempts: 2, lock_duration_ms: 10800000, store: { ttl_ms: 3600000 } } }
+    steps:
+      - <<: *reserve
+        repeat: 2
+      - clock: { set_ms: "${start+7200000}" }
+      - <<: *status
+        expect: { ok: { locked: true } }
+      - call: lockout_store.get
+        args: { user: u1, at_ms: "${start+14400000}" }
+        expect: { ok: null }
+
+  - id: identity.lockout.store-cap
+    title: The memory store never holds more than max_entries records, keeping the newest
+    configure: { lockout: { store: { max_entries: 100 } } }
+    steps:
+      - call: lockout_store.increment
+        args: { user: "u${i}", at_ms: "${start}" }
+        each: { i: { from: 0, to: 999 } }
+      - call: lockout_store.size
+        expect: { ok: { size: { $at_most: 100 } } }
+      - call: lockout_store.get
+        args: { user: u999, at_ms: "${start}" }
+        expect: { ok: { failures: 1 } }
+
+  - id: identity.lockout.store-default-cap
+    title: The memory store holds at most 10000 records by default, keeping the newest
+    configure: { lockout: {} }
+    steps:
+      - call: lockout_store.increment
+        args: { user: "u${i}", at_ms: "${start}" }
+        each: { i: { from: 0, to: 10049 } }
+      - call: lockout_store.size
+        expect: { ok: { size: { $at_most: "${default.lockout_store_max_entries}" } } }
+      - call: lockout_store.get
+        args: { user: u10049, at_ms: "${start}" }
+        expect: { ok: { failures: 1 } }
+
+  - id: identity.lockout.store-unbounded-cap
+    title: An unbounded cap never evicts by count
+    configure: { lockout: { store: { max_entries: unbounded } } }
+    steps:
+      - call: lockout_store.increment
+        args: { user: "u${i}", at_ms: "${start}" }
+        each: { i: { from: 0, to: 10049 } }
+      - call: lockout_store.size
+        expect: { ok: { size: 10050 } }
+
+  - id: identity.lockout.store-forgets-expired
+    title: An expired record is never returned and does not keep its count
+    configure: { lockout: { store: { ttl_ms: 3600000 } } }
+    steps:
+      - call: lockout_store.increment
+        args: { user: "idle${i}", at_ms: "${start}" }
+        each: { i: { from: 0, to: 49 } }
+      - call: lockout_store.increment
+        args: { user: active, at_ms: "${start+7200000}" }
+        repeat: 1000
+      - call: lockout_store.get
+        args: { user: idle0, at_ms: "${start+7200000}" }
+        expect: { ok: null }
+      - call: lockout_store.increment
+        args: { user: idle1, at_ms: "${start+7200000}" }
+        expect: { ok: { failures: 1 } }
+      - call: lockout_store.size
+        expect: { ok: { size: { $at_most: 51 } } }
+
+  - id: identity.lockout.lock-survives-flood
+    title: A locked account stays locked while other accounts flood a full store
+    configure: { lockout: { max_attempts: 3, lock_duration_ms: 3600000, store: { max_entries: 100 } } }
+    steps:
+      - <<: *reserve
+        repeat: 3
+      - clock: { advance_ms: 1 }
+      - call: lockout.reserve
+        args: { user: "other${i}" }
+        each: { i: { from: 0, to: 4999 } }
+      - clock: { advance_ms: 1 }
+      - <<: *status
+        expect: { ok: { locked: true } }
+      - call: lockout_store.size
+        expect: { ok: { size: 100 } }
+
+  - id: identity.lockout.full-of-locks-evicts-the-oldest-lock
+    title: When every record holds a lock, a new account is still tracked and the oldest of the locks ending soonest is evicted
+    configure: { lockout: { max_attempts: 1, lock_duration_ms: 3600000, store: { max_entries: 3 } } }
+    steps:
+      - call: lockout.reserve
+        args: { user: "u${i}" }
+        each: { i: { from: 1, to: 3 } }
+      - call: lockout.reserve
+        args: { user: newcomer }
+        expect: { ok: { failures: 1, locked: true, just_locked: true } }
+      - call: lockout_store.size
+        expect: { ok: { size: { $at_most: 3 } } }
+      - call: lockout.status
+        args: { user: u1 }
+        expect: { ok: { failures: 0, locked: false } }
+      - call: lockout.status
+        args: { user: u2 }
+        expect: { ok: { locked: true } }
+      - call: lockout.status
+        args: { user: u3 }
+        expect: { ok: { locked: true } }
+      - call: lockout.status
+        args: { user: newcomer }
+        expect: { ok: { locked: true } }
+
+  - id: identity.lockout.full-of-locks-evicts-the-soonest-ending-lock
+    title: Among locked records, the lock that ends soonest is evicted first
+    configure: { lockout: { max_attempts: 1, lock_duration_ms: 3600000, store: { max_entries: 2 } } }
+    steps:
+      - call: lockout.reserve
+        args: { user: early }
+      - clock: { advance_ms: 1000 }
+      - call: lockout.reserve
+        args: { user: late }
+      - call: lockout.reserve
+        args: { user: newcomer }
+        expect: { ok: { locked: true } }
+      - call: lockout.status
+        args: { user: early }
+        expect: { ok: { locked: false } }
+      - call: lockout.status
+        args: { user: late }
+        expect: { ok: { locked: true } }
+
+  - id: identity.lockout.store-failures-fail-closed
+    title: A failing lockout store read, count, release or clear fails the call; it never reads as unlocked
+    configure:
+      lockout: { max_attempts: 3, lock_duration_ms: 60000 }
+      faults: { lockout_store.get: { plain: true } }
+    steps:
+      - <<: *status
+        expect: { error: { code: unexpected } }
+      - faults: { lockout_store.increment: { plain: true } }
+      - <<: *reserve
+        expect: { error: { code: unexpected } }
+      - faults: {}
+      - <<: *reserve
+        repeat: 3
+      - faults: { lockout_store.release: { plain: true } }
+      - call: lockout.release
+        args: { user: u1 }
+        expect: { error: { code: unexpected } }
+      - faults: { lockout_store.clear: { plain: true } }
+      - call: lockout.reset
+        args: { user: u1 }
+        expect: { error: { code: unexpected } }
+      - faults: {}
+      - <<: *status
+        expect: { ok: { failures: 3, locked: true } }
+
+  - id: identity.lockout.count-failure-refuses-sign-in
+    title: When counting a sign-in attempt fails, the sign-in fails rather than checking the password
+    configure:
+      lockout: { max_attempts: 3, lock_duration_ms: 60000 }
+    steps:
+      - call: sign_up
+        args: { login: a@b.co, email: a@b.co, password: correct horse battery }
+        capture: { id: ok.user_id }
+        expect:
+          events: [{ type: sign_up, user_id: "${id}" }]
+      - faults: { lockout_store.increment: { plain: true } }
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [] }

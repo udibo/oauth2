@@ -75,7 +75,7 @@ jobs:
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src tests
+      - run: uv run mypy src tests conformance
       - run: uv run pyright
       - name: Every TypeScript export has a Python row
         run: node scripts/export-map.ts --check

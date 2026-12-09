@@ -223,7 +223,7 @@ const MIN_HASH_BYTES: usize = 16;
 const MAX_HASH_BYTES: usize = 64;
 const MAX_SALT_BYTES: usize = 1024;
 const MAX_ENCODED_LENGTH: usize = 2048;
-const MAX_PBKDF2_ITERATIONS: u64 = 1_000_000;
+const MAX_PBKDF2_COST: u64 = 2_000_000;
 
 #[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
 const DEFAULT_MAX_CONCURRENT: usize = 4;
@@ -382,12 +382,60 @@ fn parse_phc_pbkdf2(phc: &str) -> Option<Pbkdf2Parsed> {
     })
 }
 
+fn parse_passlib_pbkdf2(phc: &str) -> Option<Pbkdf2Parsed> {
+    let mut fields = phc.strip_prefix('$')?.split('$');
+    let (Some(id), Some(rounds), Some(salt), Some(checksum), None) = (
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+    ) else {
+        return None;
+    };
+    let digest = if id == "pbkdf2" {
+        "sha1"
+    } else {
+        id.strip_prefix("pbkdf2-")?
+    };
+    if rounds.is_empty()
+        || rounds.len() > 10
+        || rounds.starts_with('0')
+        || !rounds.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let passlib_base64 = |segment: &str| {
+        let alphabet = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'/';
+        if segment.is_empty() || !segment.bytes().all(alphabet) {
+            return None;
+        }
+        decode_base64(&segment.replace('.', "+"))
+    };
+    Some(Pbkdf2Parsed {
+        algorithm: pbkdf2_algorithm(digest)?,
+        iterations: NonZeroU32::new(rounds.parse().ok()?)?,
+        salt: passlib_base64(salt)?,
+        expected: passlib_base64(checksum)?,
+    })
+}
+
+fn is_passlib_pbkdf2(phc: &str) -> bool {
+    (phc.starts_with("$pbkdf2$") || phc.starts_with("$pbkdf2-"))
+        && phc
+            .split('$')
+            .nth(2)
+            .is_some_and(|field| !field.contains('='))
+}
+
 fn parse_pbkdf2(phc: &str) -> Option<Pbkdf2Parsed> {
     if js_length(phc) > MAX_ENCODED_LENGTH {
         return None;
     }
     let parsed = if phc.starts_with("pbkdf2_") {
         parse_django(phc)?
+    } else if is_passlib_pbkdf2(phc) {
+        parse_passlib_pbkdf2(phc)?
     } else if phc.starts_with("$pbkdf2-") {
         parse_phc_pbkdf2(phc)?
     } else {
@@ -398,25 +446,36 @@ fn parse_pbkdf2(phc: &str) -> Option<Pbkdf2Parsed> {
         return None;
     }
     let blocks = length.div_ceil(parsed.algorithm.output_len()) as u64;
-    if u64::from(parsed.iterations.get()) * blocks > MAX_PBKDF2_ITERATIONS {
+    let iteration_cost = if parsed.algorithm == HashAlgorithm::Sha512 {
+        2
+    } else {
+        1
+    };
+    if u64::from(parsed.iterations.get()) * blocks * iteration_cost > MAX_PBKDF2_COST {
         return None;
     }
     Some(parsed)
 }
 
-/// The built-in [`LegacyPasswordVerifier`] for PBKDF2 hashes, in two
+/// The built-in [`LegacyPasswordVerifier`] for PBKDF2 hashes, in three
 /// encodings:
 ///
 /// - Django: `pbkdf2_<digest>$<iterations>$<salt>$<base64 hash>`, the salt
 ///   used as raw UTF-8 bytes;
 /// - PHC: `$pbkdf2-<digest>$i=<iterations>$<base64 salt>$<base64 hash>`
-///   (`rounds=` accepted for `i=`).
+///   (`rounds=` accepted for `i=`);
+/// - passlib: `$pbkdf2-<digest>$<iterations>$<salt>$<hash>`, or `$pbkdf2$…`
+///   for SHA-1, the salt and hash in passlib's base64, which writes `.` for
+///   `+` and no padding.
 ///
 /// `<digest>` is `sha1`, `sha256` or `sha512`, and the derived length is the
 /// stored hash's. A hash outside these bounds is declined, which reads as a
 /// wrong password: a checksum under 16 or over 64 bytes, a salt over 1,024
 /// bytes, a string over 2,048 characters, or iterations times the
-/// digest-sized blocks of the checksum over 1,000,000.
+/// digest-sized blocks of the checksum over 2,000,000, counting a SHA-512
+/// iteration as two. A one-block SHA-1 or SHA-256 hash may therefore have up
+/// to 2,000,000 iterations (Django 6.0 stores 1,200,000) and a SHA-512 one up
+/// to 1,000,000.
 ///
 /// ```
 /// use udibo_oauth2_identity::migration::{LegacyPasswordVerifier, Pbkdf2Verifier};

@@ -22,6 +22,8 @@ type SQLiteClientCredentialStore struct {
 	lifetime  time.Duration
 }
 
+// SQLiteCredentialOptions configures a SQLiteClientCredentialStore. Secret must
+// be at least 32 bytes.
 type SQLiteCredentialOptions struct {
 	Namespace     string
 	Secret        []byte
@@ -29,6 +31,8 @@ type SQLiteCredentialOptions struct {
 	LeaseLifetime time.Duration
 }
 
+// NewSQLiteClientCredentialStore creates the table when needed and returns the
+// store.
 func NewSQLiteClientCredentialStore(ctx context.Context, db *sql.DB, o SQLiteCredentialOptions) (*SQLiteClientCredentialStore, error) {
 	if db == nil || o.Namespace == "" || len(o.Secret) < 32 || o.Clock == nil || o.LeaseLifetime < 0 {
 		return nil, errors.New("SQLite credentials require a database, namespace, 32-byte secret, clock and nonnegative lease lifetime")
@@ -60,6 +64,8 @@ type sqliteCredentialLease struct {
 	owner  string
 }
 
+// Acquire returns a lease on the cached token for k, coordinating callers
+// across connections.
 func (s *SQLiteClientCredentialStore) Acquire(ctx context.Context, k ClientCredentialKey) (ClientCredentialLease, error) {
 	encoded, err := json.Marshal(k)
 	if err != nil {

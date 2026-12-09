@@ -45,6 +45,8 @@ type memoryCredentialLease struct {
 	active bool
 }
 
+// Acquire returns a lease on the cached client-credentials token for key,
+// waiting while another caller holds it.
 func (s *MemoryClientCredentialStore) Acquire(ctx context.Context, key ClientCredentialKey) (ClientCredentialLease, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

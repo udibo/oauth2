@@ -69,6 +69,10 @@ defaults:
     value: 5
     unit: seconds
     description: Time a JWT access token reader allows one JWKS fetch before failing it.
+  - name: id_token_clock_tolerance
+    value: 120
+    unit: seconds
+    description: Leeway an external sign-in connector and a client apply to an ID token's exp, and a connector to its nbf and iat (a time further ahead than this is refused). Configurable per connector.
   - name: realm
     value: Service
     unit: string

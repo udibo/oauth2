@@ -1,5 +1,6 @@
 package com.udibo.oauth2;
 
+import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
@@ -8,6 +9,7 @@ import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.http.SocketHttpTransport;
 import com.udibo.oauth2.internal.Hosts;
 import com.udibo.oauth2.internal.Json;
+import com.udibo.oauth2.internal.Jws;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -18,6 +20,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -38,6 +41,11 @@ import org.jspecify.annotations.Nullable;
 public final class DirectClient {
   /** Default timeout for one exchange with the authorization server, ten seconds. */
   public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(10);
+
+  /** The ID token signature algorithms accepted by default: ES256 and RS256. */
+  public static final Set<String> DEFAULT_ID_TOKEN_ALGORITHMS = Set.of("ES256", "RS256");
+
+  private static final String LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout";
 
   static final int MAX_RESPONSE_BYTES = 65536;
   static final int MAX_DISCOVERY_BYTES = 262144;
@@ -63,6 +71,17 @@ public final class DirectClient {
   private final HttpTransport transport;
   private final boolean allowLoopbackHttp;
   private final Duration requestTimeout;
+  private final boolean requireResponseIssuer;
+  private final Sleeper sleeper;
+  private final @Nullable DpopKey dpopKey;
+  private final Set<String> idTokenAlgorithms;
+  private volatile @Nullable IdKeys idKeys;
+
+  private static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
+
+  /** The issuer's key set reader, kept while the key set URL stays the same. */
+  private record IdKeys(String uri, JwksTokenReader<Client, User> reader) {}
+
   private volatile @Nullable DiscoveryEntry discovered;
 
   private DirectClient(Builder b) {
@@ -76,6 +95,10 @@ public final class DirectClient {
     this.transport = b.transport;
     this.allowLoopbackHttp = b.allowLoopbackHttp;
     this.requestTimeout = b.requestTimeout;
+    this.requireResponseIssuer = b.requireResponseIssuer;
+    this.sleeper = b.sleeper;
+    this.dpopKey = b.dpopKey;
+    this.idTokenAlgorithms = b.idTokenAlgorithms;
   }
 
   /**
@@ -104,6 +127,10 @@ public final class DirectClient {
     private boolean allowLoopbackHttp;
     private boolean allowPrivateNetwork;
     private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
+    private boolean requireResponseIssuer = true;
+    private Sleeper sleeper = Thread::sleep;
+    private @Nullable DpopKey dpopKey;
+    private Set<String> idTokenAlgorithms = DEFAULT_ID_TOKEN_ALGORITHMS;
 
     private Builder(String clientId) {
       this.clientId = clientId;
@@ -148,13 +175,14 @@ public final class DirectClient {
      *
      * @param name the metadata name: {@code authorization_endpoint}, {@code token_endpoint}, {@code
      *     introspection_endpoint}, {@code revocation_endpoint}, {@code userinfo_endpoint}, {@code
-     *     end_session_endpoint} or {@code device_authorization_endpoint}
+     *     end_session_endpoint}, {@code device_authorization_endpoint} or {@code jwks_uri} (the
+     *     issuer's signing keys, for {@link DirectClient#verifyIdToken})
      * @param url the endpoint URL
      * @return this builder
      * @throws IllegalArgumentException for another name
      */
     public Builder endpoint(String name, String url) {
-      if (!METADATA_ENDPOINTS.contains(name) || name.equals("jwks_uri")) {
+      if (!METADATA_ENDPOINTS.contains(name)) {
         throw new IllegalArgumentException("unknown endpoint name");
       }
       endpoints.put(name, url);
@@ -230,6 +258,56 @@ public final class DirectClient {
     }
 
     /**
+     * Binds tokens to a DPoP key (RFC 9449): every token request carries a proof, a {@code
+     * use_dpop_nonce} answer is retried once with the server's nonce, and only {@code DPoP} tokens
+     * are accepted.
+     *
+     * @param key the key
+     * @return this builder
+     */
+    public Builder dpopKey(DpopKey key) {
+      this.dpopKey = key;
+      return this;
+    }
+
+    /**
+     * How {@link DirectClient#pollDeviceToken} waits between polls. {@link Thread#sleep} by
+     * default; a test can pass one that advances its own clock.
+     *
+     * @param sleeper the wait
+     * @return this builder
+     */
+    public Builder sleeper(Sleeper sleeper) {
+      this.sleeper = sleeper;
+      return this;
+    }
+
+    /**
+     * Whether an authorization response must carry {@code iss} (RFC 9207) when the authorization
+     * endpoint is configured with {@link #endpoint}. {@code true} by default. With discovery, the
+     * issuer's {@code authorization_response_iss_parameter_supported} decides instead.
+     *
+     * @param require whether {@code iss} is required
+     * @return this builder
+     */
+    public Builder requireAuthorizationResponseIssuer(boolean require) {
+      this.requireResponseIssuer = require;
+      return this;
+    }
+
+    /**
+     * The signature algorithms {@link DirectClient#verifyIdToken} accepts; {@link
+     * DirectClient#DEFAULT_ID_TOKEN_ALGORITHMS} by default.
+     *
+     * @param algorithms JWS algorithm names
+     * @return this builder
+     */
+    public Builder idTokenAlgorithms(Set<String> algorithms) {
+      this.idTokenAlgorithms = Set.copyOf(algorithms);
+      return this;
+    }
+
+    /**
      * The client.
      *
      * @return the client
@@ -238,6 +316,9 @@ public final class DirectClient {
      *     query, a secret with {@link ClientAuthMethod#NONE} or a secret method without one
      */
     public DirectClient build() {
+      if (idTokenAlgorithms.isEmpty() || !Jws.ALGORITHMS.containsAll(idTokenAlgorithms)) {
+        throw new IllegalArgumentException("unsupported or empty ID token algorithm list");
+      }
       if (clientId.isEmpty()) {
         throw new IllegalArgumentException("a client id is required");
       }
@@ -396,6 +477,288 @@ public final class DirectClient {
   }
 
   /**
+   * Builds the issuer's RP-initiated logout URL (OpenID Connect RP-Initiated Logout 1.0) for a
+   * registered post-logout redirect. A discovered {@code end_session_endpoint} must share the
+   * issuer's origin. The endpoint's own {@code client_id}, {@code post_logout_redirect_uri} and
+   * {@code id_token_hint} are replaced. Clear the local session first: this only builds the URL.
+   *
+   * @param postLogoutRedirectUri where the issuer sends the browser afterwards, or {@code null}
+   * @param idTokenHint the session's ID token, or {@code null}
+   * @return the logout URL, or {@code postLogoutRedirectUri} when the issuer has no end-session
+   *     endpoint (or the client has neither one configured nor an issuer to discover it from)
+   * @throws IllegalArgumentException when the redirect URI is unsafe
+   * @throws UpstreamOAuth2Exception when discovery fails or the endpoint is on another origin
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public @Nullable String endSessionUrl(
+      @Nullable String postLogoutRedirectUri, @Nullable Secret idTokenHint)
+      throws InterruptedException {
+    if (postLogoutRedirectUri != null) {
+      checkRedirectUri(postLogoutRedirectUri);
+    }
+    String target = endpoints.get("end_session_endpoint");
+    if (target == null) {
+      if (issuer == null
+          || !(discover().get("end_session_endpoint") instanceof String found)
+          || found.isEmpty()) {
+        return postLogoutRedirectUri;
+      }
+      URI endpoint = URI.create(found);
+      URI origin = URI.create(issuer);
+      if (!endpoint.getScheme().equals(origin.getScheme())
+          || !java.util.Objects.equals(endpoint.getRawAuthority(), origin.getRawAuthority())) {
+        throw serverError("the end-session endpoint is not on the issuer's origin", null);
+      }
+      target = found;
+    }
+    StringBuilder query = new StringBuilder();
+    String existing = URI.create(target).getRawQuery();
+    for (Map.Entry<String, String> pair : FormUrl.parse(existing == null ? "" : existing)) {
+      String name = pair.getKey();
+      if (!name.equals("client_id")
+          && !name.equals("post_logout_redirect_uri")
+          && !name.equals("id_token_hint")) {
+        appendParam(query, name, pair.getValue());
+      }
+    }
+    appendParam(query, "client_id", clientId);
+    if (postLogoutRedirectUri != null) {
+      appendParam(query, "post_logout_redirect_uri", postLogoutRedirectUri);
+    }
+    if (idTokenHint != null && !idTokenHint.isEmpty()) {
+      appendParam(query, "id_token_hint", idTokenHint.expose());
+    }
+    int cut = target.indexOf('?');
+    int hash = target.indexOf('#');
+    String base = target.substring(0, cut >= 0 ? cut : hash >= 0 ? hash : target.length());
+    return base + "?" + query;
+  }
+
+  /**
+   * Verifies a code-flow ID token before its claims identify a user, with {@link
+   * IdTokenAudiencePolicy#SOLE_AUDIENCE}.
+   *
+   * @param token the token response holding the ID token
+   * @param nonce the {@code nonce} sent at authorization, or {@code null} when none was sent
+   * @return the verified claims, unmodifiable
+   * @throws InvalidIdTokenException when the token is refused
+   * @throws UpstreamOAuth2Exception when discovery or the key set fetch fails
+   * @throws InterruptedException when the thread is interrupted
+   * @see #verifyIdToken(ClientToken, String, IdTokenAudiencePolicy)
+   */
+  public Map<String, @Nullable Object> verifyIdToken(ClientToken token, @Nullable String nonce)
+      throws InterruptedException {
+    return verifyIdToken(token, nonce, IdTokenAudiencePolicy.SOLE_AUDIENCE);
+  }
+
+  /**
+   * Verifies a code-flow ID token (OpenID Connect Core 1.0 section 3.1.3.7, Go's {@code
+   * VerifyIDToken}): signed by one of the issuer's keys ({@code jwks_uri}, configured or
+   * discovered) with an algorithm from {@link Builder#idTokenAlgorithms}, {@code typ} absent or
+   * {@code JWT}; {@code iss} the issuer; a non-empty {@code sub}; this client among the audiences,
+   * with {@code azp} by the policy; not a logout token; the {@code nonce} when one was sent or the
+   * token carries one; {@code iat} not in the future, {@code exp} after {@code iat} and now, {@code
+   * nbf} not in the future, with no skew; and {@code at_hash}, when present, matching the access
+   * token.
+   *
+   * @param token the token response holding the ID token
+   * @param nonce the {@code nonce} sent at authorization, or {@code null} when none was sent
+   * @param policy how {@code aud} and {@code azp} are checked
+   * @return the verified claims, unmodifiable
+   * @throws InvalidIdTokenException when the token is refused
+   * @throws UpstreamOAuth2Exception when discovery or the key set fetch fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public Map<String, @Nullable Object> verifyIdToken(
+      ClientToken token, @Nullable String nonce, IdTokenAudiencePolicy policy)
+      throws InterruptedException {
+    Secret idToken = token.idToken();
+    String expected = issuer;
+    if (idToken == null || idToken.isEmpty() || expected == null) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    String compact = idToken.expose();
+    Map<String, @Nullable Object> claims;
+    try {
+      claims = idKeyReader().verifyJwt(compact);
+    } catch (OAuth2Exception e) {
+      throw new UpstreamOAuth2Exception(e.code(), e.description(), null, e);
+    }
+    if (claims == null
+        || !expected.equals(claims.get("iss"))
+        || !(claims.get("sub") instanceof String sub && !sub.isEmpty())
+        || !Claims.hasAudience(claims.get("aud"), List.of(clientId))
+        || (claims.get("events") instanceof Map<?, ?> events && events.get(LOGOUT_EVENT) != null)) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    Object aud = claims.get("aud");
+    boolean single =
+        aud instanceof String one
+            ? one.equals(clientId)
+            : aud instanceof List<?> many && many.size() == 1 && clientId.equals(many.get(0));
+    if ((policy == IdTokenAudiencePolicy.SOLE_AUDIENCE && !single)
+        || (policy != IdTokenAudiencePolicy.AUDIENCE_ONLY
+            && (!single || claims.containsKey("azp"))
+            && !clientId.equals(claims.get("azp")))) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    String sent = nonce == null || nonce.isEmpty() ? null : nonce;
+    if (sent != null || claims.containsKey("nonce")) {
+      if (sent == null
+          || !(claims.get("nonce") instanceof String got)
+          || !com.udibo.oauth2.crypto.Crypto.timingSafeEqual(sent, got)) {
+        throw new InvalidIdTokenException(InvalidIdTokenException.Reason.NONCE);
+      }
+    }
+    Instant now = Instant.ofEpochSecond(clock.instant().getEpochSecond());
+    Instant issued = Claims.numericDate(claims.get("iat"));
+    Instant expires = Claims.numericDate(claims.get("exp"));
+    if (issued == null
+        || expires == null
+        || issued.isAfter(now)
+        || !expires.isAfter(issued)
+        || !now.isBefore(expires)) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    if (claims.containsKey("nbf")) {
+      Instant nbf = Claims.numericDate(claims.get("nbf"));
+      if (nbf == null || nbf.isAfter(now)) {
+        throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+      }
+    }
+    if (claims.containsKey("at_hash") && !atHashMatches(compact, token.accessToken(), claims)) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    return Collections.unmodifiableMap(claims);
+  }
+
+  /** The cap on a UserInfo response, 256 KiB. */
+  static final int MAX_USERINFO_BYTES = 262144;
+
+  /**
+   * Fetches the OpenID Connect UserInfo claims (Go's {@code UserInfo}) from the configured or
+   * discovered {@code userinfo_endpoint}, sending the access token as {@link #sendResource} does.
+   * When the token carries an ID token, or a nonce is given, the ID token is verified first and the
+   * UserInfo {@code sub} must equal its {@code sub}; it must be a non-empty string either way.
+   *
+   * @param token the token response
+   * @param nonce the {@code nonce} sent at authorization, or {@code null} when none was sent
+   * @return the claims, unmodifiable
+   * @throws IllegalArgumentException when the token has no access token, or as {@link
+   *     #authorizeResourceRequest} does
+   * @throws InvalidIdTokenException when the ID token is refused
+   * @throws UpstreamOAuth2Exception when discovery fails, there is no UserInfo endpoint, the
+   *     request fails, or the answer is not a JSON object with the right subject
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public Map<String, @Nullable Object> userInfo(ClientToken token, @Nullable String nonce)
+      throws InterruptedException {
+    if (token.accessToken().isEmpty()) {
+      throw new IllegalArgumentException("UserInfo needs an access token");
+    }
+    String subject = null;
+    Secret idToken = token.idToken();
+    if ((idToken != null && !idToken.isEmpty()) || (nonce != null && !nonce.isEmpty())) {
+      subject = (String) verifyIdToken(token, nonce).get("sub");
+    }
+    String target = endpoint("userinfo_endpoint");
+    URI uri = URI.create(target);
+    String origin =
+        uri.getScheme() + "://" + uri.getHost() + (uri.getPort() < 0 ? "" : ":" + uri.getPort());
+    HttpResponse response;
+    try {
+      response =
+          sendResource(
+              HttpRequest.builder("GET", uri).header("Accept", "application/json").build(),
+              origin,
+              token);
+    } catch (InterruptedException | RuntimeException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new UpstreamOAuth2Exception(
+          ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "the UserInfo request failed", null, e);
+    }
+    if (response.status() < 200 || response.status() >= 300) {
+      throw serverError("UserInfo answered HTTP " + response.status(), null);
+    }
+    if (response.body().length > MAX_USERINFO_BYTES) {
+      throw serverError("the UserInfo response is too large", null);
+    }
+    Map<String, @Nullable Object> claims;
+    try {
+      claims = Json.parseObject(response.body());
+    } catch (IllegalArgumentException e) {
+      throw serverError("the UserInfo response is not a JSON object", null);
+    }
+    if (!(claims.get("sub") instanceof String got)
+        || got.isEmpty()
+        || (subject != null && !subject.equals(got))) {
+      throw serverError("the UserInfo subject is missing or does not match the ID token", null);
+    }
+    return Collections.unmodifiableMap(claims);
+  }
+
+  /** {@code at_hash} is the left half of the access token's SHA-256, for RS256 and ES256 only. */
+  private static boolean atHashMatches(
+      String compact, Secret accessToken, Map<String, @Nullable Object> claims) {
+    Map<String, @Nullable Object> header;
+    try {
+      header =
+          Json.parseObject(
+              com.udibo.oauth2.internal.Base64Url.decodeStrict(
+                  compact.substring(0, compact.indexOf('.'))));
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+    Object alg = header.get("alg");
+    if (!"RS256".equals(alg) && !"ES256".equals(alg)) {
+      return false;
+    }
+    if (accessToken.isEmpty() || !(claims.get("at_hash") instanceof String atHash)) {
+      return false;
+    }
+    byte[] digest;
+    try {
+      digest =
+          java.security.MessageDigest.getInstance("SHA-256")
+              .digest(accessToken.expose().getBytes(StandardCharsets.US_ASCII));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+    String expected =
+        com.udibo.oauth2.crypto.Crypto.base64urlEncode(java.util.Arrays.copyOf(digest, 16));
+    return com.udibo.oauth2.crypto.Crypto.timingSafeEqual(expected, atHash);
+  }
+
+  /** The reader of the issuer's keys, rebuilt when the key set URL changes. */
+  private JwksTokenReader<Client, User> idKeyReader() throws InterruptedException {
+    String issuerId = issuer;
+    if (issuerId == null) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    String uri = endpoint("jwks_uri");
+    IdKeys current = idKeys;
+    if (current != null && current.uri().equals(uri)) {
+      return current.reader();
+    }
+    JwksTokenReader<Client, User> reader =
+        JwksTokenReader.<Client, User>builder(issuerId, clientId)
+            .jwksUri(uri)
+            .algorithms(idTokenAlgorithms)
+            .types(List.of("jwt"))
+            .acceptUntyped(true)
+            .clockSkew(Duration.ZERO)
+            .clock(clock)
+            .fetchTimeout(requestTimeout)
+            .transport(transport)
+            .allowLoopbackHttp(allowLoopbackHttp)
+            .client(claims -> null)
+            .build();
+    idKeys = new IdKeys(uri, reader);
+    return reader;
+  }
+
+  /**
    * Requests a token with the client credentials grant (RFC 6749 section 4.4).
    *
    * @param scope the scope to request, or {@code null} for the server's default
@@ -442,6 +805,755 @@ public final class DirectClient {
         request(endpoint("introspection_endpoint"), form, MAX_RESPONSE_BYTES));
   }
 
+  /**
+   * Starts an authorization code sign-in with PKCE: stores an {@link AuthRequestRecord} and returns
+   * the URL to send the browser to.
+   *
+   * <p>The record is stored under a key derived from {@code browserBinding}, the redirect URI and
+   * the {@code state}, so only the browser that started the sign-in can redeem it, whichever
+   * instance serves the callback. {@code browserBinding} is a high-entropy secret from that
+   * browser's session (a session id, or a random value in a sealed cookie); pass the same value to
+   * {@link #callback}. Keep it out of URLs and logs.
+   *
+   * <p>A {@code max_age}, from the options or pinned in a configured authorization endpoint's
+   * query, needs the {@code openid} scope; {@link #callback} then verifies the ID token and checks
+   * its {@code auth_time}.
+   *
+   * @param storage where pending sign-ins live
+   * @param browserBinding the initiating browser's binding secret
+   * @param options the request
+   * @return the authorization URL
+   * @throws IllegalArgumentException when the binding is empty, the redirect URI is unsafe or
+   *     carries a response parameter, or a {@code max_age} comes without the {@code openid} scope
+   * @throws UpstreamOAuth2Exception when discovery fails or reports no authorization endpoint, or
+   *     the endpoint pins a malformed {@code max_age}
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the storage fails
+   */
+  public String authorize(
+      AuthRequestStorage storage, Secret browserBinding, AuthorizeOptions options)
+      throws Exception {
+    if (browserBinding.isEmpty()) {
+      throw new IllegalArgumentException("a browser binding is required");
+    }
+    String redirectUri = options.redirectUri();
+    checkRedirectUri(redirectUri);
+    String redirectQuery = URI.create(redirectUri).getRawQuery();
+    for (Map.Entry<String, String> pair :
+        FormUrl.parse(redirectQuery == null ? "" : redirectQuery)) {
+      if (RESPONSE_PARAMS.contains(pair.getKey())) {
+        throw new IllegalArgumentException("the redirect URI includes a response parameter");
+      }
+    }
+    String target = endpoint("authorization_endpoint");
+    URI endpointUri = URI.create(target);
+    StringBuilder query = new StringBuilder();
+    String existing = endpointUri.getRawQuery();
+    Presence<Long> maxAge = options.maxAge();
+    List<String> pinnedMaxAge = new java.util.ArrayList<>();
+    for (Map.Entry<String, String> pair : FormUrl.parse(existing == null ? "" : existing)) {
+      String name = pair.getKey();
+      if (name.equals("max_age")) {
+        pinnedMaxAge.add(pair.getValue());
+      }
+      if (AuthorizeOptions.RESERVED_PARAMS.contains(name.toLowerCase(java.util.Locale.ROOT))
+          || options.params().containsKey(name)) {
+        continue;
+      }
+      appendParam(query, name, pair.getValue());
+    }
+    if (!(maxAge instanceof Presence.Value<Long>) && !pinnedMaxAge.isEmpty()) {
+      maxAge = Presence.of(pinnedMaxAge(pinnedMaxAge));
+    }
+    options.params().forEach((name, value) -> appendParam(query, name, value));
+    Secret verifier = Pkce.generateCodeVerifier();
+    String state = com.udibo.oauth2.crypto.Crypto.randomToken();
+    appendParam(query, "response_type", "code");
+    appendParam(query, "client_id", clientId);
+    appendParam(query, "redirect_uri", redirectUri);
+    appendParam(query, "state", state);
+    appendParam(query, "code_challenge_method", Pkce.S256);
+    appendParam(query, "code_challenge", Pkce.codeChallenge(verifier));
+    Scope scope = options.scope();
+    if (scope != null && !scope.isEmpty()) {
+      appendParam(query, "scope", scope.toString());
+    }
+    Presence<Long> recordedMaxAge = Presence.ofNull();
+    if (maxAge instanceof Presence.Value<Long> seconds) {
+      if (seconds.value() > MAX_SAFE_INTEGER || scope == null || !scope.contains("openid")) {
+        throw new IllegalArgumentException("max_age requires the openid scope and a safe integer");
+      }
+      appendParam(query, "max_age", Long.toString(seconds.value()));
+      recordedMaxAge = seconds;
+    }
+    AuthRequestRecord record =
+        new AuthRequestRecord(
+            verifier,
+            options.returnTo(),
+            scope == null || scope.isEmpty() ? null : scope.toString(),
+            recordedMaxAge,
+            options.scopeForwarded(),
+            options.replacesSession(),
+            clock.instant());
+    storage.set(authRequestKey(browserBinding, redirectUri, state), record);
+    int cut = target.indexOf('?');
+    return (cut < 0 ? target : target.substring(0, cut)) + "?" + query;
+  }
+
+  /** The one {@code max_age} a configured authorization endpoint pins, a safe integer. */
+  private static long pinnedMaxAge(List<String> values) {
+    if (values.size() != 1 || !values.get(0).matches("[0-9]{1,16}")) {
+      throw serverError("the authorization endpoint pins an invalid max_age", null);
+    }
+    long seconds = Long.parseLong(values.get(0));
+    if (seconds > MAX_SAFE_INTEGER) {
+      throw serverError("the authorization endpoint pins an invalid max_age", null);
+    }
+    return seconds;
+  }
+
+  /**
+   * Completes a sign-in from the browser's return to the redirect URI: checks the response, claims
+   * the pending request with {@link AuthRequestStorage#take} before calling the token endpoint, and
+   * redeems the code.
+   *
+   * <p>The callback must arrive at {@code redirectUri} exactly, with one {@code state}, from the
+   * browser that started the sign-in ({@code browserBinding}), within the record's lifetime. An
+   * {@code iss} must name the issuer, and is required when the issuer advertises RFC 9207 support
+   * (or the authorization endpoint is configured and {@link
+   * Builder#requireAuthorizationResponseIssuer} is left on).
+   *
+   * @param storage where pending sign-ins live
+   * @param browserBinding the binding passed to {@link #authorize}
+   * @param redirectUri the redirect URI passed to {@link #authorize}
+   * @param callbackUrl the full URL the browser returned to
+   * @return the token response and the values recorded at sign-in
+   * @throws UpstreamOAuth2Exception when the callback is malformed or reports an error ({@code
+   *     invalid_request} for a malformed or mismatched response, the reported code for an
+   *     authorization error, {@code invalid_grant} for an unknown, spent or expired request), or
+   *     the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the storage fails
+   */
+  public CodeExchange callback(
+      AuthRequestStorage storage, Secret browserBinding, String redirectUri, String callbackUrl)
+      throws Exception {
+    if (browserBinding.isEmpty()) {
+      throw new IllegalArgumentException("a browser binding is required");
+    }
+    Map<String, List<String>> query = callbackQuery(redirectUri, callbackUrl);
+    String state = single(query, "state");
+    if (state == null || state.isEmpty()) {
+      throw invalidCallback("the callback has no state");
+    }
+    AuthRequestRecord record = storage.take(authRequestKey(browserBinding, redirectUri, state));
+    if (record == null || !record.isLive(clock.instant())) {
+      throw new UpstreamOAuth2Exception(
+          ErrorCode.Standard.INVALID_GRANT, "unknown or expired authorization request", null, null);
+    }
+    if (!Pkce.isValidCodeVerifier(record.codeVerifier().expose())) {
+      throw invalidCallback("the stored authorization request is not valid");
+    }
+    List<String> iss = query.getOrDefault("iss", List.of());
+    if ((!iss.isEmpty() || responseIssuerRequired())
+        && (iss.size() != 1 || !iss.get(0).equals(issuer))) {
+      throw invalidCallback("the callback's iss does not name the issuer");
+    }
+    String error = single(query, "error");
+    if (error != null) {
+      if (query.containsKey("code")) {
+        throw invalidCallback("the callback carries both code and error");
+      }
+      Map<String, @Nullable Object> fields = new LinkedHashMap<>();
+      fields.put("error", error);
+      fields.put("error_description", single(query, "error_description"));
+      fields.put("error_uri", single(query, "error_uri"));
+      UpstreamOAuth2Exception reported = reportedError(fields);
+      throw reported != null
+          ? reported
+          : invalidCallback("the authorization endpoint refused the request");
+    }
+    String code = single(query, "code");
+    if (code == null || code.isEmpty()) {
+      throw invalidCallback("the callback has no code");
+    }
+    ClientToken token = exchangeAuthorizationCode(code, redirectUri, record.codeVerifier());
+    if (record.maxAge() instanceof Presence.Value<Long> limit) {
+      checkAuthenticationAge(token, limit.value());
+    }
+    return new CodeExchange(
+        token,
+        record.maxAge(),
+        record.returnTo(),
+        record.replacesSession(),
+        record.scopeForwarded());
+  }
+
+  /**
+   * Verifies the ID token and checks that its {@code auth_time} is within {@code maxAge} seconds,
+   * give or take 60. A {@code max_age} of 0 asks for a sign-in during this request, which lives at
+   * most {@link AuthRequestRecord#LIFETIME}; an older {@code auth_time} shows the issuer reused a
+   * session.
+   */
+  private void checkAuthenticationAge(ClientToken token, long maxAge) throws InterruptedException {
+    Map<String, @Nullable Object> claims = verifyIdToken(token, null);
+    Instant authTime = Claims.numericDate(claims.get("auth_time"));
+    if (authTime == null) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.AUTHENTICATION_AGE);
+    }
+    long limit = maxAge == 0 ? AuthRequestRecord.LIFETIME.toSeconds() : maxAge;
+    Duration age =
+        Duration.between(authTime, Instant.ofEpochSecond(clock.instant().getEpochSecond()));
+    if (age.compareTo(Duration.ofSeconds(-60)) < 0
+        || age.compareTo(Duration.ofSeconds(limit).plusSeconds(60)) > 0) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.AUTHENTICATION_AGE);
+    }
+  }
+
+  /**
+   * Redeems an authorization code with its PKCE verifier. {@link #callback} calls it after checking
+   * the response; a caller managing its own flow must check the callback's state, issuer, lifetime
+   * and browser binding first.
+   *
+   * @param code the authorization code
+   * @param redirectUri the redirect URI the authorization request carried
+   * @param verifier the PKCE code verifier
+   * @return the validated token response
+   * @throws IllegalArgumentException when the code is empty, the verifier is not valid or the
+   *     redirect URI is unsafe
+   * @throws UpstreamOAuth2Exception when the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken exchangeAuthorizationCode(String code, String redirectUri, Secret verifier)
+      throws InterruptedException {
+    if (code.isEmpty() || !Pkce.isValidCodeVerifier(verifier.expose())) {
+      throw new IllegalArgumentException("invalid authorization code or code verifier");
+    }
+    checkRedirectUri(redirectUri);
+    Map<String, String> form = new LinkedHashMap<>();
+    form.put("grant_type", "authorization_code");
+    form.put("code", code);
+    form.put("redirect_uri", redirectUri);
+    form.put("code_verifier", verifier.expose());
+    return issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES));
+  }
+
+  private static final java.util.Set<String> RESPONSE_PARAMS =
+      java.util.Set.of("code", "state", "iss", "error", "error_description", "error_uri");
+
+  private boolean responseIssuerRequired() throws InterruptedException {
+    if (endpoints.containsKey("authorization_endpoint")) {
+      return requireResponseIssuer;
+    }
+    Object supported = discover().get("authorization_response_iss_parameter_supported");
+    if (supported == null) {
+      return false;
+    }
+    if (!(supported instanceof Boolean value)) {
+      throw serverError("authorization_response_iss_parameter_supported is not a boolean", null);
+    }
+    return value;
+  }
+
+  void checkRedirectUri(String redirectUri) {
+    checkEndpoint(redirectUri, allowLoopbackHttp);
+  }
+
+  private static void appendParam(StringBuilder query, String name, String value) {
+    if (query.length() > 0) {
+      query.append('&');
+    }
+    query.append(FormUrl.encode(name)).append('=').append(FormUrl.encode(value));
+  }
+
+  /** The storage key: SHA-256 over the length-prefixed client, redirect, binding and state. */
+  private String authRequestKey(Secret browserBinding, String redirectUri, String state) {
+    java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+    for (String field :
+        List.of(
+            issuer == null ? "" : issuer,
+            clientId,
+            endpoints.getOrDefault("token_endpoint", ""),
+            redirectUri,
+            browserBinding.expose(),
+            state)) {
+      byte[] bytes = field.getBytes(StandardCharsets.UTF_8);
+      raw.write(bytes.length >>> 24);
+      raw.write(bytes.length >>> 16);
+      raw.write(bytes.length >>> 8);
+      raw.write(bytes.length);
+      raw.writeBytes(bytes);
+    }
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException("every Java platform has SHA-256", e);
+    }
+  }
+
+  /**
+   * The callback's query, after checking it arrived at the redirect URI: same scheme, authority and
+   * path, the redirect URI's own query parameters unchanged, no fragment or user info, and no
+   * response parameter repeated.
+   */
+  private static Map<String, List<String>> callbackQuery(String redirectUri, String callbackUrl) {
+    URI expected = URI.create(redirectUri);
+    URI actual;
+    try {
+      actual = new URI(callbackUrl);
+    } catch (URISyntaxException e) {
+      throw invalidCallback("the callback URL is not valid");
+    }
+    if (actual.isOpaque()
+        || actual.getRawUserInfo() != null
+        || callbackUrl.indexOf('#') >= 0
+        || !java.util.Objects.equals(expected.getScheme(), actual.getScheme())
+        || !java.util.Objects.equals(expected.getRawAuthority(), actual.getRawAuthority())
+        || !java.util.Objects.equals(expected.getRawPath(), actual.getRawPath())) {
+      throw invalidCallback("the callback did not arrive at the redirect URI");
+    }
+    Map<String, List<String>> query = queryValues(actual.getRawQuery());
+    for (Map.Entry<String, List<String>> fixed : queryValues(expected.getRawQuery()).entrySet()) {
+      if (!fixed.getValue().equals(query.get(fixed.getKey()))) {
+        throw invalidCallback("the callback changed the redirect URI's query");
+      }
+    }
+    for (String name : RESPONSE_PARAMS) {
+      if (query.getOrDefault(name, List.of()).size() > 1) {
+        throw invalidCallback("the callback repeats " + name);
+      }
+    }
+    return query;
+  }
+
+  private static Map<String, List<String>> queryValues(@Nullable String rawQuery) {
+    Map<String, List<String>> values = new LinkedHashMap<>();
+    for (Map.Entry<String, String> pair : FormUrl.parse(rawQuery == null ? "" : rawQuery)) {
+      values.computeIfAbsent(pair.getKey(), k -> new java.util.ArrayList<>()).add(pair.getValue());
+    }
+    return values;
+  }
+
+  private static @Nullable String single(Map<String, List<String>> query, String name) {
+    List<String> values = query.get(name);
+    return values == null ? null : values.get(0);
+  }
+
+  private static UpstreamOAuth2Exception invalidCallback(String description) {
+    return new UpstreamOAuth2Exception(ErrorCode.Standard.INVALID_REQUEST, description, null, null);
+  }
+
+  /**
+   * Checks an ID token from the token endpoint (OpenID Connect Core 1.0 section 3.1.3.7, the checks
+   * that need no signature, since TLS to the configured endpoint authenticates it): a compact JWS
+   * whose {@code iss} is the issuer, whose {@code aud} names this client and whose {@code exp} has
+   * not passed. Signature verification, needed before the claims identify a user, lands with the
+   * JWT access token reader.
+   */
+  private boolean validIssuedIdToken(String raw) {
+    String[] parts = raw.split("\\.", -1);
+    if (issuer == null || parts.length != 3 || raw.indexOf('\r') >= 0 || raw.indexOf('\n') >= 0) {
+      return false;
+    }
+    Map<String, @Nullable Object> claims;
+    try {
+      claims = Json.parseObject(com.udibo.oauth2.internal.Base64Url.decodeStrict(parts[1]));
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+    Object aud = claims.get("aud");
+    boolean audience =
+        aud instanceof String one
+            ? one.equals(clientId)
+            : aud instanceof List<?> many && many.contains(clientId);
+    Presence<Object> exp =
+        claims.containsKey("exp")
+            ? (claims.get("exp") == null ? Presence.ofNull() : Presence.of(claims.get("exp")))
+            : Presence.absent();
+    return issuer.equals(claims.get("iss"))
+        && audience
+        && !Expiry.isJwtExpired(exp, true, clock.instant(), Duration.ZERO);
+  }
+
+  /** Default cap on a protected resource's response body, 1 MiB. */
+  public static final int DEFAULT_MAX_RESOURCE_RESPONSE_BYTES = 1 << 20;
+
+  /**
+   * Adds a token to a request for a trusted resource origin: {@code Authorization: Bearer} for a
+   * bearer token on a client without a DPoP key, or {@code Authorization: DPoP} with a fresh proof
+   * for a DPoP token on a client with one.
+   *
+   * @param request the request, which must target {@code resourceOrigin}
+   * @param resourceOrigin the resource's origin, such as {@code https://api.example}
+   * @param token the token
+   * @return the request with its credentials
+   * @throws IllegalArgumentException when the token is expired, the origin is unsafe or not an
+   *     origin, the request targets another origin, or the token's type does not match the client
+   */
+  public HttpRequest authorizeResourceRequest(
+      HttpRequest request, String resourceOrigin, ClientToken token) {
+    return authorizeResourceRequest(request, resourceOrigin, token, null);
+  }
+
+  private HttpRequest authorizeResourceRequest(
+      HttpRequest request, String resourceOrigin, ClientToken token, @Nullable String nonce) {
+    Instant expiresAt = token.expiresAt();
+    if (token.accessToken().isEmpty()
+        || (expiresAt != null && !clock.instant().isBefore(expiresAt))) {
+      throw new IllegalArgumentException("the access token is missing or expired");
+    }
+    checkEndpoint(resourceOrigin, allowLoopbackHttp);
+    URI origin = URI.create(resourceOrigin);
+    URI target = request.uri();
+    if ((origin.getRawPath() != null
+            && !origin.getRawPath().isEmpty()
+            && !origin.getRawPath().equals("/"))
+        || origin.getRawQuery() != null
+        || !origin.getScheme().equals(target.getScheme())
+        || !java.util.Objects.equals(origin.getRawAuthority(), target.getRawAuthority())
+        || target.getRawFragment() != null) {
+      throw new IllegalArgumentException("the request does not target the resource origin");
+    }
+    HttpHeaders.Builder headers = request.headers().toBuilder().remove("DPoP");
+    DpopKey key = dpopKey;
+    if (token.tokenType().equalsIgnoreCase("DPoP") && key != null) {
+      headers.set(
+          "DPoP",
+          key.proof(request.method(), target.toString(), token.accessToken(), nonce, clock));
+      headers.set("Authorization", "DPoP " + token.accessToken().expose());
+    } else if (token.tokenType().equalsIgnoreCase("Bearer") && key == null) {
+      headers.set("Authorization", "Bearer " + token.accessToken().expose());
+    } else {
+      throw new IllegalArgumentException("the token's type does not match the client's binding");
+    }
+    return request.toBuilder().headers(headers.build()).build();
+  }
+
+  /**
+   * Sends a request to a trusted resource origin with the token's credentials. A DPoP client
+   * answered {@code 401} with {@code use_dpop_nonce} and one {@code DPoP-Nonce} retries once with a
+   * fresh proof carrying the nonce. Redirects are not followed.
+   *
+   * @param request the request, which must target {@code resourceOrigin}
+   * @param resourceOrigin the resource's origin
+   * @param token the token
+   * @return the resource's response, read up to {@link #DEFAULT_MAX_RESOURCE_RESPONSE_BYTES}
+   * @throws IllegalArgumentException as {@link #authorizeResourceRequest} does
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the transport fails
+   */
+  public HttpResponse sendResource(HttpRequest request, String resourceOrigin, ClientToken token)
+      throws Exception {
+    HttpLimits limits = new HttpLimits(requestTimeout, DEFAULT_MAX_RESOURCE_RESPONSE_BYTES);
+    HttpResponse response =
+        transport.send(authorizeResourceRequest(request, resourceOrigin, token), limits);
+    if (dpopKey == null
+        || response.status() != 401
+        || !Challenges.reportsError(
+            response.headers().all("WWW-Authenticate"), "DPoP", "use_dpop_nonce")) {
+      return response;
+    }
+    List<String> nonces = response.headers().all("DPoP-Nonce");
+    if (nonces.size() != 1 || nonces.get(0).isEmpty()) {
+      return response;
+    }
+    return transport.send(
+        authorizeResourceRequest(request, resourceOrigin, token, nonces.get(0)), limits);
+  }
+
+  /**
+   * Sends a request like {@link #sendResource}, and when the resource answers {@code 401} with an
+   * {@code invalid_token} challenge for the token's scheme and the token has a refresh token,
+   * refreshes once and retries with the new token. The caller persists the returned token even when
+   * the retried response is an error, and serializes refreshes for each session.
+   *
+   * @param request the request, which must target {@code resourceOrigin}
+   * @param resourceOrigin the resource's origin
+   * @param token the token
+   * @return the response and the token to keep
+   * @throws UpstreamOAuth2Exception when the refresh fails
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the transport fails
+   */
+  public ResourceResponse sendResourceWithRefresh(
+      HttpRequest request, String resourceOrigin, ClientToken token) throws Exception {
+    HttpResponse response = sendResource(request, resourceOrigin, token);
+    Secret refreshToken = token.refreshToken();
+    if (refreshToken == null || !needsRefresh(response, token)) {
+      return new ResourceResponse(response, token);
+    }
+    ClientToken rotated = refresh(refreshToken, null);
+    return new ResourceResponse(sendResource(request, resourceOrigin, rotated), rotated);
+  }
+
+  /** The endpoint the application configured under {@code name}, or {@code null}. */
+  @Nullable String configuredEndpoint(String name) {
+    return endpoints.get(name);
+  }
+
+  boolean allowsLoopbackHttp() {
+    return allowLoopbackHttp;
+  }
+
+  Clock clock() {
+    return clock;
+  }
+
+  /** True when a resource answered 401 with an {@code invalid_token} challenge for the token. */
+  static boolean needsRefresh(HttpResponse response, ClientToken token) {
+    return response.status() == 401
+        && token.refreshToken() != null
+        && Challenges.reportsError(
+            response.headers().all("WWW-Authenticate"), token.tokenType(), "invalid_token");
+  }
+
+  /** The key a session opened on {@code store} under {@code sessionId} stores credentials at. */
+  ClientCredentialKey credentialKey(String sessionId) {
+    DpopKey key = dpopKey;
+    return new ClientCredentialKey(
+        sessionId,
+        issuer,
+        clientId,
+        endpoints.get("token_endpoint"),
+        key == null ? null : key.thumbprint());
+  }
+
+  /**
+   * A session for one user that holds its own pending sign-in and credentials in memory. Use it for
+   * a single-user application such as a CLI or a desktop app; a server keeps each user's
+   * credentials in a {@link ClientCredentialStore} with {@link #openSession}.
+   *
+   * @return a new signed-out session
+   */
+  public ClientSession newSession() {
+    return new ClientSession(this, null, null);
+  }
+
+  /**
+   * Opens or restores a named session whose credentials live in {@code store}. Each operation
+   * reloads the committed credential under the store's lease, so instances sharing the store see
+   * each other's sign-ins, refreshes and logouts.
+   *
+   * @param store where the credentials live; it must protect them at rest
+   * @param sessionId the application's id for the user's session
+   * @return the session, with its stored credential loaded
+   * @throws IllegalArgumentException when {@code sessionId} is empty
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the store fails
+   */
+  public ClientSession openSession(ClientCredentialStore store, String sessionId) throws Exception {
+    ClientSession session = new ClientSession(this, store, credentialKey(sessionId));
+    session.readToken();
+    return session;
+  }
+
+  /** Waits between device token polls. */
+  @FunctionalInterface
+  public interface Sleeper {
+    /**
+     * Waits for {@code duration}.
+     *
+     * @param duration how long to wait
+     * @throws InterruptedException when the wait is cancelled
+     */
+    void sleep(Duration duration) throws InterruptedException;
+  }
+
+  /** Default polling interval for the device flow, five seconds (RFC 8628 section 3.2). */
+  public static final Duration DEFAULT_DEVICE_INTERVAL = Duration.ofSeconds(5);
+
+  /** How long polling lasts when the caller gives no expiry, thirty minutes. */
+  public static final Duration DEFAULT_DEVICE_POLL_LIFETIME = Duration.ofMinutes(30);
+
+  /**
+   * Exchanges a refresh token (RFC 6749 section 6). When the response carries no new refresh token,
+   * the returned token keeps {@code refreshToken}. The caller commits the result to its session,
+   * and serializes refreshes for one session.
+   *
+   * @param refreshToken the refresh token
+   * @param scope a narrower scope to request, or {@code null}
+   * @return the validated token response
+   * @throws IllegalArgumentException when the refresh token is empty
+   * @throws UpstreamOAuth2Exception when the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken refresh(Secret refreshToken, @Nullable Scope scope)
+      throws InterruptedException {
+    if (refreshToken.isEmpty()) {
+      throw new IllegalArgumentException("a refresh token is required");
+    }
+    Map<String, String> form = new LinkedHashMap<>();
+    form.put("grant_type", "refresh_token");
+    form.put("refresh_token", refreshToken.expose());
+    if (scope != null && !scope.isEmpty()) {
+      form.put("scope", scope.toString());
+    }
+    ClientToken token = issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES));
+    if (token.refreshToken() != null) {
+      return token;
+    }
+    return new ClientToken(
+        token.accessToken(),
+        token.tokenType(),
+        refreshToken,
+        token.idToken(),
+        token.scope(),
+        token.expiresAt());
+  }
+
+  /**
+   * Revokes a token at the issuer's revocation endpoint (RFC 7009). Only HTTP 200 counts as
+   * success.
+   *
+   * @param token the token to revoke
+   * @param hint the token's type, or {@code null}
+   * @throws IllegalArgumentException when the token is empty
+   * @throws UpstreamOAuth2Exception when the endpoint refuses or the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public void revoke(Secret token, @Nullable TokenTypeHint hint) throws InterruptedException {
+    if (token.isEmpty()) {
+      throw new IllegalArgumentException("a token is required");
+    }
+    Map<String, String> form = new LinkedHashMap<>();
+    form.put("token", token.expose());
+    if (hint != null) {
+      form.put("token_type_hint", hint.value());
+    }
+    HttpResponse response = send(endpoint("revocation_endpoint"), form, MAX_RESPONSE_BYTES);
+    if (response.status() != 200) {
+      throw statusError(response);
+    }
+  }
+
+  /**
+   * Starts the device authorization grant (RFC 8628 section 3.1).
+   *
+   * @param scope the scope to request, or {@code null}
+   * @return the codes to show and poll with
+   * @throws UpstreamOAuth2Exception when the exchange fails or the response is not valid
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public DeviceAuthorizationResponse startDeviceAuthorization(@Nullable Scope scope)
+      throws InterruptedException {
+    Map<String, String> form = new LinkedHashMap<>();
+    if (scope != null && !scope.isEmpty()) {
+      form.put("scope", scope.toString());
+    }
+    String target = endpoint("device_authorization_endpoint");
+    Instant started = clock.instant();
+    Map<String, @Nullable Object> fields = request(target, form, MAX_RESPONSE_BYTES);
+    Long lifetime = positiveSeconds(fields.get("expires_in"));
+    if (fields.containsKey("error")
+        || !(fields.get("device_code") instanceof String deviceCode)
+        || deviceCode.isEmpty()
+        || !(fields.get("user_code") instanceof String userCode)
+        || userCode.isEmpty()
+        || !(fields.get("verification_uri") instanceof String verificationUri)
+        || !safeEndpoint(verificationUri)
+        || lifetime == null) {
+      throw serverError("the device authorization response is not valid", null);
+    }
+    Duration interval = DEFAULT_DEVICE_INTERVAL;
+    if (fields.containsKey("interval")) {
+      Long seconds = positiveSeconds(fields.get("interval"));
+      if (seconds == null) {
+        throw serverError("the device authorization response has an invalid interval", null);
+      }
+      interval = Duration.ofSeconds(seconds);
+    }
+    String complete = null;
+    if (fields.containsKey("verification_uri_complete")) {
+      if (!(fields.get("verification_uri_complete") instanceof String value)
+          || !safeEndpoint(value)) {
+        throw serverError("the device authorization response has an invalid complete URI", null);
+      }
+      complete = value;
+    }
+    Instant expiresAt;
+    try {
+      expiresAt = started.plusSeconds(lifetime);
+    } catch (java.time.DateTimeException | ArithmeticException e) {
+      throw serverError("the device authorization response has an invalid expires_in", e);
+    }
+    return new DeviceAuthorizationResponse(
+        secret(deviceCode), userCode, verificationUri, complete, expiresAt, interval);
+  }
+
+  /**
+   * Polls the token endpoint with a device code until the user approves or denies, the code
+   * expires, or the thread is interrupted (RFC 8628 section 3.4). It polls at once, waits {@code
+   * interval} (at least one second) after {@code authorization_pending}, and five seconds longer
+   * after each {@code slow_down}.
+   *
+   * @param deviceCode the device code
+   * @param interval the least time between polls, from the authorization response
+   * @param expiresAt when to give up, or {@code null} for {@link #DEFAULT_DEVICE_POLL_LIFETIME}
+   *     from now
+   * @return the validated token response
+   * @throws IllegalArgumentException when the device code is empty or the interval negative
+   * @throws UpstreamOAuth2Exception when the user denies, the code expires ({@code invalid_grant}
+   *     when it expires locally) or the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken pollDeviceToken(
+      Secret deviceCode, Duration interval, @Nullable Instant expiresAt)
+      throws InterruptedException {
+    if (deviceCode.isEmpty() || interval.isNegative()) {
+      throw new IllegalArgumentException("a device code and a non-negative interval are required");
+    }
+    Duration wait = interval.isZero() ? DEFAULT_DEVICE_INTERVAL : interval;
+    if (wait.compareTo(Duration.ofSeconds(1)) < 0) {
+      wait = Duration.ofSeconds(1);
+    }
+    Instant deadline =
+        expiresAt != null ? expiresAt : clock.instant().plus(DEFAULT_DEVICE_POLL_LIFETIME);
+    String target = endpoint("token_endpoint");
+    Map<String, String> form = new LinkedHashMap<>();
+    form.put("grant_type", GrantType.Standard.DEVICE_CODE.value());
+    form.put("device_code", deviceCode.expose());
+    while (true) {
+      if (Thread.interrupted()) {
+        throw new InterruptedException();
+      }
+      if (!clock.instant().isBefore(deadline)) {
+        throw new UpstreamOAuth2Exception(
+            ErrorCode.Standard.INVALID_GRANT,
+            "the device code expired before approval",
+            null,
+            null);
+      }
+      try {
+        return issuedToken(request(target, form, MAX_RESPONSE_BYTES));
+      } catch (UpstreamOAuth2Exception e) {
+        if (e.code() == ErrorCode.Standard.SLOW_DOWN) {
+          wait = wait.plusSeconds(5);
+        } else if (e.code() != ErrorCode.Standard.AUTHORIZATION_PENDING) {
+          throw e;
+        }
+      }
+      Duration left = Duration.between(clock.instant(), deadline);
+      Duration delay = left.compareTo(wait) < 0 ? left : wait;
+      if (!delay.isNegative() && !delay.isZero()) {
+        sleeper.sleep(delay);
+      }
+    }
+  }
+
+  private static @Nullable Long positiveSeconds(@Nullable Object value) {
+    return value instanceof Long seconds && seconds > 0 ? seconds : null;
+  }
+
+  private boolean safeEndpoint(String url) {
+    try {
+      checkEndpoint(url, allowLoopbackHttp);
+      return true;
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+  }
+
   /** Validates a successful token response (RFC 6749 section 5.1). */
   ClientToken issuedToken(Map<String, @Nullable Object> fields) {
     if (fields.containsKey("error")) {
@@ -450,12 +1562,17 @@ public final class DirectClient {
     if (!(fields.get("access_token") instanceof String access) || access.isEmpty()) {
       throw serverError("the token response has no access_token", null);
     }
-    if (!(fields.get("token_type") instanceof String type) || !type.equalsIgnoreCase("Bearer")) {
+    String expectedType = dpopKey != null ? "DPoP" : "Bearer";
+    if (!(fields.get("token_type") instanceof String type)
+        || !type.equalsIgnoreCase(expectedType)) {
       throw serverError("the token response has an unexpected token_type", null);
     }
+    Secret idToken = null;
     if (fields.containsKey("id_token")) {
-      // ID token validation lands with the code flow; until then an ID token is refused unread.
-      throw serverError("the token response carries an ID token this client cannot validate", null);
+      if (!(fields.get("id_token") instanceof String raw) || !validIssuedIdToken(raw)) {
+        throw serverError("the token response carries an invalid ID token", null);
+      }
+      idToken = secret(raw);
     }
     Secret refresh = null;
     if (fields.containsKey("refresh_token")) {
@@ -487,7 +1604,7 @@ public final class DirectClient {
         throw serverError("the token response has an invalid expires_in", e);
       }
     }
-    return new ClientToken(secret(access), type, refresh, null, scope, expiresAt);
+    return new ClientToken(secret(access), type, refresh, idToken, scope, expiresAt);
   }
 
   private static Secret secret(String value) {
@@ -504,15 +1621,33 @@ public final class DirectClient {
    */
   Map<String, @Nullable Object> request(
       String target, @Nullable Map<String, String> form, int limit) throws InterruptedException {
+    HttpResponse response = send(target, form, limit);
+    int status = response.status();
+    if (status >= 200 && status < 300) {
+      Map<String, @Nullable Object> fields = jsonObject(response);
+      if (fields == null) {
+        throw serverError("the response is not a JSON object", null);
+      }
+      return fields;
+    }
+    throw statusError(response);
+  }
+
+  /**
+   * Sends a form POST (or a GET when {@code form} is {@code null}), with client authentication on
+   * every form request, and maps transport failures.
+   */
+  HttpResponse send(String target, @Nullable Map<String, String> form, int limit)
+      throws InterruptedException {
     URI uri;
     try {
       uri = new URI(target);
     } catch (URISyntaxException e) {
       throw serverError("an endpoint URL is not valid", e);
     }
+    String method = form == null ? "GET" : "POST";
     HttpRequest.Builder builder =
-        HttpRequest.builder(form == null ? "GET" : "POST", uri)
-            .header("Accept", "application/json");
+        HttpRequest.builder(method, uri).header("Accept", "application/json");
     if (form != null) {
       Map<String, String> body = new LinkedHashMap<>(form);
       Secret secret = clientSecret;
@@ -527,9 +1662,33 @@ public final class DirectClient {
       }
       builder.header("Content-Type", "application/x-www-form-urlencoded").body(encodeForm(body));
     }
-    HttpResponse response;
+    DpopKey key = form != null && form.containsKey("grant_type") ? dpopKey : null;
+    HttpHeaders headers = builder.build().headers();
+    String nonce = null;
+    for (int attempt = 0; ; attempt++) {
+      if (key != null) {
+        builder.headers(
+            headers.toBuilder().set("DPoP", key.proof(method, target, null, nonce, clock)).build());
+      }
+      HttpResponse response = transmit(builder.build(), limit);
+      if (key != null && attempt == 0 && (response.status() == 400 || response.status() == 401)) {
+        List<String> nonces = response.headers().all("DPoP-Nonce");
+        Map<String, @Nullable Object> fields = jsonObject(response);
+        if (nonces.size() == 1
+            && !nonces.get(0).isEmpty()
+            && fields != null
+            && "use_dpop_nonce".equals(fields.get("error"))) {
+          nonce = nonces.get(0);
+          continue;
+        }
+      }
+      return response;
+    }
+  }
+
+  private HttpResponse transmit(HttpRequest request, int limit) throws InterruptedException {
     try {
-      response = transport.send(builder.build(), new HttpLimits(requestTimeout, limit));
+      return transport.send(request, new HttpLimits(requestTimeout, limit));
     } catch (InterruptedException e) {
       throw e;
     } catch (HttpTransportException e) {
@@ -543,29 +1702,30 @@ public final class DirectClient {
       throw new UpstreamOAuth2Exception(
           ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "the request failed", null, e);
     }
-    int status = response.status();
-    Map<String, @Nullable Object> fields;
+  }
+
+  private static @Nullable Map<String, @Nullable Object> jsonObject(HttpResponse response) {
     try {
-      fields = Json.parseObject(response.body());
+      return Json.parseObject(response.body());
     } catch (IllegalArgumentException e) {
-      fields = null;
+      return null;
     }
-    if (status >= 200 && status < 300) {
-      if (fields == null) {
-        throw serverError("the response is not a JSON object", null);
-      }
-      return fields;
-    }
+  }
+
+  /** The error for a response that is not a success: a reported error, or the status. */
+  static UpstreamOAuth2Exception statusError(HttpResponse response) {
+    int status = response.status();
+    Map<String, @Nullable Object> fields = jsonObject(response);
     UpstreamOAuth2Exception reported =
         status >= 400 && status < 500 && fields != null ? reportedError(fields) : null;
     if (reported != null) {
-      throw reported;
+      return reported;
     }
     if (status >= 500) {
-      throw new UpstreamOAuth2Exception(
+      return new UpstreamOAuth2Exception(
           ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "HTTP " + status, null, null);
     }
-    throw serverError(
+    return serverError(
         status >= 300 && status < 400 ? "the endpoint answered with a redirect" : "HTTP " + status,
         null);
   }

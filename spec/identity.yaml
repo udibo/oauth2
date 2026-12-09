@@ -1,0 +1,245 @@
+# Identity library defaults, the error codes an identity service answers, and
+# the lockout, store and timing rules every implementation applies exactly.
+# Scenarios use a default as `${default.<name>}`, which the runner replaces
+# before parsing, so the spec and the scenarios cannot drift. The
+# identity conformance suite (conformance/identity-scenarios) replays them;
+# each rule names the scenarios that check it.
+#
+# `retry_after` says whether an error of that code carries a retry-after
+# duration: `required` means always, and it is positive; `never` means it
+# never carries one. A failure that is not one of these codes is answered as
+# `unexpected`, whose wire form carries no detail.
+defaults:
+  - name: failed_sign_in_floor_ms
+    value: 250
+    unit: milliseconds
+    description: Shortest time a refused sign-in or a mail or code request takes to answer.
+  - name: lockout_max_attempts
+    value: 10
+    unit: count
+    description: Consecutive failures that lock an account.
+  - name: lockout_duration_ms
+    value: 900000
+    unit: milliseconds
+    description: How long a lockout lasts (15 minutes).
+  - name: lockout_store_ttl_ms
+    value: 86400000
+    unit: milliseconds
+    description: How long the memory lockout store keeps an idle, unlocked record (24 hours).
+  - name: lockout_store_max_entries
+    value: 10000
+    unit: count
+    description: Most records the memory lockout store holds.
+  - name: rate_limit
+    value: 10
+    unit: count
+    description: Attempts the default rate limiter allows a key per window.
+  - name: rate_window_ms
+    value: 900000
+    unit: milliseconds
+    description: The default rate limiter's window (15 minutes).
+  - name: rate_store_max_entries
+    value: 10000
+    unit: count
+    description: Most windows the memory rate-limit store holds.
+  - name: recovery_code_count
+    value: 10
+    unit: count
+    description: Recovery codes issued when MFA enrollment is confirmed or codes are regenerated.
+errors:
+  - code: invalid_credentials
+    status: 401
+    retry_after: never
+    description: The identifier and secret do not match an account.
+  - code: invalid_token
+    status: 400
+    retry_after: never
+    description: A presented link, token or code is not valid.
+  - code: rate_limited
+    status: 429
+    retry_after: required
+    description: Too many attempts for this key; retry after the duration given.
+  - code: weak_password
+    status: 422
+    retry_after: never
+    description: The password policy refused the new password.
+  - code: identifier_taken
+    status: 409
+    retry_after: never
+    description: Another account already uses this login or email.
+  - code: email_not_verified
+    status: 403
+    retry_after: never
+    description: The flow needs a verified email address and this account has none.
+  - code: mfa_not_enrolled
+    status: 409
+    retry_after: never
+    description: The account has no active second factor.
+  - code: mfa_already_enrolled
+    status: 409
+    retry_after: never
+    description: The account already has an active second factor.
+  - code: passkey_limit_reached
+    status: 409
+    retry_after: never
+    description: The account holds the most passkeys allowed.
+  - code: passkey_not_registered
+    status: 409
+    retry_after: never
+    description: The presented passkey is not registered to an account.
+  - code: captcha_failed
+    status: 403
+    retry_after: never
+    description: The CAPTCHA verifier refused the request.
+  - code: forbidden_origin
+    status: 403
+    retry_after: never
+    description: The request came from an origin the service does not accept.
+rules:
+  - id: failed-sign-in-floor-real-time
+    rule: >-
+      A refused sign-in (no user returned), and every password reset, sign-in
+      link and sign-in code request, is held until the failed-sign-in floor
+      has passed since the call began. The time already spent is measured in
+      real monotonic time, never the injected clock, because the floor is a
+      timing defence. A successful sign-in and a call that fails with an
+      error are not held. A floor of zero holds nothing. Each port takes an
+      injectable sleeper for the hold, defaulting to a real timer.
+    scenarios:
+      - identity.floor.wrong-password
+      - identity.floor.unknown-identifier
+      - identity.floor.locked-account
+      - identity.floor.log-only-limited-refusal
+      - identity.floor.swallowed-store-failure
+      - identity.floor.success-not-held
+      - identity.floor.zero-turns-it-off
+      - identity.floor.default
+      - identity.floor.clock-jump-does-not-shorten
+      - identity.floor.clock-back-does-not-lengthen
+  - id: lockout-reserve
+    rule: >-
+      Reserving an attempt first counts one failure at the current time. If
+      the record then holds an unexpired lock, the attempt is locked, not
+      just locked, and reports the stored lock end. Otherwise, when the count
+      has reached the maximum, the lockout asks the store for a conditional
+      lock ending one lock duration from now, granted only while the record
+      still counts at least that many failures. A granted lock reports the
+      end the store holds, which is an earlier concurrent lock's end when one
+      is already active, and is just locked only when the count equals the
+      maximum exactly. A refused lock counts again once, from the start; if
+      that lock is refused too, the attempt is admitted unlocked with the
+      count it reached. Below the maximum the attempt is unlocked.
+    scenarios:
+      - identity.lockout.over-budget-lock-lands-first
+      - identity.lockout.recount-lock-refused-admits-unlocked
+      - identity.lockout.reset-before-lock-does-not-relock
+  - id: lockout-store-eviction
+    rule: >-
+      The memory lockout store holds at most max_entries records. A write
+      that would pass the cap first drops records whose TTL has passed since
+      their last write, then evicts unlocked records before locked ones:
+      among unlocked records the fewest failures first, among locked records
+      the lock that ends soonest, and on a tie the record first written. The
+      record being written is never evicted, so a store full of active locks
+      still tracks a new account.
+    scenarios:
+      - identity.lockout.full-of-locks-evicts-the-oldest-lock
+      - identity.lockout.full-of-locks-evicts-the-soonest-ending-lock
+  - id: totp-window
+    rule: >-
+      A TOTP code verifies when it matches the current time step, the step
+      before it or the step after it; a code two or more steps away is
+      invalid. Each accepted code records its step, and a code for that step
+      or any earlier step is then refused as a replay, so a code is accepted
+      at most once and never after a newer one.
+    scenarios:
+      - identity.mfa.totp-verifies-once-per-step
+      - identity.mfa.accepts-previous-step
+      - identity.mfa.accepts-next-step
+      - identity.mfa.refuses-two-steps-old
+      - identity.mfa.refuses-two-steps-ahead
+      - identity.mfa.refuses-an-older-step-after-a-newer-one
+  - id: protection-stores-fail-closed
+    rule: >-
+      When a lockout, rate-limit or MFA store read or write fails, the call
+      fails with that error. It never reads as unlocked, allowed or valid,
+      and a write that failed leaves the previous state in force: a spent
+      code is not spent, a disabled factor stays active, a limited key stays
+      limited, and a TOTP step whose use was not recorded can still be
+      accepted once.
+    scenarios:
+      - identity.lockout.store-failures-fail-closed
+      - identity.lockout.count-failure-refuses-sign-in
+      - identity.rate_limit.reset-failure-keeps-the-window
+      - identity.mfa.advance-failure-accepts-the-code-at-most-once
+      - identity.mfa.spend-failure-keeps-the-recovery-code
+      - identity.mfa.read-failure-is-never-valid
+      - identity.mfa.disable-failure-keeps-mfa-active
+      - identity.mfa.store-write-failure-on-confirm-allows-retry
+      - identity.mfa.regenerate-failure-keeps-codes
+  - id: sign-in-user-store-fails-closed
+    rule: >-
+      When the user store fails during password sign-in (the identifier
+      lookup or the credential read) or sign-up (the create), the call fails
+      with that error, emits no event and is not held to the floor. It never
+      signs anyone in. A credential read happens only for an identifier that
+      matched an account, so while that read is failing an existing account
+      answers with an error and a missing one with the held refusal; this is
+      accepted because a caller cannot trigger a store failure, and is stated
+      in docs/known-limitations.md. It does not extend to mail and code
+      request ops, whose delivery and token-store failures must not reveal
+      whether an account exists.
+    scenarios:
+      - identity.service.lookup-failure-fails-sign-in
+      - identity.service.credential-read-failure-fails-sign-in
+      - identity.service.create-failure-fails-sign-up
+  - id: unknown-identifier-resolver
+    rule: >-
+      The unknown-identifier resolver runs only after the sign-in throttle
+      admits the attempt and the identifier matched no account. Its account
+      is signed in only when the identifier now finds that same account and
+      its stored credential accepts the submitted password; anything else,
+      including a failed or not-checked resolver, is refused exactly as an
+      unknown identifier (reason not_checked for a not-checked resolver),
+      held to the floor. A resolved account under an enforced lock is refused
+      with the single event sign_in.locked, and that refusal counts no
+      further failure; under log-only it is admitted after sign_in.locked
+      (enforced false). A failure to read the lock state fails the call. A
+      refused resolver sign-in counts against the sign-in limit, and a
+      sign-in the limit refuses never consults the resolver; under log-only
+      the limit is reported and the resolver still runs.
+    scenarios:
+      - identity.service.resolver-creates-the-account
+      - identity.service.resolver-none-refused
+      - identity.service.resolver-failure-refused
+      - identity.service.resolver-not-checked
+      - identity.service.resolver-cannot-sign-in-another-account
+      - identity.service.resolver-create-failure-refused
+      - identity.service.resolver-locked-account-refused
+      - identity.service.resolver-refusals-count-against-the-sign-in-limit
+      - identity.service.resolver-runs-past-a-log-only-limit
+      - identity.service.resolver-lock-status-failure-fails
+      - identity.service.resolver-locked-account-admitted-under-log-only
+  - id: canonical-forms
+    rule: >-
+      Sign-in trims the identifier with JavaScript String.prototype.trim
+      whitespace and otherwise passes it to the user store as given: no case
+      folding and no Unicode normalisation, unless the app supplies an
+      identifier normaliser. An identifier that is empty after that names no
+      account: the store is not asked and the resolver is not consulted, and
+      the attempt is refused as an unknown identifier. Without a normaliser
+      the sign-in limit keys on the trimmed identifier lower-cased. A user
+      store lets one identifier reach at most one account, refusing a login
+      or email equal to any existing login or email. A password is never
+      trimmed or normalised; the default policy counts its length in UTF-16
+      code units and accepts 8 to 256.
+    scenarios:
+      - identity.canonical.identifier-case-is-not-folded
+      - identity.canonical.identifier-unicode-is-not-normalised
+      - identity.canonical.one-identifier-one-account
+      - identity.canonical.empty-identifier-names-no-account
+      - identity.canonical.empty-identifier-never-reaches-the-resolver
+      - identity.canonical.throttle-key-trims-and-folds-case
+      - identity.canonical.password-is-kept-exactly
+      - identity.canonical.password-length-counts-utf16-units
+      - identity.canonical.empty-password-refused

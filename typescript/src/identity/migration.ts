@@ -44,9 +44,14 @@ import { decodeBase64 } from "../utils/_encoding.ts";
  * import { compare } from "bcryptjs";
  * import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
  *
+ * const MAX_BCRYPT_COST = 15;
+ *
  * const bcryptVerifier: LegacyPasswordVerifier = {
  *   id: "bcrypt",
- *   canVerify: (phc) => /^\$2[aby]?\$/.test(phc),
+ *   canVerify: (phc) => {
+ *     const cost = /^\$2[aby]?\$(\d\d)\$[./A-Za-z0-9]{53}$/.exec(phc)?.[1];
+ *     return cost !== undefined && Number(cost) <= MAX_BCRYPT_COST;
+ *   },
  *   verify: (password, phc) => compare(password, phc),
  * };
  * ```
@@ -264,6 +269,12 @@ const PBKDF2_DIGEST_BYTES: Record<string, number> = {
   "SHA-512": 64,
 };
 
+const PBKDF2_ITERATION_COST: Record<string, number> = {
+  "SHA-1": 1,
+  "SHA-256": 1,
+  "SHA-512": 2,
+};
+
 interface Pbkdf2Parsed {
   digest: string;
   iterations: number;
@@ -278,7 +289,7 @@ const MIN_HASH_BYTES = 16;
 const MAX_HASH_BYTES = 64;
 const MAX_SALT_BYTES = 1024;
 const MAX_ENCODED_LENGTH = 2048;
-const MAX_PBKDF2_ITERATIONS = 1_000_000;
+const MAX_PBKDF2_COST = 2_000_000;
 
 function parseDjango(phc: string): Pbkdf2Parsed | null {
   const parts = phc.split("$");
@@ -312,13 +323,33 @@ function parsePhcPbkdf2(phc: string): Pbkdf2Parsed | null {
   return { digest, iterations, salt: parsed.salt, expected: parsed.hash };
 }
 
+const PASSLIB_PBKDF2 =
+  /^\$pbkdf2(?:-(sha1|sha256|sha512))?\$([1-9]\d{0,9})\$([./A-Za-z\d]+)\$([./A-Za-z\d]+)$/;
+
+function parsePasslibPbkdf2(match: RegExpExecArray): Pbkdf2Parsed | null {
+  const [, digestName = "sha1", rounds, salt, checksum] = match;
+  try {
+    return {
+      digest: PBKDF2_DIGEST[digestName],
+      iterations: Number(rounds),
+      salt: decodeB64(salt.replaceAll(".", "+")),
+      expected: decodeB64(checksum.replaceAll(".", "+")),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
   if (phc.length > MAX_ENCODED_LENGTH) return null;
+  const passlib = PASSLIB_PBKDF2.exec(phc);
   const parsed = phc.startsWith("pbkdf2_")
     ? parseDjango(phc)
-    : phc.startsWith("$pbkdf2-")
-      ? parsePhcPbkdf2(phc)
-      : null;
+    : passlib
+      ? parsePasslibPbkdf2(passlib)
+      : phc.startsWith("$pbkdf2-")
+        ? parsePhcPbkdf2(phc)
+        : null;
   if (!parsed) return null;
   if (parsed.expected.length < MIN_HASH_BYTES) return null;
   if (parsed.expected.length > MAX_HASH_BYTES) return null;
@@ -326,14 +357,16 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
   const blocks = Math.ceil(
     parsed.expected.length / PBKDF2_DIGEST_BYTES[parsed.digest],
   );
-  if (parsed.iterations * blocks > MAX_PBKDF2_ITERATIONS) return null;
+  const cost =
+    parsed.iterations * blocks * PBKDF2_ITERATION_COST[parsed.digest];
+  if (cost > MAX_PBKDF2_COST) return null;
   return parsed;
 }
 
 /**
  * Built-in {@link LegacyPasswordVerifier} for PBKDF2 hashes — the only family
  * this package can verify dep-free (PBKDF2 is a Web Crypto primitive). Handles
- * two common encodings, auto-detected:
+ * three common encodings, auto-detected:
  *
  * - **Django** — `pbkdf2_<digest>$<iterations>$<salt>$<base64 hash>`, where the
  *   salt is used as raw UTF-8 bytes and the hash is standard base64. This is
@@ -341,6 +374,9 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
  * - **PHC** — `$pbkdf2-<digest>$i=<iterations>$<base64 salt>$<base64 hash>`
  *   (`rounds=` is accepted in place of `i=`), with base64 (padding optional)
  *   salt and hash.
+ * - **passlib** — `$pbkdf2-<digest>$<iterations>$<salt>$<hash>`, or
+ *   `$pbkdf2$…` for SHA-1, with salt and hash in passlib's base64, which
+ *   writes `.` for `+` and no padding.
  *
  * `<digest>` is one of `sha1`, `sha256`, `sha512`. The derived-key length is
  * taken from the stored hash. Comparison is constant-time. On a match,
@@ -352,11 +388,13 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
  * app as a wrong password. Declined are a checksum shorter than 16 or longer
  * than 64 bytes, a salt longer than 1,024 bytes, a stored string longer than
  * 2,048 characters, and a hash whose iterations times the number of
- * digest-sized blocks in its checksum exceeds 1,000,000. A checksum the length
- * of its digest therefore allows up to 1,000,000 iterations; a longer one costs
- * proportionally more and is allowed proportionally fewer. Truncate a longer
- * stored checksum to the digest length before import: a PBKDF2 output's prefix
- * is the shorter derive.
+ * digest-sized blocks in its checksum exceeds 2,000,000, counting a SHA-512
+ * iteration as two. A checksum the length of its digest therefore allows up to
+ * 2,000,000 SHA-1 or SHA-256 iterations (Django 6.0 stores 1,200,000) or
+ * 1,000,000 SHA-512 iterations; a longer checksum costs proportionally more
+ * and is allowed proportionally fewer. Truncate a longer stored checksum to
+ * the digest length before import: a PBKDF2 output's prefix is the shorter
+ * derive.
  *
  * @example
  * ```ts

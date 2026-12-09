@@ -28,6 +28,7 @@ type DeviceCodeGrant struct {
 	Lifetime, Interval time.Duration
 }
 
+// GrantType returns DeviceCodeGrantType.
 func (DeviceCodeGrant) GrantType() GrantType { return DeviceCodeGrantType }
 
 func (s *AuthorizationServer) startDevice(ctx context.Context, c *AuthenticatedClient, form url.Values) (map[string]any, error) {
@@ -60,6 +61,8 @@ func (s *AuthorizationServer) startDevice(ctx context.Context, c *AuthenticatedC
 	return map[string]any{"device_code": d.DeviceCode.Expose(), "user_code": d.UserCode.Expose(), "expires_in": int64(grant.Lifetime / time.Second), "interval": int64(grant.Interval / time.Second), "verification_uri": grant.VerificationURI}, nil
 }
 
+// Exchange redeems an approved device code, answering authorization_pending,
+// slow_down, access_denied or expired_token until then.
 func (g DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	presented := r.Form.Get("device_code")
 	if presented == "" {

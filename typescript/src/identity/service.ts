@@ -103,7 +103,13 @@ export interface IdentityUserStore<U extends IdentityUser> {
     profile: Record<string, unknown>,
     credential: PasswordCredential,
   ) => Promise<U>;
-  /** Find a user by a sign-in identifier (email/username/phone). */
+  /**
+   * Find a user by a sign-in identifier (email/username/phone). An identifier
+   * must reach at most one account: when one account's login may equal
+   * another's email, refuse that in `create` with `identifier_taken`, or the
+   * winner is whichever row the query returns first. The service never calls
+   * this with an empty identifier.
+   */
   findByIdentifier: (identifier: string) => Promise<U | undefined>;
   /**
    * Find a user by email (password-reset / sign-in-link requests).
@@ -312,6 +318,27 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * Successful sign-ins are never delayed.
    */
   failedSignInFloorMs?: number;
+  /**
+   * Waits out the rest of {@link failedSignInFloorMs} after a refusal, given
+   * the milliseconds left. Defaults to a real timer. Pass a fake in tests to
+   * check how long a refusal was held without waiting; in production keep the
+   * default, because a sleeper that returns early turns the floor off.
+   *
+   * @example
+   * ```ts
+   * import { IdentityService, type IdentityUserStore } from "@udibo/oauth2/identity";
+   *
+   * declare const users: IdentityUserStore<{ id: string }>;
+   * const waits: number[] = [];
+   * const identity = new IdentityService({
+   *   users,
+   *   sleep: async (ms) => {
+   *     waits.push(ms);
+   *   },
+   * });
+   * ```
+   */
+  sleep?: (ms: number) => Promise<void>;
   /**
    * Canonical form of a sign-in identifier, applied after trimming by
    * {@link IdentityService.signIn} and
@@ -758,6 +785,7 @@ export class IdentityService<U extends IdentityUser> {
   readonly #onEvent?: IdentityEventHook;
   readonly #legacyVerifiers?: readonly LegacyPasswordVerifier[];
   readonly #failedSignInFloorMs: number;
+  readonly #sleep: (ms: number) => Promise<void>;
   readonly #resolveUnknownIdentifier?: IdentityServiceOptions<U>["resolveUnknownIdentifier"];
   readonly #normalizeIdentifier?: (identifier: string) => string;
 
@@ -814,6 +842,7 @@ export class IdentityService<U extends IdentityUser> {
       Number.isFinite(floor) && floor >= 0
         ? floor
         : DEFAULT_FAILED_SIGN_IN_FLOOR_MS;
+    this.#sleep = options.sleep ?? delay;
     this.#resolveUnknownIdentifier = options.resolveUnknownIdentifier;
   }
 
@@ -881,7 +910,11 @@ export class IdentityService<U extends IdentityUser> {
         identifier,
       },
     );
-    const user = await this.#users.findByIdentifier(identifier);
+    // An empty identifier names no account, even one a store keeps under "".
+    const user =
+      identifier === ""
+        ? undefined
+        : await this.#users.findByIdentifier(identifier);
     if (!user) {
       return await this.#signInUnknownIdentifier(
         identifier,
@@ -950,7 +983,7 @@ export class IdentityService<U extends IdentityUser> {
     identifier: string,
     password: string,
   ): Promise<U | typeof NOT_CHECKED | null> {
-    if (!this.#resolveUnknownIdentifier) return null;
+    if (!this.#resolveUnknownIdentifier || identifier === "") return null;
     try {
       return (
         (await this.#resolveUnknownIdentifier({ identifier, password })) ?? null
@@ -1608,14 +1641,14 @@ export class IdentityService<U extends IdentityUser> {
     } finally {
       const remaining =
         this.#failedSignInFloorMs - (performance.now() - startedAt);
-      if (remaining > 0) await delay(remaining);
+      if (remaining > 0) await this.#sleep(remaining);
     }
   }
 
   async #rejectSignIn(startedAt: number): Promise<null> {
     const remaining =
       this.#failedSignInFloorMs - (performance.now() - startedAt);
-    if (remaining > 0) await delay(remaining);
+    if (remaining > 0) await this.#sleep(remaining);
     return null;
   }
 

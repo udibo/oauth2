@@ -14,12 +14,17 @@ import (
 	"time"
 )
 
+// ClientAuthMethod is how a client authenticates to the token endpoint.
 type ClientAuthMethod string
 
 const (
-	AuthNone              ClientAuthMethod = "none"
+	// AuthNone sends only client_id, for public clients.
+	AuthNone ClientAuthMethod = "none"
+	// AuthClientSecretBasic sends the client secret with HTTP Basic
+	// authentication.
 	AuthClientSecretBasic ClientAuthMethod = "client_secret_basic"
-	AuthClientSecretPost  ClientAuthMethod = "client_secret_post"
+	// AuthClientSecretPost sends the client secret in the request body.
+	AuthClientSecretPost ClientAuthMethod = "client_secret_post"
 )
 
 // AuthorizationRequest binds a PKCE verifier to one client, redirect and

@@ -12,6 +12,7 @@ import (
 	"github.com/udibo/oauth2/go/internal/jsonobject"
 )
 
+// LinkedAccount is an external account linked to a fake tenant user.
 type LinkedAccount struct {
 	ID, Provider, DisplayName string
 	Email                     *string

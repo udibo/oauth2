@@ -22,6 +22,8 @@ var ErrAuthenticationAge = fmt.Errorf("%w: authentication age requirement failed
 // ErrIDTokenNonce identifies a verified token with a missing or mismatched nonce.
 var ErrIDTokenNonce = fmt.Errorf("%w: nonce mismatch", ErrInvalidIDToken)
 
+// IDTokenAudiencePolicy selects how an ID token's aud and azp claims are
+// checked.
 type IDTokenAudiencePolicy int
 
 const (
@@ -49,7 +51,7 @@ func (c *DirectClient) validateIssuedIDToken(raw string) error {
 	}
 	claims, err := readMembers(payload)
 	if err != nil || (c.options.Issuer != "" && memberString(claims, "iss") != c.options.Issuer) ||
-		!hasAudience(claims["aud"], c.options.ClientID) || JWTExpired(c.options.Clock(), claims["exp"], 0, true) {
+		!hasAudience(claims["aud"], c.options.ClientID) || JWTExpired(c.options.Clock(), claims["exp"], c.options.IDTokenClockTolerance, true) {
 		return ErrInvalidIDToken
 	}
 	return nil
@@ -99,14 +101,15 @@ func (c *DirectClient) VerifyIDTokenWithAudiencePolicy(ctx context.Context, toke
 		}
 	}
 	now := time.Unix(c.options.Clock().Unix(), 0)
+	latest := now.Add(c.options.IDTokenClockTolerance)
 	issued, ok := numericDate(claims["iat"])
 	exp, okExp := numericDate(claims["exp"])
-	if !ok || !okExp || issued.After(now) || !exp.After(issued) || !now.Before(exp) {
+	if !ok || !okExp || issued.After(latest) || !exp.After(issued) || JWTExpired(now, claims["exp"], c.options.IDTokenClockTolerance, true) {
 		return nil, ErrInvalidIDToken
 	}
 	if raw := claims["nbf"]; raw != nil {
 		nbf, ok := numericDate(raw)
-		if !ok || nbf.After(now) {
+		if !ok || nbf.After(latest) {
 			return nil, ErrInvalidIDToken
 		}
 	}
@@ -146,6 +149,7 @@ func (c *DirectClient) verifyIssuerJWT(ctx context.Context, compact string, type
 			return nil, err
 		}
 		reader.options.JWKSURL = memberString(doc, "jwks_uri")
+		reader.refreshUnknownKey = true
 		if err := safeEndpoint(reader.options.JWKSURL, c.options.AllowLoopbackHTTP); err != nil {
 			return nil, err
 		}

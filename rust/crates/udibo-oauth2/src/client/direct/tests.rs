@@ -1950,14 +1950,21 @@ fn no_iss_is_checked_when_the_client_knows_no_issuer() {
 }
 
 #[test]
-fn an_id_token_whose_exp_has_been_reached_or_is_missing_is_refused() {
+fn an_id_token_past_exp_by_the_clock_tolerance_or_without_exp_is_refused() {
     let setup = Setup::new();
     let client = issuer_client(&setup);
+    exchanging(
+        &setup,
+        &client,
+        &with_claim("exp", json!(1_700_000_000 - 119)),
+        None,
+    )
+    .unwrap();
     refused_id_token(
         exchanging(
             &setup,
             &client,
-            &with_claim("exp", json!(1_700_000_000)),
+            &with_claim("exp", json!(1_700_000_000 - 120)),
             None,
         ),
         "has expired",
@@ -2005,4 +2012,45 @@ fn a_refreshed_id_token_from_another_issuer_is_refused_even_at_the_session_origi
         block_on(client.exchange_refresh_token("r", &RefreshExchangeOptions::new())),
         "aud does not include this client",
     );
+}
+
+#[test]
+fn keeps_no_expiry_for_an_expires_in_that_is_not_a_positive_number_of_seconds() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let expires_at = |expires_in: Value| {
+        let response =
+            json!({ "access_token": "at-1", "token_type": "Bearer", "expires_in": expires_in });
+        let Value::Object(map) = response else {
+            unreachable!()
+        };
+        response_to_bundle(&map, now).access_token_expires_at
+    };
+    for expires_in in [
+        json!("soon"),
+        json!(""),
+        json!(-60),
+        json!(0),
+        json!(true),
+        json!([]),
+        json!({}),
+        Value::Null,
+        json!("1e308"),
+        json!("3600."),
+        json!(".5"),
+        json!("1e3"),
+        json!(" 3600"),
+        json!("0x10"),
+        json!("+60"),
+        json!("-60"),
+        json!("Infinity"),
+    ] {
+        assert_eq!(expires_at(expires_in.clone()), None, "{expires_in}");
+    }
+    for expires_in in [json!(3600), json!("3600")] {
+        assert_eq!(
+            expires_at(expires_in.clone()),
+            Some(now + Duration::from_secs(3600)),
+            "{expires_in}"
+        );
+    }
 }

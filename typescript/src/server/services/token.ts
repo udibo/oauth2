@@ -317,6 +317,13 @@ export interface TokenStore<App extends OAuth2Types> extends TokenReader<App> {
    * In SQL this is a `DELETE` whose affected-row count is the
    * answer. `runTokenStoreContractTests` races concurrent callers on one
    * refresh token to check it.
+   *
+   * A revoke that races a {@linkcode RefreshTokenStore.rotate} of the same
+   * refresh token must either remove it before the rotation claims it, or
+   * answer `false` only once the rotated-out record is visible through
+   * {@linkcode getRevokedRefreshToken}: the revocation endpoint then revokes
+   * the family, which it cannot find otherwise. `runTokenRotationContractTests`
+   * checks it while a rotation is held after its claim.
    */
   revoke: (value: string, tokenType: TokenTypeHint) => Promise<boolean>;
 
@@ -541,8 +548,8 @@ export interface RefreshTokenStore<
    *
    * Treat the claim as a rotation, never an end of grant: stamp the
    * rotated-out record with {@linkcode RefreshToken.rotatedAt}, keep it
-   * findable through {@linkcode getRevokedRefreshToken}, and revoke its access
-   * token. Make it linearizable with
+   * findable through {@linkcode getRevokedRefreshToken} from the moment the
+   * claim is visible, and revoke its access token. Make it linearizable with
    * {@linkcode revokeFamily}, as that method requires.
    * `runTokenRotationContractTests` checks it under concurrent callers, with
    * the store's barrier wired between its claim and its insert.

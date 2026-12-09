@@ -69,6 +69,7 @@ func NewDirectory(ctx context.Context, users []UserFixture, clients []ClientFixt
 	return d, nil
 }
 
+// AddUser adds a user fixture. A user with a password needs a username.
 func (d *Directory) AddUser(ctx context.Context, u UserFixture) error {
 	if u.User == nil || u.User.UserID() == "" || u.Password != "" && u.Username == "" {
 		return errors.New("missing user ID or login name")
@@ -100,6 +101,7 @@ func (d *Directory) AddUser(ctx context.Context, u UserFixture) error {
 	return nil
 }
 
+// AddClient registers a client fixture.
 func (d *Directory) AddClient(ctx context.Context, fixture ClientFixture) error {
 	reg := cloneRegistration(fixture.Registration)
 	if reg.Client == nil || reg.Client.ClientID() == "" {
@@ -147,6 +149,7 @@ func cloneRegistration(r oauth2.RegisteredClient) oauth2.RegisteredClient {
 	return r
 }
 
+// LookupClient returns the registered client id, or nil.
 func (d *Directory) LookupClient(ctx context.Context, id string) (*oauth2.RegisteredClient, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -161,6 +164,7 @@ func (d *Directory) LookupClient(ctx context.Context, id string) (*oauth2.Regist
 	return &reg, nil
 }
 
+// VerifyClientSecret checks a client's secret in constant time.
 func (d *Directory) VerifyClientSecret(ctx context.Context, client oauth2.Client, secret string) (bool, error) {
 	if client == nil {
 		return false, ctx.Err()
@@ -174,6 +178,7 @@ func (d *Directory) VerifyClientSecret(ctx context.Context, client oauth2.Client
 	return d.hasher.Verify(ctx, secret, row.credential)
 }
 
+// LookupUser returns the user id, or nil.
 func (d *Directory) LookupUser(ctx context.Context, id string) (oauth2.User, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -183,6 +188,7 @@ func (d *Directory) LookupUser(ctx context.Context, id string) (oauth2.User, err
 	return d.users[id], nil
 }
 
+// AuthenticateUser checks a username and password and returns the user, or nil.
 func (d *Directory) AuthenticateUser(ctx context.Context, username, password string) (oauth2.User, error) {
 	d.mu.RLock()
 	row, known := d.logins[username]

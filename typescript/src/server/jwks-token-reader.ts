@@ -172,11 +172,25 @@ export interface JwksTokenReaderOptions<App extends OAuth2Types> {
   /**
    * How long a fetched JWKS is served before the next validation refreshes
    * it. Defaults to 600000 (10 minutes). A refresh that fails keeps serving
-   * the cached keys. Zero or negative makes every read refresh — supported,
-   * and the deterministic setting for tests, but it leans on
+   * the cached keys, for up to {@link JwksTokenReaderOptions.maxStaleMs}.
+   * Zero or negative makes every read refresh — supported, and the
+   * deterministic setting for tests, but it leans on
    * {@link JwksTokenReaderOptions.minFetchIntervalMs} alone for rate limiting.
    */
   cacheMaxAgeMs?: number;
+  /**
+   * How long after the last successful fetch the cached keys may keep
+   * serving while refreshes fail. Defaults to 86400000 (24 hours). Past it,
+   * the cached keys are dropped and validation throws
+   * {@linkcode TemporarilyUnavailableError} until a fetch succeeds, so a key
+   * the issuer has withdrawn stops verifying even when this server cannot
+   * reach the JWKS. A JWKS that answers with an error status or a body that
+   * is not a key set fails validation with {@linkcode ServerError} instead.
+   * It must be at least {@link JwksTokenReaderOptions.minFetchIntervalMs},
+   * or reads would fail between each drop and the next permitted fetch.
+   * `Infinity` keeps serving cached keys for as long as refreshes fail.
+   */
+  maxStaleMs?: number;
   /**
    * Minimum interval between JWKS fetches. Defaults to 30000 (30 seconds).
    * This is the guard that stops a flood of tokens bearing unknown `kid`s
@@ -483,6 +497,7 @@ export class JwksTokenReader<
   readonly #clockSkewSeconds: number;
   readonly #clock: Clock;
   readonly #cacheMaxAgeMs: number;
+  readonly #maxStaleMs: number;
   readonly #minFetchIntervalMs: number;
   readonly #fetchTimeoutMs: number;
   readonly #maxResponseBytes: number;
@@ -506,15 +521,17 @@ export class JwksTokenReader<
    * required as `typ`, `client_id` as the required client-id claim, `jti` as
    * the required token-identifier claim, 30
    * seconds of clock skew, a 10-minute cache with a 30-second minimum
-   * between fetches, a 5-second request deadline, a 256 KiB response cap,
+   * between fetches, cached keys dropped after 24 hours of failed refreshes,
+   * a 5-second request deadline, a 256 KiB response cap,
    * {@linkcode Scope}, and the global `fetch`.
    *
    * @throws {TypeError} If `issuer` is not an absolute URL, `audience` is
    *   empty, or `algorithms` names an algorithm this package cannot verify
    *   (a silently ignored entry would read as a policy that isn't enforced).
    * @throws {RangeError} If `clockSkewSeconds` is negative, non-finite, or
-   *   overflows when converted to milliseconds, or `maxResponseBytes` is not
-   *   a positive integer.
+   *   overflows when converted to milliseconds, `maxResponseBytes` is not
+   *   a positive integer, or `maxStaleMs` is negative, `NaN` or shorter
+   *   than `minFetchIntervalMs`.
    */
   constructor(options: JwksTokenReaderOptions<App>) {
     this.#issuer = options.issuer;
@@ -538,7 +555,16 @@ export class JwksTokenReader<
     assertClockSkewSeconds(this.#clockSkewSeconds);
     this.#clock = options.clock ?? systemClock;
     this.#cacheMaxAgeMs = options.cacheMaxAgeMs ?? 600_000;
+    this.#maxStaleMs = options.maxStaleMs ?? 86_400_000;
     this.#minFetchIntervalMs = options.minFetchIntervalMs ?? 30_000;
+    if (
+      !(this.#maxStaleMs >= 0) ||
+      this.#maxStaleMs < this.#minFetchIntervalMs
+    ) {
+      throw new RangeError(
+        "`maxStaleMs` must be zero or more and at least `minFetchIntervalMs`",
+      );
+    }
     this.#fetchTimeoutMs = options.fetchTimeoutMs ?? 5_000;
     this.#maxResponseBytes =
       options.maxResponseBytes ?? DEFAULT_MAX_KEY_SET_BYTES;
@@ -567,7 +593,9 @@ export class JwksTokenReader<
    *   document) is unreachable or returns a 5xx **and** no cached keys are
    *   available — a down issuer must be distinguishable from a genuinely
    *   invalid token, not collapsed into it. Once keys are cached, a failed
-   *   refresh is absorbed and the cached keys keep serving.
+   *   refresh is absorbed and the cached keys keep serving, until
+   *   {@linkcode JwksTokenReaderOptions.maxStaleMs} has passed since the last
+   *   successful fetch.
    * @throws {ServerError} If, with no keys cached, the JWKS endpoint returns
    *   a 3xx, a 4xx or a body that is not a JWKS, either document exceeds
    *   {@linkcode JwksTokenReaderOptions.maxResponseBytes}, or discovery finds
@@ -730,6 +758,9 @@ export class JwksTokenReader<
   }
 
   async #ensureKeys(): Promise<void> {
+    if (this.#clock.now() - this.#fetchedAt > this.#maxStaleMs) {
+      this.#entries = [];
+    }
     if (this.#entries.length === 0) {
       await this.#refresh();
       return;

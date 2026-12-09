@@ -61,9 +61,9 @@ pub use introspection::{
     IntrospectionTokenReader,
 };
 pub use jwks::{
-    DEFAULT_JWKS_CACHE_MAX_AGE, DEFAULT_JWKS_MIN_FETCH_INTERVAL, DEFAULT_JWKS_TIMEOUT,
-    DEFAULT_JWT_CLOCK_SKEW, DEFAULT_MAX_KEY_SET_BYTES, JwksTokenReader, JwtAccessTokenClaims,
-    JwtAccessTokenMapper,
+    DEFAULT_JWKS_CACHE_MAX_AGE, DEFAULT_JWKS_MAX_STALE, DEFAULT_JWKS_MIN_FETCH_INTERVAL,
+    DEFAULT_JWKS_TIMEOUT, DEFAULT_JWT_CLOCK_SKEW, DEFAULT_MAX_KEY_SET_BYTES, JwksTokenReader,
+    JwtAccessTokenClaims, JwtAccessTokenMapper,
 };
 
 /// The protection space challenges name by default.

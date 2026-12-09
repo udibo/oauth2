@@ -43,6 +43,47 @@ describe("pbkdf2Verifier", () => {
     expect(await verifier.verify("nope", PHC_HASH)).toBeFalsy();
   });
 
+  it("verifies passlib's PBKDF2 hashes, whose salt and checksum write . for +", async () => {
+    for (const [password, hash] of [
+      [
+        "password",
+        "$pbkdf2-sha256$6400$0ZrzXitFSGltTQnBWOsdAw$Y11AchqV4b0sUisdZd0Xr97KWoymNE0LNNrnEgY4H9M",
+      ],
+      [
+        "correct horse battery staple",
+        "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      ],
+      [
+        "correct horse battery staple",
+        "$pbkdf2-sha512$25000$ep1XkerBkkQ9nEqf2h7GMA$OHC.QKuoWT.0XCH3ZICo1XISuV8XWl0/QCT9n37aobxKzOdjc1zmFFVaM0XiKLGJcOV8vojkMdu6SrOpqMcH7Q",
+      ],
+      [
+        "correct horse battery staple",
+        "$pbkdf2$131000$wReUNvFYXAr3uXZKEzChSw$o/M4.bR5yaQYiGcm4royyrwt4ds",
+      ],
+    ]) {
+      assert(verifier.canVerify(hash), hash);
+      assert(await verifier.verify(password, hash), hash);
+      expect(await verifier.verify("wrong password", hash), hash).toBe(false);
+    }
+  });
+
+  it("declines a passlib-shaped hash with malformed rounds, digest, fields or checksum", async () => {
+    for (const hash of [
+      "$pbkdf2-sha256$029000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-sha256$0$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-sha256$2000001$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-md5$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk$extra",
+      "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EF",
+      "$pbkdf2-sha256$29000$abcde$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+      "$pbkdf2-sha256$29000$SZSo+P6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+    ]) {
+      expect(verifier.canVerify(hash), hash).toBe(false);
+      expect(await verifier.verify(DJANGO_PASSWORD, hash), hash).toBe(false);
+    }
+  });
+
   it("canVerify is false for malformed or foreign hashes", () => {
     expect(verifier.canVerify("$2b$12$abcdefghijklmnopqrstuv")).toBeFalsy();
     expect(
@@ -100,15 +141,59 @@ describe("pbkdf2Verifier", () => {
       true,
     );
     expect(
-      verifier.canVerify(`pbkdf2_sha256$500000$saltysaltZ12$${checksum(64)}`),
+      verifier.canVerify(`pbkdf2_sha256$1000000$saltysaltZ12$${checksum(64)}`),
     ).toStrictEqual(true);
     expect(
-      verifier.canVerify(`pbkdf2_sha256$500001$saltysaltZ12$${checksum(64)}`),
+      verifier.canVerify(`pbkdf2_sha256$1000001$saltysaltZ12$${checksum(64)}`),
     ).toStrictEqual(false);
     expect(
-      verifier.canVerify(`pbkdf2_sha1$1000000$saltysaltZ12$${checksum(64)}`),
+      verifier.canVerify(`pbkdf2_sha256$2000000$saltysaltZ12$${checksum(32)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha256$2000001$saltysaltZ12$${checksum(32)}`),
+    ).toStrictEqual(false);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$500001$saltysaltZ12$${checksum(64)}`),
       "a SHA-1 checksum of 64 bytes is four derives",
     ).toStrictEqual(false);
+  });
+
+  it("counts a SHA-512 iteration as two and a SHA-1 iteration as one", () => {
+    const checksum = (bytes: number) =>
+      Buffer.alloc(bytes, 7).toString("base64");
+
+    expect(
+      verifier.canVerify(`pbkdf2_sha512$1000000$saltysaltZ12$${checksum(64)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha512$1000001$saltysaltZ12$${checksum(64)}`),
+    ).toStrictEqual(false);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$2000000$saltysaltZ12$${checksum(20)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$2000001$saltysaltZ12$${checksum(20)}`),
+    ).toStrictEqual(false);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$666666$saltysaltZ12$${checksum(60)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$666667$saltysaltZ12$${checksum(60)}`),
+    ).toStrictEqual(false);
+  });
+
+  it("verifies Django 6.0's default 1,200,000 iterations and the 1,800,000 on Django's main branch", async () => {
+    const django60 =
+      "pbkdf2_sha256$1200000$saltysaltZ12$C9Ifu/vf0K7rJtbR8AmpoVjsmuYPx6DNvrPlgF9JKWc=";
+    const djangoMain =
+      "pbkdf2_sha256$1800000$saltysaltZ12$0KmWmJyDys3Z8//2oLAh7w4d3jPTAc+YCm331V4cTxI=";
+
+    expect(await verifier.verify(DJANGO_PASSWORD, django60)).toStrictEqual(
+      true,
+    );
+    expect(await verifier.verify(DJANGO_PASSWORD, djangoMain)).toStrictEqual(
+      true,
+    );
   });
 
   it("declines a checksum over 64 bytes or a salt over 1 KiB, whatever the iterations", async () => {

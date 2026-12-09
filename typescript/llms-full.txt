@@ -1585,7 +1585,8 @@ configuration, and check the host against a list you trust before keying
 anything on it.
 
 The Hono adapters answer `400 invalid_request`, before `resolve` runs, when the
-URL names another host than the `Host` header, and, under `@hono/node-server`,
+URL names another host than the `Host` header or a host name ending in `.`,
+and, under `@hono/node-server`,
 when an absolute-form target arrives with no `Host` header, as HTTP/1.0
 allows. They compare the host and port, never the scheme. A request your own
 code builds, such as `app.request("/path")`, carries no `Host` header and is
@@ -1700,7 +1701,8 @@ The request URL the core and your `resolve` see is built from the `Host` header
 and `req.originalUrl`. Under `trust proxy`, only an exact
 `X-Forwarded-Proto: https` switches it to `https`; any other value leaves it
 `http`. The adapter passes an error to `next`, rather than guess, for a missing
-`Host`, a `Host` carrying anything beyond a host and port, a request target that
+or repeated `Host`, a `Host` carrying anything beyond a host and port or naming
+a host that ends in `.`, a request target that
 resolves to another host or carries a backslash or a `.` or `..` segment, and a `req.hostname` that differs from `Host` — as
 Express reports when `trust proxy` reads an `X-Forwarded-Host`. Behind a proxy,
 forward the original `Host` header. The URL keeps the request's percent-encoding while
@@ -2725,8 +2727,9 @@ The generator's `userClaims` option is the same seam the server's `userClaims`
 option gives the id_token, so one claims computation (roles, permissions, an
 organization) can feed both. It runs only when a resource owner is behind the
 token — a client-credentials token never carries user claims — and the protocol
-claims (`iss`, `sub`, `aud`, `client_id`, `iat`, `exp`, `jti`, `scope`) always
-win over anything it returns.
+claims (`iss`, `sub`, `aud`, `client_id`, `iat`, `exp`, `jti`, `scope`, `act`,
+`cnf`) always win over anything it returns. An `scp` it returns is dropped,
+since token readers take `scp` as the scope.
 
 ### Preserve the authentication event
 
@@ -4207,11 +4210,19 @@ endpoint; the cost is that a rotation is picked up at most one interval late.
 
 A refresh that fails is absorbed — the cached keys keep serving — and once keys
 are cached the refresh happens **in the background**: requests are answered from
-the cache rather than blocked behind the issuer. Requests are bounded by
-`fetchTimeoutMs` (default 5 seconds), so a blackholed JWKS host fails fast
-instead of hanging every request that joins the shared fetch. On Deno, a fetch
-that misses that deadline also moves the next one to a new connection rather
-than the pooled HTTP/2 connection it stalled on; see
+the cache rather than blocked behind the issuer. That lasts for `maxStaleMs`
+(default 24 hours) after the last successful fetch; past it the cached keys are
+dropped and requests get `temporarily_unavailable` (or `server_error`, when the
+JWKS answers with an error status or a body that is not a key set) until a fetch
+succeeds, so a key the issuer withdrew stops verifying even on a server that
+cannot reach it. Keep `maxStaleMs` at least `minFetchIntervalMs`; the
+constructor refuses a shorter value. A background refresh that fails is silent,
+so alert on the JWKS endpoint itself if you want warning before that point.
+
+Requests are bounded by `fetchTimeoutMs` (default 5 seconds), so a blackholed
+JWKS host fails fast instead of hanging every request that joins the shared
+fetch. On Deno, a fetch that misses that deadline also moves the next one to a
+new connection rather than the pooled HTTP/2 connection it stalled on; see
 [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime).
 
 **Errors.** An unreachable or 5xx JWKS endpoint throws
@@ -4621,7 +4632,8 @@ yourself:
 - **A request target that names another host** → `400 invalid_request` from
   the Hono adapter, before `resolve` runs, when the request URL's host differs
   from the `Host` header, as an absolute-form target
-  (`GET http://other.example/… HTTP/1.1`) produces, and, under
+  (`GET http://other.example/… HTTP/1.1`) produces, when that host name ends
+  in `.`, and, under
   `@hono/node-server`, when an absolute-form target arrives with no `Host`
   header. A request your code builds with `app.request("/path")` has no `Host`
   and is not refused. The check for a missing `Host` reads the raw target from
@@ -7607,13 +7619,19 @@ discovered issuer and require it when discovery advertises
 `https://appleid.apple.com`; `oauth2Provider` compares it with `issuer` when you
 configure one. A refused callback is `invalid_callback`.
 
-**Validation depends on the connector.** Apple verifies the ID-token signature
-against its JWKS and validates the claims. Generic `oidcProvider` and Google
-validate issuer, audience, expiry, nonce, and applicable authorized-party
-claims, while relying on the direct HTTPS token exchange for token integrity;
-they do not verify the ID-token signature. Generic OIDC rejects insecure
-non-loopback endpoints and provider-fetch redirects. Never feed it an ID token
-received through another channel.
+**Every OIDC connector verifies the ID token.** Apple, Google and generic
+`oidcProvider` verify its signature against the provider's JWKS (ES256 or
+RS256; Apple RS256 only) and refuse an unsecured token or one they cannot
+verify. They then check issuer, audience, applicable authorized party, nonce,
+`at_hash` when present, and `exp`, `nbf` and `iat` with 120 seconds of clock
+tolerance (`clockToleranceSeconds`). Generic OIDC rejects insecure non-loopback
+endpoints and provider-fetch redirects.
+
+**UserInfo and the ID token.** When the provider has a UserInfo endpoint, its
+claims are merged over the ID token's, except the protocol claims. A UserInfo
+response for another `sub` refuses the sign-in. `email` and `emailVerified`
+always come from the same source: a UserInfo address wins, and is verified
+only if UserInfo itself says `email_verified: true`.
 
 Plain OAuth2 connectors obtain profiles through authenticated provider API
 requests. In either case, the provider must be trusted for the identities it
@@ -8261,12 +8279,18 @@ That single constraint decides what can be built-in:
 | **scrypt**                 | BYO          | Not exposed by Web Crypto (Node has `node:crypto` `scrypt`); memory-hard (Salsa20/8 core).             |
 | **MD5-crypt / SHA-crypt**  | BYO          | `$1$` / `$5$` / `$6$` use custom multi-round mixing, not a single digest.                              |
 
+`pbkdf2Verifier()` reads Django (`pbkdf2_sha256$…`), PHC (`$pbkdf2-sha256$i=…`)
+and passlib (`$pbkdf2-sha256$29000$…`, `$pbkdf2$…` for SHA-1) hashes.
+
 `pbkdf2Verifier()` declines a hash it would be expensive to check, and a
 declined hash reads to your app as a wrong password. It declines a stored string
 longer than 2,048 characters, a checksum shorter than 16 or longer than 64
 bytes, a salt longer than 1,024 bytes, and a hash whose iteration count times
-the number of digest-sized blocks in its checksum is over 1,000,000. A checksum
-the length of its digest (20 bytes for SHA-1, 32 for SHA-256, 64 for SHA-512) is one block. If
+the number of digest-sized blocks in its checksum is over 2,000,000, counting a
+SHA-512 iteration as two. A checksum the length of its digest (20 bytes for
+SHA-1, 32 for SHA-256, 64 for SHA-512) is one block, so a one-block SHA-1 or
+SHA-256 hash may have up to 2,000,000 iterations (Django 6.0 stores 1,200,000)
+and a SHA-512 one up to 1,000,000. If
 your old system stored longer derived keys, truncate each stored checksum to the
 digest length before import; the prefix of a PBKDF2 output is the shorter
 derive, so the truncated hash still verifies.
@@ -8385,6 +8409,16 @@ users simply have no usable password until you enable it.
 The seam is three members: a stable `id`, a synchronous `canVerify` format
 sniff, and an async constant-time `verify`.
 
+Check a hash's cost in `canVerify`, as the examples below do. A bcrypt cost,
+an argon2 memory or iteration count, or scrypt's `N`, `r` and `p` are read from
+the stored string, so one hash with an extreme cost would make every sign-in
+attempt against it spend seconds of CPU or gigabytes of memory. Returning
+`false` declines the hash, which reads to the user as a wrong password, the
+same as the built-in PBKDF2 verifier's caps. The ceilings below match the Rust
+port's built-in verifiers; lower them to the largest cost your old system
+actually stored. The Rust and Go verifiers also run at most four checks at once;
+put a similar limit around a verifier that can use this much CPU or memory.
+
 ### bcrypt (the common case)
 
 The app adds a bcrypt dependency — e.g. `npm:bcryptjs` (pure JS, no native
@@ -8394,11 +8428,53 @@ build) — the package never does:
 import { compare } from "bcryptjs";
 import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
 
+const MAX_BCRYPT_COST = 15;
+
 const bcryptVerifier: LegacyPasswordVerifier = {
   id: "bcrypt",
-  canVerify: (phc) => /^\$2[aby]?\$/.test(phc),
+  canVerify: (phc) => {
+    const cost = /^\$2[aby]?\$(\d\d)\$[./A-Za-z0-9]{53}$/.exec(phc)?.[1];
+    return cost !== undefined && Number(cost) <= MAX_BCRYPT_COST;
+  },
   verify: (password, phc) => compare(password, phc),
 };
+```
+
+### A strict PHC reader for argon2 and scrypt
+
+`parsePhc` is lenient: it keeps the last of a repeated parameter and puts no
+limit on the salt or hash. Before trusting a cost, read the string strictly.
+Accept only the parameters you expect, each exactly once, as plain decimals,
+with the same size limits the built-in PBKDF2 verifier uses:
+
+```ts
+import { parsePhc } from "@udibo/oauth2/identity/migration";
+
+function strictPhc(phc: string, id: RegExp, names: string[]) {
+  if (phc.length > 2048) return null;
+  const versions = phc.split("$").filter((field) => field.startsWith("v="));
+  if (versions.length > 1 || !versions.every((v) => /^v=\d{1,3}$/.test(v))) {
+    return null;
+  }
+  const parsed = parsePhc(phc);
+  if (!parsed || !id.test(parsed.id) || !parsed.salt || !parsed.hash) {
+    return null;
+  }
+  if (parsed.salt.length > 1024) return null;
+  if (parsed.hash.length < 16 || parsed.hash.length > 64) return null;
+  const segment = phc
+    .split("$")
+    .find((field) => field.includes("=") && !field.startsWith("v="));
+  const pairs = segment?.split(",") ?? [];
+  if (pairs.length !== names.length) return null;
+  const params: Record<string, number> = {};
+  for (const pair of pairs) {
+    const match = /^([a-z]+)=(0|[1-9]\d{0,8})$/i.exec(pair);
+    if (!match || !names.includes(match[1]) || match[1] in params) return null;
+    params[match[1]] = Number(match[2]);
+  }
+  return { salt: parsed.salt, hash: parsed.hash, params };
+}
 ```
 
 ### argon2
@@ -8407,44 +8483,73 @@ const bcryptVerifier: LegacyPasswordVerifier = {
 import { verify as argon2Verify } from "@node-rs/argon2";
 import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
 
+const MAX_ARGON2_MEMORY_KIB = 262_144;
+const MAX_ARGON2_ITERATIONS = 10;
+const MAX_ARGON2_PARALLELISM = 16;
+
 const argon2Verifier: LegacyPasswordVerifier = {
   id: "argon2",
-  canVerify: (phc) => phc.startsWith("$argon2"),
+  canVerify: (phc) => {
+    const parsed = strictPhc(phc, /^argon2(id|i|d)$/, ["m", "t", "p"]);
+    if (!parsed) return false;
+    const { m, t, p } = parsed.params;
+    return (
+      m <= MAX_ARGON2_MEMORY_KIB &&
+      t >= 1 &&
+      t <= MAX_ARGON2_ITERATIONS &&
+      p >= 1 &&
+      p <= MAX_ARGON2_PARALLELISM
+    );
+  },
   verify: (password, phc) => argon2Verify(phc, password).catch(() => false),
 };
 ```
 
 ### scrypt
 
-`parsePhc` gives you the parameters and salt/hash bytes; feed them to your
-scrypt dependency and compare:
+Feed the strictly read parameters and salt/hash bytes to your scrypt dependency
+and compare. passlib writes its scrypt salt and hash in a base64 variant with
+`.` in place of `+`, so translate that first. scrypt needs about `128 × N × r` bytes, and `r × p` multiplies
+its CPU time:
 
 ```ts ignore
 import { scrypt, timingSafeEqual } from "node:crypto";
-import {
-  type LegacyPasswordVerifier,
-  parsePhc,
-} from "@udibo/oauth2/identity/migration";
+import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
+
+const MAX_SCRYPT_MEMORY_BYTES = 256 * 1024 * 1024;
+const MAX_SCRYPT_BLOCK_SIZE = 32;
+const MAX_SCRYPT_PARALLELISM = 4;
+
+function scryptParams(phc: string) {
+  const parsed = strictPhc(phc.replaceAll(".", "+"), /^scrypt$/, [
+    "ln",
+    "r",
+    "p",
+  ]);
+  if (!parsed) return null;
+  const { ln, r, p } = parsed.params;
+  if (ln < 1 || ln > 30 || r < 1 || p < 1) return null;
+  if (r > MAX_SCRYPT_BLOCK_SIZE || p > MAX_SCRYPT_PARALLELISM) return null;
+  const N = 2 ** ln;
+  if (128 * N * r > MAX_SCRYPT_MEMORY_BYTES) return null;
+  return { salt: parsed.salt, hash: parsed.hash, N, r, p };
+}
 
 const scryptVerifier: LegacyPasswordVerifier = {
   id: "scrypt",
-  canVerify: (phc) => phc.startsWith("$scrypt$"),
+  canVerify: (phc) => scryptParams(phc) !== null,
   verify: (password, phc) =>
     new Promise((resolve) => {
-      const parsed = parsePhc(phc);
-      if (!parsed?.salt || !parsed.hash) return resolve(false);
-      const N = Number(
-        parsed.params.ln ? 2 ** Number(parsed.params.ln) : parsed.params.N,
-      );
-      const r = Number(parsed.params.r);
-      const p = Number(parsed.params.p);
+      const params = scryptParams(phc);
+      if (!params) return resolve(false);
+      const { salt, hash, N, r, p } = params;
       scrypt(
         password,
-        parsed.salt,
-        parsed.hash.length,
-        { N, r, p },
+        salt,
+        hash.length,
+        { N, r, p, maxmem: 128 * r * (N + p + 2) },
         (err, dk) => {
-          resolve(!err && timingSafeEqual(dk, parsed.hash!));
+          resolve(!err && timingSafeEqual(dk, hash));
         },
       );
     }),
@@ -9567,7 +9672,8 @@ After a suspected leak, delete the old key from `previous` sooner and have
 users sign in again: an API that verifies offline keeps accepting tokens the
 old key signed for as long as the key is published, and for as long as it
 stays in the API's cached copy of the JWKS after that (`JwksTokenReader`
-refreshes it every 10 minutes by default).
+refreshes it every 10 minutes by default, and while those refreshes fail it
+keeps the cached copy for up to 24 hours after the last one that succeeded).
 
 ## Move a client between JWT and opaque access tokens
 
@@ -11245,6 +11351,23 @@ has these limits:
   callback with more than one `iss` and hands a single one to `fetchProfile` as
   `input.iss`; comparing it with the provider's issuer is the connector's job.
 
+## Sign-in while the user store is failing
+
+Password sign-in fails closed. If the user store throws while it looks up the
+identifier, reads the stored credential or creates an account, the sign-in
+fails with that error and is not held to the failed-sign-in floor. It never
+signs anyone in.
+
+A credential read happens only for an identifier that matched an account. So
+while the credential store is failing, an existing account answers with an
+error and a missing one with the normal held refusal. Someone who can watch
+sign-in responses during such an outage can tell which identifiers exist.
+Store failures are not something a caller can trigger, so the libraries choose
+failing closed over hiding this. If an outage like that matters to you, alert
+on store errors and rate-limit sign-in. The shared conformance scenarios fix
+this behaviour for every language (`spec/identity.yaml`,
+`protection-stores-fail-closed`).
+
 ## Deliberate deviations (stricter than spec)
 
 - **Resource indicators are opt-in and single-resource.** Pass a
@@ -11509,10 +11632,13 @@ fix changes what a conforming client sees on the wire, it follows the
 
 ## OIDC connector validation
 
-Generic `oidcProvider` and Google validate ID-token claims while trusting the
-direct TLS token exchange for integrity. They do not verify ID-token signatures.
-Apple verifies its signature separately. Do not pass out-of-band ID tokens to
-connectors designed for a direct authorization-code exchange. Generic OIDC
+Every OIDC connector (generic, Google and Apple, in every language) verifies
+the ID token's signature against the provider's JWKS (ES256 or RS256) and
+refuses an unsecured token or one whose JWKS cannot be fetched. It checks
+`iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and `exp`, `nbf` and
+`iat` with 120 seconds of clock tolerance. `acr` and `auth_time` are not
+checked. The connectors are still designed for a direct authorization-code
+exchange, not for ID tokens received out of band. Generic OIDC
 requires HTTPS endpoints except loopback development URLs and refuses provider
 fetch redirects. A trusted provider configuration is part of that boundary.
 
@@ -11603,8 +11729,11 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 - `MemoryLockoutStore` is bounded the same way: it forgets an account's failures
   `ttlMs` (24 hours) after the last one, never while the account's lock is
   active, and holds at most `maxEntries` (10,000) records. At the cap it drops
-  expired records first, then evicts unlocked records before locked ones, the
-  fewest failures first. Lockout keys are account ids, so displacing an active
+  expired records first, then evicts unlocked records before locked ones: the
+  fewest failures first among unlocked records, the lock that ends soonest
+  among locked ones, and the record first written on a tie. A store full of
+  active locks therefore still tracks a new account, at the cost of its oldest
+  lock. Lockout keys are account ids, so displacing an active
   lock takes failures against more than 10,000 other accounts that each end
   locked. The TTL also means a slow guesser who waits a day between failures
   never reaches the threshold in this store; a store over your database keeps
@@ -12301,6 +12430,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.4 | [Mail flows are throttled by default](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#mail-flows-are-throttled-by-default) |
 | 0.114.5 | [The BFF proxy refuses control characters and more hidden dot segments](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#the-bff-proxy-refuses-control-characters-and-more-hidden-dot-segments) |
 | 0.114.5 | [A pinned `max_age=0` refuses an old `auth_time`](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#a-pinned-max_age0-refuses-an-old-auth_time) |
+| 0.117.0 | [External sign-in verifies ID token signatures](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#external-sign-in-verifies-id-token-signatures) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -12734,6 +12864,43 @@ older one with `login_required`. Go and Rust match.
 
 **What to do:** nothing if your issuer honors `max_age`. If it does not, users
 now see `login_required` instead of a silent pass.
+
+## External sign-in verifies ID token signatures
+
+Released in 0.117.0.
+
+`oidcProvider` and `googleProvider` used to accept the ID token from the
+provider's token endpoint without checking its signature, relying on the HTTPS
+exchange alone. They now verify it against the provider's JWKS, the discovered
+`jwks_uri`, as `appleProvider` already did. Only ES256 and RS256 are accepted,
+an unsecured (`alg: "none"`) token is refused, and a JWKS that cannot be
+fetched refuses the sign-in with `provider_error`. A token signed by an
+unknown key refetches the JWKS at most once every 30 seconds.
+
+The same release tightens the other ID token and callback checks in every
+connector:
+
+- `exp`, `nbf` and `iat` share one clock tolerance of 120 seconds, set with
+  the new `clockToleranceSeconds` option. An `nbf` or `iat` further ahead than
+  that is refused. `at_hash`, when present, must match the access token.
+- A UserInfo response for another `sub` refuses the sign-in instead of being
+  ignored.
+- `email` and `email_verified` come from one source as a pair. When UserInfo
+  gives an address, it wins, and it is verified only if UserInfo itself says
+  `email_verified: true`. Before, a UserInfo address kept the ID token's flag.
+- A callback that repeats `state`, `code`, `iss`, `error` or
+  `error_description` is refused with `invalid_callback`.
+- A pending sign-in is expired once its age reaches `maxTransientAgeMs`, not
+  only once it passes it.
+
+Go and Rust match.
+
+**What to do:** nothing for a provider that publishes `jwks_uri` in its
+discovery document, as every OpenID Connect provider must. A provider whose
+discovery has no `jwks_uri` now fails with `configuration`. If you link
+accounts by email, a UserInfo address is now treated as unverified unless
+UserInfo says otherwise, so some sign-ins that used to auto-link fall back to
+your unverified-email path.
 
 ---
 

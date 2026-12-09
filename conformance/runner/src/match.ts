@@ -134,6 +134,31 @@ function matchOperator(
         ? []
         : [`${path}: expected the space-separated set ${show(argument)}, got ${show(actual)}`];
     }
+    case "$length":
+      return (Array.isArray(actual) || typeof actual === "string") && actual.length === argument
+        ? []
+        : [`${path}: expected length ${String(argument)}, got ${show(actual)}`];
+    case "$at_most":
+      return typeof actual === "number" && actual <= Number(argument)
+        ? []
+        : [`${path}: expected at most ${String(argument)}, got ${show(actual)}`];
+    case "$at_least":
+      return typeof actual === "number" && actual >= Number(argument)
+        ? []
+        : [`${path}: expected at least ${String(argument)}, got ${show(actual)}`];
+    case "$all":
+      return (argument as unknown[]).flatMap((item) => match(actual, item, path));
+    case "$each":
+      return Array.isArray(actual)
+        ? actual.flatMap((item, index) => match(item, argument, `${path}[${index}]`))
+        : [`${path}: $each needs an array, got ${show(actual)}`];
+    case "$distinct": {
+      if (!Array.isArray(actual)) return [`${path}: $distinct needs an array, got ${show(actual)}`];
+      const seen = new Set(actual.map((item) => JSON.stringify(item)));
+      return (seen.size === actual.length) === Boolean(argument)
+        ? []
+        : [`${path}: expected ${argument ? "distinct" : "repeated"} entries, got ${show(actual)}`];
+    }
     default:
       return [`${path}: unknown matcher ${operator}`];
   }
@@ -145,7 +170,9 @@ function matchOperator(
  * names and ignores others; a list matches element by element with the same
  * length; a mapping whose keys all start with `$` is a matcher
  * (`$type`, `$regex`, `$absent`, `$present`, `$one_of`, `$includes`, `$not`,
- * `$jwt`, `$space_set`, `$s256`: a PKCE verifier whose S256 challenge is the argument).
+ * `$jwt`, `$space_set`, `$s256`: a PKCE verifier whose S256 challenge is the argument,
+ * `$length`, `$at_most`, `$at_least`, `$all`: every listed expectation,
+ * `$each`: every entry of a list, `$distinct`: no entry repeats).
  */
 export function match(actual: unknown, expected: unknown, path = "$"): string[] {
   if (isMatcher(expected)) {

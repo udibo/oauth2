@@ -28,6 +28,8 @@ const maxRecordedSessionIDLength = 512
 
 const pendingCookie = "__Host-oauth2_login_state"
 
+// Options configures a BFF Handler. Choose exactly one place for pending
+// sign-ins: ResolveAuthRequests, AuthRequests or EncryptedCookies.
 type Options struct {
 	Cookie BrowserCookieOptions
 	// ResolveAuthRequests selects a shared atomic store for login and callback.
@@ -79,6 +81,10 @@ type Options struct {
 	// issuer's UserInfo endpoint. Credentials never appear in /auth/session.
 	ResolveUser func(context.Context, *oauth2.ClientToken) (map[string]json.RawMessage, error)
 }
+
+// Handler is the backend-for-frontend: it signs browsers in with the
+// authorization code flow, keeps tokens on the server and proxies resource
+// requests. Create one with New.
 type Handler struct {
 	opts           Options
 	upstreamOrigin string
@@ -95,6 +101,8 @@ func allowedTransport(u *url.URL, loopback bool) bool {
 	ip, err := netip.ParseAddr(u.Hostname())
 	return loopback && u.Scheme == "http" && err == nil && ip.IsLoopback()
 }
+
+// New checks o and returns a Handler.
 func New(o Options) (*Handler, error) {
 	if err := o.Paths.resolve(); err != nil {
 		return nil, err
@@ -240,6 +248,8 @@ func (h *Handler) sessionStore(write func(string)) SessionStore {
 	return h.opts.Sessions
 }
 
+// ServeHTTP serves the login, callback, logout, session and back-channel routes
+// and the resource proxy, and answers 404 for any other path.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if config := h.opts.EncryptedCookies; config != nil {
 		local := *h

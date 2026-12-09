@@ -2,6 +2,7 @@ description = "OAuth 2.0 testing kit: store contract suites as JUnit test interf
 
 dependencies {
     api(project(":core"))
+    api(project(":identity"))
     // The contract suites are JUnit test interfaces, so JUnit's API is part of this artifact's API.
     api(platform(libs.junit.bom))
     api(libs.junit.jupiter.api)

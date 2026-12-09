@@ -66,6 +66,8 @@ func (r GrantRequest) RequestedScope() (Scope, error) {
 	return scopeParameter(r.Form)
 }
 
+// ServerGrant handles one grant type at the token endpoint. Exchange receives
+// an authenticated client and returns the token to issue, or an *Error.
 type ServerGrant interface {
 	GrantType() GrantType
 	Exchange(context.Context, ServerServices, *AuthenticatedClient, GrantRequest) (*Token, error)
@@ -74,7 +76,10 @@ type ServerGrant interface {
 // ClientCredentialsGrant issues access tokens to confidential clients.
 type ClientCredentialsGrant struct{ ResourcePolicy ResourcePolicy }
 
+// GrantType returns ClientCredentialsGrantType.
 func (ClientCredentialsGrant) GrantType() GrantType { return ClientCredentialsGrantType }
+
+// Exchange issues an access token to a confidential client without a user.
 func (g ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, client *AuthenticatedClient, request GrantRequest) (*Token, error) {
 	if client.Method == AuthNone {
 		return nil, oauthFailure("invalid_client")
@@ -113,6 +118,8 @@ func (g ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, 
 	return tok, nil
 }
 
+// AuthorizationServerOptions configures an AuthorizationServer. Issuer is the
+// public issuer URL; each grant and endpoint is enabled by its own field.
 type AuthorizationServerOptions struct {
 	// Endpoints accepts origin-relative handler paths or absolute public URLs.
 	// The application routes requests for those trusted URLs to this handler.
@@ -164,6 +171,8 @@ type AuthorizationServerOptions struct {
 	Realm string
 }
 
+// AuthorizationServer serves the OAuth 2.0 and OpenID Connect endpoints. Create
+// one with NewAuthorizationServer and mount it as an http.Handler.
 type AuthorizationServer struct {
 	routes          issuerRoutes
 	scopes          Scope
@@ -173,6 +182,8 @@ type AuthorizationServer struct {
 	order           []GrantType
 }
 
+// NewAuthorizationServer checks o and returns a server. It fails when the
+// issuer or an endpoint URL is unsafe or the options conflict.
 func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer, error) {
 	if err := safeEndpoint(o.Issuer, o.AllowLoopbackHTTP); err != nil {
 		return nil, err
@@ -357,6 +368,8 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	}
 	return server, nil
 }
+
+// ServeHTTP routes a request to the endpoint configured for its path.
 func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	endpoint := s.routes.byPath[r.URL.EscapedPath()]
 	if endpoint == EndpointAuthorization && s.options.AuthorizationCode != nil {

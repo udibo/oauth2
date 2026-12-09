@@ -1,0 +1,148 @@
+area: identity.floor
+# The failed-sign-in floor: every refused sign-in (a null result) is held to
+# failed_sign_in_floor_ms, measured from the start of the call, through the
+# library's injected sleeper; a successful one is never held. `waited_ms` is
+# what the sleeper was asked for: the floor less the real time the call
+# already spent (never the injected clock), so scenarios allow a second of
+# work under a 5 s floor. Thrown errors (rate_limited, store
+# failures) already answer differently and are not part of the floor.
+fragments:
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: a@b.co, email: a@b.co, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
+  held: &held { $at_least: 4000, $at_most: 5000 }
+
+scenarios:
+  - id: identity.floor.wrong-password
+    title: A wrong password is held to the floor
+    configure: { failed_sign_in_floor_ms: 5000 }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
+
+  - id: identity.floor.unknown-identifier
+    title: An unknown identifier is held to the same floor
+    configure: { failed_sign_in_floor_ms: 5000 }
+    steps:
+      - call: sign_in
+        args: { identifier: nobody@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
+
+  - id: identity.floor.clock-jump-does-not-shorten
+    title: The floor is real elapsed time, so the injected clock jumping during a failing sign-in does not shorten it
+    configure:
+      failed_sign_in_floor_ms: 5000
+      faults:
+        users.find_by_identifier:
+          before:
+            - clock: { advance_ms: 10000 }
+    steps:
+      - call: sign_in
+        args: { identifier: nobody@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
+
+  - id: identity.floor.clock-back-does-not-lengthen
+    title: The floor is real elapsed time, so the injected clock moving back during a failing sign-in does not lengthen it
+    configure:
+      failed_sign_in_floor_ms: 5000
+      faults:
+        users.find_by_identifier:
+          before:
+            - clock: { set_ms: "${start-10000}" }
+    steps:
+      - call: sign_in
+        args: { identifier: nobody@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
+
+  - id: identity.floor.locked-account
+    title: A locked account refused with the right password is held to the floor
+    configure: { failed_sign_in_floor_ms: 5000, lockout: { max_attempts: 2, lock_duration_ms: 60000 } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong password }
+        repeat: 2
+        expect: { ok: { user_id: null }, waited_ms: *held }
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.locked, user_id: "${id}", identifier: a@b.co, enforced: true }]
+
+  - id: identity.floor.log-only-limited-refusal
+    title: A sign-in the log-only limiter lets through and then refuses is still held to the floor
+    configure: { failed_sign_in_floor_ms: 5000, log_only: true, rate_limits: { sign_in: { limit: 1, window_ms: 60000 } } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong password }
+        repeat: 2
+        expect: { ok: { user_id: null }, waited_ms: *held }
+
+  - id: identity.floor.swallowed-store-failure
+    title: A refusal after a log-only rate-store failure is still held to the floor
+    configure:
+      failed_sign_in_floor_ms: 5000
+      log_only: true
+      rate_limits: { sign_in: { limit: 5, window_ms: 60000 } }
+      faults: { rate_store.increment: { plain: true } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
+
+  - id: identity.floor.success-not-held
+    title: A successful sign-in is never held
+    configure: { failed_sign_in_floor_ms: 5000 }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          waited_ms: 0
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
+
+  - id: identity.floor.zero-turns-it-off
+    title: A floor of zero holds nothing
+    configure: { failed_sign_in_floor_ms: 0 }
+    steps:
+      - call: sign_in
+        args: { identifier: nobody@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: 0
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
+
+  - id: identity.floor.default
+    title: Without a configured floor, a refused sign-in is held to the spec's default floor
+    configure: {}
+    steps:
+      - call: sign_in
+        args: { identifier: nobody@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 100, $at_most: "${default.failed_sign_in_floor_ms}" }
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]

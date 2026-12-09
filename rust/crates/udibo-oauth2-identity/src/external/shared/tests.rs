@@ -37,7 +37,7 @@ impl Check {
             claims,
             expected_nonce: None,
             azp: AzpPolicy::Conditional,
-            leeway: ID_TOKEN_EXPIRY_LEEWAY,
+            leeway: DEFAULT_ID_TOKEN_CLOCK_TOLERANCE,
         }
     }
 
@@ -300,7 +300,7 @@ mod id_token_claims {
     mod exp {
         use super::*;
 
-        const LEEWAY: u64 = ID_TOKEN_EXPIRY_LEEWAY.as_secs();
+        const LEEWAY: u64 = DEFAULT_ID_TOKEN_CLOCK_TOLERANCE.as_secs();
 
         #[test]
         fn rejects_a_token_with_no_exp_claim() {
@@ -335,6 +335,30 @@ mod id_token_claims {
                 .leeway(Duration::ZERO)
                 .rejects();
             assert!(error.message().contains("expired"));
+        }
+    }
+
+    mod not_yet_valid {
+        use super::*;
+
+        const LEEWAY: u64 = DEFAULT_ID_TOKEN_CLOCK_TOLERANCE.as_secs();
+
+        #[test]
+        fn accepts_iat_and_nbf_up_to_the_leeway_ahead() {
+            for name in ["iat", "nbf"] {
+                check(json!({ name: NOW_SECONDS + LEEWAY })).accepts();
+            }
+        }
+
+        #[test]
+        fn refuses_iat_and_nbf_further_ahead_than_the_leeway_or_not_numbers() {
+            for name in ["iat", "nbf"] {
+                for value in [json!(NOW_SECONDS + LEEWAY + 1), json!("0")] {
+                    let error = check(json!({ name: value })).rejects();
+                    assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
+                    assert!(error.message().contains(name));
+                }
+            }
         }
     }
 

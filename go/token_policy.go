@@ -11,6 +11,8 @@ import (
 // Client and User identify application models at the protocol boundary.
 // Implement these interfaces on the model itself to preserve it in policy hooks.
 type Client interface{ ClientID() string }
+
+// User is an application user. UserID returns its stable identifier.
 type User interface{ UserID() string }
 
 // Usernamer is an optional interface for a User with a human-readable
@@ -52,12 +54,16 @@ type AccessTokenRequest struct {
 	Confirmation   *Confirmation
 }
 
+// AuthenticationContext records when and how the user signed in, for auth_time,
+// acr and amr.
 type AuthenticationContext struct {
 	AuthTime *time.Time
 	ACR      string
 	AMR      []string
 }
 
+// Actor is an RFC 8693 act claim: the party acting for the subject, which may
+// itself have an actor.
 type Actor struct {
 	Subject  string `json:"sub"`
 	ClientID string `json:"client_id"`
@@ -91,6 +97,7 @@ func sameActor(a, b *Actor) bool {
 	return a == nil && b == nil
 }
 
+// Confirmation is a cnf claim. Thumbprint binds the token to a DPoP key.
 type Confirmation struct {
 	Thumbprint string `json:"jkt"`
 }
@@ -110,6 +117,7 @@ func randomCredential() string {
 	return base64.RawURLEncoding.EncodeToString(b[:])
 }
 
+// GenerateAccessToken returns 256 random bits as an opaque access token.
 func (OpaqueTokenGenerator) GenerateAccessToken(ctx context.Context, request AccessTokenRequest) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -120,6 +128,8 @@ func (OpaqueTokenGenerator) GenerateAccessToken(ctx context.Context, request Acc
 	return randomCredential(), nil
 }
 
+// GenerateRefreshToken returns 256 random bits as an opaque refresh token. It
+// requires a user.
 func (OpaqueTokenGenerator) GenerateRefreshToken(ctx context.Context, request GrantSubject) (string, error) {
 	if request.User == nil {
 		return "", errors.New("refresh token requires a user")
@@ -139,11 +149,16 @@ type ScopeDecision struct {
 	Kind  ScopeDecisionKind
 	Scope Scope
 }
+
+// ScopeDecisionKind is the outcome of a scope decision.
 type ScopeDecisionKind int
 
 const (
+	// RejectScope refuses the request with invalid_scope.
 	RejectScope ScopeDecisionKind = iota
+	// AcceptScope grants the requested scope.
 	AcceptScope
+	// GrantScope grants ScopeDecision.Scope instead.
 	GrantScope
 )
 
@@ -156,6 +171,7 @@ type TokenPolicy interface {
 	RefreshTokenFamilyExpiresAt(context.Context, GrantSubject, time.Time) (*time.Time, error)
 }
 
+// TokenPolicyOptions configures NewDefaultTokenPolicy.
 type TokenPolicyOptions struct {
 	Clock                                              Clock
 	AccessLifetime, RefreshLifetime, MaxFamilyLifetime *time.Duration
@@ -168,6 +184,7 @@ type DefaultTokenPolicy struct {
 	maxFamily       *time.Duration
 }
 
+// NewDefaultTokenPolicy returns a policy with fixed lifetimes from o.
 func NewDefaultTokenPolicy(o TokenPolicyOptions) (*DefaultTokenPolicy, error) {
 	if o.Clock == nil {
 		return nil, errors.New("token policy requires a clock")
@@ -191,24 +208,33 @@ func NewDefaultTokenPolicy(o TokenPolicyOptions) (*DefaultTokenPolicy, error) {
 	return p, nil
 }
 
+// AcceptedScope accepts the requested scope.
 func (p *DefaultTokenPolicy) AcceptedScope(ctx context.Context, _ GrantSubject) (ScopeDecision, error) {
 	if err := ctx.Err(); err != nil {
 		return ScopeDecision{}, err
 	}
 	return ScopeDecision{Kind: AcceptScope}, nil
 }
+
+// AccessTokenExpiresAt returns now plus the access token lifetime.
 func (p *DefaultTokenPolicy) AccessTokenExpiresAt(ctx context.Context, _ GrantSubject) (*time.Time, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	return new(p.now().Add(p.access)), nil
 }
+
+// RefreshTokenExpiresAt returns now plus the refresh token lifetime, or nil for
+// none.
 func (p *DefaultTokenPolicy) RefreshTokenExpiresAt(ctx context.Context, _ GrantSubject) (*time.Time, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	return new(p.now().Add(p.refresh)), nil
 }
+
+// RefreshTokenFamilyExpiresAt returns anchor plus the family lifetime, or nil
+// for none.
 func (p *DefaultTokenPolicy) RefreshTokenFamilyExpiresAt(ctx context.Context, _ GrantSubject, anchor time.Time) (*time.Time, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

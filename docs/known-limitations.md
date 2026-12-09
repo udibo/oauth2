@@ -263,6 +263,23 @@ has these limits:
   callback with more than one `iss` and hands a single one to `fetchProfile` as
   `input.iss`; comparing it with the provider's issuer is the connector's job.
 
+## Sign-in while the user store is failing
+
+Password sign-in fails closed. If the user store throws while it looks up the
+identifier, reads the stored credential or creates an account, the sign-in
+fails with that error and is not held to the failed-sign-in floor. It never
+signs anyone in.
+
+A credential read happens only for an identifier that matched an account. So
+while the credential store is failing, an existing account answers with an
+error and a missing one with the normal held refusal. Someone who can watch
+sign-in responses during such an outage can tell which identifiers exist.
+Store failures are not something a caller can trigger, so the libraries choose
+failing closed over hiding this. If an outage like that matters to you, alert
+on store errors and rate-limit sign-in. The shared conformance scenarios fix
+this behaviour for every language (`spec/identity.yaml`,
+`protection-stores-fail-closed`).
+
 ## Deliberate deviations (stricter than spec)
 
 - **Resource indicators are opt-in and single-resource.** Pass a
@@ -527,10 +544,13 @@ fix changes what a conforming client sees on the wire, it follows the
 
 ## OIDC connector validation
 
-Generic `oidcProvider` and Google validate ID-token claims while trusting the
-direct TLS token exchange for integrity. They do not verify ID-token signatures.
-Apple verifies its signature separately. Do not pass out-of-band ID tokens to
-connectors designed for a direct authorization-code exchange. Generic OIDC
+Every OIDC connector (generic, Google and Apple, in every language) verifies
+the ID token's signature against the provider's JWKS (ES256 or RS256) and
+refuses an unsecured token or one whose JWKS cannot be fetched. It checks
+`iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and `exp`, `nbf` and
+`iat` with 120 seconds of clock tolerance. `acr` and `auth_time` are not
+checked. The connectors are still designed for a direct authorization-code
+exchange, not for ID tokens received out of band. Generic OIDC
 requires HTTPS endpoints except loopback development URLs and refuses provider
 fetch redirects. A trusted provider configuration is part of that boundary.
 
@@ -621,8 +641,11 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 - `MemoryLockoutStore` is bounded the same way: it forgets an account's failures
   `ttlMs` (24 hours) after the last one, never while the account's lock is
   active, and holds at most `maxEntries` (10,000) records. At the cap it drops
-  expired records first, then evicts unlocked records before locked ones, the
-  fewest failures first. Lockout keys are account ids, so displacing an active
+  expired records first, then evicts unlocked records before locked ones: the
+  fewest failures first among unlocked records, the lock that ends soonest
+  among locked ones, and the record first written on a tie. A store full of
+  active locks therefore still tracks a new account, at the cost of its oldest
+  lock. Lockout keys are account ids, so displacing an active
   lock takes failures against more than 10,000 other accounts that each end
   locked. The TTL also means a slow guesser who waits a day between failures
   never reaches the threshold in this store; a store over your database keeps

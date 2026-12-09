@@ -1,0 +1,279 @@
+area: identity.rate_limit
+# The default rate limiter over the memory store (`rate.*`), and the sign-in
+# throttle inside the identity service.
+fragments:
+  check: &check
+    call: rate.check
+    args: { key: k }
+  sign-up: &sign-up
+    call: sign_up
+    args: { login: a@b.co, email: a@b.co, password: correct horse battery }
+    capture: { id: ok.user_id }
+    expect:
+      events: [{ type: sign_up, user_id: "${id}" }]
+scenarios:
+  - id: identity.rate_limit.allows-up-to-limit
+    title: A key is allowed up to the limit and then blocked until its window resets
+    configure: { rate_limit: { limit: 3, window_ms: 1000 } }
+    steps:
+      - <<: *check
+        expect: { ok: { allowed: true, remaining: 2, reset_at_ms: "${start+1000}", retry_after_ms: 0 } }
+      - <<: *check
+        expect: { ok: { allowed: true, remaining: 1 } }
+      - <<: *check
+        expect: { ok: { allowed: true, remaining: 0 } }
+      - <<: *check
+        expect: { ok: { allowed: false, remaining: 0, reset_at_ms: "${start+1000}", retry_after_ms: 1000 } }
+
+  - id: identity.rate_limit.defaults
+    title: Without options a key gets ten attempts per fifteen minutes
+    configure: { rate_limit: {} }
+    steps:
+      - <<: *check
+        repeat: "${default.rate_limit}"
+        expect: { ok: { allowed: true } }
+      - <<: *check
+        expect: { ok: { allowed: false, retry_after_ms: "${default.rate_window_ms}" } }
+
+  - id: identity.rate_limit.fresh-window
+    title: A window blocks until the instant it ends, and the next call starts a new one
+    configure: { rate_limit: { limit: 1, window_ms: 1000 } }
+    steps:
+      - <<: *check
+        expect: { ok: { allowed: true } }
+      - <<: *check
+        expect: { ok: { allowed: false } }
+      - clock: { set_ms: "${start+999}" }
+      - <<: *check
+        expect: { ok: { allowed: false, retry_after_ms: 1 } }
+      - clock: { set_ms: "${start+1000}" }
+      - <<: *check
+        expect: { ok: { allowed: true, reset_at_ms: "${start+2000}" } }
+
+  - id: identity.rate_limit.retry-after-counts-down
+    title: Retry-after is the time left in the window
+    configure: { rate_limit: { limit: 1, window_ms: 1000 } }
+    steps:
+      - <<: *check
+      - clock: { advance_ms: 400 }
+      - <<: *check
+        expect: { ok: { allowed: false, remaining: 0, reset_at_ms: "${start+1000}", retry_after_ms: 600 } }
+
+  - id: identity.rate_limit.keys-independent-and-reset
+    title: Keys are limited separately, and resetting one clears only that key
+    configure: { rate_limit: { limit: 1, window_ms: 1000 } }
+    steps:
+      - call: rate.check
+        args: { key: a }
+        expect: { ok: { allowed: true } }
+      - call: rate.check
+        args: { key: b }
+        expect: { ok: { allowed: true } }
+      - call: rate.check
+        args: { key: a }
+        expect: { ok: { allowed: false } }
+      - call: rate.reset
+        args: { key: a }
+        expect: { ok: {} }
+      - call: rate.check
+        args: { key: a }
+        expect: { ok: { allowed: true } }
+      - call: rate.check
+        args: { key: b }
+        expect: { ok: { allowed: false } }
+
+  - id: identity.rate_limit.never-ending-window
+    title: A window at the largest the language allows does not overflow the clock
+    configure: { rate_limit: { limit: 1, window_ms: unbounded } }
+    steps:
+      - <<: *check
+        expect: { ok: { allowed: true } }
+      - clock: { advance_ms: 315360000000 }
+      - <<: *check
+        expect: { ok: { allowed: false } }
+
+  - id: identity.rate_limit.concurrent-checks
+    title: Concurrent checks on one key never lose a count
+    configure: { rate_limit: { limit: 5, window_ms: 60000 } }
+    steps:
+      - parallel: { <<: *check, count: 20 }
+        expect:
+          count_where:
+            - { where: { allowed: true }, equals: 5 }
+            - { where: { allowed: false }, equals: 15 }
+
+  - id: identity.rate_limit.store-bounded-under-flood
+    title: The memory store stays at or under its documented 10000 windows when unique keys flood in
+    configure: {}
+    steps:
+      - call: rate_store.increment
+        args: { key: "flood${i}", window_ms: 60000, at_ms: "${start}" }
+        each: { i: { from: 0, to: 11999 } }
+      - call: rate_store.size
+        expect: { ok: { size: { $at_most: "${default.rate_store_max_entries}", $at_least: 1 } } }
+
+  - id: identity.rate_limit.store-forgets-lapsed
+    title: A lapsed window does not keep its count
+    configure: {}
+    steps:
+      - call: rate_store.increment
+        args: { key: "lapsing${i}", window_ms: 1000, at_ms: "${start}" }
+        each: { i: { from: 0, to: 49 } }
+      - call: rate_store.increment
+        args: { key: live, window_ms: 60000, at_ms: "${start+2000}" }
+        repeat: 1000
+      - call: rate_store.increment
+        args: { key: lapsing0, window_ms: 1000, at_ms: "${start+2000}" }
+        expect: { ok: { count: 1, reset_at_ms: "${start+3000}" } }
+      - call: rate_store.size
+        expect: { ok: { size: { $at_most: 51 } } }
+
+  - id: identity.rate_limit.store-keeps-blocking-counter-under-flood
+    title: A key that is already blocked stays blocked while unique keys flood the store
+    configure: {}
+    steps:
+      - call: rate_store.increment
+        args: { key: victim, window_ms: 900000, at_ms: "${start}" }
+        repeat: 10
+      - call: rate_store.increment
+        args: { key: "junk${i}", window_ms: 900000, at_ms: "${start}" }
+        each: { i: { from: 0, to: 39999 } }
+      - call: rate_store.increment
+        args: { key: victim, window_ms: 900000, at_ms: "${start}" }
+        expect: { ok: { count: 11 } }
+
+  - id: identity.rate_limit.sign-in-refused-with-retry-after
+    title: Once the sign-in limit is reached the service refuses with rate_limited and the window's retry-after, and emits an enforced event
+    configure: { rate_limits: { sign_in: { limit: 1, window_ms: 60000 } } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect:
+          error: { code: rate_limited, status: 429, retry_after_ms: 60000 }
+          events: [{ type: sign_in.rate_limited, identifier: a@b.co, retry_after_ms: 60000, enforced: true }]
+
+  - id: identity.rate_limit.sign-in-log-only
+    title: In log-only mode the limited sign-in proceeds and the event says it was not enforced
+    configure: { log_only: true, rate_limits: { sign_in: { limit: 1, window_ms: 60000 } } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong }
+        expect:
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.rate_limited, identifier: a@b.co, retry_after_ms: 60000, enforced: false }, { type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
+
+  - id: identity.rate_limit.store-failure-refuses-without-event
+    title: When the rate-limit store fails under enforcement the sign-in is refused as rate_limited, with no rate-limit event
+    configure:
+      rate_limits: { sign_in: { limit: 5, window_ms: 60000 } }
+      faults: { rate_store.increment: { plain: true, after: 0 } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect:
+          error: { code: rate_limited, status: 429 }
+          events: []
+
+  - id: identity.rate_limit.store-failure-log-only-admits
+    title: In log-only mode a failing rate-limit store lets the sign-in through with no rate-limit event
+    configure:
+      log_only: true
+      rate_limits: { sign_in: { limit: 5, window_ms: 60000 } }
+      faults: { rate_store.increment: { plain: true } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
+
+  - id: identity.rate_limit.store-identity-error-passes-through
+    title: An identity error raised by the rate-limit store reaches the caller unchanged in both modes
+    configure:
+      rate_limits: { sign_in: { limit: 5, window_ms: 60000 } }
+      faults: { rate_store.increment: { error: invalid_token } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect: { error: { code: invalid_token }, events: [] }
+
+  - id: identity.rate_limit.store-identity-error-passes-through-log-only
+    title: An identity error raised by the rate-limit store reaches the caller in log-only mode too
+    configure:
+      log_only: true
+      rate_limits: { sign_in: { limit: 5, window_ms: 60000 } }
+      faults: { rate_store.increment: { error: invalid_token } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect: { error: { code: invalid_token }, events: [] }
+
+  - id: identity.rate_limit.success-resets-sign-in-window
+    title: A successful sign-in clears the identifier's window
+    configure: { rate_limits: { sign_in: { limit: 2, window_ms: 60000 } } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong }
+        expect:
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
+      - call: sign_in
+        args: { identifier: a@b.co, password: wrong }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
+
+  - id: identity.rate_limit.full-store-still-counts-a-new-key
+    title: When the store is full, a new key is still counted, so a flood of fresh keys cannot buy unlimited attempts
+    configure: {}
+    steps:
+      - call: rate_store.increment
+        args: { key: "flood${i}", window_ms: 60000, at_ms: "${start}" }
+        each: { i: { from: 0, to: 11999 } }
+      - call: rate_store.increment
+        args: { key: fresh, window_ms: 60000, at_ms: "${start}" }
+        expect: { ok: { count: 1 } }
+      - call: rate_store.increment
+        args: { key: fresh, window_ms: 60000, at_ms: "${start}" }
+        expect: { ok: { count: 2 } }
+
+  - id: identity.rate_limit.reset-failure-keeps-the-window
+    title: When clearing a key's window fails, reset fails and the key stays limited
+    configure: { rate_limit: { limit: 1, window_ms: 60000 } }
+    steps:
+      - <<: *check
+        expect: { ok: { allowed: true } }
+      - <<: *check
+        expect: { ok: { allowed: false } }
+      - faults: { rate_store.reset: { plain: true } }
+      - call: rate.reset
+        args: { key: k }
+        expect: { error: { code: unexpected } }
+      - faults: {}
+      - <<: *check
+        expect: { ok: { allowed: false } }

@@ -1,0 +1,484 @@
+# Operations the identity harness serves (HARNESS.md, "Identity harness").
+#
+# Each op names the public export it calls in every language. The harness
+# adapter may only rename arguments and serialise results: no defaults, no
+# retries, no error conversion beyond `unexpected`. The runner checks that a
+# harness serves exactly these ops and that its source names each export.
+#
+# `args` and `result` list the canonical snake_case fields. Times are epoch
+# milliseconds (`*_ms`); an absent optional time is `null`. A result of `{}`
+# means the call returns nothing an app can observe beyond success.
+#
+# `exact_events: true` marks a service-level op: every single-call step of it
+# must list its events as an array, so an extra or duplicated event fails.
+version: 1
+ops:
+  users.get:
+    summary: >-
+      Read a user's stored credential shape without its hash, straight from
+      the harness's own user store, so it calls no library export and trips
+      no fault.
+    args: [id]
+    result: [has_credential, credential_params, legacy, verified]
+    exports: { typescript: [], rust: [], go: [], python: [] }
+  users.seed:
+    summary: >-
+      Add an account with no password credential (one made through a
+      provider or a passkey) straight to the harness's own user store, so it
+      calls no library export and trips no fault.
+    args: [login, email]
+    result: [user_id]
+    exports: { typescript: [], rust: [], go: [], python: [] }
+  users.import:
+    summary: >-
+      Add an account carrying only an imported password hash from another
+      system (legacy), with no native credential, straight to the harness's
+      own user store.
+    args: [login, email, legacy]
+    result: [user_id]
+    exports: { typescript: [], rust: [], go: [], python: [] }
+  sign_up:
+    exact_events: true
+    summary: Create an account with a password.
+    args: [login, email, password]
+    result: [user_id]
+    exports:
+      typescript: [IdentityService.signUp]
+      rust: [IdentityService::sign_up]
+      go: [Service.SignUp]
+      python: [IdentityService.sign_up]
+  sign_in:
+    exact_events: true
+    summary: Check an identifier and password.
+    args: [identifier, password]
+    result: [user_id]
+    exports:
+      typescript: [IdentityService.signIn]
+      rust: [IdentityService::sign_in]
+      go: [Service.SignIn]
+      python: [IdentityService.sign_in]
+  reset_sign_in_throttle:
+    summary: Clear the sign-in rate-limit window for an identifier.
+    args: [identifier]
+    result: []
+    exports:
+      typescript: [IdentityService.resetSignInThrottle]
+      rust: [IdentityService::reset_sign_in_throttle]
+      go: [Service.ResetSignInThrottle]
+      python: [IdentityService.reset_sign_in_throttle]
+  lockout.reserve:
+    summary: Count one attempt before its password is checked.
+    args: [user]
+    result: [failures, locked, just_locked, locked_until_ms]
+    exports:
+      typescript: [DefaultAccountLockout.reserveAttempt]
+      rust: [DefaultAccountLockout::reserve_attempt]
+      go: [AccountLockout.ReserveAttempt]
+      python: [DefaultAccountLockout.reserve_attempt]
+  lockout.release:
+    summary: Take back one reserved attempt whose password was never checked.
+    args: [user]
+    result: []
+    exports:
+      typescript: [DefaultAccountLockout.releaseAttempt]
+      rust: [DefaultAccountLockout::release_attempt]
+      go: [AccountLockout.ReleaseAttempt]
+      python: [DefaultAccountLockout.release_attempt]
+  lockout.reset:
+    summary: Clear an account's failures and lock.
+    args: [user]
+    result: []
+    exports:
+      typescript: [DefaultAccountLockout.reset]
+      rust: [DefaultAccountLockout::reset]
+      go: [AccountLockout.Reset]
+      python: [DefaultAccountLockout.reset]
+  lockout.status:
+    summary: Read an account's lock state without counting an attempt.
+    args: [user]
+    result: [failures, locked, locked_until_ms]
+    exports:
+      typescript: [DefaultAccountLockout.status]
+      rust: [DefaultAccountLockout::status]
+      go: [AccountLockout.Status]
+      python: [DefaultAccountLockout.status]
+  lockout_store.increment:
+    summary: Count a failure in the memory lockout store at an explicit time.
+    args: [user, at_ms]
+    result: [failures, locked_until_ms]
+    exports:
+      typescript: [MemoryLockoutStore.increment]
+      rust: [MemoryLockoutStore::increment]
+      go: [MemoryLockoutStore.Increment]
+      python: [MemoryLockoutStore.increment]
+  lockout_store.get:
+    summary: Read the memory lockout store at an explicit time; null when absent.
+    args: [user, at_ms]
+    result: [failures, locked_until_ms]
+    nullable: true
+    exports:
+      typescript: [MemoryLockoutStore.get]
+      rust: [MemoryLockoutStore::get]
+      go: [MemoryLockoutStore.Get]
+      python: [MemoryLockoutStore.get]
+  lockout_store.size:
+    summary: How many records the memory lockout store holds.
+    args: []
+    result: [size]
+    exports:
+      typescript: [MemoryLockoutStore.size]
+      rust: [MemoryLockoutStore::len]
+      go: [MemoryLockoutStore.Len]
+      python: [MemoryLockoutStore.__len__]
+  rate.check:
+    summary: Count one attempt for a key and report whether it is allowed.
+    args: [key]
+    result: [allowed, remaining, reset_at_ms, retry_after_ms]
+    exports:
+      typescript: [DefaultRateLimiter.check]
+      rust: [DefaultRateLimiter::check]
+      go: [RateLimiter.Check]
+      python: [DefaultRateLimiter.check]
+  rate.reset:
+    summary: Clear a key's window.
+    args: [key]
+    result: []
+    exports:
+      typescript: [DefaultRateLimiter.reset]
+      rust: [DefaultRateLimiter::reset]
+      go: [RateLimiter.Reset]
+      python: [DefaultRateLimiter.reset]
+  rate_store.increment:
+    summary: Count an attempt in the memory rate-limit store at an explicit time.
+    args: [key, window_ms, at_ms]
+    result: [count, reset_at_ms]
+    exports:
+      typescript: [MemoryRateLimitStore.increment]
+      rust: [MemoryRateLimitStore::increment]
+      go: [MemoryRateLimitStore.Increment]
+      python: [MemoryRateLimitStore.increment]
+  rate_store.size:
+    summary: How many windows the memory rate-limit store holds.
+    args: []
+    result: [size]
+    exports:
+      typescript: [MemoryRateLimitStore.size]
+      rust: [MemoryRateLimitStore::len]
+      go: [MemoryRateLimitStore.Len]
+      python: [MemoryRateLimitStore.__len__]
+  mfa_store.activate:
+    summary: Store an active TOTP secret directly, through set-pending then activate, with a last used step.
+    args: [user, secret, step]
+    result: [activated]
+    exports:
+      typescript: [MemoryMfaStore.setPendingTotp, MemoryMfaStore.activateTotp]
+      rust: [MemoryMfaStore::set_pending_totp, MemoryMfaStore::activate_totp]
+      go: [MemoryMFAStore.SetPendingTOTP, MemoryMFAStore.ActivateTOTP]
+      python: [MemoryMfaStore.set_pending_totp, MemoryMfaStore.activate_totp]
+  mfa.start_enrollment:
+    exact_events: true
+    summary: Start TOTP enrollment; the secret stays pending until confirmed.
+    args: [user, issuer, account_name]
+    result: [secret, provisioning_uri]
+    exports:
+      typescript: [MfaService.startEnrollment]
+      rust: [MfaService::start_enrollment]
+      go: [MFAService.StartEnrollment]
+      python: [MfaService.start_enrollment]
+  mfa.confirm_enrollment:
+    exact_events: true
+    summary: Confirm the pending secret with a code and issue recovery codes.
+    args: [user, code]
+    result: [confirmed, recovery_codes]
+    exports:
+      typescript: [MfaService.confirmEnrollment]
+      rust: [MfaService::confirm_enrollment]
+      go: [MFAService.ConfirmEnrollment]
+      python: [MfaService.confirm_enrollment]
+  mfa.verify:
+    exact_events: true
+    summary: Check a TOTP or recovery code; method is null, totp or recovery.
+    args: [user, code, method]
+    result: [valid, reason, method, remaining_recovery_codes]
+    exports:
+      typescript: [MfaService.verify]
+      rust: [MfaService::verify]
+      go: [MFAService.Verify]
+      python: [MfaService.verify]
+  mfa.regenerate_recovery_codes:
+    exact_events: true
+    summary: Replace every recovery code.
+    args: [user]
+    result: [recovery_codes]
+    exports:
+      typescript: [MfaService.regenerateRecoveryCodes]
+      rust: [MfaService::regenerate_recovery_codes]
+      go: [MFAService.RegenerateRecoveryCodes]
+      python: [MfaService.regenerate_recovery_codes]
+  mfa.disable:
+    exact_events: true
+    summary: Remove TOTP and recovery codes.
+    args: [user]
+    result: []
+    exports:
+      typescript: [MfaService.disable]
+      rust: [MfaService::disable]
+      go: [MFAService.Disable]
+      python: [MfaService.disable]
+  mfa.status:
+    summary: none, pending or active.
+    args: [user]
+    result: [status]
+    exports:
+      typescript: [MfaService.enrollmentStatus]
+      rust: [MfaService::enrollment_status]
+      go: [MFAService.Status]
+      python: [MfaService.enrollment_status]
+  request_password_reset:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Mail a password-reset link to the account holding this email; answers
+      the same whether or not one does.
+    args: [email]
+    result: []
+    exports:
+      typescript: [IdentityService.requestPasswordReset]
+      rust: [IdentityService::request_password_reset]
+      go: [Service.RequestPasswordReset]
+      python: [IdentityService.request_password_reset]
+  reset_password:
+    exact_events: true
+    exact_outbox: true
+    summary: Spend a reset token and set a new password; user_id is null for a refused token.
+    args: [token, password]
+    result: [user_id]
+    exports:
+      typescript: [IdentityService.resetPassword]
+      rust: [IdentityService::reset_password]
+      go: [Service.ResetPassword]
+      python: [IdentityService.reset_password]
+  request_email_verification:
+    exact_events: true
+    exact_outbox: true
+    summary: Mail a verification link for a signed-in user's stored address.
+    args: [user, email]
+    result: []
+    exports:
+      typescript: [IdentityService.requestEmailVerification]
+      rust: [IdentityService::request_email_verification]
+      go: [Service.RequestEmailVerification]
+      python: [IdentityService.request_email_verification]
+  verify_email:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Spend a verification link for the user signed in on the request
+      (session_user, null for none).
+    args: [token, session_user]
+    result: []
+    outcomes:
+      success: [user_id, email]
+      expired: []
+      invalid: []
+      sign-in-required: []
+      wrong-account: []
+    exports:
+      typescript: [IdentityService.verifyEmail]
+      rust: [IdentityService::verify_email]
+      go: [Service.VerifyEmail]
+      python: [IdentityService.verify_email]
+  request_account_unlock:
+    exact_events: true
+    exact_outbox: true
+    summary: Mail an unlock link for a locked account to its stored address.
+    args: [user, email]
+    result: []
+    exports:
+      typescript: [IdentityService.requestAccountUnlock]
+      rust: [IdentityService::request_account_unlock]
+      go: [Service.RequestAccountUnlock]
+      python: [IdentityService.request_account_unlock]
+  unlock_account:
+    exact_events: true
+    exact_outbox: true
+    summary: Spend an unlock link and clear the account's lock.
+    args: [token]
+    result: []
+    outcomes:
+      success: [user_id]
+      expired: []
+      invalid: []
+    exports:
+      typescript: [IdentityService.unlockAccount]
+      rust: [IdentityService::unlock_account]
+      go: [Service.UnlockAccount]
+      python: [IdentityService.unlock_account]
+  request_sign_in_link:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Mail a sign-in link to the account holding this email, bound to a
+      browser when binding is set (null for none); answers the same whether
+      or not one does.
+    args: [email, binding]
+    result: []
+    exports:
+      typescript: [IdentityService.requestSignInLink]
+      rust: [IdentityService::request_sign_in_link]
+      go: [Service.RequestSignInLink]
+      python: [IdentityService.request_sign_in_link]
+  consume_sign_in_link:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Spend a sign-in link from the browser holding nonce (null for none);
+      require_binding refuses an unbound link.
+    args: [token, nonce, require_binding]
+    result: []
+    outcomes:
+      success: [user_id, email]
+      expired: []
+      invalid: []
+      other-browser: []
+    exports:
+      typescript: [IdentityService.consumeSignInLink]
+      rust: [IdentityService::consume_sign_in_link]
+      go: [Service.ConsumeSignInLink]
+      python: [IdentityService.consume_sign_in_link]
+  request_sign_in_code:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Mail a one-time sign-in code to the account holding this email; answers
+      the same whether or not one does.
+    args: [email]
+    result: []
+    exports:
+      typescript: [IdentityService.requestSignInCode]
+      rust: [IdentityService::request_sign_in_code]
+      go: [Service.RequestSignInCode]
+      python: [IdentityService.request_sign_in_code]
+  verify_sign_in_code:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Check a sign-in code for this email; a wrong, expired, spent or unknown
+      code is invalid alike.
+    args: [email, code]
+    result: []
+    outcomes:
+      success: [user_id]
+      invalid: []
+    exports:
+      typescript: [IdentityService.verifySignInCode]
+      rust: [IdentityService::verify_sign_in_code]
+      go: [Service.VerifySignInCode]
+      python: [IdentityService.verify_sign_in_code]
+
+# Event types the phase-1 scenarios observe, with their canonical fields
+# (besides `type`). `optional` fields may be absent; a language without
+# optional values serialises its documented absent value (Go's zero value) as
+# absent. Any other field is a mismatch.
+# The fault points every harness wraps (HARNESS.md, "Identity faults"). A
+# harness answers 400 to a fault at any other point, and `info` lists these.
+fault_points:
+  - users.create
+  - users.find_by_identifier
+  - users.find_by_email
+  - users.email_of
+  - users.get_credential
+  - users.set_credential
+  - users.replace_credential
+  - users.reset_credential
+  - users.mark_email_verified
+  - users.get_legacy_credential
+  - users.clear_legacy_credential
+  - lockout_store.get
+  - lockout_store.increment
+  - lockout_store.lock
+  - lockout_store.release
+  - lockout_store.clear
+  - rate_store.increment
+  - rate_store.reset
+  - token_store.save
+  - token_store.get
+  - token_store.mark_consumed
+  - token_store.delete_by_subject
+  - token_store.replace_pending
+  - otp_store.create
+  - otp_store.find_active
+  - otp_store.record_attempt
+  - otp_store.consume
+  - otp_store.invalidate_by_id
+  - otp_store.invalidate
+  - delivery.send
+  - mfa_store.confirm
+  - mfa_store.rotate_recovery
+  - mfa_store.advance
+  - mfa_store.spend_recovery
+  - mfa_store.disable
+  - mfa_store.get
+
+# The identity error codes a library may answer, besides `unexpected`. An
+# `error:` fault must use one of these: a harness answers 400 to any other
+# code, and `info` lists these.
+error_codes:
+  - invalid_credentials
+  - invalid_token
+  - rate_limited
+  - weak_password
+  - identifier_taken
+  - email_not_verified
+  - mfa_not_enrolled
+  - mfa_already_enrolled
+  - passkey_limit_reached
+  - passkey_not_registered
+  - captcha_failed
+  - forbidden_origin
+
+events:
+  sign_up: { fields: [user_id] }
+  sign_in.succeeded: { fields: [user_id, identifier] }
+  sign_in.failed: { fields: [identifier, reason], optional: [user_id] }
+  sign_in.rate_limited: { fields: [identifier, retry_after_ms, enforced] }
+  sign_in.locked: { fields: [user_id, identifier, enforced] }
+  lockout: { fields: [user_id, identifier, failures, enforced], optional: [locked_until_ms] }
+  mfa.enrollment.confirmed: { fields: [user_id] }
+  mfa.verify.succeeded: { fields: [user_id, method], optional: [remaining_recovery_codes] }
+  mfa.verify.failed: { fields: [user_id, reason] }
+  mfa.verify.rate_limited: { fields: [user_id, retry_after_ms, enforced] }
+  mfa.recovery_codes.regenerated: { fields: [user_id] }
+  mfa.disabled: { fields: [user_id] }
+  password_reset.requested: { fields: [email], optional: [user_id] }
+  password_reset.rate_limited: { fields: [email, retry_after_ms, enforced] }
+  password_reset.completed: { fields: [user_id, sessions_revoked] }
+  password_reset.failed: { fields: [reason], optional: [user_id] }
+  email_verification.requested: { fields: [user_id, email] }
+  email_verification.rate_limited: { fields: [user_id, email, retry_after_ms, enforced] }
+  email_verification.completed: { fields: [user_id], optional: [email] }
+  email_verification.failed: { fields: [reason] }
+  account_unlock.requested: { fields: [user_id, email] }
+  account_unlock.rate_limited: { fields: [user_id, email, retry_after_ms, enforced] }
+  account_unlock.completed: { fields: [user_id] }
+  account_unlock.failed: { fields: [reason] }
+  signin_link.requested: { fields: [email], optional: [user_id] }
+  signin_link.rate_limited: { fields: [email, retry_after_ms, enforced] }
+  signin_link.consumed: { fields: [user_id] }
+  signin_link.failed: { fields: [reason] }
+  signin_code.requested: { fields: [email], optional: [user_id] }
+  signin_code.rate_limited: { fields: [email, retry_after_ms, enforced] }
+  signin_code.verified: { fields: [user_id] }
+  signin_code.failed: { fields: [email, reason] }
+  password.upgraded: { fields: [user_id, verifier_id] }
+  credential_mint.failed: { fields: [flow, error] }
+  delivery.failed: { fields: [hook, invalidated, error] }
+
+# What a delivery hook received, by kind, renamed only (HARNESS.md, "The
+# outbox"). The harness configures no base URL, so no entry carries a link.
+outbox:
+  password_reset: { fields: [to, user_id, token, expires_at_ms] }
+  email_verification: { fields: [to, user_id, token, expires_at_ms] }
+  account_unlock: { fields: [to, user_id, token, expires_at_ms] }
+  sign_in_link: { fields: [to, user_id, token, expires_at_ms, binding] }
+  sign_in_code: { fields: [to, user_id, code, expires_at_ms] }

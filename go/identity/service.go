@@ -34,7 +34,8 @@ type ServiceOptions[P any, U oauth2.User] struct {
 	// limiter overrides it.
 	RateLimiter *RateLimiter
 	// LogOnly records configured throttling and lockout decisions while still
-	// requiring successful credential verification and healthy protection stores.
+	// requiring successful credential verification and a healthy lockout store.
+	// A failing rate-limit store admits the attempt without an event.
 	LogOnly             bool
 	SignInLimiter       *RateLimiter
 	NormalizeIdentifier func(string) string
@@ -45,6 +46,8 @@ type ServiceOptions[P any, U oauth2.User] struct {
 	// FailedSignInFloor is the shortest time a refused sign-in, and every
 	// password reset, sign-in link and sign-in code request, takes to answer
 	// (250 ms when nil). Delivery hooks should hand off and return within it.
+	// It is measured in real elapsed time, never Clock, because it is a
+	// timing defence.
 	FailedSignInFloor *time.Duration
 	// Wait overrides the cancellable timer used for a rejected sign-in.
 	Wait func(context.Context, time.Duration) error
@@ -57,6 +60,7 @@ type Service[P any, U oauth2.User] struct {
 	floor time.Duration
 }
 
+// NewService checks o and returns a service. Users and Clock are required.
 func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], error) {
 	if o.Users == nil || o.Clock == nil {
 		return nil, errors.New("identity service requires a user store and clock")
@@ -115,6 +119,8 @@ func waitForSignIn(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// SignUp checks the password policy, hashes the password and creates the user
+// from profile. It returns the new user's ID.
 func (s *Service[P, U]) SignUp(ctx context.Context, password string, profile P) (string, error) {
 	if err := s.o.Policy.Require(ctx, password); err != nil {
 		return "", err
@@ -150,6 +156,7 @@ func (s *Service[P, U]) window(identifier string) string {
 	return "signin:" + identifier
 }
 
+// ResetSignInThrottle clears the sign-in rate limit for identifier.
 func (s *Service[P, U]) ResetSignInThrottle(ctx context.Context, identifier string) error {
 	if s.o.SignInLimiter == nil {
 		return nil
@@ -157,8 +164,11 @@ func (s *Service[P, U]) ResetSignInThrottle(ctx context.Context, identifier stri
 	return s.o.SignInLimiter.Store.Reset(ctx, s.window(s.canonical(identifier)))
 }
 
+// SignIn checks identifier and password and returns the user's ID, or an
+// AccountError. Failures take the same minimum time whether or not the account
+// exists.
 func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string) (string, error) {
-	start := s.o.Clock()
+	start := time.Now()
 	identifier = s.canonical(identifier)
 	window := s.window(identifier)
 	if l := s.o.SignInLimiter; l != nil {
@@ -166,12 +176,18 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 			return "", err
 		}
 	}
-	user, found, err := s.o.Users.FindByIdentifier(ctx, identifier)
-	if err != nil {
-		return "", err
+	var user U
+	var found bool
+	var err error
+	// An empty identifier names no account, even one a store keeps under "".
+	if identifier != "" {
+		if user, found, err = s.o.Users.FindByIdentifier(ctx, identifier); err != nil {
+			return "", err
+		}
 	}
 	var id string
 	var ok bool
+	var lockout IdentityEvent
 	failure := IdentityEvent{Kind: "sign_in.failed", Identifier: identifier, Reason: UnknownIdentifier}
 	if found {
 		id = user.UserID()
@@ -180,8 +196,8 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 		}
 		failure.UserID = id
 		failure.Reason = WrongPassword
-		ok, err = s.authenticate(ctx, id, password, &failure)
-	} else if resolve := s.o.ResolveUnknownIdentifier; resolve != nil {
+		ok, err = s.authenticate(ctx, id, password, &failure, &lockout)
+	} else if resolve := s.o.ResolveUnknownIdentifier; resolve != nil && identifier != "" {
 		resolved, got, resolveErr := resolve(ctx, identifier, password)
 		if errors.Is(resolveErr, ErrPasswordNotChecked) {
 			failure.Reason = PasswordNotChecked
@@ -196,10 +212,14 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 				ok, err = s.verifyCurrent(ctx, id, password)
 				if ok && s.o.Lockout != nil {
 					status, lockErr := s.o.Lockout.Status(ctx, id)
-					if lockErr == nil && status.Locked {
-						s.emit(ctx, IdentityEvent{Kind: "sign_in.locked", Identifier: identifier, UserID: id, Enforced: !s.o.LogOnly})
+					locked := lockErr == nil && status.Locked
+					if locked && s.o.LogOnly {
+						s.emit(ctx, IdentityEvent{Kind: "sign_in.locked", Identifier: identifier, UserID: id})
 					}
-					ok, err = !status.Locked || s.o.LogOnly, lockErr
+					if locked && !s.o.LogOnly {
+						failure = IdentityEvent{Kind: "sign_in.locked", Identifier: identifier, UserID: id, Enforced: true}
+					}
+					ok, err = !locked || s.o.LogOnly, lockErr
 				}
 			}
 		}
@@ -217,13 +237,16 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 			}
 		}
 		s.emit(ctx, failure)
-		if delay := s.floor - s.o.Clock().Sub(start); delay > 0 {
+		if lockout.Kind != "" {
+			s.emit(ctx, lockout)
+		}
+		if delay := s.floor - time.Since(start); delay > 0 {
 			return "", s.o.Wait(ctx, delay)
 		}
 		return "", nil
 	}
 	if l := s.o.SignInLimiter; l != nil {
-		if err := l.Store.Reset(ctx, window); err != nil {
+		if err := l.Reset(ctx, window); err != nil {
 			return "", err
 		}
 	}
@@ -236,7 +259,10 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 	return id, nil
 }
 
-func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, failure *IdentityEvent) (ok bool, err error) {
+// authenticate checks the password for a found account. It sets *lockout to
+// the lockout event a wrong password triggers, which SignIn emits after the
+// failure it explains.
+func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, failure, lockout *IdentityEvent) (ok bool, err error) {
 	hash, err := s.o.Users.GetCredential(ctx, id)
 	if err != nil {
 		return false, err
@@ -261,7 +287,7 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, f
 		if res.JustLocked {
 			defer func() {
 				if !ok && err == nil && failure.Reason == WrongPassword {
-					s.emit(ctx, IdentityEvent{Kind: "lockout", UserID: id, Identifier: failure.Identifier, Failures: res.Failures, LockedUntil: res.LockedUntil, Enforced: !s.o.LogOnly})
+					*lockout = IdentityEvent{Kind: "lockout", UserID: id, Identifier: failure.Identifier, Failures: res.Failures, LockedUntil: res.LockedUntil, Enforced: !s.o.LogOnly}
 				}
 			}()
 		}
@@ -315,7 +341,9 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, f
 	}
 	replaced, err := s.o.Users.ReplaceCredential(ctx, id, hash, next, legacy)
 	if err != nil {
-		return false, err
+		// The password is proven; a failed rehash or upgrade write only
+		// leaves the old hash in place for the next sign-in.
+		return true, ctx.Err()
 	}
 	if !replaced {
 		return s.verifyCurrent(ctx, id, password)
