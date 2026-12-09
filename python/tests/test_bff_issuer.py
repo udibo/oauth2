@@ -2,8 +2,9 @@
 ``typescript/src/adapters/hono/bff/bff.test.ts``.
 
 A discovery failure at ``/auth/login`` propagates from :meth:`Bff.handle`
-for the application's error handler, as TypeScript's reaches Hono's; the
-test checks that what would be shown carries none of the endpoint's text.
+for the application's error handler, as TypeScript's reaches Hono's, and
+``Bff.asgi`` answers it as problem JSON, as Hono does; the tests check that
+what is shown carries none of the endpoint's text.
 """
 
 from __future__ import annotations
@@ -32,10 +33,12 @@ from ._bff import (
     REDIRECT_URI,
     TEST_USER,
     App,
+    Echo,
     Fixture,
     begin_login,
     body_json,
     build_fixture,
+    call_asgi,
     cookie_value,
     header,
     jar,
@@ -187,6 +190,29 @@ async def test_keeps_the_discovery_endpoints_error_out_of_the_login_failure(
     assert b"server_error" in shown
     assert SENTINEL.encode() not in shown
     assert b"access_denied" not in shown
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+async def test_asgi_answers_the_login_failure_as_problem_json(
+    fixture: Fixture, *, wrapped: bool
+) -> None:
+    answer = Response(
+        status=403,
+        headers=JSON,
+        body=b'{"error":"access_denied","error_description":"' + SENTINEL.encode() + b'"}',
+    )
+    bff = discovery_failing_app(fixture, answer).bff
+    asgi = bff.asgi(Echo()) if wrapped else bff.asgi()
+
+    response = await call_asgi(
+        asgi, Request(method="GET", url="http://localhost/auth/login?return_to=/dashboard")
+    )
+
+    assert response.status == 500
+    assert response.header("content-type") == "application/problem+json"
+    assert body_json(response)["error"] == "server_error"
+    assert SENTINEL.encode() not in response.body
+    assert not any(name == "set-cookie" for name, _ in response.headers)
 
 
 async def test_reports_an_unreachable_discovery_endpoint_as_temporarily_unavailable(

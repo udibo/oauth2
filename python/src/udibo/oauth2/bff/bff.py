@@ -924,6 +924,10 @@ class Bff:
 
         With ``app``, the BFF answers its routes and every other request
         reaches ``app``. Without, every other request is answered ``404``.
+        An :class:`~udibo.oauth2.OAuth2Error` a route raises, such as the
+        ``server_error`` of a failed discovery at sign-in, is logged and
+        answered as its problem-details JSON; an upstream error a hook
+        re-raises is answered as ``server_error``.
         Request bodies are read up to the larger of
         :data:`~udibo.oauth2.defaults.DEFAULT_MAX_REQUEST_BODY_BYTES` and the
         back-channel cap; a larger one is answered ``413``.
@@ -931,11 +935,24 @@ class Bff:
         limit = DEFAULT_MAX_REQUEST_BODY_BYTES
         if self._backchannel is not None:
             limit = max(limit, self._backchannel.max_body_bytes + 1)
+
+        async def route(request: Request) -> Response | None:
+            try:
+                return await self.handle(request)
+            except OAuth2Error as raised:
+                # As Hono answers an HTTPException a route throws, but an
+                # upstream error (one a callback hook re-raised) is answered
+                # as server_error, and headers are kept as spec/errors.yaml
+                # allows.
+                _LOGGER.warning("BFF route failed: %s", type(raised).__name__, exc_info=raised)
+                error = to_oauth2_error(raised)
+                return Response(status=error.status, headers=error.headers, body=error.to_bytes())
+
         if app is not None:
-            return AsgiMiddleware(app, self.handle, claims=self.owns_path, max_body_bytes=limit)
+            return AsgiMiddleware(app, route, claims=self.owns_path, max_body_bytes=limit)
 
         async def answer(request: Request) -> Response:
-            response = await self.handle(request)
+            response = await route(request)
             return _NOT_FOUND if response is None else response
 
         return AsgiApp(answer, max_body_bytes=limit)

@@ -19,5 +19,4 @@ Every file in `conformance/vectors/` is either replayed by a Python test, row by
 
 Each `spec/*.yaml` file is loaded by a test that compares the package with it, or listed here.
 
-- `bff.yaml` ([#705](https://github.com/udibo/oauth2/issues/705))
 - `check.yaml` ([#708](https://github.com/udibo/oauth2/issues/708))
