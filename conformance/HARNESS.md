@@ -439,7 +439,51 @@ The runner lints each scenario before running it: unknown scenario, step,
 `error` code outside `error_codes`. Every single-call step of an op marked
 `exact_events` (sign-up, sign-in and the MFA service ops) lists its events as
 an array, so an extra or duplicated event fails; batched (`repeat`, `each`)
-and `parallel` steps are exempt.
+and `parallel` steps are exempt. Every single-call step of an op marked
+`exact_outbox` lists its outbox as an array, the same way.
+
+**Result unions.** An op with `outcomes` answers `{ status, ... }`: `status`
+is one of the listed statuses, and the result carries exactly the fields
+listed for it. A refusal the library returns as a result (an expired link, a
+wrong account) is a status, never an error.
+
+**The outbox.** Delivery hooks write to a harness outbox instead of sending.
+An answer carries `outbox` next to `events`: what that call handed the
+delivery hooks, in order, each entry `{ kind, ... }` with exactly the fields
+the ops file's `outbox` section lists for its kind, serialised from what the
+hook received by renaming only. The adapter never takes a token out of a
+link.
+
+**Secrets stay in the outbox.** The runner keeps every outbox `token` and
+`code` and every `password` argument a scenario sends. None may appear in a
+later `ok`, `error`, `events` or `before_answers`, as a whole string or, for
+secrets of eight characters or more, inside one; a password may not appear
+in an outbox either. Scenarios capture a token from the outbox
+(`capture: { token: outbox.0.token }`).
+
+**`same_answer` steps** pin that a request op answers every class of account
+the same way:
+
+```yaml
+- same_answer:
+    call: request_password_reset
+    expect: { ok: {}, waited_ms: *held }   # shared, required, with waited_ms
+    ignore: [events]                       # only events may be ignored
+    cases:
+      - { name: unknown, steps: [], args: { email: nobody@b.co }, outbox: [] }
+      - name: known
+        steps: [*sign-up]
+        args: { email: a@b.co }
+        outbox: [{ kind: password_reset, to: a@b.co, user_id: "${id}", token: { $type: string } }]
+```
+
+Each case runs from a fresh `configure` with the scenario's settings, runs
+its own steps, then calls the op once with its own arguments. Every case
+must meet the shared `expect`, deliver exactly its `outbox` (an `unknown`
+case, which is required, delivers nothing), and give the same answer as the
+others apart from `waited_ms`, the outbox and ignored events. There are at
+least two cases. When events are ignored on an `exact_events` op, each case
+lists its own `events`. A `same_answer` step is the scenario's last step.
 
 A scenario a language cannot run goes in
 `conformance/identity-exclusions/<language>.yaml` as `{ id, reason,
