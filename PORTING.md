@@ -328,6 +328,11 @@ withdrawn rule keeps its number and says so.
     - Real elapsed time for the failed-sign-in floor; the scenarios see only
       what the injected sleeper was asked for.
 
+    A port's coverage job runs the identity suite against its harness
+    in-process, so the scenarios count toward its floors.
+    [`conformance/identity-migration.md`](conformance/identity-migration.md)
+    lists each per-language test deleted because a scenario carries it.
+
     Every port's identity service takes an injectable sleeper for the
     failed-sign-in floor, defaulting to a real timer where the language has
     one, and measures the time already spent in real monotonic time, never

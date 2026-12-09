@@ -456,3 +456,29 @@ Kept: link and message URLs, padded addresses and links minted without one, bind
 | --- | --- |
 | verify_email_reports_an_expired_token_distinctly | `identity.mail.verification-link-expires` |
 
+
+## Sign-up and password sign-in
+
+Kept: policy limits on long passwords, non-string passwords, empty identifiers, the equalizing hash, rehash and imported-hash upgrades, identifier normalization hooks, and every resolver test, since each checks a return value, a call the resolver received, a log line or a setup the harness resolver modes do not build.
+
+### TypeScript: `typescript/src/identity/service.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| signUp creates a user, signIn verifies credentials | `identity.service.sign-in-by-login-or-email`, `identity.service.wrong-password-refused`, `identity.service.weak-password-refused` |
+| emits sign_up and sign_in.succeeded | `identity.service.sign-in-by-login-or-email` |
+| emits sign_in.failed with the failure reason | `identity.service.weak-password-refused`, `identity.service.wrong-password-refused` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/service/tests/basics.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| sign_up_creates_a_user_and_sign_in_verifies_credentials | `identity.service.sign-in-by-login-or-email`, `identity.service.wrong-password-refused`, `identity.service.weak-password-refused` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/service/tests/events.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| emits_sign_up_and_sign_in_succeeded | `identity.service.sign-in-by-login-or-email` |
+| emits_sign_in_failed_with_the_failure_reason | `identity.service.weak-password-refused`, `identity.service.wrong-password-refused` |
+

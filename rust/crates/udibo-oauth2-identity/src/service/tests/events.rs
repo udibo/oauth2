@@ -4,49 +4,6 @@ use super::basics::make_event_service;
 use super::*;
 
 #[test]
-fn emits_sign_up_and_sign_in_succeeded() {
-    let made = make_event_service(|builder| builder);
-    let user = sign_up(&made.service, "hunter2hunter2", email("a@b.co"));
-    sign_in(&made.service, "a@b.co", "hunter2hunter2");
-    assert_eq!(
-        made.events.last("sign_up"),
-        IdentityEvent::SignUp {
-            user_id: user.id.clone()
-        }
-    );
-    assert_eq!(
-        made.events.last("sign_in.succeeded"),
-        IdentityEvent::SignInSucceeded {
-            user_id: user.id,
-            identifier: "a@b.co".into(),
-        }
-    );
-}
-
-#[test]
-fn emits_sign_in_failed_with_the_failure_reason() {
-    let made = make_event_service(|builder| builder);
-    let user = sign_up(&made.service, "hunter2hunter2", email("a@b.co"));
-    sign_in(&made.service, "ghost@b.co", "x");
-    sign_in(&made.service, "a@b.co", "wrong");
-    assert_eq!(
-        made.events.of("sign_in.failed"),
-        vec![
-            IdentityEvent::SignInFailed {
-                identifier: "ghost@b.co".into(),
-                reason: SignInFailureReason::UnknownIdentifier,
-                user_id: None,
-            },
-            IdentityEvent::SignInFailed {
-                identifier: "a@b.co".into(),
-                reason: SignInFailureReason::WrongPassword,
-                user_id: Some(user.id),
-            },
-        ]
-    );
-}
-
-#[test]
 fn emits_sign_in_rate_limited_before_failing() {
     let made = make_event_service(|builder| builder.rate_limiter(limiter(1)));
     sign_in(&made.service, "ghost@b.co", "x");
