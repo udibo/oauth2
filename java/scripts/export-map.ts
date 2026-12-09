@@ -378,6 +378,18 @@ const implemented: Record<string, string> = {
   MemoryOtpStore: "testing.MemoryOtpStore (udibo-oauth2-testing)",
   OtpStoreContractOptions: "testing.contract.OtpStoreContract (newStore(), clock(), oneActiveCode())",
   runOtpStoreContractTests: "implement testing.contract.OtpStoreContract in a JUnit test class",
+  RevocableSessionService: "identity.RevocableSessionService (interface)",
+  ListableSessionService: "identity.ListableSessionService (interface; extends RevocableSessionService)",
+  SessionSummary: "identity.SessionSummary (record; times are Instants, userAgent and location nullable)",
+  supportsSessionListing: "identity.IdentitySessions.supportsListing(service)",
+  isRecentlyAuthenticated: "identity.IdentitySessions.isRecentlyAuthenticated(Instant authenticatedAt, Duration maxAge, Instant now)",
+  RevocableSessionServiceContractFixture: "testing.contract.SessionServiceFixture (interface; State enum, dispose())",
+  RevocableSessionServiceContractOptions: "testing.contract.RevocableSessionServiceContract (newFixture(), clock())",
+  runRevocableSessionServiceContractTests: "implement testing.contract.RevocableSessionServiceContract in a JUnit test class",
+  ListableSessionServiceContractFixture: "testing.contract.SessionServiceFixture<S extends ListableSessionService>",
+  ListableSessionServiceContractOptions: "testing.contract.ListableSessionServiceContract (newFixture(), clock())",
+  runListableSessionServiceContractTests: "implement testing.contract.ListableSessionServiceContract in a JUnit test class",
+  IdentitySessionContractState: "testing.contract.SessionServiceFixture.State (enum)",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What

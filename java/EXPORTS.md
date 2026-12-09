@@ -393,11 +393,11 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `SIGN_IN_LINK_BINDING_PARAM` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `SignInLinkBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `verifySignInLinkBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `isRecentlyAuthenticated` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `ListableSessionService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RevocableSessionService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `SessionSummary` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `supportsSessionListing` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `isRecentlyAuthenticated` | identity.IdentitySessions.isRecentlyAuthenticated(Instant authenticatedAt, Duration maxAge, Instant now) | Available |
+| `ListableSessionService` | identity.ListableSessionService (interface; extends RevocableSessionService) | Available |
+| `RevocableSessionService` | identity.RevocableSessionService (interface) | Available |
+| `SessionSummary` | identity.SessionSummary (record; times are Instants, userAgent and location nullable) | Available |
+| `supportsSessionListing` | identity.IdentitySessions.supportsListing(service) | Available |
 | `ConsumeSignInLinkOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `ConsumeSignInLinkResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `IdentityRateLimiters` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
@@ -937,13 +937,13 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `IdentityUserStoreContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `IdentityUserStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runIdentityUserStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `IdentitySessionContractState` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `ListableSessionServiceContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `ListableSessionServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `RevocableSessionServiceContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `RevocableSessionServiceContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runListableSessionServiceContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runRevocableSessionServiceContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `IdentitySessionContractState` | testing.contract.SessionServiceFixture.State (enum) | Available |
+| `ListableSessionServiceContractFixture` | testing.contract.SessionServiceFixture<S extends ListableSessionService> | Available |
+| `ListableSessionServiceContractOptions` | testing.contract.ListableSessionServiceContract (newFixture(), clock()) | Available |
+| `RevocableSessionServiceContractFixture` | testing.contract.SessionServiceFixture (interface; State enum, dispose()) | Available |
+| `RevocableSessionServiceContractOptions` | testing.contract.RevocableSessionServiceContract (newFixture(), clock()) | Available |
+| `runListableSessionServiceContractTests` | implement testing.contract.ListableSessionServiceContract in a JUnit test class | Available |
+| `runRevocableSessionServiceContractTests` | implement testing.contract.RevocableSessionServiceContract in a JUnit test class | Available |
 
 ## `@udibo/oauth2/crypto`
 
