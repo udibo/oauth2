@@ -53,11 +53,16 @@ func (s *users) find(match func(user) bool) (user, bool) {
 	return user{}, false
 }
 
-func (s *users) verified(id string) bool {
+// peek reads a user's stored state around the fault points, so inspecting
+// state never trips or uses up a fault armed for the scenario.
+func (s *users) peek(id string) (cred *identity.PasswordCredential, legacy, verified bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, ok := s.byID[id]
-	return ok && r.verified
+	if !ok {
+		return nil, false, false
+	}
+	return r.credential, r.legacy != nil, r.verified
 }
 
 func (s *users) Create(ctx context.Context, p profile, c identity.PasswordCredential) (user, error) {

@@ -19,6 +19,11 @@ describe("the identity harness", () => {
     expect([...info.ops].sort()).toEqual(Object.keys(ops.ops).sort());
   });
 
+  it(`wraps exactly the fault points in identity-ops.yaml (${language})`, async () => {
+    const info = (await (await fetch(new URL("/__conformance/info", target))).json()) as { fault_points?: string[] };
+    expect([...(info.fault_points ?? [])].sort()).toEqual([...ops.fault_points].sort());
+  });
+
   it(`excludes only scenarios that exist (${language}, ${exclusions.size} excluded)`, () => {
     expect([...exclusions.keys()].filter((id) => !ids.has(id))).toEqual([]);
   });

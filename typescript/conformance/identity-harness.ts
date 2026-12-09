@@ -56,6 +56,7 @@ interface ClockBody {
 }
 
 interface Fault {
+  optional?: boolean;
   plain?: boolean;
   error?: string;
   refuse?: boolean;
@@ -139,6 +140,7 @@ const toMs = (
 ): number | undefined => (value === UNBOUNDED ? Infinity : value);
 
 interface Answer {
+  op?: string;
   ok?: unknown;
   error?: Record<string, unknown>;
   events?: Record<string, unknown>[];
@@ -605,15 +607,106 @@ const OPS: Record<string, Op> = {
   }),
 };
 
+/** The store methods the harness wraps (`conformance/identity-ops.yaml`, `fault_points`). */
+const FAULT_POINTS = [
+  ...[
+    "create",
+    "find_by_identifier",
+    "find_by_email",
+    "email_of",
+    "get_credential",
+    "set_credential",
+    "replace_credential",
+    "reset_credential",
+    "mark_email_verified",
+    "get_legacy_credential",
+    "clear_legacy_credential",
+  ].map((method) => `users.${method}`),
+  ...["get", "increment", "lock", "release", "clear"].map(
+    (method) => `lockout_store.${method}`,
+  ),
+  "rate_store.increment",
+  "rate_store.reset",
+  ...[
+    "confirm",
+    "rotate_recovery",
+    "advance",
+    "spend_recovery",
+    "disable",
+    "get",
+  ].map((point) => `mfa_store.${point}`),
+];
+
+const FAULT_KEYS = [
+  "optional",
+  "plain",
+  "error",
+  "refuse",
+  "after",
+  "times",
+  "before",
+];
+
+/**
+ * Refuses a fault at a point the harness does not wrap, an unknown fault
+ * field, a `before` call to an op it does not serve and a `before` clock step
+ * it cannot apply, so no armed fault can be a silent no-op.
+ */
+function faultProblem(faults: unknown): string | undefined {
+  if (typeof faults !== "object" || faults === null || Array.isArray(faults))
+    return "faults must be an object";
+  for (const [point, fault] of Object.entries(
+    faults as Record<string, unknown>,
+  )) {
+    if (!FAULT_POINTS.includes(point))
+      return `the harness does not wrap fault point ${point}`;
+    if (typeof fault !== "object" || fault === null)
+      return `fault ${point} must be an object`;
+    const unknown = Object.keys(fault).find((key) => !FAULT_KEYS.includes(key));
+    if (unknown) return `fault ${point} has unknown field ${unknown}`;
+    for (const step of (fault as Fault).before ?? []) {
+      const kinds = Object.keys(step).filter((key) => key !== "args");
+      if (
+        kinds.length !== 1 ||
+        (step.call === undefined) === (step.clock === undefined)
+      ) {
+        return `fault ${point}: a before step is exactly one of call or clock`;
+      }
+      if (step.call !== undefined && !OPS[step.call]) {
+        return `fault ${point}: the harness does not serve before op ${step.call}`;
+      }
+      if (step.clock !== undefined) {
+        const keys = Object.keys(step.clock);
+        const ok =
+          keys.length === 1 &&
+          (Number.isInteger(step.clock.set_ms) ||
+            (Number.isInteger(step.clock.advance_ms) &&
+              step.clock.advance_ms! > 0));
+        if (!ok)
+          return `fault ${point}: a before clock step needs exactly one of set_ms or a positive advance_ms`;
+      }
+    }
+  }
+  return undefined;
+}
+
 /** The harness: one state per configure, a clock, armed faults and an event sink. */
 class Harness {
   readonly clock = new ManualClock(START_MS);
   state?: State;
   faults: Record<string, Fault> = {};
   hits = new Map<string, number>();
+  fired = new Map<string, number>();
   running = new Set<string>();
   sink?: Record<string, unknown>[];
   befores?: Answer[];
+
+  setFaults(faults: Record<string, Fault>): void {
+    this.faults = faults;
+    this.hits.clear();
+    this.fired.clear();
+    this.running.clear();
+  }
 
   emit(event: Record<string, unknown>): void {
     this.sink?.push(event);
@@ -645,6 +738,7 @@ class Harness {
     const after = fault.after ?? 0;
     if (n < after || (fault.times !== undefined && n >= after + fault.times))
       return false;
+    this.fired.set(point, (this.fired.get(point) ?? 0) + 1);
     if (fault.before?.length) {
       this.running.add(point);
       const outer = this.befores;
@@ -654,10 +748,8 @@ class Harness {
             this.moveClock(step.clock);
             continue;
           }
-          if (step.call && OPS[step.call]) {
-            const answer = await this.invoke(step.call, step.args ?? {}, true);
-            outer?.push(answer);
-          }
+          const answer = await this.invoke(step.call!, step.args ?? {}, true);
+          outer?.push({ op: step.call, ...answer });
         }
       } finally {
         this.running.delete(point);
@@ -708,16 +800,23 @@ class Harness {
     if (method === "GET" && path === "/__conformance/info") {
       return [
         200,
-        { language: "typescript", role: "identity", ops: Object.keys(OPS) },
+        {
+          language: "typescript",
+          role: "identity",
+          ops: Object.keys(OPS),
+          fault_points: FAULT_POINTS,
+        },
       ];
+    }
+    if (method === "GET" && path === "/__conformance/identity/faults") {
+      return [200, { fired: Object.fromEntries(this.fired) }];
     }
     if (method !== "POST") return [404, { error: "not_found" }];
     switch (path) {
       case "/__conformance/identity/reset":
         this.state = undefined;
         this.clock.set(START_MS);
-        this.faults = {};
-        this.hits.clear();
+        this.setFaults({});
         return [204, undefined];
       case "/__conformance/clock": {
         const refused = this.moveClock(body as ClockBody);
@@ -736,6 +835,12 @@ class Harness {
               error_description: `unknown field ${unknown}`,
             },
           ];
+        const badFault = faultProblem(config.faults ?? {});
+        if (badFault)
+          return [
+            400,
+            { error: "invalid_request", error_description: badFault },
+          ];
         try {
           this.state = new State(this, config);
         } catch (error) {
@@ -744,14 +849,19 @@ class Harness {
             { error: "invalid_request", error_description: String(error) },
           ];
         }
-        this.faults = config.faults ?? {};
-        this.hits.clear();
+        this.setFaults(config.faults ?? {});
         return [204, undefined];
       }
-      case "/__conformance/identity/faults":
-        this.faults = (body ?? {}) as Record<string, Fault>;
-        this.hits.clear();
+      case "/__conformance/identity/faults": {
+        const badFault = faultProblem(body ?? {});
+        if (badFault)
+          return [
+            400,
+            { error: "invalid_request", error_description: badFault },
+          ];
+        this.setFaults((body ?? {}) as Record<string, Fault>);
         return [204, undefined];
+      }
       case "/__conformance/identity/call":
       case "/__conformance/identity/batch":
       case "/__conformance/identity/parallel": {

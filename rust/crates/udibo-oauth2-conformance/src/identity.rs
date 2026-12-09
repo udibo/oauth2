@@ -83,6 +83,81 @@ const OPS: &[&str] = &[
     "mfa.status",
 ];
 
+/// The store methods the harness wraps (`conformance/identity-ops.yaml`,
+/// `fault_points`).
+const FAULT_POINTS: &[&str] = &[
+    "users.create",
+    "users.find_by_identifier",
+    "users.find_by_email",
+    "users.email_of",
+    "users.get_credential",
+    "users.set_credential",
+    "users.replace_credential",
+    "users.reset_credential",
+    "users.mark_email_verified",
+    "users.get_legacy_credential",
+    "users.clear_legacy_credential",
+    "lockout_store.get",
+    "lockout_store.increment",
+    "lockout_store.lock",
+    "lockout_store.release",
+    "lockout_store.clear",
+    "rate_store.increment",
+    "rate_store.reset",
+    "mfa_store.confirm",
+    "mfa_store.rotate_recovery",
+    "mfa_store.advance",
+    "mfa_store.spend_recovery",
+    "mfa_store.disable",
+    "mfa_store.get",
+];
+
+/// Refuses a fault at a point the harness does not wrap, a `before` call to
+/// an op it does not serve and a `before` clock step it cannot apply, so no
+/// armed fault can be a silent no-op.
+fn check_faults(faults: &HashMap<String, Fault>) -> Result<(), String> {
+    for (point, fault) in faults {
+        if !FAULT_POINTS.contains(&point.as_str()) {
+            return Err(format!("the harness does not wrap fault point {point}"));
+        }
+        for step in &fault.before {
+            match (&step.call, step.clock) {
+                (Some(op), None) if OPS.contains(&op.as_str()) => {}
+                (Some(op), None) => {
+                    return Err(format!(
+                        "fault {point}: the harness does not serve before op {op}"
+                    ));
+                }
+                (
+                    None,
+                    Some(ClockBody {
+                        set_ms: Some(_),
+                        advance_ms: None,
+                    }),
+                ) => {}
+                (
+                    None,
+                    Some(ClockBody {
+                        set_ms: None,
+                        advance_ms: Some(ms),
+                    }),
+                ) if ms > 0 => {}
+                (None, Some(_)) => {
+                    return Err(format!(
+                        "fault {point}: a before clock step needs exactly one of set_ms or a positive advance_ms"
+                    ));
+                }
+                _ => {
+                    return Err(format!(
+                        "fault {point}: a before step is exactly one of call or clock"
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 const CODES: &[IdentityErrorCode] = &[
     IdentityErrorCode::InvalidCredentials,
     IdentityErrorCode::InvalidToken,
@@ -129,6 +204,9 @@ struct ClockBody {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Fault {
+    #[serde(default)]
+    #[allow(dead_code, reason = "read by the runner, not the harness")]
+    optional: bool,
     #[serde(default)]
     plain: bool,
     error: Option<String>,
@@ -243,6 +321,7 @@ struct Config {
 struct Faults {
     armed: HashMap<String, Fault>,
     hits: HashMap<String, u64>,
+    fired: HashMap<String, u64>,
     running: HashMap<String, bool>,
 }
 
@@ -386,6 +465,7 @@ impl Harness {
             if !active {
                 return Ok(false);
             }
+            *faults.fired.entry(point.to_owned()).or_insert(0) += 1;
             if !fault.before.is_empty() {
                 faults.running.insert(point.to_owned(), true);
             }
@@ -401,16 +481,16 @@ impl Harness {
                 let (Some(op), Some(state)) = (&step.call, &state) else {
                     continue;
                 };
-                if !OPS.contains(&op.as_str()) {
-                    continue;
-                }
                 let call = Call {
                     op: op.clone(),
                     args: step.args.clone(),
                 };
-                let answer = Arc::clone(&self)
+                let mut answer = Arc::clone(&self)
                     .invoke(Arc::clone(state), call, true)
                     .await;
+                if let Some(fields) = answer.as_object_mut() {
+                    fields.insert("op".into(), Value::String(op.clone()));
+                }
                 lock(&self.sink).before.push(answer);
             }
             lock(&self.faults).running.insert(point.to_owned(), false);
@@ -723,11 +803,19 @@ struct Users {
 }
 
 impl Users {
-    fn verified(&self, id: &str) -> bool {
+    /// Reads a user's stored state around the fault points, so inspecting
+    /// state never trips or uses up a fault armed for the scenario.
+    fn peek(&self, id: &str) -> (Option<PasswordCredential>, bool, bool) {
         lock(&self.records)
             .by_id
             .get(id)
-            .is_some_and(|record| record.verified)
+            .map_or((None, false, false), |record| {
+                (
+                    record.credential.clone(),
+                    record.legacy.is_some(),
+                    record.verified,
+                )
+            })
     }
 }
 
@@ -911,7 +999,6 @@ impl LockoutStore for LockStore {
     }
 
     async fn set(&self, user_id: &str, record: LockoutRecord) -> Result<(), IdentityError> {
-        enter(&self.harness, "lockout_store.set").await?;
         self.inner.set(user_id, record).await
     }
 
@@ -1078,16 +1165,15 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, IdentityEr
                 id: String,
             }
             let a: A = args(raw)?;
-            let credential = state.users.get_credential(&a.id).await?;
-            let legacy = state.users.get_legacy_credential(&a.id).await?;
+            let (credential, legacy, verified) = state.users.peek(&a.id);
             Ok(json!({
                 "has_credential": credential.is_some(),
                 "credential_params": credential.and_then(|c| c.params).map(|p| json!({
                     "algorithm": p.algorithm,
                     "iterations": p.iterations,
                 })),
-                "legacy": legacy.is_some(),
-                "verified": state.users.verified(&a.id),
+                "legacy": legacy,
+                "verified": verified,
             }))
         }
         "sign_up" => {
@@ -1415,8 +1501,14 @@ async fn handle(
     if method == Method::GET && path == "/__conformance/info" {
         return reply(
             StatusCode::OK,
-            Some(json!({ "language": "rust", "role": "identity", "ops": OPS })),
+            Some(
+                json!({ "language": "rust", "role": "identity", "ops": OPS, "fault_points": FAULT_POINTS }),
+            ),
         );
+    }
+    if method == Method::GET && path == "/__conformance/identity/faults" {
+        let fired = lock(&harness.faults).fired.clone();
+        return reply(StatusCode::OK, Some(json!({ "fired": fired })));
     }
     let not_found = || reply(StatusCode::NOT_FOUND, Some(json!({ "error": "not_found" })));
     if method != Method::POST {
@@ -1444,6 +1536,9 @@ async fn handle(
                 Ok(config) => config,
                 Err(response) => return *response,
             };
+            if let Err(message) = check_faults(&config.faults) {
+                return refuse(message);
+            }
             let faults = config.faults.clone();
             let state = match harness.build(config) {
                 Ok(state) => state,
@@ -1458,6 +1553,9 @@ async fn handle(
                 Ok(faults) => faults,
                 Err(response) => return *response,
             };
+            if let Err(message) = check_faults(&faults) {
+                return refuse(message);
+            }
             harness.set_faults(faults);
             reply(StatusCode::NO_CONTENT, None)
         }

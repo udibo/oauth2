@@ -283,12 +283,13 @@ with a JSON body:
 | --- | --- | --- |
 | `/__conformance/identity/configure` | see below | `204`, or `400` `{ "error": "invalid_request", "error_description": ... }` for a field it does not know or a setting it cannot honour |
 | `/__conformance/identity/reset` | none | `204`; drops every service, store, event and fault, and sets the clock back to `1000000000000` ms |
-| `/__conformance/identity/faults` | `{ "<point>": <fault>, ... }` | `204`; replaces the armed faults and their hit counts mid-scenario |
+| `/__conformance/identity/faults` | `{ "<point>": <fault>, ... }` | `204`; replaces the armed faults and their hit counts mid-scenario. `400` as for `configure` |
+| `GET /__conformance/identity/faults` | none | `{ "fired": { "<point>": <n>, ... } }`: how many times each armed fault applied since it was armed |
 | `/__conformance/identity/call` | `{ "op", "args" }` | `200` with one answer (below); `404 unknown_op` for an op the harness does not serve |
 | `/__conformance/identity/batch` | `{ "calls": [ { "op", "args" }, ... ] }` | `200` `{ "answers": [...] }`, the calls run one after another in order |
 | `/__conformance/identity/parallel` | `{ "calls": [...] }` | `200` `{ "answers": [...] }` in request order; every call starts before any is awaited, and answers carry no `events` |
 | `/__conformance/clock` | `{ "set_ms" }` or `{ "advance_ms" }` | `200` `{ "now_ms" }`. Identity clocks count milliseconds, because lockout and TOTP need sub-second steps; a body without the `_ms` suffix is `400` |
-| `GET /__conformance/info` | none | `{ "language": "<name>", "role": "identity", "ops": [...] }` |
+| `GET /__conformance/info` | none | `{ "language": "<name>", "role": "identity", "ops": [...], "fault_points": [...] }` |
 
 An answer is `{ "ok": <result> }` or `{ "error": { "code", "status",
 "retry_after_ms"? } }`, plus `events` (the identity and MFA events the call
@@ -340,7 +341,8 @@ A duration or count that takes `"unbounded"` (`lock_duration_ms`, `ttl_ms`,
 
 ### Identity faults
 
-A fault point is `<store>.<method>` on the stores the harness wraps:
+A fault point is `<store>.<method>` on the stores the harness wraps, listed
+under `fault_points` in `identity-ops.yaml`; `info` names the same list:
 `users.<method>` for every user-store method, `lockout_store.{get, increment,
 lock, release, clear}`, `rate_store.{increment, reset}`, and semantic MFA
 points that each language maps onto its own store writes:
@@ -350,7 +352,7 @@ points that each language maps onto its own store writes:
 `mfa_store.spend_recovery`, `mfa_store.disable` (the write that starts
 removing MFA) and `mfa_store.get`.
 
-A fault is `{ plain, error, refuse, after, times, before }`. `plain: true`
+A fault is `{ plain, error, refuse, after, times, before, optional }`. `plain: true`
 throws a non-identity error; `error: <code>` throws that identity error;
 `refuse: true` makes `lockout_store.lock` answer "not locked" without
 failing. `after` skips that many hits first and `times` limits how many hits
@@ -362,6 +364,15 @@ and `after` and `times` count only outer hits. Each `before` call's answer,
 with its own `events`, goes into the outer answer's `before_answers`; the
 outer `events` hold only the outer call's events. A `before` clock change
 persists.
+
+`configure` and `faults` answer `400` for a point the harness does not wrap,
+an unknown fault field, a `before` call to an op it does not serve, or a
+`before` clock step that is not exactly one of `set_ms` or a positive
+`advance_ms`, so an armed fault can never be a silent no-op. Each entry in
+`before_answers` names its `op`, and the runner checks its fields against
+that op. Before faults are replaced and at the end of every scenario, the
+runner reads `GET /__conformance/identity/faults` and fails the scenario if
+an armed fault never applied, unless the fault says `optional: true`.
 
 Scenarios on `parallel` may only use matchers over the whole set of answers
 (`sorted`, `count_where`), never a position.

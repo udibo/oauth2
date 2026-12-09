@@ -43,22 +43,15 @@ func recordResult(r identity.LockoutRecord) map[string]any {
 }
 
 var ops = map[string]opFunc{
-	"users.get": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+	"users.get": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
 		a, err := args[struct {
 			ID string `json:"id"`
 		}](raw)
 		if err != nil {
 			return nil, err
 		}
-		cred, err := st.users.GetCredential(ctx, a.ID)
-		if err != nil {
-			return nil, err
-		}
-		legacy, err := st.users.GetLegacyCredential(ctx, a.ID)
-		if err != nil {
-			return nil, err
-		}
-		out := map[string]any{"has_credential": cred != nil, "credential_params": nil, "legacy": legacy != nil, "verified": st.users.verified(a.ID)}
+		cred, legacy, verified := st.users.peek(a.ID)
+		out := map[string]any{"has_credential": cred != nil, "credential_params": nil, "legacy": legacy, "verified": verified}
 		if cred != nil && cred.Params != nil {
 			out["credential_params"] = map[string]any{"algorithm": cred.Params.Algorithm, "iterations": cred.Params.Iterations}
 		}

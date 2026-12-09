@@ -96,3 +96,38 @@ describe("shapeProblems", () => {
     expect(shapeProblems("mfa.disable", { ok: {}, events: [{ type: "mfa.disabled", secret: "x" }] }, ops)).toHaveLength(2);
   });
 });
+
+describe("shapeProblems on errors and before answers", () => {
+  const ops = loadOps();
+  it("accepts an identity error and a bare unexpected one", () => {
+    expect(shapeProblems("sign_in", { error: { code: "rate_limited", status: 429, retry_after_ms: 1000 } }, ops)).toEqual([]);
+    expect(shapeProblems("sign_in", { error: { code: "unexpected" } }, ops)).toEqual([]);
+  });
+  it("flags an error carrying a message, an unexpected one carrying a status, or a missing status", () => {
+    expect(shapeProblems("sign_in", { error: { code: "rate_limited", status: 429, message: "x" } as never }, ops)).toHaveLength(1);
+    expect(shapeProblems("sign_in", { error: { code: "unexpected", status: 500 } }, ops)).toHaveLength(1);
+    expect(shapeProblems("sign_in", { error: { code: "rate_limited" } }, ops)).toHaveLength(1);
+  });
+  it("flags an answer with both or neither of ok and error", () => {
+    expect(shapeProblems("rate.reset", {}, ops)).toHaveLength(1);
+    expect(shapeProblems("rate.reset", { ok: {}, error: { code: "unexpected" } }, ops)).toHaveLength(1);
+  });
+  it("checks a before answer against its own op, and needs the op named", () => {
+    expect(shapeProblems("lockout.reserve", { ok: OK_RESERVE, before_answers: [{ op: "lockout.reset", ok: { extra: 1 } }] }, ops)).toHaveLength(1);
+    expect(shapeProblems("lockout.reserve", { ok: OK_RESERVE, before_answers: [{ ok: {} }] }, ops)).toHaveLength(1);
+    expect(shapeProblems("lockout.reserve", { ok: OK_RESERVE, before_answers: [{ op: "lockout.reset", ok: {} }] }, ops)).toEqual([]);
+  });
+});
+
+const OK_RESERVE = { failures: 1, locked: false, just_locked: false, locked_until_ms: null };
+
+describe("lintScenario on fault points", () => {
+  const ops = loadOps();
+  it("refuses a fault point identity-ops.yaml does not list", () => {
+    const problems = lintScenario(
+      { id: "x", title: "x", configure: { faults: { "otp_store.save": { plain: true } } }, steps: [{ call: "rate.reset", args: { key: "k" } }] } as never,
+      ops,
+    );
+    expect(problems).toEqual(["x: unknown fault point otp_store.save"]);
+  });
+});

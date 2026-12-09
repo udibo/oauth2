@@ -192,6 +192,34 @@ ops:
 # (besides `type`). `optional` fields may be absent; a language without
 # optional values serialises its documented absent value (Go's zero value) as
 # absent. Any other field is a mismatch.
+# The fault points every harness wraps (HARNESS.md, "Identity faults"). A
+# harness answers 400 to a fault at any other point, and `info` lists these.
+fault_points:
+  - users.create
+  - users.find_by_identifier
+  - users.find_by_email
+  - users.email_of
+  - users.get_credential
+  - users.set_credential
+  - users.replace_credential
+  - users.reset_credential
+  - users.mark_email_verified
+  - users.get_legacy_credential
+  - users.clear_legacy_credential
+  - lockout_store.get
+  - lockout_store.increment
+  - lockout_store.lock
+  - lockout_store.release
+  - lockout_store.clear
+  - rate_store.increment
+  - rate_store.reset
+  - mfa_store.confirm
+  - mfa_store.rotate_recovery
+  - mfa_store.advance
+  - mfa_store.spend_recovery
+  - mfa_store.disable
+  - mfa_store.get
+
 events:
   sign_up: { fields: [user_id] }
   sign_in.succeeded: { fields: [user_id, identifier] }

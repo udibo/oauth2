@@ -29,6 +29,7 @@ export interface EventSpec {
 export interface OpsFile {
   version: number;
   ops: Record<string, OpSpec>;
+  fault_points: string[];
   events: Record<string, EventSpec>;
 }
 
@@ -38,7 +39,7 @@ export interface CallAnswer {
   error?: { code: string; status?: number; retry_after_ms?: number };
   events?: Record<string, unknown>[];
   waited_ms?: number;
-  before_answers?: CallAnswer[];
+  before_answers?: (CallAnswer & { op?: string })[];
 }
 
 /** What an identity step's answer must look like. */
@@ -165,16 +166,13 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
   const faultSets = [scenario.configure?.faults, ...flattenSteps(scenario.steps).map((step) => step.faults)];
   const faults = Object.assign({}, ...faultSets.filter(Boolean)) as Record<string, { before?: IdentityStep[] }>;
   for (const [point, fault] of Object.entries(faults)) {
-    if (!FAULT_POINT.test(point)) problems.push(`${scenario.id}: unknown fault point ${point}`);
+    if (!ops.fault_points.includes(point)) problems.push(`${scenario.id}: unknown fault point ${point}`);
     for (const [index, step] of (fault.before ?? []).entries()) {
       if (step.call) checkCall(`${scenario.id} fault ${point} before ${index + 1}`, step.call, step.args);
     }
   }
   return problems;
 }
-
-const FAULT_POINT =
-  /^(users\.[a-z_]+|lockout_store\.(get|increment|lock|release|clear)|rate_store\.(increment|reset)|mfa_store\.(confirm|rotate_recovery|advance|spend_recovery|disable|get)|otp_store\.[a-z_]+|token_store\.[a-z_]+|deliver|deliver_code)$/;
 
 const CLOCK_REF = /\$\{(start|now)([+-]\d+)?\}/g;
 const WHOLE_CLOCK_REF = /^\$\{(start|now)([+-]\d+)?\}$/;
@@ -221,6 +219,11 @@ export function evaluateArgs(value: unknown, nowMs: number): unknown {
 export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): string[] {
   const problems: string[] = [];
   const spec = ops.ops[op];
+  if (!spec) problems.push(`${op}: not in identity-ops.yaml`);
+  if ((answer.ok === undefined) === (answer.error === undefined)) {
+    problems.push(`${op}: an answer carries exactly one of ok or error`);
+  }
+  if (answer.error !== undefined) problems.push(...errorShapeProblems(op, answer.error));
   if (spec && answer.ok !== undefined) {
     if (answer.ok === null) {
       if (!spec.nullable) problems.push(`${op}: answered null but the op is not nullable`);
@@ -250,7 +253,37 @@ export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): str
       if (!allowed.has(field)) problems.push(`${op}: event ${type} has unexpected field ${field}`);
     }
   }
-  for (const inner of answer.before_answers ?? []) problems.push(...shapeProblems("before", inner, ops));
+  for (const inner of answer.before_answers ?? []) {
+    if (typeof inner.op !== "string") problems.push(`${op}: a before answer must name its op`);
+    else problems.push(...shapeProblems(inner.op, inner, ops).map((problem) => `before ${problem}`));
+  }
+  return problems;
+}
+
+/**
+ * An error answer is `{ code, status, retry_after_ms? }` with a numeric status
+ * and a positive retry, or `{ code: "unexpected" }` alone.
+ */
+export function errorShapeProblems(op: string, error: unknown): string[] {
+  if (typeof error !== "object" || error === null || Array.isArray(error)) {
+    return [`${op}: error must be an object, got ${JSON.stringify(error)}`];
+  }
+  const record = error as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  if (typeof record.code !== "string" || record.code === "") return [`${op}: error needs a code`];
+  if (record.code === "unexpected") {
+    return keys.length === 1 ? [] : [`${op}: an unexpected error carries only its code, got ${JSON.stringify(keys)}`];
+  }
+  const problems: string[] = [];
+  const extra = keys.filter((key) => !["code", "status", "retry_after_ms"].includes(key));
+  if (extra.length > 0) problems.push(`${op}: error has unexpected fields ${JSON.stringify(extra)}`);
+  if (!Number.isInteger(record.status)) problems.push(`${op}: error ${record.code} needs an integer status`);
+  if (
+    record.retry_after_ms !== undefined &&
+    !(Number.isInteger(record.retry_after_ms) && (record.retry_after_ms as number) > 0)
+  ) {
+    problems.push(`${op}: retry_after_ms must be a positive integer when present`);
+  }
   return problems;
 }
 
@@ -334,6 +367,18 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
   if (configured.status === 400) throw new Unsupported(`configure refused: ${JSON.stringify(configured.json)}`);
   if (configured.status !== 204) throw new Error(`configure answered ${configured.status}`);
 
+  let armed = (configure as { faults?: Record<string, { optional?: boolean }> }).faults ?? {};
+  const checkFired = async (where: string): Promise<void> => {
+    if (Object.keys(armed).length === 0) return;
+    const response = await fetch(new URL("/__conformance/identity/faults", target));
+    if (response.status !== 200) throw new Error(`${where}: fault hits answered ${response.status}`);
+    const { fired } = (await response.json()) as { fired: Record<string, number> };
+    const idle = Object.entries(armed)
+      .filter(([point, fault]) => !fault.optional && !(fired[point]! > 0))
+      .map(([point]) => point);
+    if (idle.length) throw new Error(`${where}: armed faults never fired: ${idle.join(", ")}`);
+  };
+
   const call = async (op: string, args: unknown, where: string): Promise<CallAnswer> => {
     const response = await post(target, "/__conformance/identity/call", {
       op,
@@ -359,7 +404,9 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
       continue;
     }
     if (step.faults) {
-      const response = await post(target, "/__conformance/identity/faults", resolve(step.faults, vars));
+      await checkFired(`${where} (before replacing faults)`);
+      armed = resolve(step.faults, vars) as Record<string, { optional?: boolean }>;
+      const response = await post(target, "/__conformance/identity/faults", armed);
       if (response.status === 400) throw new Unsupported(`${where}: faults refused: ${JSON.stringify(response.json)}`);
       if (response.status !== 204) throw new Error(`${where}: faults answered ${response.status}`);
       continue;
@@ -396,7 +443,9 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
       const response = await post(target, "/__conformance/identity/batch", { calls });
       if (response.status === 404) throw new Unsupported(`${where}: harness does not serve ${op}`);
       if (response.status !== 200) throw new Error(`${where}: batch answered ${response.status}`);
-      const answers = (response.json as { answers: CallAnswer[] }).answers;
+      const answers = (response.json as { answers: (CallAnswer & { now_ms?: number })[] }).answers;
+      const lastNow = answers.at(-1)?.now_ms;
+      if (typeof lastNow === "number") vars.now = lastNow;
       answers.forEach((answer, n) => {
         const shape = shapeProblems(op, answer, ops);
         if (shape.length) throw new Error(`${where} #${n + 1}: ${shape.join("; ")}`);
@@ -418,4 +467,5 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
     }
     expectAnswer(answer, step.expect as IdentityExpect | undefined, where, vars);
   }
+  await checkFired(`${scenario.id} end`);
 }

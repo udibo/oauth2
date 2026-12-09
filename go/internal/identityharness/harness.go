@@ -11,8 +11,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,12 +41,57 @@ type clockBody struct {
 }
 
 type fault struct {
-	Plain  bool   `json:"plain"`
-	Error  string `json:"error"`
-	Refuse bool   `json:"refuse"`
-	After  int    `json:"after"`
-	Times  *int   `json:"times"`
-	Before []step `json:"before"`
+	Plain    bool   `json:"plain"`
+	Error    string `json:"error"`
+	Refuse   bool   `json:"refuse"`
+	After    int    `json:"after"`
+	Times    *int   `json:"times"`
+	Before   []step `json:"before"`
+	Optional bool   `json:"optional"`
+}
+
+// faultPoints are the store methods the harness wraps
+// (conformance/identity-ops.yaml, fault_points).
+var faultPoints = []string{
+	"users.create", "users.find_by_identifier", "users.find_by_email", "users.email_of",
+	"users.get_credential", "users.set_credential", "users.replace_credential",
+	"users.reset_credential", "users.mark_email_verified", "users.get_legacy_credential",
+	"users.clear_legacy_credential",
+	"lockout_store.get", "lockout_store.increment", "lockout_store.lock",
+	"lockout_store.release", "lockout_store.clear",
+	"rate_store.increment", "rate_store.reset",
+	"mfa_store.confirm", "mfa_store.rotate_recovery", "mfa_store.advance",
+	"mfa_store.spend_recovery", "mfa_store.disable", "mfa_store.get",
+}
+
+// checkFaults refuses a fault at a point the harness does not wrap, a before
+// call to an op it does not serve and a before clock step it cannot apply,
+// so no armed fault can be a silent no-op.
+func checkFaults(f map[string]*fault) error {
+	for point, fl := range f {
+		if !slices.Contains(faultPoints, point) {
+			return errors.New("the harness does not wrap fault point " + point)
+		}
+		if fl == nil {
+			return errors.New("fault " + point + " is null")
+		}
+		for _, s := range fl.Before {
+			switch {
+			case s.Clock != nil && s.Call == "":
+				c := *s.Clock
+				if (c.SetMS == nil) == (c.AdvanceMS == nil) || (c.AdvanceMS != nil && *c.AdvanceMS <= 0) {
+					return errors.New("fault " + point + ": a before clock step needs exactly one of set_ms or a positive advance_ms")
+				}
+			case s.Clock == nil && s.Call != "":
+				if _, ok := ops[s.Call]; !ok {
+					return errors.New("fault " + point + ": the harness does not serve before op " + s.Call)
+				}
+			default:
+				return errors.New("fault " + point + ": a before step is exactly one of call or clock")
+			}
+		}
+	}
+	return nil
 }
 
 type limit struct {
@@ -143,6 +190,7 @@ type Handler struct {
 	faultMu sync.Mutex
 	faults  map[string]*fault
 	hits    map[string]int
+	fired   map[string]int
 	running map[string]bool
 
 	sinkMu sync.Mutex
@@ -211,7 +259,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for name := range ops {
 			names = append(names, name)
 		}
-		write(w, 200, map[string]any{"language": "go", "role": "identity", "ops": names})
+		write(w, 200, map[string]any{"language": "go", "role": "identity", "ops": names, "fault_points": faultPoints})
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/__conformance/identity/faults" {
+		h.faultMu.Lock()
+		fired := maps.Clone(h.fired)
+		h.faultMu.Unlock()
+		write(w, 200, map[string]any{"fired": fired})
 		return
 	}
 	if r.Method != http.MethodPost || !strings.HasPrefix(r.URL.Path, "/__conformance/") {
@@ -242,6 +297,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			refuse(w, err)
 			return
 		}
+		if err := checkFaults(c.Faults); err != nil {
+			refuse(w, err)
+			return
+		}
 		st, err := h.build(c)
 		if err != nil {
 			refuse(w, err)
@@ -255,6 +314,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/__conformance/identity/faults":
 		var f map[string]*fault
 		if err := decode(r.Body, &f); err != nil {
+			refuse(w, err)
+			return
+		}
+		if err := checkFaults(f); err != nil {
 			refuse(w, err)
 			return
 		}
@@ -383,7 +446,7 @@ func (h *Handler) emit(e map[string]any) {
 func (h *Handler) setFaults(f map[string]*fault) {
 	h.faultMu.Lock()
 	defer h.faultMu.Unlock()
-	h.faults, h.hits, h.running = f, map[string]int{}, map[string]bool{}
+	h.faults, h.hits, h.fired, h.running = f, map[string]int{}, map[string]int{}, map[string]bool{}
 }
 
 // hit applies the fault armed at point, if any. A fault is disarmed while its
@@ -399,6 +462,9 @@ func (st *state) hit(ctx context.Context, point string) (refused bool, err error
 	n := h.hits[point]
 	h.hits[point] = n + 1
 	active := n >= f.After && (f.Times == nil || n < f.After+*f.Times)
+	if active {
+		h.fired[point]++
+	}
 	if active && len(f.Before) > 0 {
 		h.running[point] = true
 	}
@@ -413,10 +479,8 @@ func (st *state) hit(ctx context.Context, point string) (refused bool, err error
 				_ = h.moveClock(*s.Clock)
 				continue
 			}
-			if _, ok := ops[s.Call]; !ok {
-				continue
-			}
 			a := st.invoke(context.Background(), call{Op: s.Call, Args: s.Args}, true)
+			a["op"] = s.Call
 			if answers != nil {
 				*answers = append(*answers, a)
 			}
