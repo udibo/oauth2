@@ -28,8 +28,13 @@ var (
 	// ErrExpired reports an unknown, expired or already used ceremony.
 	ErrExpired = errors.New("unknown, expired or spent ceremony")
 	// ErrLimit reports that the user already has the maximum number of
-	// passkeys.
-	ErrLimit = errors.New("passkey limit reached")
+	// passkeys. It is an [identity.AccountError] with code
+	// passkey_limit_reached, so the identity handler answers 409.
+	ErrLimit error = &identity.AccountError{Code: "passkey_limit_reached", Message: "passkey limit reached"}
+	// ErrNotRegistered reports a sign-in started for a user who has no passkey
+	// for this relying party. It is an [identity.AccountError] with code
+	// passkey_not_registered.
+	ErrNotRegistered error = &identity.AccountError{Code: "passkey_not_registered", Message: "the user has no passkey for this relying party"}
 	// ErrReplay reports a credential that changed while it was being verified.
 	ErrReplay = errors.New("passkey changed during verification")
 	// ErrDuplicate reports a credential ID that is already registered.
@@ -245,7 +250,8 @@ func (s *Service) BeginRegistration(ctx context.Context, session string, u User)
 }
 
 // BeginAuthentication starts a sign-in. With an empty user it allows any
-// discoverable passkey for this relying party.
+// discoverable passkey for this relying party; with a user who has no passkey
+// for it, it returns ErrNotRegistered.
 func (s *Service) BeginAuthentication(ctx context.Context, session, user string) (*Ceremony, error) {
 	opts := map[string]any{"rpId": s.opts.RPID, "userVerification": string(s.opts.UserVerification)}
 	if user != "" {
@@ -253,7 +259,11 @@ func (s *Service) BeginAuthentication(ctx context.Context, session, user string)
 		if err != nil {
 			return nil, err
 		}
-		opts["allowCredentials"] = s.descriptors(list)
+		allow := s.descriptors(list)
+		if len(allow) == 0 {
+			return nil, ErrNotRegistered
+		}
+		opts["allowCredentials"] = allow
 	}
 	return s.start(ctx, session, user, "authentication", opts)
 }
@@ -337,7 +347,7 @@ func (s *Service) finishRegistration(ctx context.Context, ceremony, session, use
 		return nil, ErrInvalid
 	}
 	var client protocol.CollectedClientData
-	if json.Unmarshal(raw, &client) != nil || !s.allowedFrame(client) || client.Verify(c.Value, protocol.CreateCeremony, s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
+	if json.Unmarshal(raw, &client) != nil || !s.allowedClient(client) || client.Verify(c.Value, protocol.CreateCeremony, s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
 		return nil, ErrInvalid
 	}
 	raw, err = enc.DecodeString(reply.Response.Attestation)
@@ -411,24 +421,26 @@ func (s *Service) FinishAuthenticationWithKey(ctx context.Context, ceremony, ses
 			return nil, ctx.Err()
 		}
 		if err != nil || !state.Allowed {
-			s.emit(ctx, Event{Type: "passkey.verify.rate_limited", UserID: user, CredentialID: id})
+			s.emit(ctx, Event{Type: "passkey.verify.rate_limited", UserID: user, CredentialID: id, RetryAfter: state.RetryAfter, Enforced: !s.opts.LogOnly})
 			if !s.opts.LogOnly {
 				return nil, &identity.AccountError{Code: "rate_limited", RetryAfter: state.RetryAfter, Cause: err}
 			}
 		}
 	}
 	var v *Verification
+	// A discoverable sign-in's failure names the passkey's owner once found.
+	owner := user
 	err := challengeErr
 	if err == nil {
-		v, err = s.verifyAuthentication(ctx, c, user, reply)
+		v, err = s.verifyAuthentication(ctx, c, user, reply, &owner)
 	}
 	if err == nil && key != "" && s.opts.Limiter != nil {
 		_ = s.opts.Limiter.Reset(ctx, key)
 	}
-	s.report(ctx, "verify", user, id, v, err)
+	s.report(ctx, "verify", owner, id, v, err)
 	return v, err
 }
-func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user string, reply []byte) (*Verification, error) {
+func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user string, reply []byte, owner *string) (*Verification, error) {
 	if len(reply) > 131072 {
 		return nil, ErrInvalid
 	}
@@ -451,6 +463,9 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 	if cred == nil || cred.RPID != c.RPID {
 		return nil, ErrUnknown
 	}
+	if user == "" {
+		*owner = cred.UserID
+	}
 	if cred.ID != id || cred.UserID == "" || user != "" && cred.UserID != user || !handle.matches(cred.UserID) || credentialAlgorithm(cred.PublicKey) == 0 {
 		return nil, ErrInvalid
 	}
@@ -459,7 +474,7 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 		return nil, ErrInvalid
 	}
 	client := p.Response.CollectedClientData
-	if !s.allowedFrame(client) {
+	if !s.allowedClient(client) {
 		return nil, ErrInvalid
 	}
 	if err = p.Verify(c.Value, c.RPID, "", s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin, s.opts.UserVerification == VerificationRequired, true, cred.PublicKey, protocol.SignaturePolicy{}); err != nil {

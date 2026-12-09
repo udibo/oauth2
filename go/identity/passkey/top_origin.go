@@ -12,7 +12,12 @@ import (
 	"golang.org/x/net/idna"
 )
 
-func (s *Service) allowedFrame(client protocol.CollectedClientData) bool {
+// allowedClient compares the client data's origins with the configured ones
+// exactly, as browsers serialise them; the WebAuthn library ignores case.
+func (s *Service) allowedClient(client protocol.CollectedClientData) bool {
+	if !slices.Contains(s.opts.Origins, client.Origin) {
+		return false
+	}
 	if !client.CrossOrigin {
 		return client.TopOrigin == ""
 	}

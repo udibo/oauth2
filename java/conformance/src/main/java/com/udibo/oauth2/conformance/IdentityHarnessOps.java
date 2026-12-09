@@ -76,6 +76,13 @@ final class IdentityHarnessOps {
     args.put("external.start", List.of("redirect_uri", "scopes", "prompt"));
     args.put("external.finish", List.of("params", "transient"));
     args.put("external.alter_transient", List.of("transient", "set"));
+    args.put("passkeys.start_registration", List.of("user_id", "name", "display_name"));
+    args.put("passkeys.finish_registration", List.of("ceremony_id", "user_id", "response", "name"));
+    args.put("passkeys.start_authentication", List.of("user_id"));
+    args.put("passkeys.finish_authentication", List.of("ceremony_id", "response", "user_id"));
+    args.put("passkeys.list", List.of("user_id"));
+    args.put("passkeys.rename", List.of("user_id", "credential_id", "name"));
+    args.put("passkeys.remove", List.of("user_id", "credential_id"));
     OP_ARGS = Collections.unmodifiableMap(args);
   }
 
@@ -458,6 +465,13 @@ final class IdentityHarnessOps {
     ops.put("external.start", IdentityHarnessExternal::start);
     ops.put("external.finish", IdentityHarnessExternal::finish);
     ops.put("external.alter_transient", IdentityHarnessExternal::alterTransient);
+    ops.put("passkeys.start_registration", IdentityHarnessPasskeys::startRegistration);
+    ops.put("passkeys.finish_registration", IdentityHarnessPasskeys::finishRegistration);
+    ops.put("passkeys.start_authentication", IdentityHarnessPasskeys::startAuthentication);
+    ops.put("passkeys.finish_authentication", IdentityHarnessPasskeys::finishAuthentication);
+    ops.put("passkeys.list", IdentityHarnessPasskeys::listPasskeys);
+    ops.put("passkeys.rename", IdentityHarnessPasskeys::renamePasskey);
+    ops.put("passkeys.remove", IdentityHarnessPasskeys::removePasskey);
     OPS = Collections.unmodifiableMap(ops);
   }
 }

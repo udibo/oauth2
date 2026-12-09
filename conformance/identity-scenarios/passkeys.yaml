@@ -1,0 +1,688 @@
+area: identity.passkeys
+# Passkey registration and sign-in through the passkey service. Responses come
+# from the runner's software authenticator: `{ $webauthn: { create: <options>,
+# key: <name>, ... } }` builds a registration response to captured creation
+# options and keeps the credential under `key`; `{ $webauthn: { get:
+# <options>, key: <name>, ... } }` signs a sign-in with it. Overrides
+# (`origin`, `rp_id`, `flags`, `sign_count`, `client_data`, `signature`,
+# `user_handle`, `attestation`, `alg`, ...) change one thing at a time
+# (HARNESS.md, "Passkeys").
+fragments:
+  rp: &rp
+    passkeys: { rp_id: login.example.com, rp_name: Example, origins: ["https://login.example.com"] }
+  rp-uv-required: &rp-uv-required
+    passkeys: { rp_id: login.example.com, rp_name: Example, origins: ["https://login.example.com"], user_verification: required }
+  start-registration: &start-registration
+    call: passkeys.start_registration
+    args: { user_id: ada, name: ada@example.com, display_name: Ada }
+    capture: { reg: ok.options, reg_id: ok.ceremony_id }
+    expect: { events: [] }
+  register: &register
+    call: passkeys.finish_registration
+    args:
+      ceremony_id: "${reg_id}"
+      user_id: ada
+      name: null
+      response: { $webauthn: { create: "${reg}", key: k1 } }
+    capture: { cred: ok.passkey.credential_id }
+    expect:
+      ok: { status: registered }
+      events: [{ type: passkey.registered, user_id: ada, credential_id: "${cred}", multi_device: false }]
+  enroll: &enroll
+    - *start-registration
+    - *register
+  start-sign-in: &start-sign-in
+    call: passkeys.start_authentication
+    args: { user_id: null }
+    capture: { auth: ok.options, auth_id: ok.ceremony_id }
+    expect: { events: [] }
+  sign-in: &sign-in
+    call: passkeys.finish_authentication
+    args:
+      ceremony_id: "${auth_id}"
+      user_id: null
+      response: { $webauthn: { get: "${auth}", key: k1 } }
+    expect:
+      ok: { status: verified, user_id: ada }
+      events: [{ type: passkey.verify.succeeded, user_id: ada, credential_id: "${cred}", user_verified: true }]
+scenarios:
+  - id: identity.passkeys.registration-options
+    title: Registration options name the relying party and user, ask for a discoverable credential with no attestation, and offer the default algorithms in order
+    configure: *rp
+    steps:
+      - <<: *start-registration
+        expect:
+          ok:
+            ceremony_id: { $type: string }
+            options:
+              rp: { id: login.example.com, name: Example }
+              user: { id: YWRh, name: ada@example.com, displayName: Ada }
+              challenge: { $regex: "^[A-Za-z0-9_-]{43,}$" }
+              timeout: 300000
+              attestation: none
+              pubKeyCredParams: [{ type: public-key, alg: -8 }, { type: public-key, alg: -7 }, { type: public-key, alg: -257 }]
+              authenticatorSelection: { residentKey: required, requireResidentKey: true, userVerification: preferred }
+              excludeCredentials: []
+          events: []
+
+  - id: identity.passkeys.register-and-sign-in
+    title: A registered passkey is stored unattested with the default name and signs in through a discoverable sign-in, recording its use
+    configure: *rp
+    steps:
+      - *start-registration
+      - <<: *register
+        expect:
+          ok:
+            status: registered
+            user_verified: true
+            passkey:
+              credential_id: { $credential_id: k1 }
+              user_id: ada
+              rp_id: login.example.com
+              sign_count: 0
+              transports: [internal]
+              aaguid: 00000000-0000-0000-0000-000000000000
+              multi_device: false
+              backed_up: false
+              name: Passkey
+              created_at_ms: "${start}"
+              last_used_at_ms: null
+          events: [{ type: passkey.registered, user_id: ada, credential_id: "${cred}", multi_device: false }]
+      - clock: { advance_ms: 1000 }
+      - <<: *start-sign-in
+        expect:
+          ok:
+            options:
+              rpId: login.example.com
+              challenge: { $regex: "^[A-Za-z0-9_-]{43,}$" }
+              userVerification: preferred
+              allowCredentials: { $one_of: [{ $absent: true }, []] }
+          events: []
+      - <<: *sign-in
+        expect:
+          ok:
+            status: verified
+            user_id: ada
+            user_verified: true
+            passkey: { credential_id: "${cred}", sign_count: 0, last_used_at_ms: "${start+1000}", created_at_ms: "${start}" }
+          events: [{ type: passkey.verify.succeeded, user_id: ada, credential_id: "${cred}", user_verified: true }]
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [{ credential_id: "${cred}", last_used_at_ms: "${start+1000}", name: Passkey }] } }
+
+  - id: identity.passkeys.sign-in-for-a-known-user
+    title: A sign-in for a known user lists that user's passkeys and accepts one of them
+    configure: *rp
+    steps:
+      - *enroll
+      - call: passkeys.start_authentication
+        args: { user_id: ada }
+        capture: { auth: ok.options, auth_id: ok.ceremony_id }
+        expect:
+          ok: { options: { allowCredentials: [{ type: public-key, id: "${cred}", transports: [internal] }] } }
+          events: []
+      - <<: *sign-in
+        args: { ceremony_id: "${auth_id}", user_id: ada, response: { $webauthn: { get: "${auth}", key: k1 } } }
+
+  - id: identity.passkeys.unknown-user-sign-in-answers-like-a-user-without-passkeys
+    title: Starting a sign-in for a user without passkeys answers the same whether or not the account exists
+    configure: *rp
+    steps:
+      - same_answer:
+          call: passkeys.start_authentication
+          expect: { error: { code: passkey_not_registered, status: 409 }, waited_ms: 0, events: [] }
+          cases:
+            - { name: unknown, steps: [], args: { user_id: nobody }, outbox: [] }
+            - name: known
+              steps:
+                - *enroll
+                - call: passkeys.remove
+                  args: { user_id: ada, credential_id: "${cred}" }
+                  expect: { ok: { removed: true }, events: [{ type: passkey.removed, user_id: ada, credential_id: "${cred}" }] }
+              args: { user_id: ada }
+              outbox: []
+
+  - id: identity.passkeys.excludes-existing-passkeys
+    title: Registration options exclude the user's passkeys under this relying party
+    configure: *rp
+    steps:
+      - *enroll
+      - <<: *start-registration
+        expect:
+          ok: { options: { excludeCredentials: [{ type: public-key, id: "${cred}", transports: [internal] }] } }
+          events: []
+
+  - id: identity.passkeys.challenge-is-single-use
+    title: A sign-in challenge is spent by its first finish, so the same response cannot sign in twice
+    configure: *rp
+    steps:
+      - *enroll
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect: { ok: { status: verified, user_id: ada }, events: [{ type: passkey.verify.succeeded, user_id: ada, credential_id: { $credential_id: k1 }, user_verified: true }] }
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect:
+          ok: { status: refused, reason: expired_challenge }
+          events: [{ type: passkey.verify.failed, reason: expired_challenge }]
+
+  - id: identity.passkeys.failed-finish-spends-the-challenge
+    title: A refused sign-in spends its challenge too, so a corrected response cannot reuse it
+    configure: *rp
+    steps:
+      - *enroll
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, signature: altered } } }
+        expect:
+          ok: { status: refused, reason: invalid }
+          events: [{ type: passkey.verify.failed, reason: invalid, user_id: ada, credential_id: "${cred}" }]
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect:
+          ok: { status: refused, reason: expired_challenge }
+          events: [{ type: passkey.verify.failed, reason: expired_challenge }]
+
+  - id: identity.passkeys.concurrent-finishes-sign-in-once
+    title: Five concurrent finishes of one sign-in give exactly one success
+    configure: *rp
+    steps:
+      - *enroll
+      - *start-sign-in
+      - parallel:
+          call: passkeys.finish_authentication
+          count: 5
+          args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect:
+          count_where:
+            - { where: { status: verified }, equals: 1 }
+            - { where: { status: refused, reason: expired_challenge }, equals: 4 }
+
+  - id: identity.passkeys.challenge-expires
+    title: A sign-in challenge older than its lifetime is refused as expired
+    configure: *rp
+    steps:
+      - *enroll
+      - *start-sign-in
+      - clock: { advance_ms: 300000 }
+      - clock: { advance_ms: 1 }
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect:
+          ok: { status: refused, reason: expired_challenge }
+          events: [{ type: passkey.verify.failed, reason: expired_challenge }]
+
+  - id: identity.passkeys.ceremonies-do-not-cross
+    title: A registration challenge cannot finish a sign-in and a sign-in challenge cannot finish a registration
+    configure: *rp
+    steps:
+      - *enroll
+      - *start-registration
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${reg_id}", user_id: null, response: { $webauthn: { get: { challenge: "${reg.challenge}", rpId: login.example.com }, key: k1 } } }
+        expect:
+          ok: { status: refused, reason: invalid }
+          events: [{ type: passkey.verify.failed, reason: invalid }]
+      - *start-sign-in
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${auth_id}", user_id: ada, name: null, response: { $webauthn: { create: { challenge: "${auth.challenge}", rp: { id: login.example.com }, user: { id: YWRh } }, key: k2 } } }
+        expect:
+          ok: { status: refused, reason: invalid }
+          events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }]
+
+  - id: identity.passkeys.registration-challenge-is-bound-to-its-user
+    title: A registration started for one user cannot be finished for another
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: bob, name: null, response: { $webauthn: { create: "${reg}", key: k1 } } }
+        expect:
+          ok: { status: refused, reason: invalid }
+          events: [{ type: passkey.registration.failed, user_id: bob, reason: invalid }]
+
+  - id: identity.passkeys.registration-client-data-is-checked
+    title: A registration is refused when its client data names another type, challenge or origin, or a cross-origin frame
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, client_data: { type: webauthn.get } } } }
+        expect:
+          ok: { status: refused, reason: invalid }
+          events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }]
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, client_data: { challenge: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA } } } }
+        expect:
+          ok: { status: refused, reason: invalid }
+          events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }]
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, client_data: { crossOrigin: true } } } }
+        expect:
+          ok: { status: refused, reason: invalid }
+          events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }]
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, rp_id: example.com } } }
+        expect:
+          ok: { status: refused, reason: invalid }
+          events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }]
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [] } }
+
+  - id: identity.passkeys.origin-must-match-exactly
+    title: A sign-in is refused from any origin the relying party does not list exactly
+    configure: *rp
+    steps:
+      - *enroll
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, origin: "https://evil.example.com" } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, origin: "https://login.example.com:8443" } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, origin: "http://login.example.com" } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, origin: "https://LOGIN.example.com" } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, origin: "https://login.example.com." } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, origin: "https://sub.login.example.com" } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - *sign-in
+
+  - id: identity.passkeys.sign-in-client-data-is-checked
+    title: A sign-in is refused when its client data names the registration type, another challenge, or a cross-origin frame, or its authenticator data another relying party
+    configure: *rp
+    steps:
+      - *enroll
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, client_data: { type: webauthn.create } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, client_data: { challenge: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, client_data: { crossOrigin: true } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, rp_id: example.com } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [{ credential_id: "${cred}", last_used_at_ms: null }] } }
+
+  - id: identity.passkeys.flags-are-checked
+    title: A ceremony without user presence, or with backed-up set but backup-eligible clear, is refused
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, flags: { up: false } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }] }
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, flags: { bs: true } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }] }
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, flags: { at: false } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }] }
+      - *enroll
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, flags: { up: false } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, flags: { bs: true } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, flags: { be: true, bs: true } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+
+  - id: identity.passkeys.synced-passkey-records-backup-state
+    title: A backup-eligible passkey is stored as multi-device, and a sign-in records its backed-up state
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, flags: { be: true } } } }
+        capture: { cred: ok.passkey.credential_id }
+        expect:
+          ok: { status: registered, passkey: { multi_device: true, backed_up: false } }
+          events: [{ type: passkey.registered, user_id: ada, credential_id: "${cred}", multi_device: true }]
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, flags: { be: true, bs: true } } } }
+        expect: { ok: { status: verified, passkey: { multi_device: true, backed_up: true } }, events: [{ type: passkey.verify.succeeded, user_id: ada, credential_id: { $credential_id: k1 }, user_verified: true }] }
+
+  - id: identity.passkeys.user-verification-required
+    title: When user verification is required, options ask for it and a ceremony without it is refused
+    configure: *rp-uv-required
+    steps:
+      - <<: *start-registration
+        expect: { ok: { options: { authenticatorSelection: { userVerification: required } } }, events: [] }
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, flags: { uv: false } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }] }
+      - *enroll
+      - <<: *start-sign-in
+        expect: { ok: { options: { userVerification: required } }, events: [] }
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, flags: { uv: false } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+
+  - id: identity.passkeys.user-verification-preferred-reports-it
+    title: When user verification is preferred, a passkey without it registers and signs in, reported as not verified
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, flags: { uv: false } } } }
+        capture: { cred: ok.passkey.credential_id }
+        expect: { ok: { status: registered, user_verified: false }, events: [{ type: passkey.registered, user_id: ada, credential_id: { $credential_id: k1 }, multi_device: false }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, flags: { uv: false } } } }
+        expect:
+          ok: { status: verified, user_verified: false }
+          events: [{ type: passkey.verify.succeeded, user_id: ada, credential_id: "${cred}", user_verified: false }]
+
+  - id: identity.passkeys.signature-and-key-are-checked
+    title: A sign-in with an altered signature or signed by another credential's key is refused and records nothing
+    configure: *rp
+    steps:
+      - *enroll
+      - call: passkeys.start_registration
+        args: { user_id: bob, name: bob@example.com, display_name: null }
+        capture: { reg_b: ok.options, reg_b_id: ok.ceremony_id }
+        expect: { events: [] }
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_b_id}", user_id: bob, name: null, response: { $webauthn: { create: "${reg_b}", key: k2 } } }
+        expect: { ok: { status: registered }, events: [{ type: passkey.registered, user_id: bob, credential_id: { $credential_id: k2 }, multi_device: false }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, signature: altered } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, signature: "key:k2" } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [{ credential_id: "${cred}", last_used_at_ms: null, sign_count: 0 }] } }
+
+  - id: identity.passkeys.user-handle-must-name-the-owner
+    title: A discoverable sign-in whose user handle names another user, or is null, is refused
+    configure: *rp
+    steps:
+      - *enroll
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, user_handle: Ym9i } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, user_handle: null } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+
+  - id: identity.passkeys.passkey-of-another-user-is-refused
+    title: A sign-in for a known user is refused when the response uses another user's passkey
+    configure: *rp
+    steps:
+      - *enroll
+      - call: passkeys.start_registration
+        args: { user_id: bob, name: bob@example.com, display_name: null }
+        capture: { reg_b: ok.options, reg_b_id: ok.ceremony_id }
+        expect: { events: [] }
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_b_id}", user_id: bob, name: null, response: { $webauthn: { create: "${reg_b}", key: k2 } } }
+        expect: { ok: { status: registered }, events: [{ type: passkey.registered, user_id: bob, credential_id: { $credential_id: k2 }, multi_device: false }] }
+      - call: passkeys.start_authentication
+        args: { user_id: bob }
+        capture: { auth: ok.options, auth_id: ok.ceremony_id }
+        expect: { events: [] }
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: bob, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: bob }] }
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [{ credential_id: "${cred}", last_used_at_ms: null }] } }
+
+  - id: identity.passkeys.unknown-credential
+    title: A sign-in with a credential no one registered is refused as an unknown passkey
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, client_data: { type: webauthn.get } } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect:
+          ok: { status: refused, reason: unknown_passkey }
+          events: [{ type: passkey.verify.failed, reason: unknown_passkey }]
+
+  - id: identity.passkeys.credential-id-is-unique
+    title: A credential id already registered to one user cannot be registered again, for that user or another
+    configure: *rp
+    steps:
+      - *enroll
+      - call: passkeys.start_registration
+        args: { user_id: bob, name: bob@example.com, display_name: null }
+        capture: { reg_b: ok.options, reg_b_id: ok.ceremony_id }
+        expect: { events: [] }
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_b_id}", user_id: bob, name: null, response: { $webauthn: { create: "${reg_b}", key: k2, credential_id: "${cred}" } } }
+        expect:
+          ok: { status: refused, reason: duplicate }
+          events: [{ type: passkey.registration.failed, user_id: bob, reason: duplicate }]
+      - call: passkeys.list
+        args: { user_id: bob }
+        expect: { ok: { passkeys: [] } }
+
+  - id: identity.passkeys.sign-count
+    title: A counter that does not grow is refused as a possible clone and leaves the stored counter alone; a growing one is recorded
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, sign_count: 5 } } }
+        capture: { cred: ok.passkey.credential_id }
+        expect: { ok: { status: registered, passkey: { sign_count: 5 } }, events: [{ type: passkey.registered, user_id: ada, credential_id: { $credential_id: k1 }, multi_device: false }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, sign_count: 5 } } }
+        expect:
+          ok: { status: refused, reason: sign_count }
+          events: [{ type: passkey.verify.failed, reason: sign_count, user_id: ada, credential_id: "${cred}" }]
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [{ sign_count: 5, last_used_at_ms: null }] } }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, sign_count: 9 } } }
+        expect: { ok: { status: verified, passkey: { sign_count: 9 } }, events: [{ type: passkey.verify.succeeded, user_id: ada, credential_id: { $credential_id: k1 }, user_verified: true }] }
+
+  - id: identity.passkeys.passkey-limit
+    title: A user at the passkey limit cannot start another registration
+    configure:
+      passkeys: { rp_id: login.example.com, rp_name: Example, origins: ["https://login.example.com"], max_passkeys_per_user: 1 }
+    steps:
+      - *enroll
+      - call: passkeys.start_registration
+        args: { user_id: ada, name: ada@example.com, display_name: Ada }
+        expect: { error: { code: passkey_limit_reached, status: 409 }, events: [] }
+
+  - id: identity.passkeys.algorithms
+    title: A credential with an algorithm the relying party did not offer is refused; RS256 and EdDSA register by default
+    configure:
+      passkeys: { rp_id: login.example.com, rp_name: Example, origins: ["https://login.example.com"], algorithms: [ES256] }
+    steps:
+      - <<: *start-registration
+        expect: { ok: { options: { pubKeyCredParams: [{ type: public-key, alg: -7 }] } }, events: [] }
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, alg: EdDSA } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }] }
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, alg: RS256 } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.registration.failed, user_id: ada, reason: invalid }] }
+
+  - id: identity.passkeys.default-algorithms-sign-in
+    title: EdDSA and RS256 passkeys register and sign in under the default algorithms
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1, alg: EdDSA } } }
+        expect: { ok: { status: registered }, events: [{ type: passkey.registered, user_id: ada, credential_id: { $credential_id: k1 }, multi_device: false }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect: { ok: { status: verified, user_id: ada }, events: [{ type: passkey.verify.succeeded, user_id: ada, credential_id: { $credential_id: k1 }, user_verified: true }] }
+      - call: passkeys.start_registration
+        args: { user_id: bob, name: bob@example.com, display_name: null }
+        capture: { reg_b: ok.options, reg_b_id: ok.ceremony_id }
+        expect: { events: [] }
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_b_id}", user_id: bob, name: null, response: { $webauthn: { create: "${reg_b}", key: k2, alg: RS256 } } }
+        expect: { ok: { status: registered }, events: [{ type: passkey.registered, user_id: bob, credential_id: { $credential_id: k2 }, multi_device: false }] }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k2 } } }
+        expect: { ok: { status: verified, user_id: bob }, events: [{ type: passkey.verify.succeeded, user_id: bob, credential_id: { $credential_id: k2 }, user_verified: true }] }
+
+  - id: identity.passkeys.volunteered-attestation-is-ignored
+    title: An attestation statement the authenticator sends anyway, in any format, is ignored and the passkey is stored unattested
+    configure: *rp
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args:
+          ceremony_id: "${reg_id}"
+          user_id: ada
+          name: null
+          response: { $webauthn: { create: "${reg}", key: k1, attestation: { fmt: packed, att_stmt: { alg: -7, sig: { $bytes: "3006020101020101" }, x5c: [{ $bytes: "3000" }] } } } }
+        expect: { ok: { status: registered, passkey: { aaguid: 00000000-0000-0000-0000-000000000000 } }, events: [{ type: passkey.registered, user_id: ada, credential_id: { $credential_id: k1 }, multi_device: false }] }
+      - call: passkeys.start_registration
+        args: { user_id: bob, name: bob@example.com, display_name: null }
+        capture: { reg: ok.options, reg_id: ok.ceremony_id }
+        expect: { events: [] }
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: bob, name: null, response: { $webauthn: { create: "${reg}", key: k2, attestation: { fmt: fido-u2f, att_stmt: { sig: { $bytes: "00" }, x5c: [{ $bytes: "00" }] } } } } }
+        expect: { ok: { status: registered }, events: [{ type: passkey.registered, user_id: bob, credential_id: { $credential_id: k2 }, multi_device: false }] }
+      - call: passkeys.start_registration
+        args: { user_id: cy, name: cy@example.com, display_name: null }
+        capture: { reg: ok.options, reg_id: ok.ceremony_id }
+        expect: { events: [] }
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: cy, name: null, response: { $webauthn: { create: "${reg}", key: k3, attestation: { fmt: tpm, att_stmt: { ver: "2.0" } } } } }
+        expect: { ok: { status: registered }, events: [{ type: passkey.registered, user_id: cy, credential_id: { $credential_id: k3 }, multi_device: false }] }
+
+  - id: identity.passkeys.rename-and-remove
+    title: Only the owner can rename or remove a passkey; the name is trimmed and an empty one becomes the default
+    configure: *rp
+    steps:
+      - *enroll
+      - call: passkeys.rename
+        args: { user_id: bob, credential_id: "${cred}", name: Stolen }
+        expect: { ok: { renamed: false }, events: [] }
+      - call: passkeys.rename
+        args: { user_id: ada, credential_id: "${cred}", name: "  Laptop  " }
+        expect:
+          ok: { renamed: true }
+          events: [{ type: passkey.renamed, user_id: ada, credential_id: "${cred}" }]
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [{ name: Laptop }] } }
+      - call: passkeys.rename
+        args: { user_id: ada, credential_id: "${cred}", name: "   " }
+        expect: { ok: { renamed: true }, events: [{ type: passkey.renamed, user_id: ada, credential_id: { $credential_id: k1 } }] }
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [{ name: Passkey }] } }
+      - call: passkeys.remove
+        args: { user_id: bob, credential_id: "${cred}" }
+        expect: { ok: { removed: false }, events: [] }
+      - call: passkeys.remove
+        args: { user_id: ada, credential_id: "${cred}" }
+        expect:
+          ok: { removed: true }
+          events: [{ type: passkey.removed, user_id: ada, credential_id: "${cred}" }]
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [] } }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect: { ok: { status: refused, reason: unknown_passkey }, events: [{ type: passkey.verify.failed, reason: unknown_passkey, credential_id: { $credential_id: k1 } }] }
+
+  - id: identity.passkeys.store-faults-fail-closed
+    title: A failing passkey or challenge store fails the call and stores or signs in nothing
+    configure:
+      <<: *rp
+      faults: { passkey_store.add: { plain: true, times: 1 } }
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args: { ceremony_id: "${reg_id}", user_id: ada, name: null, response: { $webauthn: { create: "${reg}", key: k1 } } }
+        expect: { error: { code: unexpected }, events: [] }
+      - *enroll
+      - *start-sign-in
+      - faults: { challenge_store.take: { plain: true } }
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: { passkey_store.record_use: { plain: true } }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: { challenge_store.put: { plain: true } }
+      - call: passkeys.start_authentication
+        args: { user_id: null }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: { passkey_store.list: { plain: true } }
+      - call: passkeys.start_registration
+        args: { user_id: bob, name: bob@example.com, display_name: null }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: { passkey_store.find: { plain: true } }
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1 } } }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: { passkey_store.rename: { plain: true } }
+      - call: passkeys.rename
+        args: { user_id: ada, credential_id: "${cred}", name: X }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: { passkey_store.remove: { plain: true } }
+      - call: passkeys.remove
+        args: { user_id: ada, credential_id: "${cred}" }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: {}
+      - call: passkeys.list
+        args: { user_id: ada }
+        expect: { ok: { passkeys: [{ credential_id: "${cred}", last_used_at_ms: null, name: Passkey }] } }

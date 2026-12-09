@@ -28,10 +28,11 @@
 //! `IdentityService::request_sign_in_link`,
 //! `IdentityService::consume_sign_in_link`,
 //! `IdentityService::request_sign_in_code`,
-//! `IdentityService::verify_sign_in_code`, and the `external` ops' exports
-//! listed in the `external` module.
+//! `IdentityService::verify_sign_in_code`, and the `external` and
+//! `passkeys` ops' exports listed in those modules.
 
 mod external;
+mod passkeys;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -123,6 +124,13 @@ const OPS: &[&str] = &[
     "external.start",
     "external.finish",
     "external.alter_transient",
+    "passkeys.start_registration",
+    "passkeys.finish_registration",
+    "passkeys.start_authentication",
+    "passkeys.finish_authentication",
+    "passkeys.list",
+    "passkeys.rename",
+    "passkeys.remove",
 ];
 
 /// Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info`
@@ -168,6 +176,22 @@ const OP_ARGS: &[(&str, &[&str])] = &[
     ("external.start", &["redirect_uri", "scopes", "prompt"]),
     ("external.finish", &["params", "transient"]),
     ("external.alter_transient", &["transient", "set"]),
+    (
+        "passkeys.start_registration",
+        &["user_id", "name", "display_name"],
+    ),
+    (
+        "passkeys.finish_registration",
+        &["ceremony_id", "user_id", "response", "name"],
+    ),
+    ("passkeys.start_authentication", &["user_id"]),
+    (
+        "passkeys.finish_authentication",
+        &["ceremony_id", "response", "user_id"],
+    ),
+    ("passkeys.list", &["user_id"]),
+    ("passkeys.rename", &["user_id", "credential_id", "name"]),
+    ("passkeys.remove", &["user_id", "credential_id"]),
 ];
 
 /// Names a missing or extra argument, so a scenario mistake is a 400, never
@@ -249,6 +273,14 @@ const FAULT_POINTS: &[&str] = &[
     "mfa_store.spend_recovery",
     "mfa_store.disable",
     "mfa_store.get",
+    "passkey_store.list",
+    "passkey_store.find",
+    "passkey_store.add",
+    "passkey_store.record_use",
+    "passkey_store.rename",
+    "passkey_store.remove",
+    "challenge_store.put",
+    "challenge_store.take",
 ];
 
 /// Refuses a fault at a point the harness does not wrap, a `before` call to
@@ -527,6 +559,7 @@ struct Config {
     mfa: Option<MfaConfig>,
     mail: Option<MailConfig>,
     external: Option<external::ExternalConfig>,
+    passkeys: Option<passkeys::PasskeysConfig>,
     #[serde(default)]
     faults: HashMap<String, Fault>,
 }
@@ -995,6 +1028,13 @@ impl Harness {
             mfa = mfa.with_rate_limiter(limiter(limit));
         }
 
+        let passkeys = config
+            .passkeys
+            .map(|passkeys| {
+                let limit = passkeys.rate_limit.map(limiter);
+                passkeys::build(passkeys, Arc::clone(&clock), &Arc::downgrade(self), limit)
+            })
+            .transpose()?;
         let external = config
             .external
             .map(|external| external::build(external, clock, Arc::clone(&self.unmapped)))
@@ -1010,6 +1050,7 @@ impl Harness {
             mfa,
             mfa_store,
             external,
+            passkeys,
         })
     }
 }
@@ -1025,6 +1066,7 @@ struct State {
     mfa: MfaService,
     mfa_store: Arc<MemoryMfaStore>,
     external: Option<external::ExternalState>,
+    passkeys: Option<passkeys::PasskeysState>,
 }
 
 fn identity_error(code: &str) -> IdentityError {
@@ -1720,6 +1762,9 @@ fn codes_json(codes: &[udibo_oauth2::secret::SecretString]) -> Value {
 
 async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
     if let Some(result) = external::run(state.external.as_ref(), op, raw.clone()).await {
+        return result;
+    }
+    if let Some(result) = passkeys::run(state.passkeys.as_ref(), op, raw.clone()).await {
         return result;
     }
     match op {

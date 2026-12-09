@@ -457,6 +457,102 @@ ops:
     result: [transient]
     exports: { typescript: [], rust: [], go: [], python: [], java: [] }
 
+  passkeys.start_registration:
+    exact_events: true
+    summary: >-
+      Begin adding a passkey for a user under the configured relying party:
+      a ceremony id and the WebAuthn creation options as the library built
+      them (PublicKeyCredentialCreationOptionsJSON, binary members as
+      base64url). `display_name` may be null for the name.
+    args: [user_id, name, display_name]
+    result: [ceremony_id, options]
+    exports:
+      typescript: [PasskeyService.startRegistration]
+      rust: [PasskeyService::start_registration]
+      go: [Service.BeginRegistration]
+      python: [PasskeyService.start_registration]
+      java: [PasskeyService.startRegistration]
+  passkeys.finish_registration:
+    exact_events: true
+    summary: >-
+      Verify a registration response and store the passkey. `name` may be
+      null for the default. A refusal the library returns (or, in Go, its
+      sentinel error) is the `refused` status with the library's reason.
+    args: [ceremony_id, user_id, response, name]
+    result: []
+    outcomes:
+      registered: [passkey, user_verified]
+      refused: [reason]
+    exports:
+      typescript: [PasskeyService.finishRegistration]
+      rust: [PasskeyService::finish_registration]
+      go: [Service.FinishRegistration]
+      python: [PasskeyService.finish_registration]
+      java: [PasskeyService.finishRegistration]
+  passkeys.start_authentication:
+    exact_events: true
+    summary: >-
+      Begin a passkey sign-in: a ceremony id and the WebAuthn request options
+      as the library built them. `user_id` null starts a discoverable
+      sign-in.
+    args: [user_id]
+    result: [ceremony_id, options]
+    exports:
+      typescript: [PasskeyService.startAuthentication]
+      rust: [PasskeyService::start_authentication]
+      go: [Service.BeginAuthentication]
+      python: [PasskeyService.start_authentication]
+      java: [PasskeyService.startAuthentication]
+  passkeys.finish_authentication:
+    exact_events: true
+    summary: >-
+      Verify a sign-in response. `user_id` null lets the response name the
+      account. A refusal is the `refused` status with the library's reason.
+    args: [ceremony_id, response, user_id]
+    result: []
+    outcomes:
+      verified: [user_id, passkey, user_verified]
+      refused: [reason]
+    exports:
+      typescript: [PasskeyService.finishAuthentication]
+      rust: [PasskeyService::finish_authentication]
+      go: [Service.FinishAuthentication]
+      python: [PasskeyService.finish_authentication]
+      java: [PasskeyService.finishAuthentication]
+  passkeys.list:
+    summary: >-
+      The user's passkeys under the configured relying party, oldest first.
+    args: [user_id]
+    result: [passkeys]
+    exports:
+      typescript: [PasskeyService.listPasskeys]
+      rust: [PasskeyService::list_passkeys]
+      go: [Service.List]
+      python: [PasskeyService.list_passkeys]
+      java: [PasskeyService.listPasskeys]
+  passkeys.rename:
+    exact_events: true
+    summary: Rename one of the user's passkeys; `renamed` is false when it is not theirs.
+    args: [user_id, credential_id, name]
+    result: [renamed]
+    exports:
+      typescript: [PasskeyService.renamePasskey]
+      rust: [PasskeyService::rename_passkey]
+      go: [Service.Rename]
+      python: [PasskeyService.rename_passkey]
+      java: [PasskeyService.renamePasskey]
+  passkeys.remove:
+    exact_events: true
+    summary: Remove one of the user's passkeys; `removed` is false when it is not theirs.
+    args: [user_id, credential_id]
+    result: [removed]
+    exports:
+      typescript: [PasskeyService.removePasskey]
+      rust: [PasskeyService::remove_passkey]
+      go: [Service.Remove]
+      python: [PasskeyService.remove_passkey]
+      java: [PasskeyService.removePasskey]
+
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without
 # optional values serialises its documented absent value (Go's zero value) as
@@ -500,6 +596,14 @@ fault_points:
   - mfa_store.spend_recovery
   - mfa_store.disable
   - mfa_store.get
+  - passkey_store.list
+  - passkey_store.find
+  - passkey_store.add
+  - passkey_store.record_use
+  - passkey_store.rename
+  - passkey_store.remove
+  - challenge_store.put
+  - challenge_store.take
 
 # The identity error codes a library may answer, besides `unexpected`. An
 # `error:` fault must use one of these: a harness answers 400 to any other
@@ -567,6 +671,13 @@ events:
   password.upgraded: { fields: [user_id, verifier_id] }
   credential_mint.failed: { fields: [flow, error] }
   delivery.failed: { fields: [hook, invalidated, error] }
+  passkey.registered: { fields: [user_id, credential_id, multi_device] }
+  passkey.registration.failed: { fields: [user_id, reason] }
+  passkey.verify.succeeded: { fields: [user_id, credential_id, user_verified] }
+  passkey.verify.failed: { fields: [reason], optional: [user_id, credential_id] }
+  passkey.verify.rate_limited: { fields: [retry_after_ms, enforced], optional: [user_id, credential_id] }
+  passkey.renamed: { fields: [user_id, credential_id] }
+  passkey.removed: { fields: [user_id, credential_id] }
 
 # What a delivery hook received, by kind, renamed only (HARNESS.md, "The
 # outbox"). The harness configures no base URL, so no entry carries a link.
@@ -576,3 +687,9 @@ outbox:
   account_unlock: { fields: [to, user_id, token, expires_at_ms] }
   sign_in_link: { fields: [to, user_id, token, expires_at_ms, binding] }
   sign_in_code: { fields: [to, user_id, code, expires_at_ms] }
+
+# Objects inside results, each with its exact fields. Every `passkey` and
+# every entry of `passkeys` in an ok result must carry exactly these. Times
+# are epoch milliseconds; `last_used_at_ms` is null before the first sign-in.
+objects:
+  passkey: [credential_id, user_id, rp_id, sign_count, transports, aaguid, multi_device, backed_up, name, created_at_ms, last_used_at_ms]

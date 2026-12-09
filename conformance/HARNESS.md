@@ -568,6 +568,46 @@ token request's `code_verifier` must match a `code_challenge` an
 client secret and every token the fakes issued. The harness keeps a transient
 only in the library's stored form and answers a handle to it.
 
+### Passkeys
+
+`configure.passkeys` (`rp_id`, `rp_name`, `origins`, `top_origins`?,
+`user_verification`? (`preferred` or `required`), `max_passkeys_per_user`?,
+`challenge_ttl_ms`?, `algorithms`? (names such as `ES256`), `rate_limit`?,
+`log_only`?) builds the library's passkey service over a memory passkey store
+and challenge store the harness wraps (`passkey_store.{list, find, add,
+record_use, rename, remove}`, `challenge_store.{put, take}`), on the harness
+clock, for that one relying party. Every `passkeys.*` op uses it; Go binds
+each ceremony to one fixed harness session.
+
+`passkeys.start_*` answer the options exactly as the library built them, in
+their WebAuthn JSON form (binary members base64url), so scenarios check the
+library's own options. A `passkey` (in `finish_*` and each entry of
+`passkeys.list`) carries exactly the fields under `objects.passkey` in
+`identity-ops.yaml`; the public key is not answered. A refusal the library
+returns, or in Go a sentinel error, is `{ status: refused, reason }` with the
+library's reason; any other error is an error answer.
+
+The runner holds a software WebAuthn authenticator
+(`runner/src/webauthn.ts`) that encodes CBOR, COSE keys, authenticator data
+and client data itself over `node:crypto`, importing nothing from a library
+under test. In call arguments, `{ $webauthn: { create: <creation options>,
+key: <name>, ... } }` becomes a registration response to those options and
+keeps the new credential under `key`; `{ $webauthn: { get: <request
+options>, key: <name>, ... } }` becomes that credential's sign-in response;
+`{ $credential_id: <name> }` becomes its credential id. Each override changes
+one thing: `origin` (the first configured origin by default), `rp_id` (hashed
+into the authenticator data), `flags` (`up`, `uv`, `be`, `bs`, `at`, `ed`),
+`sign_count` (`0` at registration; a sign-in repeats `0` or adds one by
+default), `client_data` (members to set, `null` removes one),
+`client_data_json` (the exact text), `extensions_hex` and `trailing_hex`
+(bytes appended to the authenticator data), `response_id`, and for `create`
+`alg` (`ES256` by default, `EdDSA`, `RS256`), `credential_id`,
+`attestation` (`{ fmt, att_stmt }`, `{ $bytes: <hex> }` for a byte string),
+`transports` and `cose_key`, and for `get` `signature` (`altered`, or
+`key:<name>` to sign with another credential) and `user_handle` (base64url
+or null). The positive ceremonies it builds are held to the independent
+cases in `vectors/passkey-ceremonies.json` by each language's vector test.
+
 An op whose library a language has not built yet lists that language under
 `pending` in `identity-ops.yaml`, with the reason. That harness does not serve
 the op, and every scenario that calls it is skipped for that language (and

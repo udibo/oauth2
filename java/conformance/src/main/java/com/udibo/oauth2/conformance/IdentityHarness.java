@@ -107,7 +107,15 @@ public final class IdentityHarness {
           "mfa_store.advance",
           "mfa_store.spend_recovery",
           "mfa_store.disable",
-          "mfa_store.get");
+          "mfa_store.get",
+          "passkey_store.list",
+          "passkey_store.find",
+          "passkey_store.add",
+          "passkey_store.record_use",
+          "passkey_store.rename",
+          "passkey_store.remove",
+          "challenge_store.put",
+          "challenge_store.take");
 
   /** The identity error codes an error fault may name ({@code identity-ops.yaml}). */
   static final List<String> ERROR_CODES =
@@ -144,8 +152,11 @@ public final class IdentityHarness {
                   "mfa",
                   "mail",
                   "external",
+                  "passkeys",
                   "faults")),
           Map.entry("external", IdentityHarnessExternal.CONFIG_KEYS),
+          Map.entry("passkeys", IdentityHarnessPasskeys.CONFIG_KEYS),
+          Map.entry("passkeys.rate_limit", Set.of("limit", "window_ms")),
           Map.entry("mail", Set.of("codes")),
           Map.entry("mail.codes", Set.of("digits", "ttl_ms", "max_attempts")),
           Map.entry("resolver", Set.of("returns", "password", "login")),
@@ -1057,6 +1068,7 @@ public final class IdentityHarness {
     final IdentityService<IdentityHarnessUsers.User> service;
     final MfaService mfa;
     final IdentityHarnessExternal.@Nullable ExternalState external;
+    final IdentityHarnessPasskeys.@Nullable PasskeysState passkeys;
 
     State(IdentityHarness harness, Map<String, @Nullable Object> config) {
       this.harness = harness;
@@ -1207,6 +1219,20 @@ public final class IdentityHarness {
           externalConfig == null
               ? null
               : IdentityHarnessExternal.build(externalConfig, clock, harness::unmapped);
+
+      Map<String, @Nullable Object> passkeyConfig = section(config, "passkeys");
+      if (passkeyConfig == null) {
+        passkeys = null;
+      } else {
+        Map<String, @Nullable Object> passkeyLimit = section(passkeyConfig, "rate_limit");
+        passkeys =
+            IdentityHarnessPasskeys.build(
+                passkeyConfig,
+                clock,
+                hit,
+                harness::emit,
+                passkeyLimit == null ? null : limiter(rateStore, passkeyLimit, clock));
+      }
     }
 
     private static DefaultRateLimiter limiter(

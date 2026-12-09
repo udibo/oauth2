@@ -12,10 +12,10 @@ import { base32Decode, totpCode } from "./totp.ts";
 const REPO = join(SUITE_ROOT, "..");
 const HARNESS_SOURCES: Record<string, string[]> = {
   typescript: ["typescript/conformance/identity-harness.ts"],
-  rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs", "rust/crates/udibo-oauth2-conformance/src/identity/external.rs"],
-  go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go", "go/internal/identityharness/external.go"],
+  rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs", "rust/crates/udibo-oauth2-conformance/src/identity/external.rs", "rust/crates/udibo-oauth2-conformance/src/identity/passkeys.rs"],
+  go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go", "go/internal/identityharness/external.go", "go/internal/identityharness/passkeys.go"],
   python: ["python/conformance/identity_harness.py"],
-  java: ["java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarness.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessOps.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessExternal.java"],
+  java: ["java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarness.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessOps.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessExternal.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessPasskeys.java"],
 };
 
 describe("the runner's TOTP", () => {

@@ -21,6 +21,7 @@ import (
 
 	"github.com/udibo/oauth2/go/identity"
 	"github.com/udibo/oauth2/go/identity/external"
+	"github.com/udibo/oauth2/go/identity/passkey"
 )
 
 const startMS = 1_000_000_000_000
@@ -68,6 +69,9 @@ var faultPoints = []string{
 	"delivery.send",
 	"mfa_store.confirm", "mfa_store.rotate_recovery", "mfa_store.advance",
 	"mfa_store.spend_recovery", "mfa_store.disable", "mfa_store.get",
+	"passkey_store.list", "passkey_store.find", "passkey_store.add",
+	"passkey_store.record_use", "passkey_store.rename", "passkey_store.remove",
+	"challenge_store.put", "challenge_store.take",
 }
 
 // errorCodes are the identity error codes an error fault may name
@@ -191,6 +195,7 @@ type config struct {
 	MFA      *mfaConfig        `json:"mfa"`
 	Mail     *mailConfig       `json:"mail"`
 	External *externalConfig   `json:"external"`
+	Passkeys *passkeysConfig   `json:"passkeys"`
 	Faults   map[string]*fault `json:"faults"`
 }
 
@@ -255,17 +260,19 @@ type mfaConfig struct {
 
 // state is one configured harness: services over fault-injecting stores.
 type state struct {
-	h        *Handler
-	service  *identity.Service[profile, user]
-	users    *users
-	lockout  identity.AccountLockout
-	locks    *identity.MemoryLockoutStore
-	limiter  identity.RateLimiter
-	rates    *identity.MemoryRateLimitStore
-	mfa      *identity.MFAService
-	mfaStore *identity.MemoryMFAStore
-	tokens   *identity.MemoryTokenFlowStore
-	external *externalState
+	h           *Handler
+	service     *identity.Service[profile, user]
+	users       *users
+	lockout     identity.AccountLockout
+	locks       *identity.MemoryLockoutStore
+	limiter     identity.RateLimiter
+	rates       *identity.MemoryRateLimitStore
+	mfa         *identity.MFAService
+	mfaStore    *identity.MemoryMFAStore
+	tokens      *identity.MemoryTokenFlowStore
+	external    *externalState
+	passkeys    *passkey.Service
+	passkeyRPID string
 }
 
 // Handler is the identity harness. Construct it with New.
@@ -796,6 +803,12 @@ func (h *Handler) build(c config) (*state, error) {
 		if st.external, err = h.buildExternal(c.External); err != nil {
 			return nil, err
 		}
+	}
+	if c.Passkeys != nil {
+		if st.passkeys, err = h.buildPasskeys(st, c.Passkeys, limiter); err != nil {
+			return nil, err
+		}
+		st.passkeyRPID = c.Passkeys.RPID
 	}
 	return st, nil
 }

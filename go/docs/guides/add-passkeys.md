@@ -152,7 +152,7 @@ The default is Ed25519, ES256 and RS256, which every current authenticator suppo
 
 ## Use a passkey as the second factor
 
-After the first factor, start the authentication for that user (`BeginAuthentication` with their ID) and finish it with the same ID. Only that user's passkeys are offered, and anyone else's passkey is refused. The pending sign-in rules from [Add MFA](add-mfa.md#the-challenge-one-gate-for-every-sign-in-path) apply: no session until the second factor passes.
+After the first factor, start the authentication for that user (`BeginAuthentication` with their ID) and finish it with the same ID. Only that user's passkeys are offered, and anyone else's passkey is refused. A user with no passkey for this relying party gets `passkey.ErrNotRegistered` (an `identity.AccountError` with code `passkey_not_registered`), so offer another second factor instead. The pending sign-in rules from [Add MFA](add-mfa.md#the-challenge-one-gate-for-every-sign-in-path) apply: no session until the second factor passes.
 
 ## Let users manage their passkeys
 
