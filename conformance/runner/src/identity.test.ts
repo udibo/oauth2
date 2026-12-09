@@ -14,6 +14,7 @@ const HARNESS_SOURCES: Record<string, string[]> = {
   typescript: ["typescript/conformance/identity-harness.ts"],
   rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs"],
   go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go"],
+  python: ["python/conformance/identity_harness.py"],
 };
 
 describe("the runner's TOTP", () => {
