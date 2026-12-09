@@ -30,9 +30,9 @@ from udibo.oauth2.server.authorization_server import (
     EndSessionContext,
     EndSessionResult,
     HandleConsent,
+    OidcUserClaims,
     ResolvedEndpoints,
     RotatedOutRevocationEvent,
-    UserInfoClaims,
 )
 from udibo.oauth2.server.authorization_services import (
     AuthorizationServerServices,
@@ -262,6 +262,7 @@ __all__ = [
     "JwtAccessTokenClaims",
     "LocalAuthServerTransport",
     "MemoryDpopReplayStore",
+    "OidcUserClaims",
     "PasswordGrant",
     "PresentedClientCredentials",
     "RedirectUriPatternRule",
@@ -297,7 +298,6 @@ __all__ = [
     "TokenTypeHint",
     "UserClaims",
     "UserCodeKey",
-    "UserInfoClaims",
     "UserService",
     "accept_scope",
     "authenticate_client_credentials",

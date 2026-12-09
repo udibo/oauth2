@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from udibo.oauth2 import Client, Token, User
+from udibo.oauth2.errors import InvalidDpopProofError
 from udibo.oauth2.http import Request
 from udibo.oauth2.models import TokenConfirmation
 from udibo.oauth2.server import (
@@ -46,7 +47,7 @@ from ._server_fixtures import (
     header,
     returning,
 )
-from .test_dpop_proof import NOW, ProofKey, create_proof, generate_proof_key
+from .test_dpop_proof import NOW, ProofKey, ath, create_proof, generate_proof_key
 
 ISSUER = "https://auth.example.com"
 HTU = f"{ISSUER}/token"
@@ -546,3 +547,59 @@ async def test_advertises_es256_proofs_in_metadata_only_when_dpop_is_configured(
     configured = await metadata(DpopOptions(replay_store=MemoryDpopReplayStore()))
     assert configured["dpop_signing_alg_values_supported"] == ["ES256"]
     assert "dpop_signing_alg_values_supported" not in await metadata(None)
+
+
+class TestDpopAtTheAuthorizationServer:
+    @staticmethod
+    async def issue_bound_token() -> tuple[Setup, ProofKey, str]:
+        s = await setup(signing_keys=StaticSigningKeyProvider([generate_signing_key()]))
+        key = generate_proof_key()
+        response = await s.post({**PASSWORD, "scope": "openid"}, APP, key)
+        assert response.body["token_type"] == "DPoP"
+        return s, key, response.body["access_token"]
+
+    @staticmethod
+    def bound_request(
+        key: ProofKey, access_token: str, url: str, htu: str, scheme: str = "DPoP"
+    ) -> Request:
+        proof = create_proof(key, {"htm": "GET", "htu": htu, "ath": ath(access_token)})
+        return get_request(url, {"authorization": f"{scheme} {access_token}", "dpop": proof})
+
+    async def test_accepts_a_bound_token_at_userinfo_with_a_proof_naming_the_userinfo_url(
+        self,
+    ) -> None:
+        s, key, token = await self.issue_bound_token()
+        response = await s.server.handle_userinfo_request(
+            self.bound_request(key, token, "http://localhost/userinfo", f"{ISSUER}/userinfo")
+        )
+        assert response.status == 200
+        assert body_of(response)["sub"] == USER.id
+
+    @pytest.mark.parametrize("htu", [HTU, f"{ISSUER}/api/orders", "http://localhost/userinfo"])
+    async def test_refuses_a_proof_at_userinfo_naming_another_url(self, htu: str) -> None:
+        s, key, token = await self.issue_bound_token()
+        response = await s.server.handle_userinfo_request(
+            self.bound_request(key, token, "http://localhost/userinfo", htu)
+        )
+        assert response.status == 401
+        assert "DPoP" in (header(response, "www-authenticate") or "")
+
+    async def test_refuses_a_bound_token_sent_with_the_bearer_scheme_at_userinfo(self) -> None:
+        s, key, token = await self.issue_bound_token()
+        response = await s.server.handle_userinfo_request(
+            self.bound_request(key, token, f"{ISSUER}/userinfo", f"{ISSUER}/userinfo", "Bearer")
+        )
+        assert response.status == 401
+
+    async def test_binds_a_proof_on_a_protected_route_to_that_route_not_userinfo(self) -> None:
+        s, key, token = await self.issue_bound_token()
+        route = f"{ISSUER}/api/orders"
+        authenticated = await s.server.resource_server.authenticate(
+            self.bound_request(key, token, route, route)
+        )
+        assert authenticated.user is not None
+        assert authenticated.user.id == USER.id
+        with pytest.raises(InvalidDpopProofError, match="DPoP proof htu does not match"):
+            await s.server.resource_server.authenticate(
+                self.bound_request(key, token, route, f"{ISSUER}/userinfo")
+            )

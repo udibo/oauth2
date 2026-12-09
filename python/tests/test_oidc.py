@@ -886,6 +886,86 @@ class TestRpInitiatedLogout:
         assert response.status == 204
         assert setup.calls[0].subject is None
 
+    async def test_ignores_a_hint_whose_typ_is_null(self) -> None:
+        setup = await create_logout_server()
+        token = hint(setup.signing_key, {"typ": None}, exp=NOW + 3600)
+        await setup.server.handle_end_session_request(logout({"id_token_hint": token}))
+        assert [call.subject for call in setup.calls] == [None]
+
+    @pytest.mark.parametrize("override", [{"alg": "none"}, {"alg": "HS256"}, {"kid": "unknown"}])
+    async def test_ignores_a_hint_whose_header_names_another_alg_or_an_unknown_kid(
+        self, override: dict[str, object]
+    ) -> None:
+        setup = await create_logout_server()
+        token = hint(setup.signing_key, override, exp=NOW + 3600)
+        response = await setup.server.handle_end_session_request(
+            logout({"id_token_hint": token, "post_logout_redirect_uri": POST_LOGOUT})
+        )
+        assert response.status == 204
+        assert [call.subject for call in setup.calls] == [None]
+
+    @pytest.mark.parametrize(
+        "requested",
+        [
+            f"{POST_LOGOUT}/",
+            f"{POST_LOGOUT}?next=1",
+            POST_LOGOUT.replace("https://", "https://EXTRA."),
+            POST_LOGOUT.upper(),
+            f"{POST_LOGOUT}/extra",
+        ],
+    )
+    async def test_does_not_redirect_to_a_near_miss_post_logout_redirect_uri(
+        self, requested: str
+    ) -> None:
+        setup = await create_logout_server(end_session=returning(EndSessionResult(fallback="/out")))
+        response = await setup.server.handle_end_session_request(
+            logout({"client_id": "client-1", "post_logout_redirect_uri": requested, "state": "xyz"})
+        )
+        assert response.status == 302
+        assert header(response, "location") == "/out"
+
+    async def test_accepts_a_client_id_naming_the_hints_second_audience(self) -> None:
+        setup = await create_logout_server()
+        token = hint(setup.signing_key, aud=["client-2", "client-1"], exp=NOW + 3600)
+        response = await setup.server.handle_end_session_request(
+            logout(
+                {
+                    "client_id": "client-1",
+                    "id_token_hint": token,
+                    "post_logout_redirect_uri": POST_LOGOUT,
+                }
+            )
+        )
+        assert response.status == 302
+        assert setup.calls[0].subject == TEST_USER.id
+
+    async def test_takes_the_client_id_of_a_logout_whose_hint_names_no_audience(self) -> None:
+        setup = await create_logout_server()
+        token = sign_jwt(setup.signing_key, {"iss": ISSUER, "sub": TEST_USER.id, "exp": NOW})
+        response = await setup.server.handle_end_session_request(
+            logout(
+                {
+                    "client_id": "client-1",
+                    "id_token_hint": token,
+                    "post_logout_redirect_uri": POST_LOGOUT,
+                }
+            )
+        )
+        assert response.status == 302
+        client = setup.calls[0].client
+        assert client is not None
+        assert client.id == "client-1"
+        assert setup.calls[0].subject == TEST_USER.id
+
+    def test_normalizes_end_session_result_headers_into_lowercase_pairs(self) -> None:
+        result = EndSessionResult(headers={"Set-Cookie": "session=; Max-Age=0"})
+        assert result.headers == (("set-cookie", "session=; Max-Age=0"),)
+        assert hash(result) == hash(
+            EndSessionResult(headers=[("SET-COOKIE", "session=; Max-Age=0")])
+        )
+        with pytest.raises(ValueError, match="control character"):
+            EndSessionResult(headers={"Set-Cookie": "a\r\nLocation: https://evil.example"})
+
     async def test_is_404_and_unadvertised_until_the_app_wires_end_session(self) -> None:
         wired = await create_logout_server()
         without = create_server(signing_keys=StaticSigningKeyProvider([generate_signing_key()]))

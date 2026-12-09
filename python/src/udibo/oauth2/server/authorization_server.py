@@ -146,9 +146,9 @@ __all__ = [
     "EndSessionContext",
     "EndSessionResult",
     "HandleConsent",
+    "OidcUserClaims",
     "ResolvedEndpoints",
     "RotatedOutRevocationEvent",
-    "UserInfoClaims",
 ]
 
 _LOGGER: Final = logging.getLogger("udibo.oauth2.server")
@@ -384,15 +384,25 @@ class EndSessionResult:
         refused: Do not redirect to the ``post_logout_redirect_uri``, and
             drop ``headers``; ``fallback`` still applies.
         headers: Extra response headers, such as ``Set-Cookie`` clearing
-            the session.
+            the session: pairs or a mapping, kept as lowercase pairs.
         fallback: Where to redirect when no registered
             ``post_logout_redirect_uri`` applies; a 204 answers otherwise.
+            The server does not validate it, so it must come from the app's
+            configuration, never from request data.
+
+    Raises:
+        TypeError: When a header name or value is not a ``str``.
+        ValueError: When a header name or value is not valid HTTP.
 
     """
 
     refused: bool = False
     headers: HeadersInput = ()
     fallback: str | None = None
+
+    def __post_init__(self) -> None:
+        """Normalize the headers into lowercase pairs so the result stays immutable."""
+        object.__setattr__(self, "headers", normalize_headers(self.headers))
 
 
 class EndSession(Protocol[ClientT]):
@@ -405,7 +415,7 @@ class EndSession(Protocol[ClientT]):
         ...
 
 
-class UserInfoClaims(Protocol[_UserT_contra]):
+class OidcUserClaims(Protocol[_UserT_contra]):
     """Extra OpenID Connect claims for the ID token and UserInfo: plain or coroutine function.
 
     ``sub`` always comes from the user.
@@ -536,10 +546,10 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         claims_supported: Sequence[str] | None = None,
         discovery_cache_control: str = DEFAULT_DISCOVERY_CACHE_CONTROL,
         signing_keys: SigningKeyProvider | None = None,
-        max_id_token_bytes: float = DEFAULT_MAX_ID_TOKEN_BYTES,
+        max_id_token_bytes: int | float = DEFAULT_MAX_ID_TOKEN_BYTES,
         require_oidc: bool = False,
         end_session: EndSession[ClientT] | None = None,
-        user_claims: UserInfoClaims[UserT] | None = None,
+        user_claims: OidcUserClaims[UserT] | None = None,
         acr_values_supported: Sequence[str] | None = None,
         introspection_claims: Callable[
             [Token[ClientT, UserT]], Mapping[str, object] | Awaitable[Mapping[str, object]]
@@ -1964,7 +1974,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         resolve_context: Callable[[], Awaitable[AuthorizationServerContext[ClientT, UserT]]],
     ) -> _IdTokenHint | None:
         header = _jwt_header(id_token_hint)
-        if header is None or not _is_id_token_type(header.get("typ")):
+        if header is None or ("typ" in header and not _is_id_token_type(header["typ"])):
             return None
         public_jwk = await self._hint_verification_key(header.get("kid"))
         if public_jwk is None:
@@ -2066,7 +2076,7 @@ def _check_oidc_options(
         raise ValueError(
             "require_oidc is set but no signing_keys provider was configured, so OpenID "
             "Connect issuance is off: this server would mint no id_token and answer 404 "
-            "from /.well-known/openid-configuration, /jwks and /userinfo. Load the signing "
+            "from /.well-known/openid-configuration and /jwks. Load the signing "
             "key (import_signing_key_jwk) and pass it as signing_keys, or unset "
             "require_oidc if this server is plain OAuth 2.0"
         )
@@ -2108,7 +2118,7 @@ def _jwt_header(jwt: str) -> dict[str, object] | None:
 
 
 def _is_id_token_type(typ: object) -> bool:
-    return typ is None or (isinstance(typ, str) and typ.lower() == "jwt")
+    return isinstance(typ, str) and typ.lower() == "jwt"
 
 
 def _post_logout_redirect(client: Client | None, params: _EndSessionParameters) -> str | None:
