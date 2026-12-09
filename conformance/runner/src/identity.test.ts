@@ -230,11 +230,8 @@ describe("expectAnswer on before calls", () => {
 describe("fault point coverage", () => {
   const LATER: Record<string, string> = Object.fromEntries(
     [
-      "create",
-      "find_by_identifier",
       "find_by_email",
       "email_of",
-      "get_credential",
       "set_credential",
       "replace_credential",
       "reset_credential",

@@ -1,0 +1,102 @@
+area: identity.service
+# Sign-up and sign-in through the identity service: the password policy,
+# taken identifiers, identifier forms, and failing user stores.
+sign-up: &sign-up
+  call: sign_up
+  args: { login: alice, email: Alice@Example.com, password: correct horse battery }
+  capture: { id: ok.user_id }
+  expect:
+    events: [{ type: sign_up, user_id: "${id}" }]
+scenarios:
+  - id: identity.service.weak-password-refused
+    title: A sign-up whose password the default policy refuses answers weak_password and creates no account
+    configure: {}
+    steps:
+      - call: sign_up
+        args: { login: alice, email: alice@example.com, password: "1234567" }
+        expect: { error: { code: weak_password, status: 422 }, events: [] }
+      - call: sign_in
+        args: { identifier: alice, password: "1234567" }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: unknown_identifier }]
+
+  - id: identity.service.taken-login-refused
+    title: A second sign-up with a taken login answers identifier_taken
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_up
+        args: { login: alice, email: other@example.com, password: correct horse battery }
+        expect: { error: { code: identifier_taken, status: 409 }, events: [] }
+
+  - id: identity.service.taken-email-refused
+    title: A second sign-up with a taken email answers identifier_taken
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_up
+        args: { login: bob, email: Alice@Example.com, password: correct horse battery }
+        expect: { error: { code: identifier_taken, status: 409 }, events: [] }
+
+  - id: identity.service.sign-in-by-login-or-email
+    title: An account signs in by its login or by its email, trimmed of whitespace
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: alice }]
+      - call: sign_in
+        args: { identifier: "  Alice@Example.com\t", password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: Alice@Example.com }]
+
+  - id: identity.service.wrong-password-refused
+    title: A wrong password is refused with a failure event that names the account
+    configure: {}
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: alice, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: wrong_password, user_id: "${id}" }]
+
+  - id: identity.service.lookup-failure-fails-sign-in
+    title: When looking up the identifier fails, sign-in fails and is not held
+    configure: { failed_sign_in_floor_ms: 5000 }
+    steps:
+      - *sign-up
+      - faults: { users.find_by_identifier: { plain: true } }
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [], waited_ms: 0 }
+
+  - id: identity.service.credential-read-failure-fails-sign-in
+    title: When reading the stored credential fails, sign-in fails rather than admitting the user
+    configure: {}
+    steps:
+      - *sign-up
+      - faults: { users.get_credential: { plain: true } }
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [] }
+
+  - id: identity.service.create-failure-fails-sign-up
+    title: When creating the account fails, sign-up fails and no account exists
+    configure: {}
+    steps:
+      - faults: { users.create: { plain: true } }
+      - call: sign_up
+        args: { login: alice, email: alice@example.com, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: {}
+      - call: sign_in
+        args: { identifier: alice, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: alice, reason: unknown_identifier }]
