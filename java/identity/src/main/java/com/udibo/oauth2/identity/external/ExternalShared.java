@@ -1,7 +1,13 @@
 package com.udibo.oauth2.identity.external;
 
+import com.udibo.oauth2.http.HttpLimits;
+import com.udibo.oauth2.http.HttpRequest;
+import com.udibo.oauth2.http.HttpResponse;
+import com.udibo.oauth2.http.HttpTransport;
+import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.identity.Identifiers;
 import java.io.ByteArrayOutputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -175,5 +181,134 @@ final class ExternalShared {
       return b - 'A' + 10;
     }
     return -1;
+  }
+
+  /** The limits on each request a connector sends. */
+  static HttpLimits limits() {
+    return new HttpLimits(PROVIDER_REQUEST_TIMEOUT, MAX_PROVIDER_RESPONSE_BYTES);
+  }
+
+  /** Whether {@code status} is 2xx. */
+  static boolean isSuccess(int status) {
+    return status >= 200 && status <= 299;
+  }
+
+  /** Sends a GET with {@code headers} within the connector limits. */
+  static HttpResponse get(HttpTransport transport, String url, Map<String, String> headers)
+      throws Exception {
+    HttpRequest.Builder builder = HttpRequest.builder("GET", URI.create(url));
+    for (Map.Entry<String, String> header : headers.entrySet()) {
+      builder.header(header.getKey(), header.getValue());
+    }
+    return transport.send(builder.build(), limits());
+  }
+
+  /** {@code : <body>} for an error message, bounded, or empty for a blank body. */
+  static String errorBodySuffix(byte[] body) {
+    String snippet = sanitizeProviderText(new String(body, StandardCharsets.UTF_8));
+    return snippet.isEmpty() ? "" : ": " + snippet;
+  }
+
+  /**
+   * A failure reading {@code source}, as {@code provider_error}. An interruption is rethrown as it
+   * is.
+   */
+  static ExternalAuthException readFailed(String provider, String source, Exception error)
+      throws InterruptedException {
+    if (error instanceof InterruptedException interrupted) {
+      throw interrupted;
+    }
+    String message =
+        error instanceof HttpTransportException transport
+                && transport.kind() == HttpTransportException.Kind.RESPONSE_TOO_LARGE
+            ? source
+                + " response exceeded "
+                + MAX_PROVIDER_RESPONSE_BYTES
+                + " bytes — refusing to parse a response this large."
+            : "could not reach " + source + " (" + describe(error) + "). Try again.";
+    return new ExternalAuthException(
+        provider, ExternalAuthErrorCode.PROVIDER_ERROR, message, error);
+  }
+
+  /** A string member, or {@code null}. */
+  static @Nullable String stringMember(Map<String, @Nullable Object> object, String name) {
+    return object.get(name) instanceof String text ? text : null;
+  }
+
+  /**
+   * Encodes pairs as {@code application/x-www-form-urlencoded}, as {@code URLSearchParams} does.
+   */
+  static String formEncode(List<Map.Entry<String, String>> pairs) {
+    StringBuilder out = new StringBuilder();
+    for (Map.Entry<String, String> pair : pairs) {
+      if (out.length() > 0) {
+        out.append('&');
+      }
+      encodeComponent(pair.getKey(), out);
+      out.append('=');
+      encodeComponent(pair.getValue(), out);
+    }
+    return out.toString();
+  }
+
+  private static void encodeComponent(String text, StringBuilder out) {
+    for (byte b : text.getBytes(StandardCharsets.UTF_8)) {
+      int c = b & 0xFF;
+      if ((c >= 'a' && c <= 'z')
+          || (c >= 'A' && c <= 'Z')
+          || (c >= '0' && c <= '9')
+          || c == '*'
+          || c == '-'
+          || c == '.'
+          || c == '_') {
+        out.append((char) c);
+      } else if (c == ' ') {
+        out.append('+');
+      } else {
+        out.append('%').append(HEX.charAt(c >> 4)).append(HEX.charAt(c & 0xF));
+      }
+    }
+  }
+
+  private static final String HEX = "0123456789ABCDEF";
+
+  /**
+   * {@code url} with each of {@code params} set as {@code URLSearchParams.set} does: the first
+   * existing value replaced in place and any others removed, or the pair appended. The fragment
+   * stays.
+   *
+   * @throws IllegalArgumentException when {@code url} is not an absolute URL
+   */
+  static String withQueryParams(String url, List<Map.Entry<String, String>> params) {
+    URI parsed = URI.create(url);
+    if (!parsed.isAbsolute() || parsed.isOpaque()) {
+      throw new IllegalArgumentException("not an absolute URL");
+    }
+    int hash = url.indexOf('#');
+    String fragment = hash < 0 ? "" : url.substring(hash);
+    String withoutFragment = hash < 0 ? url : url.substring(0, hash);
+    int question = withoutFragment.indexOf('?');
+    String base = question < 0 ? withoutFragment : withoutFragment.substring(0, question);
+    List<Map.Entry<String, String>> pairs =
+        new ArrayList<>(
+            question < 0 ? List.of() : formDecode(withoutFragment.substring(question + 1)));
+    for (Map.Entry<String, String> param : params) {
+      boolean seen = false;
+      for (int i = 0; i < pairs.size(); i++) {
+        if (!pairs.get(i).getKey().equals(param.getKey())) {
+          continue;
+        }
+        if (seen) {
+          pairs.remove(i--);
+        } else {
+          seen = true;
+          pairs.set(i, Map.entry(param.getKey(), param.getValue()));
+        }
+      }
+      if (!seen) {
+        pairs.add(Map.entry(param.getKey(), param.getValue()));
+      }
+    }
+    return pairs.isEmpty() ? base + fragment : base + "?" + formEncode(pairs) + fragment;
   }
 }

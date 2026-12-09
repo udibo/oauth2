@@ -45,11 +45,26 @@ public record ExternalProfile(
    * @param picture the picture URL, or {@code null}
    * @param raw the raw claims or profile
    */
-  public ExternalProfile {
-    Objects.requireNonNull(provider, "provider");
-    Objects.requireNonNull(subject, "subject");
+  public ExternalProfile(
+      String provider,
+      String subject,
+      @Nullable String email,
+      boolean emailVerified,
+      @Nullable String name,
+      @Nullable String givenName,
+      @Nullable String familyName,
+      @Nullable String picture,
+      Map<String, @Nullable Object> raw) {
+    this.provider = Objects.requireNonNull(provider, "provider");
+    this.subject = Objects.requireNonNull(subject, "subject");
+    this.email = email;
+    this.emailVerified = emailVerified;
+    this.name = name;
+    this.givenName = givenName;
+    this.familyName = familyName;
+    this.picture = picture;
     Map<String, @Nullable Object> copy = new LinkedHashMap<>(raw);
-    raw = Collections.unmodifiableMap(copy);
+    this.raw = Collections.unmodifiableMap(copy);
   }
 
   /**

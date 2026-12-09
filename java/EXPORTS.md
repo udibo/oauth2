@@ -489,15 +489,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache.Builder | Available |
 | `googleProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `GoogleProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `githubProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `GithubProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OAuth2ProfileMapper` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OAuth2ProfileMapping` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `oauth2Provider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OAuth2ProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OAuth2TokenResult` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `discordProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DiscordProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
+| `githubProvider` | identity.external.GithubProvider (GithubProvider.builder(clientId, clientSecret)...build()) | Available |
+| `GithubProviderOptions` | identity.external.GithubProvider.Builder (scopes, transport) | Available |
+| `OAuth2ProfileMapper` | identity.external.OAuth2ProfileMapper (functional interface) | Available |
+| `OAuth2ProfileMapping` | identity.external.OAuth2ProfileMapping (record; OAuth2ProfileMapping.of(subject).withEmail(...)) | Available |
+| `oauth2Provider` | identity.external.OAuth2Provider (OAuth2Provider.builder(id, displayName)...build()) | Available |
+| `OAuth2ProviderOptions` | identity.external.OAuth2Provider.Builder (issuer(issuer, issParameterSupported) covers authorizationResponseIssParameterSupported; transport(HttpTransport) replaces fetch) | Available |
+| `OAuth2TokenResult` | identity.external.OAuth2TokenResult (record; accessToken is a Secret) | Available |
+| `discordProvider` | identity.external.OAuth2Provider.discord(clientId, clientSecret)...build() | Available |
+| `DiscordProviderOptions` | the OAuth2Provider.Builder that OAuth2Provider.discord answers (scopes, transport) | Available |
 | `appleProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `AppleProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `APPLE_AUDIENCE` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
