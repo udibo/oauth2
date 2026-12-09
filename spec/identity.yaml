@@ -413,3 +413,34 @@ rules:
       - identity.external_google.signs-in
       - identity.external_google.another-client-refused-by-default
       - identity.external_google.cross-client-identity
+  - id: external-apple-sign-in
+    rule: >-
+      The Apple connector (id apple) sends the browser to
+      https://appleid.apple.com/auth/authorize with a nonce and no PKCE, and
+      asks for response_mode=form_post whenever it requests a scope. It
+      redeems the code at https://appleid.apple.com/auth/token with the
+      Services ID and an ES256 client-secret JWT (iss the team, sub the
+      Services ID, aud https://appleid.apple.com, kid the key id) in the form
+      body, and no Authorization header. The ID token must be RS256 with a
+      kid, signed by a key at https://appleid.apple.com/auth/keys, and an ID
+      token with another alg is refused before the keys are fetched; iss,
+      aud, exp and nonce are checked as for OpenID Connect, a nonce that is
+      not the attempt's being nonce_mismatch. A callback iss other than
+      https://appleid.apple.com is refused before the code is redeemed, and a
+      callback without iss is accepted. email_verified is true when the claim
+      is true or the string "true". An access token is not required.
+    scenarios:
+      - identity.external_apple.signs-in
+      - identity.external_apple.callback-iss-accepted
+      - identity.external_apple.callback-iss-other-refused
+      - identity.external_apple.email-verified-string
+      - identity.external_apple.email-unverified-string
+      - identity.external_apple.no-scopes-no-form-post
+      - identity.external_apple.access-token-optional
+      - identity.external_apple.missing-id-token-refused
+      - identity.external_apple.token-error-refused
+      - identity.external_apple.es256-id-token-refused
+      - identity.external_apple.other-issuer-refused
+      - identity.external_apple.other-audience-refused
+      - identity.external_apple.nonce-mismatch
+      - identity.external_apple.expired-id-token-refused

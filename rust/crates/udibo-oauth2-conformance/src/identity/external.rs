@@ -2,7 +2,7 @@
 //! request goes to a fake upstream through [`Rewriting`].
 //!
 //! Exports these ops call: `ExternalAuthFlow::start`,
-//! `ExternalAuthFlow::finish`, `OidcProvider::new`, `OAuth2Provider::new`.
+//! `ExternalAuthFlow::finish`, `OidcProvider::new`, `OAuth2Provider::new`, `AppleProvider::new`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -15,10 +15,10 @@ use serde_json::{Map, Value, json};
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 use udibo_oauth2_identity::external::{
-    AzpPolicy, ExternalAuthError, ExternalAuthErrorCode, ExternalAuthFlow, ExternalAuthStart,
-    ExternalAuthTransient, ExternalProvider, GithubProvider, OAuth2Endpoints, OAuth2ProfileMapper,
-    OAuth2ProfileMapping, OAuth2Provider, OidcProvider, OidcProviderOptions, discord_provider,
-    google_provider,
+    AppleClientSecretOptions, AppleProvider, AzpPolicy, ExternalAuthError, ExternalAuthErrorCode,
+    ExternalAuthFlow, ExternalAuthStart, ExternalAuthTransient, ExternalProvider, GithubProvider,
+    OAuth2Endpoints, OAuth2ProfileMapper, OAuth2ProfileMapping, OAuth2Provider, OidcProvider,
+    OidcProviderOptions, discord_provider, google_provider,
 };
 
 /// The `external` setting.
@@ -39,6 +39,9 @@ pub(super) struct ExternalConfig {
     scope_separator: Option<String>,
     authorization_params: Option<HashMap<String, String>>,
     azp: Option<String>,
+    team_id: Option<String>,
+    key_id: Option<String>,
+    private_key: Option<String>,
     #[serde(default)]
     upstream: HashMap<String, String>,
 }
@@ -194,6 +197,21 @@ pub(super) fn build(
                     options,
                 )
                 .map(|provider| Arc::new(provider) as Arc<dyn ExternalProvider>)
+            }
+            "apple" => {
+                let (Some(team_id), Some(key_id), Some(private_key)) =
+                    (config.team_id, config.key_id, config.private_key)
+                else {
+                    return Err("provider: apple needs team_id, key_id and private_key".to_owned());
+                };
+                let key =
+                    AppleClientSecretOptions::new(team_id, key_id, config.client_id, private_key)
+                        .with_clock(Arc::clone(&clock));
+                let mut provider = AppleProvider::new(key, http);
+                if let Some(scopes) = config.scopes {
+                    provider = provider.with_scopes(scopes);
+                }
+                Ok(Arc::new(provider) as Arc<dyn ExternalProvider>)
             }
             "github" => {
                 let mut provider = GithubProvider::new(

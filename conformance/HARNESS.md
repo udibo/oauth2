@@ -533,7 +533,11 @@ library's GitHub, Discord and Google connectors from `client_id`,
 `client_secret` and `scopes`?, plus `azp`? (`conditional` or `ignore`) for
 Google, with the harness clock where the connector takes one; their
 endpoints are fixed, so scenarios list `upstream_hosts` (`github.com` and
-`api.github.com`, `discord.com`, or `accounts.google.com`).
+`api.github.com`, `discord.com`, or `accounts.google.com`). `provider:
+apple` builds the Sign in with Apple connector from `client_id` (the Services
+ID), `team_id`, `key_id`, `private_key` (a PKCS#8 PEM P-256 key that signs
+the client-secret JWT; the runner treats it as a secret) and `scopes`?, with
+the harness clock; its upstream host is `appleid.apple.com`.
 
 The runner starts a
 fake upstream for the issuer's host (or each host in `upstream_hosts`, which

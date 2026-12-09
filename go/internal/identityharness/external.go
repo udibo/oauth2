@@ -34,6 +34,9 @@ type externalConfig struct {
 	ScopeSeparator        string            `json:"scope_separator"`
 	AuthorizationParams   map[string]string `json:"authorization_params"`
 	AZP                   *string           `json:"azp"`
+	TeamID                string            `json:"team_id"`
+	KeyID                 string            `json:"key_id"`
+	PrivateKey            string            `json:"private_key"`
 }
 
 // externalState holds the configured flow, or what the library refused while
@@ -140,6 +143,12 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 			}
 		}
 		provider, err = external.NewGoogleProvider(o)
+	case "apple":
+		key, keyErr := oauth2.NewSecret(c.PrivateKey)
+		if keyErr != nil {
+			return nil, errors.New("provider: apple needs team_id, key_id and private_key")
+		}
+		provider, err = external.NewAppleProvider(external.AppleOptions{AppleClientSecretOptions: external.AppleClientSecretOptions{TeamID: c.TeamID, KeyID: c.KeyID, ClientID: c.ClientID, PrivateKey: key, Clock: h.now}, Scopes: c.Scopes, Transport: transport})
 	case "github":
 		provider, err = external.NewGitHubProvider(external.GitHubOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Transport: transport})
 	case "discord":
