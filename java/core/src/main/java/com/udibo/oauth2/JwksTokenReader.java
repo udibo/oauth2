@@ -36,9 +36,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The key set is found from {@link Builder#jwksUri} or by discovery from the issuer, cached for
  * {@link Builder#cacheMaxAge}, and fetched at most once per {@link Builder#minFetchInterval}, also
- * when a token names an unknown {@code kid}. A failed refresh keeps serving the cached keys; with
- * none cached, {@link #getToken} throws {@code temporarily_unavailable}. Neither discovery nor the
- * key request follows a redirect.
+ * when a token names an unknown {@code kid}. A failed refresh keeps serving the cached keys until
+ * {@link Builder#maxStale} has passed since the last successful fetch; with none cached, or once
+ * they are dropped, {@link #getToken} throws {@code temporarily_unavailable}. Neither discovery nor
+ * the key request follows a redirect.
  *
  * @param <C> the application's client type
  * @param <U> the application's user type
@@ -49,6 +50,12 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
 
   /** Default time a fetched key set is served before a refresh, ten minutes. */
   public static final Duration DEFAULT_CACHE_MAX_AGE = Duration.ofMinutes(10);
+
+  /**
+   * Default time after the last successful fetch that cached keys keep serving while refreshes
+   * fail, twenty-four hours.
+   */
+  public static final Duration DEFAULT_MAX_STALE = Duration.ofHours(24);
 
   /** Default shortest gap between key set fetches, thirty seconds. */
   public static final Duration DEFAULT_MIN_FETCH_INTERVAL = Duration.ofSeconds(30);
@@ -73,6 +80,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
   private final Duration clockSkew;
   private final Clock clock;
   private final Duration cacheMaxAge;
+  private final Duration maxStale;
   private final Duration minFetchInterval;
   private final HttpLimits limits;
   private final HttpTransport transport;
@@ -103,6 +111,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     this.clockSkew = b.clockSkew;
     this.clock = b.clock;
     this.cacheMaxAge = b.cacheMaxAge;
+    this.maxStale = b.maxStale;
     this.minFetchInterval = b.minFetchInterval;
     this.limits = new HttpLimits(b.fetchTimeout, b.maxResponseBytes);
     this.transport = transport;
@@ -299,11 +308,14 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
    */
   private List<Map<String, @Nullable Object>> keys(boolean force) throws InterruptedException {
     List<Map<String, @Nullable Object>> cached = keys;
-    if (cached != null && !force && !stale()) {
+    if (cached != null && !force && !stale() && !expired()) {
       return cached;
     }
     fetchLock.lockInterruptibly();
     try {
+      if (expired()) {
+        keys = null;
+      }
       cached = keys;
       if (cached != null && !force && !stale()) {
         return cached;
@@ -322,6 +334,10 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
       } catch (InterruptedException e) {
         throw e;
       } catch (RuntimeException e) {
+        if (expired()) {
+          keys = null;
+          cached = null;
+        }
         return requireKeys(cached, e);
       }
     } finally {
@@ -332,6 +348,11 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
   private boolean stale() {
     Instant at = fetchedAt;
     return at == null || !clock.instant().isBefore(at.plus(cacheMaxAge));
+  }
+
+  private boolean expired() {
+    Instant at = fetchedAt;
+    return at != null && Duration.between(at, clock.instant()).compareTo(maxStale) > 0;
   }
 
   private static List<Map<String, @Nullable Object>> requireKeys(
@@ -455,6 +476,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     private Duration clockSkew = DEFAULT_CLOCK_SKEW;
     private Clock clock = Clock.systemUTC();
     private Duration cacheMaxAge = DEFAULT_CACHE_MAX_AGE;
+    private Duration maxStale = DEFAULT_MAX_STALE;
     private Duration minFetchInterval = DEFAULT_MIN_FETCH_INTERVAL;
     private Duration fetchTimeout = DEFAULT_FETCH_TIMEOUT;
     private int maxResponseBytes = HttpLimits.DEFAULT_MAX_KEY_SET_BYTES;
@@ -575,6 +597,22 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      */
     public Builder<C, U> cacheMaxAge(Duration maxAge) {
       this.cacheMaxAge = maxAge;
+      return this;
+    }
+
+    /**
+     * How long after the last successful fetch the cached keys keep serving while refreshes fail;
+     * {@link #DEFAULT_MAX_STALE} by default. Past it the cached keys are dropped and {@link
+     * JwksTokenReader#getToken} throws {@code temporarily_unavailable} until a fetch succeeds (or
+     * {@code server_error} when the key set answers with an error status or a malformed body), so a
+     * key the issuer has withdrawn stops verifying even when the key set is unreachable. A very
+     * large duration keeps serving them for as long as refreshes fail.
+     *
+     * @param maxStale the age, not negative and at least the minimum fetch interval
+     * @return this builder
+     */
+    public Builder<C, U> maxStale(Duration maxStale) {
+      this.maxStale = maxStale;
       return this;
     }
 
@@ -704,6 +742,8 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
       }
       if (clockSkew.isNegative()
           || cacheMaxAge.isNegative()
+          || maxStale.isNegative()
+          || maxStale.compareTo(minFetchInterval) < 0
           || minFetchInterval.isNegative()
           || !fetchTimeout.isPositive()
           || maxResponseBytes <= 0) {

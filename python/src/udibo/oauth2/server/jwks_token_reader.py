@@ -54,6 +54,7 @@ if TYPE_CHECKING:
 __all__ = [
     "DEFAULT_JWKS_CACHE_MAX_AGE",
     "DEFAULT_JWKS_FETCH_TIMEOUT",
+    "DEFAULT_JWKS_MAX_STALE",
     "DEFAULT_JWKS_MIN_FETCH_INTERVAL",
     "JwksTokenReader",
     "JwtAccessTokenClaims",
@@ -63,6 +64,9 @@ __all__ = [
 
 DEFAULT_JWKS_CACHE_MAX_AGE: Final = timedelta(minutes=10)
 """How long :class:`JwksTokenReader` serves a fetched key set before refreshing it."""
+
+DEFAULT_JWKS_MAX_STALE: Final = timedelta(hours=24)
+"""How long after the last successful fetch cached keys keep serving while refreshes fail."""
 
 DEFAULT_JWKS_MIN_FETCH_INTERVAL: Final = timedelta(seconds=30)
 """The least time between two key set fetches, however many unknown keys arrive."""
@@ -205,7 +209,8 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
     ``min_fetch_interval``; concurrent callers share one fetch. A stale key
     set is refreshed within the request that finds it stale (the package
     starts no background tasks); if that refresh fails, the cached keys keep
-    serving. A shared fetch runs to completion within ``fetch_timeout`` even
+    serving until ``max_stale`` has passed since the last successful fetch.
+    A shared fetch runs to completion within ``fetch_timeout`` even
     when every caller waiting for it is cancelled.
 
     Close the reader with :meth:`aclose` (or ``async with``) when it created
@@ -229,6 +234,7 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
         "_jwks_uri",
         "_last_attempt_at",
         "_max_response_bytes",
+        "_max_stale",
         "_metadata_urls",
         "_min_fetch_interval",
         "_token_id_claim",
@@ -252,6 +258,7 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
         clock_skew: timedelta = DEFAULT_JWKS_TOKEN_READER_CLOCK_SKEW,
         clock: Clock = SYSTEM_CLOCK,
         cache_max_age: timedelta = DEFAULT_JWKS_CACHE_MAX_AGE,
+        max_stale: timedelta = DEFAULT_JWKS_MAX_STALE,
         min_fetch_interval: timedelta = DEFAULT_JWKS_MIN_FETCH_INTERVAL,
         fetch_timeout: timedelta = DEFAULT_JWKS_FETCH_TIMEOUT,
         max_response_bytes: int = DEFAULT_MAX_KEY_SET_BYTES,
@@ -276,6 +283,17 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
             clock_skew: Leeway for ``exp`` and ``nbf``.
             clock: The clock tokens and the cache are judged on.
             cache_max_age: How long a key set is served before a refresh.
+            max_stale: How long after the last successful fetch the cached
+                keys keep serving while refreshes fail. Past it they are
+                dropped and reads raise
+                :class:`~udibo.oauth2.errors.TemporarilyUnavailableError`
+                until a fetch succeeds (or
+                :class:`~udibo.oauth2.errors.ServerError` when the key set
+                answers with an error status or a malformed body), so a key
+                the issuer has withdrawn stops verifying even when the key
+                set is unreachable. It must be at least
+                ``min_fetch_interval``. ``timedelta.max`` keeps serving them
+                for as long as refreshes fail.
             min_fetch_interval: The least time between two fetches.
             fetch_timeout: The deadline of one request, body included.
             max_response_bytes: The largest discovery document or key set read.
@@ -308,9 +326,14 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
         self._cache_max_age = cache_max_age
         if cache_max_age < timedelta(0):
             raise ValueError("cache_max_age must not be negative")
+        self._max_stale = max_stale
+        if max_stale < timedelta(0):
+            raise ValueError("max_stale must not be negative")
         self._min_fetch_interval = min_fetch_interval
         if min_fetch_interval < timedelta(0):
             raise ValueError("min_fetch_interval must not be negative")
+        if max_stale < min_fetch_interval:
+            raise ValueError("max_stale must be at least min_fetch_interval")
         self._fetch_timeout = check_timeout(fetch_timeout, "fetch_timeout")
         self._max_response_bytes = check_max_bytes(max_response_bytes, "max_response_bytes")
         self._get_client = get_client
@@ -459,6 +482,7 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
         return self._verify_signature(self._match(kid, alg), alg, parsed)
 
     async def _ensure_keys(self) -> None:
+        self._drop_expired_keys()
         if not self._entries:
             await self._refresh()
             return
@@ -466,6 +490,15 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
             self._clock.now() - self._fetched_at > self._cache_max_age
         ):
             await self._refresh_quietly()
+            self._drop_expired_keys()
+            if not self._entries:
+                raise TemporarilyUnavailableError("jwks is unavailable")
+
+    def _drop_expired_keys(self) -> None:
+        if self._fetched_at is not None and (
+            self._clock.now() - self._fetched_at > self._max_stale
+        ):
+            self._entries = []
 
     async def _refresh_quietly(self) -> None:
         with contextlib.suppress(ServerError, TemporarilyUnavailableError):

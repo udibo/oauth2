@@ -79,15 +79,21 @@ impl Clock for TestClock {
 }
 
 type Answer = Result<(StatusCode, String), fn() -> HttpError>;
+type SlowFetch = Option<(Arc<TestClock>, Duration)>;
 
 #[derive(Clone, Default)]
 struct FakeHttp {
     routes: Arc<Mutex<HashMap<String, Answer>>>,
     hits: Arc<Mutex<Vec<String>>>,
     limits: Arc<Mutex<Vec<HttpLimits>>>,
+    slow: Arc<Mutex<SlowFetch>>,
 }
 
 impl FakeHttp {
+    fn take_time(&self, clock: &Arc<TestClock>, by: Duration) {
+        *self.slow.lock().unwrap() = Some((clock.clone(), by));
+    }
+
     fn serve(&self, url: &str, status: StatusCode, body: impl Into<String>) {
         self.routes
             .lock()
@@ -133,6 +139,10 @@ impl HttpClient for FakeHttp {
         self.hits.lock().unwrap().push(url.clone());
         self.limits.lock().unwrap().push(limits);
         YieldOnce(false).await;
+        let slow = self.slow.lock().unwrap().clone();
+        if let Some((clock, by)) = slow {
+            clock.advance(by);
+        }
         let answer = self.routes.lock().unwrap().get(&url).cloned();
         match answer {
             Some(Ok((status, body))) => Ok(http::Response::builder()
@@ -891,6 +901,72 @@ mod caching_and_rotation {
         setup.clock.advance(Duration::from_secs(601));
         assert!(read(&reader, &token).is_some());
         assert_eq!(setup.http.hits(JWKS_URI), 3);
+    }
+
+    #[test]
+    fn drops_cached_keys_once_refreshes_have_failed_for_the_max_stale_age() {
+        let key = Signer::es256("k1");
+        let setup = Setup::new(&[&key]);
+        let reader = setup.reader();
+        let token = key.token(json!({"exp": NOW + 200_000}));
+        assert!(read(&reader, &token).is_some());
+        setup.http.fail(JWKS_URI, || HttpError::Timeout);
+        setup.clock.advance(DEFAULT_JWKS_MAX_STALE);
+        assert!(
+            read(&reader, &token).is_some(),
+            "served up to the max stale age"
+        );
+        setup.clock.advance(Duration::from_secs(1));
+        assert_eq!(
+            error(&reader, &token).code(),
+            ErrorCode::TemporarilyUnavailable
+        );
+        setup.publish(&[&key]);
+        setup.clock.advance(Duration::from_secs(30));
+        assert!(
+            read(&reader, &token).is_some(),
+            "a successful fetch restores it"
+        );
+    }
+
+    #[test]
+    fn refuses_keys_that_pass_the_max_stale_age_during_a_failed_refresh() {
+        let key = Signer::es256("k1");
+        let setup = Setup::new(&[&key]);
+        let reader = setup.reader();
+        let token = key.token(json!({"exp": NOW + 200_000}));
+        assert!(read(&reader, &token).is_some());
+        setup.http.fail(JWKS_URI, || HttpError::Timeout);
+        setup.http.take_time(&setup.clock, Duration::from_secs(5));
+        setup
+            .clock
+            .advance(DEFAULT_JWKS_MAX_STALE - Duration::from_secs(1));
+        assert_eq!(
+            error(&reader, &token).code(),
+            ErrorCode::TemporarilyUnavailable
+        );
+    }
+
+    #[test]
+    fn counts_a_max_stale_shorter_than_the_fetch_interval_as_that_interval() {
+        let key = Signer::es256("k1");
+        let setup = Setup::new(&[&key]);
+        let reader = setup.reader().with_max_stale(Duration::from_secs(10));
+        assert!(read(&reader, &key.token(json!({}))).is_some());
+        setup.clock.advance(Duration::from_secs(11));
+        assert!(read(&reader, &key.token(json!({}))).is_some());
+    }
+
+    #[test]
+    fn keeps_serving_cached_keys_while_refreshes_fail_with_an_unbounded_max_stale() {
+        let key = Signer::es256("k1");
+        let setup = Setup::new(&[&key]);
+        let reader = setup.reader().with_max_stale(Duration::MAX);
+        let token = key.token(json!({"exp": NOW + 3_000_000}));
+        assert!(read(&reader, &token).is_some());
+        setup.http.fail(JWKS_URI, || HttpError::Timeout);
+        setup.clock.advance(Duration::from_secs(30 * 86_400));
+        assert!(read(&reader, &token).is_some());
     }
 }
 

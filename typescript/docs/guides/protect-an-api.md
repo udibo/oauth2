@@ -244,11 +244,19 @@ endpoint; the cost is that a rotation is picked up at most one interval late.
 
 A refresh that fails is absorbed — the cached keys keep serving — and once keys
 are cached the refresh happens **in the background**: requests are answered from
-the cache rather than blocked behind the issuer. Requests are bounded by
-`fetchTimeoutMs` (default 5 seconds), so a blackholed JWKS host fails fast
-instead of hanging every request that joins the shared fetch. On Deno, a fetch
-that misses that deadline also moves the next one to a new connection rather
-than the pooled HTTP/2 connection it stalled on; see
+the cache rather than blocked behind the issuer. That lasts for `maxStaleMs`
+(default 24 hours) after the last successful fetch; past it the cached keys are
+dropped and requests get `temporarily_unavailable` (or `server_error`, when the
+JWKS answers with an error status or a body that is not a key set) until a fetch
+succeeds, so a key the issuer withdrew stops verifying even on a server that
+cannot reach it. Keep `maxStaleMs` at least `minFetchIntervalMs`; the
+constructor refuses a shorter value. A background refresh that fails is silent,
+so alert on the JWKS endpoint itself if you want warning before that point.
+
+Requests are bounded by `fetchTimeoutMs` (default 5 seconds), so a blackholed
+JWKS host fails fast instead of hanging every request that joins the shared
+fetch. On Deno, a fetch that misses that deadline also moves the next one to a
+new connection rather than the pooled HTTP/2 connection it stalled on; see
 [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime).
 
 **Errors.** An unreachable or 5xx JWKS endpoint throws

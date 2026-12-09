@@ -66,11 +66,13 @@ class JwksTokenReaderTest {
     final Map<String, String> documents = new LinkedHashMap<>();
     final List<String> requested = new ArrayList<>();
     boolean down;
+    Runnable onSend = () -> {};
 
     @Override
     public HttpResponse send(HttpRequest request, HttpLimits limits) throws HttpTransportException {
       String url = request.uri().toString();
       requested.add(url);
+      onSend.run();
       if (down) {
         throw new HttpTransportException(HttpTransportException.Kind.FAILED, "down");
       }
@@ -391,6 +393,66 @@ class JwksTokenReaderTest {
     assertThrows(OAuth2Exception.class, () -> builder().transport(keys).build().getToken(valid));
     keys.documents.put(ISSUER + "/jwks", "{\"keys\":[1,{\"kty\":\"EC\"}]}");
     assertNull(builder().transport(keys).build().getToken(valid));
+  }
+
+  @Test
+  void dropsCachedKeysOnceRefreshesHaveFailedForMaxStale() throws Exception {
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"))));
+    JwksTokenReader<App, Member> reader = builder().build();
+    Map<String, Object> late = claims();
+    late.put("exp", NOW + 200_000);
+    String valid = token(late);
+    assertNotNull(reader.getToken(valid));
+    server.down = true;
+
+    clock.now = clock.now.plus(JwksTokenReader.DEFAULT_MAX_STALE);
+    assertNotNull(reader.getToken(valid), "served up to the max stale age");
+    clock.now = clock.now.plusSeconds(1);
+    OAuth2Exception dropped = assertThrows(OAuth2Exception.class, () -> reader.getToken(valid));
+    assertEquals(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, dropped.code());
+
+    server.down = false;
+    clock.now = clock.now.plusSeconds(31);
+    assertNotNull(reader.getToken(valid), "a successful fetch restores the keys");
+  }
+
+  @Test
+  void refusesKeysThatPassMaxStaleDuringAFailedRefresh() throws Exception {
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"))));
+    JwksTokenReader<App, Member> reader = builder().build();
+    Map<String, Object> late = claims();
+    late.put("exp", NOW + 200_000);
+    String valid = token(late);
+    assertNotNull(reader.getToken(valid));
+    server.down = true;
+    server.onSend = () -> clock.now = clock.now.plusSeconds(5);
+
+    clock.now = clock.now.plus(JwksTokenReader.DEFAULT_MAX_STALE).minusSeconds(1);
+    OAuth2Exception dropped = assertThrows(OAuth2Exception.class, () -> reader.getToken(valid));
+    assertEquals(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, dropped.code());
+  }
+
+  @Test
+  void keepsServingCachedKeysWithAVeryLargeMaxStale() throws Exception {
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"))));
+    JwksTokenReader<App, Member> reader =
+        builder().maxStale(Duration.ofSeconds(Long.MAX_VALUE)).build();
+    Map<String, Object> late = claims();
+    late.put("exp", NOW + 3_000_000);
+    String valid = token(late);
+    assertNotNull(reader.getToken(valid));
+    server.down = true;
+    clock.now = clock.now.plus(Duration.ofDays(30));
+    assertNotNull(reader.getToken(valid));
+  }
+
+  @Test
+  void refusesANegativeMaxStaleOrOneShorterThanTheFetchInterval() {
+    assertThrows(
+        IllegalArgumentException.class, () -> builder().maxStale(Duration.ofSeconds(-1)).build());
+    assertThrows(
+        IllegalArgumentException.class, () -> builder().maxStale(Duration.ofSeconds(29)).build());
+    assertNotNull(builder().maxStale(Duration.ofSeconds(30)).build());
   }
 
   @Test
