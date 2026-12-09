@@ -1,0 +1,319 @@
+package com.udibo.oauth2.testing;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.udibo.oauth2.AuthenticatedClient;
+import com.udibo.oauth2.AuthorizationServer;
+import com.udibo.oauth2.AuthorizationServerContext;
+import com.udibo.oauth2.AuthorizationServerEndpoint;
+import com.udibo.oauth2.BasicAuth;
+import com.udibo.oauth2.Client;
+import com.udibo.oauth2.ClientCredentialsGrant;
+import com.udibo.oauth2.DefaultTokenPolicy;
+import com.udibo.oauth2.DpopKey;
+import com.udibo.oauth2.DpopVerifier;
+import com.udibo.oauth2.Grant;
+import com.udibo.oauth2.GrantServices;
+import com.udibo.oauth2.GrantType;
+import com.udibo.oauth2.IssuedToken;
+import com.udibo.oauth2.MemoryDpopReplayStore;
+import com.udibo.oauth2.RefreshToken;
+import com.udibo.oauth2.RefreshTokenGrant;
+import com.udibo.oauth2.RefreshTokenGrantServices;
+import com.udibo.oauth2.Scope;
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.Token;
+import com.udibo.oauth2.TokenConfirmation;
+import com.udibo.oauth2.TokenGenerator;
+import com.udibo.oauth2.TokenPolicy;
+import com.udibo.oauth2.TokenRequest;
+import com.udibo.oauth2.TokenRequestBinding;
+import com.udibo.oauth2.TokenTypeHint;
+import com.udibo.oauth2.User;
+import com.udibo.oauth2.http.HttpRequest;
+import com.udibo.oauth2.http.HttpResponse;
+import com.udibo.oauth2.internal.Json;
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+class DpopTokenEndpointTest {
+  record App(String id, Set<GrantType> grants, boolean dpopBoundAccessTokens) implements Client {}
+
+  record Person(String id) implements User {}
+
+  record Services(
+      MemoryClientService<App, Person> clientService,
+      MemoryTokenStore<App, Person> tokenService,
+      TokenPolicy<App, Person> tokenPolicy,
+      TokenGenerator<App, Person> tokenGenerator)
+      implements RefreshTokenGrantServices<App, Person> {}
+
+  private static final String ISSUER = "https://as.test";
+  private static final String TOKEN_URL = ISSUER + "/token";
+  private static final App SERVICE =
+      new App(
+          "svc",
+          Set.of(GrantType.Standard.CLIENT_CREDENTIALS, GrantType.Standard.REFRESH_TOKEN),
+          false);
+  private static final App BOUND =
+      new App("bound", Set.of(GrantType.Standard.CLIENT_CREDENTIALS), true);
+  private static final App SPA = new App("spa", Set.of(GrantType.Standard.REFRESH_TOKEN), false);
+  private static final Person USER = new Person("u1");
+
+  private final ManualClock clock = ManualClock.at(Instant.parse("2026-01-01T00:00:00Z"));
+  private final MemoryUserService<Person> users = MemoryUserService.create();
+  private final MemoryClientService<App, Person> clients = MemoryClientService.create(users);
+  private final MemoryTokenStore<App, Person> store =
+      MemoryTokenStore.create(MemoryAuthorizationCodeService.create(), clock);
+  private final Services services =
+      new Services(
+          clients,
+          store,
+          DefaultTokenPolicy.<App, Person>builder().clock(clock).build(),
+          TokenGenerator.opaque());
+  private final DpopVerifier verifier =
+      DpopVerifier.builder()
+          .clock(clock)
+          .replayStore(MemoryDpopReplayStore.builder().clock(clock).build())
+          .build();
+  private final DpopKey key = DpopKey.generate();
+
+  DpopTokenEndpointTest() throws Exception {
+    users.register(USER, "alice", Secret.of("pw"));
+    clients.register(SERVICE, Secret.of("s3cret"), null);
+    clients.register(BOUND, Secret.of("s3cret"), null);
+    clients.register(SPA);
+  }
+
+  private AuthorizationServer.Builder<App, Person, Services> builder(
+      AuthorizationServerContext<Services> context) {
+    return AuthorizationServer.<App, Person, Services>builder(context)
+        .clock(clock)
+        .grant(ClientCredentialsGrant.<App, Person>builder().build())
+        .grant(RefreshTokenGrant.<App, Person>builder().clock(clock).build());
+  }
+
+  private AuthorizationServer<App, Person, Services> server() {
+    return builder(AuthorizationServerContext.builder(services).issuer(ISSUER).build())
+        .dpop(verifier)
+        .build();
+  }
+
+  private HttpRequest post(String clientId, String body, @Nullable String proof) {
+    HttpRequest.Builder b =
+        HttpRequest.builder("POST", URI.create("https://internal.host/token"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(body);
+    if (!clientId.equals("spa")) {
+      b.header("authorization", BasicAuth.encode(clientId, "s3cret"));
+    }
+    if (proof != null) {
+      b.header("DPoP", proof);
+    }
+    return b.build();
+  }
+
+  private String proof(DpopKey with) {
+    return with.proof("POST", TOKEN_URL, null, null, clock);
+  }
+
+  private static Map<String, @Nullable Object> json(HttpResponse response) {
+    return Json.parseObject(response.body());
+  }
+
+  @Test
+  void bindsTheTokensOfARequestWithAValidProofToItsKey() throws Exception {
+    HttpResponse response =
+        server().handleTokenRequest(post("svc", "grant_type=client_credentials", proof(key)));
+    assertEquals(200, response.status(), response.bodyText());
+    Map<String, @Nullable Object> body = json(response);
+    assertEquals("DPoP", body.get("token_type"));
+    Token<App, Person> stored = store.getToken((String) body.get("access_token"));
+    assertNotNull(stored);
+    assertEquals(new TokenConfirmation(key.thumbprint()), stored.confirmation());
+  }
+
+  @Test
+  void leavesARequestWithoutAProofUnchanged() throws Exception {
+    Map<String, @Nullable Object> body =
+        json(server().handleTokenRequest(post("svc", "grant_type=client_credentials", null)));
+    assertEquals("Bearer", body.get("token_type"));
+    assertNull(store.getToken((String) body.get("access_token")).confirmation());
+  }
+
+  @Test
+  void checksHtuAgainstTheConfiguredTokenEndpoint() throws Exception {
+    String wrong = key.proof("POST", "https://internal.host/token", null, null, clock);
+    HttpResponse response =
+        server().handleTokenRequest(post("svc", "grant_type=client_credentials", wrong));
+    assertEquals(400, response.status());
+    assertEquals("invalid_dpop_proof", json(response).get("error"));
+  }
+
+  @Test
+  void refusesAReplayedProofAndTwoProofs() throws Exception {
+    AuthorizationServer<App, Person, Services> server = server();
+    String once = proof(key);
+    assertEquals(
+        200,
+        server.handleTokenRequest(post("svc", "grant_type=client_credentials", once)).status());
+    HttpResponse replay =
+        server.handleTokenRequest(post("svc", "grant_type=client_credentials", once));
+    assertEquals("invalid_dpop_proof", json(replay).get("error"));
+    HttpRequest two =
+        post("svc", "grant_type=client_credentials", proof(key)).toBuilder()
+            .header("DPoP", proof(key))
+            .build();
+    assertEquals("invalid_dpop_proof", json(server.handleTokenRequest(two)).get("error"));
+  }
+
+  @Test
+  void ignoresADpopHeaderWithoutTheDpopOption() throws Exception {
+    AuthorizationServer<App, Person, Services> plain =
+        builder(AuthorizationServerContext.builder(services).issuer(ISSUER).build()).build();
+    Map<String, @Nullable Object> body =
+        json(plain.handleTokenRequest(post("svc", "grant_type=client_credentials", proof(key))));
+    assertEquals("Bearer", body.get("token_type"));
+    HttpResponse bound =
+        plain.handleTokenRequest(post("bound", "grant_type=client_credentials", proof(key)));
+    assertEquals(500, bound.status());
+  }
+
+  @Test
+  void requiresAProofFromADpopBoundClient() throws Exception {
+    HttpResponse refused =
+        server().handleTokenRequest(post("bound", "grant_type=client_credentials", null));
+    assertEquals(400, refused.status());
+    assertEquals("invalid_dpop_proof", json(refused).get("error"));
+    HttpResponse issued =
+        server().handleTokenRequest(post("bound", "grant_type=client_credentials", proof(key)));
+    assertEquals("DPoP", json(issued).get("token_type"));
+  }
+
+  @Test
+  void refusesAndRevokesWhenTheGrantDoesNotBind() throws Exception {
+    ClientCredentialsGrant<App, Person> inner =
+        ClientCredentialsGrant.<App, Person>builder().build();
+    Grant<App, Person, GrantServices<App, Person>> ignoring =
+        new Grant<>() {
+          @Override
+          public String grantType() {
+            return inner.grantType();
+          }
+
+          @Override
+          public boolean issuesIdToken() {
+            return false;
+          }
+
+          @Override
+          public AuthenticatedClient<App> authenticateClient(
+              TokenRequest request, GrantServices<App, Person> s) throws Exception {
+            return inner.authenticateClient(request, s);
+          }
+
+          @Override
+          public IssuedToken<App, Person> token(
+              TokenRequest request,
+              GrantServices<App, Person> s,
+              AuthenticatedClient<App> client,
+              TokenRequestBinding binding)
+              throws Exception {
+            return inner.token(request, s, client, TokenRequestBinding.NONE);
+          }
+        };
+    AuthorizationServer<App, Person, Services> server =
+        AuthorizationServer.<App, Person, Services>builder(
+                AuthorizationServerContext.builder(services).issuer(ISSUER).build())
+            .clock(clock)
+            .grant(ignoring)
+            .dpop(verifier)
+            .build();
+    HttpResponse refused =
+        server.handleTokenRequest(post("bound", "grant_type=client_credentials", proof(key)));
+    assertEquals(500, refused.status());
+    HttpResponse ordinary =
+        server.handleTokenRequest(post("svc", "grant_type=client_credentials", proof(key)));
+    assertEquals("Bearer", json(ordinary).get("token_type"));
+  }
+
+  @Test
+  void isAServerErrorWhenNoTokenEndpointResolves() throws Exception {
+    AuthorizationServer<App, Person, Services> server =
+        builder(AuthorizationServerContext.builder(services).build()).dpop(verifier).build();
+    HttpResponse response =
+        server.handleTokenRequest(post("svc", "grant_type=client_credentials", proof(key)));
+    assertEquals(500, response.status());
+  }
+
+  @Test
+  void requiresAPublicClientsRefreshProofFromTheSameKey() throws Exception {
+    Token<App, Person> token =
+        Token.<App, Person>builder(Secret.of("at-1"), SPA)
+            .user(USER)
+            .scope(Scope.of("read"))
+            .accessTokenExpiresAt(clock.instant().plus(Duration.ofMinutes(5)))
+            .confirmation(new TokenConfirmation(key.thumbprint()))
+            .build();
+    store.saveRefreshToken(RefreshToken.of(token, Secret.of("rt-1")));
+    AuthorizationServer<App, Person, Services> server = server();
+    String body = "grant_type=refresh_token&client_id=spa&refresh_token=rt-1";
+    HttpResponse none = server.handleTokenRequest(post("spa", body, null));
+    assertEquals("invalid_grant", json(none).get("error"));
+    HttpResponse other = server.handleTokenRequest(post("spa", body, proof(DpopKey.generate())));
+    assertEquals("invalid_grant", json(other).get("error"));
+    HttpResponse same = server.handleTokenRequest(post("spa", body, proof(key)));
+    assertEquals(200, same.status(), same.bodyText());
+    Map<String, @Nullable Object> refreshed = json(same);
+    assertEquals("DPoP", refreshed.get("token_type"));
+    RefreshToken<App, Person> next = store.getRefreshToken((String) refreshed.get("refresh_token"));
+    assertEquals(key.thumbprint(), next.token().confirmation().jkt());
+  }
+
+  @Test
+  void acceptsAUserInfoProofForABoundToken() throws Exception {
+    Token<App, Person> token =
+        Token.<App, Person>builder(Secret.of("ui-1"), SERVICE)
+            .user(USER)
+            .scope(Scope.of("openid"))
+            .accessTokenExpiresAt(clock.instant().plus(Duration.ofMinutes(5)))
+            .confirmation(new TokenConfirmation(key.thumbprint()))
+            .build();
+    store.save(token);
+    HttpRequest request =
+        HttpRequest.builder("GET", URI.create("https://internal.host/userinfo"))
+            .header("authorization", "DPoP ui-1")
+            .header("DPoP", key.proof("GET", ISSUER + "/userinfo", Secret.of("ui-1"), null, clock))
+            .build();
+    HttpResponse response = server().handleUserInfoRequest(request);
+    assertEquals(200, response.status(), response.bodyText());
+    assertEquals("u1", json(response).get("sub"));
+  }
+
+  @Test
+  void advertisesEs256ProofsOnlyWithTheDpopOption() throws Exception {
+    HttpRequest discovery =
+        HttpRequest.builder("GET", URI.create(ISSUER + "/.well-known/oauth-authorization-server"))
+            .build();
+    assertEquals(
+        List.of("ES256"),
+        json(server().handleMetadataRequest(discovery)).get("dpop_signing_alg_values_supported"));
+    assertFalse(
+        json(builder(AuthorizationServerContext.builder(services).issuer(ISSUER).build())
+                .build()
+                .handleMetadataRequest(discovery))
+            .containsKey("dpop_signing_alg_values_supported"));
+    assertTrue(server().resolveEndpoints(discovery).containsKey(AuthorizationServerEndpoint.TOKEN));
+    assertNotNull(TokenTypeHint.ACCESS_TOKEN);
+  }
+}
