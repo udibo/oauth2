@@ -369,16 +369,16 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `createIdentifierResolver` | identity.IdentifierResolver.builder().email(..).username(..).phone(..).build(); resolve(identifier) returns Optional<U> | Available |
 | `IdentifierKind` | identity.IdentifierKind (enum EMAIL, USERNAME, PHONE) | Available |
 | `IdentifierLookups` | identity.UserLookup<U> per kind, set on IdentifierResolver.Builder | Available |
-| `CreatedToken` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CreateTokenOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MemoryTokenFlowStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `ResolvedToken` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenFlowRecord` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenFlowService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenFlowServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenFlowStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenPurpose` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenStatus` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `CreatedToken` | identity.CreatedToken (record; token is a Secret) | Available |
+| `CreateTokenOptions` | the TokenFlowService.create(purpose, subject, data, Duration ttl, invalidateExisting) arguments | Available |
+| `MemoryTokenFlowStore` | testing.MemoryTokenFlowStore (udibo-oauth2-testing) | Available |
+| `ResolvedToken` | identity.ResolvedToken (record) | Available |
+| `TokenFlowRecord` | identity.TokenFlowRecord (record; times are Instants, data has no null values) | Available |
+| `TokenFlowService` | identity.TokenFlowService | Available |
+| `TokenFlowServiceOptions` | the TokenFlowService(store[, clock]) constructor | Available |
+| `TokenFlowStore` | identity.TokenFlowStore (interface; get answers Optional) | Available |
+| `TokenPurpose` | identity.TokenPurpose (String constants) | Available |
+| `TokenStatus` | identity.TokenStatus (sealed: Valid, Invalid, Expired, Consumed) | Available |
 | `buildResetUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `buildSignInUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `buildTokenUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
@@ -912,8 +912,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PasskeyStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runPasskeyChallengeStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runPasskeyStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenFlowStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenFlowStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runTokenFlowStoreContractTests` | implement testing.contract.TokenFlowStoreContract in a JUnit test class | Available |
+| `TokenFlowStoreContractOptions` | testing.contract.TokenFlowStoreContract (newStore(), subject(), otherSubject(), clock()) | Available |
 | `OtpStoreContractOptions` | testing.contract.OtpStoreContract (newStore(), clock(), oneActiveCode()) | Available |
 | `runOtpStoreContractTests` | implement testing.contract.OtpStoreContract in a JUnit test class | Available |
 | `RateLimitStoreContractOptions` | testing.contract.RateLimitStoreContract (newStore(), clock(), resetAtTolerance()) | Available |

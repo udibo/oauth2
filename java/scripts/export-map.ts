@@ -425,6 +425,18 @@ const implemented: Record<string, string> = {
   MfaVerifyOptions: "the MfaService.verify(userId, code, MfaMethod) argument",
   MfaStoreContractOptions: "testing.contract.MfaStoreContract (newStore(), userId(), otherUserId())",
   runMfaStoreContractTests: "implement testing.contract.MfaStoreContract in a JUnit test class",
+  CreatedToken: "identity.CreatedToken (record; token is a Secret)",
+  CreateTokenOptions: "the TokenFlowService.create(purpose, subject, data, Duration ttl, invalidateExisting) arguments",
+  MemoryTokenFlowStore: "testing.MemoryTokenFlowStore (udibo-oauth2-testing)",
+  ResolvedToken: "identity.ResolvedToken (record)",
+  TokenFlowRecord: "identity.TokenFlowRecord (record; times are Instants, data has no null values)",
+  TokenFlowService: "identity.TokenFlowService",
+  TokenFlowServiceOptions: "the TokenFlowService(store[, clock]) constructor",
+  TokenFlowStore: "identity.TokenFlowStore (interface; get answers Optional)",
+  TokenPurpose: "identity.TokenPurpose (String constants)",
+  TokenStatus: "identity.TokenStatus (sealed: Valid, Invalid, Expired, Consumed)",
+  TokenFlowStoreContractOptions: "testing.contract.TokenFlowStoreContract (newStore(), subject(), otherSubject(), clock())",
+  runTokenFlowStoreContractTests: "implement testing.contract.TokenFlowStoreContract in a JUnit test class",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
