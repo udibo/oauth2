@@ -119,28 +119,61 @@ public final class MemoryTokenStore<C extends Client, U extends User>
     }
   }
 
-  private void putAccess(
+  /** A token ready to store: every value read from it, so committing it cannot fail. */
+  private record Prepared<C extends Client, U extends User>(
+      Token<C, U> token,
+      String accessToken,
+      @Nullable String code,
+      @Nullable Issued issued,
+      @Nullable RefreshToken<C, U> refresh,
+      @Nullable String refreshToken) {}
+
+  private Prepared<C, U> prepareAccess(
       Token<C, U> token, @Nullable String refreshToken, @Nullable String familyId) {
     String value = token.accessToken().expose();
-    accessTokens.put(value, token);
     Secret code = token.code();
-    if (code != null) {
-      byCode
-          .computeIfAbsent(code.expose(), k -> new ArrayList<>())
-          .add(
-              new Issued(
-                  value, refreshToken, familyId, token.client().id(), token.codeVerifierHash()));
+    Issued issued =
+        code == null
+            ? null
+            : new Issued(
+                value, refreshToken, familyId, token.client().id(), token.codeVerifierHash());
+    return new Prepared<>(
+        token, value, code == null ? null : code.expose(), issued, null, refreshToken);
+  }
+
+  private Prepared<C, U> prepareRefresh(RefreshToken<C, U> token) {
+    String value = token.refreshToken().expose();
+    Prepared<C, U> access = prepareAccess(token.token(), value, token.familyId());
+    return new Prepared<>(
+        access.token(), access.accessToken(), access.code(), access.issued(), token, value);
+  }
+
+  private void commit(Prepared<C, U> prepared) {
+    RefreshToken<C, U> refresh = prepared.refresh();
+    String refreshValue = prepared.refreshToken();
+    if (refresh != null && refreshValue != null) {
+      String family = refresh.familyId();
+      boolean live = family == null || !revokedFamilies.contains(family);
+      refreshTokens.put(refreshValue, new RefreshEntry<>(refresh, live));
+      if (!live) {
+        return;
+      }
+    }
+    accessTokens.put(prepared.accessToken(), prepared.token());
+    Issued issued = prepared.issued();
+    String code = prepared.code();
+    if (issued != null && code != null) {
+      byCode.computeIfAbsent(code, k -> new ArrayList<>()).add(issued);
     }
   }
 
+  private void putAccess(
+      Token<C, U> token, @Nullable String refreshToken, @Nullable String familyId) {
+    commit(prepareAccess(token, refreshToken, familyId));
+  }
+
   private void putRefresh(RefreshToken<C, U> token) {
-    String family = token.familyId();
-    boolean live = family == null || !revokedFamilies.contains(family);
-    String value = token.refreshToken().expose();
-    refreshTokens.put(value, new RefreshEntry<>(token, live));
-    if (live) {
-      putAccess(token.token(), value, family);
-    }
+    commit(prepareRefresh(token));
   }
 
   @Override
@@ -214,13 +247,15 @@ public final class MemoryTokenStore<C extends Client, U extends User>
       String code, AuthorizationCode<C, U> authorizationCode, IssuedToken<C, U> token)
       throws Exception {
     synchronized (lock) {
+      Prepared<C, U> prepared =
+          switch (token) {
+            case IssuedToken.Access<C, U> access -> prepareAccess(access.token(), null, null);
+            case IssuedToken.WithRefresh<C, U> refresh -> prepareRefresh(refresh.refresh());
+          };
       if (!codes.revoke(code)) {
         return new CodeExchangeOutcome.Claimed<>();
       }
-      switch (token) {
-        case IssuedToken.Access<C, U> access -> putAccess(access.token(), null, null);
-        case IssuedToken.WithRefresh<C, U> refresh -> putRefresh(refresh.refresh());
-      }
+      commit(prepared);
       return new CodeExchangeOutcome.Exchanged<>(token);
     }
   }
@@ -268,8 +303,9 @@ public final class MemoryTokenStore<C extends Client, U extends User>
           || (nextFamily != null && revokedFamilies.contains(nextFamily))) {
         return null;
       }
+      Prepared<C, U> prepared = prepareRefresh(next);
       endRefresh(currentValue, clock.instant());
-      putRefresh(next);
+      commit(prepared);
       return next;
     }
   }

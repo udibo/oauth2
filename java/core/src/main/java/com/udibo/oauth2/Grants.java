@@ -248,4 +248,67 @@ public final class Grants {
     }
     return values.get(0);
   }
+
+  /**
+   * Reads a resource-bound token back from the store and checks it kept its resource; a token that
+   * lost it is revoked.
+   *
+   * @throws OAuth2Exception {@code invalid_grant} when the token is gone, {@code server_error} when
+   *     the store changed the resource
+   */
+  static <C extends Client, U extends User> void assertStoredResource(
+      TokenStore<C, U> tokenService, IssuedToken<C, U> saved, @Nullable String resource)
+      throws Exception {
+    StoredResource stored = storedResource(tokenService, saved, resource);
+    if (stored == StoredResource.KEPT) {
+      return;
+    }
+    try {
+      tokenService.revoke(saved.token().accessToken().expose(), TokenTypeHint.ACCESS_TOKEN);
+    } catch (Exception e) {
+      if (e instanceof InterruptedException) {
+        Thread.currentThread().interrupt();
+      }
+      // The refusal below is the answer; a failed cleanup must not replace it.
+    }
+    throw stored == StoredResource.GONE
+        ? OAuth2Exception.of(ErrorCode.Standard.INVALID_GRANT, "grant was revoked")
+        : OAuth2Exception.of(
+            ErrorCode.Standard.SERVER_ERROR, "token storage did not preserve resource");
+  }
+
+  private enum StoredResource {
+    KEPT,
+    CHANGED,
+    GONE
+  }
+
+  private static <C extends Client, U extends User> StoredResource storedResource(
+      TokenStore<C, U> tokenService, IssuedToken<C, U> saved, @Nullable String resource)
+      throws Exception {
+    if (!java.util.Objects.equals(saved.token().resource(), resource)) {
+      return StoredResource.CHANGED;
+    }
+    if (resource == null) {
+      return StoredResource.KEPT;
+    }
+    Token<C, U> access = tokenService.getToken(saved.token().accessToken().expose());
+    if (access == null) {
+      return StoredResource.GONE;
+    }
+    if (!resource.equals(access.resource())) {
+      return StoredResource.CHANGED;
+    }
+    if (!(saved instanceof IssuedToken.WithRefresh<C, U> withRefresh)) {
+      return StoredResource.KEPT;
+    }
+    RefreshToken<C, U> refresh =
+        tokenService.getRefreshToken(withRefresh.refresh().refreshToken().expose());
+    if (refresh == null) {
+      return StoredResource.GONE;
+    }
+    return resource.equals(refresh.token().resource())
+        ? StoredResource.KEPT
+        : StoredResource.CHANGED;
+  }
 }
