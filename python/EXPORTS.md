@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 846 public TypeScript exports, grouped by import path: 697 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 846 public TypeScript exports, grouped by import path: 703 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -838,13 +838,13 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `MemoryTokenStoreOptions` | keyword arguments of `udibo.oauth2.testing.MemoryTokenStore` | Available |
 | `MemoryUserService` | `udibo.oauth2.testing.MemoryUserService` | Available |
 | `MemoryUserServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryUserService` | Available |
-| `MemoryUserShape` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `createMemoryAuthorizationServer` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `CreateMemoryAuthorizationServerOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationServerClientSeed` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationServerGrants` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationServerHarness` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationServerUserSeed` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
+| `MemoryUserShape` | udibo.oauth2.User already has an optional username, which MemoryUserService requires and indexes. | Not ported |
+| `createMemoryAuthorizationServer` | `udibo.oauth2.testing.create_memory_authorization_server` | Available |
+| `CreateMemoryAuthorizationServerOptions` | keyword arguments of `udibo.oauth2.testing.create_memory_authorization_server` | Available |
+| `MemoryAuthorizationServerClientSeed` | `udibo.oauth2.testing.MemoryAuthorizationServerClientSeed` | Available |
+| `MemoryAuthorizationServerGrants` | `udibo.oauth2.testing.MemoryAuthorizationServerGrants` | Available |
+| `MemoryAuthorizationServerHarness` | `udibo.oauth2.testing.MemoryAuthorizationServerHarness` | Available |
+| `MemoryAuthorizationServerUserSeed` | `udibo.oauth2.testing.MemoryAuthorizationServerUserSeed` | Available |
 | `createFakeTenant` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `FakeTenant` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
 | `FakeTenantClient` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
