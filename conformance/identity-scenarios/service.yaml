@@ -217,3 +217,101 @@ scenarios:
           ok: { user_id: null }
           waited_ms: { $at_least: 4000, $at_most: 5000 }
           events: [{ type: sign_in.locked, user_id: user-1, identifier: carol@example.com, enforced: true }]
+      - call: lockout.status
+        args: { user: user-1 }
+        expect: { ok: { failures: 1, locked: true, locked_until_ms: "${start+60000}" } }
+      - call: users.get
+        args: { id: user-1 }
+        expect: { ok: { has_credential: true } }
+      - clock: { set_ms: "${start+60000}" }
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          ok: { user_id: user-1 }
+          events: [{ type: sign_in.succeeded, user_id: user-1, identifier: carol@example.com }]
+
+  - id: identity.service.resolver-refusals-count-against-the-sign-in-limit
+    title: Refused resolver sign-ins count against the sign-in limit, and a limited sign-in never consults the resolver
+    configure:
+      failed_sign_in_floor_ms: 5000
+      rate_limits: { sign_in: { limit: 2, window_ms: 60000 } }
+      resolver: { returns: create, password: old system secret }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: wrong guess }
+        repeat: 2
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          error: { code: rate_limited, status: 429, retry_after_ms: 60000 }
+          events: [{ type: sign_in.rate_limited, identifier: carol@example.com, retry_after_ms: 60000, enforced: true }]
+      - clock: { advance_ms: 60000 }
+      # No account was created on the limited attempt: a password the resolver
+      # refuses still reads as an unknown identifier, not a wrong password.
+      - call: sign_in
+        args: { identifier: carol@example.com, password: wrong guess }
+        expect:
+          ok: { user_id: null }
+          waited_ms: { $at_least: 4000, $at_most: 5000 }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+
+  - id: identity.service.resolver-runs-past-a-log-only-limit
+    title: Under log-only protection a limited sign-in is reported and still consults the resolver
+    configure:
+      log_only: true
+      rate_limits: { sign_in: { limit: 1, window_ms: 60000 } }
+      resolver: { returns: create, password: old system secret }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: wrong guess }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: carol@example.com, reason: unknown_identifier }]
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        capture: { id: ok.user_id }
+        expect:
+          ok: { user_id: { $type: string } }
+          events:
+            - { type: sign_in.rate_limited, identifier: carol@example.com, retry_after_ms: 60000, enforced: false }
+            - { type: sign_in.succeeded, user_id: "${id}", identifier: carol@example.com }
+
+  - id: identity.service.resolver-lock-status-failure-fails
+    title: When reading a resolved account's lock state fails, sign-in fails rather than admitting it, and the account stays created
+    numbered_ids: the resolver creates the account inside the call, so its id cannot be captured before the step
+    configure:
+      failed_sign_in_floor_ms: 5000
+      lockout: { max_attempts: 3, lock_duration_ms: 60000 }
+      resolver: { returns: create, password: old system secret }
+      faults: { lockout_store.get: { plain: true } }
+    steps:
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect: { error: { code: unexpected }, events: [], waited_ms: 0 }
+      - call: users.get
+        args: { id: user-1 }
+        expect: { ok: { has_credential: true } }
+
+  - id: identity.service.resolver-locked-account-admitted-under-log-only
+    title: Under log-only protection a resolved account under lockout is admitted and the lock is reported
+    numbered_ids: the lock must be set before the resolver creates the account, so its id cannot be captured first
+    configure:
+      log_only: true
+      lockout: { max_attempts: 1, lock_duration_ms: 60000 }
+      resolver: { returns: create, password: old system secret }
+    steps:
+      - call: lockout.reserve
+        args: { user: user-1 }
+        expect: { ok: { locked: true } }
+      - clock: { advance_ms: 1 }
+      - call: sign_in
+        args: { identifier: carol@example.com, password: old system secret }
+        expect:
+          ok: { user_id: user-1 }
+          events:
+            - { type: sign_in.locked, user_id: user-1, identifier: carol@example.com, enforced: false }
+            - { type: sign_in.succeeded, user_id: user-1, identifier: carol@example.com }

@@ -202,7 +202,12 @@ rules:
       including a failed or not-checked resolver, is refused exactly as an
       unknown identifier (reason not_checked for a not-checked resolver),
       held to the floor. A resolved account under an enforced lock is refused
-      with the single event sign_in.locked.
+      with the single event sign_in.locked, and that refusal counts no
+      further failure; under log-only it is admitted after sign_in.locked
+      (enforced false). A failure to read the lock state fails the call. A
+      refused resolver sign-in counts against the sign-in limit, and a
+      sign-in the limit refuses never consults the resolver; under log-only
+      the limit is reported and the resolver still runs.
     scenarios:
       - identity.service.resolver-creates-the-account
       - identity.service.resolver-none-refused
@@ -211,3 +216,7 @@ rules:
       - identity.service.resolver-cannot-sign-in-another-account
       - identity.service.resolver-create-failure-refused
       - identity.service.resolver-locked-account-refused
+      - identity.service.resolver-refusals-count-against-the-sign-in-limit
+      - identity.service.resolver-runs-past-a-log-only-limit
+      - identity.service.resolver-lock-status-failure-fails
+      - identity.service.resolver-locked-account-admitted-under-log-only
