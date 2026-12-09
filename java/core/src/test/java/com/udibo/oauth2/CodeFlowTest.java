@@ -23,6 +23,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class CodeFlowTest {
@@ -407,6 +408,97 @@ class CodeFlowTest {
   }
 
   @Test
+  void anOriginMovesTheAuthorizeUrlAndTheAcceptedIssuer() throws Exception {
+    String atOrigin = "https://preview.example";
+    String movedRedirect = atOrigin + "/callback";
+    String idToken =
+        jwt("{\"iss\":\"https://preview.example\",\"aud\":\"app\",\"exp\":1767229200}");
+    Stub stub =
+        discovery(",\"authorization_response_iss_parameter_supported\":true")
+            .route(
+                ISSUER + "/token",
+                200,
+                "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"refresh_token\":\"rt\","
+                    + "\"id_token\":\""
+                    + idToken
+                    + "\"}");
+    DirectClient client = client(stub);
+    String url =
+        client.authorize(
+            storage,
+            BINDING,
+            AuthorizeOptions.builder(movedRedirect).origin("HTTPS://Preview.Example:443/").build());
+    assertTrue(url.startsWith(atOrigin + "/authorize?prompt=login&"), url);
+    String state = query(url).get("state").get(0);
+    String callback = movedRedirect + "?code=c&iss=https%3A%2F%2Fpreview.example&state=" + state;
+    assertEquals(
+        ErrorCode.Standard.INVALID_REQUEST,
+        upstream(() -> client.callback(storage, BINDING, movedRedirect, callback)).code(),
+        "the moved issuer needs the origin");
+    String again =
+        query(
+                client.authorize(
+                    storage,
+                    BINDING,
+                    AuthorizeOptions.builder(movedRedirect).origin(atOrigin).build()))
+            .get("state")
+            .get(0);
+    CodeExchange exchange =
+        client.callback(
+            storage,
+            BINDING,
+            movedRedirect,
+            movedRedirect + "?code=c&iss=https%3A%2F%2Fpreview.example&state=" + again,
+            VerifyIssuerOptions.atOrigin(atOrigin));
+    assertEquals("at", exchange.token().accessToken().expose());
+
+    assertEquals(
+        ErrorCode.Standard.SERVER_ERROR,
+        upstream(() -> client.refresh(Secret.of("rt"), null)).code(),
+        "a refreshed ID token at the origin needs the origin");
+    assertEquals(
+        "rt",
+        Objects.requireNonNull(
+                client
+                    .refresh(Secret.of("rt"), null, VerifyIssuerOptions.atOrigin(atOrigin))
+                    .refreshToken())
+            .expose());
+    assertEquals(
+        ErrorCode.Standard.SERVER_ERROR,
+        upstream(() -> client.exchangeAuthorizationCode("c", REDIRECT, Pkce.generateCodeVerifier()))
+            .code());
+    assertNotNull(
+        client.exchangeAuthorizationCode(
+            "c", REDIRECT, Pkce.generateCodeVerifier(), VerifyIssuerOptions.atOrigin(atOrigin)));
+
+    for (String bad :
+        List.of(
+            "http://preview.example",
+            "https://preview.example/path",
+            "https://user@preview.example",
+            "https://preview.example?x",
+            "https://preview.example#x",
+            "preview.example",
+            "https://[bad")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              client.authorize(
+                  storage, BINDING, AuthorizeOptions.builder(movedRedirect).origin(bad).build()),
+          bad);
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> client.refresh(Secret.of("rt"), null, VerifyIssuerOptions.atOrigin("ftp://x")));
+    assertEquals(
+        "https://preview.example/tenant",
+        DirectClient.issuerAtOrigin("https://as.example/tenant", "https://preview.example"));
+    assertEquals(
+        "https://preview.example:8443/a?b#c",
+        DirectClient.withOrigin("https://as.example/a?b#c", "https://preview.example:8443"));
+  }
+
+  @Test
   void aCallerVerifiedIdTokenIsOnlyCheckedToBeAString() throws Exception {
     String expired = jwt("{\"iss\":\"https://evil.example\",\"aud\":\"app\",\"exp\":1}");
     Stub stub =
@@ -458,7 +550,9 @@ class CodeFlowTest {
     }
     assertThrows(
         IllegalArgumentException.class,
-        () -> new AuthorizeOptions(REDIRECT, null, Map.of(), Presence.of(-1L), null, null, null));
+        () ->
+            new AuthorizeOptions(
+                REDIRECT, null, Map.of(), Presence.of(-1L), null, null, null, null));
     assertThrows(
         IllegalArgumentException.class,
         () -> client.callback(storage, Secret.of(""), REDIRECT, REDIRECT));

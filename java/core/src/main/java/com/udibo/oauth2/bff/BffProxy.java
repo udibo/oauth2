@@ -140,6 +140,7 @@ public final class BffProxy {
    */
   public HttpResponse handle(HttpRequest request) throws InterruptedException {
     CookieJar jar = CookieJar.fromHeaders(request.headers());
+    String origin = bff.originOverride(request);
     if (bff.csrfRefuses(jar, request)) {
       return Bff.finish(jar, Bff.csrfReject());
     }
@@ -151,7 +152,7 @@ public final class BffProxy {
     }
     Bff.Refreshed resolved;
     try {
-      resolved = bff.resolveSessionEntry(jar);
+      resolved = bff.resolveSessionEntry(jar, origin);
     } catch (SessionCookieTooLargeException e) {
       return Bff.finish(
           jar, Bff.errorJson(500, "server_error", "the session is too large for its cookie"));
@@ -173,7 +174,7 @@ public final class BffProxy {
     if (canRetry && isInvalidTokenChallenge(response.status(), response.headers())) {
       Bff.Refreshed refreshed;
       try {
-        refreshed = bff.refreshSessionEntry(jar, entry);
+        refreshed = bff.refreshSessionEntry(jar, entry, origin);
       } catch (SessionCookieTooLargeException e) {
         return Bff.finish(
             jar, Bff.errorJson(500, "server_error", "the session is too large for its cookie"));

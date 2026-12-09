@@ -6,6 +6,7 @@ import com.udibo.oauth2.ClientToken;
 import com.udibo.oauth2.CodeExchange;
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.ErrorCode;
+import com.udibo.oauth2.IdTokenAudiencePolicy;
 import com.udibo.oauth2.InvalidIdTokenException;
 import com.udibo.oauth2.LoginContinuationOptions;
 import com.udibo.oauth2.OAuth2Exception;
@@ -18,6 +19,7 @@ import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.UpstreamOAuth2Exception;
 import com.udibo.oauth2.User;
+import com.udibo.oauth2.VerifyIssuerOptions;
 import com.udibo.oauth2.crypto.Crypto;
 import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpRequest;
@@ -119,7 +121,8 @@ public final class Bff {
       "the authorization server refused the sign-in";
 
   private final DirectClient client;
-  private final String redirectUri;
+  private final @Nullable String redirectUri;
+  private final @Nullable ResolveOrigin resolveOrigin;
   private final SessionStore store;
   private final AuthRequestStorageFactory authRequests;
   private final BffPaths paths;
@@ -155,6 +158,7 @@ public final class Bff {
   private Bff(Builder b, Config c) {
     this.client = b.client;
     this.redirectUri = b.redirectUri;
+    this.resolveOrigin = b.resolveOrigin;
     this.store = b.store;
     this.authRequests = b.authRequests;
     this.paths = c.paths;
@@ -205,13 +209,37 @@ public final class Bff {
       String redirectUri,
       SessionStore sessionStore,
       AuthRequestStorageFactory authRequestStorage) {
-    return new Builder(client, redirectUri, sessionStore, authRequestStorage);
+    return new Builder(
+        client,
+        Objects.requireNonNull(redirectUri, "redirectUri"),
+        sessionStore,
+        authRequestStorage);
+  }
+
+  /**
+   * Starts configuring a BFF that derives its redirect URI per request: the origin {@link
+   * Builder#resolveOrigin} names, else the request's own, followed by the callback path. The same
+   * value is sent at sign-in and at the code exchange. Behind a TLS-terminating proxy the request
+   * reports {@code http}, so set {@link Builder#resolveOrigin} there.
+   *
+   * @param client the client that signs users in; it must have an issuer, so ID tokens can be
+   *     verified
+   * @param sessionStore where sessions live
+   * @param authRequestStorage where pending sign-ins live
+   * @return the builder
+   */
+  public static Builder builder(
+      DirectClient client,
+      SessionStore sessionStore,
+      AuthRequestStorageFactory authRequestStorage) {
+    return new Builder(client, null, sessionStore, authRequestStorage);
   }
 
   /** Configures a {@link Bff}. Every setting has a default but the four {@link #builder} takes. */
   public static final class Builder {
     private final DirectClient client;
-    private final String redirectUri;
+    private final @Nullable String redirectUri;
+    private @Nullable ResolveOrigin resolveOrigin;
     private final SessionStore store;
     private final AuthRequestStorageFactory authRequests;
     private Duration sessionMaxAge = SessionStore.DEFAULT_SESSION_MAX_AGE;
@@ -235,11 +263,11 @@ public final class Bff {
 
     private Builder(
         DirectClient client,
-        String redirectUri,
+        @Nullable String redirectUri,
         SessionStore store,
         AuthRequestStorageFactory authRequests) {
       this.client = Objects.requireNonNull(client, "client");
-      this.redirectUri = Objects.requireNonNull(redirectUri, "redirectUri");
+      this.redirectUri = redirectUri;
       this.store = Objects.requireNonNull(store, "sessionStore");
       this.authRequests = Objects.requireNonNull(authRequests, "authRequestStorage");
     }
@@ -417,6 +445,19 @@ public final class Bff {
     }
 
     /**
+     * Names the origin each request reached, for one BFF serving several origins: sign-in, the
+     * callback, refreshes and the post-logout redirect then use that origin. See {@link
+     * ResolveOrigin}.
+     *
+     * @param resolve answers the trusted origin for a request, or {@code null} for the BFF's own
+     * @return this builder
+     */
+    public Builder resolveOrigin(ResolveOrigin resolve) {
+      this.resolveOrigin = Objects.requireNonNull(resolve, "resolve");
+      return this;
+    }
+
+    /**
      * How long before the access token expires a request refreshes it; {@link
      * #DEFAULT_REFRESH_SKEW} by default.
      *
@@ -483,7 +524,9 @@ public final class Bff {
             "the BFF signs users in with ID tokens, which must be verified: build its client with"
                 + " an issuer");
       }
-      checkRedirectUri(b.redirectUri);
+      if (b.redirectUri != null) {
+        checkRedirectUri(b.redirectUri);
+      }
       BffPaths paths = resolvePaths(b.paths, b.backchannel != null);
       CookieOptions options = b.cookie.cookie();
       SameSite sameSite = options.sameSite() == null ? SameSite.LAX : options.sameSite();
@@ -883,7 +926,12 @@ public final class Bff {
     CookieJar jar = CookieJar.fromHeaders(request.headers());
     Map<String, String> query = firstValues(request.uri().getRawQuery());
     String returnTo = safeReturnTo(query.get("return_to"));
-    AuthorizeOptions.Builder options = AuthorizeOptions.builder(redirectUri).returnTo(returnTo);
+    String origin = originOverride(request);
+    AuthorizeOptions.Builder options =
+        AuthorizeOptions.builder(redirectUriFor(request, origin)).returnTo(returnTo);
+    if (origin != null) {
+      options.origin(origin);
+    }
     String requestedScope = scope;
     List<Map.Entry<String, String>> params = new ArrayList<>(fixedParams.entrySet());
     for (String name : forwardedParams) {
@@ -945,10 +993,13 @@ public final class Bff {
   public HttpResponse handleCallback(HttpRequest request) throws InterruptedException {
     CookieJar jar = CookieJar.fromHeaders(request.headers());
     String rawQuery = request.uri().getRawQuery();
-    BffCallbackError failure = issuerRefusal(rawQuery);
+    String origin = originOverride(request);
+    BffCallbackError failure = issuerRefusal(rawQuery, origin);
     if (failure == null) {
       try {
-        String target = completeCallback(jar, rawQuery == null ? "" : rawQuery);
+        String target =
+            completeCallback(
+                jar, rawQuery == null ? "" : rawQuery, redirectUriFor(request, origin), origin);
         return finish(jar, noStore(redirect(target, 302)));
       } catch (CallbackFailure e) {
         failure = e.error;
@@ -989,8 +1040,8 @@ public final class Bff {
     return new CallbackFailure(new BffCallbackError(error, description, null));
   }
 
-  private @Nullable BffCallbackError issuerRefusal(@Nullable String rawQuery)
-      throws InterruptedException {
+  private @Nullable BffCallbackError issuerRefusal(
+      @Nullable String rawQuery, @Nullable String origin) throws InterruptedException {
     List<String> iss = new ArrayList<>();
     for (Map.Entry<String, String> pair : ProxyUrl.formParse(rawQuery == null ? "" : rawQuery)) {
       if (pair.getKey().equals("iss")) {
@@ -998,7 +1049,7 @@ public final class Bff {
       }
     }
     try {
-      String problem = ClientAccess.issuerProblem(client, iss);
+      String problem = ClientAccess.issuerProblem(client, iss, origin);
       return problem == null ? null : new BffCallbackError("invalid_request", problem, null);
     } catch (UpstreamOAuth2Exception e) {
       return new BffCallbackError(
@@ -1010,7 +1061,8 @@ public final class Bff {
     }
   }
 
-  private String completeCallback(CookieJar jar, String rawQuery)
+  private String completeCallback(
+      CookieJar jar, String rawQuery, String redirect, @Nullable String origin)
       throws CallbackFailure, InterruptedException {
     Map<String, String> query = firstValues(rawQuery);
     String error = query.get("error");
@@ -1039,7 +1091,7 @@ public final class Bff {
     stillPending.remove(matched);
     String[] recordedSession = {pending.session()};
     try {
-      String returnTo = signIn(jar, rawQuery, pending, recordedSession);
+      String returnTo = signIn(jar, rawQuery, redirect, origin, pending, recordedSession);
       return safeReturnTo(returnTo);
     } finally {
       writeLoginState(jar, new LoginState(stillPending, recordedSession[0]));
@@ -1047,23 +1099,37 @@ public final class Bff {
   }
 
   /** The callback URL: the redirect URI with the query the browser brought back. */
-  private String callbackUrl(String rawQuery) {
-    int cut = redirectUri.indexOf('?');
-    return (cut < 0 ? redirectUri : redirectUri.substring(0, cut)) + "?" + rawQuery;
+  private static String callbackUrl(String redirect, String rawQuery) {
+    int cut = redirect.indexOf('?');
+    return (cut < 0 ? redirect : redirect.substring(0, cut)) + "?" + rawQuery;
   }
 
   private @Nullable String signIn(
-      CookieJar jar, String rawQuery, LoginState pending, @Nullable String[] recordedSession)
+      CookieJar jar,
+      String rawQuery,
+      String redirect,
+      @Nullable String origin,
+      LoginState pending,
+      @Nullable String[] recordedSession)
       throws CallbackFailure, InterruptedException {
     CodeExchange exchanged;
     Map<String, @Nullable Object> claims = null;
     try {
       exchanged =
           client.callback(
-              authRequests.forRequest(jar), BROWSER_BINDING, redirectUri, callbackUrl(rawQuery));
+              authRequests.forRequest(jar),
+              BROWSER_BINDING,
+              redirect,
+              callbackUrl(redirect, rawQuery),
+              new VerifyIssuerOptions(origin));
       Secret idToken = exchanged.token().idToken();
       if (idToken != null) {
-        claims = client.verifyIdToken(exchanged.token(), null);
+        claims =
+            client.verifyIdToken(
+                exchanged.token(),
+                null,
+                IdTokenAudiencePolicy.SOLE_AUDIENCE,
+                new VerifyIssuerOptions(origin));
       }
     } catch (InterruptedException e) {
       throw e;
@@ -1188,7 +1254,7 @@ public final class Bff {
     String returnTo = safeReturnTo(firstValues(request.uri().getRawQuery()).get("return_to"));
     int status = get ? 302 : 303;
     if (rpInitiatedLogout) {
-      String target = endSessionTarget(returnTo, idToken);
+      String target = endSessionTarget(request, returnTo, idToken);
       if (target != null) {
         return finish(jar, noStore(redirect(target, status)));
       }
@@ -1197,9 +1263,9 @@ public final class Bff {
     return finish(jar, noStore(redirect(returnTo, status)));
   }
 
-  private @Nullable String endSessionTarget(String returnTo, @Nullable Secret idToken)
-      throws InterruptedException {
-    String postLogout = appOrigin() + (returnTo.startsWith("/") ? returnTo : "/" + returnTo);
+  private @Nullable String endSessionTarget(
+      HttpRequest request, String returnTo, @Nullable Secret idToken) throws InterruptedException {
+    String postLogout = appOrigin(request) + (returnTo.startsWith("/") ? returnTo : "/" + returnTo);
     try {
       String target = client.endSessionUrl(postLogout, idToken);
       return target == null || target.equals(postLogout) ? null : target;
@@ -1382,7 +1448,7 @@ public final class Bff {
     }
     Refreshed resolved;
     try {
-      resolved = resolveSessionEntry(jar);
+      resolved = resolveSessionEntry(jar, originOverride(request));
     } catch (SessionCookieTooLargeException e) {
       return new AttachToken.Respond(
           finish(jar, errorJson(500, "server_error", "the session is too large for its cookie")));
@@ -1427,7 +1493,8 @@ public final class Bff {
   private static final Refreshed UNAVAILABLE_REFRESH = new Refreshed(Kind.UNAVAILABLE, null);
 
   /** The live session, refreshed when due: active, gone ({@link #REVOKED}) or unavailable. */
-  Refreshed resolveSessionEntry(CookieJar jar) throws InterruptedException {
+  Refreshed resolveSessionEntry(CookieJar jar, @Nullable String origin)
+      throws InterruptedException {
     String cookieValue = jar.get(cookieName);
     if (cookieValue == null) {
       return REVOKED;
@@ -1442,16 +1509,17 @@ public final class Bff {
     if (!needsRefresh || data.refreshToken() == null) {
       return Refreshed.active(new SessionEntry(cookieValue, data));
     }
-    return refreshSessionEntry(jar, new SessionEntry(cookieValue, data));
+    return refreshSessionEntry(jar, new SessionEntry(cookieValue, data), origin);
   }
 
   /**
    * Refreshes a session, sharing an in-flight refresh, and updates the browser's cookie: the
    * successor's value, or its deletion when the session ended.
    */
-  Refreshed refreshSessionEntry(CookieJar jar, SessionEntry entry) throws InterruptedException {
+  Refreshed refreshSessionEntry(CookieJar jar, SessionEntry entry, @Nullable String origin)
+      throws InterruptedException {
     String cookieValue = entry.cookieValue();
-    Refreshed outcome = sharedRefresh(entry);
+    Refreshed outcome = sharedRefresh(entry, origin);
     if (outcome.kind() == Kind.REVOKED) {
       deleteSessionCookie(jar);
       return outcome;
@@ -1469,7 +1537,8 @@ public final class Bff {
     return outcome;
   }
 
-  private Refreshed sharedRefresh(SessionEntry entry) throws InterruptedException {
+  private Refreshed sharedRefresh(SessionEntry entry, @Nullable String origin)
+      throws InterruptedException {
     String key = entry.cookieValue();
     CompletableFuture<Refreshed> mine = new CompletableFuture<>();
     CompletableFuture<Refreshed> inFlight = refreshes.putIfAbsent(key, mine);
@@ -1482,7 +1551,7 @@ public final class Bff {
     }
     Refreshed outcome = UNAVAILABLE_REFRESH;
     try {
-      outcome = refreshUnlessReplaced(entry);
+      outcome = refreshUnlessReplaced(entry, origin);
       return outcome;
     } finally {
       refreshes.remove(key, mine);
@@ -1490,10 +1559,11 @@ public final class Bff {
     }
   }
 
-  private Refreshed refreshUnlessReplaced(SessionEntry entry) throws InterruptedException {
+  private Refreshed refreshUnlessReplaced(SessionEntry entry, @Nullable String origin)
+      throws InterruptedException {
     RotatedCookies memo = rotated;
     if (memo == null) {
-      return lockedRefresh(entry);
+      return lockedRefresh(entry, origin);
     }
     String latest = entry.cookieValue();
     for (int i = 0; i < MAX_ROTATED_COOKIE_HOPS; i++) {
@@ -1516,7 +1586,7 @@ public final class Bff {
     RotatedCookies.Pending pending = memo.start(entry.cookieValue());
     String successor = null;
     try {
-      Refreshed outcome = lockedRefresh(entry);
+      Refreshed outcome = lockedRefresh(entry, origin);
       SessionEntry refreshed = outcome.entry();
       if (refreshed != null && !refreshed.cookieValue().equals(entry.cookieValue())) {
         successor = refreshed.cookieValue();
@@ -1527,7 +1597,8 @@ public final class Bff {
     }
   }
 
-  private Refreshed lockedRefresh(SessionEntry entry) throws InterruptedException {
+  private Refreshed lockedRefresh(SessionEntry entry, @Nullable String origin)
+      throws InterruptedException {
     if (!(store instanceof RefreshLockStore lock)) {
       if (!warnedNoRefreshLock.getAndSet(true)) {
         LOG.log(
@@ -1536,7 +1607,7 @@ public final class Bff {
                 + " session at once and spend its refresh token twice; implement RefreshLockStore"
                 + " on a shared store");
       }
-      return exchangeRefresh(entry, null);
+      return exchangeRefresh(entry, null, origin);
     }
     SessionData seen = entry.data();
     String cookieValue = entry.cookieValue();
@@ -1558,7 +1629,7 @@ public final class Bff {
             if (refreshedSince(seen, current)) {
               return Refreshed.active(new SessionEntry(cookieValue, current));
             }
-            return exchangeRefresh(new SessionEntry(cookieValue, current), lease);
+            return exchangeRefresh(new SessionEntry(cookieValue, current), lease, origin);
           });
     } catch (InterruptedException e) {
       throw e;
@@ -1572,7 +1643,8 @@ public final class Bff {
         || !Secret.same(current.tokens().accessToken(), seen.tokens().accessToken());
   }
 
-  private Refreshed exchangeRefresh(SessionEntry entry, @Nullable RefreshLease lease)
+  private Refreshed exchangeRefresh(
+      SessionEntry entry, @Nullable RefreshLease lease, @Nullable String origin)
       throws InterruptedException {
     String cookieValue = entry.cookieValue();
     SessionData data = entry.data();
@@ -1581,7 +1653,7 @@ public final class Bff {
       return UNAVAILABLE_REFRESH;
     }
     try {
-      ClientToken result = client.refresh(refreshToken, null);
+      ClientToken result = client.refresh(refreshToken, null, new VerifyIssuerOptions(origin));
       Secret heldIdToken = data.tokens().idToken();
       if (result.idToken() == null) {
         result =
@@ -1593,7 +1665,7 @@ public final class Bff {
                 result.scope(),
                 result.expiresAt());
       } else {
-        checkRefreshedIdToken(result, heldIdToken);
+        checkRefreshedIdToken(result, heldIdToken, origin);
       }
       SessionData refreshed =
           new SessionData(result, data.user(), data.sid(), data.createdAt(), clock.instant());
@@ -1660,9 +1732,12 @@ public final class Bff {
    * Verifies a refreshed ID token and checks it repeats the held one's {@code iss} and {@code sub}
    * (OpenID Connect Core 1.0 section 12.2).
    */
-  private void checkRefreshedIdToken(ClientToken refreshed, @Nullable Secret held)
+  private void checkRefreshedIdToken(
+      ClientToken refreshed, @Nullable Secret held, @Nullable String origin)
       throws InterruptedException {
-    Map<String, @Nullable Object> claims = client.verifyIdToken(refreshed, null);
+    Map<String, @Nullable Object> claims =
+        client.verifyIdToken(
+            refreshed, null, IdTokenAudiencePolicy.SOLE_AUDIENCE, new VerifyIssuerOptions(origin));
     if (held == null) {
       return;
     }
@@ -1734,7 +1809,7 @@ public final class Bff {
       }
       Refreshed resolved;
       try {
-        resolved = resolveSessionEntry(jar);
+        resolved = resolveSessionEntry(jar, originOverride(request));
       } catch (SessionCookieTooLargeException e) {
         return new Protected.Respond<>(
             finish(jar, errorJson(500, "server_error", "the session is too large for its cookie")));
@@ -1991,7 +2066,7 @@ public final class Bff {
     }
     List<@Nullable String> targets = new ArrayList<>();
     targets.add(requestOrigin(request));
-    targets.add(appOrigin());
+    targets.add(appOrigin(request));
     for (String name : List.of("origin", "referer")) {
       String value = nonEmpty(request.headers().first(name).orElse(null));
       if (value != null) {
@@ -2012,9 +2087,74 @@ public final class Bff {
     return origin("http://" + host + "/");
   }
 
-  /** The configured redirect URI's origin: the BFF's public origin. */
-  private String appOrigin() {
-    return Objects.requireNonNull(origin(redirectUri), "the redirect URI's origin");
+  /**
+   * The BFF's public origin for this request: the one {@link ResolveOrigin} names, else the
+   * configured redirect URI's, else (when the redirect URI is derived) the request's.
+   */
+  private @Nullable String appOrigin(HttpRequest request) {
+    String override = originOverride(request);
+    if (override != null) {
+      return override;
+    }
+    return redirectUri == null ? requestOrigin(request) : origin(redirectUri);
+  }
+
+  /**
+   * The origin {@link ResolveOrigin} names for the request, normalized, or {@code null}.
+   *
+   * @throws OAuth2Exception {@code server_error} when the answer is not {@code
+   *     scheme://host[:port]}
+   */
+  @Nullable String originOverride(HttpRequest request) {
+    ResolveOrigin resolve = resolveOrigin;
+    if (resolve == null) {
+      return null;
+    }
+    String value = resolve.resolve(request);
+    if (value == null) {
+      return null;
+    }
+    String normalized = null;
+    try {
+      URI uri = new URI(value);
+      String path = uri.getRawPath();
+      if (uri.getRawUserInfo() == null
+          && uri.getRawQuery() == null
+          && uri.getRawFragment() == null
+          && (path == null || path.isEmpty() || path.equals("/"))) {
+        normalized = origin(value);
+      }
+    } catch (URISyntaxException e) {
+      normalized = null;
+    }
+    if (normalized == null) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.SERVER_ERROR, "resolveOrigin answered a value that is not an origin");
+    }
+    return normalized;
+  }
+
+  /**
+   * The redirect URI for this request: the configured one, moved to {@code origin} when one is
+   * named, or the derived {@code <origin><callback path>}.
+   */
+  private String redirectUriFor(HttpRequest request, @Nullable String origin) {
+    String configured = redirectUri;
+    if (configured != null) {
+      if (origin == null) {
+        return configured;
+      }
+      URI uri = URI.create(configured);
+      String own = uri.getScheme() + "://" + uri.getRawAuthority();
+      return origin + configured.substring(own.length());
+    }
+    String base = origin != null ? origin : requestOrigin(request);
+    if (base == null) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.SERVER_ERROR,
+          "the request names no origin to derive the redirect URI");
+    }
+    return base + paths.callback();
   }
 
   /** The ASCII serialization of a URL's origin, or {@code null} when it has none. */

@@ -74,7 +74,9 @@ public final class DirectClient {
 
   static {
     com.udibo.oauth2.internal.ClientAccess.install(
-        b -> b.idTokenVerifiedByCaller = true, (client, iss) -> client.issuerProblem(iss));
+        b -> b.idTokenVerifiedByCaller = true,
+        (client, iss, origin) ->
+            client.issuerProblem(iss, origin == null ? null : client.checkedOrigin(origin)));
   }
 
   private final Duration requestTimeout;
@@ -618,6 +620,30 @@ public final class DirectClient {
   public Map<String, @Nullable Object> verifyIdToken(
       ClientToken token, @Nullable String nonce, IdTokenAudiencePolicy policy)
       throws InterruptedException {
+    return verifyIdToken(token, nonce, policy, VerifyIssuerOptions.DEFAULTS);
+  }
+
+  /**
+   * Verifies a code-flow ID token as {@link #verifyIdToken(ClientToken, String,
+   * IdTokenAudiencePolicy)} does, also accepting as {@code iss} the issuer at {@code
+   * options.origin()}, for a sign-in {@link AuthorizeOptions.Builder#origin(String)} moved.
+   *
+   * @param token the token response holding the ID token
+   * @param nonce the {@code nonce} sent at authorization, or {@code null} when none was sent
+   * @param policy how {@code aud} and {@code azp} are checked
+   * @param options the origin the sign-in was moved to
+   * @return the verified claims, unmodifiable
+   * @throws InvalidIdTokenException when the token is refused
+   * @throws UpstreamOAuth2Exception when discovery or the key set fetch fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public Map<String, @Nullable Object> verifyIdToken(
+      ClientToken token,
+      @Nullable String nonce,
+      IdTokenAudiencePolicy policy,
+      VerifyIssuerOptions options)
+      throws InterruptedException {
+    String origin = options.origin() == null ? null : checkedOrigin(options.origin());
     Secret idToken = token.idToken();
     String expected = issuer;
     if (idToken == null || idToken.isEmpty() || expected == null) {
@@ -631,7 +657,7 @@ public final class DirectClient {
       throw new UpstreamOAuth2Exception(e.code(), e.description(), null, e);
     }
     if (claims == null
-        || !expected.equals(claims.get("iss"))
+        || !(claims.get("iss") instanceof String iss && acceptedIssuer(iss, origin))
         || !(claims.get("sub") instanceof String sub && !sub.isEmpty())
         || !Claims.hasAudience(claims.get("aud"), List.of(clientId))
         || (claims.get("events") instanceof Map<?, ?> events && events.get(LOGOUT_EVENT) != null)) {
@@ -892,6 +918,10 @@ public final class DirectClient {
       }
     }
     String target = endpoint("authorization_endpoint");
+    String origin = options.origin();
+    if (origin != null) {
+      target = withOrigin(target, checkedOrigin(origin));
+    }
     URI endpointUri = URI.create(target);
     StringBuilder query = new StringBuilder();
     String existing = endpointUri.getRawQuery();
@@ -984,6 +1014,34 @@ public final class DirectClient {
   public CodeExchange callback(
       AuthRequestStorage storage, Secret browserBinding, String redirectUri, String callbackUrl)
       throws Exception {
+    return callback(
+        storage, browserBinding, redirectUri, callbackUrl, VerifyIssuerOptions.DEFAULTS);
+  }
+
+  /**
+   * Completes a sign-in as {@link #callback(AuthRequestStorage, Secret, String, String)} does, for
+   * one that {@link AuthorizeOptions.Builder#origin(String)} moved: the issuer at {@code
+   * options.origin()} is accepted as the callback's and the ID token's {@code iss}.
+   *
+   * @param storage where pending sign-ins live
+   * @param browserBinding the binding passed to {@link #authorize}
+   * @param redirectUri the redirect URI passed to {@link #authorize}
+   * @param callbackUrl the full URL the browser returned to
+   * @param options the origin the sign-in was moved to
+   * @return the tokens and the values recorded at sign-in
+   * @throws UpstreamOAuth2Exception when the callback is malformed or reports an error, or the
+   *     exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   * @throws Exception when the storage fails
+   */
+  public CodeExchange callback(
+      AuthRequestStorage storage,
+      Secret browserBinding,
+      String redirectUri,
+      String callbackUrl,
+      VerifyIssuerOptions options)
+      throws Exception {
+    String origin = options.origin() == null ? null : checkedOrigin(options.origin());
     if (browserBinding.isEmpty()) {
       throw new IllegalArgumentException("a browser binding is required");
     }
@@ -1000,7 +1058,7 @@ public final class DirectClient {
     if (!Pkce.isValidCodeVerifier(record.codeVerifier().expose())) {
       throw invalidCallback("the stored authorization request is not valid");
     }
-    String issuerProblem = issuerProblem(query.getOrDefault("iss", List.of()));
+    String issuerProblem = issuerProblem(query.getOrDefault("iss", List.of()), origin);
     if (issuerProblem != null) {
       throw invalidCallback(issuerProblem);
     }
@@ -1022,9 +1080,9 @@ public final class DirectClient {
     if (code == null || code.isEmpty()) {
       throw invalidCallback("the callback has no code");
     }
-    ClientToken token = exchangeAuthorizationCode(code, redirectUri, record.codeVerifier());
+    ClientToken token = exchangeCode(code, redirectUri, record.codeVerifier(), origin);
     if (record.maxAge() instanceof Presence.Value<Long> limit) {
-      checkAuthenticationAge(token, limit.value());
+      checkAuthenticationAge(token, limit.value(), origin);
     }
     return new CodeExchange(
         token,
@@ -1040,8 +1098,11 @@ public final class DirectClient {
    * most {@link AuthRequestRecord#LIFETIME}; an older {@code auth_time} shows the issuer reused a
    * session.
    */
-  private void checkAuthenticationAge(ClientToken token, long maxAge) throws InterruptedException {
-    Map<String, @Nullable Object> claims = verifyIdToken(token, null);
+  private void checkAuthenticationAge(ClientToken token, long maxAge, @Nullable String origin)
+      throws InterruptedException {
+    Map<String, @Nullable Object> claims =
+        verifyIdToken(
+            token, null, IdTokenAudiencePolicy.SOLE_AUDIENCE, new VerifyIssuerOptions(origin));
     Instant authTime = Claims.numericDate(claims.get("auth_time"));
     if (authTime == null) {
       throw new InvalidIdTokenException(InvalidIdTokenException.Reason.AUTHENTICATION_AGE);
@@ -1071,6 +1132,37 @@ public final class DirectClient {
    */
   public ClientToken exchangeAuthorizationCode(String code, String redirectUri, Secret verifier)
       throws InterruptedException {
+    return exchangeCode(code, redirectUri, verifier, null);
+  }
+
+  /**
+   * Redeems an authorization code as {@link #exchangeAuthorizationCode(String, String, Secret)}
+   * does, for a sign-in {@link AuthorizeOptions.Builder#origin(String)} moved: an ID token naming
+   * the issuer at {@code options.origin()} is accepted.
+   *
+   * @param code the authorization code
+   * @param redirectUri the redirect URI the authorization request carried
+   * @param verifier the PKCE code verifier
+   * @param options the origin the sign-in was moved to
+   * @return the tokens
+   * @throws IllegalArgumentException when the code is empty, the verifier is not valid, the
+   *     redirect URI is unsafe or the origin is not a safe origin
+   * @throws UpstreamOAuth2Exception when the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken exchangeAuthorizationCode(
+      String code, String redirectUri, Secret verifier, VerifyIssuerOptions options)
+      throws InterruptedException {
+    return exchangeCode(
+        code,
+        redirectUri,
+        verifier,
+        options.origin() == null ? null : checkedOrigin(options.origin()));
+  }
+
+  private ClientToken exchangeCode(
+      String code, String redirectUri, Secret verifier, @Nullable String origin)
+      throws InterruptedException {
     if (code.isEmpty() || !Pkce.isValidCodeVerifier(verifier.expose())) {
       throw new IllegalArgumentException("invalid authorization code or code verifier");
     }
@@ -1080,15 +1172,16 @@ public final class DirectClient {
     form.put("code", code);
     form.put("redirect_uri", redirectUri);
     form.put("code_verifier", verifier.expose());
-    return issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES));
+    return issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES), origin);
   }
 
   private static final java.util.Set<String> RESPONSE_PARAMS =
       java.util.Set.of("code", "state", "iss", "error", "error_description", "error_uri");
 
-  private @Nullable String issuerProblem(List<String> iss) throws InterruptedException {
+  private @Nullable String issuerProblem(List<String> iss, @Nullable String origin)
+      throws InterruptedException {
     if ((!iss.isEmpty() || responseIssuerRequired())
-        && (iss.size() != 1 || !iss.get(0).equals(issuer))) {
+        && (iss.size() != 1 || !acceptedIssuer(iss.get(0), origin))) {
       return "the callback's iss does not name the issuer";
     }
     return null;
@@ -1108,7 +1201,83 @@ public final class DirectClient {
     return value;
   }
 
+  /** Whether {@code iss} is the issuer, or the issuer moved to {@code origin}. */
+  private boolean acceptedIssuer(String iss, @Nullable String origin) {
+    if (issuer == null) {
+      return false;
+    }
+    return iss.equals(issuer) || (origin != null && iss.equals(issuerAtOrigin(issuer, origin)));
+  }
+
+  /** {@code issuer} with its origin replaced by {@code origin}, its path kept. */
+  static String issuerAtOrigin(String issuer, String origin) {
+    URI uri = URI.create(issuer);
+    String own = uri.getScheme() + "://" + uri.getRawAuthority();
+    return origin + issuer.substring(own.length());
+  }
+
+  /** {@code url} with its origin replaced by {@code origin}, its path, query and fragment kept. */
+  static String withOrigin(String url, String origin) {
+    URI uri = URI.create(url);
+    String own = uri.getScheme() + "://" + uri.getRawAuthority();
+    return origin + url.substring(own.length());
+  }
+
+  /**
+   * The origin {@code value} names, as {@code scheme://host[:port]} with the scheme and host in
+   * lower case: an absolute URL with no user information, and nothing past the authority but an
+   * empty path or {@code /}, held to the endpoint rule.
+   */
+  String checkedOrigin(String value) {
+    URI uri;
+    try {
+      uri = new URI(value);
+    } catch (URISyntaxException e) {
+      throw new IllegalArgumentException("the origin is not a URL", e);
+    }
+    String path = uri.getRawPath();
+    if (uri.getScheme() == null
+        || uri.getHost() == null
+        || uri.getRawUserInfo() != null
+        || uri.getRawQuery() != null
+        || uri.getRawFragment() != null
+        || (path != null && !path.isEmpty() && !path.equals("/"))) {
+      throw new IllegalArgumentException("the origin must be scheme://host[:port]");
+    }
+    String scheme = uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+    int port = uri.getPort();
+    boolean defaultPort =
+        port < 0
+            || (scheme.equals("https") && port == 443)
+            || (scheme.equals("http") && port == 80);
+    String origin =
+        scheme
+            + "://"
+            + uri.getHost().toLowerCase(java.util.Locale.ROOT)
+            + (defaultPort ? "" : ":" + port);
+    checkEndpoint(origin, allowLoopbackHttp);
+    return origin;
+  }
+
+  /**
+   * Refuses a redirect URI as {@link #checkEndpoint} refuses an endpoint, except that with {@code
+   * allowLoopbackHttp} an {@code http} redirect URI may also name {@code localhost}: the browser,
+   * not this client, resolves it, so the DNS-rebinding reason for literal addresses does not apply.
+   */
   void checkRedirectUri(String redirectUri) {
+    if (allowLoopbackHttp && redirectUri.startsWith("http://")) {
+      String asHttps = "https" + redirectUri.substring(4);
+      String host;
+      try {
+        host = new URI(asHttps).getHost();
+      } catch (URISyntaxException e) {
+        host = null;
+      }
+      if (host != null && host.equalsIgnoreCase("localhost")) {
+        checkEndpoint(asHttps, false);
+        return;
+      }
+    }
     checkEndpoint(redirectUri, allowLoopbackHttp);
   }
 
@@ -1204,7 +1373,7 @@ public final class DirectClient {
    * not passed. Signature verification, needed before the claims identify a user, lands with the
    * JWT access token reader.
    */
-  private boolean validIssuedIdToken(String raw) {
+  private boolean validIssuedIdToken(String raw, @Nullable String origin) {
     String[] parts = raw.split("\\.", -1);
     if (issuer == null || parts.length != 3 || raw.indexOf('\r') >= 0 || raw.indexOf('\n') >= 0) {
       return false;
@@ -1224,7 +1393,8 @@ public final class DirectClient {
         claims.containsKey("exp")
             ? (claims.get("exp") == null ? Presence.ofNull() : Presence.of(claims.get("exp")))
             : Presence.absent();
-    return issuer.equals(claims.get("iss"))
+    return claims.get("iss") instanceof String iss
+        && acceptedIssuer(iss, origin)
         && audience
         && !Expiry.isJwtExpired(exp, true, clock.instant(), Duration.ZERO);
   }
@@ -1433,6 +1603,27 @@ public final class DirectClient {
    */
   public ClientToken refresh(Secret refreshToken, @Nullable Scope scope)
       throws InterruptedException {
+    return refresh(refreshToken, scope, VerifyIssuerOptions.DEFAULTS);
+  }
+
+  /**
+   * Refreshes as {@link #refresh(Secret, Scope)} does, for a session that signed in at the origin
+   * {@link AuthorizeOptions.Builder#origin(String)} moved it to: a returned ID token naming the
+   * issuer at {@code options.origin()} is accepted.
+   *
+   * @param refreshToken the refresh token
+   * @param scope a narrower scope to request, or {@code null}
+   * @param options the origin the session signed in at
+   * @return the new tokens; the old refresh token is kept when the response has none
+   * @throws IllegalArgumentException when the refresh token is empty or the origin is not a safe
+   *     origin
+   * @throws UpstreamOAuth2Exception when the exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken refresh(
+      Secret refreshToken, @Nullable Scope scope, VerifyIssuerOptions options)
+      throws InterruptedException {
+    String origin = options.origin() == null ? null : checkedOrigin(options.origin());
     if (refreshToken.isEmpty()) {
       throw new IllegalArgumentException("a refresh token is required");
     }
@@ -1442,7 +1633,8 @@ public final class DirectClient {
     if (scope != null && !scope.isEmpty()) {
       form.put("scope", scope.toString());
     }
-    ClientToken token = issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES));
+    ClientToken token =
+        issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES), origin);
     if (token.refreshToken() != null) {
       return token;
     }
@@ -1609,6 +1801,10 @@ public final class DirectClient {
 
   /** Validates a successful token response (RFC 6749 section 5.1). */
   ClientToken issuedToken(Map<String, @Nullable Object> fields) {
+    return issuedToken(fields, null);
+  }
+
+  private ClientToken issuedToken(Map<String, @Nullable Object> fields, @Nullable String origin) {
     if (fields.containsKey("error")) {
       throw serverError("the token response reports an error alongside success", null);
     }
@@ -1623,7 +1819,7 @@ public final class DirectClient {
     Secret idToken = null;
     if (fields.containsKey("id_token")) {
       if (!(fields.get("id_token") instanceof String raw)
-          || !(idTokenVerifiedByCaller || validIssuedIdToken(raw))) {
+          || !(idTokenVerifiedByCaller || validIssuedIdToken(raw, origin))) {
         throw serverError("the token response carries an invalid ID token", null);
       }
       idToken = secret(raw);

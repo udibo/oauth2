@@ -266,6 +266,73 @@ class BffTest {
   }
 
   @Test
+  void aResolvedOriginMovesSignInRefreshAndTheAcceptedIssuer() throws Exception {
+    String preview = "https://preview.example";
+    server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> c.put("iss", preview))));
+    Bff bff = builder().resolveOrigin(request -> "HTTPS://Preview.Example/").build();
+    Browser browser = new Browser();
+    HttpResponse login = browser.receive(bff.handleLogin(browser.request("GET", "/auth/login")));
+    assertTrue(location(login).startsWith(preview + "/authorize?"), location(login));
+    assertEquals(preview + "/auth/callback", query(location(login)).get("redirect_uri"));
+    String state = query(location(login)).get("state");
+    HttpResponse callback =
+        browser.receive(
+            bff.handleCallback(
+                browser.request(
+                    "GET", "/auth/callback?code=c-1&state=" + state + "&iss=" + preview)));
+    assertEquals(302, callback.status(), callback.bodyText());
+    assertTrue(browser.cookies.containsKey("__Host-oauth2_session"));
+
+    clock.advance(Duration.ofHours(2));
+    server.token(200, tokenResponse("at-2", "rt-2", idToken("user-1", c -> c.put("iss", preview))));
+    AttachToken attached = bff.attachToken(browser.request("GET", "/api/x", "x-csrf", "1"));
+    AttachToken.Continue next = assertInstanceOf(AttachToken.Continue.class, attached);
+    assertEquals("Bearer at-2", next.request().headers().first("authorization").orElseThrow());
+
+    Bff plain = builder().build();
+    Browser other = new Browser();
+    HttpResponse start = other.receive(plain.handleLogin(other.request("GET", "/auth/login")));
+    String otherState = query(location(start)).get("state");
+    HttpResponse refused =
+        other.receive(
+            plain.handleCallback(
+                other.request(
+                    "GET", "/auth/callback?code=c-1&state=" + otherState + "&iss=" + preview)));
+    assertEquals(400, refused.status());
+    assertEquals("invalid_request", body(refused).get("error"));
+  }
+
+  @Test
+  void aBffWithoutARedirectUriDerivesItFromTheRequest() throws Exception {
+    Bff derived = Bff.builder(client(), store, pending()).clock(clock).build();
+    Browser browser = new Browser();
+    HttpResponse login =
+        browser.receive(derived.handleLogin(browser.request("GET", "/auth/login")));
+    assertEquals(REDIRECT, query(location(login)).get("redirect_uri"));
+    Bff resolved =
+        Bff.builder(client(), store, pending())
+            .resolveOrigin(request -> "https://tenant.example")
+            .clock(clock)
+            .build();
+    HttpResponse moved =
+        browser.receive(resolved.handleLogin(browser.request("GET", "/auth/login")));
+    assertEquals(
+        "https://tenant.example/auth/callback", query(location(moved)).get("redirect_uri"));
+    for (String bad :
+        List.of("https://tenant.example/path", "https://u@tenant.example", "not a url", "x:y")) {
+      Bff broken = builder().resolveOrigin(request -> bad).build();
+      assertThrows(
+          OAuth2Exception.class,
+          () -> broken.handleLogin(browser.request("GET", "/auth/login")),
+          bad);
+    }
+    Bff unresolved = builder().resolveOrigin(request -> null).build();
+    HttpResponse own =
+        browser.receive(unresolved.handleLogin(browser.request("GET", "/auth/login")));
+    assertEquals(REDIRECT, query(location(own)).get("redirect_uri"));
+  }
+
+  @Test
   void aCallbackCreatesTheSessionAndTheProbeReportsIt() throws Exception {
     server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
     Bff bff = builder().build();
