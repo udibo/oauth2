@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { rejection, thrown } from "../../_test_assert.ts";
-import { encodeBase64Url } from "../../utils/_encoding.ts";
 import { MemoryDiscoveryCache } from "../../client/discovery-cache.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
 import { oidcProvider, type OidcProviderOptions } from "./oidc.ts";
 import { signTestIdToken, testJwks } from "./_test_id_token.ts";
-import { accessTokenHash } from "./_id-token-keys.ts";
 
 const clientId = "web-app";
 const clientSecret = "secret";
@@ -171,24 +169,6 @@ describe("oidcProvider", () => {
     ).toStrictEqual(clientId);
   });
 
-  it("rejects a discovery document whose issuer differs from the configured issuer", async () => {
-    const provider = oidcProvider({
-      issuer: "https://real.example",
-      clientId,
-      clientSecret,
-      fetch: discoveryStub("https://evil.example"),
-    });
-    const flow = new ExternalAuthFlow({ provider });
-
-    const error = await rejection(
-      () => flow.start({ redirectUri }),
-      ExternalAuthError,
-    );
-    expect(error.code).toStrictEqual("configuration");
-    expect(error.message).toContain("https://evil.example");
-    expect(error.message).toContain("https://real.example");
-  });
-
   it("tolerates a trailing-slash difference between configured and document issuer", async () => {
     const provider = oidcProvider({
       issuer: "https://real.example/",
@@ -272,17 +252,6 @@ describe("oidcProvider", () => {
     const issuer = "https://sso.example";
     const advertised = { authorization_response_iss_parameter_supported: true };
 
-    it("refuses an iss naming another issuer before redeeming the code", async () => {
-      const stub = tokenStub(issuer, {}, advertised);
-      const error = await rejection(
-        () => signIn({}, undefined, { iss: ["https://evil.example"] }, stub),
-        ExternalAuthError,
-      );
-      expect(error.code).toStrictEqual("invalid_callback");
-      expect(error.message).toContain("does not match the issuer");
-      expect(stub.context.tokenCalls).toStrictEqual(0);
-    });
-
     it("refuses a mismatched iss from an issuer that does not advertise it", async () => {
       const stub = tokenStub(issuer, {});
       const error = await rejection(
@@ -312,24 +281,6 @@ describe("oidcProvider", () => {
       expect(error.code).toStrictEqual("invalid_callback");
       expect(error.message).toContain("does not match the issuer");
       expect(stub.context.tokenCalls).toStrictEqual(0);
-    });
-
-    it("refuses a missing iss when discovery advertises the parameter", async () => {
-      const stub = tokenStub(issuer, {}, advertised);
-      const error = await rejection(
-        () => signIn({}, undefined, {}, stub),
-        ExternalAuthError,
-      );
-      expect(error.code).toStrictEqual("invalid_callback");
-      expect(error.message).toContain("missing `iss`");
-      expect(stub.context.tokenCalls).toStrictEqual(0);
-    });
-
-    it("accepts a missing iss when discovery does not advertise the parameter", async () => {
-      const stub = tokenStub(issuer, {});
-      const profile = await signIn({}, undefined, {}, stub);
-      expect(profile.subject).toStrictEqual("sso-1");
-      expect(stub.context.tokenCalls).toStrictEqual(1);
     });
 
     it("accepts an iss equal to the discovered issuer", async () => {
@@ -397,22 +348,6 @@ describe("oidcProvider id_token signature", () => {
     });
   }
 
-  function encodeSegment(value: unknown): string {
-    return encodeBase64Url(new TextEncoder().encode(JSON.stringify(value)));
-  }
-
-  it("refuses an unsecured (alg none) id_token without fetching keys", async () => {
-    const stub = keyStub({
-      idToken: (claims) =>
-        Promise.resolve(
-          `${encodeSegment({ alg: "none" })}.${encodeSegment(claims)}.`,
-        ),
-    });
-    const error = await rejection(() => finish(stub), ExternalAuthError);
-    expect(error.code).toStrictEqual("provider_error");
-    expect(stub.context.jwksCalls).toStrictEqual(0);
-  });
-
   it("refuses an id_token whose signature does not verify", async () => {
     const stub = keyStub({
       idToken: async (claims) => {
@@ -423,62 +358,6 @@ describe("oidcProvider id_token signature", () => {
     });
     const error = await rejection(() => finish(stub), ExternalAuthError);
     expect(error.code).toStrictEqual("provider_error");
-  });
-
-  it("refetches the keys at most once per interval for an unknown kid", async () => {
-    const stub = keyStub({
-      idToken: (claims) => signTestIdToken(claims, { kid: "unknown" }),
-    });
-    const flow = new ExternalAuthFlow({
-      provider: oidcProvider({
-        issuer,
-        clientId,
-        clientSecret,
-        fetch: stub.fetch,
-      }),
-    });
-    await rejection(() => finish(stub, flow), ExternalAuthError);
-    await rejection(() => finish(stub, flow), ExternalAuthError);
-    expect(stub.context.jwksCalls).toStrictEqual(1);
-  });
-
-  it("fails closed when the keys cannot be fetched", async () => {
-    const stub = keyStub({ idToken: signTestIdToken, jwksStatus: 503 });
-    const error = await rejection(() => finish(stub), ExternalAuthError);
-    expect(error.code).toStrictEqual("provider_error");
-  });
-
-  it("checks at_hash against the access token when present", async () => {
-    const good = keyStub({
-      idToken: async (claims) =>
-        signTestIdToken({
-          ...claims,
-          at_hash: await accessTokenHash("sso-access-token"),
-        }),
-    });
-    expect((await finish(good)).subject).toStrictEqual("sso-1");
-    const bad = keyStub({
-      idToken: (claims) =>
-        signTestIdToken({ ...claims, at_hash: "AAAAAAAAAAAAAAAAAAAAAA" }),
-    });
-    const error = await rejection(() => finish(bad), ExternalAuthError);
-    expect(error.code).toStrictEqual("provider_error");
-  });
-
-  it("refuses iat and nbf further ahead than the clock tolerance", async () => {
-    for (const claim of ["iat", "nbf"]) {
-      const now = Math.floor(Date.now() / 1000);
-      const ok = keyStub({
-        idToken: (claims) => signTestIdToken({ ...claims, [claim]: now + 60 }),
-      });
-      expect((await finish(ok)).subject).toStrictEqual("sso-1");
-      const ahead = keyStub({
-        idToken: (claims) =>
-          signTestIdToken({ ...claims, [claim]: now + 3600 }),
-      });
-      const error = await rejection(() => finish(ahead), ExternalAuthError);
-      expect(error.code).toStrictEqual("provider_error");
-    }
   });
 
   it("applies a configured clock tolerance to exp", async () => {

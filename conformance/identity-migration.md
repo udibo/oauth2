@@ -269,3 +269,31 @@ Kept: registration challenge reuse and expiry, the limit after the browser step,
 | offers_eddsa_es256_and_rs256_by_default | `identity.passkeys.registration-options` |
 | refuses_a_new_passkey_made_with_an_algorithm_it_did_not_offer | `identity.passkeys.algorithms` |
 
+## External OIDC provider
+
+Kept: constructor checks, public clients, shared discovery caches, a foreign azp and its opt-out, iss compared exactly and by case, a forged signature, a configured clock tolerance, and Rust's lower-level ID token key tests.
+
+### TypeScript: `typescript/src/identity/external/oidc.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| rejects a discovery document whose issuer differs from the configured issuer | `identity.external_oidc.discovery-of-another-issuer` |
+| refuses an iss naming another issuer before redeeming the code | `identity.external_oidc.callback-from-another-issuer` |
+| refuses a missing iss when discovery advertises the parameter | `identity.external_oidc.callback-without-iss` |
+| accepts a missing iss when discovery does not advertise the parameter | `identity.external_oidc.iss-optional-when-not-advertised` |
+| refuses an unsecured (alg none) id_token without fetching keys | `identity.external_oidc.unsecured-id-token` |
+| refetches the keys at most once per interval for an unknown kid | `identity.external_oidc.unknown-kid-refetch-is-bounded` |
+| fails closed when the keys cannot be fetched | `identity.external_oidc.jwks-unavailable` |
+| checks at_hash against the access token when present | `identity.external_oidc.wrong-at-hash`, `identity.external_oidc.right-at-hash` |
+| refuses iat and nbf further ahead than the clock tolerance | `identity.external_oidc.issued-at-tolerance`, `identity.external_oidc.not-before-tolerance` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/external/oidc/tests.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| rejects_a_discovery_document_whose_issuer_differs_from_the_configured_issuer | `identity.external_oidc.discovery-of-another-issuer` |
+| refuses_an_iss_naming_another_issuer_before_redeeming_the_code | `identity.external_oidc.callback-from-another-issuer` |
+| refuses_a_missing_iss_when_discovery_advertises_the_parameter | `identity.external_oidc.callback-without-iss` |
+| accepts_a_missing_iss_when_discovery_does_not_advertise_the_parameter | `identity.external_oidc.iss-optional-when-not-advertised` |
+| checks_at_hash_against_the_access_token_when_present | `identity.external_oidc.wrong-at-hash`, `identity.external_oidc.right-at-hash` |
+
