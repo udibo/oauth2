@@ -91,6 +91,9 @@ class OAuth2FilterTest {
     final Map<String, String[]> parameters = new HashMap<>();
     final Map<String, Object> attributes = new HashMap<>();
     boolean parametersRead;
+    @Nullable String pathInfo;
+    String servletPath = "";
+    byte[] body = new byte[0];
 
     FakeRequest type(String value) {
       contentType = value;
@@ -126,6 +129,9 @@ class OAuth2FilterTest {
                       parametersRead = true;
                       yield parameters.get((String) args[0]);
                     }
+                    case "getPathInfo" -> pathInfo;
+                    case "getServletPath" -> servletPath;
+                    case "getInputStream" -> input(body);
                     case "getAttribute" -> attributes.get((String) args[0]);
                     case "setAttribute" -> {
                       attributes.put((String) args[0], args[1]);
@@ -135,6 +141,34 @@ class OAuth2FilterTest {
                     default -> throw new UnsupportedOperationException(m.getName());
                   });
     }
+  }
+
+  static jakarta.servlet.ServletInputStream input(byte[] bytes) {
+    java.io.ByteArrayInputStream in = new java.io.ByteArrayInputStream(bytes);
+    return new jakarta.servlet.ServletInputStream() {
+      @Override
+      public boolean isFinished() {
+        return in.available() == 0;
+      }
+
+      @Override
+      public boolean isReady() {
+        return true;
+      }
+
+      @Override
+      public void setReadListener(jakarta.servlet.ReadListener listener) {}
+
+      @Override
+      public int read() {
+        return in.read();
+      }
+
+      @Override
+      public int read(byte[] b, int off, int len) {
+        return in.read(b, off, len);
+      }
+    };
   }
 
   /** A recording response built on a dynamic proxy. */
