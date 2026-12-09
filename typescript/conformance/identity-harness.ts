@@ -62,6 +62,7 @@ import {
   storedExternalAuthTransient,
   discordProvider,
   githubProvider,
+  googleProvider,
 } from "../src/identity/external/mod.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
@@ -146,6 +147,7 @@ interface External {
   uses_pkce?: boolean;
   scope_separator?: string;
   authorization_params?: Record<string, string>;
+  azp?: "conditional" | "ignore";
   /** Each faked `https` host and the plain-HTTP fake upstream standing in for it. */
   upstream: Record<string, string>;
 }
@@ -179,6 +181,7 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "uses_pkce",
     "scope_separator",
     "authorization_params",
+    "azp",
     "upstream",
   ],
   mail: ["codes"],
@@ -477,6 +480,13 @@ class State {
           ...(config.authorization_params === undefined
             ? {}
             : { authorizationParams: config.authorization_params }),
+        });
+        break;
+      case "google":
+        provider = googleProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+          ...(config.azp === undefined ? {} : { azp: config.azp }),
         });
         break;
       case "github":

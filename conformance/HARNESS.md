@@ -528,10 +528,12 @@ means none), `issuer`?, `require_iss`? (the provider sends `iss`),
 is a string, or its decimal text when it is a safe integer, else empty;
 `email`, `name`, `given_name`, `family_name` and `picture` are copied when
 they are strings; `email_verified` is copied when it is a boolean, else it is
-false. `provider: github` and `provider: discord` build the library's GitHub
-and Discord connectors from `client_id`, `client_secret` and `scopes`?; their
+false. `provider: github`, `provider: discord` and `provider: google` build the
+library's GitHub, Discord and Google connectors from `client_id`,
+`client_secret` and `scopes`?, plus `azp`? (`conditional` or `ignore`) for
+Google, with the harness clock where the connector takes one; their
 endpoints are fixed, so scenarios list `upstream_hosts` (`github.com` and
-`api.github.com`, or `discord.com`).
+`api.github.com`, `discord.com`, or `accounts.google.com`).
 
 The runner starts a
 fake upstream for the issuer's host (or each host in `upstream_hosts`, which

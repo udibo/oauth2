@@ -33,6 +33,7 @@ type externalConfig struct {
 	UsesPKCE              bool              `json:"uses_pkce"`
 	ScopeSeparator        string            `json:"scope_separator"`
 	AuthorizationParams   map[string]string `json:"authorization_params"`
+	AZP                   *string           `json:"azp"`
 }
 
 // externalState holds the configured flow, or what the library refused while
@@ -127,6 +128,18 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 			o.Issuer = *c.Issuer
 		}
 		provider, err = external.NewOAuth2Provider(o)
+	case "google":
+		o := external.GoogleOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Clock: h.now, Transport: transport}
+		if c.AZP != nil {
+			switch *c.AZP {
+			case "ignore":
+				o.AllowCrossClientIdentity = true
+			case "conditional":
+			default:
+				return nil, errors.New("external.azp " + *c.AZP + " is not served")
+			}
+		}
+		provider, err = external.NewGoogleProvider(o)
 	case "github":
 		provider, err = external.NewGitHubProvider(external.GitHubOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Transport: transport})
 	case "discord":

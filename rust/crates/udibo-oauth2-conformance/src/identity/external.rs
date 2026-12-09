@@ -15,9 +15,10 @@ use serde_json::{Map, Value, json};
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 use udibo_oauth2_identity::external::{
-    ExternalAuthError, ExternalAuthErrorCode, ExternalAuthFlow, ExternalAuthStart,
+    AzpPolicy, ExternalAuthError, ExternalAuthErrorCode, ExternalAuthFlow, ExternalAuthStart,
     ExternalAuthTransient, ExternalProvider, GithubProvider, OAuth2Endpoints, OAuth2ProfileMapper,
     OAuth2ProfileMapping, OAuth2Provider, OidcProvider, OidcProviderOptions, discord_provider,
+    google_provider,
 };
 
 /// The `external` setting.
@@ -37,6 +38,7 @@ pub(super) struct ExternalConfig {
     uses_pkce: Option<bool>,
     scope_separator: Option<String>,
     authorization_params: Option<HashMap<String, String>>,
+    azp: Option<String>,
     #[serde(default)]
     upstream: HashMap<String, String>,
 }
@@ -174,6 +176,24 @@ pub(super) fn build(
                     provider = provider.with_authorization_param(name, value);
                 }
                 Ok(Arc::new(provider) as Arc<dyn ExternalProvider>)
+            }
+            "google" => {
+                let mut options = OidcProviderOptions::new().with_clock(Arc::clone(&clock));
+                if let Some(scopes) = config.scopes {
+                    options = options.with_scopes(scopes);
+                }
+                match config.azp.as_deref() {
+                    None | Some("conditional") => {}
+                    Some("ignore") => options = options.with_azp(AzpPolicy::Ignore),
+                    Some(other) => return Err(format!("external.azp {other} is not served")),
+                }
+                google_provider(
+                    config.client_id,
+                    config.client_secret.unwrap_or_default(),
+                    http,
+                    options,
+                )
+                .map(|provider| Arc::new(provider) as Arc<dyn ExternalProvider>)
             }
             "github" => {
                 let mut provider = GithubProvider::new(

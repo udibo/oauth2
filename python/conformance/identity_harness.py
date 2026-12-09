@@ -59,6 +59,7 @@ from udibo.oauth2.identity import (
     identity_error_status,
 )
 from udibo.oauth2.identity.external import (
+    AzpPolicy,
     ExternalAuthError,
     ExternalAuthFlow,
     ExternalConnector,
@@ -66,6 +67,7 @@ from udibo.oauth2.identity.external import (
     StoredExternalAuthTransient,
     discord_provider,
     github_provider,
+    google_provider,
     oauth2_provider,
     oidc_provider,
     restore_external_auth_transient,
@@ -143,6 +145,7 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "uses_pkce",
         "scope_separator",
         "authorization_params",
+        "azp",
     ),
     "mail": ("codes",),
     "mail.codes": ("digits", "ttl_ms", "max_attempts"),
@@ -835,6 +838,18 @@ class State:
         kind = config.get("provider")
         if kind == "oidc":
             return self._oidc_provider(config, transport)
+        if kind == "google":
+            google: JsonObject = {
+                "client_id": _str(config.get("client_id")),
+                "client_secret": _str(config.get("client_secret") or ""),
+                "transport": transport,
+                "clock": self.harness.clock,
+            }
+            if config.get("scopes") is not None:
+                google["scopes"] = [_str(scope) for scope in config["scopes"]]
+            if config.get("azp") is not None:
+                google["azp"] = AzpPolicy(_str(config["azp"]))
+            return google_provider(**google)
         if kind in ("github", "discord"):
             make = github_provider if kind == "github" else discord_provider
             fixed: JsonObject = {

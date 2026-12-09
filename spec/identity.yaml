@@ -402,3 +402,14 @@ rules:
       - identity.external_discord.avatar-not-a-hash
       - identity.external_discord.user-without-id
       - identity.external_discord.iss-refused
+  - id: external-google-azp
+    rule: >-
+      The Google connector is the OpenID Connect connector with issuer
+      https://accounts.google.com and id google. By default it refuses an ID
+      token whose azp names another client; with its azp policy set to
+      ignore (Google's cross-client identity) it accepts one whose aud is
+      this client.
+    scenarios:
+      - identity.external_google.signs-in
+      - identity.external_google.another-client-refused-by-default
+      - identity.external_google.cross-client-identity
