@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.15.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.0) (2026-12-09)
+
+### Breaking changes
+
+- passkey scenarios in the shared identity suite (#981) (c1b47ea1)
+
 ## [v0.14.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.14.0) (2026-12-09)
 
 ### Breaking changes
