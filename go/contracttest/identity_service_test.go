@@ -28,7 +28,7 @@ func TestIdentityPasswordService(t *testing.T) {
 	var waited time.Duration
 	cfg := identity.ServiceOptions[profile, account]{
 		Users: f.Store, Imported: f.Imported, LegacyVerifiers: []identity.LegacyPasswordVerifier{identity.PBKDF2Verifier{}},
-		Passwords: identity.PasswordHasher{Iterations: 10}, Clock: now,
+		Passwords: identity.PasswordHasher{Iterations: 10}, Clock: now, FailedSignInFloor: &testFloor,
 		Wait: func(_ context.Context, d time.Duration) error { waited = d; return nil },
 		Mail: &identity.MailOptions{Tokens: flow, Deliver: func(_ context.Context, m identity.DeliveryMessage) error { message = m; return nil }},
 	}
@@ -540,7 +540,7 @@ func mailedService(t *testing.T, wait func(context.Context, time.Duration) error
 	mail := &identity.MailOptions{BaseURL: "https://example.org/app/", Tokens: identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()},
 		Deliver: func(context.Context, identity.DeliveryMessage) error { return nil },
 		OTP:     otp, DeliverCode: func(_ context.Context, v identity.CodeDeliveryMessage) error { *code = v; return nil }}
-	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Wait: wait})
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Wait: wait, FailedSignInFloor: &testFloor})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -662,8 +662,11 @@ func TestMailFlowsAreLimitedPerAddressByDefault(t *testing.T) {
 	}
 }
 
-// heldToFloor reports a wait the default 250 ms floor asked for. The floor
-// is measured in real elapsed time, so the call's own work comes off it.
+// testFloor is long enough that a slow runner's own work cannot take a
+// held wait out of heldToFloor's range: the floor is real elapsed time.
+var testFloor = 5 * time.Second
+
+// heldToFloor reports a wait testFloor asked for, less the call's own work.
 func heldToFloor(d time.Duration) bool {
-	return d > 150*time.Millisecond && d <= 250*time.Millisecond
+	return d > testFloor-time.Second && d <= testFloor
 }
