@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 391 available in Python, 12 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 414 available in Python, 12 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -141,29 +141,29 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ClientCredentialsGrant` | `udibo.oauth2.server.ClientCredentialsGrant` | Available |
 | `ClientCredentialsGrantOptions` | keyword arguments of `udibo.oauth2.server.ClientCredentialsGrant` | Available |
 | `ClientCredentialsGrantServices` | `udibo.oauth2.server.AuthorizationServerServices` (see `ClientCredentialsGrant.required_services`) | Available |
-| `checkClientTokenSizes` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `CheckClientTokenSizesOptions` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `ClientTokenSizes` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `jwtTokenGenerator` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `JwtTokenGeneratorOptions` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `DEFAULT_MAX_ID_TOKEN_BYTES` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `exportSigningKeyJwk` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `GenerateSigningKeyOptions` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `generateSigningKey` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `importSigningKeyJwk` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `RotatingSigningKeyProvider` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `RotatingSigningKeyProviderOptions` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `SIGNING_ALGORITHMS` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `SigningAlgorithm` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `SigningKey` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `SigningKeyProvider` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `signJwt` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `StaticSigningKeyProvider` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `JwtAccessTokenClient` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `TokenSize` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `verifyJwt` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `VerifyJwtOptions` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
+| `checkClientTokenSizes` | udibo.oauth2.server.check_client_token_sizes | Available |
+| `CheckClientTokenSizesOptions` | keyword arguments of `udibo.oauth2.server.check_client_token_sizes` | Available |
+| `ClientTokenSizes` | udibo.oauth2.server.ClientTokenSizes | Available |
+| `jwtTokenGenerator` | udibo.oauth2.server.jwt_token_generator | Available |
+| `JwtTokenGeneratorOptions` | keyword arguments of `udibo.oauth2.server.jwt_token_generator` | Available |
+| `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | udibo.oauth2.server.DEFAULT_MAX_ACCESS_TOKEN_BYTES | Available |
+| `DEFAULT_MAX_ID_TOKEN_BYTES` | udibo.oauth2.server.DEFAULT_MAX_ID_TOKEN_BYTES | Available |
+| `exportSigningKeyJwk` | udibo.oauth2.server.export_signing_key_jwk | Available |
+| `GenerateSigningKeyOptions` | the `alg` argument of `udibo.oauth2.server.generate_signing_key` | Available |
+| `generateSigningKey` | udibo.oauth2.server.generate_signing_key | Available |
+| `importSigningKeyJwk` | udibo.oauth2.server.import_signing_key_jwk | Available |
+| `RotatingSigningKeyProvider` | udibo.oauth2.server.RotatingSigningKeyProvider | Available |
+| `RotatingSigningKeyProviderOptions` | keyword arguments of `udibo.oauth2.server.RotatingSigningKeyProvider` | Available |
+| `SIGNING_ALGORITHMS` | udibo.oauth2.server.SIGNING_ALGORITHMS | Available |
+| `SigningAlgorithm` | udibo.oauth2.server.SigningAlgorithm | Available |
+| `SigningKey` | udibo.oauth2.server.SigningKey | Available |
+| `SigningKeyProvider` | udibo.oauth2.server.SigningKeyProvider | Available |
+| `signJwt` | udibo.oauth2.server.sign_jwt | Available |
+| `StaticSigningKeyProvider` | udibo.oauth2.server.StaticSigningKeyProvider | Available |
+| `JwtAccessTokenClient` | `udibo.oauth2.Client` (its `access_token_format` and `access_token_signed_response_alg`) | Available |
+| `TokenSize` | udibo.oauth2.server.TokenSize | Available |
+| `verifyJwt` | udibo.oauth2.server.verify_jwt | Available |
+| `VerifyJwtOptions` | keyword arguments of `udibo.oauth2.server.verify_jwt` | Available |
 | `RefreshTokenGrant` | `udibo.oauth2.server.RefreshTokenGrant` | Available |
 | `RefreshTokenGrantOptions` | keyword arguments of `udibo.oauth2.server.RefreshTokenGrant` | Available |
 | `RefreshTokenGrantServices` | `udibo.oauth2.server.AuthorizationServerServices` (see `RefreshTokenGrant.required_services`) | Available |
