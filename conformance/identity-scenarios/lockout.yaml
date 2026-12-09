@@ -378,3 +378,44 @@ scenarios:
       - call: lockout.status
         args: { user: late }
         expect: { ok: { locked: true } }
+
+  - id: identity.lockout.store-failures-fail-closed
+    title: A failing lockout store read, count, release or clear fails the call; it never reads as unlocked
+    configure:
+      lockout: { max_attempts: 3, lock_duration_ms: 60000 }
+      faults: { lockout_store.get: { plain: true } }
+    steps:
+      - <<: *status
+        expect: { error: { code: unexpected } }
+      - faults: { lockout_store.increment: { plain: true } }
+      - <<: *reserve
+        expect: { error: { code: unexpected } }
+      - faults: {}
+      - <<: *reserve
+        repeat: 3
+      - faults: { lockout_store.release: { plain: true } }
+      - call: lockout.release
+        args: { user: u1 }
+        expect: { error: { code: unexpected } }
+      - faults: { lockout_store.clear: { plain: true } }
+      - call: lockout.reset
+        args: { user: u1 }
+        expect: { error: { code: unexpected } }
+      - faults: {}
+      - <<: *status
+        expect: { ok: { failures: 3, locked: true } }
+
+  - id: identity.lockout.count-failure-refuses-sign-in
+    title: When counting a sign-in attempt fails, the sign-in fails rather than checking the password
+    configure:
+      lockout: { max_attempts: 3, lock_duration_ms: 60000 }
+    steps:
+      - call: sign_up
+        args: { login: a@b.co, email: a@b.co, password: correct horse battery }
+        capture: { id: ok.user_id }
+        expect:
+          events: [{ type: sign_up, user_id: "${id}" }]
+      - faults: { lockout_store.increment: { plain: true } }
+      - call: sign_in
+        args: { identifier: a@b.co, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [] }

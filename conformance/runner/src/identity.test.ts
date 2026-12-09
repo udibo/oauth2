@@ -223,6 +223,36 @@ describe("expectAnswer on before calls", () => {
   });
 });
 
+describe("fault point coverage", () => {
+  const LATER: Record<string, string> = Object.fromEntries(
+    [
+      "create",
+      "find_by_identifier",
+      "find_by_email",
+      "email_of",
+      "get_credential",
+      "set_credential",
+      "replace_credential",
+      "reset_credential",
+      "mark_email_verified",
+      "get_legacy_credential",
+      "clear_legacy_credential",
+    ].map((method) => [`users.${method}`, "phase 2: service, mail, sign-in codes and migration"]),
+  );
+
+  it("uses every fault point in some scenario, or names the phase that will", () => {
+    const used = new Set<string>();
+    for (const file of loadIdentityScenarioFiles()) {
+      for (const scenario of file.scenarios) {
+        for (const point of Object.keys(scenario.configure?.faults ?? {})) used.add(point);
+        for (const step of flattenSteps(scenario.steps)) for (const point of Object.keys(step.faults ?? {})) used.add(point);
+      }
+    }
+    expect(loadOps().fault_points.filter((point) => !used.has(point) && !LATER[point])).toEqual([]);
+    expect(Object.keys(LATER).filter((point) => used.has(point))).toEqual([]);
+  });
+});
+
 describe("spec/identity.yaml", () => {
   const spec = parse(readFileSync(new URL("../../../spec/identity.yaml", import.meta.url), "utf8")) as {
     errors: { code: string }[];

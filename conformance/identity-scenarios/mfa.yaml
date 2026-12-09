@@ -411,3 +411,120 @@ scenarios:
         expect:
           count_where:
             - { where: { valid: true }, equals: 1 }
+
+  - id: identity.mfa.advance-failure-accepts-the-code-at-most-once
+    title: When recording the used TOTP step fails, verify fails, and the code is accepted at most once afterwards
+    configure: { mfa: {} }
+    steps:
+      - *enroll
+      - clock: { advance_ms: 30000 }
+      - faults: { mfa_store.advance: { plain: true } }
+      - call: mfa.verify
+        args: { user: u1, code: { $totp: { secret: "${secret}" } }, method: totp }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: {}
+      - call: mfa.verify
+        args: { user: u1, code: { $totp: { secret: "${secret}" } }, method: totp }
+        expect:
+          ok: { valid: true, method: totp }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: totp }]
+      - call: mfa.verify
+        args: { user: u1, code: { $totp: { secret: "${secret}" } }, method: totp }
+        expect:
+          ok: { valid: false, reason: replayed }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: replayed }]
+
+  - id: identity.mfa.spend-failure-keeps-the-recovery-code
+    title: When spending a recovery code fails, verify fails and the code is still unspent
+    configure: { mfa: {} }
+    steps:
+      - *enroll
+      - faults: { mfa_store.spend_recovery: { plain: true } }
+      - call: mfa.verify
+        args: { user: u1, code: "${code0}", method: recovery }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: {}
+      - call: mfa.verify
+        args: { user: u1, code: "${code0}", method: recovery }
+        expect:
+          ok: { valid: true, method: recovery, remaining_recovery_codes: 9 }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: recovery, remaining_recovery_codes: 9 }]
+
+  - id: identity.mfa.read-failure-is-never-valid
+    title: When reading the enrollment fails, verify fails rather than answering valid
+    configure: { mfa: {} }
+    steps:
+      - *enroll
+      - clock: { advance_ms: 30000 }
+      - faults: { mfa_store.get: { plain: true } }
+      - call: mfa.verify
+        args: { user: u1, code: { $totp: { secret: "${secret}" } }, method: null }
+        expect: { error: { code: unexpected }, events: [] }
+
+  - id: identity.mfa.disable-failure-keeps-mfa-active
+    title: When disabling fails to store, disable fails and MFA stays active
+    configure: { mfa: {} }
+    steps:
+      - *enroll
+      - faults: { mfa_store.disable: { plain: true } }
+      - call: mfa.disable
+        args: { user: u1 }
+        expect: { error: { code: unexpected }, events: [] }
+      - faults: {}
+      - call: mfa.status
+        args: { user: u1 }
+        expect: { ok: { status: active } }
+
+  - id: identity.mfa.accepts-next-step
+    title: A code from the next time step is accepted, for a client clock slightly ahead
+    configure: { mfa: {} }
+    steps:
+      - *enroll
+      - clock: { advance_ms: 60000 }
+      - call: mfa.verify
+        args: { user: u1, code: { $totp: { secret: "${secret}", offset_ms: 30000 } }, method: totp }
+        expect:
+          ok: { valid: true, method: totp }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: totp }]
+
+  - id: identity.mfa.refuses-two-steps-ahead
+    title: A code two steps ahead is refused
+    configure: { mfa: {} }
+    steps:
+      - *enroll
+      - clock: { advance_ms: 60000 }
+      - call: mfa.verify
+        args: { user: u1, code: { $totp: { secret: "${secret}", offset_ms: 60000 } }, method: totp }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
+
+  - id: identity.mfa.refuses-an-older-step-after-a-newer-one
+    title: Once a step's code is accepted, a code from the step before it is refused
+    configure: { mfa: {} }
+    steps:
+      - *enroll
+      - clock: { advance_ms: 60000 }
+      - call: mfa.verify
+        args: { user: u1, code: { $totp: { secret: "${secret}" } }, method: totp }
+        expect:
+          ok: { valid: true, method: totp }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: totp }]
+      - call: mfa.verify
+        args: { user: u1, code: { $totp: { secret: "${secret}", offset_ms: -30000 } }, method: totp }
+        expect:
+          ok: { valid: false, reason: replayed }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: replayed }]
+
+  - id: identity.mfa.recovery-code-format
+    title: Confirming enrollment issues ten distinct recovery codes in the documented format
+    configure: { mfa: {} }
+    steps:
+      - *start
+      - call: mfa.confirm_enrollment
+        args: { user: u1, code: { $totp: { secret: "${secret}" } } }
+        expect:
+          ok:
+            confirmed: true
+            recovery_codes: { $length: 10, $distinct: true, $each: { $regex: "^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$" } }
+          events: [{ type: mfa.enrollment.confirmed, user_id: u1 }]

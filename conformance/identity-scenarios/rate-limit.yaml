@@ -246,3 +246,33 @@ scenarios:
         expect:
           ok: { user_id: "${id}" }
           events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
+
+  - id: identity.rate_limit.full-store-still-counts-a-new-key
+    title: When the store is full, a new key is still counted, so a flood of fresh keys cannot buy unlimited attempts
+    configure: {}
+    steps:
+      - call: rate_store.increment
+        args: { key: "flood${i}", window_ms: 60000, at_ms: "${start}" }
+        each: { i: { from: 0, to: 11999 } }
+      - call: rate_store.increment
+        args: { key: fresh, window_ms: 60000, at_ms: "${start}" }
+        expect: { ok: { count: 1 } }
+      - call: rate_store.increment
+        args: { key: fresh, window_ms: 60000, at_ms: "${start}" }
+        expect: { ok: { count: 2 } }
+
+  - id: identity.rate_limit.reset-failure-keeps-the-window
+    title: When clearing a key's window fails, reset fails and the key stays limited
+    configure: { rate_limit: { limit: 1, window_ms: 60000 } }
+    steps:
+      - <<: *check
+        expect: { ok: { allowed: true } }
+      - <<: *check
+        expect: { ok: { allowed: false } }
+      - faults: { rate_store.reset: { plain: true } }
+      - call: rate.reset
+        args: { key: k }
+        expect: { error: { code: unexpected } }
+      - faults: {}
+      - <<: *check
+        expect: { ok: { allowed: false } }

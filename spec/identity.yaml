@@ -103,3 +103,35 @@ rules:
     scenarios:
       - identity.lockout.full-of-locks-evicts-the-oldest-lock
       - identity.lockout.full-of-locks-evicts-the-soonest-ending-lock
+  - id: totp-window
+    rule: >-
+      A TOTP code verifies when it matches the current time step, the step
+      before it or the step after it; a code two or more steps away is
+      invalid. Each accepted code records its step, and a code for that step
+      or any earlier step is then refused as a replay, so a code is accepted
+      at most once and never after a newer one.
+    scenarios:
+      - identity.mfa.totp-verifies-once-per-step
+      - identity.mfa.accepts-previous-step
+      - identity.mfa.accepts-next-step
+      - identity.mfa.refuses-two-steps-old
+      - identity.mfa.refuses-two-steps-ahead
+      - identity.mfa.refuses-an-older-step-after-a-newer-one
+  - id: protection-stores-fail-closed
+    rule: >-
+      When a lockout, rate-limit or MFA store read or write fails, the call
+      fails with that error. It never reads as unlocked, allowed or valid,
+      and a write that failed leaves the previous state in force: a spent
+      code is not spent, a disabled factor stays active, a limited key stays
+      limited, and a TOTP step whose use was not recorded can still be
+      accepted once.
+    scenarios:
+      - identity.lockout.store-failures-fail-closed
+      - identity.lockout.count-failure-refuses-sign-in
+      - identity.rate_limit.reset-failure-keeps-the-window
+      - identity.mfa.advance-failure-accepts-the-code-at-most-once
+      - identity.mfa.spend-failure-keeps-the-recovery-code
+      - identity.mfa.read-failure-is-never-valid
+      - identity.mfa.disable-failure-keeps-mfa-active
+      - identity.mfa.store-write-failure-on-confirm-allows-retry
+      - identity.mfa.regenerate-failure-keeps-codes
