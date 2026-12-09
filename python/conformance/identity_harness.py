@@ -1,0 +1,1203 @@
+"""The Python identity harness for the language-neutral conformance suite.
+
+It serves the identity harness control API that ``conformance/HARNESS.md``
+defines, mirroring ``typescript/conformance/identity-harness.ts``: each op in
+``conformance/identity-ops.yaml`` calls the library export it names, and the
+adapter only renames arguments and serialises results. Run it from
+``python/`` with ``uv run python conformance/identity_harness.py``; it prints
+``Listening on <url>``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import dataclasses
+import enum
+import json
+import os
+import signal
+import threading
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any, Final, cast
+
+from aiohttp import web
+
+from udibo.oauth2.clock import epoch_milliseconds
+from udibo.oauth2.identity import (
+    DefaultAccountLockout,
+    DefaultRateLimiter,
+    IdentityError,
+    IdentityEvent,
+    IdentityRateLimiters,
+    IdentityService,
+    LockoutRecord,
+    MemoryLockoutStore,
+    MemoryRateLimitStore,
+    PasswordCredential,
+    Pbkdf2PasswordHasher,
+    ProtectionMode,
+    RateLimitWindow,
+    ReplaceCredentialBinding,
+    identity_error_status,
+)
+from udibo.oauth2.identity.mfa import (
+    MemoryMfaStore,
+    MfaMethod,
+    MfaService,
+    MfaTotpOptions,
+    MfaTotpRecord,
+    MfaVerified,
+)
+from udibo.oauth2.identity.migration import PasswordNotCheckedError
+from udibo.oauth2.secret import Secret
+from udibo.oauth2.testing import ManualClock
+
+START_MS: Final = 1_000_000_000_000
+UNBOUNDED: Final = "unbounded"
+_MS: Final = timedelta(milliseconds=1)
+_EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
+
+JsonObject = dict[str, Any]
+
+
+def _at(ms: int) -> datetime:
+    return _EPOCH + ms * _MS
+
+
+def _ms(moment: datetime | None) -> int | None:
+    return None if moment is None else epoch_milliseconds(moment)
+
+
+def _duration_ms(duration: timedelta) -> int:
+    return duration // _MS
+
+
+class BadArgsError(Exception):
+    """A scenario mistake: a missing, extra or mistyped argument."""
+
+
+# Configuration -------------------------------------------------------------------
+
+_CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
+    "": (
+        "password",
+        "lockout",
+        "rate_limit",
+        "rate_limits",
+        "log_only",
+        "failed_sign_in_floor_ms",
+        "resolver",
+        "mfa",
+        "faults",
+    ),
+    "resolver": ("returns", "password", "login"),
+    "password": ("iterations",),
+    "lockout": ("max_attempts", "lock_duration_ms", "store"),
+    "lockout.store": ("ttl_ms", "max_entries"),
+    "rate_limit": ("limit", "window_ms"),
+    "rate_limits": ("default", "sign_in"),
+    "rate_limits.default": ("limit", "window_ms"),
+    "rate_limits.sign_in": ("limit", "window_ms"),
+    "mfa": ("recovery_code_count", "totp", "rate_limit", "log_only"),
+    "mfa.totp": ("algorithm", "digits", "period_ms"),
+    "mfa.rate_limit": ("limit", "window_ms"),
+}
+_RESOLVER_RETURNS: Final = ("create", "none", "fail", "not_checked", "existing")
+
+
+def _unknown_key(value: Mapping[str, Any], path: str = "") -> str | None:
+    allowed = _CONFIG_KEYS.get(path)
+    if allowed is None:
+        return None
+    for key, inner in value.items():
+        if key not in allowed:
+            return f"{path}.{key}" if path else key
+        if isinstance(inner, dict):
+            deeper = _unknown_key(cast("JsonObject", inner), f"{path}.{key}" if path else key)
+            if deeper is not None:
+                return deeper
+    return None
+
+
+def _duration(value: object) -> timedelta:
+    """A ``*_ms`` setting; ``unbounded`` is the largest duration Python has."""
+    if value == UNBOUNDED:
+        return timedelta.max
+    return _int(value) * _MS
+
+
+def _optional_duration(value: object) -> timedelta | None:
+    return None if value == UNBOUNDED else _int(value) * _MS
+
+
+def _optional_count(value: object) -> int | None:
+    return None if value == UNBOUNDED else _int(value)
+
+
+def _int(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise BadArgsError(f"expected an integer, got {json.dumps(value)}")
+    return value
+
+
+def _str(value: object) -> str:
+    if not isinstance(value, str):
+        raise BadArgsError(f"expected a string, got {json.dumps(value)}")
+    return value
+
+
+def _section(config: Mapping[str, Any], key: str) -> JsonObject | None:
+    value = config.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError(f"{key} must be an object")
+    return cast("JsonObject", value)
+
+
+# Serialising ---------------------------------------------------------------------
+
+
+def event_json(event: object) -> JsonObject:
+    """An identity or MFA event with snake_case fields, times and durations in milliseconds."""
+    out: JsonObject = {}
+    for item in dataclasses.fields(cast("Any", event)):
+        value = getattr(event, item.name)
+        if value is None:
+            continue
+        if isinstance(value, datetime):
+            out[f"{item.name}_ms"] = epoch_milliseconds(value)
+        elif isinstance(value, timedelta):
+            out[f"{item.name}_ms"] = _duration_ms(value)
+        elif isinstance(value, enum.Enum):
+            out[item.name] = value.value
+        else:
+            out[item.name] = value
+    return out
+
+
+def error_json(error: BaseException) -> JsonObject:
+    """The outermost error: an identity error by code and status, anything else ``unexpected``."""
+    if type(error) is not IdentityError:
+        return {"code": "unexpected"}
+    out: JsonObject = {"code": str(error.code), "status": identity_error_status(error.code)}
+    if error.retry_after is not None:
+        out["retry_after_ms"] = _duration_ms(error.retry_after)
+    return out
+
+
+# The harness user store ----------------------------------------------------------
+
+
+@dataclass(slots=True)
+class HarnessUser:
+    """A user the identity service addresses by id."""
+
+    id: str
+    login: str
+    email: str
+
+
+@dataclass(slots=True)
+class UserRecord:
+    """One account, with its credential, imported hash and verification flag."""
+
+    user: HarnessUser
+    credential: PasswordCredential | None = None
+    legacy: str | None = None
+    verified: bool = False
+
+
+def _clashes(user: HarnessUser, login: str, email: str) -> bool:
+    return user.login == login or any(
+        value != "" and value in {user.login, user.email} for value in (login, email)
+    )
+
+
+def _copy(user: HarnessUser) -> HarnessUser:
+    return HarnessUser(user.id, user.login, user.email)
+
+
+Hit = Callable[[str], Awaitable[bool]]
+
+
+async def _no_fault(_point: str) -> bool:
+    return False
+
+
+class HarnessUsers:
+    """The harness's own in-memory user store, wrapped by fault points."""
+
+    def __init__(self, hit: Hit = _no_fault) -> None:
+        self.records: dict[str, UserRecord] = {}
+        self.sessions: dict[str, str] = {}
+        self.fail_reset: str | None = None
+        self._hit = hit
+        self._next_user = 0
+        self._next_session = 0
+
+    def _new_id(self) -> str:
+        self._next_user += 1
+        return f"user-{self._next_user}"
+
+    def _find(self, match: Callable[[HarnessUser], bool]) -> HarnessUser | None:
+        found = next((record.user for record in self.records.values() if match(record.user)), None)
+        return None if found is None else _copy(found)
+
+    def seed(self, login: str, email: str) -> str | None:
+        """Add an account with no password credential; ``None`` when the login or email is taken."""
+        if any(_clashes(record.user, login, email) for record in self.records.values()):
+            return None
+        user = HarnessUser(self._new_id(), login, email)
+        self.records[user.id] = UserRecord(user)
+        return user.id
+
+    def start_session(self, user_id: str) -> str:
+        """Start a session for ``user_id`` and return its key."""
+        self._next_session += 1
+        key = f"session-{self._next_session}"
+        self.sessions[key] = user_id
+        return key
+
+    async def create(
+        self, profile: Mapping[str, object], credential: PasswordCredential, /
+    ) -> HarnessUser:
+        """Create a user, refusing a login or email another account holds."""
+        await self._hit("users.create")
+        login = str(profile["login"])
+        email = str(profile.get("email") or "")
+        if self._find(lambda user: _clashes(user, login, email)) is not None:
+            raise IdentityError("identifier_taken")
+        user = HarnessUser(self._new_id(), login, email)
+        self.records[user.id] = UserRecord(user, credential)
+        return _copy(user)
+
+    async def find_by_identifier(self, identifier: str, /) -> HarnessUser | None:
+        """Find a user by login, or by a non-empty email."""
+        await self._hit("users.find_by_identifier")
+        return self._find(
+            lambda user: user.login == identifier or (user.email != "" and user.email == identifier)
+        )
+
+    async def find_by_email(self, email: str, /) -> HarnessUser | None:
+        """Find a user by a non-empty email."""
+        await self._hit("users.find_by_email")
+        return self._find(lambda user: user.email != "" and user.email == email)
+
+    async def email_of(self, user: HarnessUser, /) -> str | None:
+        """Return the user's stored email."""
+        await self._hit("users.email_of")
+        record = self.records.get(user.id)
+        return None if record is None else record.user.email
+
+    async def get_credential(self, user_id: str, /) -> PasswordCredential | None:
+        """Return the user's password credential."""
+        await self._hit("users.get_credential")
+        record = self.records.get(user_id)
+        return None if record is None else record.credential
+
+    async def set_credential(self, user_id: str, credential: PasswordCredential, /) -> None:
+        """Replace the user's password credential."""
+        await self._hit("users.set_credential")
+        record = self.records.get(user_id)
+        if record is not None:
+            record.credential = credential
+
+    async def reset_credential(self, user_id: str, credential: PasswordCredential, /) -> int:
+        """Replace the credential, drop the imported hash and revoke sessions, all or nothing."""
+        await self._hit("users.reset_credential")
+        record = self.records.get(user_id)
+        if record is None:
+            return 0
+        if self.fail_reset is not None:
+            step, self.fail_reset = self.fail_reset, None
+            raise RuntimeError(f"injected {step} failure")
+        revoked = [key for key, owner in self.sessions.items() if owner == user_id]
+        for key in revoked:
+            del self.sessions[key]
+        record.credential = credential
+        record.legacy = None
+        return len(revoked)
+
+    async def replace_credential(
+        self,
+        user_id: str,
+        expected: PasswordCredential | None,
+        credential: PasswordCredential,
+        binding: ReplaceCredentialBinding | None = None,
+        /,
+    ) -> bool:
+        """Replace the credential only while it still equals ``expected``."""
+        await self._hit("users.replace_credential")
+        record = self.records.get(user_id)
+        if record is None or record.credential != expected:
+            return False
+        if binding is not None:
+            if record.legacy != binding.legacy_credential:
+                return False
+            record.legacy = None
+        record.credential = credential
+        return True
+
+    async def mark_email_verified(self, user_id: str, email: str | None = None, /) -> None:
+        """Mark the email verified while it still equals ``email``."""
+        await self._hit("users.mark_email_verified")
+        record = self.records.get(user_id)
+        if record is not None and email in {None, record.user.email}:
+            record.verified = True
+
+    async def get_legacy_credential(self, user_id: str, /) -> str | None:
+        """Return the imported password hash."""
+        await self._hit("users.get_legacy_credential")
+        record = self.records.get(user_id)
+        return None if record is None else record.legacy
+
+    async def clear_legacy_credential(self, user_id: str, /) -> None:
+        """Drop the imported password hash."""
+        await self._hit("users.clear_legacy_credential")
+        record = self.records.get(user_id)
+        if record is not None:
+            record.legacy = None
+
+
+# Wrapped stores ------------------------------------------------------------------
+
+
+class _LockStore:
+    def __init__(self, inner: MemoryLockoutStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+
+    async def get(self, user_id: str, now: datetime, /) -> LockoutRecord | None:
+        await self._hit("lockout_store.get")
+        return await self._inner.get(user_id, now)
+
+    async def increment(self, user_id: str, now: datetime, /) -> LockoutRecord:
+        await self._hit("lockout_store.increment")
+        return await self._inner.increment(user_id, now)
+
+    async def set(self, user_id: str, record: LockoutRecord, /) -> None:
+        await self._inner.set(user_id, record)
+
+    async def lock(self, user_id: str, record: LockoutRecord, now: datetime, /) -> datetime | None:
+        if await self._hit("lockout_store.lock"):
+            return None
+        return await self._inner.lock(user_id, record, now)
+
+    async def release(self, user_id: str, max_attempts: int, now: datetime, /) -> None:
+        await self._hit("lockout_store.release")
+        await self._inner.release(user_id, max_attempts, now)
+
+    async def clear(self, user_id: str, /) -> None:
+        await self._hit("lockout_store.clear")
+        await self._inner.clear(user_id)
+
+
+class _RateStore:
+    def __init__(self, inner: MemoryRateLimitStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+
+    async def increment(self, key: str, window: timedelta, now: datetime, /) -> RateLimitWindow:
+        await self._hit("rate_store.increment")
+        return await self._inner.increment(key, window, now)
+
+    async def reset(self, key: str, /) -> None:
+        await self._hit("rate_store.reset")
+        await self._inner.reset(key)
+
+
+class _MfaStore:
+    def __init__(self, inner: MemoryMfaStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+        self._confirming: set[str] = set()
+
+    async def get_totp(self, user_id: str, /) -> MfaTotpRecord | None:
+        await self._hit("mfa_store.get")
+        return await self._inner.get_totp(user_id)
+
+    async def set_pending_totp(self, user_id: str, secret_base32: Secret, /) -> None:
+        await self._inner.set_pending_totp(user_id, secret_base32)
+
+    async def activate_totp(self, user_id: str, secret_base32: Secret, last_step: int, /) -> bool:
+        await self._hit("mfa_store.confirm")
+        activated = await self._inner.activate_totp(user_id, secret_base32, last_step)
+        if activated:
+            self._confirming.add(user_id)
+        else:
+            self._confirming.discard(user_id)
+        return activated
+
+    async def clear_totp(self, user_id: str, /) -> None:
+        await self._inner.clear_totp(user_id)
+
+    async def advance_last_step(self, user_id: str, step: int, /) -> bool:
+        await self._hit("mfa_store.advance")
+        return await self._inner.advance_last_step(user_id, step)
+
+    async def get_recovery_hashes(self, user_id: str, /) -> list[str]:
+        return await self._inner.get_recovery_hashes(user_id)
+
+    async def set_recovery_hashes(self, user_id: str, hashes: Sequence[str], /) -> None:
+        after_confirm = user_id in self._confirming
+        self._confirming.discard(user_id)
+        if not hashes:
+            await self._hit("mfa_store.disable")
+        elif not after_confirm:
+            await self._hit("mfa_store.rotate_recovery")
+        await self._inner.set_recovery_hashes(user_id, hashes)
+
+    async def consume_recovery_hash(self, user_id: str, hash_: str, /) -> bool:
+        await self._hit("mfa_store.spend_recovery")
+        return await self._inner.consume_recovery_hash(user_id, hash_)
+
+
+# State ---------------------------------------------------------------------------
+
+
+class State:
+    """Every service and store one ``configure`` builds."""
+
+    def __init__(self, harness: Harness, config: Mapping[str, Any]) -> None:  # noqa: PLR0912, PLR0915 - mirrors State
+        self.harness = harness
+        clock = harness.clock
+        hit = harness.hit
+        self.users = HarnessUsers(hit)
+        lockout = _section(config, "lockout")
+        lock_store = _section(lockout or {}, "store") or {}
+        store_options: JsonObject = {}
+        if "ttl_ms" in lock_store:
+            store_options["ttl"] = _optional_duration(lock_store["ttl_ms"])
+        if "max_entries" in lock_store:
+            store_options["max_entries"] = _optional_count(lock_store["max_entries"])
+        self.locks = MemoryLockoutStore(clock=clock, **store_options)
+        lockout_options: JsonObject = {}
+        if lockout is not None and "max_attempts" in lockout:
+            lockout_options["max_attempts"] = _int(lockout["max_attempts"])
+        if lockout is not None and "lock_duration_ms" in lockout:
+            lockout_options["lock_duration"] = _duration(lockout["lock_duration_ms"])
+        self.lockout = DefaultAccountLockout(
+            store=_LockStore(self.locks, hit), clock=clock, **lockout_options
+        )
+        self.rates = MemoryRateLimitStore()
+        rate_store = _RateStore(self.rates, hit)
+
+        def limiter(limit: JsonObject) -> DefaultRateLimiter:
+            options: JsonObject = {}
+            if "limit" in limit:
+                options["limit"] = _int(limit["limit"])
+            if "window_ms" in limit:
+                options["window"] = _duration(limit["window_ms"])
+            return DefaultRateLimiter(store=rate_store, clock=clock, **options)
+
+        self.limiter = limiter(_section(config, "rate_limit") or {})
+        password = config.get("password")
+        if password is not None and not isinstance(password, dict):
+            raise ValueError("password must be an object or null")
+        password_options: dict[str, int] = {}
+        if password is not None and "iterations" in password:
+            password_options["iterations"] = _int(cast("JsonObject", password)["iterations"])
+        passwords = Pbkdf2PasswordHasher(**password_options)
+        options: JsonObject = {
+            "users": self.users,
+            "clock": clock,
+            "on_event": harness.emit,
+            "sleep": harness.wait,
+        }
+        if password is not None:
+            options["passwords"] = passwords
+        resolver = _section(config, "resolver")
+        if resolver is not None:
+            options["resolve_unknown_identifier"] = self._resolver(resolver, passwords)
+        if lockout is not None:
+            options["lockout"] = self.lockout
+        if config.get("log_only"):
+            options["protection_mode"] = ProtectionMode.LOG_ONLY
+        if "failed_sign_in_floor_ms" in config:
+            options["failed_sign_in_floor"] = _int(config["failed_sign_in_floor_ms"]) * _MS
+        rate_limits = _section(config, "rate_limits") or {}
+        if rate_limits.get("default") is not None:
+            options["rate_limiter"] = limiter(_section(rate_limits, "default") or {})
+        if rate_limits.get("sign_in") is not None:
+            options["rate_limiters"] = IdentityRateLimiters(
+                sign_in=limiter(_section(rate_limits, "sign_in") or {})
+            )
+        self.service: IdentityService[HarnessUser] = IdentityService(**options)
+        self.mfa_store = MemoryMfaStore()
+        self.mfa = self._mfa_service(_section(config, "mfa") or {}, limiter)
+
+    def _mfa_service(
+        self, mfa: JsonObject, limiter: Callable[[JsonObject], DefaultRateLimiter]
+    ) -> MfaService:
+        options: JsonObject = {
+            "store": _MfaStore(self.mfa_store, self.harness.hit),
+            "clock": self.harness.clock,
+            "on_event": self.harness.emit,
+        }
+        if "recovery_code_count" in mfa:
+            options["recovery_code_count"] = _int(mfa["recovery_code_count"])
+        if mfa.get("log_only"):
+            options["protection_mode"] = ProtectionMode.LOG_ONLY
+        if mfa.get("rate_limit") is not None:
+            options["rate_limiter"] = limiter(_section(mfa, "rate_limit") or {})
+        totp = _section(mfa, "totp")
+        if totp is not None:
+            totp_options: JsonObject = {}
+            if totp.get("algorithm"):
+                totp_options["algorithm"] = _str(totp["algorithm"])
+            if "digits" in totp:
+                totp_options["digits"] = _int(totp["digits"])
+            if "period_ms" in totp:
+                totp_options["period"] = _int(totp["period_ms"]) * _MS
+            options["totp"] = MfaTotpOptions(**totp_options)
+        return MfaService(**options)
+
+    def _resolver(
+        self, config: JsonObject, passwords: Pbkdf2PasswordHasher
+    ) -> Callable[[str, str], Awaitable[HarnessUser | None]]:
+        returns, password, login = (
+            config.get("returns"),
+            config.get("password"),
+            config.get("login"),
+        )
+        if returns not in _RESOLVER_RETURNS:
+            raise ValueError(f"resolver.returns must be one of {', '.join(_RESOLVER_RETURNS)}")
+        if (returns == "create") != isinstance(password, str):
+            raise ValueError("resolver.password goes with returns: create, and only with it")
+        if (returns == "existing") != isinstance(login, str):
+            raise ValueError("resolver.login goes with returns: existing, and only with it")
+        users = self.users
+
+        async def resolve(identifier: str, submitted: str) -> HarnessUser | None:
+            if returns == "create":
+                if submitted != password:
+                    return None
+                return await users.create(
+                    {"login": identifier, "email": identifier if "@" in identifier else ""},
+                    await passwords.hash(submitted),
+                )
+            if returns == "fail":
+                raise RuntimeError("the resolver failed")
+            if returns == "not_checked":
+                raise PasswordNotCheckedError
+            if returns == "existing":
+                record = next((r for r in users.records.values() if r.user.login == login), None)
+                return None if record is None else _copy(record.user)
+            return None
+
+        return resolve
+
+
+# Ops -----------------------------------------------------------------------------
+
+
+def _lockout_status(failures: int, locked: bool, locked_until: datetime | None) -> JsonObject:
+    return {"failures": failures, "locked": locked, "locked_until_ms": _ms(locked_until)}
+
+
+def _record(value: LockoutRecord) -> JsonObject:
+    return {"failures": value.failures, "locked_until_ms": _ms(value.locked_until)}
+
+
+def _method(value: object) -> MfaMethod | None:
+    if value is None:
+        return None
+    if value in {"totp", "recovery"}:
+        return MfaMethod(value)
+    raise BadArgsError(f'expected null, "totp" or "recovery", got {json.dumps(value)}')
+
+
+Op = Callable[[State, JsonObject], Awaitable[object]]
+
+OP_ARGS: Final[dict[str, tuple[str, ...]]] = {
+    "users.get": ("id",),
+    "users.seed": ("login", "email"),
+    "sign_up": ("login", "email", "password"),
+    "sign_in": ("identifier", "password"),
+    "reset_sign_in_throttle": ("identifier",),
+    "lockout.reserve": ("user",),
+    "lockout.release": ("user",),
+    "lockout.reset": ("user",),
+    "lockout.status": ("user",),
+    "lockout_store.increment": ("user", "at_ms"),
+    "lockout_store.get": ("user", "at_ms"),
+    "lockout_store.size": (),
+    "rate.check": ("key",),
+    "rate.reset": ("key",),
+    "rate_store.increment": ("key", "window_ms", "at_ms"),
+    "rate_store.size": (),
+    "mfa_store.activate": ("user", "secret", "step"),
+    "mfa.start_enrollment": ("user", "issuer", "account_name"),
+    "mfa.confirm_enrollment": ("user", "code"),
+    "mfa.verify": ("user", "code", "method"),
+    "mfa.regenerate_recovery_codes": ("user",),
+    "mfa.disable": ("user",),
+    "mfa.status": ("user",),
+}
+
+
+def _arg_problem(op: str, args: object) -> str | None:
+    if not isinstance(args, dict):
+        return f"{op}: args must be an object"
+    wanted = OP_ARGS.get(op, ())
+    extra = next((key for key in cast("JsonObject", args) if key not in wanted), None)
+    if extra is not None:
+        return f"{op} takes no argument {extra}"
+    missing = next((key for key in wanted if key not in args), None)
+    return None if missing is None else f"{op} needs argument {missing}"
+
+
+ERROR_CODES: Final = (
+    "invalid_credentials",
+    "invalid_token",
+    "rate_limited",
+    "weak_password",
+    "identifier_taken",
+    "email_not_verified",
+    "mfa_not_enrolled",
+    "mfa_already_enrolled",
+    "passkey_limit_reached",
+    "passkey_not_registered",
+    "captcha_failed",
+    "forbidden_origin",
+)
+
+
+async def _users_get(state: State, args: JsonObject) -> object:
+    record = state.users.records.get(_str(args["id"]))
+    credential = None if record is None else record.credential
+    params = None if credential is None else credential.params
+    return {
+        "has_credential": credential is not None,
+        "credential_params": None
+        if params is None
+        else {"algorithm": params.algorithm, "iterations": params.iterations},
+        "legacy": record is not None and record.legacy is not None,
+        "verified": record is not None and record.verified,
+    }
+
+
+async def _users_seed(state: State, args: JsonObject) -> object:
+    user_id = state.users.seed(_str(args["login"]), _str(args["email"]))
+    if user_id is None:
+        raise BadArgsError("users.seed: the login or email is taken")
+    return {"user_id": user_id}
+
+
+async def _sign_up(state: State, args: JsonObject) -> object:
+    user = await state.service.sign_up(
+        password=_str(args["password"]),
+        profile={"login": _str(args["login"]), "email": _str(args["email"])},
+    )
+    return {"user_id": user.id}
+
+
+async def _sign_in(state: State, args: JsonObject) -> object:
+    user = await state.service.sign_in(
+        identifier=_str(args["identifier"]), password=_str(args["password"])
+    )
+    return {"user_id": None if user is None else user.id}
+
+
+async def _reset_sign_in_throttle(state: State, args: JsonObject) -> object:
+    await state.service.reset_sign_in_throttle(_str(args["identifier"]))
+    return {}
+
+
+async def _lockout_reserve(state: State, args: JsonObject) -> object:
+    result = await state.lockout.reserve_attempt(_str(args["user"]))
+    return {
+        **_lockout_status(result.failures, result.locked, result.locked_until),
+        "just_locked": result.just_locked,
+    }
+
+
+async def _lockout_release(state: State, args: JsonObject) -> object:
+    await state.lockout.release_attempt(_str(args["user"]))
+    return {}
+
+
+async def _lockout_reset(state: State, args: JsonObject) -> object:
+    await state.lockout.reset(_str(args["user"]))
+    return {}
+
+
+async def _lockout_status_op(state: State, args: JsonObject) -> object:
+    status = await state.lockout.status(_str(args["user"]))
+    return _lockout_status(status.failures, status.locked, status.locked_until)
+
+
+async def _lockout_store_increment(state: State, args: JsonObject) -> object:
+    return _record(await state.locks.increment(_str(args["user"]), _at(_int(args["at_ms"]))))
+
+
+async def _lockout_store_get(state: State, args: JsonObject) -> object:
+    value = await state.locks.get(_str(args["user"]), _at(_int(args["at_ms"])))
+    return None if value is None else _record(value)
+
+
+async def _lockout_store_size(state: State, _args: JsonObject) -> object:
+    # The ops file names MemoryLockoutStore.__len__, which len() calls.
+    return {"size": state.locks.__len__()}
+
+
+async def _rate_check(state: State, args: JsonObject) -> object:
+    result = await state.limiter.check(_str(args["key"]))
+    return {
+        "allowed": result.allowed,
+        "remaining": result.remaining,
+        "reset_at_ms": _ms(result.reset_at),
+        "retry_after_ms": _duration_ms(result.retry_after),
+    }
+
+
+async def _rate_reset(state: State, args: JsonObject) -> object:
+    await state.limiter.reset(_str(args["key"]))
+    return {}
+
+
+async def _rate_store_increment(state: State, args: JsonObject) -> object:
+    bucket = await state.rates.increment(
+        _str(args["key"]), _int(args["window_ms"]) * _MS, _at(_int(args["at_ms"]))
+    )
+    return {"count": bucket.count, "reset_at_ms": _ms(bucket.reset_at)}
+
+
+async def _rate_store_size(state: State, _args: JsonObject) -> object:
+    # The ops file names MemoryRateLimitStore.__len__, which len() calls.
+    return {"size": state.rates.__len__()}
+
+
+async def _mfa_store_activate(state: State, args: JsonObject) -> object:
+    user, secret = _str(args["user"]), Secret(_str(args["secret"]))
+    await state.mfa_store.set_pending_totp(user, secret)
+    return {"activated": await state.mfa_store.activate_totp(user, secret, _int(args["step"]))}
+
+
+async def _mfa_start_enrollment(state: State, args: JsonObject) -> object:
+    start = await state.mfa.start_enrollment(
+        _str(args["user"]), issuer=_str(args["issuer"]), account_name=_str(args["account_name"])
+    )
+    return {"secret": start.base32.expose(), "provisioning_uri": start.otpauth_uri.expose()}
+
+
+async def _mfa_confirm_enrollment(state: State, args: JsonObject) -> object:
+    result = await state.mfa.confirm_enrollment(_str(args["user"]), _str(args["code"]))
+    return {
+        "confirmed": result is not None,
+        "recovery_codes": []
+        if result is None
+        else [code.expose() for code in result.recovery_codes],
+    }
+
+
+async def _mfa_verify(state: State, args: JsonObject) -> object:
+    method = _method(args["method"])
+    result = await state.mfa.verify(_str(args["user"]), _str(args["code"]), method=method)
+    if isinstance(result, MfaVerified):
+        return {
+            "valid": True,
+            "reason": None,
+            "method": str(result.method),
+            "remaining_recovery_codes": result.remaining_recovery_codes
+            if result.method is MfaMethod.RECOVERY
+            else None,
+        }
+    return {
+        "valid": False,
+        "reason": str(result.reason),
+        "method": None,
+        "remaining_recovery_codes": None,
+    }
+
+
+async def _mfa_regenerate_recovery_codes(state: State, args: JsonObject) -> object:
+    codes = await state.mfa.regenerate_recovery_codes(_str(args["user"]))
+    return {"recovery_codes": [code.expose() for code in codes]}
+
+
+async def _mfa_disable(state: State, args: JsonObject) -> object:
+    await state.mfa.disable(_str(args["user"]))
+    return {}
+
+
+async def _mfa_status(state: State, args: JsonObject) -> object:
+    return {"status": str(await state.mfa.enrollment_status(_str(args["user"])))}
+
+
+OPS: Final[dict[str, Op]] = {
+    "users.get": _users_get,
+    "users.seed": _users_seed,
+    "sign_up": _sign_up,
+    "sign_in": _sign_in,
+    "reset_sign_in_throttle": _reset_sign_in_throttle,
+    "lockout.reserve": _lockout_reserve,
+    "lockout.release": _lockout_release,
+    "lockout.reset": _lockout_reset,
+    "lockout.status": _lockout_status_op,
+    "lockout_store.increment": _lockout_store_increment,
+    "lockout_store.get": _lockout_store_get,
+    "lockout_store.size": _lockout_store_size,
+    "rate.check": _rate_check,
+    "rate.reset": _rate_reset,
+    "rate_store.increment": _rate_store_increment,
+    "rate_store.size": _rate_store_size,
+    "mfa_store.activate": _mfa_store_activate,
+    "mfa.start_enrollment": _mfa_start_enrollment,
+    "mfa.confirm_enrollment": _mfa_confirm_enrollment,
+    "mfa.verify": _mfa_verify,
+    "mfa.regenerate_recovery_codes": _mfa_regenerate_recovery_codes,
+    "mfa.disable": _mfa_disable,
+    "mfa.status": _mfa_status,
+}
+
+FAULT_POINTS: Final = (
+    *(
+        f"users.{method}"
+        for method in (
+            "create",
+            "find_by_identifier",
+            "find_by_email",
+            "email_of",
+            "get_credential",
+            "set_credential",
+            "replace_credential",
+            "reset_credential",
+            "mark_email_verified",
+            "get_legacy_credential",
+            "clear_legacy_credential",
+        )
+    ),
+    *(f"lockout_store.{method}" for method in ("get", "increment", "lock", "release", "clear")),
+    "rate_store.increment",
+    "rate_store.reset",
+    *(
+        f"mfa_store.{point}"
+        for point in ("confirm", "rotate_recovery", "advance", "spend_recovery", "disable", "get")
+    ),
+)
+_FAULT_KEYS: Final = ("optional", "plain", "error", "refuse", "after", "times", "before")
+
+
+def _fault_problem(faults: object) -> str | None:  # noqa: PLR0911 - one message per mistake
+    if not isinstance(faults, dict):
+        return "faults must be an object"
+    for point, fault in cast("JsonObject", faults).items():
+        if point not in FAULT_POINTS:
+            return f"the harness does not wrap fault point {point}"
+        if not isinstance(fault, dict):
+            return f"fault {point} must be an object"
+        fault = cast("JsonObject", fault)
+        unknown = next((key for key in fault if key not in _FAULT_KEYS), None)
+        if unknown is not None:
+            return f"fault {point} has unknown field {unknown}"
+        code = fault.get("error")
+        if code is not None and code not in ERROR_CODES:
+            return f"fault {point}: {code} is not an identity error code"
+        for raw in cast("list[object]", fault.get("before") or []):
+            step = cast("JsonObject", raw) if isinstance(raw, dict) else {}
+            kinds = [key for key in step if key != "args"]
+            if len(kinds) != 1 or ("call" in step) == ("clock" in step):
+                return f"fault {point}: a before step is exactly one of call or clock"
+            if "call" in step:
+                if step["call"] not in OPS:
+                    return f"fault {point}: the harness does not serve before op {step['call']}"
+                bad = _arg_problem(step["call"], step.get("args") or {})
+                if bad is not None:
+                    return f"fault {point}: {bad}"
+            elif _clock_problem(step["clock"]) is not None:
+                return (
+                    f"fault {point}: a before clock step needs exactly one of set_ms or a"
+                    " positive advance_ms"
+                )
+    return None
+
+
+def _clock_problem(body: object) -> str | None:
+    move = cast("JsonObject", body) if isinstance(body, dict) else {}
+    if len(move) == 1:
+        to, by = move.get("set_ms"), move.get("advance_ms")
+        if isinstance(to, int) and not isinstance(to, bool):
+            return None
+        if isinstance(by, int) and not isinstance(by, bool) and by > 0:
+            return None
+    return "the body is { set_ms } or { advance_ms } in epoch milliseconds"
+
+
+# The harness ---------------------------------------------------------------------
+
+
+def _invalid(description: str) -> JsonObject:
+    return {"error": "invalid_request", "error_description": description}
+
+
+@dataclass
+class Harness:
+    """The control API in front of the configured identity services."""
+
+    clock: ManualClock = field(default_factory=lambda: ManualClock(_at(START_MS)))
+    state: State | None = None
+    faults: JsonObject = field(default_factory=dict[str, Any])
+    hits: dict[str, int] = field(default_factory=dict[str, int])
+    fired: dict[str, int] = field(default_factory=dict[str, int])
+    running: set[str] = field(default_factory=set[str])
+    sink: list[JsonObject] | None = None
+    waited: timedelta | None = None
+    befores: list[JsonObject] | None = None
+    broken: str | None = None
+
+    def set_faults(self, faults: JsonObject) -> None:
+        """Replace the armed faults and their counts."""
+        self.faults = faults
+        self.hits.clear()
+        self.fired.clear()
+        self.running.clear()
+
+    async def wait(self, duration: timedelta) -> None:
+        """Record what the failed-sign-in floor asked to wait."""
+        if self.waited is not None:
+            self.waited += duration
+
+    def emit(self, event: IdentityEvent) -> None:
+        """Record an event for the running call's answer."""
+        if self.sink is not None:
+            self.sink.append(event_json(event))
+
+    def move_clock(self, body: object) -> str | None:
+        """Apply a clock body and return why it was refused, if it was."""
+        problem = _clock_problem(body)
+        if problem is not None:
+            return problem
+        move = cast("JsonObject", body)
+        if "set_ms" in move:
+            self.clock.set(_at(move["set_ms"]))
+        else:
+            self.clock.advance(move["advance_ms"] * _MS)
+        return None
+
+    def now_ms(self) -> int:
+        """The harness clock's time in epoch milliseconds."""
+        return epoch_milliseconds(self.clock.now())
+
+    async def hit(self, point: str) -> bool:
+        """Apply the fault armed at ``point``; ``True`` means refuse without failing."""
+        fault = cast("JsonObject | None", self.faults.get(point))
+        if fault is None or point in self.running:
+            return False
+        count = self.hits.get(point, 0)
+        self.hits[point] = count + 1
+        after = fault.get("after") or 0
+        times = fault.get("times")
+        if count < after or (times is not None and count >= after + times):
+            return False
+        self.fired[point] = self.fired.get(point, 0) + 1
+        before = cast("list[JsonObject]", fault.get("before") or [])
+        if before:
+            self.running.add(point)
+            outer = self.befores
+            try:
+                for step in before:
+                    if "clock" in step:
+                        refused = self.move_clock(step["clock"])
+                        if refused is not None:
+                            self.broken = f"before clock step at {point}: {refused}"
+                        continue
+                    answer = await self.invoke(step["call"], step.get("args") or {}, record=True)
+                    if outer is not None:
+                        outer.append({"op": step["call"], **answer})
+            finally:
+                self.running.discard(point)
+                self.befores = outer
+        if fault.get("plain"):
+            raise RuntimeError(f"harness fault at {point}")
+        if fault.get("error"):
+            raise IdentityError(fault["error"])
+        return fault.get("refuse") is True
+
+    async def invoke(self, op: str, args: JsonObject, *, record: bool) -> JsonObject:
+        """Run one op and build its answer."""
+        answer: JsonObject = {}
+        events: list[JsonObject] = []
+        befores: list[JsonObject] = []
+        previous = (self.sink, self.befores, self.waited)
+        if record:
+            self.sink, self.befores, self.waited = events, befores, timedelta(0)
+        waited = timedelta(0)
+        assert self.state is not None
+        try:
+            answer["ok"] = await OPS[op](self.state, args)
+        except BadArgsError:
+            raise
+        except Exception as error:  # noqa: BLE001 - every failure is an answer
+            answer["error"] = error_json(error)
+        finally:
+            if record:
+                waited = self.waited or timedelta(0)
+                self.sink, self.befores, self.waited = previous
+        if record:
+            answer["events"] = events
+            answer["waited_ms"] = round(waited / _MS)
+            if befores:
+                answer["before_answers"] = befores
+        answer["now_ms"] = self.now_ms()
+        return answer
+
+    async def handle(self, method: str, path: str, body: object) -> tuple[int, object]:  # noqa: PLR0911, PLR0912 - one branch per route
+        """Answer one control request."""
+        if method == "GET" and path == "/__conformance/info":
+            return 200, {
+                "language": "python",
+                "role": "identity",
+                "ops": list(OPS),
+                "op_args": {op: list(args) for op, args in OP_ARGS.items()},
+                "fault_points": list(FAULT_POINTS),
+                "error_codes": list(ERROR_CODES),
+            }
+        if method == "GET" and path == "/__conformance/identity/faults":
+            return 200, {"fired": dict(self.fired)}
+        if method != "POST":
+            return 404, {"error": "not_found"}
+        if path == "/__conformance/identity/reset":
+            self.state = None
+            self.clock.set(_at(START_MS))
+            self.set_faults({})
+            return 204, None
+        if path == "/__conformance/clock":
+            refused = self.move_clock(body)
+            if refused is not None:
+                return 400, _invalid(refused)
+            return 200, {"now_ms": self.now_ms()}
+        if path == "/__conformance/identity/configure":
+            config = cast("JsonObject", body) if isinstance(body, dict) else {}
+            if body is not None and not isinstance(body, dict):
+                return 400, _invalid("configure takes an object")
+            unknown = _unknown_key(config)
+            if unknown is not None:
+                return 400, _invalid(f"unknown field {unknown}")
+            faults: object = config.get("faults") or {}
+            bad = _fault_problem(faults)
+            if bad is not None:
+                return 400, _invalid(bad)
+            try:
+                self.state = State(self, config)
+            except (BadArgsError, ValueError, TypeError) as error:
+                return 400, _invalid(str(error))
+            self.set_faults(cast("JsonObject", faults))
+            return 204, None
+        if path == "/__conformance/identity/faults":
+            faults = cast("object", {}) if body is None else body
+            bad = _fault_problem(faults)
+            if bad is not None:
+                return 400, _invalid(bad)
+            self.set_faults(cast("JsonObject", faults))
+            return 204, None
+        if path in {
+            "/__conformance/identity/call",
+            "/__conformance/identity/batch",
+            "/__conformance/identity/parallel",
+        }:
+            return await self._calls(path, body)
+        return 404, {"error": "not_found"}
+
+    async def _calls(self, path: str, body: object) -> tuple[int, object]:  # noqa: PLR0911
+        if self.state is None:
+            return 503, {"error": "not_seeded"}
+        single = path.endswith("/call")
+        raw = [body] if single else cast("JsonObject", body or {}).get("calls")
+        if not isinstance(raw, list) or not all(isinstance(call, dict) for call in raw):  # pyright: ignore[reportUnknownVariableType]
+            return 400, {"error": "invalid_request", "error_description": "calls must be objects"}
+        calls = cast("list[JsonObject]", raw)
+        unknown = next((call for call in calls if call.get("op") not in OPS), None)
+        if unknown is not None:
+            return 404, {"error": "unknown_op", "op": unknown.get("op")}
+        for call in calls:
+            bad = _arg_problem(call["op"], call.get("args") or {})
+            if bad is not None:
+                return 400, _invalid(bad)
+        self.broken = None
+        try:
+            if path.endswith("/parallel"):
+                answers = list(
+                    await asyncio.gather(
+                        *(self.invoke(c["op"], c.get("args") or {}, record=False) for c in calls)
+                    )
+                )
+            else:
+                answers = [
+                    await self.invoke(call["op"], call.get("args") or {}, record=True)
+                    for call in calls
+                ]
+        except BadArgsError as error:
+            return 400, _invalid(str(error))
+        if self.broken is not None:
+            return 500, {"error": "harness_failure", "error_description": self.broken}
+        return 200, answers[0] if single else {"answers": answers}
+
+
+def make_app(harness: Harness) -> web.Application:
+    """The aiohttp application serving ``harness``."""
+
+    async def handle(request: web.Request) -> web.StreamResponse:
+        """Answer one control request."""
+        try:
+            text = await request.text()
+            body: object = json.loads(text) if text else None
+            status, payload = await harness.handle(request.method, request.path, body)
+        except ValueError as error:
+            status, payload = 400, {"error": "invalid_request", "error_description": str(error)}
+        except Exception as error:  # noqa: BLE001 - the harness cannot answer
+            status = 500
+            payload = {"error": "harness_failure", "error_description": type(error).__name__}
+        if payload is None:
+            return web.Response(status=status)
+        return web.json_response(payload, status=status)
+
+    app = web.Application(client_max_size=1024**3)
+    app.router.add_route("*", "/{tail:.*}", handle)
+    return app
+
+
+async def serve(port: int, *, exit_with_stdin: bool) -> None:
+    """Serve the harness on ``127.0.0.1`` until a signal (or closed stdin) stops it."""
+    runner = web.AppRunner(make_app(Harness()), access_log=None)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", port)
+    await site.start()
+    bound = runner.addresses[0][1]
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+    print(f"Listening on http://127.0.0.1:{bound}", flush=True)
+
+    if exit_with_stdin:
+
+        def watch_stdin() -> None:
+            while os.read(0, 65536):
+                pass
+            with contextlib.suppress(RuntimeError):  # the loop already closed
+                loop.call_soon_threadsafe(stop.set)
+
+        threading.Thread(target=watch_stdin, name="stdin-watch", daemon=True).start()
+    try:
+        await stop.wait()
+    finally:
+        await runner.cleanup()
+
+
+def main() -> None:
+    """Parse ``--port`` and ``--exit-with-stdin`` and serve."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--exit-with-stdin", action="store_true")
+    arguments = parser.parse_args()
+    asyncio.run(serve(arguments.port, exit_with_stdin=arguments.exit_with_stdin))
+
+
+if __name__ == "__main__":
+    main()

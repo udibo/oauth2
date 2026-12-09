@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
+from udibo.oauth2._time import add_saturating
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 
 __all__ = [
@@ -91,7 +92,7 @@ class MemoryRateLimitStore:
         """Count a hit on ``key`` in one step."""
         bucket = self._buckets.get(key)
         if bucket is None or bucket.reset_at <= now:
-            bucket = _Bucket(0, now + window)
+            bucket = _Bucket(0, add_saturating(now, window))
             self._buckets[key] = bucket
         bucket.count += 1
         result = RateLimitWindow(bucket.count, bucket.reset_at)

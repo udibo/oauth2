@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
+from udibo.oauth2._time import add_saturating
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 
 __all__ = [
@@ -426,7 +427,7 @@ class DefaultAccountLockout:
         if failures < self._max_attempts:
             return LockoutFailureResult(failures=failures, locked=False, just_locked=False)
         locked_until = await self._store.lock(
-            user_id, LockoutRecord(failures, now + self._lock_duration), now
+            user_id, LockoutRecord(failures, add_saturating(now, self._lock_duration)), now
         )
         if locked_until is None:
             # The record was cleared or recounted since the increment: count
