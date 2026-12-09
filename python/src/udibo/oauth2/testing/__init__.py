@@ -30,8 +30,36 @@ from udibo.oauth2.testing._server import (
     MemoryAuthorizationServerUserSeed,
     create_memory_authorization_server,
 )
+from udibo.oauth2.testing._tenant import FakeTenant, create_fake_tenant
+from udibo.oauth2.testing._tenant_models import (
+    FakeTenantClient,
+    FakeTenantGrant,
+    FakeTenantLinkedAccount,
+    FakeTenantMachinePermission,
+    FakeTenantMembership,
+    FakeTenantOrganization,
+    FakeTenantOrganizationRole,
+    FakeTenantResource,
+    FakeTenantSignIn,
+    FakeTenantSubject,
+    FakeTenantTokenRequest,
+    FakeTenantUser,
+)
 
 __all__ = [
+    "FakeTenant",
+    "FakeTenantClient",
+    "FakeTenantGrant",
+    "FakeTenantLinkedAccount",
+    "FakeTenantMachinePermission",
+    "FakeTenantMembership",
+    "FakeTenantOrganization",
+    "FakeTenantOrganizationRole",
+    "FakeTenantResource",
+    "FakeTenantSignIn",
+    "FakeTenantSubject",
+    "FakeTenantTokenRequest",
+    "FakeTenantUser",
     "ManualClock",
     "MemoryAuthorizationCodeService",
     "MemoryAuthorizationServerClientSeed",
@@ -47,6 +75,7 @@ __all__ = [
     "TestPasskeyAttestation",
     "TestPasskeyAuthenticator",
     "TestPasskeyCredential",
+    "create_fake_tenant",
     "create_memory_authorization_server",
 ]
 
