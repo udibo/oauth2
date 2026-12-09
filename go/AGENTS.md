@@ -24,6 +24,7 @@ CI (`.github/workflows/go.yml`) runs these; run the ones your change reaches bef
 
 - `gofmt -l .` prints nothing, `go vet ./...` passes, and no executable is committed (build into `bin/` or `/tmp`).
 - `go test -race -json ./... | go run ./internal/contractcoverage`: every shared contract passes, with 0 untested.
+- `go run ./internal/coveragefloor <profile>` on a profile from `go test -coverpkg=<the public packages, as in go.yml> -coverprofile=<profile> ./...`: statement coverage per public package and in total stays at or above `coverage-floors.json`. Raise a floor when your tests raise a package; never lower one to merge.
 - `go test -tags=interop ./interop` after `pnpm --filter @udibo/oauth2 install` in `typescript/` and `pnpm install` in `conformance/runner/`: the shared scenario, client, BFF and tenant suites.
 - `node scripts/export-map.ts --check`.
 - `go run ./internal/doccheck`: every exported identifier in a public package has a doc comment.

@@ -1,5 +1,7 @@
 # OAuth 2.0 for Go
 
+[![Go CI](https://github.com/udibo/oauth2/actions/workflows/go.yml/badge.svg?branch=main)](https://github.com/udibo/oauth2/actions/workflows/go.yml?query=branch%3Amain) [![Coverage](https://codecov.io/gh/udibo/oauth2/branch/main/graph/badge.svg?flag=go)](https://app.codecov.io/gh/udibo/oauth2?flags%5B0%5D=go)
+
 Build OAuth clients, protect HTTP resources, or host an authorization server with Go 1.26 or later. The root package uses `context.Context`, `net/http`, and a clock supplied by the application.
 
 ```sh

@@ -1,0 +1,44 @@
+# Each language's CI uploads its report under its own flag and enforces its
+# own floors (typescript/vitest.config.ts, rust/coverage-floors.json,
+# go/coverage-floors.json); Codecov only reports, so its statuses never block.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+
+# A workflow only runs when its language changed, so the other flags carry
+# their last report forward.
+flags:
+  typescript:
+    paths: [typescript/]
+    carryforward: true
+  rust:
+    paths: [rust/]
+    carryforward: true
+  go:
+    paths: [go/]
+    carryforward: true
+
+# Vitest writes paths relative to typescript/; Go writes import paths.
+fixes:
+  - "src/::typescript/src/"
+  - "github.com/udibo/oauth2/go/::go/"
+
+component_management:
+  individual_components:
+    - { component_id: typescript, name: "@udibo/oauth2", paths: [typescript/src/] }
+    - { component_id: rust-oauth2, name: udibo-oauth2, paths: [rust/crates/udibo-oauth2/] }
+    - { component_id: rust-identity, name: udibo-oauth2-identity, paths: [rust/crates/udibo-oauth2-identity/] }
+    - { component_id: rust-axum, name: udibo-oauth2-axum, paths: [rust/crates/udibo-oauth2-axum/] }
+    - { component_id: rust-testing, name: udibo-oauth2-testing, paths: [rust/crates/udibo-oauth2-testing/] }
+    - { component_id: rust-cli, name: udibo-oauth2-cli, paths: [rust/crates/udibo-oauth2-cli/] }
+    - { component_id: go-oauth2, name: go oauth2, paths: ["go/*.go"] }
+    - { component_id: go-bff, name: go bff, paths: [go/bff/] }
+    - { component_id: go-identity, name: go identity, paths: [go/identity/] }
+    - { component_id: go-oauthtest, name: go oauthtest, paths: [go/oauthtest/] }
+    - { component_id: go-contracttest, name: go contracttest, paths: [go/contracttest/] }
+    - { component_id: go-oauthcrypto, name: go oauthcrypto, paths: [go/oauthcrypto/] }
