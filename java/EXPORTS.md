@@ -95,23 +95,23 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `EndSessionContext` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `EndSessionResult` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `EndSessionFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `UncheckedServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ServedBy` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerGrants` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerContext` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `UncheckedServices` | not needed: AuthorizationServer.Builder.grant(Grant<C, U, ? super S>) checks each grant's services type at compile time | Available |
+| `ServedBy` | not needed: AuthorizationServer.Builder.grant(Grant<C, U, ? super S>) checks each grant's services type at compile time | Available |
+| `AuthorizationServerGrants` | AuthorizationServer.Builder.grant(grant), repeated (duplicate grant types refused); AuthorizationServer.grants() | Available |
+| `AuthorizationServerServices` | the S type parameter of AuthorizationServer<C, U, S extends GrantServices<C, U>> | Available |
+| `AuthorizationServerContext` | AuthorizationServerContext<S> (record with builder; endpoint overrides keyed by AuthorizationServerEndpoint) | Available |
 | `AuthorizationServerOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `RotatedOutRevocationEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizeAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthenticateUserFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `HandleConsentFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ResolvedEndpoints` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `EndpointKey` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `BUILT_IN_GRANT_TYPES` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `isGrantType` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ENDPOINT_PATHS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ENDPOINT_METHODS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationServerConstructor` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `ResolvedEndpoints` | AuthorizationServer.resolveEndpoints(request) (Map<AuthorizationServerEndpoint, String>) | Available |
+| `EndpointKey` | AuthorizationServerEndpoint (enum) | Available |
+| `BUILT_IN_GRANT_TYPES` | GrantType.Standard.values() | Available |
+| `isGrantType` | GrantType.isValid | Available |
+| `ENDPOINT_PATHS` | AuthorizationServerEndpoint.path() | Available |
+| `ENDPOINT_METHODS` | AuthorizationServerEndpoint.methods() | Available |
+| `AuthorizationServerConstructor` | AuthorizationServer.builder(context) or AuthorizationServer.builder(resolver) | Available |
 | `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthenticatedClient` | AuthenticatedClient (record) | Available |
@@ -211,7 +211,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthenticationOutcome` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `satisfiesAuthenticationRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DeviceAuthorization` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `AuthorizationServerMetadata` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServerMetadata` | AuthorizationServer.metadata(context) (ordered Map<String, Object>) | Available |
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
 | `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |

@@ -77,4 +77,21 @@ class MemoryTokenStoreEdgeTest {
         dead.refreshToken().expose(),
         store.getRevokedRefreshToken(dead.refreshToken().expose()).refreshToken().expose());
   }
+
+  @Test
+  void handlesRefreshTokensWithoutAFamilyOrUser() {
+    assertFalse(store.revoke("unknown", TokenTypeHint.REFRESH_TOKEN));
+    store.saveRefreshToken(
+        RefreshToken.of(
+            Token.<App, Person>builder(Secret.of("at-client"), CLIENT).build(),
+            Secret.of("rt-client")));
+    assertFalse(store.revokeByUser("u1"));
+
+    RefreshToken<App, Person> loose =
+        store.saveRefreshToken(RefreshToken.of(token(new Person("u3")), Secret.of("rt-loose")));
+    store.revokeFamily("revoked");
+    assertNull(store.rotate(loose, refresh("revoked")));
+    assertNotNull(
+        store.rotate(loose, RefreshToken.of(token(new Person("u3")), Secret.of("rt-next"))));
+  }
 }
