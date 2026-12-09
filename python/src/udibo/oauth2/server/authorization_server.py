@@ -746,6 +746,11 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         self._userinfo_resource_server.throw_on_error = value
 
     @property
+    def max_body_bytes(self) -> int:
+        """The largest form body an endpoint reads; a larger one is answered ``413``."""
+        return self._max_body_bytes
+
+    @property
     def oidc_enabled(self) -> bool:
         """Whether OpenID Connect is on: ``signing_keys`` is set."""
         return self.signing_keys is not None

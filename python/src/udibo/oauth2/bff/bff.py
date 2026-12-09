@@ -906,6 +906,19 @@ class Bff:
             max_return_to_length=self._max_return_to_length,
         )
 
+    @property
+    def max_body_bytes(self) -> int:
+        """The largest request body the routes read.
+
+        The larger of :data:`~udibo.oauth2.defaults.DEFAULT_MAX_REQUEST_BODY_BYTES`
+        and one past the back-channel cap, so an over-cap logout token still
+        reaches the route that refuses it.
+        """
+        limit = DEFAULT_MAX_REQUEST_BODY_BYTES
+        if self._backchannel is not None:
+            limit = max(limit, self._backchannel.max_body_bytes + 1)
+        return limit
+
     def owns_path(self, path: str, /) -> bool:
         """Whether ``path`` is one of the BFF's routes."""
         routes = {self._paths.login, self._paths.callback, self._paths.logout, self._paths.session}
@@ -932,21 +945,10 @@ class Bff:
         :data:`~udibo.oauth2.defaults.DEFAULT_MAX_REQUEST_BODY_BYTES` and the
         back-channel cap; a larger one is answered ``413``.
         """
-        limit = DEFAULT_MAX_REQUEST_BODY_BYTES
-        if self._backchannel is not None:
-            limit = max(limit, self._backchannel.max_body_bytes + 1)
+        limit = self.max_body_bytes
 
         async def route(request: Request) -> Response | None:
-            try:
-                return await self.handle(request)
-            except OAuth2Error as raised:
-                # As Hono answers an HTTPException a route throws, but an
-                # upstream error (one a callback hook re-raised) is answered
-                # as server_error, and headers are kept as spec/errors.yaml
-                # allows.
-                _LOGGER.warning("BFF route failed: %s", type(raised).__name__, exc_info=raised)
-                error = to_oauth2_error(raised)
-                return Response(status=error.status, headers=error.headers, body=error.to_bytes())
+            return await answer_route(self, request)
 
         if app is not None:
             return AsgiMiddleware(app, route, claims=self.owns_path, max_body_bytes=limit)
@@ -2016,3 +2018,18 @@ class Bff:
 
     def __repr__(self) -> str:
         return f"Bff(cookie_name={self._cookie_name!r}, paths={self._paths!r})"
+
+
+async def answer_route(bff: Bff, request: Request, /) -> Response | None:
+    """Answer ``request`` on the BFF's routes, an :class:`OAuth2Error` as problem JSON.
+
+    For adapters: as Hono answers an HTTPException a route throws, except that
+    an upstream error (one a callback hook re-raised) becomes ``server_error``
+    and headers are kept as ``spec/errors.yaml`` allows. The error is logged.
+    """
+    try:
+        return await bff.handle(request)
+    except OAuth2Error as raised:
+        _LOGGER.warning("BFF route failed: %s", type(raised).__name__, exc_info=raised)
+        error = to_oauth2_error(raised)
+        return Response(status=error.status, headers=error.headers, body=error.to_bytes())
