@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -33,8 +34,8 @@ import org.jspecify.annotations.Nullable;
  * revoked. The grant reads the saved token back and refuses it when either was lost; {@code
  * TokenExchangeContract} in the testing artifact checks a store. A subject token's {@code may_act}
  * is read from the claims the token store returns; a signed subject token whose claims the store
- * does not return is refused with {@code server_error}, since this grant does not verify signed
- * tokens yet.
+ * does not return is verified with {@link Builder#signingKeys}, and refused with {@code
+ * server_error} without them.
  *
  * {@snippet :
  * TokenExchangeGrant<App, Person> grant =
@@ -134,6 +135,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
   private final @Nullable ExchangePolicy<C, U> impersonation;
   private final @Nullable PublicClientPolicy<C> allowPublicClient;
   private final @Nullable ExchangeAudit<C, U> onExchange;
+  private final @Nullable SigningKeyProvider signingKeys;
 
   private TokenExchangeGrant(Builder<C, U> b) {
     this.settings = new GrantSettings(false, b.clock);
@@ -144,6 +146,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     this.impersonation = b.impersonation;
     this.allowPublicClient = b.allowPublicClient;
     this.onExchange = b.onExchange;
+    this.signingKeys = b.signingKeys;
   }
 
   /**
@@ -459,21 +462,32 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     return accepted;
   }
 
-  private static <C extends Client, U extends User>
-      @Nullable Map<String, @Nullable Object> subjectClaims(
-          String subjectToken, Token<C, U> subject) {
+  private @Nullable Map<String, @Nullable Object> subjectClaims(
+      String subjectToken, Token<C, U> subject) throws Exception {
     if (!subject.claims().isEmpty()) {
       return subject.claims();
     }
     if (subjectToken.split("\\.", -1).length != 3) {
       return null;
     }
-    throw OAuth2Exception.of(
-        ErrorCode.Standard.SERVER_ERROR,
-        "a signed subject_token needs signingKeys to check may_act");
+    SigningKeyProvider keys = signingKeys;
+    if (keys == null) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.SERVER_ERROR,
+          "a signed subject_token needs signingKeys to check may_act");
+    }
+    for (Map<String, Object> key : keys.publicJwks()) {
+      Optional<Map<String, @Nullable Object>> claims =
+          SigningKey.verifyJwt(subjectToken, key, settings.clock(), false);
+      if (claims.isPresent()) {
+        return claims.get();
+      }
+    }
+    throw invalidGrant("subject_token is not active");
   }
 
-  private void assertMayAct(String subjectToken, Token<C, U> subject, ActorClaim actor) {
+  private void assertMayAct(String subjectToken, Token<C, U> subject, ActorClaim actor)
+      throws Exception {
     Map<String, @Nullable Object> claims = subjectClaims(subjectToken, subject);
     if (claims == null || !claims.containsKey("may_act")) {
       return;
@@ -641,6 +655,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     private @Nullable ExchangePolicy<C, U> impersonation;
     private @Nullable PublicClientPolicy<C> allowPublicClient;
     private @Nullable ExchangeAudit<C, U> onExchange;
+    private @Nullable SigningKeyProvider signingKeys;
 
     private Builder() {}
 
@@ -740,6 +755,20 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      */
     public Builder<C, U> onExchange(ExchangeAudit<C, U> value) {
       this.onExchange = Objects.requireNonNull(value, "onExchange");
+      return this;
+    }
+
+    /**
+     * Sets the keys this server signs access tokens with. A signed subject token whose claims the
+     * token store does not return is verified with them, so its {@code may_act} is enforced; one
+     * that none of them verifies, or that has expired, is {@code invalid_grant}. Without them, such
+     * a subject token is refused with {@code server_error}.
+     *
+     * @param value the signing keys
+     * @return this builder
+     */
+    public Builder<C, U> signingKeys(SigningKeyProvider value) {
+      this.signingKeys = Objects.requireNonNull(value, "signingKeys");
       return this;
     }
 

@@ -177,7 +177,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenExchangeGrant` | TokenExchangeGrant (builder; GRANT_TYPE, ACCESS_TOKEN_TYPE and PARAMETERS constants) | Available |
 | `TokenExchangeContext` | TokenExchangeContext (record) | Available |
 | `TokenExchangeEvent` | TokenExchangeEvent (record; issued is a boolean, error an Exception) | Available |
-| `TokenExchangeGrantOptions` | TokenExchangeGrant.Builder resourceIndicators, maxActorDepth, issuer, mayAct, impersonation, allowPublicClient, onExchange and clock (signingKeys not yet: a signed subject token without stored claims is server_error) | Available |
+| `TokenExchangeGrantOptions` | TokenExchangeGrant.Builder resourceIndicators, maxActorDepth, issuer, mayAct, impersonation, allowPublicClient, onExchange, signingKeys and clock | Available |
 | `TokenExchangeGrantServices` | GrantServices (the grant needs no more) | Available |
 | `AccessTokenExtensions` | AccessTokenExtensions (record; NONE) | Available |
 | `AccessTokenRequest` | AccessTokenRequest (record; of(client, user)) | Available |

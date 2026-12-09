@@ -250,7 +250,7 @@ const implemented: Record<string, string> = {
   TokenExchangeGrant: "TokenExchangeGrant (builder; GRANT_TYPE, ACCESS_TOKEN_TYPE and PARAMETERS constants)",
   TokenExchangeContext: "TokenExchangeContext (record)",
   TokenExchangeEvent: "TokenExchangeEvent (record; issued is a boolean, error an Exception)",
-  TokenExchangeGrantOptions: "TokenExchangeGrant.Builder resourceIndicators, maxActorDepth, issuer, mayAct, impersonation, allowPublicClient, onExchange and clock (signingKeys not yet: a signed subject token without stored claims is server_error)",
+  TokenExchangeGrantOptions: "TokenExchangeGrant.Builder resourceIndicators, maxActorDepth, issuer, mayAct, impersonation, allowPublicClient, onExchange, signingKeys and clock",
   TokenExchangeGrantServices: "GrantServices (the grant needs no more)",
   runTokenExchangeContractTests: "udibo-oauth2-testing: implement testing.contract.TokenExchangeContract (JUnit test interface)",
   TokenExchangeContractOptions: "TokenExchangeContract.newStore(), client(id), user() and clock()",
