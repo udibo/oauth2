@@ -974,8 +974,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `DEFAULT_MAX_RETURN_TO_LENGTH` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `SafeReturnToOptions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `safeReturnTo` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `LoginContinuationOptions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `loginContinuation` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `DEFAULT_MAX_RETURN_TO_LENGTH` | ReturnTo.DEFAULT_MAX_LENGTH | Available |
+| `SafeReturnToOptions` | ReturnTo.safe(String, String, int) (maxLength is an argument) | Available |
+| `safeReturnTo` | ReturnTo.safe(String), safe(String, String) and safe(String, String, int) | Available |
+| `LoginContinuationOptions` | LoginContinuationOptions (record with DEFAULTS and with* methods) | Available |
+| `loginContinuation` | ReturnTo.loginContinuation(String, LoginContinuationOptions) (an endpoint the URL parser refuses starts a fresh login, as in Rust) | Available |
