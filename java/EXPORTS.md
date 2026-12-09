@@ -92,9 +92,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `EndSessionContext` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `EndSessionResult` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `EndSessionFn` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `EndSessionContext` | EndSessionContext<C> (record) | Available |
+| `EndSessionResult` | EndSessionResult (record; NONE, of(headers, fallback) and refused(fallback)) | Available |
+| `EndSessionFn` | EndSessionHandler<C> (functional interface; endSession throws Exception, null means EndSessionResult.NONE) | Available |
 | `UncheckedServices` | not needed: AuthorizationServer.Builder.grant(Grant<C, U, ? super S>) checks each grant's services type at compile time | Available |
 | `ServedBy` | not needed: AuthorizationServer.Builder.grant(Grant<C, U, ? super S>) checks each grant's services type at compile time | Available |
 | `AuthorizationServerGrants` | AuthorizationServer.Builder.grant(grant), repeated (duplicate grant types refused); AuthorizationServer.grants() | Available |

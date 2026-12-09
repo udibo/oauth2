@@ -103,6 +103,7 @@ public final class AuthorizationServer<
   private final int maxIdTokenBytes;
   private final @Nullable UserClaims<C, U> userClaims;
   private final @Nullable List<String> acrValuesSupported;
+  private final @Nullable EndSessionHandler<C> endSession;
 
   private AuthorizationServer(Builder<C, U, S> b) {
     this.resolver = b.resolver;
@@ -127,6 +128,7 @@ public final class AuthorizationServer<
     this.maxIdTokenBytes = b.maxIdTokenBytes;
     this.userClaims = b.userClaims;
     this.acrValuesSupported = b.acrValuesSupported;
+    this.endSession = b.endSession;
   }
 
   /**
@@ -642,16 +644,27 @@ public final class AuthorizationServer<
       }
     }
 
+    void parse(String uri) {
+      int cut = firstIndex(uri, '?', '#');
+      int hash = uri.indexOf('#');
+      base = uri.substring(0, cut);
+      if (cut < uri.length() && uri.charAt(cut) == '?') {
+        params.addAll(Form.parse(uri.substring(cut + 1, hash < 0 ? uri.length() : hash)).pairs());
+      }
+      fragment = hash < 0 ? "" : uri.substring(hash);
+    }
+
+    String location() {
+      return withQuery(Objects.requireNonNull(base, "base"), params, fragment);
+    }
+
     HttpResponse redirect() {
-      String url = Objects.requireNonNull(base, "base");
       String iss = issuer;
       if (iss != null) {
         set("iss", iss);
       }
       return HttpResponse.of(
-          302,
-          HttpHeaders.of("Location", withQuery(url, params, fragment), "Cache-Control", "no-store"),
-          new byte[0]);
+          302, HttpHeaders.of("Location", location(), "Cache-Control", "no-store"), new byte[0]);
     }
   }
 
@@ -688,14 +701,7 @@ public final class AuthorizationServer<
     }
     String requestedRedirectUri = emptyToNull(params.first("redirect_uri"));
     String redirectUri = resolveRedirectUri(client, requestedRedirectUri);
-    int cut = firstIndex(redirectUri, '?', '#');
-    int hash = redirectUri.indexOf('#');
-    target.base = redirectUri.substring(0, cut);
-    if (cut < redirectUri.length() && redirectUri.charAt(cut) == '?') {
-      String query = redirectUri.substring(cut + 1, hash < 0 ? redirectUri.length() : hash);
-      target.params.addAll(Form.parse(query).pairs());
-    }
-    target.fragment = hash < 0 ? "" : redirectUri.substring(hash);
+    target.parse(redirectUri);
     target.issuer = context.issuer();
 
     String state = emptyToNull(params.first("state"));
@@ -1317,6 +1323,10 @@ public final class AuthorizationServer<
       if (userinfo != null) {
         metadata.put("userinfo_endpoint", userinfo);
       }
+      String endSessionUrl = endpoints.get(AuthorizationServerEndpoint.END_SESSION);
+      if (endSessionUrl != null && endSession != null) {
+        metadata.put("end_session_endpoint", endSessionUrl);
+      }
       metadata.put(
           "id_token_signing_alg_values_supported",
           keys.signingAlgorithms().stream().map(SigningAlgorithm::value).toList());
@@ -1462,6 +1472,205 @@ public final class AuthorizationServer<
     }
   }
 
+  /**
+   * Handles an OpenID Connect RP-Initiated Logout request ({@code GET} or {@code POST
+   * /end_session}). The application's {@link Builder#endSession} handler ends the session; this
+   * method identifies the relying party, authorizes the return trip and shapes the response. It
+   * answers a bare 404 without a handler, and the metadata then leaves out {@code
+   * end_session_endpoint}.
+   *
+   * <p>{@code post_logout_redirect_uri} is matched by exact string against the resolved client's
+   * {@link Client#postLogoutRedirectUris()}: no patterns, no prefixes. When no client resolves or
+   * the URI is not registered, the browser goes to the handler's fallback, or gets a 204. {@code
+   * state} rides along only to an authorized URI.
+   *
+   * <p>{@code id_token_hint} is verified against the published key its header's {@code kid} names
+   * (the current default key without one), its expiry ignored; its {@code iss} must be the
+   * request's issuer and its {@code typ}, when present, {@code JWT}. When both {@code client_id}
+   * and a verified hint are sent, {@code client_id} must be one of the hint's audiences, else the
+   * request is a 400 {@code invalid_request} and the handler does not run. A {@code POST} body over
+   * {@link #maxBodyBytes()} is a 413 {@code invalid_request}. The redirect and the 204 carry {@code
+   * Cache-Control: no-store}.
+   *
+   * @param request the request
+   * @return the redirect, the 204 or 404, or the error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public HttpResponse handleEndSessionRequest(HttpRequest request) throws InterruptedException {
+    EndSessionHandler<C> handler = endSession;
+    if (handler == null) {
+      return HttpResponse.of(404, HttpHeaders.EMPTY, new byte[0]);
+    }
+    try {
+      Form params;
+      if (request.method().equals("POST")) {
+        assertBodySize(request);
+        params = Form.parse(request.body());
+      } else {
+        params = queryOf(request.uri());
+      }
+      java.util.concurrent.atomic.AtomicReference<AuthorizationServerContext<S>> context =
+          new java.util.concurrent.atomic.AtomicReference<>();
+      ContextSupplier<S> resolveContext =
+          () -> {
+            AuthorizationServerContext<S> resolved = context.get();
+            if (resolved == null) {
+              resolved = authorizationContext(request);
+              context.set(resolved);
+            }
+            return resolved;
+          };
+      String idTokenHint = params.first("id_token_hint");
+      IdTokenHint hint =
+          idTokenHint == null || idTokenHint.isEmpty()
+              ? null
+              : readIdTokenHint(idTokenHint, resolveContext);
+      String clientId = params.first("client_id");
+      if (clientId != null
+          && !clientId.isEmpty()
+          && hint != null
+          && !hint.audiences().isEmpty()
+          && !hint.audiences().contains(clientId)) {
+        throw invalidRequest("client_id does not match the audience of id_token_hint");
+      }
+      if (clientId == null && hint != null && !hint.audiences().isEmpty()) {
+        clientId = hint.audiences().get(0);
+      }
+      C client = null;
+      if (clientId != null && !clientId.isEmpty()) {
+        S services = resolveContext.get().services();
+        try {
+          client = services.clientService().get(clientId);
+        } catch (InterruptedException e) {
+          throw e;
+        } catch (Exception e) {
+          client = null;
+        }
+      }
+      EndSessionResult result =
+          handler.endSession(
+              new EndSessionContext<>(
+                  request,
+                  client,
+                  hint == null ? null : hint.subject(),
+                  params.first("logout_hint")));
+      if (result == null) {
+        result = EndSessionResult.NONE;
+      }
+      HttpHeaders.Builder headers =
+          result.refused() ? HttpHeaders.builder() : result.headers().toBuilder();
+      headers.remove("Location");
+      headers.set("Cache-Control", "no-store");
+      String target =
+          result.refused()
+              ? null
+              : postLogoutRedirect(
+                  client, params.first("post_logout_redirect_uri"), params.first("state"));
+      if (target == null) {
+        target = result.fallback();
+      }
+      if (target == null) {
+        return HttpResponse.of(204, headers.build(), new byte[0]);
+      }
+      headers.set("Location", target);
+      return HttpResponse.of(302, headers.build(), new byte[0]);
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return errorResponse(OAuth2Exception.from(e), HttpHeaders.EMPTY);
+    }
+  }
+
+  @FunctionalInterface
+  private interface ContextSupplier<S> {
+    AuthorizationServerContext<S> get() throws Exception;
+  }
+
+  private record IdTokenHint(@Nullable String subject, List<String> audiences) {}
+
+  private @Nullable IdTokenHint readIdTokenHint(String idTokenHint, ContextSupplier<S> context)
+      throws Exception {
+    SigningKeyProvider keys = signingKeys;
+    if (keys == null) {
+      return null;
+    }
+    Map<String, @Nullable Object> header;
+    try {
+      int dot = idTokenHint.indexOf('.');
+      header =
+          Json.parseObject(
+              com.udibo.oauth2.crypto.Crypto.base64urlDecode(
+                  dot < 0 ? idTokenHint : idTokenHint.substring(0, dot)));
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+    Object typ = header.get("typ");
+    if (header.containsKey("typ")
+        && !(typ instanceof String text && text.toLowerCase(java.util.Locale.ROOT).equals("jwt"))) {
+      return null;
+    }
+    Map<String, ? extends @Nullable Object> publicJwk = null;
+    if (header.get("kid") instanceof String kid) {
+      for (Map<String, Object> key : keys.publicJwks()) {
+        if (kid.equals(key.get("kid"))) {
+          publicJwk = key;
+          break;
+        }
+      }
+    } else {
+      publicJwk = keys.signingKey(null).publicJwk();
+    }
+    if (publicJwk == null) {
+      return null;
+    }
+    Map<String, @Nullable Object> payload =
+        SigningKey.verifyJwt(idTokenHint, publicJwk, clock, true).orElse(null);
+    if (payload == null) {
+      return null;
+    }
+    String issuer;
+    try {
+      issuer = context.get().issuer();
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      issuer = null;
+    }
+    if (issuer == null || !issuer.equals(payload.get("iss"))) {
+      return null;
+    }
+    Object aud = payload.get("aud");
+    List<String> audiences = new ArrayList<>();
+    if (aud instanceof String single) {
+      audiences.add(single);
+    } else if (aud instanceof List<?> list) {
+      for (Object value : list) {
+        if (value instanceof String text) {
+          audiences.add(text);
+        }
+      }
+    }
+    return new IdTokenHint(
+        payload.get("sub") instanceof String sub ? sub : null, List.copyOf(audiences));
+  }
+
+  private static @Nullable String postLogoutRedirect(
+      @Nullable Client client, @Nullable String requested, @Nullable String state) {
+    if (requested == null || requested.isEmpty() || client == null) {
+      return null;
+    }
+    if (!client.postLogoutRedirectUris().contains(requested)) {
+      return null;
+    }
+    if (state == null || state.isEmpty()) {
+      return requested;
+    }
+    RedirectTarget target = new RedirectTarget();
+    target.parse(requested);
+    target.set("state", state);
+    return target.location();
+  }
+
   private static HttpResponse oidcNotEnabled() {
     return errorResponse(
         OAuth2Exception.of(ErrorCode.Standard.NOT_FOUND, "OIDC issuance is not enabled"),
@@ -1600,6 +1809,7 @@ public final class AuthorizationServer<
     private boolean requireOidc;
     private @Nullable UserClaims<C, U> userClaims;
     private @Nullable List<String> acrValuesSupported;
+    private @Nullable EndSessionHandler<C> endSession;
 
     private Builder(ContextResolver<S> resolver) {
       this.resolver = resolver;
@@ -1836,6 +2046,19 @@ public final class AuthorizationServer<
      */
     public Builder<C, U, S> acrValuesSupported(List<String> value) {
       this.acrValuesSupported = List.copyOf(value);
+      return this;
+    }
+
+    /**
+     * Sets the handler that ends the application's session for an RP-Initiated Logout, which turns
+     * the end-session endpoint on; without it the endpoint answers 404 and the OpenID metadata
+     * leaves out {@code end_session_endpoint}.
+     *
+     * @param value the handler
+     * @return this builder
+     */
+    public Builder<C, U, S> endSession(EndSessionHandler<C> value) {
+      this.endSession = Objects.requireNonNull(value, "endSession");
       return this;
     }
 
