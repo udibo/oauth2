@@ -1,3 +1,24 @@
+## [0.120.0](https://github.com/udibo/oauth2/compare/0.119.1...0.120.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** ExternalAuthFlow.start throws configuration for a callback URI that is plain http on a host other than localhost, 127.0.0.1 or [::1], or carries user information or a fragment. githubProvider refuses a callback iss other than https://github.com and a non-positive or non-integer user id.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZeoUuKbrCeFu13Wn2QU
+* **identity:** oauth2Provider throws a configuration error for a
+non-https endpoint or issuer (loopback http aside) and for a reserved
+authorization parameter; a callback with iss and no configured issuer
+fails with invalid_callback; raw is {} without a UserInfo endpoint. In
+Rust, OAuth2Provider reports the same configuration errors from every
+start and finish. See "The generic OAuth 2.0 connector checks its
+configuration and callbacks more strictly" in docs/upgrade-to-1.0.md.
+
+### Bug Fixes
+
+* **identity:** align the generic OAuth 2.0 connector across languages ([#964](https://github.com/udibo/oauth2/issues/964)) ([9b42430](https://github.com/udibo/oauth2/commit/9b42430ea02224bba228b9a9a4ae6392f2fe9da6)), closes [#692](https://github.com/udibo/oauth2/issues/692) [#724](https://github.com/udibo/oauth2/issues/724)
+* **identity:** fixed-host provider scenarios and one callback URI rule across languages ([#969](https://github.com/udibo/oauth2/issues/969)) ([b561650](https://github.com/udibo/oauth2/commit/b56165010a2cf3e78096e761fa85d762ef1d1fc5))
+
 ## [0.119.1](https://github.com/udibo/oauth2/compare/0.119.0...0.119.1) (2026-12-09)
 
 ### Bug Fixes
