@@ -51,7 +51,7 @@ func TestIdentityPasswordService(t *testing.T) {
 		if err != nil || got != want {
 			t.Fatal("sign-in", got, err)
 		}
-		if (got == "" && waited != 250*time.Millisecond) || (got != "" && waited != 0) {
+		if (got == "" && !heldToFloor(waited)) || (got != "" && waited != 0) {
 			t.Fatal("wrong rejection floor", waited)
 		}
 	}
@@ -587,7 +587,7 @@ func TestEmailRequestsForUnknownAndKnownAddressesAreHeldToTheFloor(t *testing.T)
 		if err := s.RequestSignInCode(ctx, email); err != nil {
 			t.Fatal(err)
 		}
-		if len(waits) != 3 || waits[0] != 250*time.Millisecond || waits[1] != waits[0] || waits[2] != waits[0] {
+		if len(waits) != 3 || !heldToFloor(waits[0]) || !heldToFloor(waits[1]) || !heldToFloor(waits[2]) {
 			t.Fatal(email, waits)
 		}
 	}
@@ -660,4 +660,10 @@ func TestMailFlowsAreLimitedPerAddressByDefault(t *testing.T) {
 			}
 		})
 	}
+}
+
+// heldToFloor reports a wait the default 250 ms floor asked for. The floor
+// is measured in real elapsed time, so the call's own work comes off it.
+func heldToFloor(d time.Duration) bool {
+	return d > 150*time.Millisecond && d <= 250*time.Millisecond
 }
