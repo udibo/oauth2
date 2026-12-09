@@ -112,3 +112,132 @@
 - id: identity.external_oauth2.userinfo-over-limit
   reason: The Java harness serves only the provider oidc; the generic OAuth 2.0 connector is not built yet (#724).
   fails_with: unsupported
+- id: identity.external_github.signs-in
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.passes-scopes-and-prompt
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.unverified-primary-email
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.first-verified-without-primary
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.only-unverified-emails
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.emails-unavailable
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.emails-not-a-list
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.emails-not-json
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.user-error
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.user-without-id
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.user-id-not-a-number
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.token-error
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.token-redirect-not-followed
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.user-redirect-not-followed
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.iss-from-github
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.iss-from-another-issuer
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_github.user-over-limit
+  reason: The Java harness serves only the provider oidc; the GitHub connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_discord.signs-in
+  reason: The Java harness serves only the provider oidc; the Discord connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_discord.username-and-animated-avatar
+  reason: The Java harness serves only the provider oidc; the Discord connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_discord.avatar-not-a-hash
+  reason: The Java harness serves only the provider oidc; the Discord connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_discord.user-without-id
+  reason: The Java harness serves only the provider oidc; the Discord connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_discord.iss-refused
+  reason: The Java harness serves only the provider oidc; the Discord connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_discord.user-error
+  reason: The Java harness serves only the provider oidc; the Discord connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_google.signs-in
+  reason: The Java harness serves only the provider oidc; the Google connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_google.another-client-refused-by-default
+  reason: The Java harness serves only the provider oidc; the Google connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_google.cross-client-identity
+  reason: The Java harness serves only the provider oidc; the Google connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.signs-in
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.callback-iss-accepted
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.callback-iss-other-refused
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.email-verified-string
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.email-unverified-string
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.no-scopes-no-form-post
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.access-token-optional
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.missing-id-token-refused
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.token-error-refused
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.es256-id-token-refused
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.other-issuer-refused
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.other-audience-refused
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.nonce-mismatch
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_apple.expired-id-token-refused
+  reason: The Java harness serves only the provider oidc; the Apple connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_oauth2.loopback-http-callback
+  reason: The Java harness serves only the provider oidc; the generic OAuth 2.0 connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_oauth2.http-callback-refused
+  reason: The Java harness serves only the provider oidc; the generic OAuth 2.0 connector is not built yet (#724).
+  fails_with: unsupported
+- id: identity.external_oauth2.callback-with-fragment-refused
+  reason: The Java harness serves only the provider oidc; the generic OAuth 2.0 connector is not built yet (#724).
+  fails_with: unsupported
