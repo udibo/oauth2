@@ -309,6 +309,33 @@ ops:
       typescript: [IdentityService.consumeSignInLink]
       rust: [IdentityService::consume_sign_in_link]
       go: [Service.ConsumeSignInLink]
+  request_sign_in_code:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Mail a one-time sign-in code to the account holding this email; answers
+      the same whether or not one does.
+    args: [email]
+    result: []
+    exports:
+      typescript: [IdentityService.requestSignInCode]
+      rust: [IdentityService::request_sign_in_code]
+      go: [Service.RequestSignInCode]
+  verify_sign_in_code:
+    exact_events: true
+    exact_outbox: true
+    summary: >-
+      Check a sign-in code for this email; a wrong, expired, spent or unknown
+      code is invalid alike.
+    args: [email, code]
+    result: []
+    outcomes:
+      success: [user_id]
+      invalid: []
+    exports:
+      typescript: [IdentityService.verifySignInCode]
+      rust: [IdentityService::verify_sign_in_code]
+      go: [Service.VerifySignInCode]
 
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without
@@ -340,6 +367,12 @@ fault_points:
   - token_store.mark_consumed
   - token_store.delete_by_subject
   - token_store.replace_pending
+  - otp_store.create
+  - otp_store.find_active
+  - otp_store.record_attempt
+  - otp_store.consume
+  - otp_store.invalidate_by_id
+  - otp_store.invalidate
   - delivery.send
   - mfa_store.confirm
   - mfa_store.rotate_recovery
@@ -394,6 +427,10 @@ events:
   signin_link.rate_limited: { fields: [email, retry_after_ms, enforced] }
   signin_link.consumed: { fields: [user_id] }
   signin_link.failed: { fields: [reason] }
+  signin_code.requested: { fields: [email], optional: [user_id] }
+  signin_code.rate_limited: { fields: [email, retry_after_ms, enforced] }
+  signin_code.verified: { fields: [user_id] }
+  signin_code.failed: { fields: [email, reason] }
   credential_mint.failed: { fields: [flow, error] }
   delivery.failed: { fields: [hook, invalidated, error] }
 

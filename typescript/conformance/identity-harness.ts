@@ -35,7 +35,9 @@ import {
   type PasswordCredential,
   PasswordIdentityService,
   type RateLimitStore,
+  MemoryOtpStore,
   MemoryTokenFlowStore,
+  type OtpStore,
   TokenFlowService,
   type TokenFlowStore,
 } from "../src/identity/mod.ts";
@@ -106,7 +108,9 @@ interface Configuration {
     rate_limit?: Limit;
     log_only?: boolean;
   };
-  mail?: Record<string, never>;
+  mail?: {
+    codes?: { digits?: number; ttl_ms?: number; max_attempts?: number };
+  };
   faults?: Record<string, Fault>;
 }
 
@@ -123,7 +127,8 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "mail",
     "faults",
   ],
-  mail: [],
+  mail: ["codes"],
+  "mail.codes": ["digits", "ttl_ms", "max_attempts"],
   resolver: ["returns", "password", "login"],
   password: ["iterations"],
   lockout: ["max_attempts", "lock_duration_ms", "store"],
@@ -216,6 +221,7 @@ class State {
   readonly service: IdentityService<HarnessUser>;
   readonly mfaStore = new MemoryMfaStore();
   readonly tokenStore = new MemoryTokenFlowStore();
+  readonly otpStore = new MemoryOtpStore();
   readonly mfa: MfaService;
 
   readonly harness: Harness;
@@ -292,6 +298,16 @@ class State {
         ? {
             tokens: new TokenFlowService({ store: this.#tokenStore(), clock }),
             delivery: this.#delivery(),
+          }
+        : {}),
+      ...(config.mail?.codes
+        ? {
+            otp: {
+              store: this.#otpStore(),
+              digits: config.mail.codes.digits,
+              ttlMs: config.mail.codes.ttl_ms,
+              maxAttempts: config.mail.codes.max_attempts,
+            },
           }
         : {}),
     };
@@ -397,6 +413,37 @@ class State {
       clear: async (user) => (
         await hit("lockout_store.clear"),
         inner.clear(user)
+      ),
+    };
+  }
+
+  #otpStore(): OtpStore {
+    const inner = this.otpStore;
+    const hit = this.harness.hit.bind(this.harness);
+    return {
+      create: async (record) => (
+        await hit("otp_store.create"),
+        inner.create(record)
+      ),
+      findActive: async (email, purpose) => (
+        await hit("otp_store.find_active"),
+        inner.findActive(email, purpose)
+      ),
+      recordAttempt: async (id) => (
+        await hit("otp_store.record_attempt"),
+        inner.recordAttempt(id)
+      ),
+      consume: async (id) => (
+        await hit("otp_store.consume"),
+        inner.consume(id)
+      ),
+      invalidateById: async (id) => (
+        await hit("otp_store.invalidate_by_id"),
+        inner.invalidateById(id)
+      ),
+      invalidate: async (email, purpose) => (
+        await hit("otp_store.invalidate"),
+        inner.invalidate(email, purpose)
       ),
     };
   }
@@ -738,6 +785,8 @@ const OP_ARGS: Record<string, string[]> = {
   unlock_account: ["token"],
   request_sign_in_link: ["email", "binding"],
   consume_sign_in_link: ["token", "nonce", "require_binding"],
+  request_sign_in_code: ["email"],
+  verify_sign_in_code: ["email", "code"],
 };
 
 /** Names a missing or extra argument, so a scenario mistake is a 400, never an answer. */
@@ -840,6 +889,19 @@ const OPS: Record<string, Op> = {
           user_id: result.userId,
           email: result.email ?? null,
         }
+      : { status: result.status };
+  },
+  request_sign_in_code: async (state, { email }) => {
+    await state.service.requestSignInCode(s(email));
+    return {};
+  },
+  verify_sign_in_code: async (state, { email, code }) => {
+    const result = await state.service.verifySignInCode({
+      email: s(email),
+      code: s(code),
+    });
+    return result.status === "success"
+      ? { status: result.status, user_id: result.userId }
       : { status: result.status };
   },
   "users.get": async (state, { id }) => {
@@ -998,6 +1060,14 @@ const FAULT_POINTS = [
     "delete_by_subject",
     "replace_pending",
   ].map((method) => `token_store.${method}`),
+  ...[
+    "create",
+    "find_active",
+    "record_attempt",
+    "consume",
+    "invalidate_by_id",
+    "invalidate",
+  ].map((method) => `otp_store.${method}`),
   "delivery.send",
   ...[
     "confirm",

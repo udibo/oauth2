@@ -62,6 +62,8 @@ var faultPoints = []string{
 	"rate_store.increment", "rate_store.reset",
 	"token_store.save", "token_store.get", "token_store.mark_consumed",
 	"token_store.delete_by_subject", "token_store.replace_pending",
+	"otp_store.create", "otp_store.find_active", "otp_store.record_attempt",
+	"otp_store.consume", "otp_store.invalidate_by_id", "otp_store.invalidate",
 	"delivery.send",
 	"mfa_store.confirm", "mfa_store.rotate_recovery", "mfa_store.advance",
 	"mfa_store.spend_recovery", "mfa_store.disable", "mfa_store.get",
@@ -152,6 +154,16 @@ func (m *msOrUnbound) count() int {
 	return int(m.ms)
 }
 
+// mailConfig is the `mail` setting; Codes adds sign-in codes over the
+// fault-wrapped OTP store.
+type mailConfig struct {
+	Codes *struct {
+		Digits      *int   `json:"digits"`
+		TTLMS       *int64 `json:"ttl_ms"`
+		MaxAttempts *int   `json:"max_attempts"`
+	} `json:"codes"`
+}
+
 type config struct {
 	Password *struct {
 		Iterations int `json:"iterations"`
@@ -173,7 +185,7 @@ type config struct {
 	FailedSignInFloorMS *int64            `json:"failed_sign_in_floor_ms"`
 	Resolver            *resolverConfig   `json:"resolver"`
 	MFA                 *mfaConfig        `json:"mfa"`
-	Mail                *struct{}         `json:"mail"`
+	Mail                *mailConfig       `json:"mail"`
 	Faults              map[string]*fault `json:"faults"`
 }
 
@@ -712,6 +724,28 @@ func (h *Handler) build(c config) (*state, error) {
 				h.deliver(entry)
 				return nil
 			},
+		}
+		if c := c.Mail.Codes; c != nil {
+			otp := identity.EmailOTPOptions{Store: &otpStore{MemoryOTPStore: identity.NewMemoryOTPStore(), st: st}, Clock: h.now}
+			if c.Digits != nil {
+				otp.Digits = *c.Digits
+			}
+			if c.MaxAttempts != nil {
+				otp.MaxAttempts = *c.MaxAttempts
+			}
+			if c.TTLMS != nil {
+				otp.Lifetime = time.Duration(*c.TTLMS) * time.Millisecond
+			}
+			if opts.Mail.OTP, err = identity.NewEmailOTP(otp); err != nil {
+				return nil, err
+			}
+			opts.Mail.DeliverCode = func(ctx context.Context, m identity.CodeDeliveryMessage) error {
+				if _, err := st.hit(ctx, "delivery.send"); err != nil {
+					return err
+				}
+				h.deliver(map[string]any{"kind": "sign_in_code", "to": m.To, "user_id": m.Subject, "code": m.Code.Expose(), "expires_at_ms": m.ExpiresAt.UnixMilli()})
+				return nil
+			}
 		}
 	}
 	if st.service, err = identity.NewService(opts); err != nil {

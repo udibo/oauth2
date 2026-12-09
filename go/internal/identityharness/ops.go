@@ -63,6 +63,8 @@ var opArgs = map[string][]string{
 	"unlock_account":                {"token"},
 	"request_sign_in_link":          {"email", "binding"},
 	"consume_sign_in_link":          {"token", "nonce", "require_binding"},
+	"request_sign_in_code":          {"email"},
+	"verify_sign_in_code":           {"email", "code"},
 }
 
 // argProblem names a missing or extra argument, so a scenario mistake is a
@@ -219,6 +221,32 @@ var ops = map[string]opFunc{
 			return map[string]any{"status": string(r.Status), "user_id": r.UserID, "email": nullable(r.Email)}, nil
 		}
 		return map[string]any{"status": string(r.Status)}, nil
+	},
+	"request_sign_in_code": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Email string `json:"email"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{}, st.service.RequestSignInCode(ctx, a.Email)
+	},
+	"verify_sign_in_code": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Email string `json:"email"`
+			Code  string `json:"code"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		id, err := st.service.VerifySignInCode(ctx, a.Email, a.Code)
+		if err != nil {
+			return nil, err
+		}
+		if id == "" {
+			return map[string]any{"status": "invalid"}, nil
+		}
+		return map[string]any{"status": "success", "user_id": id}, nil
 	},
 	"unlock_account": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
 		a, err := args[struct {

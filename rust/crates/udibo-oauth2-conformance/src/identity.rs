@@ -26,7 +26,9 @@
 //! `IdentityService::request_account_unlock`,
 //! `IdentityService::unlock_account`,
 //! `IdentityService::request_sign_in_link`,
-//! `IdentityService::consume_sign_in_link`.
+//! `IdentityService::consume_sign_in_link`,
+//! `IdentityService::request_sign_in_code`,
+//! `IdentityService::verify_sign_in_code`.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -46,7 +48,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2_identity::delivery::{DeliveryHook, DeliveryHooks, DeliveryMessage};
+use udibo_oauth2_identity::delivery::{
+    CodeDeliveryHook, CodeDeliveryMessage, DeliveryHook, DeliveryHooks, DeliveryMessage,
+};
 use udibo_oauth2_identity::error::{IdentityError, IdentityErrorCode};
 use udibo_oauth2_identity::events::{IdentityEvent, IdentityEventHook, MfaMethod};
 use udibo_oauth2_identity::lockout::{
@@ -57,6 +61,7 @@ use udibo_oauth2_identity::mfa::{
     MfaTotpRecord, MfaVerification, TotpAlgorithm, TotpSettings,
 };
 use udibo_oauth2_identity::migration::PasswordNotCheckedError;
+use udibo_oauth2_identity::otp::{MemoryOtpStore, OtpRecord, OtpStore};
 use udibo_oauth2_identity::password::{
     PasswordCredential, PasswordHasher, PasswordIdentityService,
 };
@@ -66,8 +71,8 @@ use udibo_oauth2_identity::rate_limit::{
 };
 use udibo_oauth2_identity::service::{
     ConsumeSignInLinkOptions, ConsumeSignInLinkResult, IdentityRateLimiters, IdentityService,
-    IdentityUserStore, ReplaceCredentialBinding, SignInLinkRequest, UnknownIdentifierResolver,
-    UnlockAccountResult, VerifyEmailResult,
+    IdentityUserStore, ReplaceCredentialBinding, SignInCodes, SignInLinkRequest,
+    UnknownIdentifierResolver, UnlockAccountResult, VerifyEmailResult, VerifySignInCodeResult,
 };
 use udibo_oauth2_identity::token_flow::{
     MemoryTokenFlowStore, TokenFlowRecord, TokenFlowService, TokenFlowStore,
@@ -107,6 +112,8 @@ const OPS: &[&str] = &[
     "unlock_account",
     "request_sign_in_link",
     "consume_sign_in_link",
+    "request_sign_in_code",
+    "verify_sign_in_code",
 ];
 
 /// Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info`
@@ -146,6 +153,8 @@ const OP_ARGS: &[(&str, &[&str])] = &[
         "consume_sign_in_link",
         &["token", "nonce", "require_binding"],
     ),
+    ("request_sign_in_code", &["email"]),
+    ("verify_sign_in_code", &["email", "code"]),
 ];
 
 /// Names a missing or extra argument, so a scenario mistake is a 400, never
@@ -212,6 +221,12 @@ const FAULT_POINTS: &[&str] = &[
     "token_store.mark_consumed",
     "token_store.delete_by_subject",
     "token_store.replace_pending",
+    "otp_store.create",
+    "otp_store.find_active",
+    "otp_store.record_attempt",
+    "otp_store.consume",
+    "otp_store.invalidate_by_id",
+    "otp_store.invalidate",
     "delivery.send",
     "mfa_store.confirm",
     "mfa_store.rotate_recovery",
@@ -500,10 +515,21 @@ struct Config {
 }
 
 /// The `mail` setting: token flows over the fault-wrapped token store, with
-/// delivery hooks that write to the outbox. It takes no keys.
+/// delivery hooks that write to the outbox; `codes` adds sign-in codes over
+/// the fault-wrapped OTP store.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct MailConfig {}
+struct MailConfig {
+    codes: Option<CodesConfig>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CodesConfig {
+    digits: Option<usize>,
+    ttl_ms: Option<u64>,
+    max_attempts: Option<u32>,
+}
 
 #[derive(Default)]
 struct Faults {
@@ -842,7 +868,28 @@ impl Harness {
         if let Some(floor) = config.failed_sign_in_floor_ms {
             builder = builder.failed_sign_in_floor(Duration::from_millis(floor));
         }
-        if config.mail.is_some() {
+        if let Some(MailConfig { codes: Some(codes) }) = config.mail {
+            let mut settings = SignInCodes::default();
+            if let Some(digits) = codes.digits {
+                settings.digits =
+                    NonZeroUsize::new(digits).ok_or("mail.codes.digits must be positive")?;
+            }
+            if let Some(ttl) = codes.ttl_ms {
+                settings.ttl = Duration::from_millis(ttl);
+            }
+            if let Some(max) = codes.max_attempts {
+                settings.max_attempts =
+                    NonZeroU32::new(max).ok_or("mail.codes.max_attempts must be positive")?;
+            }
+            builder = builder.sign_in_codes(
+                Arc::new(OtpFaults {
+                    inner: MemoryOtpStore::new(),
+                    harness: me.clone(),
+                }),
+                settings,
+            );
+        }
+        if let Some(mail) = config.mail {
             builder = builder
                 .tokens(
                     TokenFlowService::new(Arc::new(TokenFaults {
@@ -851,7 +898,7 @@ impl Harness {
                     }))
                     .with_clock(Arc::clone(&clock)),
                 )
-                .delivery(outbox_hooks(&me));
+                .delivery(outbox_hooks(&me, mail.codes.is_some()));
         }
         let service = builder.build().map_err(|error| error.to_string())?;
 
@@ -1430,7 +1477,71 @@ impl DeliveryHook for LinkOutbox {
     }
 }
 
-fn outbox_hooks(harness: &Weak<Harness>) -> DeliveryHooks {
+/// The code delivery hook: writes each code to the outbox, after the
+/// `delivery.send` fault point.
+struct CodeOutbox(Weak<Harness>);
+
+#[async_trait]
+impl CodeDeliveryHook for CodeOutbox {
+    async fn deliver(&self, message: &CodeDeliveryMessage) -> Result<(), IdentityError> {
+        enter(&self.0, "delivery.send").await?;
+        if let Some(harness) = self.0.upgrade() {
+            harness.deliver(json!({
+                "kind": "sign_in_code",
+                "to": message.to,
+                "user_id": message.subject,
+                "code": message.code.expose_secret(),
+                "expires_at_ms": epoch_ms(message.expires_at),
+            }));
+        }
+        Ok(())
+    }
+}
+
+/// Passes each OTP store method through its fault point.
+struct OtpFaults {
+    inner: MemoryOtpStore,
+    harness: Weak<Harness>,
+}
+
+#[async_trait]
+impl OtpStore for OtpFaults {
+    async fn create(&self, record: OtpRecord) -> Result<(), IdentityError> {
+        enter(&self.harness, "otp_store.create").await?;
+        self.inner.create(record).await
+    }
+
+    async fn find_active(
+        &self,
+        email: &str,
+        purpose: &str,
+    ) -> Result<Option<OtpRecord>, IdentityError> {
+        enter(&self.harness, "otp_store.find_active").await?;
+        self.inner.find_active(email, purpose).await
+    }
+
+    async fn record_attempt(&self, id: &str) -> Result<u32, IdentityError> {
+        enter(&self.harness, "otp_store.record_attempt").await?;
+        self.inner.record_attempt(id).await
+    }
+
+    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
+        enter(&self.harness, "otp_store.consume").await?;
+        self.inner.consume(id).await
+    }
+
+    async fn invalidate_by_id(&self, id: &str) -> Result<(), IdentityError> {
+        enter(&self.harness, "otp_store.invalidate_by_id").await?;
+        self.inner.invalidate_by_id(id).await
+    }
+
+    async fn invalidate(&self, email: &str, purpose: &str) -> Result<(), IdentityError> {
+        enter(&self.harness, "otp_store.invalidate").await?;
+        self.inner.invalidate(email, purpose).await
+    }
+}
+
+fn outbox_hooks(harness: &Weak<Harness>, codes: bool) -> DeliveryHooks {
     let link = |kind| -> Option<Arc<dyn DeliveryHook>> {
         Some(Arc::new(LinkOutbox {
             kind,
@@ -1442,6 +1553,9 @@ fn outbox_hooks(harness: &Weak<Harness>) -> DeliveryHooks {
     hooks.send_email_verification = link("email_verification");
     hooks.send_account_unlock = link("account_unlock");
     hooks.send_sign_in_link = link("sign_in_link");
+    if codes {
+        hooks.send_sign_in_code = Some(Arc::new(CodeOutbox(harness.clone())));
+    }
     hooks
 }
 
@@ -1954,6 +2068,34 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
                     ConsumeSignInLinkResult::Invalid => json!({ "status": "invalid" }),
                     ConsumeSignInLinkResult::OtherBrowser => json!({ "status": "other-browser" }),
                     _ => return Err(OpError::Harness("unknown sign-in link result".into())),
+                },
+            )
+        }
+        "request_sign_in_code" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                email: String,
+            }
+            let a: A = args(raw)?;
+            state.service.request_sign_in_code(&a.email).await?;
+            Ok(json!({}))
+        }
+        "verify_sign_in_code" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                email: String,
+                code: String,
+            }
+            let a: A = args(raw)?;
+            Ok(
+                match state.service.verify_sign_in_code(&a.email, &a.code).await? {
+                    VerifySignInCodeResult::Success { user_id } => {
+                        json!({ "status": "success", "user_id": user_id })
+                    }
+                    VerifySignInCodeResult::Invalid => json!({ "status": "invalid" }),
+                    _ => return Err(OpError::Harness("unknown sign-in code result".into())),
                 },
             )
         }

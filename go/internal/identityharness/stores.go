@@ -451,7 +451,7 @@ func identityEvent(e identity.IdentityEvent) map[string]any {
 	put("failures", e.Failures, e.Failures == 0 && e.Kind != "lockout")
 	put("sessions_revoked", e.SessionsRevoked, e.SessionsRevoked == 0 && e.Kind != "password_reset.completed")
 	put("locked_until_ms", ms(e.LockedUntil), e.LockedUntil.IsZero())
-	put("invalidated", e.Invalidated, !e.Invalidated)
+	put("invalidated", e.Invalidated, !e.Invalidated && e.Kind != "delivery.failed")
 	put("enforced", e.Enforced, !e.Enforced && !alwaysEnforced[e.Kind])
 	return out
 }
@@ -481,4 +481,52 @@ func mfaEvent(e identity.MFAEvent) map[string]any {
 		out["enforced"] = e.Enforced
 	}
 	return out
+}
+
+// otpStore passes each OTP store method through its fault point.
+type otpStore struct {
+	*identity.MemoryOTPStore
+	st *state
+}
+
+func (s *otpStore) Create(ctx context.Context, r identity.OTPRecord) error {
+	if _, err := s.st.hit(ctx, "otp_store.create"); err != nil {
+		return err
+	}
+	return s.MemoryOTPStore.Create(ctx, r)
+}
+
+func (s *otpStore) FindActive(ctx context.Context, email, purpose string) (*identity.OTPRecord, error) {
+	if _, err := s.st.hit(ctx, "otp_store.find_active"); err != nil {
+		return nil, err
+	}
+	return s.MemoryOTPStore.FindActive(ctx, email, purpose)
+}
+
+func (s *otpStore) RecordAttempt(ctx context.Context, id string) (int, error) {
+	if _, err := s.st.hit(ctx, "otp_store.record_attempt"); err != nil {
+		return 0, err
+	}
+	return s.MemoryOTPStore.RecordAttempt(ctx, id)
+}
+
+func (s *otpStore) Consume(ctx context.Context, id string) (bool, error) {
+	if _, err := s.st.hit(ctx, "otp_store.consume"); err != nil {
+		return false, err
+	}
+	return s.MemoryOTPStore.Consume(ctx, id)
+}
+
+func (s *otpStore) InvalidateByID(ctx context.Context, id string) error {
+	if _, err := s.st.hit(ctx, "otp_store.invalidate_by_id"); err != nil {
+		return err
+	}
+	return s.MemoryOTPStore.InvalidateByID(ctx, id)
+}
+
+func (s *otpStore) Invalidate(ctx context.Context, email, purpose string) error {
+	if _, err := s.st.hit(ctx, "otp_store.invalidate"); err != nil {
+		return err
+	}
+	return s.MemoryOTPStore.Invalidate(ctx, email, purpose)
 }
