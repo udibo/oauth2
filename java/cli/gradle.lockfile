@@ -47,4 +47,6 @@ org.ow2.asm:asm:9.11.1=jacocoAnt
 org.pcollections:pcollections:5.0.0=annotationProcessor,testAnnotationProcessor
 org.safere:safere:1.1.0=annotationProcessor,testAnnotationProcessor
 org.yaml:snakeyaml:2.7=annotationProcessor,testAnnotationProcessor
+tools.jackson.core:jackson-core:3.3.0=runtimeClasspath,testRuntimeClasspath
+tools.jackson:jackson-bom:3.3.0=runtimeClasspath,testRuntimeClasspath
 empty=
