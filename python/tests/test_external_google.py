@@ -246,7 +246,18 @@ async def test_refuses_userinfo_whose_sub_does_not_match() -> None:
     assert "attacker@example.com" not in str(error)
 
 
-async def test_verifies_a_userinfo_address_only_when_userinfo_says_so() -> None:
+async def test_verifies_a_different_userinfo_address_only_when_userinfo_says_so() -> None:
+    profile = await sign_in(
+        GoogleStub(
+            claims={"sub": "g-123", "email": "ada@example.com", "email_verified": True},
+            userinfo={"sub": "g-123", "email": "ada@new.example"},
+        )
+    )
+    assert profile.email == "ada@new.example"
+    assert profile.email_verified is False
+
+
+async def test_keeps_the_id_tokens_verification_when_userinfo_repeats_its_address() -> None:
     profile = await sign_in(
         GoogleStub(
             claims={"sub": "g-123", "email": "ada@example.com", "email_verified": True},
@@ -254,7 +265,7 @@ async def test_verifies_a_userinfo_address_only_when_userinfo_says_so() -> None:
         )
     )
     assert profile.email == "ada@example.com"
-    assert profile.email_verified is False
+    assert profile.email_verified is True
 
 
 async def test_takes_a_userinfo_address_with_its_own_verification() -> None:

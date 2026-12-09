@@ -202,6 +202,13 @@ class ExternalAuthFlow:
                 "— the app routed the callback to the wrong flow. Route each provider's "
                 "callback to the flow built with that provider.",
             )
+        if transient.created_at > self._clock.now():
+            raise ExternalAuthError(
+                provider_id,
+                ExternalAuthErrorCode.TRANSIENT_EXPIRED,
+                "sign-in attempt was started in the future, so its transient was not written "
+                "by this flow. Ask the user to start signing in again.",
+            )
         if self._clock.now() - transient.created_at >= self._max_age:
             raise ExternalAuthError(
                 provider_id,

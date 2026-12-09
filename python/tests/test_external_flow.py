@@ -288,6 +288,15 @@ class TestWithTheEmbeddedOidcProvider:
         assert error.code is ExternalAuthErrorCode.TRANSIENT_EXPIRED
         assert str(DEFAULT_MAX_TRANSIENT_AGE) in str(error)
 
+    async def test_rejects_a_transient_from_the_future(self) -> None:
+        harness = await create_harness()
+        started = await harness.flow.start(redirect_uri=REDIRECT_URI)
+        callback = await harness.authorize(started.url)
+        ahead = replace(started.transient, created_at=datetime.now(UTC) + timedelta(minutes=1))
+        error = await finish_error(harness.flow, callback.href, ahead)
+        assert error.code is ExternalAuthErrorCode.TRANSIENT_EXPIRED
+        assert "in the future" in str(error)
+
     async def test_honors_a_configured_max_transient_age(self) -> None:
         harness = await create_harness(max_transient_age=timedelta(seconds=1))
         started = await harness.flow.start(redirect_uri=REDIRECT_URI)
