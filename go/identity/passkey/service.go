@@ -106,6 +106,12 @@ type Service struct {
 	decoder cbor.DecMode
 }
 
+// webOrigin reports whether raw is a serialized https origin, or plain http
+// on localhost, the one host WebAuthn treats as a secure context without TLS.
+func webOrigin(raw string, u *url.URL) bool {
+	return serializedTopOrigin(raw) && (u.Scheme == "https" || u.Hostname() == "localhost")
+}
+
 // New checks o and applies its defaults.
 func New(o Options) (*Service, error) {
 	if o.RPID == "" || o.Name == "" || o.Store == nil || o.Challenges == nil || o.Clock == nil || len(o.Origins) == 0 {
@@ -113,7 +119,7 @@ func New(o Options) (*Service, error) {
 	}
 	for _, raw := range o.Origins {
 		u, err := url.Parse(raw)
-		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || raw != "https://"+u.Host || (!strings.EqualFold(u.Hostname(), o.RPID) && !strings.HasSuffix(strings.ToLower(u.Hostname()), "."+strings.ToLower(o.RPID))) {
+		if err != nil || !webOrigin(raw, u) || (!strings.EqualFold(u.Hostname(), o.RPID) && !strings.HasSuffix(strings.ToLower(u.Hostname()), "."+strings.ToLower(o.RPID))) {
 			return nil, errors.New("invalid relying party web origin")
 		}
 	}

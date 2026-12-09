@@ -69,7 +69,10 @@ export interface PasskeyRelyingParty {
   /**
    * Every origin a response may come from, such as
    * `https://login.example.com`. A response from any other origin is
-   * refused — this check is what makes a passkey phishing-resistant.
+   * refused — this check is what makes a passkey phishing-resistant. Each
+   * entry must be a serialised https origin (or `http://localhost` with any
+   * port, for development) whose host is the RP ID or a subdomain of it;
+   * any other entry throws a `TypeError` when a ceremony starts or finishes.
    */
   origins: readonly string[];
   /**
@@ -583,9 +586,9 @@ export class PasskeyService {
    * @throws {IdentityError} `passkey_limit_reached` when the user already
    * holds the maximum number of passkeys.
    * @throws {TypeError} when the user id is longer than 64 UTF-8 bytes, the
-   * relying party lists no origins or a top origin that is not a serialised
-   * http or https origin, or the runtime cannot verify a configured ML-DSA
-   * algorithm.
+   * relying party lists no origins, an origin or top origin that breaks the
+   * rules on {@link PasskeyRelyingParty}, or the runtime cannot verify a
+   * configured ML-DSA algorithm.
    */
   async startRegistration(
     options: StartPasskeyRegistrationOptions,
@@ -646,14 +649,15 @@ export class PasskeyService {
    * The passkey is stored as unattested and no authenticator is preferred.
    *
    * @throws {TypeError} when the runtime cannot verify a configured ML-DSA
-   * algorithm, or the relying party lists a top origin that is not a
-   * serialised http or https origin; the challenge is left unspent.
+   * algorithm, or the relying party lists an origin or top origin that
+   * breaks the rules on {@link PasskeyRelyingParty}; the challenge is left
+   * unspent.
    */
   async finishRegistration(
     options: FinishPasskeyRegistrationOptions,
   ): Promise<PasskeyRegistration> {
     const { relyingParty, userId } = options;
-    assertTopOrigins(relyingParty);
+    assertRelyingParty(relyingParty);
     await this.#assertRuntimeSupportsAlgorithms();
     const challenge = await this.#takeChallenge(options.ceremonyId);
     if (!challenge) {
@@ -724,8 +728,8 @@ export class PasskeyService {
    *
    * @throws {IdentityError} `passkey_not_registered` when `userId` is given
    * and the user has no passkey under this relying party.
-   * @throws {TypeError} when the relying party lists no origins or a top
-   * origin that is not a serialised http or https origin.
+   * @throws {TypeError} when the relying party lists no origins, or an
+   * origin or top origin that breaks the rules on {@link PasskeyRelyingParty}.
    */
   async startAuthentication(
     options: StartPasskeyAuthenticationOptions,
@@ -770,14 +774,15 @@ export class PasskeyService {
    *
    * @throws {IdentityError} `rate_limited` when a `rateLimiter` is configured,
    * `protectionMode` is `"enforce"`, and the limit is hit.
-   * @throws {TypeError} when the relying party lists a top origin that is
-   * not a serialised http or https origin; the challenge is left unspent.
+   * @throws {TypeError} when the relying party lists no origins, or an
+   * origin or top origin that breaks the rules on {@link PasskeyRelyingParty};
+   * the challenge is left unspent.
    */
   async finishAuthentication(
     options: FinishPasskeyAuthenticationOptions,
   ): Promise<PasskeyVerification> {
     const { relyingParty, response } = options;
-    assertTopOrigins(relyingParty);
+    assertRelyingParty(relyingParty);
     const challenge = await this.#takeChallenge(options.ceremonyId);
     const credentialId = credentialIdOf(response);
     const expectedUserId = options.userId;
@@ -1215,7 +1220,25 @@ function assertRelyingParty(relyingParty: PasskeyRelyingParty): void {
   if (!relyingParty.id || relyingParty.origins.length === 0) {
     throw new TypeError("relyingParty needs an id and at least one origin");
   }
+  for (const origin of relyingParty.origins) {
+    if (!isRelyingPartyOrigin(origin, relyingParty.id)) {
+      throw new TypeError(
+        `relyingParty.origins must hold serialised https origins (or http://localhost) on the RP ID or a subdomain of it: ${origin}`,
+      );
+    }
+  }
   assertTopOrigins(relyingParty);
+}
+
+function isRelyingPartyOrigin(origin: unknown, rpId: string): boolean {
+  if (!isSerialisedOrigin(origin)) return false;
+  const url = new URL(origin as string);
+  const host = url.hostname;
+  const id = rpId.toLowerCase();
+  return (
+    (url.protocol === "https:" || host === "localhost") &&
+    (host === id || host.endsWith(`.${id}`))
+  );
 }
 
 function assertTopOrigins(relyingParty: PasskeyRelyingParty): void {

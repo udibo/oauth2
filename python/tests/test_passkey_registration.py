@@ -308,6 +308,39 @@ def test_rejects_a_relying_party_with_no_origins_or_id() -> None:
         PasskeyRelyingParty(id="", name=RP.name, origins=(ORIGIN,))
 
 
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://login.example.com",
+        "https://example.com",
+        "https://login.example.com.evil.test",
+        "https://evillogin.example.com",
+        "https://login.example.com/",
+        "HTTPS://login.example.com",
+        "https://login.example.com:443",
+        "https://LOGIN.example.com",
+        "http://localhost:3000",
+    ],
+)
+def test_rejects_origins_that_are_not_https_on_the_rp_id_or_a_subdomain_of_it(origin: str) -> None:
+    with pytest.raises(ValueError, match=r"relying_party\.origins"):
+        PasskeyRelyingParty(id=RP.id, name=RP.name, origins=(ORIGIN, origin))
+
+
+@pytest.mark.parametrize(
+    ("rp_id", "origins"),
+    [
+        ("example.com", ("https://login.example.com", "https://example.com:8443")),
+        ("localhost", ("http://localhost:3000", "https://localhost")),
+        ("LOGIN.example.com", (ORIGIN,)),
+    ],
+)
+def test_accepts_https_subdomains_of_the_rp_id_and_http_on_localhost(
+    rp_id: str, origins: tuple[str, ...]
+) -> None:
+    assert PasskeyRelyingParty(id=rp_id, name="Example", origins=origins).origins == origins
+
+
 @pytest.mark.parametrize("user_id", ["x" * 65, "", "é" * 33, "\ud800"])
 async def test_rejects_user_ids_that_cannot_be_a_user_handle(user_id: str) -> None:
     s = setup()

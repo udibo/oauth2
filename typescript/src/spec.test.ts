@@ -1283,6 +1283,36 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
       );
       expect(malformed).toEqual({ registered: false, reason: "invalid" });
     },
+    "relying-party-origins": async () => {
+      const passkeys = createPasskeys();
+      for (const refused of [
+        "http://login.example.com",
+        "https://example.com",
+        "https://login.example.com.evil.test",
+        "https://login.example.com/",
+        "https://login.example.com:443",
+      ]) {
+        await expect(
+          passkeys.startAuthentication({
+            relyingParty: {
+              id: "login.example.com",
+              name: "Example",
+              origins: [refused],
+            },
+          }),
+        ).rejects.toThrow(TypeError);
+      }
+      for (const [id, accepted] of [
+        ["example.com", "https://login.example.com"],
+        ["localhost", "http://localhost:3000"],
+      ] as const) {
+        await expect(
+          passkeys.startAuthentication({
+            relyingParty: { id, name: "Example", origins: [accepted] },
+          }),
+        ).resolves.toMatchObject({ ceremonyId: expect.any(String) });
+      }
+    },
     "rsa-key-size": async () => {
       const modulus = (bytes: number, leadingZeros = 0) => {
         const out = new Uint8Array(leadingZeros + bytes).fill(0xc5);
