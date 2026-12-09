@@ -22,6 +22,7 @@ func (k *SigningKeys) SignJWT(algorithm, typ string, claims map[string]any) (str
 	return k.sign(algorithm, typ, claims)
 }
 
+// JWTVerificationOptions controls VerifyJWT.
 type JWTVerificationOptions struct {
 	Clock Clock
 	// Type, when set, must match the protected typ (case insensitive).

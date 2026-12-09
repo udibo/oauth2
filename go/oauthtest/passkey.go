@@ -49,6 +49,7 @@ type AssertionOptions struct {
 	SignCount            *uint32
 }
 
+// TestCredential describes a passkey held by a PasskeyAuthenticator.
 type TestCredential struct {
 	ID, RPID, UserHandle string
 	Algorithm            passkey.Algorithm
@@ -58,6 +59,9 @@ type authenticatorKey struct {
 	TestCredential
 	signer crypto.Signer
 }
+
+// PasskeyAuthenticator is a software WebAuthn authenticator for tests. It
+// answers registration and authentication ceremonies for one HTTPS origin.
 type PasskeyAuthenticator struct {
 	origin, host            string
 	algorithms              []passkey.Algorithm
@@ -68,6 +72,8 @@ type PasskeyAuthenticator struct {
 
 var web64 = base64.RawURLEncoding
 
+// NewPasskeyAuthenticator returns an authenticator for o.Origin. It creates
+// ES256 keys unless Algorithms says otherwise.
 func NewPasskeyAuthenticator(o PasskeyAuthenticatorOptions) (*PasskeyAuthenticator, error) {
 	u, err := url.Parse(o.Origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || o.Origin != u.Scheme+"://"+u.Host {
@@ -88,6 +94,7 @@ func NewPasskeyAuthenticator(o PasskeyAuthenticatorOptions) (*PasskeyAuthenticat
 	return &PasskeyAuthenticator{origin: o.Origin, host: u.Hostname(), algorithms: algs, verified: o.UserVerified == nil || *o.UserVerified, synced: o.Synced == nil || *o.Synced, count: o.CountSignatures}, nil
 }
 
+// Credentials returns the passkeys the authenticator holds.
 func (a *PasskeyAuthenticator) Credentials() []TestCredential {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -98,6 +98,8 @@ func (s *Service[P, U]) issueMail(ctx context.Context, purpose, to, subject, bin
 	return nil
 }
 
+// RequestPasswordReset emails a reset link when email belongs to an account. It
+// reveals nothing about whether the account exists.
 func (s *Service[P, U]) RequestPasswordReset(ctx context.Context, email string) error {
 	m, err := s.mail()
 	if err != nil {
@@ -162,6 +164,8 @@ func issuedEmail(r *TokenFlowRecord) (string, bool) {
 	return address, err == nil && strings.TrimSpace(address) != ""
 }
 
+// ResetPassword spends a reset token and sets the new password. It reports
+// false when the token is invalid, expired or spent.
 func (s *Service[P, U]) ResetPassword(ctx context.Context, token, password string) (done bool, failure error) {
 	m, err := s.mail()
 	if err != nil {
@@ -248,6 +252,8 @@ func (s *Service[P, U]) RequestEmailVerification(ctx context.Context, id, email 
 // VerifiedEmail describes the address verified for the signed-in account.
 type VerifiedEmail struct{ UserID, Email string }
 
+// VerifyEmail spends an email verification token for the signed-in user and
+// returns the verified user's ID.
 func (s *Service[P, U]) VerifyEmail(ctx context.Context, token, sessionUserID string) (string, error) {
 	result, err := s.VerifyEmailAddress(ctx, token, sessionUserID)
 	if err != nil {

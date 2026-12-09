@@ -17,6 +17,8 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 )
 
+// JWKSOptions configures a JWKSTokenReader. Clock, Audience and a client lookup
+// are required.
 type JWKSOptions struct {
 	Issuer, Audience, JWKSURL string
 	Lookup                    ModelLookup
@@ -38,6 +40,9 @@ type JWKSOptions struct {
 // DefaultJWKSClockSkew is the JWKS token reader's leeway on exp and nbf.
 const DefaultJWKSClockSkew = 30 * time.Second
 
+// JWKSTokenReader verifies JWT access tokens with keys fetched from the
+// issuer's JWKS endpoint. It refetches the key set, at most every 30 seconds,
+// when a token names an unknown key.
 type JWKSTokenReader struct {
 	options                         JWKSOptions
 	skew                            time.Duration
@@ -51,6 +56,7 @@ type JWKSTokenReader struct {
 // into an amplifier against the key endpoint.
 const unknownKeyRefetchInterval = 30 * time.Second
 
+// NewJWKSTokenReader checks o and returns a reader.
 func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 	if o.Clock == nil || (o.Lookup.Client == nil && o.Project.Client == nil) || o.Audience == "" {
 		return nil, errors.New("JWKS reader requires clock, client lookup and audience")

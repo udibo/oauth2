@@ -2,17 +2,28 @@ package identity
 
 import "context"
 
+// CaptchaContext tells the provider the client IP and the action being
+// protected.
 type CaptchaContext struct{ IP, Action string }
+
+// CaptchaResult is a provider's answer. Score is set by score-based providers.
 type CaptchaResult struct {
 	Success bool
 	Score   *float64
 }
+
+// CaptchaProvider verifies a CAPTCHA token with its vendor.
 type CaptchaProvider func(context.Context, string, CaptchaContext) (CaptchaResult, error)
+
+// CaptchaOptions controls VerifyCaptcha.
 type CaptchaOptions struct {
 	Provider CaptchaProvider
 	// AllowOnOutage explicitly allows a degraded result when the provider fails.
 	AllowOnOutage bool
 }
+
+// CaptchaOutcome is VerifyCaptcha's decision. Degraded reports that an outage
+// was allowed through.
 type CaptchaOutcome struct {
 	Allowed, Challenged, Degraded bool
 	Score                         *float64

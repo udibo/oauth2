@@ -57,6 +57,7 @@ type Service[P any, U oauth2.User] struct {
 	floor time.Duration
 }
 
+// NewService checks o and returns a service. Users and Clock are required.
 func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], error) {
 	if o.Users == nil || o.Clock == nil {
 		return nil, errors.New("identity service requires a user store and clock")
@@ -115,6 +116,8 @@ func waitForSignIn(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// SignUp checks the password policy, hashes the password and creates the user
+// from profile. It returns the new user's ID.
 func (s *Service[P, U]) SignUp(ctx context.Context, password string, profile P) (string, error) {
 	if err := s.o.Policy.Require(ctx, password); err != nil {
 		return "", err
@@ -150,6 +153,7 @@ func (s *Service[P, U]) window(identifier string) string {
 	return "signin:" + identifier
 }
 
+// ResetSignInThrottle clears the sign-in rate limit for identifier.
 func (s *Service[P, U]) ResetSignInThrottle(ctx context.Context, identifier string) error {
 	if s.o.SignInLimiter == nil {
 		return nil
@@ -157,6 +161,9 @@ func (s *Service[P, U]) ResetSignInThrottle(ctx context.Context, identifier stri
 	return s.o.SignInLimiter.Store.Reset(ctx, s.window(s.canonical(identifier)))
 }
 
+// SignIn checks identifier and password and returns the user's ID, or an
+// AccountError. Failures take the same minimum time whether or not the account
+// exists.
 func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string) (string, error) {
 	start := s.o.Clock()
 	identifier = s.canonical(identifier)

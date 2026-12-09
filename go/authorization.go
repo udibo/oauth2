@@ -14,6 +14,9 @@ type OrganizationContext struct {
 	Slug  *string
 	Roles []string
 }
+
+// Authorization is what a verified access token grants: its subject, client,
+// scope, roles, permissions and organization.
 type Authorization struct {
 	Scope              Scope
 	Roles, Permissions []string
@@ -61,22 +64,39 @@ func RequestAuthorization(ctx context.Context) (Authorization, bool) {
 	}
 	return AuthorizationFromClaims(t.Claims, t.Scope), true
 }
-func (a Authorization) HasScope(s Scope) bool      { return a.Scope.Present() && a.Scope.Contains(s) }
+
+// HasScope reports whether the token's scope contains every token in s.
+func (a Authorization) HasScope(s Scope) bool { return a.Scope.Present() && a.Scope.Contains(s) }
+
+// Can reports whether the token carries permission.
 func (a Authorization) Can(permission string) bool { return slices.Contains(a.Permissions, permission) }
-func (a Authorization) HasRole(role string) bool   { return slices.Contains(a.Roles, role) }
+
+// HasRole reports whether the token carries role.
+func (a Authorization) HasRole(role string) bool { return slices.Contains(a.Roles, role) }
+
+// HasOrgRole reports whether the token carries role in its active organization.
 func (a Authorization) HasOrgRole(role string) bool {
 	return a.Organization != nil && slices.Contains(a.Organization.Roles, role)
 }
 
+// OrganizationRequirement selects the organization a token must be active in.
+// Build one with AnyOrganization, OrganizationID or OrganizationSlug.
 type OrganizationRequirement struct{ kind, value string }
 
+// AnyOrganization requires the token to have any active organization.
 func AnyOrganization() OrganizationRequirement { return OrganizationRequirement{kind: "any"} }
+
+// OrganizationID requires the token's active organization to have id.
 func OrganizationID(id string) OrganizationRequirement {
 	return OrganizationRequirement{kind: "id", value: id}
 }
+
+// OrganizationSlug requires the token's active organization to have slug.
 func OrganizationSlug(slug string) OrganizationRequirement {
 	return OrganizationRequirement{kind: "slug", value: slug}
 }
+
+// InOrganization reports whether the token's active organization matches.
 func (a Authorization) InOrganization(match OrganizationRequirement) bool {
 	if a.Organization == nil {
 		return false
@@ -93,11 +113,16 @@ func (a Authorization) InOrganization(match OrganizationRequirement) bool {
 	}
 }
 
+// RequireConditions lists what a request's access token must carry. Every set
+// condition must hold.
 type RequireConditions struct {
 	Scope                        ScopeRequirement
 	Organization                 *OrganizationRequirement
 	Roles, OrgRoles, Permissions []string
 }
+
+// AuthorizationFailure names the first unmet condition: Kind is the condition
+// type and Required is what was missing.
 type AuthorizationFailure struct{ Kind, Required string }
 
 // Unmet returns the first missing non-scope condition. Scope is enforced by
@@ -162,6 +187,9 @@ func (c RequireConditions) authorize(next http.Handler) (http.Handler, error) {
 		next.ServeHTTP(w, r)
 	}), nil
 }
+
+// BearerHandler protects next with a bearer access token that meets every
+// condition in c, answering 401 or 403 otherwise.
 func (c RequireConditions) BearerHandler(reader TokenReader, clock Clock, next http.Handler) (http.Handler, error) {
 	protected, err := c.authorize(next)
 	if err != nil {
@@ -169,6 +197,9 @@ func (c RequireConditions) BearerHandler(reader TokenReader, clock Clock, next h
 	}
 	return c.Scope.BearerHandler(reader, clock, protected), nil
 }
+
+// DPoPHandler is like BearerHandler and also verifies DPoP-bound tokens against
+// origin, recording proofs in replay.
 func (c RequireConditions) DPoPHandler(reader TokenReader, clock Clock, next http.Handler, origin string, replay DPoPReplayStore) (http.Handler, error) {
 	protected, err := c.authorize(next)
 	if err != nil {

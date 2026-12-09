@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	// AccessTokenType is the RFC 8693 token type of an access token.
 	AccessTokenType = "urn:ietf:params:oauth:token-type:access_token"
 )
 
@@ -22,6 +23,9 @@ type TokenExchangeContext struct {
 	Actor                    *Actor
 	Resource                 string
 }
+
+// TokenExchangeGrant serves RFC 8693 token exchange. The application's
+// exchanger decides which trades are allowed.
 type TokenExchangeGrant struct {
 	// MaxActorDepth accepts 1 through 8. Zero selects the default of four.
 	MaxActorDepth int
@@ -33,6 +37,7 @@ type TokenExchangeGrant struct {
 	MayAct            func(context.Context, TokenExchangeContext) (bool, error)
 }
 
+// GrantType returns TokenExchangeGrantType.
 func (TokenExchangeGrant) GrantType() GrantType { return TokenExchangeGrantType }
 
 func exchangeTarget(f url.Values) (string, error) {
@@ -118,6 +123,9 @@ func validateSubjectJWT(s ServerServices, raw string, subject *Token, actor *Act
 	}
 	return oauthFailure("invalid_grant")
 }
+
+// Exchange trades a subject token, and optionally an actor token, for a new
+// token (RFC 8693).
 func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (issued *Token, failure error) {
 	event := TokenExchangeEvent{Client: c.Registration.Client}
 	if g.OnExchange != nil {

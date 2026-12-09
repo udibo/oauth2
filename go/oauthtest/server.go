@@ -29,6 +29,9 @@ type ServerOptions struct {
 	Generator   oauth2.TokenGenerator
 	Approve     func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error)
 }
+
+// Server is an in-memory authorization server for tests, with its directory,
+// token store and an HTTP client that reaches it without a network.
 type Server struct {
 	*oauth2.AuthorizationServer
 	Directory *Directory
@@ -39,6 +42,8 @@ type Server struct {
 }
 type approvalUser struct{}
 
+// NewServer starts a test server. The issuer defaults to
+// https://issuer.example.
 func NewServer(ctx context.Context, o ServerOptions) (*Server, error) {
 	if o.Issuer == "" {
 		o.Issuer = "https://issuer.example"

@@ -11,21 +11,35 @@ import (
 type ServerEndpoint string
 
 const (
-	EndpointAuthorization       ServerEndpoint = "/authorize"
-	EndpointToken               ServerEndpoint = "/token"
-	EndpointRevocation          ServerEndpoint = "/revoke"
-	EndpointIntrospection       ServerEndpoint = "/introspect"
+	// EndpointAuthorization is the authorization endpoint.
+	EndpointAuthorization ServerEndpoint = "/authorize"
+	// EndpointToken is the token endpoint.
+	EndpointToken ServerEndpoint = "/token"
+	// EndpointRevocation is the RFC 7009 revocation endpoint.
+	EndpointRevocation ServerEndpoint = "/revoke"
+	// EndpointIntrospection is the RFC 7662 introspection endpoint.
+	EndpointIntrospection ServerEndpoint = "/introspect"
+	// EndpointDeviceAuthorization is the RFC 8628 device authorization
+	// endpoint.
 	EndpointDeviceAuthorization ServerEndpoint = "/device_authorization"
-	EndpointJWKS                ServerEndpoint = "/jwks"
-	EndpointUserInfo            ServerEndpoint = "/userinfo"
-	EndpointEndSession          ServerEndpoint = "/end_session"
-	EndpointMetadata            ServerEndpoint = "/.well-known/oauth-authorization-server"
-	EndpointOIDCMetadata        ServerEndpoint = "/.well-known/openid-configuration"
+	// EndpointJWKS serves the public signing keys.
+	EndpointJWKS ServerEndpoint = "/jwks"
+	// EndpointUserInfo is the OpenID Connect UserInfo endpoint.
+	EndpointUserInfo ServerEndpoint = "/userinfo"
+	// EndpointEndSession is the OpenID Connect RP-initiated logout endpoint.
+	EndpointEndSession ServerEndpoint = "/end_session"
+	// EndpointMetadata serves RFC 8414 authorization server metadata.
+	EndpointMetadata ServerEndpoint = "/.well-known/oauth-authorization-server"
+	// EndpointOIDCMetadata serves OpenID Connect discovery metadata.
+	EndpointOIDCMetadata ServerEndpoint = "/.well-known/openid-configuration"
 )
 
+// ServerEndpoints lists every endpoint an AuthorizationServer can serve.
 func ServerEndpoints() []ServerEndpoint {
 	return []ServerEndpoint{EndpointAuthorization, EndpointToken, EndpointRevocation, EndpointIntrospection, EndpointDeviceAuthorization, EndpointJWKS, EndpointUserInfo, EndpointEndSession, EndpointMetadata, EndpointOIDCMetadata}
 }
+
+// Methods returns the HTTP methods the endpoint accepts.
 func (e ServerEndpoint) Methods() []string {
 	switch e {
 	case EndpointAuthorization, EndpointEndSession, EndpointUserInfo:
@@ -88,6 +102,7 @@ func resolveIssuerRoutes(issuer string, config map[ServerEndpoint]string, loopba
 // Discovery advertises only endpoints enabled by the server's services.
 func (s *AuthorizationServer) EndpointURL(e ServerEndpoint) string { return s.routes.public[e] }
 
+// BuiltInGrantTypes lists the grant types this module implements.
 func BuiltInGrantTypes() []GrantType {
 	return []GrantType{AuthorizationCodeGrantType, DeviceCodeGrantType, RefreshTokenGrantType, ClientCredentialsGrantType, PasswordGrantType, TokenExchangeGrantType}
 }

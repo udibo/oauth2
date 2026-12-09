@@ -12,9 +12,13 @@ import (
 type SessionState string
 
 const (
-	SessionLive         SessionState = "live"
-	SessionRevoked      SessionState = "revoked"
-	SessionExpired      SessionState = "expired"
+	// SessionLive is a session the application still accepts.
+	SessionLive SessionState = "live"
+	// SessionRevoked is a session the user or an administrator ended.
+	SessionRevoked SessionState = "revoked"
+	// SessionExpired is a session past its absolute lifetime.
+	SessionExpired SessionState = "expired"
+	// SessionIdleTimedOut is a session past its idle timeout.
 	SessionIdleTimedOut SessionState = "idle-timed-out"
 )
 

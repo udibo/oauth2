@@ -78,6 +78,8 @@ type LogoutResult struct {
 	Fallback string
 }
 
+// EndSessionHandler ends the user's session at the issuer for an RP-initiated
+// logout request and says where to send the browser next.
 type EndSessionHandler func(context.Context, *http.Request, LogoutRequest) (LogoutResult, error)
 
 func (o AuthorizationServerOptions) endSessionEnabled() bool {

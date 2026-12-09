@@ -47,6 +47,8 @@ type memoryAuthRequest struct {
 	row AuthRequestRecord
 }
 
+// NewMemoryAuthRequestStorage returns an in-memory store that holds at most
+// capacity pending requests, evicting the oldest first.
 func NewMemoryAuthRequestStorage(now Clock, capacity int) (*MemoryAuthRequestStorage, error) {
 	if now == nil || capacity < 1 {
 		return nil, errors.New("clock and positive authorization request capacity required")
@@ -90,6 +92,7 @@ func (s *MemoryAuthRequestStorage) prune(now time.Time) {
 	}
 }
 
+// Set stores row under key, replacing any existing record.
 func (s *MemoryAuthRequestStorage) Set(ctx context.Context, key string, row AuthRequestRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -132,12 +135,19 @@ func (s *MemoryAuthRequestStorage) read(ctx context.Context, key string, take bo
 	result := r.clone()
 	return &result, nil
 }
+
+// Get returns the unexpired record for key, or nil when there is none.
 func (s *MemoryAuthRequestStorage) Get(ctx context.Context, key string) (*AuthRequestRecord, error) {
 	return s.read(ctx, key, false)
 }
+
+// Take removes and returns the unexpired record for key, so only one callback
+// can claim it.
 func (s *MemoryAuthRequestStorage) Take(ctx context.Context, key string) (*AuthRequestRecord, error) {
 	return s.read(ctx, key, true)
 }
+
+// Delete removes the record for key.
 func (s *MemoryAuthRequestStorage) Delete(ctx context.Context, key string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -149,6 +159,8 @@ func (s *MemoryAuthRequestStorage) Delete(ctx context.Context, key string) error
 	}
 	return nil
 }
+
+// Clear removes every record.
 func (s *MemoryAuthRequestStorage) Clear(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

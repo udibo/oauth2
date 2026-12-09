@@ -22,14 +22,20 @@ type EnrollmentStore interface {
 	DisableMFA(context.Context, string) error
 }
 
+// AttemptLimiter counts attempts per key. RateLimiter satisfies it.
 type AttemptLimiter interface {
 	Check(context.Context, string) (RateLimitResult, error)
 	Reset(context.Context, string) error
 }
+
+// MFAEvent reports an MFA change or verification for audit logs. It never
+// carries a code or secret.
 type MFAEvent struct {
 	Type, UserID, Method, Reason string
 	RemainingRecoveryCodes       int
 }
+
+// MFAOptions configures NewMFAService. Store and Clock are required.
 type MFAOptions struct {
 	Store EnrollmentStore
 	Clock func() time.Time
@@ -45,11 +51,16 @@ type MFAOptions struct {
 	LogOnly bool
 	OnEvent func(context.Context, MFAEvent)
 }
+
+// MFAService enrolls, verifies and removes TOTP and recovery codes. Create one
+// with NewMFAService.
 type MFAService struct {
 	o      MFAOptions
 	window int
 }
 
+// NewMFAService checks o. It defaults to 10 recovery codes, a one-step window
+// and a process-local limiter of ten attempts per fifteen minutes.
 func NewMFAService(o MFAOptions) (*MFAService, error) {
 	if o.Store == nil || o.Clock == nil || o.RecoveryCodeCount < 0 {
 		return nil, errors.New("MFA requires a store, a clock and a nonnegative recovery code count")
@@ -73,32 +84,50 @@ func NewMFAService(o MFAOptions) (*MFAService, error) {
 	return &MFAService{o: o, window: w}, nil
 }
 
+// MFAEnrollment is a started enrollment: the secret and its otpauth URI, to
+// show as a QR code.
 type MFAEnrollment struct{ Secret, ProvisioningURI oauth2.Secret }
+
+// MFAConfirmation reports whether enrollment was confirmed and carries the
+// recovery codes to show once.
 type MFAConfirmation struct {
 	Confirmed     bool
 	RecoveryCodes []oauth2.Secret
 }
+
+// MFAMethod is the factor a verification used.
 type MFAMethod string
 
 const (
-	FactorTOTP     MFAMethod = "totp"
+	// FactorTOTP is an authenticator app code.
+	FactorTOTP MFAMethod = "totp"
+	// FactorRecovery is a recovery code.
 	FactorRecovery MFAMethod = "recovery"
 )
 
+// MFAVerification is the result of Verify. Reason says why it failed, for logs
+// only.
 type MFAVerification struct {
 	Valid                  bool
 	Method                 MFAMethod
 	Reason                 string
 	RemainingRecoveryCodes int
 }
+
+// MFAStatus is a user's TOTP enrollment state.
 type MFAStatus string
 
 const (
-	MFANone    MFAStatus = "none"
+	// MFANone means no TOTP is set up.
+	MFANone MFAStatus = "none"
+	// MFAPending means enrollment started but was not confirmed.
 	MFAPending MFAStatus = "pending"
-	MFAActive  MFAStatus = "active"
+	// MFAActive means TOTP is required.
+	MFAActive MFAStatus = "active"
 )
 
+// Status reports whether the user has no TOTP, a pending enrollment, or an
+// active one.
 func (s *MFAService) Status(ctx context.Context, user string) (MFAStatus, error) {
 	if user == "" {
 		return "", errors.New("missing MFA user")
@@ -116,6 +145,8 @@ func (s *MFAService) Status(ctx context.Context, user string) (MFAStatus, error)
 	return MFANone, nil
 }
 
+// StartEnrollment creates a pending TOTP secret and returns it with an otpauth
+// provisioning URI for issuer and account.
 func (s *MFAService) StartEnrollment(ctx context.Context, user, issuer, account string) (*MFAEnrollment, error) {
 	if user == "" {
 		return nil, errors.New("missing MFA user")
@@ -184,6 +215,9 @@ func (s *MFAService) match(secret, code string) (int64, bool, error) {
 	}
 	return s.o.TOTP.Match(key, code, s.o.Clock(), s.window)
 }
+
+// ConfirmEnrollment activates the pending secret when code matches and returns
+// new recovery codes. Attempts are rate limited.
 func (s *MFAService) ConfirmEnrollment(ctx context.Context, user, code string) (MFAConfirmation, error) {
 	if err := s.admit(ctx, user); err != nil {
 		return MFAConfirmation{}, err
@@ -265,6 +299,9 @@ func (s *MFAService) Verify(ctx context.Context, user, code string, method MFAMe
 	s.emit(ctx, event)
 	return result, nil
 }
+
+// RegenerateRecoveryCodes replaces the user's recovery codes and returns the
+// new ones.
 func (s *MFAService) RegenerateRecoveryCodes(ctx context.Context, user string) ([]oauth2.Secret, error) {
 	if user == "" {
 		return nil, errors.New("missing MFA user")
@@ -290,6 +327,8 @@ func (s *MFAService) RegenerateRecoveryCodes(ctx context.Context, user string) (
 	s.emit(ctx, MFAEvent{Type: "mfa.recovery_codes.regenerated", UserID: user})
 	return plain, nil
 }
+
+// Disable removes the user's TOTP secret and recovery codes.
 func (s *MFAService) Disable(ctx context.Context, user string) error {
 	if user == "" {
 		return errors.New("missing MFA user")

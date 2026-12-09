@@ -43,12 +43,15 @@ type AccountError struct {
 	Cause      error
 }
 
+// Error returns Message, or Code when Message is empty.
 func (e *AccountError) Error() string {
 	if e.Message != "" {
 		return e.Message
 	}
 	return e.Code
 }
+
+// Unwrap returns the diagnostic cause.
 func (e *AccountError) Unwrap() error { return e.Cause }
 
 // HTTPStatus returns the protocol status, or 500 for an unknown code.
@@ -91,6 +94,7 @@ func (p HandlerPaths) routes(o HandlerOptions) (map[string]string, error) {
 	return routes, nil
 }
 
+// HandlerOptions configures the browser account routes served by NewHandler.
 type HandlerOptions struct {
 	Paths HandlerPaths
 	// RateLimit can enforce a per-route or network-key limit before the

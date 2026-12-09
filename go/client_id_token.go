@@ -22,6 +22,8 @@ var ErrAuthenticationAge = fmt.Errorf("%w: authentication age requirement failed
 // ErrIDTokenNonce identifies a verified token with a missing or mismatched nonce.
 var ErrIDTokenNonce = fmt.Errorf("%w: nonce mismatch", ErrInvalidIDToken)
 
+// IDTokenAudiencePolicy selects how an ID token's aud and azp claims are
+// checked.
 type IDTokenAudiencePolicy int
 
 const (

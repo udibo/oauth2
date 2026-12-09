@@ -23,12 +23,22 @@ import (
 )
 
 var (
-	ErrInvalid   = errors.New("invalid passkey response")
-	ErrExpired   = errors.New("unknown, expired or spent ceremony")
-	ErrLimit     = errors.New("passkey limit reached")
-	ErrReplay    = errors.New("passkey changed during verification")
+	// ErrInvalid reports a malformed or failed response.
+	ErrInvalid = errors.New("invalid passkey response")
+	// ErrExpired reports an unknown, expired or already used ceremony.
+	ErrExpired = errors.New("unknown, expired or spent ceremony")
+	// ErrLimit reports that the user already has the maximum number of
+	// passkeys.
+	ErrLimit = errors.New("passkey limit reached")
+	// ErrReplay reports a credential that changed while it was being verified.
+	ErrReplay = errors.New("passkey changed during verification")
+	// ErrDuplicate reports a credential ID that is already registered.
 	ErrDuplicate = fmt.Errorf("%w: credential already registered", ErrInvalid)
-	ErrUnknown   = fmt.Errorf("%w: credential is unknown to the relying party", ErrInvalid)
+	// ErrUnknown reports an assertion from a credential this relying party does
+	// not know.
+	ErrUnknown = fmt.Errorf("%w: credential is unknown to the relying party", ErrInvalid)
+	// ErrSignCount reports a signature counter that did not advance, a sign of
+	// a cloned authenticator.
 	ErrSignCount = fmt.Errorf("%w: authenticator counter did not advance", ErrReplay)
 )
 
@@ -36,11 +46,17 @@ var (
 type Algorithm int
 
 const (
-	EdDSA   Algorithm = -8
-	ES256   Algorithm = -7
-	RS256   Algorithm = -257
+	// EdDSA is Ed25519.
+	EdDSA Algorithm = -8
+	// ES256 is ECDSA with P-256 and SHA-256.
+	ES256 Algorithm = -7
+	// RS256 is RSASSA-PKCS1-v1_5 with SHA-256.
+	RS256 Algorithm = -257
+	// MLDSA44 is ML-DSA-44.
 	MLDSA44 Algorithm = -48
+	// MLDSA65 is ML-DSA-65.
 	MLDSA65 Algorithm = -49
+	// MLDSA87 is ML-DSA-87.
 	MLDSA87 Algorithm = -50
 	// AMR denotes proof of possession in an OIDC authentication methods claim.
 	AMR = "pop"
@@ -53,10 +69,15 @@ func DefaultAlgorithms() []Algorithm { return []Algorithm{EdDSA, ES256, RS256} }
 type UserVerification string
 
 const (
+	// VerificationPreferred asks the authenticator to verify its user when it
+	// can.
 	VerificationPreferred UserVerification = "preferred"
-	VerificationRequired  UserVerification = "required"
+	// VerificationRequired refuses a ceremony without user verification.
+	VerificationRequired UserVerification = "required"
 )
 
+// Options configures New. RPID, Name, Origins, Store, Challenges and Clock are
+// required.
 type Options struct {
 	UserVerification UserVerification
 	// TopOrigins lists serialized origins permitted to embed a ceremony.
@@ -77,11 +98,15 @@ type Options struct {
 	TTL        time.Duration
 	Limit      int
 }
+
+// Service registers passkeys and verifies passkey sign-ins. Create one with
+// New.
 type Service struct {
 	opts    Options
 	decoder cbor.DecMode
 }
 
+// New checks o and applies its defaults.
 func New(o Options) (*Service, error) {
 	if o.RPID == "" || o.Name == "" || o.Store == nil || o.Challenges == nil || o.Clock == nil || len(o.Origins) == 0 {
 		return nil, errors.New("missing passkey relying party, origin, store or clock")
@@ -143,10 +168,15 @@ func New(o Options) (*Service, error) {
 	return &Service{o, dec}, nil
 }
 
+// Ceremony is a started registration or authentication: send ID and Options to
+// the browser's WebAuthn call.
 type Ceremony struct {
 	ID      string         `json:"ceremonyId"`
 	Options map[string]any `json:"options"`
 }
+
+// User identifies the account a passkey is registered to. ID is at most 64
+// bytes.
 type User struct{ ID, Name, DisplayName string }
 
 func randomID() string {
@@ -180,6 +210,10 @@ func (s *Service) descriptors(list []Credential) []map[string]any {
 	}
 	return out
 }
+
+// BeginRegistration starts adding a passkey for u in the browser session,
+// excluding the user's existing passkeys. It returns ErrLimit when the user has
+// the maximum.
 func (s *Service) BeginRegistration(ctx context.Context, session string, u User) (*Ceremony, error) {
 	if !utf8.ValidString(u.ID) || u.ID == "" || len(u.ID) > 64 || u.Name == "" {
 		return nil, errors.New("invalid passkey user identity")
@@ -203,6 +237,9 @@ func (s *Service) BeginRegistration(ctx context.Context, session string, u User)
 		"pubKeyCredParams": params, "attestation": "none", "authenticatorSelection": map[string]any{"residentKey": "required", "requireResidentKey": true, "userVerification": string(s.opts.UserVerification)}, "excludeCredentials": s.descriptors(list),
 	})
 }
+
+// BeginAuthentication starts a sign-in. With an empty user it allows any
+// discoverable passkey for this relying party.
 func (s *Service) BeginAuthentication(ctx context.Context, session, user string) (*Ceremony, error) {
 	opts := map[string]any{"rpId": s.opts.RPID, "userVerification": string(s.opts.UserVerification)}
 	if user != "" {
@@ -252,6 +289,8 @@ func credentialAlgorithm(raw []byte) Algorithm {
 	return 0
 }
 
+// RegistrationResponse is the browser's JSON reply to
+// navigator.credentials.create.
 type RegistrationResponse struct {
 	ID       string `json:"id"`
 	RawID    string `json:"rawId"`
@@ -262,6 +301,8 @@ type RegistrationResponse struct {
 		Transports  []string `json:"transports"`
 	} `json:"response"`
 }
+
+// Verification is a successful ceremony's user and credential.
 type Verification struct {
 	UserID, CredentialID string
 	UserVerified         bool

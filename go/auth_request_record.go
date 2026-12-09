@@ -14,19 +14,31 @@ type RecordedMaxAge struct {
 	seconds   uint64
 }
 
+// NoMaxAgeRequested records a request that set no maximum authentication age.
 func NoMaxAgeRequested() RecordedMaxAge { return RecordedMaxAge{recorded: true} }
+
+// MaxAgeSeconds records a request's max_age parameter in seconds.
 func MaxAgeSeconds(seconds uint64) RecordedMaxAge {
 	return RecordedMaxAge{recorded: true, requested: true, seconds: seconds}
 }
-func (m RecordedMaxAge) Recorded() bool          { return m.recorded }
+
+// Recorded reports whether the record stored a max_age decision at all. Records
+// written before the field existed report false.
+func (m RecordedMaxAge) Recorded() bool { return m.recorded }
+
+// Seconds returns the requested maximum age and whether one was requested.
 func (m RecordedMaxAge) Seconds() (uint64, bool) { return m.seconds, m.requested }
 
+// MarshalJSON encodes the maximum age as null for no maximum or as a number of
+// seconds.
 func (m RecordedMaxAge) MarshalJSON() ([]byte, error) {
 	if !m.requested {
 		return []byte("null"), nil
 	}
 	return json.Marshal(m.seconds)
 }
+
+// UnmarshalJSON decodes a value written by MarshalJSON.
 func (m *RecordedMaxAge) UnmarshalJSON(raw []byte) error {
 	var seconds *uint64
 	if err := json.Unmarshal(raw, &seconds); err != nil {
@@ -111,6 +123,8 @@ type pendingWire struct {
 	ScopeForwarded json.RawMessage `json:"scopeForwarded,omitempty"`
 }
 
+// MarshalJSON encodes the record in its stored form, with secrets as Stored
+// values.
 func (p StoredAuthRequestRecord) MarshalJSON() ([]byte, error) {
 	w := pendingWire{pendingFields: pendingFields(p)}
 	if p.ScopeForwarded || p.ScopeForwardedSet {
@@ -119,6 +133,7 @@ func (p StoredAuthRequestRecord) MarshalJSON() ([]byte, error) {
 	return json.Marshal(w)
 }
 
+// UnmarshalJSON decodes a record written by MarshalJSON.
 func (p *StoredAuthRequestRecord) UnmarshalJSON(data []byte) error {
 	var w pendingWire
 	if err := json.Unmarshal(data, &w); err != nil {

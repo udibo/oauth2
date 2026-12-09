@@ -56,6 +56,9 @@ func (s *Service) report(ctx context.Context, stage, user, id string, v *Verific
 func (s *Service) List(ctx context.Context, user, rp string) ([]Credential, error) {
 	return s.opts.Store.List(ctx, user, rp)
 }
+
+// Rename sets the display name of the user's passkey id. It reports false when
+// the user has no such passkey.
 func (s *Service) Rename(ctx context.Context, user, id, name string) (bool, error) {
 	ok, err := s.opts.Store.Rename(ctx, user, id, credentialName(name))
 	if ok && err == nil {
@@ -63,6 +66,9 @@ func (s *Service) Rename(ctx context.Context, user, id, name string) (bool, erro
 	}
 	return ok, err
 }
+
+// Remove deletes the user's passkey id. It reports false when the user has no
+// such passkey.
 func (s *Service) Remove(ctx context.Context, user, id string) (bool, error) {
 	ok, err := s.opts.Store.Remove(ctx, user, id)
 	if ok && err == nil {

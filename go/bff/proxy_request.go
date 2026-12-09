@@ -19,6 +19,8 @@ type ProxyOptions struct {
 	DisableRetryOn401 bool
 }
 
+// DefaultProxyForwardHeaders returns the request headers the proxy forwards
+// upstream when ProxyOptions.ForwardHeaders is nil.
 func DefaultProxyForwardHeaders() []string {
 	return []string{"Accept", "Accept-Language", "Content-Language", "Content-Type", "If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since", "Range", "User-Agent", "Baggage", "Traceparent", "Tracestate", "X-Request-ID"}
 }
