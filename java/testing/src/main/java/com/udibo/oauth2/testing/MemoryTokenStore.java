@@ -5,7 +5,13 @@ import com.udibo.oauth2.AuthorizationCodeService;
 import com.udibo.oauth2.AuthorizationCodeTokenStore;
 import com.udibo.oauth2.Client;
 import com.udibo.oauth2.CodeExchangeOutcome;
+import com.udibo.oauth2.DeviceAuthorization;
+import com.udibo.oauth2.DeviceAuthorizationKey;
+import com.udibo.oauth2.DeviceAuthorizationService;
+import com.udibo.oauth2.DeviceCodeTokenStore;
+import com.udibo.oauth2.ErrorCode;
 import com.udibo.oauth2.IssuedToken;
+import com.udibo.oauth2.OAuth2Exception;
 import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.RefreshTokenStore;
 import com.udibo.oauth2.Secret;
@@ -25,15 +31,17 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An in-memory token store for the authorization code and refresh grants. Every operation runs
- * under one lock, so claims, rotations and revocations are linearizable. Values are kept as given,
- * not as digests. For tests and examples only.
+ * An in-memory token store for the authorization code, device code and refresh grants. Every
+ * operation runs under one lock, so claims, rotations and revocations are linearizable. Values are
+ * kept as given, not as digests. For tests and examples only.
  *
  * @param <C> the application's client type
  * @param <U> the application's user type
  */
 public final class MemoryTokenStore<C extends Client, U extends User>
-    implements AuthorizationCodeTokenStore<C, U>, RefreshTokenStore<C, U> {
+    implements AuthorizationCodeTokenStore<C, U>,
+        DeviceCodeTokenStore<C, U>,
+        RefreshTokenStore<C, U> {
   /** A refresh token record, live or a tombstone. */
   private static final class RefreshEntry<C extends Client, U extends User> {
     RefreshToken<C, U> record;
@@ -59,10 +67,15 @@ public final class MemoryTokenStore<C extends Client, U extends User>
   private final Set<String> revokedFamilies = new HashSet<>();
   private final Map<String, List<Issued>> byCode = new HashMap<>();
   private final AuthorizationCodeService<C, U> codes;
+  private final @Nullable DeviceAuthorizationService<C, U> devices;
   private final Clock clock;
 
-  private MemoryTokenStore(AuthorizationCodeService<C, U> codes, Clock clock) {
+  private MemoryTokenStore(
+      AuthorizationCodeService<C, U> codes,
+      @Nullable DeviceAuthorizationService<C, U> devices,
+      Clock clock) {
     this.codes = codes;
+    this.devices = devices;
     this.clock = clock;
   }
 
@@ -77,7 +90,22 @@ public final class MemoryTokenStore<C extends Client, U extends User>
    */
   public static <C extends Client, U extends User> MemoryTokenStore<C, U> create(
       AuthorizationCodeService<C, U> codes, Clock clock) {
-    return new MemoryTokenStore<>(codes, clock);
+    return new MemoryTokenStore<>(codes, null, clock);
+  }
+
+  /**
+   * Creates an empty store that also redeems device codes.
+   *
+   * @param codes the code service {@link #exchangeCode} claims codes from
+   * @param devices the device authorization service {@link #exchangeDeviceCode} claims from
+   * @param clock the clock rotation times and refresh expiry read
+   * @param <C> the application's client type
+   * @param <U> the application's user type
+   * @return the store
+   */
+  public static <C extends Client, U extends User> MemoryTokenStore<C, U> create(
+      AuthorizationCodeService<C, U> codes, DeviceAuthorizationService<C, U> devices, Clock clock) {
+    return new MemoryTokenStore<>(codes, devices, clock);
   }
 
   @Override
@@ -239,6 +267,40 @@ public final class MemoryTokenStore<C extends Client, U extends User>
               .removeIf(
                   t -> t.user() != null && userId.equals(Objects.requireNonNull(t.user()).id()));
       return removed;
+    }
+  }
+
+  /**
+   * Claims the approved authorization for {@code deviceCode} from the paired device authorization
+   * service and saves the token issued from it in one step, or does neither.
+   *
+   * @throws OAuth2Exception {@code server_error} when the store was created without a device
+   *     authorization service
+   */
+  @Override
+  public CodeExchangeOutcome<C, U> exchangeDeviceCode(
+      String deviceCode, DeviceAuthorization<C, U> authorization, IssuedToken<C, U> token)
+      throws Exception {
+    DeviceAuthorizationService<C, U> paired = devices;
+    if (paired == null) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.SERVER_ERROR,
+          "MemoryTokenStore needs a DeviceAuthorizationService to exchange device codes");
+    }
+    synchronized (lock) {
+      // Read everything the record keeps before the claim, so a token that cannot be stored
+      // leaves the authorization claimable.
+      Objects.requireNonNull(token.token().client().id(), "client id");
+      Prepared<C, U> prepared =
+          switch (token) {
+            case IssuedToken.Access<C, U> access -> prepareAccess(access.token(), null, null);
+            case IssuedToken.WithRefresh<C, U> refresh -> prepareRefresh(refresh.refresh());
+          };
+      if (!paired.revoke(new DeviceAuthorizationKey.DeviceCode(Secret.of(deviceCode)))) {
+        return new CodeExchangeOutcome.Claimed<>();
+      }
+      commit(prepared);
+      return new CodeExchangeOutcome.Exchanged<>(token);
     }
   }
 

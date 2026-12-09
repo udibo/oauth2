@@ -19,6 +19,11 @@ class DeviceAuthorizationContractSelfTest {
   /** Approves and denies whatever it finds, decided or expired. */
   private static final class Overwriting implements DeviceAuthorizationService<App, Person> {
     private final Map<String, DeviceAuthorization<App, Person>> records = new ConcurrentHashMap<>();
+    private final boolean dropsTheUser;
+
+    Overwriting(boolean dropsTheUser) {
+      this.dropsTheUser = dropsTheUser;
+    }
 
     @Override
     public DeviceAuthorization<App, Person> save(DeviceAuthorization<App, Person> authorization) {
@@ -53,7 +58,7 @@ class DeviceAuthorizationContractSelfTest {
     @Override
     public DeviceAuthorization<App, Person> approve(
         DeviceAuthorizationKey key, Person user, @Nullable Scope scope) {
-      return save(find(key).toBuilder().authorized(true).user(user).build());
+      return save(find(key).toBuilder().authorized(true).user(dropsTheUser ? null : user).build());
     }
 
     @Override
@@ -76,15 +81,21 @@ class DeviceAuthorizationContractSelfTest {
   }
 
   private static final class Suite extends MemoryDeviceAuthorizationServiceContractTest {
+    private final boolean dropsTheUser;
+
+    Suite(boolean dropsTheUser) {
+      this.dropsTheUser = dropsTheUser;
+    }
+
     @Override
     public DeviceAuthorizationService<App, Person> newService() {
-      return new Overwriting();
+      return new Overwriting(dropsTheUser);
     }
   }
 
   @Test
   void failsAStoreThatDecidesTwice() {
-    Suite suite = new Suite();
+    Suite suite = new Suite(false);
     assertThrows(AssertionError.class, suite::approveKeepsTheFirstApproval);
     assertThrows(AssertionError.class, suite::approveRefusesADeniedAuthorization);
     assertThrows(AssertionError.class, suite::denyRefusesAnApprovedAuthorization);
@@ -92,5 +103,10 @@ class DeviceAuthorizationContractSelfTest {
     assertThrows(AssertionError.class, suite::denyRefusesAnExpiredAuthorization);
     assertThrows(AssertionError.class, suite::approveRace);
     assertThrows(AssertionError.class, suite::updateLastPolledRecordsAPollTime);
+  }
+
+  @Test
+  void failsAStoreThatLosesTheApprovingUser() {
+    assertThrows(AssertionError.class, new Suite(true)::approveMarksTheApprovingUser);
   }
 }
