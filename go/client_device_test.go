@@ -53,7 +53,7 @@ func TestDirectDeviceAuthorization(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"access_token":"granted","token_type":"Bearer"}`)
 	})
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{TokenEndpoint: server.URL + "/token", DeviceAuthorizationEndpoint: server.URL + "/device", ClientID: "device", Clock: func() time.Time { return now }, HTTPClient: server.Client()})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: server.URL, IDTokenKeys: &oauth2.IDTokenKeySet{URL: server.URL + "/jwks"}, TokenEndpoint: server.URL + "/token", DeviceAuthorizationEndpoint: server.URL + "/device", ClientID: "device", Clock: func() time.Time { return now }, HTTPClient: server.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}

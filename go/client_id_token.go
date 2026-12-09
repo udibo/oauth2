@@ -37,22 +37,28 @@ const (
 	AudienceOnly
 )
 
-// validateIssuedIDToken checks the claims of a token received directly from
-// the configured token endpoint. VerifyIDToken separately verifies the
-// signature and user claims before the BFF derives an identity from them.
-func (c *DirectClient) validateIssuedIDToken(raw string) error {
-	parts := strings.SplitN(raw, ".", 4)
-	if len(parts) != 3 || strings.ContainsAny(raw, "\r\n") {
+// validateIssuedIDToken verifies the signature of an ID token from a token
+// response against the issuer's keys, then its iss, aud and exp. A client
+// without an issuer has nothing to verify it against and refuses it.
+// VerifyIDToken applies the remaining claim rules before a session uses it.
+func (c *DirectClient) validateIssuedIDToken(ctx context.Context, raw string, original Secret) error {
+	if c.options.Issuer == "" || strings.ContainsAny(raw, "\r\n") {
 		return ErrInvalidIDToken
 	}
-	payload, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
+	payload, err := c.verifyIssuerJWT(ctx, raw, "", "jwt", "application/jwt")
 	if err != nil {
-		return ErrInvalidIDToken
+		return fmt.Errorf("%w: %w", ErrInvalidIDToken, err)
 	}
 	claims, err := readMembers(payload)
-	if err != nil || (c.options.Issuer != "" && memberString(claims, "iss") != c.options.Issuer) ||
+	if err != nil || memberString(claims, "iss") != c.options.Issuer ||
 		!hasAudience(claims["aud"], c.options.ClientID) || JWTExpired(c.options.Clock(), claims["exp"], c.options.IDTokenClockTolerance, true) {
 		return ErrInvalidIDToken
+	}
+	if !original.IsEmpty() {
+		held, err := unverifiedClaims(original.Expose())
+		if err != nil || memberString(held, "iss") != memberString(claims, "iss") || memberString(held, "sub") == "" || memberString(held, "sub") != memberString(claims, "sub") {
+			return ErrInvalidIDToken
+		}
 	}
 	return nil
 }
@@ -155,4 +161,18 @@ func (c *DirectClient) verifyIssuerJWT(ctx context.Context, compact string, type
 		}
 	}
 	return reader.verifyJWT(ctx, compact, types...)
+}
+
+// unverifiedClaims reads the payload of an ID token this client verified when
+// it was issued.
+func unverifiedClaims(raw string) (map[string]json.RawMessage, error) {
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		return nil, ErrInvalidIDToken
+	}
+	payload, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
+	if err != nil {
+		return nil, ErrInvalidIDToken
+	}
+	return readMembers(payload)
 }
