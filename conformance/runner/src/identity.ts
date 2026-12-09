@@ -3,7 +3,12 @@ import { join, relative } from "node:path";
 
 import { parse } from "yaml";
 
+import { createHash } from "node:crypto";
+
+import { FakeServer, fakeMetadata, type ReceivedRequest, type ScriptedResponse } from "./fake-server.ts";
 import { interpolate, match, type Vars } from "./match.ts";
+import type { Params } from "./params.ts";
+import { fakeJwks, signAll } from "./sign.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode, type TotpSpec } from "./totp.ts";
 
@@ -20,12 +25,20 @@ export interface OpSpec {
   exact_events?: boolean;
   /** Every single-call step of this op must list its outbox as an array. */
   exact_outbox?: boolean;
+  /** Every single-call step of this op must list the upstream requests it made as an array. */
+  exact_upstream?: boolean;
   /**
    * A result union: each `status` the op may answer, with the fields that
    * status carries besides `status`. Replaces `result` for the shape check.
    */
   outcomes?: Record<string, string[]>;
   exports: Record<string, string[]>;
+  /**
+   * Languages whose library does not have this op yet, each with the reason.
+   * Their harness does not serve it, and scenarios that call it are skipped
+   * for them, not run.
+   */
+  pending?: Record<string, string>;
 }
 
 /** One event type's entry in `identity-ops.yaml`. */
@@ -41,6 +54,8 @@ export interface OpsFile {
   fault_points: string[];
   /** Every identity error code a library may answer; `error:` faults must use one. */
   error_codes: string[];
+  /** The external sign-in error codes, answered as `{ code }` alone because the library gives them no status. */
+  external_error_codes?: string[];
   events: Record<string, EventSpec>;
   /** Each outbox entry kind with its exact fields besides `kind`. */
   outbox?: Record<string, { fields: string[] }>;
@@ -55,6 +70,21 @@ export interface CallAnswer {
   outbox?: Record<string, unknown>[];
   waited_ms?: number;
   before_answers?: (CallAnswer & { op?: string })[];
+  /** Requests the call's transport refused because their host is not mapped to a fake upstream. */
+  unmapped?: string[];
+  /** Requests the library sent in a mode that would follow a redirect (TypeScript `fetch` with `redirect` other than "error" or "manual"). */
+  redirects_followed?: string[];
+  /** Added by the runner: the requests the fake upstreams received during the call, in arrival order. */
+  upstream?: UpstreamRequest[];
+}
+
+/** A request a fake upstream received, as scenarios read it: its original `https://` URL and what it carried. */
+export interface UpstreamRequest {
+  method: string;
+  url: string;
+  query: Params;
+  form: Params;
+  headers: Record<string, string>;
 }
 
 /** What an identity step's answer must look like. */
@@ -65,6 +95,7 @@ export interface IdentityExpect {
   outbox?: unknown;
   waited_ms?: unknown;
   before_answers?: unknown;
+  upstream?: unknown;
 }
 
 /** Whole-set checks on the answers of a `parallel` step. */
@@ -107,6 +138,10 @@ export interface IdentityStep {
   /** Replaces the armed faults, in the same shape as `configure.faults`. */
   faults?: Record<string, unknown>;
   same_answer?: SameAnswer;
+  /** Scripts fake upstream routes, keyed `"POST https://idp.test/token"`; `$signed` values are signed on the harness clock. */
+  upstream?: Record<string, ScriptedResponse | ScriptedResponse[]>;
+  /** Patches a fake upstream's discovery document, keyed by host; a `null` member removes it. */
+  upstream_metadata?: Record<string, Record<string, unknown>>;
   expect?: IdentityExpect | ParallelExpect;
   capture?: Record<string, string>;
 }
@@ -150,11 +185,48 @@ export function checkExcludedFailure(exclusion: Exclusion, error: unknown): void
   }
 }
 
-const STEP_KINDS = ["call", "clock", "parallel", "faults", "same_answer"] as const;
+const STEP_KINDS = ["call", "clock", "parallel", "faults", "same_answer", "upstream", "upstream_metadata"] as const;
 const FILE_KEYS = ["area", "fragments", "scenarios"];
 const SCENARIO_KEYS = ["id", "title", "numbered_ids", "configure", "steps"];
-const STEP_KEYS = ["call", "args", "repeat", "each", "clock", "parallel", "faults", "same_answer", "expect", "capture"];
-const EXPECT_KEYS = ["ok", "error", "events", "outbox", "waited_ms", "before_answers"];
+const STEP_KEYS = [
+  "call",
+  "args",
+  "repeat",
+  "each",
+  "clock",
+  "parallel",
+  "faults",
+  "same_answer",
+  "upstream",
+  "upstream_metadata",
+  "expect",
+  "capture",
+];
+const EXPECT_KEYS = ["ok", "error", "events", "outbox", "waited_ms", "before_answers", "upstream"];
+const UPSTREAM_ROUTE = /^([A-Z]+) https:\/\/([a-z0-9.-]+)(\/[^?#]*)$/;
+
+/**
+ * A string the runner forbids in every answer, event and outbox of every
+ * scenario. Scenarios put it in upstream error text (callback `error`,
+ * `error_description`, token and userinfo error bodies), so a port that relays
+ * provider text fails wherever it relays it.
+ */
+export const CANARY = "conformance-canary-3e9d71";
+
+/** The fake upstream hosts a scenario's `configure.external` names: `upstream_hosts`, or its issuer's host. */
+export function upstreamHosts(configure: Record<string, unknown> | undefined): string[] {
+  const external = configure?.external as { upstream_hosts?: string[]; issuer?: string } | undefined;
+  if (!external) return [];
+  if (external.upstream_hosts) return external.upstream_hosts;
+  if (typeof external.issuer === "string") {
+    try {
+      return [new URL(external.issuer).hostname];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 const SAME_ANSWER_KEYS = ["call", "expect", "ignore", "cases"];
 const CASE_KEYS = ["name", "steps", "args", "outbox", "events"];
 const FAULT_KEYS = ["plain", "error", "refuse", "after", "times", "before", "optional"];
@@ -170,6 +242,32 @@ function unknownKeys(value: unknown, allowed: string[], where: string): string[]
 /** Loads `identity-ops.yaml`. */
 export function loadOps(root = SUITE_ROOT): OpsFile {
   return parse(readFileSync(join(root, "identity-ops.yaml"), "utf8")) as OpsFile;
+}
+
+/** The ops `language` has not built yet, by name, with each reason. */
+export function pendingOps(ops: OpsFile, language: string): Map<string, string> {
+  return new Map(
+    Object.entries(ops.ops).flatMap(([op, spec]) => {
+      const reason = spec.pending?.[language];
+      return reason === undefined ? [] : [[op, reason] as const];
+    }),
+  );
+}
+
+/** Every op a scenario's steps call, nested and `before` steps included. */
+export function scenarioOps(scenario: IdentityScenario): Set<string> {
+  const found = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+    } else if (typeof value === "object" && value !== null) {
+      const { call } = value as { call?: unknown };
+      if (typeof call === "string") found.add(call);
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(scenario.steps);
+  return found;
 }
 
 /** The identity defaults by name: `spec/identity.yaml`, plus `pbkdf2_iterations` from `spec/defaults.yaml`. */
@@ -298,6 +396,22 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
       const outbox = (step.expect as IdentityExpect | undefined)?.outbox;
       if (!Array.isArray(outbox)) problems.push(`${where}: ${step.call} steps must list their outbox as an array`);
     }
+    if (single && ops.ops[step.call!]?.exact_upstream) {
+      const upstream = (step.expect as IdentityExpect | undefined)?.upstream;
+      if (!Array.isArray(upstream)) problems.push(`${where}: ${step.call} steps must list their upstream requests as an array`);
+    }
+    if (step.call && !ops.ops[step.call]?.exact_upstream && step.expect && "upstream" in step.expect) {
+      problems.push(`${where}: ${step.call} makes no upstream requests to expect`);
+    }
+    const hosts = upstreamHosts(scenario.configure);
+    for (const route of Object.keys(step.upstream ?? {})) {
+      const parsed = UPSTREAM_ROUTE.exec(route);
+      if (!parsed) problems.push(`${where}: upstream route ${route} is not "METHOD https://host/path"`);
+      else if (!hosts.includes(parsed[2]!)) problems.push(`${where}: upstream host ${parsed[2]} is not a configured upstream host`);
+    }
+    for (const host of Object.keys(step.upstream_metadata ?? {})) {
+      if (!hosts.includes(host)) problems.push(`${where}: upstream host ${host} is not a configured upstream host`);
+    }
     if (step.same_answer) {
       if (index !== flattenSteps(scenario.steps).length - 1) problems.push(`${where}: a same_answer step must be the last step`);
       problems.push(...lintSameAnswer(step.same_answer, where, ops, checkCall));
@@ -392,18 +506,24 @@ function lintSameAnswer(
   return problems;
 }
 
-const CLOCK_REF = /\$\{(start|now)((?:[+-]\d+)*)\}/g;
-const WHOLE_CLOCK_REF = /^\$\{(start|now)((?:[+-]\d+)*)\}$/;
+const CLOCK_REF = /\$\{(start|now)(_s)?((?:[+-]\d+)*)\}/g;
+const WHOLE_CLOCK_REF = /^\$\{(start|now)(_s)?((?:[+-]\d+)*)\}$/;
 
-/** Resolves `${start}`, `${now}` and offsets such as `${start+N}`, `${now-N}` or `${start+N-M}` to milliseconds, then captures. */
+/**
+ * Resolves `${start}`, `${now}` and offsets such as `${start+N}`, `${now-N}` or
+ * `${start+N-M}` to milliseconds, and `${now_s}` or `${now_s+N}` to whole
+ * seconds with offsets in seconds (for JWT claims), then captures.
+ */
 export function resolve(value: unknown, vars: Vars): unknown {
-  const clockOf = (name: string, delta: string | undefined): number =>
-    (delta?.match(/[+-]\d+/g) ?? []).reduce((sum, term) => sum + Number(term), Number(vars[name]));
+  const clockOf = (name: string, seconds: string | undefined, delta: string | undefined): number => {
+    const base = seconds ? Math.floor(Number(vars[name]) / 1000) : Number(vars[name]);
+    return (delta?.match(/[+-]\d+/g) ?? []).reduce((sum, term) => sum + Number(term), base);
+  };
   const walk = (item: unknown): unknown => {
     if (typeof item === "string") {
       const whole = WHOLE_CLOCK_REF.exec(item);
-      if (whole) return clockOf(whole[1]!, whole[2]);
-      return item.replace(CLOCK_REF, (_, name: string, delta?: string) => String(clockOf(name, delta)));
+      if (whole) return clockOf(whole[1]!, whole[2], whole[3]);
+      return item.replace(CLOCK_REF, (_, name: string, seconds?: string, delta?: string) => String(clockOf(name, seconds, delta)));
     }
     if (Array.isArray(item)) return item.map(walk);
     if (typeof item === "object" && item !== null) {
@@ -441,7 +561,7 @@ export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): str
   if ((answer.ok === undefined) === (answer.error === undefined)) {
     problems.push(`${op}: an answer carries exactly one of ok or error`);
   }
-  if (answer.error !== undefined) problems.push(...errorShapeProblems(op, answer.error));
+  if (answer.error !== undefined) problems.push(...errorShapeProblems(op, answer.error, ops.external_error_codes));
   if (spec && answer.ok !== undefined) {
     if (answer.ok === null) {
       if (!spec.nullable) problems.push(`${op}: answered null but the op is not nullable`);
@@ -499,17 +619,18 @@ export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): str
 
 /**
  * An error answer is `{ code, status, retry_after_ms? }` with a numeric status
- * and a positive retry, or `{ code: "unexpected" }` alone.
+ * and a positive retry, or `{ code }` alone for `unexpected` and the external
+ * sign-in codes.
  */
-export function errorShapeProblems(op: string, error: unknown): string[] {
+export function errorShapeProblems(op: string, error: unknown, externalCodes: string[] = []): string[] {
   if (typeof error !== "object" || error === null || Array.isArray(error)) {
     return [`${op}: error must be an object, got ${JSON.stringify(error)}`];
   }
   const record = error as Record<string, unknown>;
   const keys = Object.keys(record).sort();
   if (typeof record.code !== "string" || record.code === "") return [`${op}: error needs a code`];
-  if (record.code === "unexpected") {
-    return keys.length === 1 ? [] : [`${op}: an unexpected error carries only its code, got ${JSON.stringify(keys)}`];
+  if (record.code === "unexpected" || externalCodes.includes(record.code)) {
+    return keys.length === 1 ? [] : [`${op}: a ${record.code} error carries only its code, got ${JSON.stringify(keys)}`];
   }
   const problems: string[] = [];
   const extra = keys.filter((key) => !["code", "status", "retry_after_ms"].includes(key));
@@ -624,6 +745,13 @@ async function post(target: string, path: string, body: unknown): Promise<{ stat
   return { status: response.status, json: text ? JSON.parse(text) : undefined };
 }
 
+// Headers every HTTP client sets on its own; scenarios match the ones the library chose.
+const TRANSPORT_HEADERS = new Set(["host", "connection", "content-length", "x-forwarded-host", "user-agent", "accept-encoding", "accept-language", "sec-fetch-mode"]);
+
+function show(value: unknown): string {
+  return value === undefined ? "absent" : JSON.stringify(value);
+}
+
 /** The harness refused a configure body or does not serve an op. */
 export class Unsupported extends Error {}
 
@@ -654,6 +782,7 @@ export function expectAnswer(answer: CallAnswer, expected: IdentityExpect | unde
   if ("outbox" in want) problems.push(...match(answer.outbox ?? [], want.outbox, "outbox"));
   if ("waited_ms" in want) problems.push(...match(answer.waited_ms, want.waited_ms, "waited_ms"));
   if ("before_answers" in want) problems.push(...match(answer.before_answers ?? [], want.before_answers, "before_answers"));
+  if ("upstream" in want) problems.push(...match(answer.upstream ?? [], want.upstream, "upstream"));
   if (problems.length) throw new Error(`${where}:\n  ${problems.join("\n  ")}\n  answer: ${JSON.stringify(answer)}`);
 }
 
@@ -685,33 +814,43 @@ function expectParallel(answers: CallAnswer[], expected: ParallelExpect | undefi
  * code, or a password sent, never shows up in a later result, error or event.
  */
 export async function runIdentityScenario(target: string, scenario: IdentityScenario, ops: OpsFile): Promise<void> {
-  const secrets = new Set<string>();
+  const secrets = new Set<string>([CANARY]);
   const passwords = new Set<string>();
-  const run = await startRun(target, scenario, ops, secrets, passwords);
-  const steps = flattenSteps(scenario.steps);
-  for (const [index, step] of steps.entries()) {
-    const where = `${scenario.id} step ${index + 1}`;
-    if (!step.same_answer) {
-      await run.step(step, where);
-      continue;
+  const runs: Run[] = [];
+  const begin = async (): Promise<Run> => {
+    const run = await startRun(target, scenario, ops, secrets, passwords);
+    runs.push(run);
+    return run;
+  };
+  try {
+    const run = await begin();
+    const steps = flattenSteps(scenario.steps);
+    for (const [index, step] of steps.entries()) {
+      const where = `${scenario.id} step ${index + 1}`;
+      if (!step.same_answer) {
+        await run.step(step, where);
+        continue;
+      }
+      await run.checkFired(`${where} (before the cases)`);
+      const { same_answer: same } = step;
+      const answers: CallAnswer[] = [];
+      const caseVars: Vars[] = [];
+      for (const item of same.cases) {
+        const at = `${where} case ${item.name}`;
+        const fresh = await begin();
+        for (const [n, inner] of flattenSteps(item.steps).entries()) await fresh.step(inner, `${at} step ${n + 1}`);
+        answers.push(await fresh.call(same.call, resolve(item.args, fresh.vars), at));
+        caseVars.push({ ...fresh.vars });
+        await fresh.checkFired(at);
+      }
+      const problems = sameAnswerProblems(same, answers, caseVars);
+      if (problems.length) throw new Error(`${where}:\n  ${problems.join("\n  ")}`);
+      return;
     }
-    await run.checkFired(`${where} (before the cases)`);
-    const { same_answer: same } = step;
-    const answers: CallAnswer[] = [];
-    const caseVars: Vars[] = [];
-    for (const item of same.cases) {
-      const at = `${where} case ${item.name}`;
-      const fresh = await startRun(target, scenario, ops, secrets, passwords);
-      for (const [n, inner] of flattenSteps(item.steps).entries()) await fresh.step(inner, `${at} step ${n + 1}`);
-      answers.push(await fresh.call(same.call, resolve(item.args, fresh.vars), at));
-      caseVars.push({ ...fresh.vars });
-      await fresh.checkFired(at);
-    }
-    const problems = sameAnswerProblems(same, answers, caseVars);
-    if (problems.length) throw new Error(`${where}:\n  ${problems.join("\n  ")}`);
-    return;
+    await run.checkFired(`${scenario.id} end`);
+  } finally {
+    await Promise.all(runs.map((run) => run.close()));
   }
-  await run.checkFired(`${scenario.id} end`);
 }
 
 interface Run {
@@ -719,16 +858,105 @@ interface Run {
   call(op: string, args: unknown, where: string): Promise<CallAnswer>;
   step(step: IdentityStep, where: string): Promise<void>;
   checkFired(where: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** The S256 challenge of a PKCE verifier. */
+function s256(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+/** The token strings a scripted upstream answer hands the library: upstream tokens are secrets too. */
+function scriptedTokens(responses: ScriptedResponse | ScriptedResponse[]): string[] {
+  return (Array.isArray(responses) ? responses : [responses]).flatMap((response) => {
+    const json = response.json as Record<string, unknown> | undefined;
+    if (typeof json !== "object" || json === null) return [];
+    return ["access_token", "refresh_token", "id_token"]
+      .map((key) => json[key])
+      .filter((value): value is string => typeof value === "string" && value.length >= SUBSTRING_SECRET_LENGTH);
+  });
+}
+
+/**
+ * Starts one fake upstream per host, each answering OpenID Connect discovery
+ * and its JWKS as its public `https://` self. Like most OpenID providers, it
+ * answers 404 at the RFC 8414 path until a scenario scripts that route.
+ */
+async function startUpstreams(hosts: string[]): Promise<Map<string, FakeServer>> {
+  const fakes = new Map<string, FakeServer>();
+  for (const host of hosts) {
+    const fake = new FakeServer();
+    await fake.start();
+    fake.patchMetadata(fakeMetadata(`https://${host}`));
+    fake.serveJwks(await fakeJwks());
+    fake.script({ "GET /.well-known/oauth-authorization-server": { status: 404 } });
+    fakes.set(host, fake);
+  }
+  return fakes;
 }
 
 async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile, secrets: Set<string>, passwords: Set<string>): Promise<Run> {
   const vars: Vars = { start: START_MS, now: START_MS };
   const reset = await post(target, "/__conformance/identity/reset", undefined);
   if (reset.status !== 204) throw new Error(`reset answered ${reset.status}`);
-  const configure = { password: { iterations: 10 }, ...(resolve(scenario.configure ?? {}, vars) as object) };
+  const configure = { password: { iterations: 10 }, ...(resolve(scenario.configure ?? {}, vars) as object) } as Record<string, unknown>;
+  const fakes = await startUpstreams(upstreamHosts(scenario.configure));
+  const challenges = new Set<string>();
+  let seen = 0;
+  if (configure.external) {
+    const { upstream_hosts: _hosts, ...external } = configure.external as Record<string, unknown>;
+    if (typeof external.client_secret === "string" && external.client_secret !== "") secrets.add(external.client_secret);
+    configure.external = { ...external, upstream: Object.fromEntries([...fakes].map(([host, fake]) => [host, fake.url])) };
+  }
+  const close = async (): Promise<void> => {
+    await Promise.all([...fakes.values()].map((fake) => fake.close()));
+  };
+  const received = (where: string): UpstreamRequest[] => {
+    const fresh: (ReceivedRequest & { host: string })[] = [];
+    for (const [host, fake] of fakes) for (const request of fake.all()) if (request.seq > seen) fresh.push({ ...request, host });
+    fresh.sort((a, b) => a.seq - b.seq);
+    seen = Math.max(seen, ...fresh.map((request) => request.seq));
+    return fresh.map((request) => {
+      const forwarded = request.headers["x-forwarded-host"];
+      if (forwarded !== request.host) {
+        throw new Error(`${where}: the harness transport sent a request for ${request.host} with x-forwarded-host ${show(forwarded)}`);
+      }
+      return {
+        method: request.method,
+        url: `https://${request.host}${request.path}`,
+        query: request.query,
+        form: request.form,
+        headers: Object.fromEntries(Object.entries(request.headers).filter(([key]) => !TRANSPORT_HEADERS.has(key))),
+      };
+    });
+  };
+  const unchecked = (where: string): void => {
+    if (fakes.size && received(where).length) throw new Error(`${where}: a repeated or parallel step made upstream requests, which only single calls check`);
+  };
+  const learnVerifiers = (requests: UpstreamRequest[], where: string): void => {
+    for (const request of requests) {
+      const verifier = request.form.code_verifier;
+      if (typeof verifier !== "string") continue;
+      if (!challenges.has(s256(verifier))) {
+        throw new Error(`${where}: the token request's code_verifier matches no code_challenge an external.start sent`);
+      }
+      secrets.add(verifier);
+    }
+  };
+  const learnChallenge = (op: string, answer: CallAnswer): void => {
+    if (op !== "external.start") return;
+    const challenge = pick(answer, "ok.url.query.code_challenge");
+    if (typeof challenge === "string") challenges.add(challenge);
+  };
   const configured = await post(target, "/__conformance/identity/configure", configure);
-  if (configured.status === 400) throw new Unsupported(`configure refused: ${JSON.stringify(configured.json)}`);
-  if (configured.status !== 204) throw new Error(`configure answered ${configured.status}`);
+  if (configured.status === 400) {
+    await close();
+    throw new Unsupported(`configure refused: ${JSON.stringify(configured.json)}`);
+  }
+  if (configured.status !== 204) {
+    await close();
+    throw new Error(`configure answered ${configured.status}`);
+  }
 
   let armed = (configure as { faults?: Record<string, { optional?: boolean }> }).faults ?? {};
   const checkFired = async (where: string): Promise<void> => {
@@ -747,6 +975,13 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
     if (typeof password === "string" && password !== "") passwords.add(password);
   };
   const checked = (op: string, answer: CallAnswer, where: string): void => {
+    if (answer.unmapped?.length) {
+      throw new Error(`${where}: the harness transport was asked for unmapped upstreams: ${answer.unmapped.join(", ")}`);
+    }
+    if (answer.redirects_followed?.length) {
+      throw new Error(`${where}: the library sent requests that would follow a redirect: ${answer.redirects_followed.join(", ")}`);
+    }
+    learnChallenge(op, answer);
     const shape = shapeProblems(op, answer, ops);
     if (shape.length) throw new Error(`${where}: ${shape.join("; ")}`);
     const leaked = secretProblems(answer, secrets, passwords);
@@ -762,6 +997,10 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
     if (response.status !== 200) throw new Error(`${where}: call answered ${response.status} ${JSON.stringify(response.json)}`);
     const answer = response.json as CallAnswer & { now_ms?: number };
     if (typeof answer.now_ms === "number") vars.now = answer.now_ms;
+    if (fakes.size) {
+      answer.upstream = received(where);
+      learnVerifiers(answer.upstream, where);
+    }
     checked(op, answer, where);
     return answer;
   };
@@ -782,6 +1021,21 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
       if (response.status !== 204) throw new Error(`${where}: faults answered ${response.status}`);
       return;
     }
+    if (step.upstream) {
+      for (const [route, responses] of Object.entries(step.upstream)) {
+        const [, method, host, path] = UPSTREAM_ROUTE.exec(route)!;
+        const scripted = (await signAll(resolve(responses, vars))) as ScriptedResponse | ScriptedResponse[];
+        for (const token of scriptedTokens(scripted)) secrets.add(token);
+        fakes.get(host!)!.script({ [`${method} ${path}`]: scripted });
+      }
+      return;
+    }
+    if (step.upstream_metadata) {
+      for (const [host, patch] of Object.entries(step.upstream_metadata)) {
+        fakes.get(host)!.patchMetadata(resolve(patch, vars) as Record<string, unknown>);
+      }
+      return;
+    }
     if (step.same_answer) throw new Error(`${where}: a same_answer step cannot run inside a case`);
     if (step.parallel) {
       const { call: op, args, count } = step.parallel;
@@ -793,6 +1047,7 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
       if (response.status === 404) throw new Unsupported(`${where}: harness does not serve ${op}`);
       if (response.status !== 200) throw new Error(`${where}: parallel answered ${response.status}`);
       const answers = (response.json as { answers: CallAnswer[] }).answers;
+      unchecked(where);
       for (const answer of answers) checked(op, answer, where);
       expectParallel(answers, step.expect as ParallelExpect | undefined, where);
       return;
@@ -815,6 +1070,7 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
       if (response.status === 404) throw new Unsupported(`${where}: harness does not serve ${op}`);
       if (response.status !== 200) throw new Error(`${where}: batch answered ${response.status}`);
       const answers = (response.json as { answers: (CallAnswer & { now_ms?: number })[] }).answers;
+      unchecked(where);
       const lastNow = answers.at(-1)?.now_ms;
       if (typeof lastNow === "number") vars.now = lastNow;
       answers.forEach((answer, n) => {
@@ -842,5 +1098,5 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
     expectAnswer(answer, step.expect as IdentityExpect | undefined, where, vars);
   };
 
-  return { vars, call, step, checkFired };
+  return { vars, call, step, checkFired, close };
 }

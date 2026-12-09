@@ -5,15 +5,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, resolve, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type OpsFile, type SameAnswer } from "./identity.ts";
+import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, pendingOps, resolve, scenarioOps, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type IdentityScenario, type OpsFile, type SameAnswer } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
 const REPO = join(SUITE_ROOT, "..");
 const HARNESS_SOURCES: Record<string, string[]> = {
   typescript: ["typescript/conformance/identity-harness.ts"],
-  rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs"],
-  go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go"],
+  rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs", "rust/crates/udibo-oauth2-conformance/src/identity/external.rs"],
+  go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go", "go/internal/identityharness/external.go"],
   python: ["python/conformance/identity_harness.py"],
 };
 
@@ -76,7 +76,9 @@ describe("each harness calls the exports identity-ops.yaml lists", () => {
   for (const [language, paths] of Object.entries(HARNESS_SOURCES)) {
     it(language, () => {
       const source = paths.map((path) => readFileSync(join(REPO, path), "utf8")).join("\n");
-      const missing = Object.entries(ops.ops).flatMap(([op, spec]) =>
+      const missing = Object.entries(ops.ops)
+        .filter(([, spec]) => spec.pending?.[language] === undefined)
+        .flatMap(([op, spec]) =>
         (spec.exports[language] ?? [`(no ${language} export)`])
           .map((name) => name.split(/[.:]+/).at(-1)!)
           .filter((member) => !new RegExp(`(?:\\.|::)${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
@@ -85,6 +87,31 @@ describe("each harness calls the exports identity-ops.yaml lists", () => {
       expect(missing).toEqual([]);
     });
   }
+});
+
+describe("ops pending in a language", () => {
+  const ops = loadOps();
+  it("name a harness language, give a reason and list no export there", () => {
+    const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
+      Object.entries(spec.pending ?? {}).flatMap(([language, reason]) => [
+        ...(language in HARNESS_SOURCES ? [] : [`${op}: unknown language ${language}`]),
+        ...(typeof reason === "string" && reason.trim() !== "" ? [] : [`${op}: ${language} needs a reason`]),
+        ...(spec.exports[language] === undefined ? [] : [`${op}: ${language} is pending but lists exports`]),
+      ]),
+    );
+    expect(problems).toEqual([]);
+  });
+  it("are found in nested and before steps", () => {
+    const scenario = {
+      id: "x",
+      title: "x",
+      steps: [{ call: "a" }, [{ call: "b", faults: { p: { before: [{ call: "c" }] } } }], { parallel: [{ call: "d" }] }],
+    } as unknown as IdentityScenario;
+    expect([...scenarioOps(scenario)].sort()).toEqual(["a", "b", "c", "d"]);
+    expect(pendingOps({ ...ops, ops: { a: { ...ops.ops["rate.reset"]!, pending: { python: "later" } } } }, "python")).toEqual(
+      new Map([["a", "later"]]),
+    );
+  });
 });
 
 describe("resolve", () => {

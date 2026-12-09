@@ -28,7 +28,10 @@
 //! `IdentityService::request_sign_in_link`,
 //! `IdentityService::consume_sign_in_link`,
 //! `IdentityService::request_sign_in_code`,
-//! `IdentityService::verify_sign_in_code`.
+//! `IdentityService::verify_sign_in_code`, and the `external` ops' exports
+//! listed in the `external` module.
+
+mod external;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -117,6 +120,9 @@ const OPS: &[&str] = &[
     "consume_sign_in_link",
     "request_sign_in_code",
     "verify_sign_in_code",
+    "external.start",
+    "external.finish",
+    "external.alter_transient",
 ];
 
 /// Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info`
@@ -159,6 +165,9 @@ const OP_ARGS: &[(&str, &[&str])] = &[
     ),
     ("request_sign_in_code", &["email"]),
     ("verify_sign_in_code", &["email", "code"]),
+    ("external.start", &["redirect_uri", "scopes", "prompt"]),
+    ("external.finish", &["params", "transient"]),
+    ("external.alter_transient", &["transient", "set"]),
 ];
 
 /// Names a missing or extra argument, so a scenario mistake is a 400, never
@@ -187,6 +196,8 @@ fn arg_problem(op: &str, args: &Value) -> Option<String> {
 enum OpError {
     /// The library refused or failed.
     Identity(IdentityError),
+    /// The external sign-in flow refused or failed.
+    External(udibo_oauth2_identity::external::ExternalAuthError),
     /// The scenario sent arguments the op does not take: HTTP 400.
     BadArgs(String),
     /// The harness met a case it cannot serialise: HTTP 500.
@@ -515,6 +526,7 @@ struct Config {
     legacy: Option<LegacyConfig>,
     mfa: Option<MfaConfig>,
     mail: Option<MailConfig>,
+    external: Option<external::ExternalConfig>,
     #[serde(default)]
     faults: HashMap<String, Fault>,
 }
@@ -569,6 +581,9 @@ struct Harness {
     sink: Mutex<Sink>,
     /// Set when a call cannot be answered as the library's outcome.
     broken: Mutex<Option<(StatusCode, String)>>,
+    /// Requests the external transport refused because no fake upstream
+    /// stands in for their host; the runner fails the scenario.
+    unmapped: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Clone, Debug)]
@@ -610,6 +625,7 @@ impl Harness {
             faults: Mutex::new(Faults::default()),
             sink: Mutex::new(Sink::default()),
             broken: Mutex::new(None),
+            unmapped: Arc::default(),
         }
     }
 
@@ -673,6 +689,9 @@ impl Harness {
                 Err(OpError::Identity(error)) => {
                     answer.insert("error".into(), error_answer(&error));
                 }
+                Err(OpError::External(error)) => {
+                    answer.insert("error".into(), json!({ "code": error.code().as_str() }));
+                }
                 Err(OpError::BadArgs(message)) => self.fail(StatusCode::BAD_REQUEST, message),
                 Err(OpError::Harness(message)) => {
                     self.fail(StatusCode::INTERNAL_SERVER_ERROR, message);
@@ -692,6 +711,10 @@ impl Harness {
                 if !mine.before.is_empty() {
                     answer.insert("before_answers".into(), Value::Array(mine.before));
                 }
+            }
+            let unmapped = std::mem::take(&mut *lock(&self.unmapped));
+            if !unmapped.is_empty() {
+                answer.insert("unmapped".into(), json!(unmapped));
             }
             answer.insert("now_ms".into(), json!(self.now_ms()));
             Value::Object(answer)
@@ -969,6 +992,11 @@ impl Harness {
             mfa = mfa.with_rate_limiter(limiter(limit));
         }
 
+        let external = config
+            .external
+            .map(|external| external::build(external, clock, Arc::clone(&self.unmapped)))
+            .transpose()?;
+
         Ok(State {
             service,
             users,
@@ -978,6 +1006,7 @@ impl Harness {
             rates,
             mfa,
             mfa_store,
+            external,
         })
     }
 }
@@ -992,6 +1021,7 @@ struct State {
     rates: Arc<MemoryRateLimitStore>,
     mfa: MfaService,
     mfa_store: Arc<MemoryMfaStore>,
+    external: Option<external::ExternalState>,
 }
 
 fn identity_error(code: &str) -> IdentityError {
@@ -1686,6 +1716,9 @@ fn codes_json(codes: &[udibo_oauth2::secret::SecretString]) -> Value {
 }
 
 async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
+    if let Some(result) = external::run(state.external.as_ref(), op, raw.clone()).await {
+        return result;
+    }
     match op {
         "users.get" => {
             #[derive(Deserialize)]

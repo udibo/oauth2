@@ -375,6 +375,48 @@ ops:
       rust: [IdentityService::verify_sign_in_code]
       go: [Service.VerifySignInCode]
       python: [IdentityService.verify_sign_in_code]
+  external.start:
+    exact_events: true
+    exact_upstream: true
+    summary: >-
+      Begin an external sign-in with the configured provider: the
+      authorization URL split into origin, path and query (a repeated query
+      name reads as a list), and a handle to the transient. The harness keeps
+      the transient only in its stored form, written through the library's
+      serialiser and read back on finish. `scopes` and `prompt` may be null
+      for the provider's defaults.
+    args: [redirect_uri, scopes, prompt]
+    result: [url, transient]
+    exports:
+      typescript: [ExternalAuthFlow.start]
+      rust: [ExternalAuthFlow::start]
+      go: [Flow.Start]
+    pending: { python: "The Python port has no external sign-in connectors yet." }
+  external.finish:
+    exact_events: true
+    exact_upstream: true
+    summary: >-
+      Complete an external sign-in from the callback parameters (a list value
+      repeats the name, in order) and a transient handle: the verified
+      profile, with absent strings as null and `raw` the claims the library
+      kept.
+    args: [params, transient]
+    result: [provider, subject, email, email_verified, name, given_name, family_name, picture, raw]
+    exports:
+      typescript: [ExternalAuthFlow.finish]
+      rust: [ExternalAuthFlow::finish]
+      go: [Flow.Finish]
+    pending: { python: "The Python port has no external sign-in connectors yet." }
+  external.alter_transient:
+    summary: >-
+      Change fields of a stored transient, as an app's own storage could, and
+      answer a new handle; the old one stays as it was. `set` maps stored-form
+      field names (state, provider, redirectUri, createdAt, nonce,
+      codeVerifier) to new values. Calls no library export.
+    args: [transient, set]
+    result: [transient]
+    exports: { typescript: [], rust: [], go: [] }
+    pending: { python: "The Python port has no external sign-in connectors yet." }
 
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without
@@ -436,6 +478,18 @@ error_codes:
   - passkey_not_registered
   - captcha_failed
   - forbidden_origin
+
+# The external sign-in error codes, the same closed list in every language
+# (TypeScript ExternalAuthErrorCode, Rust ExternalAuthErrorCode, Go
+# external.ErrorCode). The library gives them no HTTP status, so an answer
+# carries `{ code }` alone. Faults cannot name them.
+external_error_codes:
+  - configuration
+  - provider_error
+  - invalid_callback
+  - state_mismatch
+  - transient_expired
+  - nonce_mismatch
 
 events:
   sign_up: { fields: [user_id] }
