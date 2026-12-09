@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.8.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.3) (2026-12-09)
+
+### Bug fixes
+
+- an empty sign-in identifier names no account (#892) (12c3ff69)
+
 ## [v0.8.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.2) (2026-12-09)
 
 ### Bug fixes
