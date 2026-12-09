@@ -277,6 +277,31 @@ class OidcIdTokenTest {
   }
 
   @Test
+  void buildsTheIdTokenBeforeTheRefreshTokenRotates() throws Exception {
+    java.util.concurrent.atomic.AtomicInteger calls =
+        new java.util.concurrent.atomic.AtomicInteger();
+    AuthorizationServer<App, Person, Services> server =
+        builder()
+            .signingKeys(new StaticSigningKeyProvider(List.of(ES)))
+            .userClaims((user, scope, client, event) -> {
+              if (calls.incrementAndGet() == 2) {
+                throw new IllegalStateException("claims down");
+              }
+              return Map.of();
+            })
+            .build();
+    String refreshToken = (String) json(passwordToken(server, "openid")).get("refresh_token");
+    assertNotNull(refreshToken);
+    HttpRequest refresh =
+        post("client-1", "grant_type=refresh_token&refresh_token=" + refreshToken);
+    assertEquals(500, server.handleTokenRequest(refresh).status());
+    HttpResponse retried = server.handleTokenRequest(refresh);
+    assertEquals(200, retried.status(), retried.bodyText());
+    assertNotNull(json(retried).get("id_token"));
+    assertEquals(3, calls.get());
+  }
+
+  @Test
   void servesTheJwksAndTheOpenidConfiguration() throws Exception {
     SigningKey old = SigningKey.generate(SigningAlgorithm.ES256);
     SigningKeyProvider keys =
