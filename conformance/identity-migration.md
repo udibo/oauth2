@@ -159,3 +159,61 @@ Kept: two limiters over one store, constructor errors, sweeping and eviction ord
 | TestServiceLetsTheAttemptThroughWhenTheCheckFailsInLogOnlyMode | `identity.rate_limit.store-failure-log-only-admits` |
 | TestServiceKeepsAnAccountErrorTheLimiterReturns | `identity.rate_limit.store-identity-error-passes-through`, `identity.rate_limit.store-identity-error-passes-through-log-only` |
 
+## MFA
+
+Kept: the full lifecycle and re-enrollment tests (the old TOTP secret after disable, the secret in the URI), confirmation with no or a replaced pending secret, a TOTP code tried as recovery then as TOTP, disable ordering, the default MFA limit, confirmation refused by the limit, TOTP-success resets, limiter reset failures, stale hashes, concurrent reads before a burn, rollback by restarting enrollment, constructor options and errors, the memory store's own contract, Rust's refusal message, Go's wrapped causes, unknown methods and printed events.
+
+### TypeScript: `typescript/src/identity/mfa/service.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| accepts recovery codes in any case and without separators | `identity.mfa.recovery-code-once` |
+| ignores a pending secret in verify until enrollment is confirmed | `identity.mfa.pending-secret-is-not-a-factor` |
+| rejects a wrong confirmation code and stays unenrolled | `identity.mfa.wrong-confirmation-code` |
+| refuses enrollment while an active credential exists | `identity.mfa.start-refused-while-active` |
+| rejects the confirmation code if replayed as the first verification | `identity.mfa.confirmation-code-cannot-be-replayed` |
+| scopes verification to the requested method | `identity.mfa.method-scoping` |
+| does not consume a recovery code when the attempt is scoped to TOTP | `identity.mfa.method-scoping` |
+| throws a typed error when regenerating recovery codes without an active enrollment | `identity.mfa.not-enrolled` |
+| rate limits verify per user and throws rate_limited when enforcing | `identity.mfa.rate-limit-shared` |
+| lets attempts through in log-only protection mode | `identity.mfa.log-only-admits` |
+| emits mfa events for the significant outcomes | `identity.mfa.enrollment-lifecycle`, `identity.mfa.totp-verifies-once-per-step`, `identity.mfa.wrong-code-event`, `identity.mfa.recovery-code-once`, `identity.mfa.regenerate-replaces-codes`, `identity.mfa.disable-then-enroll-again` |
+| resets the rate-limit window on successful recovery verification | `identity.mfa.success-resets-limit` |
+| keeps the old recovery codes when regenerating them fails | `identity.mfa.regenerate-failure-keeps-codes` |
+| labels failed verifications with a reason distinguishing replay from a wrong code | `identity.mfa.totp-verifies-once-per-step`, `identity.mfa.wrong-code-event` |
+| reports a no-credential failure as invalid on both result and event | `identity.mfa.users-independent` |
+| reports enrollment status across none, pending, and active | `identity.mfa.enrollment-lifecycle`, `identity.mfa.disable-then-enroll-again` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/mfa/tests/service.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| accepts_recovery_codes_in_any_case_and_without_separators | `identity.mfa.recovery-code-once` |
+| ignores_a_pending_secret_in_verify_until_enrollment_is_confirmed | `identity.mfa.pending-secret-is-not-a-factor` |
+| rejects_a_wrong_confirmation_code_and_stays_unenrolled | `identity.mfa.wrong-confirmation-code` |
+| refuses_enrollment_while_an_active_credential_exists | `identity.mfa.start-refused-while-active` |
+| rejects_the_confirmation_code_if_replayed_as_the_first_verification | `identity.mfa.confirmation-code-cannot-be-replayed` |
+| scopes_verification_to_the_requested_method | `identity.mfa.method-scoping` |
+| does_not_consume_a_recovery_code_when_the_attempt_is_scoped_to_totp | `identity.mfa.method-scoping` |
+| rate_limits_verify_per_user_and_throws_rate_limited_when_enforcing | `identity.mfa.rate-limit-shared` |
+| lets_attempts_through_in_log_only_protection_mode | `identity.mfa.log-only-admits` |
+| emits_mfa_events_for_the_significant_outcomes | `identity.mfa.enrollment-lifecycle`, `identity.mfa.totp-verifies-once-per-step`, `identity.mfa.wrong-code-event`, `identity.mfa.recovery-code-once`, `identity.mfa.regenerate-replaces-codes`, `identity.mfa.disable-then-enroll-again` |
+| resets_the_rate_limit_window_on_successful_recovery_verification | `identity.mfa.success-resets-limit` |
+| keeps_the_old_recovery_codes_when_regenerating_them_fails | `identity.mfa.regenerate-failure-keeps-codes` |
+| labels_failed_verifications_with_a_reason_distinguishing_replay_from_a_wrong_code | `identity.mfa.totp-verifies-once-per-step`, `identity.mfa.wrong-code-event` |
+| reports_a_no_credential_failure_as_invalid_on_both_result_and_event | `identity.mfa.users-independent` |
+| reports_enrollment_status_across_none_pending_and_active | `identity.mfa.enrollment-lifecycle`, `identity.mfa.disable-then-enroll-again` |
+
+### Go: `go/identity/mfa_parity_test.go`
+
+| Deleted test | Scenario |
+| --- | --- |
+| TestMFAAcceptsRecoveryCodesInAnyCaseAndWithoutSeparators | `identity.mfa.recovery-code-once` |
+| TestMFAIgnoresAPendingSecretUntilEnrollmentIsConfirmed | `identity.mfa.pending-secret-is-not-a-factor` |
+| TestMFARefusesTheConfirmationCodeAsTheFirstVerification | `identity.mfa.confirmation-code-cannot-be-replayed` |
+| TestMFALogOnlyAdmitsLimitedAttempts | `identity.mfa.log-only-admits` |
+| TestMFALeavesARecoveryCodeUsableWhenSpendingItFails | `identity.mfa.spend-failure-keeps-the-recovery-code` |
+| TestMFAAcceptsOneOfTwoConcurrentRedemptionsOfARecoveryCode | `identity.mfa.concurrent-recovery-redemption` |
+| TestMFAKeepsTheOldRecoveryCodesWhenRegeneratingFails | `identity.mfa.regenerate-failure-keeps-codes` |
+| TestMFAEnrollmentCanBeRetriedAfterAFailedConfirmationWrite | `identity.mfa.store-write-failure-on-confirm-allows-retry` |
+

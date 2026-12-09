@@ -432,22 +432,6 @@ func (f *mfaFixture) verify(user, code string, method identity.MFAMethod) identi
 	return r
 }
 
-func TestMFAAcceptsRecoveryCodesInAnyCaseAndWithoutSeparators(t *testing.T) {
-	f := newMFAFixture(t, nil)
-	_, codes := f.enroll("u")
-	if r := f.verify("u", strings.ToLower(strings.ReplaceAll(codes[0], "-", "")), ""); !r.Valid || r.Method != identity.FactorRecovery || r.RemainingRecoveryCodes != 3 {
-		t.Fatal(r)
-	}
-}
-
-func TestMFAIgnoresAPendingSecretUntilEnrollmentIsConfirmed(t *testing.T) {
-	f := newMFAFixture(t, nil)
-	start, _ := f.s.StartEnrollment(t.Context(), "u", "Example", "u")
-	if r := f.verify("u", f.code(start.Secret.Expose(), f.now), ""); r.Valid || r.Reason != "invalid" {
-		t.Fatal(r)
-	}
-}
-
 func TestMFAConfirmationRefusals(t *testing.T) {
 	f := newMFAFixture(t, nil)
 	ctx := t.Context()
@@ -504,18 +488,6 @@ func TestMFAAllowsAFreshEnrollmentAfterDisable(t *testing.T) {
 	}
 	secret, _ := f.enroll("u")
 	if r := f.verify("u", f.code(secret, f.now), ""); !r.Valid {
-		t.Fatal(r)
-	}
-}
-
-func TestMFARefusesTheConfirmationCodeAsTheFirstVerification(t *testing.T) {
-	f := newMFAFixture(t, nil)
-	start, _ := f.s.StartEnrollment(t.Context(), "u", "Example", "u")
-	code := f.code(start.Secret.Expose(), f.now)
-	if c, err := f.s.ConfirmEnrollment(t.Context(), "u", code); err != nil || !c.Confirmed {
-		t.Fatal(c, err)
-	}
-	if r := f.verify("u", code, ""); r.Valid || r.Reason != "replayed" {
 		t.Fatal(r)
 	}
 }
@@ -607,18 +579,6 @@ func TestMFAFinishesASpentVerificationWhenTheLimiterResetFails(t *testing.T) {
 	}
 }
 
-func TestMFALogOnlyAdmitsLimitedAttempts(t *testing.T) {
-	f := newMFAFixture(t, func(o *identity.MFAOptions) { o.LogOnly = true })
-	f.limiter.limit = 0
-	secret, _ := f.enroll("u")
-	if r := f.verify("u", f.code(secret, f.now), ""); !r.Valid {
-		t.Fatal(r)
-	}
-	if e := f.events[len(f.events)-2]; e.Type != "mfa.verify.rate_limited" || e.Enforced {
-		t.Fatal(f.events)
-	}
-}
-
 func TestMFAEmitsEventsForEachOutcomeWithoutCodes(t *testing.T) {
 	f := newMFAFixture(t, nil)
 	secret, codes := f.enroll("u")
@@ -703,71 +663,6 @@ func TestMFASkipsTheRecoveryLookupForCodesThatCannotBeRecoveryCodes(t *testing.T
 	f.verify("u", "short", identity.FactorRecovery)
 	if f.store.spends != 0 {
 		t.Fatal("looked up a code of the wrong length", f.store.spends)
-	}
-}
-
-func TestMFALeavesARecoveryCodeUsableWhenSpendingItFails(t *testing.T) {
-	f := newMFAFixture(t, nil)
-	_, codes := f.enroll("u")
-	f.store.failSpend = true
-	if _, err := f.s.Verify(t.Context(), "u", codes[0], ""); err == nil {
-		t.Fatal("hid a store failure")
-	}
-	f.store.failSpend = false
-	if r := f.verify("u", codes[0], ""); !r.Valid || r.RemainingRecoveryCodes != 3 {
-		t.Fatal(r)
-	}
-}
-
-func TestMFAAcceptsOneOfTwoConcurrentRedemptionsOfARecoveryCode(t *testing.T) {
-	f := newMFAFixture(t, func(o *identity.MFAOptions) { o.OnEvent = nil })
-	_, codes := f.enroll("u")
-	var wg sync.WaitGroup
-	results := make([]bool, 8)
-	for i := range results {
-		wg.Go(func() {
-			r, err := f.s.Verify(context.Background(), "u", codes[0], identity.FactorRecovery)
-			results[i] = err == nil && r.Valid
-		})
-	}
-	wg.Wait()
-	n := 0
-	for _, ok := range results {
-		if ok {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Fatal("redemptions accepted:", n)
-	}
-}
-
-func TestMFAKeepsTheOldRecoveryCodesWhenRegeneratingFails(t *testing.T) {
-	f := newMFAFixture(t, nil)
-	_, codes := f.enroll("u")
-	f.store.failRotate = true
-	if _, err := f.s.RegenerateRecoveryCodes(t.Context(), "u"); err == nil {
-		t.Fatal("hid a store failure")
-	}
-	if r := f.verify("u", codes[0], ""); !r.Valid {
-		t.Fatal(r)
-	}
-}
-
-func TestMFAEnrollmentCanBeRetriedAfterAFailedConfirmationWrite(t *testing.T) {
-	f := newMFAFixture(t, nil)
-	start, _ := f.s.StartEnrollment(t.Context(), "u", "Example", "u")
-	code := f.code(start.Secret.Expose(), f.now)
-	f.store.failConfirm = true
-	if _, err := f.s.ConfirmEnrollment(t.Context(), "u", code); err == nil {
-		t.Fatal("hid a store failure")
-	}
-	if st, _ := f.s.Status(t.Context(), "u"); st != identity.MFAPending {
-		t.Fatal(st)
-	}
-	f.store.failConfirm = false
-	if c, err := f.s.ConfirmEnrollment(t.Context(), "u", code); err != nil || !c.Confirmed {
-		t.Fatal(c, err)
 	}
 }
 
