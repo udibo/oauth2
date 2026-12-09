@@ -315,6 +315,14 @@ are milliseconds, and an absent time is `null`. Secrets in results (TOTP
 secrets, provisioning URIs, recovery codes) are exposed, because the runner
 needs them as inputs.
 
+No library ships a user store, so each harness keeps an in-memory one, and
+that store MUST pass the language's run of the shared `identity-user-store`
+contract (`contracts/identity-user-store.yaml`) in CI. It matches a user by
+login, or by a non-empty email, as identifier; refuses a duplicate login or
+email with `identifier_taken`; compares credentials by value; and makes
+`reset_credential` all-or-nothing, revoking the user's sessions. `users.get`
+reads it around the fault points, so inspecting state never trips a fault.
+
 `configure` builds every service anew. A field it leaves out stays at the
 library default; the harness MUST NOT pick its own value:
 

@@ -3,6 +3,7 @@ package identityharness
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"reflect"
 	"strconv"
@@ -25,19 +26,41 @@ type userRecord struct {
 	credential *identity.PasswordCredential
 	legacy     *string
 	verified   bool
-	sessions   int
 }
 
 // users is the harness's in-memory UserStore. Every method passes through
 // its users.<method> fault point first.
 type users struct {
-	mu   sync.Mutex
-	next int
-	byID map[string]*userRecord
-	hit  func(context.Context, string) (bool, error)
+	mu          sync.Mutex
+	next        int
+	byID        map[string]*userRecord
+	sessions    map[string]string
+	nextSession int
+	failReset   string
+	hit         func(context.Context, string) (bool, error)
 }
 
-func newUsers() *users { return &users{byID: map[string]*userRecord{}} }
+func newUsers() *users {
+	return &users{byID: map[string]*userRecord{}, sessions: map[string]string{}}
+}
+
+// startSession records a live session for the user, for the user-store
+// contract's revocation cases.
+func (s *users) startSession(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nextSession++
+	key := "session-" + strconv.Itoa(s.nextSession)
+	s.sessions[key] = id
+	return key
+}
+
+func (s *users) sessionLive(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.sessions[key]
+	return ok
+}
 
 func (s *users) enter(ctx context.Context, point string) error {
 	_, err := s.hit(ctx, "users."+point)
@@ -167,8 +190,19 @@ func (s *users) ResetCredential(ctx context.Context, id string, c identity.Passw
 	if !ok {
 		return 0, nil
 	}
-	n := r.sessions
-	r.credential, r.legacy, r.sessions = &c, nil, 0
+	if s.failReset != "" {
+		step := s.failReset
+		s.failReset = ""
+		return 0, errors.New("injected " + step + " failure")
+	}
+	n := 0
+	for key, owner := range s.sessions {
+		if owner == id {
+			delete(s.sessions, key)
+			n++
+		}
+	}
+	r.credential, r.legacy = &c, nil
 	return n, nil
 }
 

@@ -784,6 +784,13 @@ struct UserRecord {
 struct UserRecords {
     next: u64,
     by_id: HashMap<String, UserRecord>,
+    sessions: HashMap<String, String>,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "sessions start only in the user-store contract")
+    )]
+    next_session: u64,
+    fail_reset: Option<String>,
 }
 
 impl UserRecords {
@@ -909,11 +916,23 @@ impl IdentityUserStore for Users {
         credential: PasswordCredential,
     ) -> Result<u64, IdentityError> {
         enter(&self.harness, "users.reset_credential").await?;
-        if let Some(record) = lock(&self.records).by_id.get_mut(user_id) {
+        let mut records = lock(&self.records);
+        if !records.by_id.contains_key(user_id) {
+            return Ok(0);
+        }
+        if let Some(step) = records.fail_reset.take() {
+            return Err(IdentityError::unexpected(format!(
+                "injected {step} failure"
+            )));
+        }
+        let before = records.sessions.len();
+        records.sessions.retain(|_, owner| owner != user_id);
+        let revoked = before - records.sessions.len();
+        if let Some(record) = records.by_id.get_mut(user_id) {
             record.credential = Some(credential);
             record.legacy = None;
         }
-        Ok(0)
+        Ok(u64::try_from(revoked).unwrap_or(u64::MAX))
     }
 
     async fn replace_credential(
@@ -1582,4 +1601,103 @@ pub fn router(_origin: String) -> Router {
         .fallback(handle)
         .layer(axum::extract::DefaultBodyLimit::max(64 << 20))
         .with_state(Arc::new(Harness::new()))
+}
+
+#[cfg(test)]
+mod user_store_contract {
+    //! The harness's user store is the store every identity scenario runs
+    //! through, so it must meet the shared user-store contract itself.
+
+    use super::*;
+    use udibo_oauth2_testing::contract::{
+        Fixture, IdentityUserContractProfile, IdentityUserStoreFixture, ResetStep,
+        run_identity_user_store_contract_tests,
+    };
+
+    struct HarnessStore(Users);
+
+    impl HarnessStore {
+        fn edit(&self, user_id: &str, change: impl FnOnce(&mut UserRecord)) {
+            if let Some(record) = lock(&self.0.records).by_id.get_mut(user_id) {
+                change(record);
+            }
+        }
+    }
+
+    #[async_trait]
+    impl Fixture for HarnessStore {
+        async fn new() -> Self {
+            Self(Users {
+                records: Mutex::new(UserRecords::default()),
+                harness: Weak::new(),
+            })
+        }
+    }
+
+    #[async_trait]
+    impl IdentityUserStoreFixture for HarnessStore {
+        type Store = Users;
+
+        fn identity_user_store(&self) -> &Users {
+            &self.0
+        }
+
+        fn unknown_user_id(&self) -> String {
+            "user-999".to_owned()
+        }
+
+        fn profile(&self, sequence: u8) -> IdentityUserContractProfile<Profile> {
+            let login = format!("user{sequence}");
+            let email = format!("user{sequence}@example.invalid");
+            IdentityUserContractProfile::new(
+                Profile {
+                    login: login.clone(),
+                    email: email.clone(),
+                },
+                login,
+                email,
+            )
+        }
+
+        fn legacy_credentials(&self) -> bool {
+            true
+        }
+
+        async fn remove_credential(&self, user_id: &str) {
+            self.edit(user_id, |record| record.credential = None);
+        }
+
+        async fn set_email(&self, user_id: &str, email: &str) {
+            self.edit(user_id, |record| {
+                record.user.email = email.to_owned();
+                record.verified = false;
+            });
+        }
+
+        async fn is_email_verified(&self, user_id: &str) -> bool {
+            self.0.peek(user_id).2
+        }
+
+        async fn set_legacy_credential(&self, user_id: &str, hash: &str) {
+            self.edit(user_id, |record| record.legacy = Some(hash.to_owned()));
+        }
+
+        async fn start_session(&self, user_id: &str) -> String {
+            let mut records = lock(&self.0.records);
+            records.next_session += 1;
+            let key = format!("session-{}", records.next_session);
+            records.sessions.insert(key.clone(), user_id.to_owned());
+            key
+        }
+
+        async fn is_session_live(&self, session_id: &str) -> bool {
+            lock(&self.0.records).sessions.contains_key(session_id)
+        }
+
+        async fn fail_next_reset(&self, step: ResetStep) {
+            lock(&self.0.records).fail_reset = Some(format!("{step:?}"));
+        }
+    }
+
+    run_identity_user_store_contract_tests!(HarnessStore);
 }

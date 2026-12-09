@@ -186,8 +186,7 @@ function errorJson(error: unknown): Record<string, unknown> {
 
 /** One configured harness: services over fault-injecting stores. */
 class State {
-  readonly users = new Map<string, UserRecord>();
-  nextUser = 0;
+  readonly users = new HarnessUsers();
   readonly locks: MemoryLockoutStore;
   readonly lockout: DefaultAccountLockout;
   readonly rates = new MemoryRateLimitStore();
@@ -237,7 +236,7 @@ class State {
           });
     this.limiter = limiter(config.rate_limit ?? {})!;
     const options: IdentityServiceOptions<HarnessUser> = {
-      users: this.#userStore(),
+      users: this.users.store(harness.hit.bind(harness)),
       clock,
       onEvent: (event) => harness.emit(eventJson(event)),
       sleep: async (ms) => harness.wait(ms),
@@ -365,14 +364,41 @@ class State {
       ),
     };
   }
+}
 
-  #userStore(): IdentityUserStore<HarnessUser> {
-    const users = this.users;
-    const hit = this.harness.hit.bind(this.harness);
+/**
+ * The harness's in-memory user store, the one every identity scenario runs
+ * through. `identity-harness.test.ts` runs the shared user-store contract on
+ * it. Every method passes through its `users.<method>` fault point first.
+ */
+export class HarnessUsers {
+  readonly records: Map<string, UserRecord> = new Map();
+  readonly sessions: Map<string, string> = new Map();
+  failReset?: string;
+  #nextUser = 0;
+  #nextSession = 0;
+
+  /** Records a live session for the user, for the contract's revocation cases. */
+  startSession(userId: string): string {
+    const key = `session-${++this.#nextSession}`;
+    this.sessions.set(key, userId);
+    return key;
+  }
+
+  store(
+    hit: (point: string) => Promise<unknown>,
+  ): IdentityUserStore<HarnessUser> {
+    const users = this.records;
     const find = (
       match: (user: HarnessUser) => boolean,
-    ): HarnessUser | undefined =>
-      [...users.values()].find((record) => match(record.user))?.user;
+    ): HarnessUser | undefined => {
+      const found = [...users.values()].find((record) =>
+        match(record.user),
+      )?.user;
+      return found && { ...found };
+    };
+    const clone = <T>(value: T): T =>
+      value === undefined ? value : structuredClone(value);
     return {
       create: async (profile, credential) => {
         await hit("users.create");
@@ -386,9 +412,14 @@ class State {
         ) {
           throw new IdentityError("identifier_taken");
         }
-        const user = { id: `user-${++this.nextUser}`, login, email };
-        users.set(user.id, { user, credential, legacy: null, verified: false });
-        return user;
+        const user = { id: `user-${++this.#nextUser}`, login, email };
+        users.set(user.id, {
+          user,
+          credential: clone(credential),
+          legacy: null,
+          verified: false,
+        });
+        return { ...user };
       },
       findByIdentifier: async (id) => (
         await hit("users.find_by_identifier"),
@@ -407,32 +438,41 @@ class State {
       ),
       getCredential: async (id) => (
         await hit("users.get_credential"),
-        users.get(id)?.credential
+        clone(users.get(id)?.credential)
       ),
       setCredential: async (id, credential) => {
         await hit("users.set_credential");
         const record = users.get(id);
-        if (record) record.credential = credential;
+        if (record) record.credential = clone(credential);
       },
       resetCredential: async (id, credential) => {
         await hit("users.reset_credential");
         const record = users.get(id);
-        if (record) Object.assign(record, { credential, legacy: null });
-        return 0;
+        if (!record) return 0;
+        if (this.failReset !== undefined) {
+          const step = this.failReset;
+          this.failReset = undefined;
+          throw new Error(`injected ${step} failure`);
+        }
+        let revoked = 0;
+        for (const [key, owner] of this.sessions) {
+          if (owner !== id) continue;
+          this.sessions.delete(key);
+          revoked++;
+        }
+        Object.assign(record, { credential: clone(credential), legacy: null });
+        return revoked;
       },
       replaceCredential: async (id, expected, credential, binding) => {
         await hit("users.replace_credential");
         const record = users.get(id);
-        if (
-          !record ||
-          JSON.stringify(record.credential) !== JSON.stringify(expected)
-        )
+        if (!record || !sameCredential(record.credential, expected))
           return false;
         if (binding?.legacyCredential !== undefined) {
           if (record.legacy !== binding.legacyCredential) return false;
           record.legacy = null;
         }
-        record.credential = credential;
+        record.credential = clone(credential);
         return true;
       },
       markEmailVerified: async (id, email) => {
@@ -452,6 +492,20 @@ class State {
       },
     };
   }
+}
+
+function sameCredential(
+  a: PasswordCredential | undefined,
+  b: PasswordCredential | undefined,
+): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return (
+    a.hash === b.hash &&
+    a.salt === b.salt &&
+    a.params?.algorithm === b.params?.algorithm &&
+    a.params?.iterations === b.params?.iterations &&
+    (a.params === undefined) === (b.params === undefined)
+  );
 }
 
 const lockout = (status: {
@@ -475,7 +529,7 @@ const s = (value: unknown): string => String(value);
 
 const OPS: Record<string, Op> = {
   "users.get": async (state, { id }) => {
-    const record = state.users.get(s(id));
+    const record = state.users.records.get(s(id));
     const credential = record?.credential;
     return {
       has_credential: credential !== undefined,

@@ -26,6 +26,7 @@ url.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+udibo-oauth2-testing = { path = "../udibo-oauth2-testing", default-features = false, features = ["identity"] }
 
 [features]
 default = ["aws-lc-rs"]
