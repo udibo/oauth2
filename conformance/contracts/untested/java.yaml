@@ -14,18 +14,6 @@ ids:
   - authorization-code-service/revoke-returns-false-unknown-code
   - authorization-code-service/revoke-answers-false-code-already
   - authorization-code-service/revoke-claims-saved-code-exactly
-  # client-service: udibo/oauth2#742
-  - client-service/get/returns-undefined-unknown-id
-  - client-service/get/returns-registered-client
-  - client-service/getauthenticated/returns-public-client-without-secret
-  - client-service/getauthenticated/returns-undefined-public-client-presents
-  - client-service/getauthenticated/returns-public-client-presented-secret
-  - client-service/getauthenticated/returns-undefined-confidential-client-no
-  - client-service/getauthenticated/returns-undefined-confidential-client-wrong
-  - client-service/getauthenticated/returns-undefined-placeholder-secret
-  - client-service/getauthenticated/returns-confidential-client-matching-secret
-  - client-service/getuser/resolves-nothing-client-registered-without
-  - client-service/getuser/returns-associated-user-was-registered
   # code-exchange: udibo/oauth2#742
   - code-exchange/claims-code-saves-token-call
   - code-exchange/keeps-codes-resource-token-saves
@@ -340,9 +328,3 @@ ids:
   - token-store/refresh-token-rotation/does-not-count-expired-refresh
   - token-store/refresh-token-rotation/returns-tombstone-token-inside-replay
   - token-store/refresh-token-rotation/judges-rotated-out-token-inside
-  # user-service: udibo/oauth2#742
-  - user-service/get/returns-undefined-unknown-id
-  - user-service/get/returns-user-known-id
-  - user-service/getauthenticated/returns-undefined-unknown-username
-  - user-service/getauthenticated/returns-undefined-wrong-password
-  - user-service/getauthenticated/returns-user-username-password-match
