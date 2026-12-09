@@ -1,3 +1,9 @@
+## [0.121.1](https://github.com/udibo/oauth2/compare/0.121.0...0.121.1) (2026-12-09)
+
+### Bug Fixes
+
+* **identity:** refuse passkey encodings two parsers could read differently ([#985](https://github.com/udibo/oauth2/issues/985)) ([fae1318](https://github.com/udibo/oauth2/commit/fae1318bc5a664d71a0634deacd91161155d5935))
+
 ## [0.121.0](https://github.com/udibo/oauth2/compare/0.120.0...0.121.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
