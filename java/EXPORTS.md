@@ -429,7 +429,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryLockoutStore` | testing.MemoryLockoutStore (udibo-oauth2-testing) | Available |
 | `MemoryLockoutStoreOptions` | the MemoryLockoutStore(Duration ttl, int maxEntries, Clock clock) constructor | Available |
 | `IdentityEvent` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityEventHook` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `IdentityEventHook` | identity.IdentityEventHook (interface; a throw is logged by class name) | Available |
 | `SignInCodeFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `SignInFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `IdentityError` | identity.IdentityException (checked; code(), status(), retryAfter()) | Available |
@@ -512,38 +512,38 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `buildOtpauthUri` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `decodeTotpSecret` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `GeneratedTotpSecret` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `generateTotpCode` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `GenerateTotpCodeOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `generateTotpSecret` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `OtpauthUriOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TotpAlgorithm` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TotpVerification` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `verifyTotpCode` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyTotpCodeOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `GeneratedRecoveryCodes` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `generateRecoveryCodes` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `GenerateRecoveryCodesOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `hashRecoveryCode` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `normalizeRecoveryCode` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RECOVERY_CODE_LENGTH` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RecoveryCodeVerification` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `verifyRecoveryCode` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyRecoveryCodeOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MemoryMfaStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaEnrollmentConfirmation` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaEnrollmentStart` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaEnrollmentStatus` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaTotpOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaTotpRecord` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaVerification` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaVerifyFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MfaVerifyOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `buildOtpauthUri` | identity.Totp.otpauthUri(secret, issuer, accountName[, TotpParams]) | Available |
+| `decodeTotpSecret` | identity.Totp.decodeSecret(base32) | Available |
+| `GeneratedTotpSecret` | identity.GeneratedTotpSecret (secret() copies the bytes, base32() is a Secret) | Available |
+| `generateTotpCode` | identity.Totp.generateCode(secret or key, Instant, TotpParams) | Available |
+| `GenerateTotpCodeOptions` | the Totp.generateCode arguments (TotpParams holds digits, periodSeconds, algorithm) | Available |
+| `generateTotpSecret` | identity.Totp.generateSecret() | Available |
+| `OtpauthUriOptions` | the Totp.otpauthUri arguments | Available |
+| `TotpAlgorithm` | identity.TotpAlgorithm (enum; value() is the TypeScript name) | Available |
+| `TotpVerification` | identity.TotpVerification (record; matchedStep is -1 when invalid) | Available |
+| `verifyTotpCode` | identity.Totp.verify(secret or key, Secret code, Instant[, windows, TotpParams]) | Available |
+| `VerifyTotpCodeOptions` | the Totp.verify arguments | Available |
+| `GeneratedRecoveryCodes` | identity.GeneratedRecoveryCodes (record) | Available |
+| `generateRecoveryCodes` | identity.RecoveryCodes.generate([count]) | Available |
+| `GenerateRecoveryCodesOptions` | the RecoveryCodes.generate(int count) argument | Available |
+| `hashRecoveryCode` | identity.RecoveryCodes.hash(Secret) | Available |
+| `normalizeRecoveryCode` | identity.RecoveryCodes.normalize(code) | Available |
+| `RECOVERY_CODE_LENGTH` | identity.RecoveryCodes.CODE_LENGTH | Available |
+| `RecoveryCodeVerification` | the int RecoveryCodes.verify answers (the index, or -1) | Available |
+| `verifyRecoveryCode` | identity.RecoveryCodes.verify(Secret code, List<String> hashes) | Available |
+| `VerifyRecoveryCodeOptions` | the RecoveryCodes.verify arguments | Available |
+| `MemoryMfaStore` | testing.MemoryMfaStore (udibo-oauth2-testing) | Available |
+| `MfaEnrollmentConfirmation` | identity.MfaEnrollmentConfirmation (record) | Available |
+| `MfaEnrollmentStart` | identity.MfaEnrollmentStart (record) | Available |
+| `MfaEnrollmentStatus` | identity.MfaEnrollmentStatus (enum) | Available |
+| `MfaService` | identity.MfaService | Available |
+| `MfaServiceOptions` | identity.MfaService.builder(store) (totp, windows, recoveryCodeCount, rateLimiter, protectionMode, onEvent, clock) | Available |
+| `MfaStore` | identity.MfaStore (interface; getTotp answers Optional) | Available |
+| `MfaTotpOptions` | identity.TotpParams plus MfaService.Builder.windows | Available |
+| `MfaTotpRecord` | identity.MfaTotpRecord (record) | Available |
+| `MfaVerification` | identity.MfaVerification (sealed: Refused, TotpAccepted, RecoveryAccepted) | Available |
+| `MfaVerifyFailureReason` | identity.MfaVerifyFailureReason (enum) | Available |
+| `MfaVerifyOptions` | the MfaService.verify(userId, code, MfaMethod) argument | Available |
 | `StartEnrollmentOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 
 ## `@udibo/oauth2/identity/passkeys`
@@ -906,8 +906,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runAuthorizationCodeServiceContractTests` | udibo-oauth2-testing: implement testing.contract.AuthorizationCodeServiceContract (JUnit test interface) | Available |
 | `DeviceAuthorizationServiceContractOptions` | DeviceAuthorizationServiceContract.newService(), client(), user(), otherUser() and clock() | Available |
 | `runDeviceAuthorizationServiceContractTests` | udibo-oauth2-testing: implement testing.contract.DeviceAuthorizationServiceContract (JUnit test interface) | Available |
-| `MfaStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runMfaStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `MfaStoreContractOptions` | testing.contract.MfaStoreContract (newStore(), userId(), otherUserId()) | Available |
+| `runMfaStoreContractTests` | implement testing.contract.MfaStoreContract in a JUnit test class | Available |
 | `PasskeyChallengeStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `PasskeyStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runPasskeyChallengeStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
