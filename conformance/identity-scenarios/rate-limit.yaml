@@ -33,16 +33,19 @@ scenarios:
         expect: { ok: { allowed: false, retry_after_ms: 900000 } }
 
   - id: identity.rate_limit.fresh-window
-    title: A new window starts once the old one has elapsed
+    title: A window blocks until the instant it ends, and the next call starts a new one
     configure: { rate_limit: { limit: 1, window_ms: 1000 } }
     steps:
       - <<: *check
         expect: { ok: { allowed: true } }
       - <<: *check
         expect: { ok: { allowed: false } }
-      - clock: { advance_ms: 1001 }
+      - clock: { set_ms: "${start+999}" }
       - <<: *check
-        expect: { ok: { allowed: true, reset_at_ms: "${start+2001}" } }
+        expect: { ok: { allowed: false, retry_after_ms: 1 } }
+      - clock: { set_ms: "${start+1000}" }
+      - <<: *check
+        expect: { ok: { allowed: true, reset_at_ms: "${start+2000}" } }
 
   - id: identity.rate_limit.retry-after-counts-down
     title: Retry-after is the time left in the window
