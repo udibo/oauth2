@@ -1,3 +1,16 @@
+## [0.119.0](https://github.com/udibo/oauth2/compare/0.118.0...0.119.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **bff:** Rust BackchannelLogout.verifier is now Option<Arc<dyn LogoutTokenVerifier>>; BackchannelLogout::new(verifier) is unchanged and BackchannelLogout::default() verifies with the client. TypeScript is not affected.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZeoUuKbrCeFu13Wn2QU
+
+### Features
+
+* **bff:** verify back-channel logout tokens with the client's keys by default ([#954](https://github.com/udibo/oauth2/issues/954)) ([f25bcd4](https://github.com/udibo/oauth2/commit/f25bcd405aec9829dad904b0857e258c84aefb0e))
+
 ## [0.118.0](https://github.com/udibo/oauth2/compare/0.117.1...0.118.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
