@@ -68,6 +68,7 @@ from udibo.oauth2.testing.contract.passkey_store import (
     PasskeyStoreContract,
 )
 from udibo.oauth2.testing.contract.rate_limit_store import RateLimitStoreContract
+from udibo.oauth2.testing.contract.session_store import SessionStoreContract
 from udibo.oauth2.testing.contract.token_exchange import (
     TokenExchangeContract,
     TokenExchangeServices,
@@ -119,6 +120,7 @@ __all__ = [
     "PasskeyStoreContract",
     "RateLimitStoreContract",
     "RevocableSessionServiceContract",
+    "SessionStoreContract",
     "TokenExchangeContract",
     "TokenExchangeServices",
     "TokenFlowStoreContract",
