@@ -410,15 +410,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `VerifyEmailInput` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `VerifyEmailResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `VerifySignInCodeResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `EmailOtpService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `EmailOtpServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MemoryOtpStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `OtpRecord` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `OtpStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RequestedOtp` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RequestOtpOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyOtpOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyOtpResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `EmailOtpService` | identity.EmailOtpService | Available |
+| `EmailOtpServiceOptions` | identity.EmailOtpService.builder(store) (digits, ttl, maxAttempts, rateLimiter, protectionMode, clock) | Available |
+| `MemoryOtpStore` | testing.MemoryOtpStore (udibo-oauth2-testing) | Available |
+| `OtpRecord` | identity.OtpRecord (record; codeHash is a Secret, times are Instants) | Available |
+| `OtpStore` | identity.OtpStore (interface; findActive answers Optional) | Available |
+| `RequestedOtp` | identity.RequestedOtp (record) | Available |
+| `RequestOtpOptions` | the EmailOtpService.request(email, purpose, OtpDelivery) arguments | Available |
+| `VerifyOtpOptions` | the EmailOtpService.verify(email, purpose, Secret code) arguments | Available |
+| `VerifyOtpResult` | identity.VerifyOtpResult (enum; value() is the status) | Available |
 | `DefaultAccountLockout` | identity.DefaultAccountLockout | Available |
 | `AccountLockout` | identity.AccountLockout (interface) | Available |
 | `AccountLockoutOptions` | identity.DefaultAccountLockout.builder(store) (maxAttempts, lockDuration, clock) | Available |
@@ -438,12 +438,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `IdentityErrorStatus` | the int IdentityErrorCode.status() returns | Available |
 | `identityErrorStatus` | IdentityErrorCode.status() | Available |
 | `isIdentityError` | instanceof IdentityException | Available |
-| `MemoryRateLimitStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `DefaultRateLimiter` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RateLimiter` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RateLimiterOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RateLimitResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `RateLimitStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `MemoryRateLimitStore` | identity.MemoryRateLimitStore (services default to it) | Available |
+| `DefaultRateLimiter` | identity.DefaultRateLimiter | Available |
+| `RateLimiter` | identity.RateLimiter (interface) | Available |
+| `RateLimiterOptions` | identity.DefaultRateLimiter.builder(store) (limit, window, clock) | Available |
+| `RateLimitResult` | identity.RateLimitResult (record; retryAfter is a Duration) | Available |
+| `RateLimitStore` | identity.RateLimitStore (interface; increment(key, Duration window, Instant now) answers a RateLimitWindow) | Available |
 | `CaptchaOutcome` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `CaptchaProvider` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `CaptchaVerifyContext` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
@@ -914,10 +914,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runPasskeyStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runTokenFlowStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TokenFlowStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `OtpStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runOtpStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `RateLimitStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runRateLimitStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `OtpStoreContractOptions` | testing.contract.OtpStoreContract (newStore(), clock(), oneActiveCode()) | Available |
+| `runOtpStoreContractTests` | implement testing.contract.OtpStoreContract in a JUnit test class | Available |
+| `RateLimitStoreContractOptions` | testing.contract.RateLimitStoreContract (newStore(), clock(), resetAtTolerance()) | Available |
+| `runRateLimitStoreContractTests` | implement testing.contract.RateLimitStoreContract in a JUnit test class | Available |
 | `LockoutStoreContractOptions` | testing.contract.LockoutStoreContract (newStore(), clock()) | Available |
 | `runLockoutStoreContractTests` | implement testing.contract.LockoutStoreContract in a JUnit test class | Available |
 | `AuthRequestStorageContractOptions` | AuthRequestStorageContract.newStorage(), atomicTake(), clearScope(), independentHandles(), openHandle(), closeHandle() and clock() | Available |
