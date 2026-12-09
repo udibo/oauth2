@@ -2,9 +2,9 @@
 
 Here are the stores identity is built from and the pieces the identity service
 uses: password hashing and policy, the breached-password and CAPTCHA hooks,
-delivery hooks, sign-in link binding, session helpers, errors and events. The
-identity service follows in later releases. Imported password hashes are
-verified by :mod:`udibo.oauth2.identity.migration`.
+delivery hooks, sign-in link binding, session helpers, account lockout, rate
+limiting, errors and events. The identity service follows in later releases.
+Imported password hashes are verified by :mod:`udibo.oauth2.identity.migration`.
 """
 
 from udibo.oauth2.identity.captcha import (
@@ -31,9 +31,15 @@ from udibo.oauth2.identity.events import IdentityEvent, IdentityEventHook
 from udibo.oauth2.identity.hibp import DEFAULT_PWNED_PASSWORDS_URL, breached_password_validator
 from udibo.oauth2.identity.identifier import create_identifier_resolver
 from udibo.oauth2.identity.lockout import (
+    DEFAULT_LOCKOUT_DURATION,
     DEFAULT_LOCKOUT_TTL,
+    DEFAULT_MAX_LOCKOUT_ATTEMPTS,
     DEFAULT_MAX_LOCKOUT_RECORDS,
+    AccountLockout,
+    DefaultAccountLockout,
+    LockoutFailureResult,
     LockoutRecord,
+    LockoutStatus,
     LockoutStore,
     MemoryLockoutStore,
 )
@@ -69,7 +75,16 @@ from udibo.oauth2.identity.password_policy import (
     assert_password_policy,
     check_password_policy,
 )
-from udibo.oauth2.identity.rate_limit import MemoryRateLimitStore, RateLimitStore, RateLimitWindow
+from udibo.oauth2.identity.rate_limit import (
+    DEFAULT_RATE_LIMIT,
+    DEFAULT_RATE_LIMIT_WINDOW,
+    DefaultRateLimiter,
+    MemoryRateLimitStore,
+    RateLimiter,
+    RateLimitResult,
+    RateLimitStore,
+    RateLimitWindow,
+)
 from udibo.oauth2.identity.session import (
     ListableSessionService,
     RevocableSessionService,
@@ -91,19 +106,26 @@ from udibo.oauth2.identity.token_flow import (
 )
 
 __all__ = [
+    "DEFAULT_LOCKOUT_DURATION",
     "DEFAULT_LOCKOUT_TTL",
+    "DEFAULT_MAX_LOCKOUT_ATTEMPTS",
     "DEFAULT_MAX_LOCKOUT_RECORDS",
     "DEFAULT_PBKDF2_ITERATIONS",
     "DEFAULT_PWNED_PASSWORDS_URL",
+    "DEFAULT_RATE_LIMIT",
+    "DEFAULT_RATE_LIMIT_WINDOW",
     "LEGACY_PBKDF2_ITERATIONS",
     "PBKDF2_SHA256",
     "SIGN_IN_LINK_BINDING_PARAM",
+    "AccountLockout",
     "CaptchaOutcome",
     "CaptchaProvider",
     "CaptchaVerifyContext",
     "CaptchaVerifyResult",
     "CodeDeliveryHook",
     "CodeDeliveryMessage",
+    "DefaultAccountLockout",
+    "DefaultRateLimiter",
     "DeliveryHook",
     "DeliveryHooks",
     "DeliveryMessage",
@@ -112,7 +134,9 @@ __all__ = [
     "IdentityEvent",
     "IdentityEventHook",
     "ListableSessionService",
+    "LockoutFailureResult",
     "LockoutRecord",
+    "LockoutStatus",
     "LockoutStore",
     "MemoryLockoutStore",
     "MemoryMfaStore",
@@ -139,8 +163,10 @@ __all__ = [
     "PasswordPolicyResult",
     "PasswordValidator",
     "Pbkdf2PasswordHasher",
+    "RateLimitResult",
     "RateLimitStore",
     "RateLimitWindow",
+    "RateLimiter",
     "RevocableSessionService",
     "SessionSummary",
     "SignInLinkBinding",
