@@ -25,6 +25,7 @@ __all__ = [
     "trim_text",
     "utf8_decode",
     "utf8_encode",
+    "utf16_length",
 ]
 
 MAX_SAFE_INTEGER: Final = 2**53 - 1
@@ -47,6 +48,7 @@ _BASE64_ALPHABET: Final = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0
 _BASE64_VALUES: Final = {char: index for index, char in enumerate(_BASE64_ALPHABET)}
 _ASCII_WHITESPACE: Final = frozenset("\t\n\x0c\r ")
 _SURROGATE: Final = re.compile("[\ud800-\udfff]")
+_ASTRAL: Final = re.compile("[\U00010000-\U0010ffff]")
 
 
 def utf8_decode(data: bytes) -> str:
@@ -61,6 +63,14 @@ def utf8_decode(data: bytes) -> str:
 def utf8_encode(value: str) -> bytes:
     """Encode as the web platform's ``TextEncoder`` does: a lone surrogate becomes U+FFFD."""
     return _SURROGATE.sub("\ufffd", value).encode("utf-8")
+
+
+def utf16_length(value: str) -> int:
+    """Count UTF-16 code units, as JavaScript's ``String.length`` does (rule ``length-units``).
+
+    A code point past U+FFFF counts two; a lone surrogate counts one.
+    """
+    return len(value) + len(_ASTRAL.findall(value))
 
 
 def trim_text(value: str) -> str:
