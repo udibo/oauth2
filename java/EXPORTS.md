@@ -141,9 +141,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
 | `ClientCredentialsGrantOptions` | ClientCredentialsGrant.Builder (clock, resourceIndicators) | Available |
 | `ClientCredentialsGrantServices` | GrantServices | Available |
-| `checkClientTokenSizes` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `CheckClientTokenSizesOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientTokenSizes` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `checkClientTokenSizes` | ClientTokenSizes.check(Client, ClientTokenSizes.Options) | Available |
+| `CheckClientTokenSizesOptions` | ClientTokenSizes.Options.builder(signingKeys, issuer): clock, withoutIdToken, idTokenClaims, accessTokenClaims, subject, audience, scope, maxIdTokenBytes, maxAccessTokenBytes | Available |
+| `ClientTokenSizes` | ClientTokenSizes (record) | Available |
 | `jwtTokenGenerator` | JwtTokenGenerator.builder(SigningKeyProvider, String issuer) | Available |
 | `JwtTokenGeneratorOptions` | JwtTokenGenerator.Builder audience, lifetime (Duration), maxTokenBytes, noMaxTokenBytes, clock and userClaims (UserClaims) | Available |
 | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | JwtTokenGenerator.DEFAULT_MAX_ACCESS_TOKEN_BYTES | Available |
@@ -161,7 +161,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `signJwt` | SigningKey.signJwt(Map payload, Map header) | Available |
 | `StaticSigningKeyProvider` | StaticSigningKeyProvider | Available |
 | `JwtAccessTokenClient` | Client.id(), accessTokenFormat() and accessTokenSignedResponseAlg() | Available |
-| `TokenSize` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `TokenSize` | ClientTokenSizes.TokenSize (record) | Available |
 | `verifyJwt` | SigningKey.verifyJwt(String, Map) and verifyJwt(String, Map, Clock, boolean ignoreExpiration) (Optional) | Available |
 | `VerifyJwtOptions` | SigningKey.verifyJwt(String, Map, Clock, boolean ignoreExpiration) | Available |
 | `RefreshTokenGrant` | RefreshTokenGrant | Available |
