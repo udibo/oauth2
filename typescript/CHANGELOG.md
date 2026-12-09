@@ -1,3 +1,16 @@
+## [0.118.0](https://github.com/udibo/oauth2/compare/0.117.1...0.118.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **client:** DirectClient with explicit authorization or device authorization endpoints needs endpoints.jwks or idTokenKeys plus expectedIssuer; HonoBff refuses a client that cannot verify ID tokens.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZeoUuKbrCeFu13Wn2QU
+
+### Bug Fixes
+
+* **client:** verify ID token signatures in DirectClient and HonoBff ([#940](https://github.com/udibo/oauth2/issues/940)) ([7b601a2](https://github.com/udibo/oauth2/commit/7b601a2fcd61564b59058c9e1c5119d7a4c47781))
+
 ## [0.117.1](https://github.com/udibo/oauth2/compare/0.117.0...0.117.1) (2026-12-09)
 
 ### Bug Fixes
