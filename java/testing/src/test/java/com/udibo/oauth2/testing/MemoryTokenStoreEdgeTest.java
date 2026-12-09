@@ -50,6 +50,17 @@ class MemoryTokenStoreEdgeTest {
   }
 
   @Test
+  void revokingAnAccessTokenEndsTheRefreshTokenIssuedWithIt() {
+    RefreshToken<App, Person> paired = store.saveRefreshToken(refresh("f9"));
+    RefreshToken<App, Person> other = store.saveRefreshToken(refresh("f10"));
+    assertTrue(store.revoke(paired.token().accessToken().expose(), TokenTypeHint.ACCESS_TOKEN));
+    assertNull(store.getRefreshToken(paired.refreshToken().expose()));
+    assertNotNull(store.getRevokedRefreshToken(paired.refreshToken().expose()));
+    assertNotNull(store.getRefreshToken(other.refreshToken().expose()));
+    assertFalse(store.revoke(paired.token().accessToken().expose(), TokenTypeHint.ACCESS_TOKEN));
+  }
+
+  @Test
   void refusesToRotateAnUnknownEndedOrRevokedToken() {
     RefreshToken<App, Person> unknown = refresh("f0");
     assertNull(store.rotate(unknown, refresh("f0")));

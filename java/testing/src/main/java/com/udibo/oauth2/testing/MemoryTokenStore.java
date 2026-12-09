@@ -241,10 +241,23 @@ public final class MemoryTokenStore<C extends Client, U extends User>
   public boolean revoke(String value, TokenTypeHint tokenType) {
     synchronized (lock) {
       return switch (tokenType) {
-        case ACCESS_TOKEN -> accessTokens.remove(value) != null;
+        case ACCESS_TOKEN -> endAccess(value);
         case REFRESH_TOKEN -> endRefresh(value, null);
       };
     }
+  }
+
+  /** Ends a live access token and the refresh token issued with it, as the other ports do. */
+  private boolean endAccess(String value) {
+    if (accessTokens.remove(value) == null) {
+      return false;
+    }
+    for (RefreshEntry<C, U> entry : refreshTokens.values()) {
+      if (entry.live && value.equals(entry.record.token().accessToken().expose())) {
+        entry.live = false;
+      }
+    }
+    return true;
   }
 
   /** Ends a live refresh token and its access token; {@code rotatedAt} stamps a rotation. */
