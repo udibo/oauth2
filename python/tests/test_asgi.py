@@ -69,6 +69,10 @@ async def test_reads_the_request_with_its_whole_body() -> None:
             {"raw_path": None, "root_path": "/auth", "path": "/token", "query_string": b""},
             "https://login.example.com/auth/token",
         ),
+        (
+            {"raw_path": None, "path": "/a/b%2F?#c d\u00e9", "query_string": b""},
+            "https://login.example.com/a/b%252F%3F%23c%20d%C3%A9",
+        ),
     ],
 )
 async def test_rebuilds_the_url(overrides: dict[str, Any], url: str) -> None:
@@ -332,3 +336,8 @@ async def test_middleware_passes_an_unclaimed_path_whatever_its_declared_length(
         downstream, _only_token, claims=lambda p: p == "/token", max_body_bytes=10
     )(scope, wire.receive, wire.send)
     assert downstream.bodies == [b"take"]
+
+
+async def test_refuses_a_decoded_path_that_is_not_utf8() -> None:
+    with pytest.raises(MalformedRequestError, match="UTF-8"):
+        await request_from_asgi(_scope(raw_path=None, path="/a\ud800"), _Wire().receive)

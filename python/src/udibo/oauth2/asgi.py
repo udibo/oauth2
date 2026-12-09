@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any, Final, TypeAlias
+from urllib.parse import quote
 
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.defaults import DEFAULT_MAX_REQUEST_BODY_BYTES
@@ -51,6 +52,7 @@ _BAD_REQUEST: Final = Response(
     headers=(("content-type", "text/plain;charset=UTF-8"),),
     body=b"malformed request",
 )
+_SAFE_PATH: Final = "/!$&'()*+,;=:@-._~"
 _HOST: Final = re.compile(r"(?:[A-Za-z0-9\-._~!$&'()*+,;=%]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?")
 
 
@@ -99,6 +101,12 @@ def _path(scope: Scope) -> str:
         root, path = str(scope.get("root_path", "")), str(scope.get("path", "/"))
         if root and not path.startswith(root):
             path = root + path
+        # Without raw_path the server hands over the decoded path; encode it
+        # again, as the WSGI adapter does, so "%2F" or "?" cannot change meaning.
+        try:
+            path = quote(path.encode("utf-8"), safe=_SAFE_PATH)
+        except UnicodeEncodeError as error:
+            raise MalformedRequestError("the request path is not valid UTF-8") from error
     if not path.startswith("/"):
         raise MalformedRequestError("the request target is not an origin-form path")
     return path

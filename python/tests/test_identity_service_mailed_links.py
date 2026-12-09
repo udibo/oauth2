@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -35,6 +35,7 @@ from udibo.oauth2.identity.events import (
     SignInLinkConsumedEvent,
     SignInLinkFailedEvent,
 )
+from udibo.oauth2.secret import Secret
 
 from ._identity_service import (
     MemoryUserStore,
@@ -300,3 +301,18 @@ async def test_still_redeems_a_token_minted_without_an_address() -> None:
     assert await m.service.consume_sign_in_link(sign_in_token) == SignInLinkConsumed(user.id)
     assert await m.service.reset_password(token=reset_token, password="newpassword1") == user.id
     assert await m.service.unlock_account(unlock_token) == AccountUnlocked(user.id)
+
+
+def test_delivery_message_repr_leaves_out_the_token_link_and_binding() -> None:
+    message = DeliveryMessage(
+        to="ada@example.com",
+        token=Secret("secret-token"),
+        subject="user-1",
+        expires_at=datetime(2026, 1, 1, tzinfo=UTC),
+        url="https://app.example/reset?token=secret-token",
+        binding="secret-binding",
+    )
+    shown = repr(message)
+    assert "secret" not in shown
+    assert "user-1" in shown
+    assert message.url == "https://app.example/reset?token=secret-token"

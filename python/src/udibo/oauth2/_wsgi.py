@@ -14,10 +14,10 @@ from urllib.parse import quote
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.asgi import (
     _HOST,  # pyright: ignore[reportPrivateUsage]
+    _SAFE_PATH,  # pyright: ignore[reportPrivateUsage]
     MalformedRequestError,
 )
 
-_SAFE_PATH: Final = "/!$&'()*+,;=:@-._~"
 _BODY_HEADERS: Final = {"CONTENT_TYPE": "content-type", "CONTENT_LENGTH": "content-length"}
 
 

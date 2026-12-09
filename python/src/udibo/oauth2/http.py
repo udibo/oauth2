@@ -53,6 +53,25 @@ def normalize_headers(headers: HeadersInput, /) -> Headers:
     return tuple(normalized)
 
 
+_SENSITIVE_HEADERS: Final = frozenset(
+    {
+        "authorization",
+        "proxy-authorization",
+        "cookie",
+        "set-cookie",
+        "dpop",
+        "x-admin-token",
+    }
+)
+
+
+def _redacted(headers: Headers, /) -> Headers:
+    """Return ``headers`` with credential-bearing values shown as ``[REDACTED]``."""
+    return tuple(
+        (name, "[REDACTED]" if name in _SENSITIVE_HEADERS else value) for name, value in headers
+    )
+
+
 class _HeaderAccess:
     __slots__ = ()
     headers: Headers
@@ -77,9 +96,13 @@ class _HeaderAccess:
         return tuple(value for header, value in self.headers if header == key)
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class Request(_HeaderAccess):
-    """An HTTP request: method, absolute URL, headers and the whole body."""
+    """An HTTP request: method, absolute URL, headers and the whole body.
+
+    The ``repr`` shows credential headers (``authorization``, ``cookie``,
+    ``dpop`` and the like) as ``[REDACTED]`` and leaves out the body.
+    """
 
     method: str
     url: str
@@ -104,10 +127,21 @@ class Request(_HeaderAccess):
         object.__setattr__(self, "headers", normalize_headers(self.headers))
         object.__setattr__(self, "body", bytes(self.body))
 
+    def __repr__(self) -> str:
+        """Show the method, URL and headers, with credential values redacted."""
+        return (
+            f"Request(method={self.method!r}, url={self.url!r}, "
+            f"headers={_redacted(self.headers)!r})"
+        )
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class Response(_HeaderAccess):
-    """An HTTP response: status, headers and the whole body."""
+    """An HTTP response: status, headers and the whole body.
+
+    The ``repr`` shows credential headers (``set-cookie`` and the like) as
+    ``[REDACTED]`` and leaves out the body.
+    """
 
     status: int
     headers: Headers = ()
@@ -124,6 +158,10 @@ class Response(_HeaderAccess):
             raise ValueError(f"{self.status!r} is not an HTTP status")
         object.__setattr__(self, "headers", normalize_headers(self.headers))
         object.__setattr__(self, "body", bytes(self.body))
+
+    def __repr__(self) -> str:
+        """Show the status and headers, with credential values redacted."""
+        return f"Response(status={self.status!r}, headers={_redacted(self.headers)!r})"
 
     @property
     def ok(self) -> bool:

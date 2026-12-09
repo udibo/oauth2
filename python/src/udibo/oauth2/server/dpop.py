@@ -43,6 +43,8 @@ DPOP_SIGNING_ALGORITHMS: Final = ("ES256",)
 """The proof algorithms a DPoP proof may use (``dpop_signing_alg_values_supported``)."""
 
 _PRUNE_INTERVAL: Final = timedelta(seconds=1)
+_MAX_REPLAY_ENTRIES: Final = 100_000
+
 _MAX_WINDOW: Final = timedelta(days=1)
 _MAX_PROOF_BYTES: Final = 8 * 1024
 _MAX_JTI_LENGTH: Final = 256
@@ -69,29 +71,61 @@ class MemoryDpopReplayStore:
 
     Each instance keeps its own record, so a multi-instance deployment needs a
     shared :class:`DpopReplayStore`.
+
+    The record holds at most ``max_entries`` unexpired keys. When it is full,
+    ``spend`` answers ``False``, so new proofs are refused until spent keys
+    expire: a flood of proofs cannot grow memory without bound, and the store
+    never forgets a key early to make room.
     """
 
-    __slots__ = ("_clock", "_next_prune", "_spent")
+    __slots__ = ("_clock", "_max_entries", "_next_prune", "_spent")
 
-    def __init__(self, *, clock: Clock = SYSTEM_CLOCK) -> None:
-        """Create an empty store; ``clock`` decides when spent keys expire."""
+    def __init__(
+        self, *, clock: Clock = SYSTEM_CLOCK, max_entries: int = _MAX_REPLAY_ENTRIES
+    ) -> None:
+        """Create an empty store.
+
+        Args:
+            clock: Decides when spent keys expire.
+            max_entries: How many unexpired keys the store holds before it
+                refuses new proofs.
+
+        Raises:
+            ValueError: When ``max_entries`` is not a positive integer.
+
+        """
+        if type(max_entries) is not int or max_entries < 1:
+            raise ValueError(f"max_entries must be a positive integer, got {max_entries!r}")
         self._clock = clock
+        self._max_entries = max_entries
         self._spent: dict[str, datetime] = {}
         self._next_prune: datetime | None = None
 
     async def spend(self, key: str, expires_at: datetime, /) -> bool:
-        """Record ``key`` as spent until ``expires_at``; ``False`` when it already was."""
+        """Record ``key`` as spent until ``expires_at``.
+
+        Returns:
+            ``False`` when ``key`` already was spent, or when the store is full.
+
+        """
         now = self._clock.now()
         if self._next_prune is None or now >= self._next_prune:
             self._next_prune = now + _PRUNE_INTERVAL
-            for spent, spent_until in list(self._spent.items()):
-                if spent_until <= now:
-                    del self._spent[spent]
+            self._prune(now)
         until = self._spent.get(key)
         if until is not None and until > now:
             return False
+        if until is None and len(self._spent) >= self._max_entries:
+            self._prune(now)
+            if len(self._spent) >= self._max_entries:
+                return False
         self._spent[key] = expires_at
         return True
+
+    def _prune(self, now: datetime, /) -> None:
+        for spent, spent_until in list(self._spent.items()):
+            if spent_until <= now:
+                del self._spent[spent]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
