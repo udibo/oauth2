@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -478,7 +480,25 @@ public final class AuthorizationServer<
         throw OAuth2Exception.of(ErrorCode.Standard.UNSUPPORTED_GRANT_TYPE, "invalid grant_type");
       }
       S services = context.services();
-      TokenRequest tokenRequest = new TokenRequest(request, body, null);
+      // The grant prepares the ID token before it saves anything, so a failure there leaves the
+      // code, device code or refresh token usable; the prepared token is used only when the saved
+      // token still has the same basis.
+      AtomicReference<@Nullable PreparedIdToken> prepared = new AtomicReference<>();
+      Grant<C, U, ? super S> issuing = grant;
+      TokenRequest tokenRequest =
+          new TokenRequest(
+              request,
+              body,
+              grant.issuesIdToken()
+                  ? token -> {
+                    prepared.set(null);
+                    @SuppressWarnings("unchecked")
+                    Token<C, U> typed = (Token<C, U>) token;
+                    prepared.set(
+                        new PreparedIdToken(
+                            idTokenBasis(typed), responseIdToken(issuing, typed, context)));
+                  }
+                  : null);
       AuthenticatedClient<C> client = grant.authenticateClient(tokenRequest, services);
       if (!client.client().grants().contains(GrantType.parse(grant.grantType()))) {
         throw OAuth2Exception.of(
@@ -491,10 +511,11 @@ public final class AuthorizationServer<
       assertBound(issued, client.client(), binding, services);
       String idToken = null;
       if (grant.issuesIdToken()) {
+        PreparedIdToken ready = prepared.get();
         idToken =
-            grant.grantType().equals(GrantType.Standard.REFRESH_TOKEN.value())
-                ? refreshedIdToken(issued.token(), context)
-                : idToken(issued.token(), context);
+            ready != null && ready.basis().equals(idTokenBasis(issued.token()))
+                ? ready.idToken()
+                : responseIdToken(grant, issued.token(), context);
       }
       byte[] json =
           Json.write(tokenResponse(issued, grant.issuedTokenType(), idToken))
@@ -509,6 +530,29 @@ public final class AuthorizationServer<
     } catch (Exception e) {
       return clientAuthErrorResponse(request, OAuth2Exception.from(e));
     }
+  }
+
+  /** An ID token built before the grant saved its token, and what it was built from. */
+  private record PreparedIdToken(List<@Nullable Object> basis, @Nullable String idToken) {}
+
+  /** What an ID token is built from: a token with the same basis gets the same ID token. */
+  private static List<@Nullable Object> idTokenBasis(Token<?, ?> token) {
+    Scope scope = token.scope();
+    return Arrays.asList(
+        token.client().id(),
+        token.user() == null ? null : token.user().id(),
+        scope == null ? null : scope.tokens().stream().sorted().toList(),
+        token.nonce(),
+        token.authenticationContext(),
+        token.actor());
+  }
+
+  private @Nullable String responseIdToken(
+      Grant<C, U, ? super S> grant, Token<C, U> token, AuthorizationServerContext<S> context)
+      throws Exception {
+    return grant.grantType().equals(GrantType.Standard.REFRESH_TOKEN.value())
+        ? refreshedIdToken(token, context)
+        : idToken(token, context);
   }
 
   /**
