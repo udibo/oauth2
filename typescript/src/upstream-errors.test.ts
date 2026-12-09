@@ -241,6 +241,8 @@ describe("every client operation marks the errors it builds", () => {
         introspection: "https://upstream.example/introspect",
         deviceAuthorization: "https://upstream.example/device",
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       refreshTokenStorage: new MemoryRefreshTokenStorage(),
       authRequestStorage: new MemoryAuthRequestStorage(),
       fetch: async () => respond(),

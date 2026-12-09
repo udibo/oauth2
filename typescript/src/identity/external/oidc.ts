@@ -7,7 +7,11 @@
 
 import { Secret, type SecretInput } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
-import { DirectClient } from "../../client/direct-client.ts";
+import {
+  DirectClient,
+  type DirectClientOptions,
+} from "../../client/direct-client.ts";
+import { ID_TOKEN_VERIFIED_BY_CALLER } from "../../client/_id-token.ts";
 import type { DiscoveryCache } from "../../client/discovery-cache.ts";
 import { MemoryAuthRequestStorage } from "../../client/storage.ts";
 import { isOAuth2Error } from "../../errors.ts";
@@ -179,7 +183,8 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
     fetch: fetchImpl,
     authRequestStorage,
     discoveryCache: options.discoveryCache,
-  });
+    [ID_TOKEN_VERIFIED_BY_CALLER]: true,
+  } as DirectClientOptions);
 
   async function discover(): Promise<AuthorizationServerMetadata> {
     let meta: AuthorizationServerMetadata;

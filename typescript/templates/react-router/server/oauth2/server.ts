@@ -273,6 +273,8 @@ const oauthClient = new DirectClient({
     token: `${config.origin}/oauth2/token`,
     revocation: `${config.origin}/oauth2/revoke`,
   },
+  idTokenKeys: { keys: [] },
+  expectedIssuer: config.origin,
   fetch: localAuthServerFetch(authServer),
 });
 

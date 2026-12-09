@@ -778,7 +778,6 @@ const client = new DirectClient({
   clientId: "my-service",
   clientSecret: process.env.CLIENT_SECRET!,
   endpoints: {
-    authorization: "https://auth.example.com/oauth2/authorize",
     token: "https://auth.example.com/oauth2/token",
     revocation: "https://auth.example.com/oauth2/revoke",
   },

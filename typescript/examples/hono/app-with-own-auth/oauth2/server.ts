@@ -495,6 +495,8 @@ const oauthClient = new DirectClient({
     token: `${issuer}/oauth2/token`,
     revocation: `${issuer}/oauth2/revoke`,
   },
+  idTokenKeys: { keys: [] },
+  expectedIssuer: issuer,
   fetch: localAuthServerFetch(authServer),
 });
 

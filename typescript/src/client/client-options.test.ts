@@ -39,6 +39,8 @@ describe("tokenEndpointAuthMethod", () => {
         introspection: INTROSPECT_URL,
         deviceAuthorization: DEVICE_URL,
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       fetch,
       tokenStorage: new MemoryTokenStorage(),
       refreshTokenStorage: new MemoryRefreshTokenStorage(),

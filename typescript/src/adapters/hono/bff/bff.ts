@@ -79,6 +79,7 @@ import {
 } from "../../../errors.ts";
 import type { User } from "../../../models/user.ts";
 import { withTake } from "../../../client/_auth-request-storage.ts";
+import { CLIENTS_WITH_ID_TOKEN_KEYS } from "../../../client/_id-token.ts";
 import { Scope } from "../../../models/scope.ts";
 import { defaultFetch } from "../../../utils/_default-fetch.ts";
 import { inboundRequestWithHeaders } from "../../../utils/_inbound-request.ts";
@@ -1523,6 +1524,11 @@ export class HonoBff {
         "HonoBff needs a client without the `dpop` option: the browser never holds the BFF's tokens, so the session cookie already constrains who can use them, and the BFF sends its tokens as bearer tokens.",
       );
     }
+    if (!CLIENTS_WITH_ID_TOKEN_KEYS.has(options.client)) {
+      throw new TypeError(
+        "HonoBff signs users in with ID tokens, which must be verified: build its client with `issuer`, or with `endpoints.jwks` or `idTokenKeys` and `expectedIssuer`.",
+      );
+    }
     this.#options = options;
     this.#client = options.client;
     this.#store = options.sessionStore;
@@ -2602,6 +2608,7 @@ export class HonoBff {
     try {
       const result = await this.#client.exchangeRefreshToken(refreshToken, {
         origin,
+        ...(data.tokens?.idToken ? { idToken: data.tokens.idToken } : {}),
       });
       const earlierIdToken = data.tokens?.idToken;
       const refreshed: SessionData = {

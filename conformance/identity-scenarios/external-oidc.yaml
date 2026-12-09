@@ -485,7 +485,7 @@ scenarios:
               id_token: { $signed: { claims: { <<: *claims, aud: other-client } } }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
-        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
 
   - id: identity.external_oidc.id-token-from-another-issuer
     title: An ID token from another issuer is a provider error
@@ -500,7 +500,7 @@ scenarios:
               id_token: { $signed: { claims: { <<: *claims, iss: https://other.test } } }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
-        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
 
   - id: identity.external_oidc.id-token-expired
     title: An expired ID token is a provider error
@@ -515,7 +515,7 @@ scenarios:
               id_token: { $signed: { claims: { <<: *claims, iat: "${now_s-7200}", exp: "${now_s-3600}" } } }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
-        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
 
   - id: identity.external_oidc.audience-list-needs-azp
     title: An ID token for several audiences must name this client as its authorized party
