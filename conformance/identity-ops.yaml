@@ -18,7 +18,8 @@ complete_languages: [typescript, rust, go, python]
 # skip because they call one. Change the numbers in the same change as the
 # pending entries; they only ever go down. A port's tracking issue carries
 # its numbers, and a port is not at parity while either is above zero.
-pending_ceiling: {}
+pending_ceiling:
+  java: { ops: 3, scenarios: 85 }
 ops:
   users.get:
     summary: >-
@@ -27,7 +28,7 @@ ops:
       no fault.
     args: [id]
     result: [has_credential, credential_params, legacy, verified]
-    exports: { typescript: [], rust: [], go: [], python: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [] }
   users.seed:
     summary: >-
       Add an account with no password credential (one made through a
@@ -35,7 +36,7 @@ ops:
       calls no library export and trips no fault.
     args: [login, email]
     result: [user_id]
-    exports: { typescript: [], rust: [], go: [], python: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [] }
   users.import:
     summary: >-
       Add an account carrying only an imported password hash from another
@@ -43,7 +44,7 @@ ops:
       own user store.
     args: [login, email, legacy]
     result: [user_id]
-    exports: { typescript: [], rust: [], go: [], python: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [] }
   sign_up:
     exact_events: true
     summary: Create an account with a password.
@@ -54,6 +55,7 @@ ops:
       rust: [IdentityService::sign_up]
       go: [Service.SignUp]
       python: [IdentityService.sign_up]
+      java: [IdentityService.signUp]
   sign_in:
     exact_events: true
     summary: Check an identifier and password.
@@ -64,6 +66,7 @@ ops:
       rust: [IdentityService::sign_in]
       go: [Service.SignIn]
       python: [IdentityService.sign_in]
+      java: [IdentityService.signIn]
   reset_sign_in_throttle:
     summary: Clear the sign-in rate-limit window for an identifier.
     args: [identifier]
@@ -73,6 +76,7 @@ ops:
       rust: [IdentityService::reset_sign_in_throttle]
       go: [Service.ResetSignInThrottle]
       python: [IdentityService.reset_sign_in_throttle]
+      java: [IdentityService.resetSignInThrottle]
   lockout.reserve:
     summary: Count one attempt before its password is checked.
     args: [user]
@@ -82,6 +86,7 @@ ops:
       rust: [DefaultAccountLockout::reserve_attempt]
       go: [AccountLockout.ReserveAttempt]
       python: [DefaultAccountLockout.reserve_attempt]
+      java: [DefaultAccountLockout.reserveAttempt]
   lockout.release:
     summary: Take back one reserved attempt whose password was never checked.
     args: [user]
@@ -91,6 +96,7 @@ ops:
       rust: [DefaultAccountLockout::release_attempt]
       go: [AccountLockout.ReleaseAttempt]
       python: [DefaultAccountLockout.release_attempt]
+      java: [DefaultAccountLockout.releaseAttempt]
   lockout.reset:
     summary: Clear an account's failures and lock.
     args: [user]
@@ -100,6 +106,7 @@ ops:
       rust: [DefaultAccountLockout::reset]
       go: [AccountLockout.Reset]
       python: [DefaultAccountLockout.reset]
+      java: [DefaultAccountLockout.reset]
   lockout.status:
     summary: Read an account's lock state without counting an attempt.
     args: [user]
@@ -109,6 +116,7 @@ ops:
       rust: [DefaultAccountLockout::status]
       go: [AccountLockout.Status]
       python: [DefaultAccountLockout.status]
+      java: [DefaultAccountLockout.status]
   lockout_store.increment:
     summary: Count a failure in the memory lockout store at an explicit time.
     args: [user, at_ms]
@@ -118,6 +126,7 @@ ops:
       rust: [MemoryLockoutStore::increment]
       go: [MemoryLockoutStore.Increment]
       python: [MemoryLockoutStore.increment]
+      java: [MemoryLockoutStore.increment]
   lockout_store.get:
     summary: Read the memory lockout store at an explicit time; null when absent.
     args: [user, at_ms]
@@ -128,6 +137,7 @@ ops:
       rust: [MemoryLockoutStore::get]
       go: [MemoryLockoutStore.Get]
       python: [MemoryLockoutStore.get]
+      java: [MemoryLockoutStore.get]
   lockout_store.size:
     summary: How many records the memory lockout store holds.
     args: []
@@ -137,6 +147,7 @@ ops:
       rust: [MemoryLockoutStore::len]
       go: [MemoryLockoutStore.Len]
       python: [MemoryLockoutStore.__len__]
+      java: [MemoryLockoutStore.size]
   rate.check:
     summary: Count one attempt for a key and report whether it is allowed.
     args: [key]
@@ -146,6 +157,7 @@ ops:
       rust: [DefaultRateLimiter::check]
       go: [RateLimiter.Check]
       python: [DefaultRateLimiter.check]
+      java: [DefaultRateLimiter.check]
   rate.reset:
     summary: Clear a key's window.
     args: [key]
@@ -155,6 +167,7 @@ ops:
       rust: [DefaultRateLimiter::reset]
       go: [RateLimiter.Reset]
       python: [DefaultRateLimiter.reset]
+      java: [DefaultRateLimiter.reset]
   rate_store.increment:
     summary: Count an attempt in the memory rate-limit store at an explicit time.
     args: [key, window_ms, at_ms]
@@ -164,6 +177,7 @@ ops:
       rust: [MemoryRateLimitStore::increment]
       go: [MemoryRateLimitStore.Increment]
       python: [MemoryRateLimitStore.increment]
+      java: [MemoryRateLimitStore.increment]
   rate_store.size:
     summary: How many windows the memory rate-limit store holds.
     args: []
@@ -173,6 +187,7 @@ ops:
       rust: [MemoryRateLimitStore::len]
       go: [MemoryRateLimitStore.Len]
       python: [MemoryRateLimitStore.__len__]
+      java: [MemoryRateLimitStore.size]
   mfa_store.activate:
     summary: Store an active TOTP secret directly, through set-pending then activate, with a last used step.
     args: [user, secret, step]
@@ -182,6 +197,7 @@ ops:
       rust: [MemoryMfaStore::set_pending_totp, MemoryMfaStore::activate_totp]
       go: [MemoryMFAStore.SetPendingTOTP, MemoryMFAStore.ActivateTOTP]
       python: [MemoryMfaStore.set_pending_totp, MemoryMfaStore.activate_totp]
+      java: [MemoryMfaStore.setPendingTotp, MemoryMfaStore.activateTotp]
   mfa.start_enrollment:
     exact_events: true
     summary: Start TOTP enrollment; the secret stays pending until confirmed.
@@ -192,6 +208,7 @@ ops:
       rust: [MfaService::start_enrollment]
       go: [MFAService.StartEnrollment]
       python: [MfaService.start_enrollment]
+      java: [MfaService.startEnrollment]
   mfa.confirm_enrollment:
     exact_events: true
     summary: Confirm the pending secret with a code and issue recovery codes.
@@ -202,6 +219,7 @@ ops:
       rust: [MfaService::confirm_enrollment]
       go: [MFAService.ConfirmEnrollment]
       python: [MfaService.confirm_enrollment]
+      java: [MfaService.confirmEnrollment]
   mfa.verify:
     exact_events: true
     summary: Check a TOTP or recovery code; method is null, totp or recovery.
@@ -212,6 +230,7 @@ ops:
       rust: [MfaService::verify]
       go: [MFAService.Verify]
       python: [MfaService.verify]
+      java: [MfaService.verify]
   mfa.regenerate_recovery_codes:
     exact_events: true
     summary: Replace every recovery code.
@@ -222,6 +241,7 @@ ops:
       rust: [MfaService::regenerate_recovery_codes]
       go: [MFAService.RegenerateRecoveryCodes]
       python: [MfaService.regenerate_recovery_codes]
+      java: [MfaService.regenerateRecoveryCodes]
   mfa.disable:
     exact_events: true
     summary: Remove TOTP and recovery codes.
@@ -232,6 +252,7 @@ ops:
       rust: [MfaService::disable]
       go: [MFAService.Disable]
       python: [MfaService.disable]
+      java: [MfaService.disable]
   mfa.status:
     summary: none, pending or active.
     args: [user]
@@ -241,6 +262,7 @@ ops:
       rust: [MfaService::enrollment_status]
       go: [MFAService.Status]
       python: [MfaService.enrollment_status]
+      java: [MfaService.enrollmentStatus]
   request_password_reset:
     exact_events: true
     exact_outbox: true
@@ -254,6 +276,7 @@ ops:
       rust: [IdentityService::request_password_reset]
       go: [Service.RequestPasswordReset]
       python: [IdentityService.request_password_reset]
+      java: [IdentityService.requestPasswordReset]
   reset_password:
     exact_events: true
     exact_outbox: true
@@ -265,6 +288,7 @@ ops:
       rust: [IdentityService::reset_password]
       go: [Service.ResetPassword]
       python: [IdentityService.reset_password]
+      java: [IdentityService.resetPassword]
   request_email_verification:
     exact_events: true
     exact_outbox: true
@@ -276,6 +300,7 @@ ops:
       rust: [IdentityService::request_email_verification]
       go: [Service.RequestEmailVerification]
       python: [IdentityService.request_email_verification]
+      java: [IdentityService.requestEmailVerification]
   verify_email:
     exact_events: true
     exact_outbox: true
@@ -295,6 +320,7 @@ ops:
       rust: [IdentityService::verify_email]
       go: [Service.VerifyEmail]
       python: [IdentityService.verify_email]
+      java: [IdentityService.verifyEmail]
   request_account_unlock:
     exact_events: true
     exact_outbox: true
@@ -306,6 +332,7 @@ ops:
       rust: [IdentityService::request_account_unlock]
       go: [Service.RequestAccountUnlock]
       python: [IdentityService.request_account_unlock]
+      java: [IdentityService.requestAccountUnlock]
   unlock_account:
     exact_events: true
     exact_outbox: true
@@ -321,6 +348,7 @@ ops:
       rust: [IdentityService::unlock_account]
       go: [Service.UnlockAccount]
       python: [IdentityService.unlock_account]
+      java: [IdentityService.unlockAccount]
   request_sign_in_link:
     exact_events: true
     exact_outbox: true
@@ -335,6 +363,7 @@ ops:
       rust: [IdentityService::request_sign_in_link]
       go: [Service.RequestSignInLink]
       python: [IdentityService.request_sign_in_link]
+      java: [IdentityService.requestSignInLink]
   consume_sign_in_link:
     exact_events: true
     exact_outbox: true
@@ -353,6 +382,7 @@ ops:
       rust: [IdentityService::consume_sign_in_link]
       go: [Service.ConsumeSignInLink]
       python: [IdentityService.consume_sign_in_link]
+      java: [IdentityService.consumeSignInLink]
   request_sign_in_code:
     exact_events: true
     exact_outbox: true
@@ -366,6 +396,7 @@ ops:
       rust: [IdentityService::request_sign_in_code]
       go: [Service.RequestSignInCode]
       python: [IdentityService.request_sign_in_code]
+      java: [IdentityService.requestSignInCode]
   verify_sign_in_code:
     exact_events: true
     exact_outbox: true
@@ -382,6 +413,7 @@ ops:
       rust: [IdentityService::verify_sign_in_code]
       go: [Service.VerifySignInCode]
       python: [IdentityService.verify_sign_in_code]
+      java: [IdentityService.verifySignInCode]
   external.start:
     exact_events: true
     exact_upstream: true
@@ -399,6 +431,7 @@ ops:
       rust: [ExternalAuthFlow::start]
       go: [Flow.Start]
       python: [ExternalAuthFlow.start]
+    pending: { java: "The Java port has no external sign-in connectors yet (#747)." }
   external.finish:
     exact_events: true
     exact_upstream: true
@@ -414,6 +447,7 @@ ops:
       rust: [ExternalAuthFlow::finish]
       go: [Flow.Finish]
       python: [ExternalAuthFlow.finish]
+    pending: { java: "The Java port has no external sign-in connectors yet (#747)." }
   external.alter_transient:
     summary: >-
       Change fields of a stored transient, as an app's own storage could, and
@@ -423,6 +457,7 @@ ops:
     args: [transient, set]
     result: [transient]
     exports: { typescript: [], rust: [], go: [], python: [] }
+    pending: { java: "The Java port has no external sign-in connectors yet (#747)." }
 
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without
