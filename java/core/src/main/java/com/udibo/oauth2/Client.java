@@ -92,6 +92,16 @@ public interface Client {
   }
 
   /**
+   * The algorithm this client's ID tokens are signed with, or {@code null}, the default, for the
+   * signing key provider's default key. The provider must hold a current key for it.
+   *
+   * @return the algorithm, or {@code null}
+   */
+  default @Nullable SigningAlgorithm idTokenSignedResponseAlg() {
+    return null;
+  }
+
+  /**
    * The {@code sub} for a grant: the user's id, or the client's id for a grant with no user.
    *
    * @param client the client the grant is for

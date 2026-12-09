@@ -147,7 +147,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `jwtTokenGenerator` | JwtTokenGenerator.builder(SigningKeyProvider, String issuer) | Available |
 | `JwtTokenGeneratorOptions` | JwtTokenGenerator.Builder audience, lifetime (Duration), maxTokenBytes, noMaxTokenBytes, clock and userClaims (UserClaims) | Available |
 | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | JwtTokenGenerator.DEFAULT_MAX_ACCESS_TOKEN_BYTES | Available |
-| `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `DEFAULT_MAX_ID_TOKEN_BYTES` | AuthorizationServer.DEFAULT_MAX_ID_TOKEN_BYTES | Available |
 | `exportSigningKeyJwk` | SigningKey.exportJwk() (returns the private JWK JSON as a Secret) | Available |
 | `GenerateSigningKeyOptions` | SigningKey.generate(SigningAlgorithm) | Available |
 | `generateSigningKey` | SigningKey.generate(SigningAlgorithm) | Available |
