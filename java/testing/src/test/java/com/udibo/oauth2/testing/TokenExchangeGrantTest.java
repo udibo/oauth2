@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.udibo.oauth2.AccessTokenRequest;
 import com.udibo.oauth2.ActorClaim;
 import com.udibo.oauth2.AuthenticatedClient;
 import com.udibo.oauth2.AuthorizationServer;
@@ -21,12 +22,17 @@ import com.udibo.oauth2.Form;
 import com.udibo.oauth2.GrantServices;
 import com.udibo.oauth2.GrantType;
 import com.udibo.oauth2.IssuedToken;
+import com.udibo.oauth2.JwtTokenGenerator;
 import com.udibo.oauth2.OAuth2Exception;
 import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.ResourcePolicyContext;
 import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.ScopeDecision;
 import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.SigningAlgorithm;
+import com.udibo.oauth2.SigningKey;
+import com.udibo.oauth2.SigningKeyProvider;
+import com.udibo.oauth2.StaticSigningKeyProvider;
 import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenConfirmation;
 import com.udibo.oauth2.TokenExchangeEvent;
@@ -318,12 +324,61 @@ class TokenExchangeGrantTest {
         exchange(builder().impersonation(c -> false).build(), subject(plain)).token().actor());
   }
 
+  private static final SigningKey KEY = SigningKey.generate(SigningAlgorithm.ES256);
+  private static final SigningKeyProvider KEYS = new StaticSigningKeyProvider(List.of(KEY));
+
+  private String signedSubject(Map<String, Object> mayAct, Duration lifetime) throws Exception {
+    JwtTokenGenerator<App, Person> generator =
+        JwtTokenGenerator.<App, Person>builder(KEYS, "https://issuer.example")
+            .clock(clock)
+            .lifetime(lifetime)
+            .userClaims((user, scope, client, context) -> Map.of("may_act", mayAct))
+            .build();
+    Secret token = generator.generateAccessToken(AccessTokenRequest.of(SUBJECT_CLIENT, USER));
+    return saved(
+        Token.<App, Person>builder(token, SUBJECT_CLIENT)
+            .user(USER)
+            .accessTokenExpiresAt(clock.instant().plus(Duration.ofHours(1)))
+            .build());
+  }
+
   @Test
-  void refusesASignedSubjectTokenWithoutClaims() {
-    String signed =
-        saved(Token.<App, Person>builder(Secret.of("a.b.c"), SUBJECT_CLIENT).user(USER).build());
+  void enforcesMayActFromASignedSubjectTokenTheStoreReturnsWithoutClaims() throws Exception {
+    String refusedToken = signedSubject(Map.of("sub", "someone-else"), Duration.ofHours(1));
+    OAuth2Exception e = refused(builder().signingKeys(KEYS).build(), subject(refusedToken));
+    assertEquals("actor may not act for the subject", e.description());
+    String allowed =
+        signedSubject(Map.of("sub", "agent", "client_id", "agent"), Duration.ofHours(1));
+    assertNotNull(exchange(builder().signingKeys(KEYS).build(), subject(allowed)).token().actor());
+  }
+
+  @Test
+  void refusesASignedSubjectTokenWithoutSigningKeys() throws Exception {
+    String signed = signedSubject(Map.of("sub", "agent"), Duration.ofHours(1));
     assertEquals(
         ErrorCode.Standard.SERVER_ERROR, refused(builder().build(), subject(signed)).code());
+    String shaped =
+        saved(Token.<App, Person>builder(Secret.of("a.b.c"), SUBJECT_CLIENT).user(USER).build());
+    assertEquals(
+        ErrorCode.Standard.SERVER_ERROR, refused(builder().build(), subject(shaped)).code());
+  }
+
+  @Test
+  void refusesASignedSubjectTokenNoConfiguredKeyVerifies() throws Exception {
+    String signed = signedSubject(Map.of("sub", "agent"), Duration.ofHours(1));
+    SigningKeyProvider other =
+        new StaticSigningKeyProvider(List.of(SigningKey.generate(SigningAlgorithm.ES256)));
+    OAuth2Exception e = refused(builder().signingKeys(other).build(), subject(signed));
+    assertEquals(ErrorCode.Standard.INVALID_GRANT, e.code());
+    assertEquals("subject_token is not active", e.description());
+  }
+
+  @Test
+  void refusesASignedSubjectTokenPastItsExp() throws Exception {
+    String signed = signedSubject(Map.of("sub", "agent"), Duration.ofMinutes(1));
+    clock.advance(Duration.ofMinutes(2));
+    OAuth2Exception e = refused(builder().signingKeys(KEYS).build(), subject(signed));
+    assertEquals("subject_token is not active", e.description());
   }
 
   @Test
