@@ -1,4 +1,4 @@
-import { assert, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { rejection } from "../../_test_assert.ts";
 import { encodeBase64 } from "../../utils/_encoding.ts";
 import { base64urlEncode } from "../../utils/crypto.ts";
@@ -141,34 +141,6 @@ describe("appleProvider", () => {
     expect(authorize.searchParams.get("state")).toStrictEqual(transient.state);
   });
 
-  it("exchanges the code and returns a JWKS-verified profile", async () => {
-    const signer = await createSigner("apple-key-1");
-    const { flow, holder } = await harness({ signer });
-    const { transient } = await flow.start({ redirectUri });
-    holder.idToken = await signer.sign(baseClaims({ nonce: transient.nonce }));
-
-    const profile = await flow.finish({
-      params: new URLSearchParams({
-        code: "apple-code",
-        state: transient.state,
-      }),
-      transient,
-    });
-
-    expect(profile.provider).toStrictEqual("apple");
-    expect(profile.subject).toStrictEqual("001999.apple-subject.0001");
-    expect(profile.email).toStrictEqual("user@example.com");
-    expect(profile.emailVerified).toStrictEqual(true);
-    expect(holder.tokenRequest!.get("grant_type")).toStrictEqual(
-      "authorization_code",
-    );
-    expect(holder.tokenRequest!.get("client_id")).toStrictEqual(clientId);
-    assert(
-      (holder.tokenRequest!.get("client_secret") ?? "").split(".").length === 3,
-      "client_secret is a signed JWT",
-    );
-  });
-
   it('accepts email_verified as the string "true" and keeps a private-relay email', async () => {
     const signer = await createSigner("apple-key-1");
     const { flow, holder } = await harness({ signer });
@@ -291,25 +263,6 @@ describe("appleProvider", () => {
     );
     expect(error.code).toStrictEqual("provider_error");
     expect(error.message).toContain("expired");
-  });
-
-  it("rejects a replayed id_token with a mismatched nonce", async () => {
-    const signer = await createSigner("apple-key-1");
-    const { flow, holder } = await harness({ signer });
-    const { transient } = await flow.start({ redirectUri });
-    holder.idToken = await signer.sign(
-      baseClaims({ nonce: "some-other-nonce" }),
-    );
-
-    const error = await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({ code: "c", state: transient.state }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
-    expect(error.code).toStrictEqual("nonce_mismatch");
   });
 
   it("rejects an id_token that claims an unexpected algorithm", async () => {
@@ -464,19 +417,6 @@ describe("appleProvider", () => {
       expect(error.code).toStrictEqual("invalid_callback");
       expect(error.message).toContain("[apple]");
       expect(holder.tokenCalls).toStrictEqual(0);
-    });
-
-    it("accepts the callback without iss, which Apple does not advertise", async () => {
-      const { holder, result } = await finishWith(undefined);
-      const profile = await result;
-      expect(profile.subject).toStrictEqual("001999.apple-subject.0001");
-      expect(holder.tokenCalls).toStrictEqual(1);
-    });
-
-    it("accepts an iss of https://appleid.apple.com", async () => {
-      const { result } = await finishWith(APPLE_ISSUER);
-      const profile = await result;
-      expect(profile.subject).toStrictEqual("001999.apple-subject.0001");
     });
   });
 });

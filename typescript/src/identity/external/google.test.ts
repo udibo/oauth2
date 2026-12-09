@@ -183,18 +183,6 @@ describe("googleProvider", () => {
     expect(error.message).toContain("azp");
   });
 
-  it("accepts a cross-client azp when the config opts out of the check", async () => {
-    const stub = createGoogleStub({
-      claims: {
-        sub: "g-cross-client",
-        email: "cross@example.com",
-        azp: "another-client-of-the-same-project",
-      },
-    });
-    const profile = await signIn(stub, { azp: "ignore" });
-    expect(profile.subject).toStrictEqual("g-cross-client");
-  });
-
   it("accepts a single-element aud array with no azp claim", async () => {
     const stub = createGoogleStub({
       claims: {

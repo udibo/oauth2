@@ -87,6 +87,7 @@ scenarios:
         expect:
           ok:
             name: nelly
+            email: nelly@example.com
             email_verified: false
             picture: https://cdn.discordapp.com/avatars/80351110224678912/a_1269e74af4df7417b13759eae50c83dc.gif
           events: []

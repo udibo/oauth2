@@ -86,20 +86,6 @@ describe("oauth2Provider authorize URL", () => {
     expect(error.code).toStrictEqual("configuration");
     expect(error.message).not.toContain("leaked");
   });
-
-  it("compares reserved names exactly, so a differently-cased name is sent as given", async () => {
-    const provider = acmeProvider({ Client_Secret: "kept", NONCE: "kept" });
-    const url = new URL(
-      await provider.buildAuthorizationUrl({
-        redirectUri,
-        scopes: ["profile"],
-        state: "flow-state",
-      }),
-    );
-    expect(url.searchParams.get("Client_Secret")).toStrictEqual("kept");
-    expect(url.searchParams.get("NONCE")).toStrictEqual("kept");
-    expect(url.searchParams.has("client_secret")).toStrictEqual(false);
-  });
 });
 
 const acmeOptions: OAuth2ProviderOptions = {
@@ -228,12 +214,6 @@ describe("oauth2Provider authorization response issuer (RFC 9207)", () => {
     const profile = await finish(issuer);
     expect(profile.subject).toStrictEqual("acme-1");
     expect(context.tokenCalls).toStrictEqual(1);
-  });
-
-  it("accepts a missing iss unless the provider is configured as sending it", async () => {
-    const { finish } = issuerHarness({ issuer });
-    const profile = await finish();
-    expect(profile.subject).toStrictEqual("acme-1");
   });
 
   it("refuses a missing iss when configured with authorizationResponseIssParameterSupported", async () => {

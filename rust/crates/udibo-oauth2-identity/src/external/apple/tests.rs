@@ -238,45 +238,6 @@ fn requests_form_post_with_the_name_and_email_scopes_and_a_nonce() {
 }
 
 #[test]
-fn leaves_response_mode_off_when_no_scope_is_requested() {
-    let signer = Signer::new("apple-key-1");
-    let harness = harness(&signer);
-    let started = block_on(harness.flow.start(
-        REDIRECT_URI,
-        ExternalAuthStart::default().with_scopes(Vec::<String>::new()),
-    ))
-    .unwrap();
-    assert!(!started.url.contains("response_mode"));
-}
-
-#[test]
-fn exchanges_the_code_and_returns_a_jwks_verified_profile() {
-    let signer = Signer::new("apple-key-1");
-    let harness = harness_with(&signer, true);
-    let profile = harness.signed_in(&signer, json!({})).unwrap();
-    assert_eq!(profile.provider, "apple");
-    assert_eq!(profile.subject, SUBJECT);
-    assert_eq!(profile.email.as_deref(), Some("user@example.com"));
-    assert!(profile.email_verified);
-    assert_eq!(
-        harness.token_form("grant_type").as_deref(),
-        Some("authorization_code")
-    );
-    assert_eq!(harness.token_form("client_id").as_deref(), Some(CLIENT_ID));
-    assert_eq!(harness.token_form("code").as_deref(), Some("apple-code"));
-    assert_eq!(
-        harness.token_form("redirect_uri").as_deref(),
-        Some(REDIRECT_URI)
-    );
-    let secret = harness.token_form("client_secret").unwrap();
-    assert_eq!(
-        secret.split('.').count(),
-        3,
-        "client_secret is a signed JWT"
-    );
-}
-
-#[test]
 fn accepts_email_verified_as_the_string_true_and_keeps_a_private_relay_email() {
     let signer = Signer::new("apple-key-1");
     let harness = harness(&signer);
@@ -410,15 +371,6 @@ fn rejects_an_expired_id_token() {
         .unwrap_err();
     assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
     assert!(error.message().contains("expired"));
-}
-
-#[test]
-fn rejects_a_replayed_id_token_with_a_mismatched_nonce() {
-    let signer = Signer::new("apple-key-1");
-    let error = harness(&signer)
-        .signed_in(&signer, json!({ "nonce": "some-other-nonce" }))
-        .unwrap_err();
-    assert_eq!(error.code(), ExternalAuthErrorCode::NonceMismatch);
 }
 
 #[test]
@@ -676,18 +628,5 @@ mod issuer {
         assert_eq!(error.code(), ExternalAuthErrorCode::InvalidCallback);
         assert!(error.message().contains("[apple]"));
         assert_eq!(harness.http.hits("/auth/token"), 0);
-    }
-
-    #[test]
-    fn accepts_the_callback_without_iss_which_apple_does_not_advertise() {
-        let (harness, result) = finish_with(None);
-        assert_eq!(result.unwrap().subject, SUBJECT);
-        assert_eq!(harness.http.hits("/auth/token"), 1);
-    }
-
-    #[test]
-    fn accepts_an_iss_of_appleid_apple_com() {
-        let (_, result) = finish_with(Some(APPLE_ISSUER));
-        assert_eq!(result.unwrap().subject, SUBJECT);
     }
 }

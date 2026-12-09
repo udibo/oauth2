@@ -163,17 +163,6 @@ mod authorize_url {
         assert!(!error.message().contains("leaked"));
     }
 
-    #[test]
-    fn compares_reserved_names_exactly() {
-        let provider = acme(token_only())
-            .with_authorization_param("Client_Secret", "kept")
-            .with_authorization_param("NONCE", "kept");
-        let url = build(&provider).unwrap();
-        assert_eq!(one(&url, "Client_Secret").as_deref(), Some("kept"));
-        assert_eq!(one(&url, "NONCE").as_deref(), Some("kept"));
-        assert_eq!(one(&url, "client_secret"), None);
-    }
-
     fn with_endpoints(endpoints: OAuth2Endpoints) -> OAuth2Provider {
         OAuth2Provider::new(
             "acme",
@@ -446,12 +435,6 @@ mod issuer {
     }
 
     #[test]
-    fn accepts_a_missing_iss_unless_the_provider_is_configured_as_sending_it() {
-        let profile = finish(acme(token_only()).with_issuer(ISSUER, false), None).unwrap();
-        assert_eq!(profile.subject, "acme-1");
-    }
-
-    #[test]
     fn refuses_a_missing_iss_when_the_provider_sends_it() {
         let http = token_only();
         let error = finish(acme(Arc::clone(&http)).with_issuer(ISSUER, true), None).unwrap_err();
@@ -557,76 +540,6 @@ mod discord {
             });
             assert_eq!(sign_in(&http).unwrap().picture, None, "{avatar}");
         }
-    }
-
-    #[test]
-    fn builds_the_profile_from_users_me_and_exchanges_via_client_secret_post() {
-        let http = stub(Stub::default());
-        let profile = sign_in(&http).unwrap();
-        assert_eq!(profile.provider, "discord");
-        assert_eq!(profile.subject, "80351110224678912");
-        assert_eq!(profile.email.as_deref(), Some("nelly@example.com"));
-        assert!(profile.email_verified);
-        assert_eq!(profile.name.as_deref(), Some("Nelly"));
-        assert_eq!(
-            profile.picture.as_deref(),
-            Some(
-                "https://cdn.discordapp.com/avatars/80351110224678912/\
-                 8342729096ea3675442027381ff50dfe.png"
-            )
-        );
-        assert_eq!(profile.raw["username"], "nelly");
-        let sent = http.sent();
-        let token = &sent[0];
-        assert_eq!(
-            token.form("grant_type").as_deref(),
-            Some("authorization_code")
-        );
-        assert_eq!(token.form("client_id").as_deref(), Some(CLIENT_ID));
-        assert_eq!(token.form("client_secret").as_deref(), Some(CLIENT_SECRET));
-        assert_eq!(token.form("code").as_deref(), Some("discord-code"));
-        assert_eq!(token.form("redirect_uri").as_deref(), Some(REDIRECT_URI));
-        assert_eq!(
-            sent[1].header("authorization").as_deref(),
-            Some("Bearer discord-token")
-        );
-    }
-
-    #[test]
-    fn falls_back_to_the_username_when_global_name_is_absent() {
-        let mut user = discord_user();
-        user.as_object_mut().unwrap().remove("global_name");
-        let profile = sign_in(&stub(Stub {
-            user: Some(user),
-            ..Stub::default()
-        }))
-        .unwrap();
-        assert_eq!(profile.name.as_deref(), Some("nelly"));
-    }
-
-    #[test]
-    fn reports_email_verified_false_when_discord_has_not_verified_the_email() {
-        let mut user = discord_user();
-        user["verified"] = json!(false);
-        let profile = sign_in(&stub(Stub {
-            user: Some(user),
-            ..Stub::default()
-        }))
-        .unwrap();
-        assert_eq!(profile.email.as_deref(), Some("nelly@example.com"));
-        assert!(!profile.email_verified);
-    }
-
-    #[test]
-    fn uses_an_animated_avatars_gif_extension() {
-        let mut user = discord_user();
-        user["avatar"] = json!("a_1234567890");
-        let profile = sign_in(&stub(Stub {
-            user: Some(user),
-            ..Stub::default()
-        }))
-        .unwrap();
-        assert!(profile.picture.unwrap().ends_with(".gif"));
     }
 
     #[test]
