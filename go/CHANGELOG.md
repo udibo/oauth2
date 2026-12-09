@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.15.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.1) (2026-12-09)
+
+### Bug fixes
+
+- refuse passkey encodings two parsers could read differently (#985) (fae1318b)
+
 ## [v0.15.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.0) (2026-12-09)
 
 ### Breaking changes
