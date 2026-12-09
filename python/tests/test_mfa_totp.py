@@ -258,3 +258,20 @@ def test_recovery_codes_round_trip() -> None:
 def test_recovery_codes_refuse_a_count_that_is_not_positive(count: Any) -> None:
     with pytest.raises(ValueError, match="count"):
         generate_recovery_codes(count=count)
+
+
+def test_refuses_a_time_before_the_epoch_when_generating() -> None:
+    with pytest.raises(ValueError, match="before the Unix epoch"):
+        generate_totp_code(_SECRET, at=_EPOCH - timedelta(milliseconds=1))
+    assert verify_totp_code(_SECRET, "123456", at=_EPOCH - timedelta(days=1)) is None
+
+
+def test_checks_the_algorithm_before_the_code_shape() -> None:
+    algorithm: Any = "MD5"
+    with pytest.raises(ValueError, match="algorithm"):
+        verify_totp_code(_SECRET, "12345x", at=_EPOCH, algorithm=algorithm)
+
+
+def test_otpauth_uri_escapes_injection_through_the_account_name() -> None:
+    uri = build_otpauth_uri(secret="JBSWY3DP", issuer="Udibo", account_name="u@x\n&secret=AAAA")
+    assert uri.startswith("otpauth://totp/Udibo:u%40x%0A%26secret%3DAAAA?secret=JBSWY3DP&")

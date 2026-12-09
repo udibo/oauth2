@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import enum
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final, TypeAlias
 
@@ -28,6 +28,7 @@ from udibo.oauth2.identity.events import (
     MfaVerifySucceededEvent,
     dispatch_identity_event,
 )
+from udibo.oauth2.identity.mfa._params import check_algorithm, whole_seconds
 from udibo.oauth2.identity.mfa.recovery_codes import (
     DEFAULT_RECOVERY_CODE_COUNT,
     RECOVERY_CODE_LENGTH,
@@ -36,7 +37,7 @@ from udibo.oauth2.identity.mfa.recovery_codes import (
     normalize_recovery_code,
 )
 from udibo.oauth2.identity.mfa.store import MfaStore, MfaTotpRecord
-from udibo.oauth2.identity.mfa.totp import (
+from udibo.oauth2.identity.mfa.totp import (  # pyright: ignore[reportPrivateUsage]
     DEFAULT_TOTP_ALGORITHM,
     DEFAULT_TOTP_DIGITS,
     DEFAULT_TOTP_PERIOD,
@@ -44,7 +45,6 @@ from udibo.oauth2.identity.mfa.totp import (
     TotpAlgorithm,
     build_otpauth_uri,
     generate_totp_secret,
-    totp_period_seconds,
     verify_totp_code,
 )
 from udibo.oauth2.identity.protection import ProtectionMode
@@ -98,11 +98,10 @@ class MfaTotpOptions:
         """Check the parameters."""
         validate_totp_params(
             digits=self.digits,
-            period_seconds=totp_period_seconds(self.period),
+            period_seconds=whole_seconds(self.period),
             windows=self.windows,
         )
-        if self.algorithm not in ("SHA-1", "SHA-256", "SHA-512"):
-            raise ValueError(f"unsupported totp algorithm: {self.algorithm!r}")
+        check_algorithm(self.algorithm)
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,7 +200,7 @@ class _Settings:
     totp: MfaTotpOptions
     recovery_code_count: int
     enforce: bool
-    on_event: IdentityEventHook | None = field(default=None)
+    on_event: IdentityEventHook | None = None
 
 
 class MfaService:
@@ -238,8 +237,10 @@ class MfaService:
             recovery_code_count: How many recovery codes to issue.
             rate_limiter: Throttles :meth:`verify` and
                 :meth:`confirm_enrollment` per user; a success resets the
-                user's window. Defaults to 10 checks per user per 15 minutes
-                in memory: behind a load balancer, pass one over a shared store.
+                user's window. A limiter that fails refuses the check under
+                enforcement and lets it through, logged, otherwise. Defaults
+                to 10 checks per user per 15 minutes in memory: behind a load
+                balancer, pass one over a shared store.
             protection_mode: Whether a throttled check is refused or only reported.
             on_event: Receives the ``mfa.*`` events.
             clock: The clock time steps are read from.
@@ -310,7 +311,8 @@ class MfaService:
         secret. Guesses count toward the window :meth:`verify` uses, and a
         confirmation resets it. If storing the recovery codes fails, the
         credential is cleared and the error raised, so the user is not
-        enrolled and can retry.
+        enrolled and can retry. If clearing fails too, its error is raised
+        instead and the credential stays active without recovery codes.
 
         Raises:
             IdentityError: ``mfa_already_enrolled`` when a credential is
@@ -321,7 +323,7 @@ class MfaService:
         record = await self._store.get_totp(user_id)
         self._refuse_enrolled(record)
         pending = None if record is None else record.pending_secret_base32
-        if pending is None or not _has_secret(pending):
+        if pending is None or pending.is_empty:
             return None
         match = self._verify_totp(pending, code)
         if match is None:
@@ -331,6 +333,7 @@ class MfaService:
         try:
             codes = await self._issue_recovery_codes(user_id)
         except BaseException:
+            # Cancellation too: an active credential must not be left without recovery codes.
             await self._store.clear_totp(user_id)
             raise
         await self._reset_throttle(user_id)
@@ -357,7 +360,7 @@ class MfaService:
         await self._throttle(user_id)
         record = await self._store.get_totp(user_id)
         secret = None if record is None else record.secret_base32
-        if secret is None or not _has_secret(secret):
+        if secret is None or secret.is_empty:
             return await self._failed(user_id, MfaVerifyFailureReason.INVALID)
         if method is not MfaMethod.RECOVERY:
             outcome = await self._verify_totp_factor(user_id, secret, code)
@@ -370,16 +373,20 @@ class MfaService:
         return await self._failed(user_id, MfaVerifyFailureReason.INVALID)
 
     async def is_enrolled(self, user_id: str) -> bool:
-        """Whether the user has an active, confirmed credential."""
+        """Whether the user has an active, confirmed credential.
+
+        A stored secret counts even when it is empty, so a gate on this
+        demands the second factor; :meth:`verify` then refuses every code.
+        """
         record = await self._store.get_totp(user_id)
-        return record is not None and _has_secret(record.secret_base32)
+        return record is not None and record.secret_base32 is not None
 
     async def enrollment_status(self, user_id: str) -> MfaEnrollmentStatus:
         """Return the user's enrollment stage."""
         record = await self._store.get_totp(user_id)
-        if record is not None and _has_secret(record.secret_base32):
+        if record is not None and record.secret_base32 is not None:
             return MfaEnrollmentStatus.ACTIVE
-        if record is not None and _has_secret(record.pending_secret_base32):
+        if record is not None and record.pending_secret_base32 is not None:
             return MfaEnrollmentStatus.PENDING
         return MfaEnrollmentStatus.NONE
 

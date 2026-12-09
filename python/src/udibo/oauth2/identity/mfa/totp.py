@@ -11,6 +11,7 @@ from urllib.parse import quote
 from udibo.oauth2._crypto import totp as _totp
 from udibo.oauth2._crypto.totp import GeneratedTotpSecret, TotpAlgorithm
 from udibo.oauth2.clock import epoch_milliseconds
+from udibo.oauth2.identity.mfa._params import check_algorithm, whole_seconds
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.text import TEXT_WHITESPACE
 
@@ -26,7 +27,6 @@ __all__ = [
     "decode_totp_secret",
     "generate_totp_code",
     "generate_totp_secret",
-    "totp_period_seconds",
     "verify_totp_code",
 ]
 
@@ -43,7 +43,6 @@ DEFAULT_TOTP_WINDOWS: Final = 1
 """How many time steps of clock skew a check accepts on each side unless told otherwise."""
 
 _BASE32: Final = re.compile("[A-Z2-7]+")
-_SECOND: Final = timedelta(seconds=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,21 +50,6 @@ class TotpMatch:
     """A code that matched, and the time step it matched, for the replay guard."""
 
     step: int
-
-
-def totp_period_seconds(period: timedelta) -> int:
-    """Return ``period`` in whole seconds.
-
-    Raises:
-        ValueError: When it is not a positive whole number of seconds.
-
-    """
-    if not isinstance(period, timedelta):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise ValueError("totp period must be a timedelta")
-    seconds, remainder = divmod(period, _SECOND)
-    if remainder or seconds <= 0:
-        raise ValueError("totp period must be a positive whole number of seconds")
-    return seconds
 
 
 def decode_totp_secret(base32: str) -> bytes:
@@ -106,10 +90,9 @@ def build_otpauth_uri(
             surrogate (TypeScript's ``encodeURIComponent`` throws too).
 
     """
-    period_seconds = totp_period_seconds(period)
+    period_seconds = whole_seconds(period)
     _totp.validate_totp_params(digits=digits, period_seconds=period_seconds)
-    if algorithm not in ("SHA-1", "SHA-256", "SHA-512"):
-        raise ValueError(f"unsupported totp algorithm: {algorithm!r}")
+    check_algorithm(algorithm)
     raw = Secret.of(secret).expose()
     stripped = "".join(c for c in raw if c not in TEXT_WHITESPACE and c != "=")
     # Refuse non-ASCII before upper-casing: dotless i and long s upper-case to ASCII.
@@ -129,6 +112,13 @@ def build_otpauth_uri(
     return f"otpauth://totp/{label}?{query}"
 
 
+def _timestamp_ms(at: datetime) -> int:
+    timestamp_ms = epoch_milliseconds(at)
+    if timestamp_ms < 0:
+        raise ValueError("totp time must not be before the Unix epoch")
+    return timestamp_ms
+
+
 def generate_totp_code(
     secret: Secret | str | bytes,
     *,
@@ -142,15 +132,16 @@ def generate_totp_code(
     ``secret`` is the key bytes or their base32.
 
     Raises:
-        ValueError: When the secret is not base32, ``at`` is naive, or a
-            parameter is out of range.
+        ValueError: When the secret is not base32, ``at`` is naive or before
+            the Unix epoch, or a parameter is out of range.
 
     """
+    check_algorithm(algorithm)
     return _totp.generate_totp_code(
         secret,
-        timestamp_ms=epoch_milliseconds(at),
+        timestamp_ms=_timestamp_ms(at),
         digits=digits,
-        period_seconds=totp_period_seconds(period),
+        period_seconds=whole_seconds(period),
         algorithm=algorithm,
     )
 
@@ -170,20 +161,22 @@ def verify_totp_code(
     Whitespace in ``code`` is ignored; it must then be exactly ``digits``
     ASCII digits. Every candidate step is compared in constant time. This
     does not guard against replay: record the matched step and refuse it
-    and earlier steps, as :class:`MfaService` does.
+    and earlier steps, as :class:`MfaService` does. A step before the Unix
+    epoch is never a candidate.
 
     Raises:
-        ValueError: When the secret is not base32, ``at`` is naive, or a
-            parameter is out of range.
+        ValueError: When ``at`` is naive or a parameter is out of range,
+            and, for a code of the right shape, when the secret is not base32.
 
     """
+    check_algorithm(algorithm)
     step = _totp.verify_totp_code(
         secret,
         code,
         timestamp_ms=epoch_milliseconds(at),
         windows=windows,
         digits=digits,
-        period_seconds=totp_period_seconds(period),
+        period_seconds=whole_seconds(period),
         algorithm=algorithm,
     )
     return None if step is None else TotpMatch(step)

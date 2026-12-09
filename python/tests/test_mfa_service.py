@@ -427,13 +427,13 @@ class _EmptySecret(MemoryMfaStore):
         return MfaTotpRecord(secret_base32=Secret(""), last_step=0)
 
 
-async def test_treats_an_empty_secret_as_no_credential(clock: ManualClock) -> None:
+async def test_an_empty_secret_demands_mfa_and_refuses_every_code(clock: ManualClock) -> None:
     store = _EmptySecret()
     mfa = _service(clock, store)
     await store.set_recovery_hashes("u1", ["x"])
     assert await mfa.verify("u1", "000000") == INVALID
-    assert not await mfa.is_enrolled("u1")
-    assert await mfa.enrollment_status("u1") is MfaEnrollmentStatus.NONE
+    assert await mfa.is_enrolled("u1")
+    assert await mfa.enrollment_status("u1") is MfaEnrollmentStatus.ACTIVE
     start = await mfa.start_enrollment("u1", issuer="Udibo", account_name="u1@example.com")
     assert start.base32.expose()
 
@@ -665,3 +665,27 @@ async def test_counts_only_store_answers_of_true(clock: ManualClock) -> None:
     clock.advance(_PERIOD)
     assert await mfa.verify("u1", _code(clock, enrolled.base32)) == REPLAYED
     assert await mfa.verify("u1", enrolled.recovery_codes[0]) == INVALID
+
+
+class _FailingRecoveryAndClear(MemoryMfaStore):
+    async def set_recovery_hashes(self, user_id: str, hashes: Sequence[str], /) -> None:
+        raise RuntimeError("recovery write down")
+
+    async def clear_totp(self, user_id: str, /) -> None:
+        raise RuntimeError("clear down")
+
+
+async def test_raises_the_rollback_error_when_the_rollback_fails_too(clock: ManualClock) -> None:
+    mfa = _service(clock, _FailingRecoveryAndClear())
+    start = await mfa.start_enrollment("u1", issuer="Udibo", account_name="u1@example.com")
+    with pytest.raises(RuntimeError, match="clear down"):
+        await mfa.confirm_enrollment("u1", _code(clock, start.base32))
+    assert await mfa.is_enrolled("u1")
+
+
+async def test_stores_no_pending_secret_when_the_uri_cannot_be_built(clock: ManualClock) -> None:
+    store = MemoryMfaStore()
+    mfa = _service(clock, store)
+    with pytest.raises(UnicodeEncodeError):
+        await mfa.start_enrollment("u1", issuer="\ud800", account_name="u1@example.com")
+    assert await store.get_totp("u1") is None

@@ -532,15 +532,15 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `RecoveryCodeVerification` | `udibo.oauth2.identity.mfa.RecoveryCodeMatch` or `None` | Available |
 | `verifyRecoveryCode` | `udibo.oauth2.identity.mfa.verify_recovery_code` | Available |
 | `VerifyRecoveryCodeOptions` | arguments of `udibo.oauth2.identity.mfa.verify_recovery_code` | Available |
-| `MemoryMfaStore` | `udibo.oauth2.identity.MemoryMfaStore` | Available |
+| `MemoryMfaStore` | `udibo.oauth2.identity.mfa.MemoryMfaStore` | Available |
 | `MfaEnrollmentConfirmation` | `udibo.oauth2.identity.mfa.MfaEnrollmentConfirmed` or `None` | Available |
 | `MfaEnrollmentStart` | `udibo.oauth2.identity.mfa.MfaEnrollmentStart` | Available |
 | `MfaEnrollmentStatus` | `udibo.oauth2.identity.mfa.MfaEnrollmentStatus` | Available |
 | `MfaService` | `udibo.oauth2.identity.mfa.MfaService` | Available |
 | `MfaServiceOptions` | keyword arguments of `udibo.oauth2.identity.mfa.MfaService` | Available |
-| `MfaStore` | `udibo.oauth2.identity.MfaStore` | Available |
+| `MfaStore` | `udibo.oauth2.identity.mfa.MfaStore` | Available |
 | `MfaTotpOptions` | `udibo.oauth2.identity.mfa.MfaTotpOptions` | Available |
-| `MfaTotpRecord` | `udibo.oauth2.identity.MfaTotpRecord` | Available |
+| `MfaTotpRecord` | `udibo.oauth2.identity.mfa.MfaTotpRecord` | Available |
 | `MfaVerification` | `udibo.oauth2.identity.mfa.MfaVerification` | Available |
 | `MfaVerifyFailureReason` | `udibo.oauth2.identity.mfa.MfaVerifyFailureReason` | Available |
 | `MfaVerifyOptions` | the `method` keyword of `udibo.oauth2.identity.mfa.MfaService.verify` | Available |
