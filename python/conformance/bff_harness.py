@@ -14,11 +14,13 @@ import contextlib
 import json
 import math
 import os
+import re
 import signal
 import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, cast
 
+from _frameworks import Framework, WsgiApp, django_app, run_wsgi
 from aiohttp import web
 
 from udibo.oauth2._url import parse_url
@@ -38,6 +40,7 @@ from udibo.oauth2.bff import (
 )
 from udibo.oauth2.client import DirectClient
 from udibo.oauth2.http import Request, Response
+from udibo.oauth2.sync import LoopRunner
 from udibo.oauth2.testing import ManualClock
 from udibo.oauth2.transport import AiohttpTransport, HttpLimits
 
@@ -198,9 +201,14 @@ class Built:
     """One configured BFF: its ASGI app and what to close when it is replaced."""
 
     def __init__(
-        self, app: ASGIApp, client: DirectClient, transport: LoopbackOriginsTransport
+        self,
+        app: ASGIApp,
+        client: DirectClient,
+        transport: LoopbackOriginsTransport,
+        wsgi: WsgiApp | None = None,
     ) -> None:
         self.app = app
+        self.wsgi = wsgi
         self._client = client
         self._transport = transport
 
@@ -210,7 +218,12 @@ class Built:
         await self._transport.aclose()
 
 
-def build(body: dict[str, Any], listening: str, clock: ManualClock) -> Built:
+def build(
+    body: dict[str, Any],
+    listening: str,
+    clock: ManualClock,
+    framework: Framework = Framework.ASGI,
+) -> Built:
     """Build the BFF a configure body describes.
 
     Raises:
@@ -258,11 +271,43 @@ def build(body: dict[str, Any], listening: str, clock: ManualClock) -> Built:
     except (TypeError, ValueError) as error:
         raise InvalidConfigurationError(str(error)) from error
     inner: ASGIApp = _not_found
+    proxy: BffProxy | None = None
+    prefix = str(_optional(body, "api_prefix", str) or "/api").rstrip("/")
     if upstream is not None:
-        prefix = str(_optional(body, "api_prefix", str) or "/api").rstrip("/")
         proxy = bff.proxy(upstream, strip_prefix=prefix, transport=transport)
         inner = _mounted(prefix, proxy)
+    if framework is Framework.DJANGO:
+        return Built(_django_app(bff, proxy, prefix), client, transport)
+    if framework is Framework.FLASK:
+        return Built(_not_found, client, transport, _flask_app(bff, proxy, prefix))
     return Built(bff.asgi(inner), client, transport)
+
+
+def _django_app(bff: Bff, proxy: BffProxy | None, prefix: str) -> ASGIApp:
+    from django.urls import re_path  # noqa: PLC0415
+
+    from udibo.oauth2 import django as adapter  # noqa: PLC0415
+
+    patterns: list[Any] = adapter.bff_urls(bff)
+    if proxy is not None:
+        mount = re.escape(prefix.removeprefix("/"))
+        patterns.append(re_path(rf"^{mount}(?:/.*)?$", adapter.bff_proxy(proxy)))
+    return django_app(patterns)
+
+
+def _flask_app(bff: Bff, proxy: BffProxy | None, prefix: str) -> WsgiApp:
+    from flask import Flask  # noqa: PLC0415
+
+    from udibo.oauth2 import flask as adapter  # noqa: PLC0415
+
+    runner = LoopRunner(asyncio.get_running_loop())
+    app = Flask("udibo_oauth2_bff_conformance")
+    app.register_blueprint(adapter.bff_blueprint(bff, runner=runner))
+    if proxy is not None:
+        view = adapter.bff_proxy(proxy, runner=runner)
+        app.add_url_rule(prefix, view_func=view, provide_automatic_options=False)
+        app.add_url_rule(f"{prefix}/<path:rest>", view_func=view, provide_automatic_options=False)
+    return app.wsgi_app
 
 
 async def _not_found(scope: AsgiScope, receive: Receive, send: Send) -> None:
@@ -303,6 +348,9 @@ async def run_asgi(app: ASGIApp, request: web.Request) -> web.StreamResponse:
     async def receive() -> Message:
         nonlocal finished
         if finished:
+            # As a server does: the client stays connected until the
+            # response is sent (Django watches for an early disconnect).
+            await answered.wait()
             return {"type": "http.disconnect"}
         chunk = await request.content.readany()
         if not chunk:
@@ -325,10 +373,14 @@ async def run_asgi(app: ASGIApp, request: web.Request) -> web.StreamResponse:
         elif message["type"] == "http.response.body":
             body.extend(message.get("body", b""))
 
-    await app(scope, receive, send)
+    answered = asyncio.Event()
+    try:
+        await app(scope, receive, send)
+    finally:
+        answered.set()
     response = web.Response(status=status, body=bytes(body))
     for name, value in headers:
-        if name != "content-length":
+        if name.lower() != "content-length":
             response.headers.add(name, value)
     return response
 
@@ -342,7 +394,8 @@ def _invalid(status: int, message: str) -> web.Response:
 class BffHarness:
     """The BFF control API in front of the configured BFF."""
 
-    def __init__(self) -> None:
+    def __init__(self, framework: Framework = Framework.ASGI) -> None:
+        self.framework = framework
         self.origin = ""
         self._clock = _start_clock()
         self._built: Built | None = None
@@ -366,6 +419,8 @@ class BffHarness:
             return await self._control(request, path)
         if self._built is None:
             return web.json_response({"error": "not_seeded"}, status=503)
+        if self._built.wsgi is not None:
+            return await run_wsgi(self._built.wsgi, request)
         return await run_asgi(self._built.app, request)
 
     async def _control(self, request: web.Request, path: str) -> web.StreamResponse:  # noqa: PLR0911
@@ -388,7 +443,7 @@ class BffHarness:
         if path == "/__conformance/bff/configure":
             fields: dict[str, Any] = body if isinstance(body, dict) else {}  # pyright: ignore[reportUnknownVariableType]
             try:
-                built = build(fields, self.origin, self._clock)
+                built = build(fields, self.origin, self._clock, self.framework)
             except InvalidConfigurationError as error:
                 return _invalid(400, str(error))
             await self._replace(built)
@@ -396,9 +451,9 @@ class BffHarness:
         return web.Response(status=404)
 
 
-async def serve(port: int, *, exit_with_stdin: bool) -> None:
+async def serve(port: int, *, exit_with_stdin: bool, framework: Framework = Framework.ASGI) -> None:
     """Serve the harness on ``127.0.0.1`` until a signal (or closed stdin) stops it."""
-    harness = BffHarness()
+    harness = BffHarness(framework)
     runner = web.AppRunner(harness.app, access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", port)
@@ -433,8 +488,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--exit-with-stdin", action="store_true")
+    parser.add_argument(
+        "--framework", choices=[item.value for item in Framework], default=Framework.ASGI.value
+    )
     arguments = parser.parse_args()
-    asyncio.run(serve(arguments.port, exit_with_stdin=arguments.exit_with_stdin))
+    asyncio.run(
+        serve(
+            arguments.port,
+            exit_with_stdin=arguments.exit_with_stdin,
+            framework=Framework(arguments.framework),
+        )
+    )
 
 
 if __name__ == "__main__":

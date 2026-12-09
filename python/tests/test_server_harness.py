@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from collections.abc import Generator
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
 
+import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from udibo.oauth2.server import export_signing_key_jwk, generate_signing_key
@@ -39,6 +41,9 @@ SEED = {
 
 
 def load_harness() -> ModuleType:
+    # The harness imports its sibling ``_frameworks``, as it does when run as a script.
+    if str(PATH.parent) not in sys.path:
+        sys.path.insert(0, str(PATH.parent))
     spec = importlib.util.spec_from_file_location("server_harness", PATH)
     assert spec is not None
     assert spec.loader is not None
@@ -48,8 +53,25 @@ def load_harness() -> ModuleType:
     return module
 
 
-async def test_control_api_and_round_trip() -> None:
-    harness = load_harness().ServerHarness()
+@pytest.fixture(params=["asgi", "django", "flask"])
+def framework(request: pytest.FixtureRequest) -> Generator[str]:
+    """Each framework the harness serves through; Django gets the harness's URLconf."""
+    name = cast("str", request.param)
+    if name != "django":
+        yield name
+        return
+    from django.test.utils import override_settings  # noqa: PLC0415
+
+    # Configures Django for the tests, as the adapter tests do.
+    importlib.import_module(f"{__package__}._django")
+
+    with override_settings(ROOT_URLCONF="udibo_conformance_urls", ALLOWED_HOSTS=["*"]):
+        yield name
+
+
+async def test_control_api_and_round_trip(framework: str) -> None:
+    module = load_harness()
+    harness = module.ServerHarness(module.Framework(framework))
     async with TestClient(TestServer(harness.app)) as client:
         harness.origin = str(client.make_url("")).rstrip("/")
         info = await client.get("/__conformance/info")
