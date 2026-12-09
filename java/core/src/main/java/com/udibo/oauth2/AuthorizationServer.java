@@ -104,6 +104,7 @@ public final class AuthorizationServer<
   private final @Nullable UserClaims<C, U> userClaims;
   private final @Nullable List<String> acrValuesSupported;
   private final @Nullable EndSessionHandler<C> endSession;
+  private final @Nullable DpopVerifier dpop;
 
   private AuthorizationServer(Builder<C, U, S> b) {
     this.resolver = b.resolver;
@@ -129,6 +130,7 @@ public final class AuthorizationServer<
     this.userClaims = b.userClaims;
     this.acrValuesSupported = b.acrValuesSupported;
     this.endSession = b.endSession;
+    this.dpop = b.dpop;
   }
 
   /**
@@ -484,18 +486,9 @@ public final class AuthorizationServer<
             "client is not authorized to use the " + grant.grantType() + " grant type");
       }
       assertScopeSupported(Grants.parseScope(body.first("scope")), context);
-      if (client.client().dpopBoundAccessTokens()) {
-        throw OAuth2Exception.of(
-            ErrorCode.Standard.SERVER_ERROR,
-            "client requires DPoP but the server has no dpop option");
-      }
-      IssuedToken<C, U> issued =
-          grant.token(tokenRequest, services, client, TokenRequestBinding.NONE);
-      if (issued.token().confirmation() != null) {
-        revokeUnbound(issued.token(), services);
-        throw OAuth2Exception.of(
-            ErrorCode.Standard.SERVER_ERROR, "token storage did not preserve the DPoP binding");
-      }
+      TokenRequestBinding binding = tokenRequestBinding(request, client.client(), context);
+      IssuedToken<C, U> issued = grant.token(tokenRequest, services, client, binding);
+      assertBound(issued, client.client(), binding, services);
       String idToken = null;
       if (grant.issuesIdToken()) {
         idToken =
@@ -1212,6 +1205,74 @@ public final class AuthorizationServer<
     return new ClientRequest<>(context, body, client);
   }
 
+  private TokenRequestBinding tokenRequestBinding(
+      HttpRequest request, C client, AuthorizationServerContext<S> context) throws Exception {
+    DpopVerifier verifier = dpop;
+    if (verifier == null) {
+      if (client.dpopBoundAccessTokens()) {
+        throw OAuth2Exception.of(
+            ErrorCode.Standard.SERVER_ERROR,
+            "client requires DPoP but the server has no dpop option");
+      }
+      return TokenRequestBinding.NONE;
+    }
+    String url = resolvedEndpoints(context).get(AuthorizationServerEndpoint.TOKEN);
+    if (url == null) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.SERVER_ERROR, "DPoP needs a resolved token endpoint URL");
+    }
+    List<String> proofs = request.headers().all("DPoP");
+    if (proofs.isEmpty()) {
+      if (client.dpopBoundAccessTokens()) {
+        throw OAuth2Exception.of(ErrorCode.Standard.INVALID_DPOP_PROOF, "DPoP proof required");
+      }
+      return TokenRequestBinding.NONE;
+    }
+    if (proofs.size() > 1) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.INVALID_DPOP_PROOF, "only one DPoP proof is allowed");
+    }
+    DpopProof proof =
+        verifier.verify(proofs.get(0), new DpopVerifier.Target("POST", url, null, null));
+    return new TokenRequestBinding(new TokenConfirmation(proof.thumbprint()));
+  }
+
+  private void assertBound(
+      IssuedToken<C, U> issued, C client, TokenRequestBinding binding, S services)
+      throws Exception {
+    Token<C, U> token = issued.token();
+    TokenConfirmation requested = binding.confirmation();
+    String jkt = requested == null ? null : requested.jkt();
+    TokenConfirmation confirmation = token.confirmation();
+    if (confirmation == null) {
+      if (jkt == null || !client.dpopBoundAccessTokens()) {
+        return;
+      }
+      revokeUnbound(token, services);
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.SERVER_ERROR, "grant did not bind the token to the DPoP key");
+    }
+    Token<C, U> stored = services.tokenService().getToken(token.accessToken().expose());
+    boolean refreshUnbound = false;
+    if (issued instanceof IssuedToken.WithRefresh<C, U> withRefresh
+        && !withRefresh.refresh().refreshToken().isEmpty()) {
+      RefreshToken<C, U> storedRefresh =
+          services.tokenService().getRefreshToken(withRefresh.refresh().refreshToken().expose());
+      TokenConfirmation refreshConfirmation =
+          storedRefresh == null ? null : storedRefresh.token().confirmation();
+      refreshUnbound = refreshConfirmation == null || !refreshConfirmation.jkt().equals(jkt);
+    }
+    TokenConfirmation storedConfirmation = stored == null ? null : stored.confirmation();
+    if (!confirmation.jkt().equals(jkt)
+        || storedConfirmation == null
+        || !storedConfirmation.jkt().equals(jkt)
+        || refreshUnbound) {
+      revokeUnbound(token, services);
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.SERVER_ERROR, "token storage did not preserve the DPoP binding");
+    }
+  }
+
   private void revokeUnbound(Token<C, U> token, S services) throws InterruptedException {
     try {
       services.tokenService().revoke(token.accessToken().expose(), TokenTypeHint.ACCESS_TOKEN);
@@ -1312,6 +1373,10 @@ public final class AuthorizationServer<
         context.claimsSupported() != null ? context.claimsSupported() : claimsSupported;
     if (claims != null) {
       metadata.put("claims_supported", claims);
+    }
+    if (dpop != null) {
+      metadata.put(
+          "dpop_signing_alg_values_supported", List.copyOf(DpopVerifier.SIGNING_ALGORITHMS));
     }
     SigningKeyProvider keys = signingKeys;
     if (keys != null) {
@@ -1428,11 +1493,23 @@ public final class AuthorizationServer<
     try {
       AuthorizationServerContext<S> context = authorizationContext(request);
       S services = context.services();
-      ResourceServer<C, U> resourceServer =
+      ResourceServer.Builder<C, U> rsBuilder =
           ResourceServer.<C, U>builder(token -> services.tokenService().getToken(token))
               .realm(rawRealm)
-              .clock(clock)
-              .build();
+              .clock(clock);
+      DpopVerifier verifier = dpop;
+      if (verifier != null) {
+        String userinfoUrl = resolvedEndpoints(context).get(AuthorizationServerEndpoint.USERINFO);
+        rsBuilder
+            .dpop(verifier)
+            .dpopUrl(ignored -> {
+              if (userinfoUrl == null) {
+                throw new IllegalStateException("DPoP needs a resolved UserInfo URL");
+              }
+              return userinfoUrl;
+            });
+      }
+      ResourceServer<C, U> resourceServer = rsBuilder.build();
       Token<C, U> token = resourceServer.authenticate(request, Scope.of("openid"));
       U user = token.user();
       if (user == null) {
@@ -1810,6 +1887,7 @@ public final class AuthorizationServer<
     private @Nullable UserClaims<C, U> userClaims;
     private @Nullable List<String> acrValuesSupported;
     private @Nullable EndSessionHandler<C> endSession;
+    private @Nullable DpopVerifier dpop;
 
     private Builder(ContextResolver<S> resolver) {
       this.resolver = resolver;
@@ -2059,6 +2137,23 @@ public final class AuthorizationServer<
      */
     public Builder<C, U, S> endSession(EndSessionHandler<C> value) {
       this.endSession = Objects.requireNonNull(value, "endSession");
+      return this;
+    }
+
+    /**
+     * Accepts DPoP proofs at the token endpoint (RFC 9449). A token request with a valid proof gets
+     * tokens bound to the proof key: {@code token_type} is {@code DPoP}, the token's confirmation
+     * is the key's thumbprint, and a public client's refresh token works only with a proof from the
+     * same key. A client with {@link Client#dpopBoundAccessTokens()} is refused any request without
+     * a proof. The proof's {@code htu} must name the context's token endpoint URL, never one built
+     * from the request's {@code Host}. The UserInfo endpoint then accepts DPoP-bound tokens, with
+     * proofs naming the context's UserInfo URL. Without it a {@code DPoP} header is ignored.
+     *
+     * @param value the verifier, with its replay store and nonce policy
+     * @return this builder
+     */
+    public Builder<C, U, S> dpop(DpopVerifier value) {
+      this.dpop = Objects.requireNonNull(value, "dpop");
       return this;
     }
 
