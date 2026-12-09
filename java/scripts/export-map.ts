@@ -348,6 +348,17 @@ const implemented: Record<string, string> = {
   parsePhc: "identity.PhcHash.parse(phc) (Optional<PhcHash>)",
   Pbkdf2VerifierOptions: "the Pbkdf2Verifier(String id) constructor",
   pbkdf2Verifier: "new identity.Pbkdf2Verifier()",
+  LockoutRecord: "identity.LockoutRecord (record; lockedUntil is a nullable Instant)",
+  LockoutStore: "identity.LockoutStore (interface; lock(userId, failures, lockedUntil, now) answers the end in force or null)",
+  AccountLockoutOptions: "identity.DefaultAccountLockout.builder(store) (maxAttempts, lockDuration, clock)",
+  LockoutFailureResult: "identity.LockoutAttempt (record)",
+  LockoutStatus: "identity.LockoutStatus (record)",
+  AccountLockout: "identity.AccountLockout (interface)",
+  DefaultAccountLockout: "identity.DefaultAccountLockout",
+  MemoryLockoutStoreOptions: "the MemoryLockoutStore(Duration ttl, int maxEntries, Clock clock) constructor",
+  MemoryLockoutStore: "testing.MemoryLockoutStore (udibo-oauth2-testing)",
+  LockoutStoreContractOptions: "testing.contract.LockoutStoreContract (newStore(), clock())",
+  runLockoutStoreContractTests: "implement testing.contract.LockoutStoreContract in a JUnit test class",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What

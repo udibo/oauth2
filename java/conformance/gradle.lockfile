@@ -25,6 +25,7 @@ javax.inject:javax.inject:1=annotationProcessor,testAnnotationProcessor
 org.apache.tomcat.embed:tomcat-embed-core:11.0.27=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.apache.tomcat:tomcat-annotations-api:11.0.27=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.apiguardian:apiguardian-api:1.1.2=compileClasspath,testCompileClasspath
+org.bouncycastle:bcprov-jdk18on:1.87=runtimeClasspath,testRuntimeClasspath
 org.checkerframework:checker-qual:4.3.1=annotationProcessor,testAnnotationProcessor
 org.checkerframework:dataflow-nullaway:4.3.1=annotationProcessor,testAnnotationProcessor
 org.commonmark:commonmark-ext-gfm-tables:0.29.0=annotationProcessor,testAnnotationProcessor

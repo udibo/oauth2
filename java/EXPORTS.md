@@ -419,15 +419,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `RequestOtpOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `VerifyOtpOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `VerifyOtpResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `DefaultAccountLockout` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `AccountLockout` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `AccountLockoutOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `LockoutFailureResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `LockoutRecord` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `LockoutStatus` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `LockoutStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MemoryLockoutStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MemoryLockoutStoreOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `DefaultAccountLockout` | identity.DefaultAccountLockout | Available |
+| `AccountLockout` | identity.AccountLockout (interface) | Available |
+| `AccountLockoutOptions` | identity.DefaultAccountLockout.builder(store) (maxAttempts, lockDuration, clock) | Available |
+| `LockoutFailureResult` | identity.LockoutAttempt (record) | Available |
+| `LockoutRecord` | identity.LockoutRecord (record; lockedUntil is a nullable Instant) | Available |
+| `LockoutStatus` | identity.LockoutStatus (record) | Available |
+| `LockoutStore` | identity.LockoutStore (interface; lock(userId, failures, lockedUntil, now) answers the end in force or null) | Available |
+| `MemoryLockoutStore` | testing.MemoryLockoutStore (udibo-oauth2-testing) | Available |
+| `MemoryLockoutStoreOptions` | the MemoryLockoutStore(Duration ttl, int maxEntries, Clock clock) constructor | Available |
 | `IdentityEvent` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `IdentityEventHook` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `SignInCodeFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
@@ -918,8 +918,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runOtpStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `RateLimitStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `runRateLimitStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `LockoutStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runLockoutStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `LockoutStoreContractOptions` | testing.contract.LockoutStoreContract (newStore(), clock()) | Available |
+| `runLockoutStoreContractTests` | implement testing.contract.LockoutStoreContract in a JUnit test class | Available |
 | `AuthRequestStorageContractOptions` | AuthRequestStorageContract.newStorage(), atomicTake(), clearScope(), independentHandles(), openHandle(), closeHandle() and clock() | Available |
 | `runAuthRequestStorageContractTests` | udibo-oauth2-testing: implement testing.contract.AuthRequestStorageContract (JUnit test interface) | Available |
 | `DiscoveryCacheContractOptions` | DiscoveryCacheContract.newCache() and coalescesLoads() | Available |
