@@ -31,6 +31,7 @@ from udibo.oauth2.bff import (
     MemorySessionStore,
 )
 from udibo.oauth2.client import DirectClient
+from udibo.oauth2.errors import InvalidTokenError
 from udibo.oauth2.fastapi import install_error_handler, protect
 from udibo.oauth2.models import IntrospectionResponse, Token
 from udibo.oauth2.secret import Secret
@@ -75,6 +76,16 @@ class Config:
                 raise ValueError(f"{name} must be an absolute URL")
         if urlsplit(origin).path:
             raise ValueError("ORIGIN must be a scheme and host, with no path")
+        remote_api = env.get("REMOTE_API_URL", "http://127.0.0.1:8002/api").rstrip("/")
+        # Plain HTTP would carry the session cookie, the client secret or the
+        # session's access token in the clear: allow it on loopback alone.
+        for name, value in (
+            ("ORIGIN", origin),
+            ("AUTH_SERVER_URL", issuer),
+            ("REMOTE_API_URL", remote_api),
+        ):
+            if value and not value.startswith("https://") and not is_loopback_http(value):
+                raise ValueError(f"{name} must be https unless it is a loopback address")
         secret = env.get("CLIENT_SECRET", "web-app-secret")
         if not secret:
             raise ValueError("CLIENT_SECRET must be a non-empty secret")
@@ -83,7 +94,7 @@ class Config:
             auth_server_url=issuer,
             client_id=env.get("CLIENT_ID", "web-app"),
             client_secret=Secret(secret),
-            remote_api_url=env.get("REMOTE_API_URL", "http://127.0.0.1:8002/api"),
+            remote_api_url=remote_api,
         )
 
 
@@ -123,14 +134,15 @@ class _IntrospectAtIssuer:
     def _client_of(self, answer: IntrospectionResponse) -> Client:
         # Only tokens issued to this app count; the BFF never holds others.
         if answer.get("client_id") != self._client.client_id:
-            raise ValueError("the token was issued to another client")
+            raise InvalidTokenError("the token was issued to another client")
         return Client(id=self._client.client_id)
 
 
 def _user_of(answer: IntrospectionResponse) -> User | None:
     # Map the provider's subject to your own user records here.
+    # A client credentials token names the client, or nobody, as its subject.
     subject = answer.get("sub")
-    return User(id=subject) if subject else None
+    return User(id=subject) if subject and subject != answer.get("client_id") else None
 
 
 HOME_PAGE = """<!doctype html>

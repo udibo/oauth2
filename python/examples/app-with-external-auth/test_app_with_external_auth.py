@@ -19,6 +19,7 @@ from udibo.oauth2.server import (
     AuthorizationServerGrants,
     AuthorizationServerServices,
     AuthorizeAuthenticationRequest,
+    ClientCredentialsGrant,
     LocalAuthServerTransport,
     RefreshTokenGrant,
     StaticSigningKeyProvider,
@@ -42,6 +43,7 @@ CSRF = {"x-csrf": "1"}
 @dataclass
 class Issuer:
     server: AuthorizationServer[Client, User]
+    clients: MemoryClientService[Client, User]
     user: User | None = None
 
     async def authorize(self, url: str) -> str:
@@ -104,10 +106,12 @@ async def issuer() -> Issuer:
             authorization_code_service=codes,
         ),
         grants=AuthorizationServerGrants(
-            authorization_code=AuthorizationCodeGrant(), refresh_token=RefreshTokenGrant()
+            authorization_code=AuthorizationCodeGrant(),
+            refresh_token=RefreshTokenGrant(),
+            client_credentials=ClientCredentialsGrant(),
         ),
     )
-    return Issuer(server=server, user=await users.get("user-alice"))
+    return Issuer(server=server, clients=clients, user=await users.get("user-alice"))
 
 
 @pytest.fixture
@@ -165,7 +169,31 @@ async def test_each_route_checks_the_session_token(
 async def test_csrf_header_is_required(browser: httpx.AsyncClient, issuer: Issuer) -> None:
     await _sign_in(browser, issuer)
     assert (await browser.get("/api/me")).status_code in (401, 403)
+    assert (await browser.get("/auth/session")).status_code in (401, 403)
     assert (await browser.get("/remote-api/write")).status_code in (401, 403)
+    cross_site = await browser.post("/auth/logout", headers={"origin": "https://evil.example"})
+    assert cross_site.status_code == 403
+    assert (await browser.get("/api/me", headers=CSRF)).status_code == 200
+
+
+async def test_a_token_issued_to_another_client_is_refused(
+    browser: httpx.AsyncClient, issuer: Issuer
+) -> None:
+    await issuer.clients.add(Client(id="other", grants=("client_credentials",)), "other-secret")
+    issued = await issuer.server.handle_token_request(
+        Request(
+            method="POST",
+            url=f"{ISSUER}/token",
+            headers=(
+                ("content-type", "application/x-www-form-urlencoded"),
+                ("authorization", "Basic b3RoZXI6b3RoZXItc2VjcmV0"),
+            ),
+            body=b"grant_type=client_credentials&scope=read",
+        )
+    )
+    token = json.loads(issued.body)["access_token"]
+    response = await browser.get("/api/me", headers={"authorization": f"Bearer {token}"})
+    assert response.status_code == 401
 
 
 async def test_sign_out_ends_the_session(browser: httpx.AsyncClient, issuer: Issuer) -> None:
@@ -201,6 +229,9 @@ def test_config_defaults_and_refusals() -> None:
         {"ORIGIN": "app.example"},
         {"ORIGIN": "https://app.example/app"},
         {"AUTH_SERVER_URL": "ftp://issuer.example"},
+        {"AUTH_SERVER_URL": "http://issuer.example"},
+        {"ORIGIN": "http://app.example"},
+        {"REMOTE_API_URL": "http://api.example/api"},
         {"CLIENT_SECRET": ""},
     ):
         with pytest.raises(ValueError, match="must be"):

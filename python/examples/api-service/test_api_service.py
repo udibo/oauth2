@@ -77,6 +77,8 @@ async def test_each_route_enforces_its_scope(
     assert private.status_code == 200
     assert private.json() == {"client": "worker", "user": None, "scope": "read write"}
     assert (await api.get("/api/write", headers=bearer)).status_code == 200
+    reader = {"authorization": f"Bearer {await _worker_token(issuer, 'read')}"}
+    assert (await api.get("/api/write", headers=reader)).status_code == 403
 
     admin = await api.get("/api/admin", headers=bearer)
     assert admin.status_code == 403
@@ -107,6 +109,7 @@ def test_config_defaults_and_refusals() -> None:
         {"PORT": "70000"},
         {"HOST": "localhost"},
         {"AUTH_SERVER_URL": "issuer.example"},
+        {"AUTH_SERVER_URL": "http://issuer.example"},
         {"CLIENT_SECRET": ""},
     ):
         with pytest.raises(ValueError, match="must be"):

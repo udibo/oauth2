@@ -1,7 +1,9 @@
 """Signs a browser in through the app's own pages and checks each route."""
 
 from collections.abc import AsyncIterator
-from urllib.parse import parse_qs, urlsplit
+from dataclasses import replace
+from datetime import timedelta
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 import pytest
@@ -154,3 +156,78 @@ async def test_prompt_login_asks_for_a_fresh_sign_in(browser: httpx.AsyncClient)
         headers={"origin": ORIGIN},
     )
     assert _location(await browser.get(_location(posted))).startswith(f"{ORIGIN}/auth/callback?")
+
+
+async def test_no_machine_client_gets_admin(browser: httpx.AsyncClient) -> None:
+    async def token_for(scope: str) -> httpx.Response:
+        return await browser.post(
+            "/oauth2/token",
+            data={"grant_type": "client_credentials", "scope": scope},
+            auth=("worker", "worker-secret"),
+        )
+
+    narrowed = await token_for("read admin")
+    assert narrowed.status_code == 200
+    assert narrowed.json()["scope"] == "read"
+    alone = await token_for("admin")
+    assert alone.status_code == 400
+    assert alone.json()["error"] == "invalid_scope"
+
+
+async def test_an_old_sign_in_is_not_fresh(app: App, browser: httpx.AsyncClient) -> None:
+    await _finish_sign_in(browser, await _sign_in(browser, "user"))
+    for session_id, session in list(app.sessions.rows.items()):
+        app.sessions.rows[session_id] = replace(session, at=session.at - timedelta(minutes=2))
+
+    # Made for this very URL, but over a minute ago.
+    for extra in ("&prompt=login", "&max_age=0"):
+        authorize = _location(await browser.get("/auth/login")) + extra
+        assert _location(await browser.get(authorize)).startswith("/login?return_to=")
+
+
+async def test_a_fresh_sign_in_counts_for_its_own_url_only(browser: httpx.AsyncClient) -> None:
+    await _finish_sign_in(browser, await _sign_in(browser, "user"))
+    authorize = _location(await browser.get("/auth/login")) + "&prompt=login"
+    assert _location(await browser.get(authorize)).startswith("/login?return_to=")
+
+
+async def test_a_deleted_user_is_signed_out(app: App, browser: httpx.AsyncClient) -> None:
+    await _finish_sign_in(browser, await _sign_in(browser, "user"))
+    app.users._rows.pop("user-user")  # pyright: ignore[reportPrivateUsage]
+    authorize = _location(await browser.get("/auth/login"))
+    assert _location(await browser.get(authorize)).startswith("/login?return_to=")
+
+
+async def test_the_idp_cookie_is_new_and_locked_down(browser: httpx.AsyncClient) -> None:
+    browser.cookies.set("idp_session", "planted", domain="app.example")
+    posted = await _sign_in(browser, "user")
+    cookie = posted.headers["set-cookie"]
+    assert cookie.startswith("idp_session=")
+    assert "planted" not in cookie
+    for flag in ("HttpOnly", "Secure", "SameSite=lax"):
+        assert flag.lower() in cookie.lower()
+
+
+async def test_a_bare_end_session_link_signs_nobody_out(
+    app: App, browser: httpx.AsyncClient
+) -> None:
+    await _finish_sign_in(browser, await _sign_in(browser, "user"))
+    response = await browser.get("/oauth2/end_session")
+    assert "set-cookie" not in response.headers
+    assert len(app.sessions.rows) == 1
+
+
+async def test_return_to_stays_on_the_authorize_endpoint(browser: httpx.AsyncClient) -> None:
+    for target in (
+        "/\\evil.example/oauth2/authorize",
+        f"{ORIGIN}/oauth2/authorize?client_id=web-app",
+        "/oauth2/authorize/../x",
+        "/oauth2/token",
+    ):
+        page = f"/login?return_to={quote(target, safe='')}"
+        assert _location(await browser.get(page)) == "/auth/login", target
+
+    hostile = '/oauth2/authorize?x="><script>alert(1)</script>'
+    form = await browser.get(f"/login?return_to={quote(hostile, safe='')}")
+    assert form.status_code == 200
+    assert "<script>alert(1)</script>" not in form.text

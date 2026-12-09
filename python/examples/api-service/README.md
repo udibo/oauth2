@@ -50,6 +50,8 @@ Every variable is optional:
 | `CLIENT_ID`       | `api-service`           | Client this service introspects tokens as |
 | `CLIENT_SECRET`   | `api-service-secret`    | Secret for `CLIENT_ID`; empty is refused  |
 
+`AUTH_SERVER_URL` must be `https`, except on a loopback IP address.
+
 ## What to change for production
 
 - Point `AUTH_SERVER_URL` at your identity provider over HTTPS. The example

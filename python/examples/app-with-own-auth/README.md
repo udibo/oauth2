@@ -21,19 +21,23 @@ own pages.
 - **Fresh sign-in for `prompt=login` and `max_age`.** The authentication hook
   counts a sign-in as fresh only for the authorize URL it was made for, and
   only for a minute.
-- **Per-user scope cap** in the token policy (`ScopeCap`): every grant asks
-  the policy for the scope of a user token, so `user` never holds `admin`,
-  whichever flow asks.
+- **Scope cap** in the token policy (`ScopeCap`): only an admin user may
+  hold `admin`, so neither `user` nor a machine client gets it. Every grant
+  that issues a new scope asks the policy, and a refresh can only keep or
+  narrow its token's scope; taking `admin` from a user also means revoking
+  their tokens. A refresh-token family lasts at most 30 days.
 - **BFF** at `/auth/*`. Its client reaches the token endpoint in process
   (`LocalAuthServerTransport`), with no socket round trip. Signing out ends
   the BFF session and then, through the end-session endpoint, the identity
-  provider's own session.
+  provider's own session. The end-session hook ends it only for a request
+  whose ID token hint names the signed-in user, so a link from another site
+  cannot sign anyone out.
 - **Protected routes** `/api/me`, `/api/write` and `/api/admin`. They read
   the same token store the server writes, so no introspection is needed, and
   they accept the browser session or a bearer token.
 - A second client, `worker`, for the client credentials grant.
-- Tests for the scope cap, the sign-in refusals and rate limit, sign-out,
-  discovery and the machine client.
+- Tests for the scope cap, fresh sign-in, the sign-in refusals and rate
+  limit, sign-out, discovery and the machine client.
 
 This app's own BFF is first party, so there is no consent page. An app that
 also signs third-party clients in passes `handle_consent` to
@@ -63,7 +67,7 @@ Every variable is optional:
 
 | Variable         | Default                 | Meaning                                         |
 | ---------------- | ----------------------- | ----------------------------------------------- |
-| `ORIGIN`         | `http://127.0.0.1:8001` | Public origin and issuer; it also sets the port |
+| `ORIGIN`         | `http://127.0.0.1:8001` | Public origin and issuer; it also sets the port. Plain HTTP only on a loopback IP |
 | `WEB_APP_SECRET` | `web-app-secret`        | Secret of the BFF's client                      |
 | `WORKER_SECRET`  | `worker-secret`         | Secret of the `worker` client                   |
 

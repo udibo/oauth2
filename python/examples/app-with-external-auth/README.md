@@ -52,6 +52,8 @@ Every variable is optional:
 | `CLIENT_SECRET`   | `web-app-secret`            | Secret for `CLIENT_ID`; empty is refused          |
 | `REMOTE_API_URL`  | `http://127.0.0.1:8002/api` | Where `/remote-api/` forwards; empty turns it off |
 
+Each URL must be `https`, except on a loopback IP address.
+
 ## What to change for production
 
 - Serve the app over HTTPS and set `ORIGIN` to its public origin. Plain HTTP

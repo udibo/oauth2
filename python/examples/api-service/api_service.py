@@ -66,6 +66,10 @@ class Config:
         parts = urlsplit(issuer)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError("AUTH_SERVER_URL must be an absolute URL")
+        # The client secret and every bearer token go to the introspection
+        # endpoint, so plain HTTP is allowed on a loopback address alone.
+        if parts.scheme == "http" and not _is_loopback(issuer):
+            raise ValueError("AUTH_SERVER_URL must be https unless it is a loopback address")
         secret = env.get("CLIENT_SECRET", "api-service-secret")
         if not secret:
             raise ValueError("CLIENT_SECRET must be a non-empty secret")

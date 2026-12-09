@@ -77,8 +77,10 @@ class Users:
         return row.credential if row else None
 
     async def set_credential(self, user_id: str, credential: PasswordCredential, /) -> None:
-        if row := self._rows.get(user_id):
-            row.credential = credential
+        row = self._rows.get(user_id)
+        if row is None:
+            raise KeyError(user_id)
+        row.credential = credential
 
     async def reset_credential(self, user_id: str, credential: PasswordCredential, /) -> int:
         await self.set_credential(user_id, credential)

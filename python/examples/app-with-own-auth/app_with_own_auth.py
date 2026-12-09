@@ -56,6 +56,7 @@ from udibo.oauth2.models import AuthenticationContext
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.server import (
+    AcceptScope,
     AuthenticatedContext,
     AuthenticatedUser,
     AuthenticationOutcome,
@@ -100,10 +101,12 @@ It counts only for the authorize URL it was made for.
 
 
 class ScopeCap:
-    """Narrows every user token to what that user may hold, whichever grant asks.
+    """Keeps ``admin`` for admin users: no other user, and no machine client, gets it.
 
-    No page can issue more by forgetting to check: the grants ask the token
-    policy for the scope of every token.
+    Every grant that issues a new scope asks the token policy, so no page can
+    issue more by forgetting to check. A refresh keeps or narrows the scope
+    its token was issued with, so taking ``admin`` from a user also means
+    revoking their tokens.
     """
 
     def __init__(self, base: TokenPolicy[Client, User]) -> None:
@@ -112,10 +115,15 @@ class ScopeCap:
     async def accepted_scope(
         self, client: Client, user: User | None, scope: Scope | None, /
     ) -> ScopeDecision:
-        if isinstance(user, Account) and not user.admin and scope and "admin" in scope:
-            narrowed = scope.difference(("admin",))
-            return GrantScope(narrowed) if narrowed else RejectScope()
-        return await self._base.accepted_scope(client, user, scope)
+        if not scope or "admin" not in scope or (isinstance(user, Account) and user.admin):
+            return await self._base.accepted_scope(client, user, scope)
+        narrowed = scope.difference(("admin",))
+        if not narrowed:
+            # Asking for `admin` alone is refused rather than granted nothing.
+            return RejectScope()
+        # The base policy still decides on what is left.
+        decision = await self._base.accepted_scope(client, user, narrowed)
+        return GrantScope(narrowed) if isinstance(decision, AcceptScope) else decision
 
     async def access_token_expires_at(
         self, client: Client, user: User | None, scope: Scope | None, /
@@ -139,10 +147,12 @@ class ScopeCap:
 class IdpSession:
     """The identity provider's own sign-in, separate from the BFF session.
 
-    ``signed_in_for`` is the authorize URL the sign-in was made for.
+    ``signed_in_for`` is the authorize URL the sign-in was made for. It keeps
+    the user's id, not the user: each authorization reads the user again, so
+    a deleted or demoted user is not served from a stale copy.
     """
 
-    user: Account
+    user_id: str
     at: datetime
     signed_in_for: str
 
@@ -259,6 +269,8 @@ async def create_app(origin: str, *, web_app_secret: Secret, worker_secret: Secr
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.path:
         raise ValueError("origin must be a scheme and host, with no path")
     local = is_loopback_http(origin)
+    if parts.scheme == "http" and not local:
+        raise ValueError("origin must be https unless it is a literal loopback address")
     secure = origin.startswith("https://")
 
     hasher = Pbkdf2PasswordHasher()
@@ -297,9 +309,13 @@ async def create_app(origin: str, *, web_app_secret: Secret, worker_secret: Secr
     async def authenticate(
         request: Request, authentication: AuthorizeAuthenticationRequest[Client], /
     ) -> AuthenticatedUser[User] | OAuth2Response:
-        target = request.url.removeprefix(origin)
+        # The path and query alone, so the target does not depend on the
+        # scheme and Host a proxy in front of the app passes on.
+        url = urlsplit(request.url)
+        target = f"{url.path}?{url.query}" if url.query else url.path
         session = sessions.get(_cookies(request))
-        if session is not None:
+        user = None if session is None else await users.get(session.user_id)
+        if session is not None and user is not None:
             now = datetime.now(UTC)
             context = AuthenticationContext(auth_time=int(session.at.timestamp()))
             age = now - session.at
@@ -310,7 +326,7 @@ async def create_app(origin: str, *, web_app_secret: Secret, worker_secret: Secr
                 # authorized without a consent page. The token policy still
                 # caps the scope.
                 return AuthenticatedUser(
-                    user=session.user,
+                    user=user,
                     authorized_scope=authentication.requested_scope,
                     authentication_context=context,
                     reauthenticated=fresh,
@@ -323,7 +339,14 @@ async def create_app(origin: str, *, web_app_secret: Secret, worker_secret: Secr
         return f"{IDP_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax{flags}"
 
     def end_session(context: EndSessionContext[Client], /) -> EndSessionResult:
-        sessions.end(_cookies(context.request))
+        # End the session only for a request that proves who it is for: an
+        # ID token hint this server signed, naming the signed-in user. A bare
+        # link from another site cannot sign the user out.
+        cookies = _cookies(context.request)
+        session = sessions.get(cookies)
+        if session is None or context.subject != session.user_id:
+            return EndSessionResult(refused=True)
+        sessions.end(cookies)
         return EndSessionResult(headers=(("set-cookie", clear_idp_cookie()),))
 
     def user_claims(
@@ -351,7 +374,10 @@ async def create_app(origin: str, *, web_app_secret: Secret, worker_secret: Secr
         services=AuthorizationServerServices(
             client_service=clients,
             token_service=tokens,
-            token_policy=ScopeCap(default_token_policy()),
+            # A refresh-token family lasts at most 30 days, refreshes included.
+            token_policy=ScopeCap(
+                default_token_policy(refresh_token_max_lifetime=30 * 24 * 60 * 60)
+            ),
             token_generator=opaque_token_generator(),
             authorization_code_service=codes,
         ),
@@ -472,11 +498,11 @@ async def create_app(origin: str, *, web_app_secret: Secret, worker_secret: Secr
         except IdentityError as error:
             if error.code == IdentityErrorCode.RATE_LIMITED:
                 return login_page(429, target, "Too many attempts. Try again later.")
-            raise
+            return PlainTextResponse("sign-in unavailable", status_code=503)
         if account is None:
             return login_page(401, target, "Wrong username or password.")
         sessions.end(request.cookies)
-        session_id = sessions.start(IdpSession(account, datetime.now(UTC), target))
+        session_id = sessions.start(IdpSession(account.id, datetime.now(UTC), target))
         response = RedirectResponse(target, status_code=303)
         response.set_cookie(
             IDP_COOKIE,
