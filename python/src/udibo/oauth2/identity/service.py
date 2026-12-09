@@ -77,7 +77,15 @@ from udibo.oauth2.identity.migration import (
     PasswordNotCheckedError,
     find_legacy_verifier,
 )
-from udibo.oauth2.identity.otp import EmailOtpService, OtpStore, VerifyOtpResult, otp_rate_key
+from udibo.oauth2.identity.otp import (
+    DEFAULT_OTP_DIGITS,
+    DEFAULT_OTP_MAX_ATTEMPTS,
+    DEFAULT_OTP_TTL,
+    EmailOtpService,
+    OtpStore,
+    VerifyOtpResult,
+    otp_rate_key,
+)
 from udibo.oauth2.identity.password import PasswordCredential, PasswordHasher, Pbkdf2PasswordHasher
 from udibo.oauth2.identity.password_policy import PasswordPolicy, assert_password_policy
 from udibo.oauth2.identity.protection import ProtectionMode
@@ -134,9 +142,10 @@ class IdentityUser(Protocol):
 
 
 U = TypeVar("U", bound=IdentityUser)
+R = TypeVar("R", bound=enum.StrEnum)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ReplaceCredentialBinding:
     """What else :meth:`IdentityUserStore.replace_credential` must still find before it writes.
 
@@ -157,7 +166,12 @@ class IdentityUserStore(Protocol[U]):
         ...
 
     async def find_by_identifier(self, identifier: str, /) -> U | None:
-        """Find the user a sign-in identifier names (email, username, phone)."""
+        """Find the user a sign-in identifier names (email, username, phone).
+
+        An identifier must reach at most one account: refuse a sign-up that
+        would make two match with ``identifier_taken`` in :meth:`create`. The
+        service never calls this with an empty identifier.
+        """
         ...
 
     async def find_by_email(self, email: str, /) -> U | None:
@@ -169,11 +183,13 @@ class IdentityUserStore(Protocol[U]):
         """
         ...
 
-    async def email_of(self, user: U, /) -> str | None:
+    def email_of(self, user: U, /) -> str | None | Awaitable[str | None]:
         """Return the address stored for ``user``, the one :meth:`find_by_email` matched.
 
-        Mail goes to this address, never the string the requester typed.
-        ``None`` means the user has no address: nothing is mailed.
+        A plain or coroutine method. Mail goes to this address, never the
+        string the requester typed. ``None`` means the user has no address:
+        nothing is mailed. A raise is answered like a credential that could
+        not be minted.
         """
         ...
 
@@ -205,7 +221,8 @@ class IdentityUserStore(Protocol[U]):
 
         ``None`` expects no native credential, for an imported-password
         upgrade, which also passes the verified imported hash in ``binding``.
-        Answer ``False`` without writing if anything changed.
+        Answer ``False`` without writing if anything changed. Compare and
+        write in one database operation, never a read followed by a write.
         """
         ...
 
@@ -217,7 +234,10 @@ class IdentityUserStore(Protocol[U]):
         ...
 
     async def get_legacy_credential(self, user_id: str, /) -> str | None:
-        """Return the imported foreign password hash (a PHC string), or ``None``."""
+        """Return the imported foreign password hash (a PHC string), or ``None``.
+
+        It is consulted only while the user has no native credential.
+        """
         ...
 
     async def clear_legacy_credential(self, user_id: str, /) -> None:
@@ -286,7 +306,7 @@ class IdentityOtpOptions:
     max_attempts: int | None = None
 
 
-ResolveUnknownIdentifier: TypeAlias = Callable[[str, str], Awaitable[Any]]
+ResolveUnknownIdentifier: TypeAlias = Callable[[str, str], Awaitable[U | None]]
 """Called with ``(identifier, password)`` for an identifier no user has.
 
 It may provision the account (just-in-time migration) and return it, or
@@ -385,6 +405,14 @@ _AuthenticateOutcome: TypeAlias = Literal[
     "authenticated", "no_password", "wrong_password", "not_checked", "refused"
 ]
 _MintFlow: TypeAlias = Literal["password_reset", "signin_link", "signin_code"]
+_Flow: TypeAlias = Literal[
+    "sign_in",
+    "password_reset",
+    "email_verification",
+    "account_unlock",
+    "sign_in_link",
+    "sign_in_code",
+]
 
 _URL_BUILDERS: Final[dict[_TokenHook, Callable[[str, Secret], str]]] = {
     "send_password_reset": build_reset_url,
@@ -593,7 +621,7 @@ class IdentityService(Generic[U]):
         failed_sign_in_floor: timedelta = DEFAULT_FAILED_SIGN_IN_FLOOR,
         sleep: Callable[[timedelta], Awaitable[None]] | None = None,
         normalize_identifier: Callable[[str], str] | None = None,
-        resolve_unknown_identifier: ResolveUnknownIdentifier | None = None,
+        resolve_unknown_identifier: ResolveUnknownIdentifier[U] | None = None,
         sessions: RevocableSessionService | None = None,
         delivery: DeliveryHooks | None = None,
         base_url: str | None = None,
@@ -668,7 +696,7 @@ class IdentityService(Generic[U]):
             if rate_limiter is None
             else rate_limiter
         )
-        self._rate_limiters: dict[str, RateLimiter | None] = {
+        self._rate_limiters: dict[_Flow, RateLimiter | None] = {
             "sign_in": _first(overrides.sign_in, rate_limiter),
             "password_reset": _first(overrides.password_reset, mail_limiter),
             "email_verification": _first(overrides.email_verification, mail_limiter),
@@ -684,14 +712,15 @@ class IdentityService(Generic[U]):
 
     @staticmethod
     def _otp_service(options: IdentityOtpOptions, clock: Clock) -> EmailOtpService:
-        settings: dict[str, Any] = {}
-        if options.digits is not None:
-            settings["digits"] = options.digits
-        if options.ttl is not None:
-            settings["ttl"] = options.ttl
-        if options.max_attempts is not None:
-            settings["max_attempts"] = options.max_attempts
-        return EmailOtpService(store=options.store, clock=clock, **settings)
+        return EmailOtpService(
+            store=options.store,
+            digits=DEFAULT_OTP_DIGITS if options.digits is None else options.digits,
+            ttl=DEFAULT_OTP_TTL if options.ttl is None else options.ttl,
+            max_attempts=(
+                DEFAULT_OTP_MAX_ATTEMPTS if options.max_attempts is None else options.max_attempts
+            ),
+            clock=clock,
+        )
 
     # Sign-up and sign-in
 
@@ -774,7 +803,13 @@ class IdentityService(Generic[U]):
         return await self._complete_sign_in(user, canonical)
 
     async def reset_sign_in_throttle(self, identifier: str) -> None:
-        """Clear the sign-in throttle for ``identifier``, such as after a passwordless sign-in."""
+        """Clear the sign-in throttle for ``identifier``.
+
+        Call it after a flow that proves ownership, such as an account unlock
+        or a password reset, with each identifier the user signs in with, or
+        the failures that caused the lock still fill the window. Without a
+        sign-in limiter it does nothing.
+        """
         canonical = self._canonical_identifier(identifier)
         await self._reset_throttle("sign_in", f"signin:{self._sign_in_window(canonical)}")
 
@@ -975,6 +1010,9 @@ class IdentityService(Generic[U]):
     async def request_email_verification(self, *, user_id: str, email: str) -> None:
         """Mail a verification link for ``email`` to it.
 
+        Call it right after sign-up or from an authenticated resend action,
+        never from an unauthenticated route: the caller chooses the user id.
+
         Raises:
             IdentityError: ``rate_limited`` when the user is throttled.
             RuntimeError: When the service has no ``tokens``.
@@ -1036,6 +1074,12 @@ class IdentityService(Generic[U]):
 
     async def request_account_unlock(self, *, user_id: str, email: str) -> None:
         """Mail an unlock link for a locked account to ``email``.
+
+        ``email`` must be the address stored for the account (what
+        :meth:`IdentityUserStore.email_of` returns), never the identifier a
+        ``lockout`` event carries; :meth:`unlock_account` refuses the link
+        once :meth:`IdentityUserStore.find_by_email` no longer finds the user
+        by it.
 
         Raises:
             IdentityError: ``rate_limited`` when the user is throttled.
@@ -1149,8 +1193,15 @@ class IdentityService(Generic[U]):
     ) -> ConsumeSignInLinkResult:
         """Spend a sign-in link and return the user to sign in.
 
-        A link bound to a browser needs that browser's ``nonce``; with
-        ``require_binding`` an unbound link is refused too.
+        Starting the session, and any MFA gate before it, is the
+        application's job, as is treating a user deleted or disabled since
+        the link was minted as invalid. A link whose address no longer finds
+        this user answers ``INVALID`` and stays unspent. A link bound to a
+        browser needs that browser's ``nonce``, checked against the binding
+        stored with the token; any other nonce answers ``OTHER_BROWSER`` and
+        leaves the link unspent. With ``require_binding`` an unbound link is
+        refused too. An expired or spent link answers ``EXPIRED`` or
+        ``INVALID`` whatever the nonce.
 
         Raises:
             RuntimeError: When the service has no ``tokens``.
@@ -1222,6 +1273,11 @@ class IdentityService(Generic[U]):
     async def verify_sign_in_code(self, *, email: str, code: str) -> SignInCodeVerified | None:
         """Check a sign-in code; return the user to sign in, or ``None``.
 
+        An unknown address does the same work and answers ``None``, as does
+        an expired code or one whose wrong-guess budget ran out, so the answer
+        does not say which accounts exist. A success spends the code and
+        resets the throttle; a throttle reset that raises is logged.
+
         Raises:
             IdentityError: ``rate_limited`` when the address is throttled.
             RuntimeError: When the service has no ``otp``.
@@ -1269,7 +1325,7 @@ class IdentityService(Generic[U]):
     # Throttles, timing and lockout
 
     async def _throttle(
-        self, purpose: str, key: str, message: str, event: RateLimitedEventFactory
+        self, purpose: _Flow, key: str, message: str, event: RateLimitedEventFactory
     ) -> None:
         await enforce_rate_limit(
             self._rate_limiters[purpose],
@@ -1280,7 +1336,7 @@ class IdentityService(Generic[U]):
             emit=self._emit,
         )
 
-    async def _reset_throttle(self, purpose: str, key: str) -> None:
+    async def _reset_throttle(self, purpose: _Flow, key: str) -> None:
         limiter = self._rate_limiters[purpose]
         if limiter is not None:
             await limiter.reset(key)
@@ -1498,9 +1554,9 @@ class IdentityService(Generic[U]):
         *,
         failed: Callable[[Literal["expired", "invalid"]], IdentityEvent],
         address_bound: bool = False,
-        refuse: Callable[[str, Mapping[str, object] | None], Any] | None = None,
+        refuse: Callable[[str, Mapping[str, object] | None], R | None] | None = None,
         before_consume: Callable[[str, Mapping[str, object] | None], Awaitable[None]] | None = None,
-    ) -> Any:
+    ) -> _Refused | _Consumed | R:
         status = await tokens.inspect(purpose, token)
         if status is TokenRefusal.EXPIRED:
             await self._emit(failed("expired"))
