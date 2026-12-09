@@ -498,15 +498,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OAuth2TokenResult` | identity.external.OAuth2TokenResult (record; accessToken is a Secret) | Available |
 | `discordProvider` | identity.external.OAuth2Provider.discord(clientId, clientSecret)...build() | Available |
 | `DiscordProviderOptions` | the OAuth2Provider.Builder that OAuth2Provider.discord answers (scopes, transport) | Available |
-| `appleProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `AppleProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `APPLE_AUDIENCE` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `AppleClientSecretFactory` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `AppleClientSecretOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `createAppleClientSecretFactory` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `generateAppleClientSecret` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
+| `appleProvider` | identity.external.AppleProvider (AppleProvider.builder(AppleClientSecretOptions)...build()) | Available |
+| `AppleProviderOptions` | identity.external.AppleProvider.Builder (AppleProvider.builder(clientId, AppleClientSecretFactory) replaces the clientSecret override; the lifetime is AppleClientSecretOptions.Builder.expiresIn) | Available |
+| `APPLE_AUDIENCE` | identity.external.AppleClientSecret.APPLE_AUDIENCE | Available |
+| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | identity.external.AppleClientSecret.MAX_TTL (Duration) | Available |
+| `AppleClientSecretFactory` | identity.external.AppleClientSecretFactory (functional interface answering a Secret) | Available |
+| `AppleClientSecretOptions` | identity.external.AppleClientSecretOptions (AppleClientSecretOptions.builder(teamId, keyId, clientId, privateKey)...build(); privateKey is a Secret) | Available |
+| `createAppleClientSecretFactory` | identity.external.AppleClientSecretFactory.create(options[, renewBefore]) | Available |
+| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | identity.external.AppleClientSecret.DEFAULT_TTL (Duration) | Available |
+| `generateAppleClientSecret` | identity.external.AppleClientSecret.generate(options), answering a Secret | Available |
 
 ## `@udibo/oauth2/identity/mfa`
 
