@@ -80,7 +80,7 @@ func ExampleService() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("reset:", reset, "reused:", again)
+	fmt.Println("reset:", reset != "", "reused:", again != "")
 	// Output:
 	// signed in: true
 	// refused: true
