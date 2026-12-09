@@ -178,6 +178,29 @@ export function assertAuthorizationResponseIssuer(
 }
 
 /**
+ * Whether `value` may be a provider endpoint or issuer: an absolute `https`
+ * URL, or plain `http` only when the host is written exactly `localhost`,
+ * `127.0.0.1` or `[::1]` (any letter case, any port), for development. A URL
+ * with user information, a fragment, or a backslash is refused, so every
+ * language reads the same host from it.
+ */
+export function isProviderUrl(value: string): boolean {
+  if (/[#\\]/.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  if (url.username !== "" || url.password !== "" || url.hostname === "") {
+    return false;
+  }
+  if (url.protocol === "https:") return true;
+  return (
+    url.protocol === "http:" &&
+    LOOPBACK_PREFIX.test(value) &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  );
+}
+
+const LOOPBACK_PREFIX = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/?]|$)/i;
+
+/**
  * Drops one trailing `"/"` so issuer URLs compare and concatenate consistently
  * (`"https://x/"` and `"https://x"` identify the same issuer).
  */

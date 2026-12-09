@@ -42,3 +42,27 @@
 - id: identity.external_oidc.id-token-expired
   reason: The internal client refuses the ID token's exp before its signature is verified, so the JWKS is never fetched.
   fails_with: "upstream: expected"
+- id: identity.external_oauth2.no-userinfo-endpoint
+  reason: Without a UserInfo endpoint the profile's raw is the token response, access token included.
+  fails_with: ok.raw.access_token carries a secret
+- id: identity.external_oauth2.reserved-authorization-param-refused
+  reason: authorization_params may set client_secret, code_verifier, access_token, code_challenge, code_challenge_method or nonce.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.reserved-param-in-endpoint-query-refused
+  reason: A reserved parameter in the authorization endpoint's query is kept.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.iss-without-configured-issuer
+  reason: A callback iss is ignored when no issuer is configured, and the code is redeemed.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.http-endpoint-refused
+  reason: Endpoints and issuer are not required to be https.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.loopback-lookalike-refused
+  reason: Endpoints and issuer are not required to be https.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.loopback-alternate-form-refused
+  reason: Endpoints and issuer are not required to be https.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.endpoint-with-credentials-refused
+  reason: An endpoint with user information is accepted.
+  fails_with: error expected, got ok

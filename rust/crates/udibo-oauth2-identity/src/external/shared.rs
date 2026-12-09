@@ -193,6 +193,51 @@ pub(crate) fn read_failed(provider: &str, source: &str, error: HttpError) -> Ext
         .with_source(error)
 }
 
+/// Whether `value` may be a provider endpoint or issuer: an absolute `https`
+/// URL, or plain `http` only when the host is written exactly `localhost`,
+/// `127.0.0.1` or `[::1]` (any letter case, any port), for development. A URL
+/// with user information, a fragment or a backslash is refused, so every
+/// language reads the same host from it.
+pub(crate) fn is_provider_url(value: &str) -> bool {
+    if value.contains(['#', '\\']) {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str().filter(|host| !host.is_empty()) else {
+        return false;
+    };
+    match url.scheme() {
+        "https" => true,
+        "http" => matches!(host, "localhost" | "127.0.0.1" | "[::1]") && written_loopback(value),
+        _ => false,
+    }
+}
+
+fn written_loopback(value: &str) -> bool {
+    let Some(authority) = strip_prefix_ignore_case(value, "http://") else {
+        return false;
+    };
+    ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
+        strip_prefix_ignore_case(authority, host).is_some_and(|rest| {
+            rest.chars()
+                .next()
+                .is_none_or(|next| matches!(next, ':' | '/' | '?'))
+        })
+    })
+}
+
+fn strip_prefix_ignore_case<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = value.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| value.get(prefix.len()..))
+        .flatten()
+}
+
 /// `url` with each of `params` set as `URLSearchParams.set` does: the first
 /// existing value replaced in place and any others removed, or the pair
 /// appended.

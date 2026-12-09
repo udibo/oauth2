@@ -5,6 +5,7 @@ import { InvalidGrantError, OAuth2Error } from "../../errors.ts";
 import {
   assertIdTokenClaims,
   describeError,
+  isProviderUrl,
   ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
   type IdTokenClaimsInput,
   PROVIDER_TEXT_MAX_LENGTH,
@@ -124,6 +125,38 @@ describe("readErrorBody", () => {
     const res = new Response("already read");
     await res.text();
     expect(await readErrorBody(res)).toStrictEqual("");
+  });
+});
+
+describe("isProviderUrl", () => {
+  it.each([
+    "https://idp.example/token",
+    "https://idp.example:8443/token?x=1",
+    "http://localhost/token",
+    "http://localhost:8080/token",
+    "http://LocalHost:8080/token",
+    "http://127.0.0.1:9000",
+    "http://[::1]:9000/token",
+  ])("allows %s", (value) => {
+    expect(isProviderUrl(value)).toStrictEqual(true);
+  });
+
+  it.each([
+    "http://idp.example/token",
+    "http://localhost.idp.example/token",
+    "http://127.0.0.2/token",
+    "http://127.1/token",
+    "http://0x7f000001/token",
+    "http://[0:0:0:0:0:0:0:1]/token",
+    "http://localhost:8080@idp.example/token",
+    "https://user@idp.example/token",
+    "https://idp.example/token#fragment",
+    "https://idp.example\\token",
+    "ftp://idp.example/token",
+    "/token",
+    "",
+  ])("refuses %s", (value) => {
+    expect(isProviderUrl(value)).toStrictEqual(false);
   });
 });
 

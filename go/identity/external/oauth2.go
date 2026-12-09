@@ -54,8 +54,8 @@ type oauthProvider struct {
 
 // NewOAuth2Provider checks o and returns a provider.
 func NewOAuth2Provider(o OAuth2Options) (Provider, error) {
-	if o.ID == "" || o.ClientID == "" || o.ClientSecret.IsEmpty() || o.MapProfile == nil || !httpsURL(o.AuthorizationEndpoint) || !httpsURL(o.TokenEndpoint) ||
-		o.UserInfoEndpoint != "" && !httpsURL(o.UserInfoEndpoint) || o.Issuer != "" && !httpsURL(o.Issuer) || o.RequireIssuer && o.Issuer == "" {
+	if o.ID == "" || o.ClientID == "" || o.ClientSecret.IsEmpty() || o.MapProfile == nil || !providerURL(o.AuthorizationEndpoint) || !providerURL(o.TokenEndpoint) ||
+		o.UserInfoEndpoint != "" && !providerURL(o.UserInfoEndpoint) || o.Issuer != "" && !providerURL(o.Issuer) || o.RequireIssuer && o.Issuer == "" {
 		return nil, &Error{o.ID, Configuration, "invalid OAuth provider endpoints, credentials, issuer policy or profile mapper"}
 	}
 	u, _ := url.Parse(o.AuthorizationEndpoint)

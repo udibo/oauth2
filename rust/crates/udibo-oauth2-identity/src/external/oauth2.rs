@@ -11,8 +11,8 @@ use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::transport::HttpClient;
 
 use super::shared::{
-    assert_authorization_response_issuer, describe, error_body_suffix, get, read_failed,
-    with_query_params,
+    assert_authorization_response_issuer, describe, error_body_suffix, get, is_provider_url,
+    read_failed, with_query_params,
 };
 use super::token_exchange::{TokenExchange, run_token_exchange};
 use super::{
@@ -96,6 +96,15 @@ impl OAuth2Endpoints {
     }
 }
 
+const RESERVED_AUTHORIZATION_PARAMS: [&str; 6] = [
+    "client_secret",
+    "code_verifier",
+    "access_token",
+    "code_challenge",
+    "code_challenge_method",
+    "nonce",
+];
+
 /// A plain OAuth 2.0 connector, for providers
 /// [`OidcProvider`](super::OidcProvider) cannot cover. The client
 /// authenticates with `client_secret` in the form.
@@ -176,7 +185,13 @@ impl OAuth2Provider {
     }
 
     /// Adds a fixed parameter to every authorization URL; the protocol's own
-    /// parameters win.
+    /// parameters win. A name the connector owns (`client_secret`,
+    /// `code_verifier`, `access_token`, `code_challenge`,
+    /// `code_challenge_method` or `nonce`, compared exactly) here or in the
+    /// authorization endpoint's query makes every start and finish fail with
+    /// [`ExternalAuthErrorCode::Configuration`], as does an endpoint or issuer
+    /// that is not `https` (plain `http` only on `localhost`, `127.0.0.1` or
+    /// `[::1]`).
     #[must_use]
     pub fn with_authorization_param(
         mut self,
@@ -195,6 +210,50 @@ impl OAuth2Provider {
     pub fn with_issuer(mut self, issuer: impl Into<String>, iss_parameter_supported: bool) -> Self {
         self.issuer = Some((issuer.into(), iss_parameter_supported));
         self
+    }
+
+    fn check_configuration(&self) -> Result<(), ExternalAuthError> {
+        let configuration = |message: String| {
+            ExternalAuthError::new(&self.id, ExternalAuthErrorCode::Configuration, message)
+        };
+        for (name, value) in [
+            (
+                "authorization endpoint",
+                Some(&self.endpoints.authorization),
+            ),
+            ("token endpoint", Some(&self.endpoints.token)),
+            ("user-info endpoint", self.endpoints.user_info.as_ref()),
+            ("issuer", self.issuer.as_ref().map(|(issuer, _)| issuer)),
+        ] {
+            if value.is_some_and(|value| !is_provider_url(value)) {
+                return Err(configuration(format!(
+                    "the {name} must be an https URL without user information or a fragment, so \
+                     the client secret and tokens never travel in cleartext. Only localhost, \
+                     127.0.0.1 and [::1] may use http, for development."
+                )));
+            }
+        }
+        let endpoint_query = url::Url::parse(&self.endpoints.authorization)
+            .map(|url| {
+                url.query_pairs()
+                    .map(|(name, _)| name.into_owned())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let names = self
+            .authorization_params
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .chain(endpoint_query.iter().map(String::as_str));
+        for name in names {
+            if RESERVED_AUTHORIZATION_PARAMS.contains(&name) {
+                return Err(configuration(format!(
+                    "authorization parameters must not set \"{name}\": it is a credential or a \
+                     binding the connector owns."
+                )));
+            }
+        }
+        Ok(())
     }
 
     async fn exchange_code(
@@ -303,6 +362,7 @@ impl ExternalProvider for OAuth2Provider {
         &self,
         input: ExternalAuthorizationUrlInput<'_>,
     ) -> Result<String, ExternalAuthError> {
+        self.check_configuration()?;
         let scope = input.scopes.join(&self.scope_separator);
         let challenge = input
             .code_verifier
@@ -345,15 +405,28 @@ impl ExternalProvider for OAuth2Provider {
         &self,
         input: ExternalProfileInput<'_>,
     ) -> Result<ExternalProfile, ExternalAuthError> {
-        if let Some((issuer, required)) = &self.issuer {
-            assert_authorization_response_issuer(&self.id, input.iss, issuer, *required)?;
+        self.check_configuration()?;
+        match &self.issuer {
+            Some((issuer, required)) => {
+                assert_authorization_response_issuer(&self.id, input.iss, issuer, *required)?;
+            }
+            None if input.iss.is_some() => {
+                return Err(ExternalAuthError::new(
+                    &self.id,
+                    ExternalAuthErrorCode::InvalidCallback,
+                    "the callback carries an \"iss\" (RFC 9207) but no issuer is configured to \
+                     check it against — set the provider's issuer identifier with `with_issuer`.",
+                ));
+            }
+            None => {}
         }
         let tokens = self.exchange_code(&input).await?;
-        let profile = match &self.endpoints.user_info {
-            Some(url) => self.fetch_user_info(url, &tokens.access_token).await?,
-            None => tokens.raw.clone(),
+        let user_info = match &self.endpoints.user_info {
+            Some(url) => Some(self.fetch_user_info(url, &tokens.access_token).await?),
+            None => None,
         };
-        let mapped = (self.map_profile)(&profile, &tokens);
+        let profile = user_info.as_ref().unwrap_or(&tokens.raw);
+        let mapped = (self.map_profile)(profile, &tokens);
         if mapped.subject.is_empty() {
             return Err(ExternalAuthError::new(
                 &self.id,
@@ -373,7 +446,7 @@ impl ExternalProvider for OAuth2Provider {
             given_name: mapped.given_name,
             family_name: mapped.family_name,
             picture: mapped.picture,
-            raw: profile,
+            raw: user_info.unwrap_or_default(),
         })
     }
 }

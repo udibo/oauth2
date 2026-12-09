@@ -311,3 +311,54 @@ rules:
     scenarios:
       - identity.external_oidc.userinfo-cannot-override-protocol-claims
       - identity.external_oidc.userinfo-prototype-members-dropped
+  - id: external-oauth2-endpoint-urls
+    rule: >-
+      A generic OAuth 2.0 connector's authorization, token and UserInfo
+      endpoints and its issuer are absolute https URLs. Plain http is
+      allowed only when the host is written exactly localhost, 127.0.0.1 or
+      [::1] (letter case aside, any port), for development: a longer name
+      such as localhost.example and another spelling of a loopback address
+      such as 127.1 are not loopback. A URL with user information, a
+      fragment or a backslash is refused. A connector refuses such a
+      configuration before it sends any request.
+    scenarios:
+      - identity.external_oauth2.http-endpoint-refused
+      - identity.external_oauth2.loopback-http-endpoints
+      - identity.external_oauth2.loopback-lookalike-refused
+      - identity.external_oauth2.loopback-alternate-form-refused
+      - identity.external_oauth2.endpoint-with-credentials-refused
+  - id: external-oauth2-authorization-params
+    rule: >-
+      A generic OAuth 2.0 connector's fixed authorization parameters, and
+      the authorization endpoint's own query, must not name client_secret,
+      code_verifier, access_token, code_challenge, code_challenge_method or
+      nonce; the connector refuses such a configuration before it sends any
+      request. Names are compared exactly as written, so a differently-cased
+      name is an ordinary parameter. Every other fixed parameter is sent
+      once, and response_type, client_id, redirect_uri, scope, state and
+      prompt (when given) are the connector's own values.
+    scenarios:
+      - identity.external_oauth2.authorization-params-cannot-replace-protocol
+      - identity.external_oauth2.reserved-authorization-param-refused
+      - identity.external_oauth2.reserved-param-in-endpoint-query-refused
+      - identity.external_oauth2.reserved-names-compared-exactly
+  - id: external-oauth2-callback-issuer
+    rule: >-
+      A generic OAuth 2.0 connector with an issuer refuses a callback whose
+      iss (RFC 9207) differs from it, and, when the provider is configured as
+      sending iss, a callback without one. A connector without an issuer
+      refuses any callback that carries iss, since it cannot check it. Each
+      refusal comes before the code is redeemed, and its message does not
+      quote the received iss.
+    scenarios:
+      - identity.external_oauth2.callback-from-another-issuer
+      - identity.external_oauth2.iss-optional-unless-required
+      - identity.external_oauth2.callback-without-required-iss
+      - identity.external_oauth2.iss-without-configured-issuer
+  - id: external-oauth2-raw-profile
+    rule: >-
+      A generic OAuth 2.0 connector's profile raw members are the UserInfo
+      response's, or empty without a UserInfo endpoint: the token response,
+      which carries the access token, never reaches the profile.
+    scenarios:
+      - identity.external_oauth2.no-userinfo-endpoint
