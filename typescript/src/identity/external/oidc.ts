@@ -28,6 +28,7 @@ import {
   type AzpPolicy,
   describeError,
   idTokenClockTolerance,
+  isProviderUrl,
   PROVIDER_REQUEST_TIMEOUT_MS,
   readProviderText,
   stripTrailingSlash,
@@ -511,28 +512,22 @@ function normalizeIssuer(value: unknown): string {
 }
 
 function assertSecureIssuer(id: string, issuer: string): void {
-  let url: URL;
-  try {
-    url = new URL(issuer);
-  } catch {
+  if (!URL.canParse(issuer)) {
     throw new ExternalAuthError(
       id,
       "configuration",
       `issuer "${issuer}" is not a valid absolute URL.`,
     );
   }
-  const loopback =
-    url.hostname === "localhost" ||
-    url.hostname === "127.0.0.1" ||
-    url.hostname === "[::1]";
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+  if (!isProviderUrl(issuer)) {
     throw new ExternalAuthError(
       id,
       "configuration",
-      `issuer "${issuer}" must use https — this connector trusts the ` +
-        `id_token because it arrives directly from the token endpoint over ` +
-        `TLS, so a non-TLS issuer removes that guarantee. Only localhost may ` +
-        `use http, for development.`,
+      `issuer "${issuer}" must use https, without user information or a ` +
+        `fragment — this connector trusts the id_token because it arrives ` +
+        `directly from the token endpoint over TLS, so a non-TLS issuer ` +
+        `removes that guarantee. Only localhost, 127.0.0.1 and [::1] may use ` +
+        `http, for development.`,
     );
   }
 }

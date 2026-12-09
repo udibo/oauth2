@@ -2,7 +2,7 @@
 //! request goes to a fake upstream through [`Rewriting`].
 //!
 //! Exports these ops call: `ExternalAuthFlow::start`,
-//! `ExternalAuthFlow::finish`, `OidcProvider::new`.
+//! `ExternalAuthFlow::finish`, `OidcProvider::new`, `OAuth2Provider::new`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -16,7 +16,8 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 use udibo_oauth2_identity::external::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthFlow, ExternalAuthStart,
-    ExternalAuthTransient, ExternalProvider, OidcProvider, OidcProviderOptions,
+    ExternalAuthTransient, ExternalProvider, OAuth2Endpoints, OAuth2ProfileMapper,
+    OAuth2ProfileMapping, OAuth2Provider, OidcProvider, OidcProviderOptions,
 };
 
 /// The `external` setting.
@@ -29,6 +30,13 @@ pub(super) struct ExternalConfig {
     client_secret: Option<String>,
     scopes: Option<Vec<String>>,
     max_transient_age_ms: Option<u64>,
+    authorization_endpoint: Option<String>,
+    token_endpoint: Option<String>,
+    userinfo_endpoint: Option<String>,
+    require_iss: Option<bool>,
+    uses_pkce: Option<bool>,
+    scope_separator: Option<String>,
+    authorization_params: Option<HashMap<String, String>>,
     #[serde(default)]
     upstream: HashMap<String, String>,
 }
@@ -117,6 +125,55 @@ pub(super) fn build(
                 }
                 OidcProvider::new(issuer, config.client_id, http, options)
                     .map(|provider| Arc::new(provider) as Arc<dyn ExternalProvider>)
+            }
+            "oauth2" => {
+                let (Some(authorization), Some(token)) =
+                    (config.authorization_endpoint, config.token_endpoint)
+                else {
+                    return Err(
+                        "provider: oauth2 needs authorization_endpoint and token_endpoint".into(),
+                    );
+                };
+                let mut endpoints = OAuth2Endpoints::new(authorization, token);
+                if let Some(user_info) = config.userinfo_endpoint {
+                    endpoints = endpoints.with_user_info(user_info);
+                }
+                let mapper: OAuth2ProfileMapper = Arc::new(|profile, _| harness_profile(profile));
+                let mut provider = OAuth2Provider::new(
+                    "oauth2",
+                    "Example",
+                    endpoints,
+                    config.client_id,
+                    config.client_secret.unwrap_or_default(),
+                    mapper,
+                    http,
+                )
+                .with_scopes(
+                    config
+                        .scopes
+                        .unwrap_or_else(|| vec!["profile".into(), "email".into()]),
+                );
+                if let Some(issuer) = config.issuer {
+                    provider = provider.with_issuer(issuer, config.require_iss.unwrap_or(false));
+                } else if config.require_iss == Some(true) {
+                    return Err("require_iss goes with issuer".into());
+                }
+                if let Some(pkce) = config.uses_pkce {
+                    provider = provider.with_pkce(pkce);
+                }
+                if let Some(separator) = config.scope_separator {
+                    provider = provider.with_scope_separator(separator);
+                }
+                let mut params: Vec<_> = config
+                    .authorization_params
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect();
+                params.sort();
+                for (name, value) in params {
+                    provider = provider.with_authorization_param(name, value);
+                }
+                Ok(Arc::new(provider) as Arc<dyn ExternalProvider>)
             }
             other => return Err(format!("external.provider {other} is not served")),
         };
@@ -299,5 +356,29 @@ async fn run_external(
             Ok(json!({ "transient": external.keep(Value::Object(fields).to_string()) }))
         }
         other => Err(super::OpError::BadArgs(format!("unknown op {other}"))),
+    }
+}
+
+/// The fixed profile mapping `conformance/HARNESS.md` gives provider: oauth2:
+/// `id` (a string, or an integer as its decimal text) is the subject, and the
+/// string members and a boolean `email_verified` pass through by name.
+fn harness_profile(profile: &Map<String, Value>) -> OAuth2ProfileMapping {
+    let text = |name: &str| profile.get(name).and_then(Value::as_str).map(str::to_owned);
+    let subject = match profile.get("id") {
+        Some(Value::String(id)) => id.clone(),
+        Some(Value::Number(id)) if id.is_i64() || id.is_u64() => id.to_string(),
+        _ => String::new(),
+    };
+    OAuth2ProfileMapping {
+        subject,
+        email: text("email"),
+        email_verified: profile
+            .get("email_verified")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        name: text("name"),
+        given_name: text("given_name"),
+        family_name: text("family_name"),
+        picture: text("picture"),
     }
 }

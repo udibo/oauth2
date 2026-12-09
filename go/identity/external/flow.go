@@ -170,6 +170,32 @@ func httpsURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(raw, "#\\")
 }
 
+// providerURL reports whether raw may be a provider endpoint or issuer: an
+// https URL, or plain http only when the host is written exactly localhost,
+// 127.0.0.1 or [::1] (any letter case, any port).
+func providerURL(raw string) bool {
+	if httpsURL(raw) {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.User != nil || strings.ContainsAny(raw, "#\\") {
+		return false
+	}
+	host := strings.ToLower(u.Host)
+	if i := strings.LastIndex(host, ":"); i >= 0 && !strings.HasSuffix(host, "]") {
+		host = host[:i]
+	}
+	if host != "localhost" && host != "127.0.0.1" && host != "[::1]" {
+		return false
+	}
+	rest := raw[len("http://"):]
+	if len(rest) < len(host) || !strings.EqualFold(rest[:len(host)], host) {
+		return false
+	}
+	rest = rest[len(host):]
+	return rest == "" || strings.ContainsRune(":/?", rune(rest[0]))
+}
+
 // Start creates state, a PKCE verifier and a nonce as the provider needs them
 // and returns the authorization URL.
 func (f *Flow) Start(ctx context.Context, o StartOptions) (*StartResult, error) {
@@ -198,7 +224,7 @@ func (f *Flow) Start(ctx context.Context, o StartOptions) (*StartResult, error) 
 	if err != nil {
 		return nil, err
 	}
-	if !httpsURL(target) {
+	if !providerURL(target) {
 		return nil, &Error{f.info.ID, Configuration, "provider returned an invalid HTTPS authorization URL"}
 	}
 	tr.CreatedAt = f.options.Clock().UnixMilli()

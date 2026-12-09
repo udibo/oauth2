@@ -12437,6 +12437,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.117.0 | [External sign-in verifies ID token signatures](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#external-sign-in-verifies-id-token-signatures) |
 | 0.117.1 | [External sign-in: stricter ID token and JWKS handling](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#external-sign-in-stricter-id-token-and-jwks-handling) |
 | 0.118.0 | [Clients and BFFs verify ID token signatures](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#clients-and-bffs-verify-id-token-signatures) |
+| 0.120.0 | [The generic OAuth 2.0 connector checks its configuration and callbacks more strictly](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#the-generic-oauth-20-connector-checks-its-configuration-and-callbacks-more-strictly) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -13001,6 +13002,40 @@ const client = new DirectClient({
   expectedIssuer: "https://auth.example.com",
 });
 ```
+
+## The generic OAuth 2.0 connector checks its configuration and callbacks more strictly
+
+Released in 0.120.0.
+
+`oauth2Provider` (and so `discordProvider` and `githubProvider`) now behaves
+the same as the Rust and Go connectors:
+
+- `authorizationEndpoint`, `tokenEndpoint`, `userInfoEndpoint` and `issuer`
+  must be `https` URLs without user information or a fragment. Plain `http`
+  is allowed only when the host is written exactly `localhost`, `127.0.0.1`
+  or `[::1]`, for development. Anything else throws an `ExternalAuthError`
+  with code `configuration` from `oauth2Provider`.
+- `authorizationParams`, and the authorization endpoint's own query, may not
+  name `client_secret`, `code_verifier`, `access_token`, `code_challenge`,
+  `code_challenge_method` or `nonce`. Names are compared exactly, case
+  included. Such a configuration throws a `configuration` error. Other
+  parameters are sent as before, and the connector's own `response_type`,
+  `client_id`, `redirect_uri`, `scope`, `state` and `prompt` still win.
+- A callback that carries `iss` is refused with `invalid_callback` when no
+  `issuer` is configured, before the code is redeemed. Before, the `iss` was
+  ignored.
+- Without a `userInfoEndpoint`, the profile's `raw` is now `{}`. It used to
+  be the token response, access token included. `mapProfile` still receives
+  the token response as `profile` and in `tokens.raw`.
+- The profile request (and GitHub's email request) no longer follows
+  redirects. A redirect is a `provider_error`.
+
+**What to do:** if a provider sends `iss` in its authorization responses, set
+`issuer` to its issuer identifier (and `authorizationResponseIssParameterSupported: true`
+if it always sends it); otherwise every sign-in fails with `invalid_callback`.
+Move any credential out of `authorizationParams`. If you read `raw` for a
+provider without a profile endpoint, read the token response in `mapProfile`
+instead.
 
 ---
 

@@ -98,3 +98,18 @@ func TestOAuth2ProviderExchange(t *testing.T) {
 		t.Fatal("Discord defaults", err)
 	}
 }
+
+func TestOAuth2ProviderLoopbackEndpoints(t *testing.T) {
+	o := OAuth2Options{ID: "example", ClientID: "client", ClientSecret: oauth2.MustSecret("secret"), MapProfile: discordProfile,
+		AuthorizationEndpoint: "http://localhost:8080/authorize", TokenEndpoint: "http://127.0.0.1:8080/token", UserInfoEndpoint: "http://[::1]:8080/user", Issuer: "http://LOCALHOST:8080"}
+	if _, err := NewOAuth2Provider(o); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"http://localhost.idp.example/token", "http://127.1/token", "https://u:p@idp.example/token"} {
+		o.TokenEndpoint = token
+		var e *Error
+		if _, err := NewOAuth2Provider(o); !errors.As(err, &e) || e.Code != Configuration {
+			t.Errorf("accepted %q", token)
+		}
+	}
+}

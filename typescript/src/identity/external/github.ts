@@ -114,6 +114,7 @@ export function githubProvider(
     let res: Response;
     try {
       res = await fetchImpl(url, {
+        redirect: "error",
         headers: {
           Authorization: `Bearer ${accessToken.expose()}`,
           Accept: "application/vnd.github+json",

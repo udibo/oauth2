@@ -24,7 +24,7 @@ use super::id_token_keys::{ProviderKeySet, access_token_hash};
 use super::shared::{
     AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims,
     assert_authorization_response_issuer, assert_id_token_claims, describe, describe_oauth2_error,
-    get, sanitize_provider_text, strip_trailing_slash, with_query_params,
+    get, is_provider_url, sanitize_provider_text, strip_trailing_slash, with_query_params,
 };
 use super::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthorizationUrlInput, ExternalProfile,
@@ -65,23 +65,23 @@ impl HttpClient for SecureOnly {
 }
 
 fn assert_secure_url(id: &str, url: &str) -> Result<(), ExternalAuthError> {
-    let parsed = url::Url::parse(url).map_err(|_| {
-        ExternalAuthError::new(
+    if url::Url::parse(url).is_err() {
+        return Err(ExternalAuthError::new(
             id,
             ExternalAuthErrorCode::Configuration,
             format!("issuer \"{url}\" is not a valid absolute URL."),
-        )
-    })?;
-    let loopback = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    if parsed.scheme() == "https" || (parsed.scheme() == "http" && loopback) {
+        ));
+    }
+    if is_provider_url(url) {
         return Ok(());
     }
     Err(ExternalAuthError::new(
         id,
         ExternalAuthErrorCode::Configuration,
         format!(
-            "issuer \"{url}\" must use https — discovery, the token exchange and the JWKS all \
-             depend on TLS. Only localhost may use http, for development."
+            "issuer \"{url}\" must use https, without user information or a fragment — \
+             discovery, the token exchange and the JWKS all depend on TLS. Only localhost, \
+             127.0.0.1 and [::1] may use http, for development."
         ),
     ))
 }

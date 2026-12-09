@@ -459,3 +459,39 @@ mod query_params {
         );
     }
 }
+
+#[test]
+fn allows_https_and_exact_loopback_http_provider_urls() {
+    for value in [
+        "https://idp.example/token",
+        "https://idp.example:8443/token?x=1",
+        "http://localhost/token",
+        "http://localhost:8080/token",
+        "http://LocalHost:8080/token",
+        "http://127.0.0.1:9000",
+        "http://[::1]:9000/token",
+    ] {
+        assert!(is_provider_url(value), "{value}");
+    }
+}
+
+#[test]
+fn refuses_other_provider_urls() {
+    for value in [
+        "http://idp.example/token",
+        "http://localhost.idp.example/token",
+        "http://127.0.0.2/token",
+        "http://127.1/token",
+        "http://0x7f000001/token",
+        "http://[0:0:0:0:0:0:0:1]/token",
+        "http://localhost:8080@idp.example/token",
+        "https://user@idp.example/token",
+        "https://idp.example/token#fragment",
+        "https://idp.example\\token",
+        "ftp://idp.example/token",
+        "/token",
+        "",
+    ] {
+        assert!(!is_provider_url(value), "{value}");
+    }
+}
