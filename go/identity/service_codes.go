@@ -51,7 +51,11 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 		return nil
 	}
 	address, err := s.o.Users.EmailOf(ctx, u)
-	if err != nil || strings.TrimSpace(address) == "" || u.UserID() == "" {
+	if err != nil {
+		s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code", Error: err.Error()})
+		return ctx.Err()
+	}
+	if strings.TrimSpace(address) == "" || u.UserID() == "" {
 		s.emit(ctx, unmailed)
 		return ctx.Err()
 	}

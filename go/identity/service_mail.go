@@ -153,7 +153,11 @@ func (s *Service[P, U]) mailByEmail(ctx context.Context, email, purpose, binding
 		return nil
 	}
 	to, err := s.o.Users.EmailOf(ctx, user)
-	if err != nil || strings.TrimSpace(to) == "" || user.UserID() == "" {
+	if err != nil {
+		s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: mailFlow(purpose), Error: err.Error()})
+		return ctx.Err()
+	}
+	if strings.TrimSpace(to) == "" || user.UserID() == "" {
 		s.emit(ctx, unmailed)
 		return ctx.Err()
 	}
