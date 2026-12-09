@@ -2,8 +2,7 @@
 
 ``client-authentication.test.ts``, ``_fixed-answer.test.ts``,
 ``secret-placeholder.test.ts`` and the parts of
-``authentication-context.test.ts`` that need no OpenID Connect; the id token
-and userinfo assertions move to #702.
+``authentication-context.test.ts``.
 """
 
 from __future__ import annotations
@@ -35,10 +34,13 @@ from udibo.oauth2.server import (
     GenerateTokenRequest,
     PresentedClientCredentials,
     RefreshTokenGrant,
+    StaticSigningKeyProvider,
     authenticate_client_credentials,
     default_token_policy,
+    generate_signing_key,
     generate_token,
-    opaque_token_generator,
+    jwt_token_generator,
+    verify_jwt,
 )
 from udibo.oauth2.server._endpoint import fixed_answer
 from udibo.oauth2.testing import ManualClock, MemoryDeviceAuthorizationService
@@ -305,6 +307,19 @@ class TestAuthenticationEventPropagation:
         self, recorded: AuthenticationContext | None
     ) -> None:
         test = create_test_services()
+        key = generate_signing_key()
+
+        def event_claims(*args: object) -> dict[str, object]:
+            context = args[-1]
+            assert context is None or isinstance(context, AuthenticationContext)
+            return {} if context is None else context_claims_of(context)
+
+        test.token_generator = jwt_token_generator(
+            signing_keys=StaticSigningKeyProvider([key]),
+            issuer="https://auth.example",
+            clock=test.clock,
+            user_claims=event_claims,
+        )
         await test.user_service.add(CONTEXT_USER, "password")
         await test.client_service.add(CONTEXT_CLIENT, "secret", CONTEXT_USER.id)
 
@@ -320,6 +335,8 @@ class TestAuthenticationEventPropagation:
                 refresh_token=RefreshTokenGrant(clock=test.clock),
             ),
             introspection_claims=context_claims,
+            signing_keys=StaticSigningKeyProvider([key]),
+            user_claims=event_claims,
             clock=test.clock,
         )
 
@@ -329,7 +346,7 @@ class TestAuthenticationEventPropagation:
         authorize = await server.handle_authorize_request(
             get_request(
                 "https://auth.example/authorize?client_id=context-client&response_type=code"
-                "&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&scope=read&state=state"
+                "&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&scope=openid&state=state"
             ),
             authenticate,
         )
@@ -351,7 +368,24 @@ class TestAuthenticationEventPropagation:
                 )
             )
         )
+
+        def event_of(claims: dict[str, object] | None) -> dict[str, object]:
+            assert claims is not None
+            return {name: claims[name] for name in ("auth_time", "acr", "amr") if name in claims}
+
         for _ in range(3):
+            id_token = verify_jwt(credential["id_token"], key.public_jwk, clock=test.clock)
+            assert event_of(id_token) == expected
+            access = verify_jwt(credential["access_token"], key.public_jwk, clock=test.clock)
+            assert event_of(access) == expected
+            info = await server.handle_userinfo_request(
+                get_request(
+                    "https://auth.example/userinfo",
+                    {"authorization": f"Bearer {credential['access_token']}"},
+                )
+            )
+            assert info.status == 200
+            assert body_of(info) == {"sub": CONTEXT_USER.id, **expected}
             inspected = body_of(
                 await server.handle_introspection_request(
                     form_request(
@@ -379,11 +413,23 @@ class TestAuthenticationEventPropagation:
 
     async def test_attaches_no_user_event_to_a_token_without_a_user(self) -> None:
         clock = ManualClock()
+        key = generate_signing_key()
+        called: list[object] = []
+
+        def user_claims(*args: object) -> dict[str, object]:
+            called.append(args)
+            return {"auth_time": 1}
+
         token = await generate_token(
             allow_refresh_token=True,
             clock=clock,
             token_policy=default_token_policy(clock=clock),
-            token_generator=opaque_token_generator(),
+            token_generator=jwt_token_generator(
+                signing_keys=StaticSigningKeyProvider([key]),
+                issuer="https://auth.example",
+                clock=clock,
+                user_claims=user_claims,
+            ),
             request=GenerateTokenRequest(
                 client=Client(id="machine"),
                 scope=Scope("read"),
@@ -393,6 +439,11 @@ class TestAuthenticationEventPropagation:
             ),
         )
         assert token.authentication_context is None
+        claims = verify_jwt(token.access_token.expose(), key.public_jwk, clock=clock)
+        assert claims is not None
+        assert claims["sub"] == "machine"
+        assert not {"auth_time", "acr", "amr"} & set(claims)
+        assert called == []
 
     def test_exposes_raw_authentication_controls_without_converting_them(self) -> None:
         test = create_test_services()

@@ -54,9 +54,11 @@ from udibo.oauth2.server import (
     ClientCredentialsGrant,
     DeviceAuthorizationGrant,
     RefreshTokenGrant,
+    StaticSigningKeyProvider,
     TokenTypeHint,
     UserCodeKey,
     default_token_policy,
+    generate_signing_key,
     opaque_token_generator,
 )
 from udibo.oauth2.testing import (
@@ -998,8 +1000,9 @@ class TestPerRequestServices:
 
 
 class TestDiscoveryScopes:
+    @pytest.mark.parametrize("oidc", [False, True], ids=["OAuth2", "OIDC"])
     async def test_isolates_concurrent_scope_vocabularies_and_keeps_the_option_default(
-        self,
+        self, oidc: bool
     ) -> None:
         services = create_test_services()
         defaults = ["read", "write", "admin"]
@@ -1025,14 +1028,22 @@ class TestDiscoveryScopes:
             return context
 
         server: AuthorizationServer[Client, User] = AuthorizationServer(
-            scopes_supported=defaults, grants=AuthorizationServerGrants(), resolve=resolve
+            scopes_supported=defaults,
+            grants=AuthorizationServerGrants(),
+            resolve=resolve,
+            signing_keys=StaticSigningKeyProvider([generate_signing_key()]),
         )
         hosts = ["default.example.com", "a.example.com", "b.example.com", "empty.example.com"]
 
         async def metadata(host: str) -> Any:
-            response = await server.handle_metadata_request(
-                get_request(f"https://{host}/.well-known/oauth-authorization-server")
-            )
+            if oidc:
+                response = await server.handle_oidc_metadata_request(
+                    get_request(f"https://{host}/.well-known/openid-configuration")
+                )
+            else:
+                response = await server.handle_metadata_request(
+                    get_request(f"https://{host}/.well-known/oauth-authorization-server")
+                )
             assert response.status == 200
             return body_of(response)
 

@@ -1,8 +1,4 @@
-"""Ported from ``typescript/src/server/code-actor.test.ts``.
-
-The ID token and UserInfo cases (``names the actor in the ID token and at
-UserInfo``, ``never lets userClaims set act``) move to the OIDC milestone.
-"""
+"""Ported from ``typescript/src/server/code-actor.test.ts``."""
 
 from __future__ import annotations
 
@@ -10,6 +6,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import Any, cast
 from urllib.parse import parse_qs, urlencode, urlsplit
+
+import pytest
 
 from udibo.oauth2 import Client, Scope, Secret, User, pkce
 from udibo.oauth2.http import Request, Response
@@ -23,9 +21,13 @@ from udibo.oauth2.server import (
     AuthorizeAuthenticationRequest,
     ConsentDecision,
     RefreshTokenGrant,
+    StaticSigningKeyProvider,
+    generate_signing_key,
     opaque_token_generator,
+    verify_jwt,
 )
 from udibo.oauth2.server.services import AccessTokenRequest, RefreshTokenRequest
+from udibo.oauth2.testing import ManualClock
 
 from ._server_fixtures import (
     PassThrough,
@@ -35,6 +37,7 @@ from ._server_fixtures import (
     form_request,
     get_request,
     header,
+    returning,
 )
 
 ISSUER = "https://auth.example.com"
@@ -43,6 +46,7 @@ SECRET = "synthetic-secret"
 CLIENT = Client(id="app", grants=("authorization_code", "refresh_token"), redirect_uris=(REDIRECT,))
 ALICE = User(id="alice", username="alice")
 SUPPORT = ActorClaim(sub="support-7", client_id="support-console")
+KEY = generate_signing_key()
 CHAINED = ActorClaim(
     sub="support-7",
     client_id="support-console",
@@ -138,6 +142,13 @@ class Fixture:
             )
         )
 
+    async def userinfo(self, token: str) -> dict[str, Any]:
+        response = await self.server.handle_userinfo_request(
+            get_request(f"{ISSUER}/userinfo", {"authorization": f"Bearer {token}"})
+        )
+        assert response.status == 200
+        return cast("dict[str, Any]", body_of(response))
+
     async def introspect(self, token: str) -> dict[str, Any]:
         response = await self.server.handle_introspection_request(
             form_request(
@@ -175,6 +186,7 @@ async def fixture(
     scope: str = "read",
     authorized_scope: str = "read",
     consent: Callable[[AuthorizeAuthenticationRequest[Any]], None] | None = None,
+    user_claims: dict[str, object] | None = None,
 ) -> Fixture:
     test = create_test_services()
     await test.user_service.add(ALICE, "unused")
@@ -216,6 +228,8 @@ async def fixture(
             authorization_code=AuthorizationCodeGrant(clock=test.clock),
             refresh_token=RefreshTokenGrant(clock=test.clock),
         ),
+        signing_keys=StaticSigningKeyProvider([KEY]),
+        user_claims=returning({"name": "Alice", **(user_claims or {})}),
     )
     return Fixture(
         server=server,
@@ -338,3 +352,33 @@ class TestActorReturnedByAuthenticateUser:
         params = location_params(await setup.authorize())
         assert params["error"] == ["server_error"]
         assert seen == []
+
+
+class TestActorInIdTokenAndUserInfo:
+    async def test_names_the_actor_in_the_id_token_and_at_userinfo(self) -> None:
+        setup = await fixture(CHAINED, scope="openid read", authorized_scope="openid read")
+        body = body_of(await setup.exchange(code_of(await setup.authorize())))
+        id_token = verify_jwt(body["id_token"], KEY.public_jwk, clock=ManualClock())
+        assert id_token is not None
+        assert id_token["sub"] == ALICE.id
+        assert id_token["act"] == actor_json(CHAINED)
+        assert await setup.userinfo(body["access_token"]) == {
+            "name": "Alice",
+            "sub": ALICE.id,
+            "act": actor_json(CHAINED),
+        }
+
+    @pytest.mark.parametrize("actor", [None, SUPPORT])
+    async def test_never_lets_user_claims_set_act(self, actor: ActorClaim | None) -> None:
+        setup = await fixture(
+            actor,
+            scope="openid read",
+            authorized_scope="openid read",
+            user_claims={"act": {"sub": "forged", "client_id": "forged"}},
+        )
+        body = body_of(await setup.exchange(code_of(await setup.authorize())))
+        id_token = verify_jwt(body["id_token"], KEY.public_jwk, clock=ManualClock())
+        assert id_token is not None
+        expected = None if actor is None else actor_json(actor)
+        assert id_token.get("act") == expected
+        assert (await setup.userinfo(body["access_token"])).get("act") == expected

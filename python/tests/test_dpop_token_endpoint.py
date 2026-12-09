@@ -1,8 +1,4 @@
-"""Ported from ``typescript/src/server/dpop-token-endpoint.test.ts``.
-
-``emits cnf in signed access tokens`` moves to the OIDC milestone with
-``jwt_token_generator``.
-"""
+"""Ported from ``typescript/src/server/dpop-token-endpoint.test.ts``."""
 
 from __future__ import annotations
 
@@ -27,9 +23,13 @@ from udibo.oauth2.server import (
     MemoryDpopReplayStore,
     PasswordGrant,
     RefreshTokenGrant,
+    StaticSigningKeyProvider,
     TokenExchangeGrant,
     TokenRequest,
     TokenRequestBinding,
+    generate_signing_key,
+    jwt_token_generator,
+    verify_jwt,
 )
 from udibo.oauth2.server.client_authentication import authenticate_request_client
 from udibo.oauth2.server.grants.grant import GenerateTokenRequest, generate_token
@@ -44,6 +44,7 @@ from ._server_fixtures import (
     form_request,
     get_request,
     header,
+    returning,
 )
 from .test_dpop_proof import NOW, ProofKey, create_proof, generate_proof_key
 
@@ -133,6 +134,7 @@ async def setup(
     dpop: DpopOptions | None = _UNSET,
     issuer: str | None = ISSUER,
     token_service: Callable[[Any], Any] | None = None,
+    token_generator: Any = None,
     **server_options: Any,
 ) -> Setup:
     test = create_test_services(ManualClock(NOW))
@@ -142,7 +144,8 @@ async def setup(
     await test.client_service.add(MACHINE, "machine-secret")
     await test.client_service.add(STRICT, "strict-secret", USER.id)
     store = token_service(test.token_service) if token_service else test.token_service
-    services = test.services(token_service=store, user_service=test.user_service)
+    extra: dict[str, Any] = {} if token_generator is None else {"token_generator": token_generator}
+    services = test.services(token_service=store, user_service=test.user_service, **extra)
 
     def resolve(_request: Request) -> AuthorizationServerContext[Client, User]:
         return AuthorizationServerContext(services=services, issuer=issuer)
@@ -181,6 +184,29 @@ class Recorder:
             return await method(*args)
 
         return recorded
+
+
+async def test_emits_cnf_in_signed_access_tokens() -> None:
+    signing_key = generate_signing_key()
+    s = await setup(
+        token_generator=jwt_token_generator(
+            signing_keys=StaticSigningKeyProvider([signing_key]),
+            issuer=ISSUER,
+            clock=ManualClock(NOW),
+            user_claims=returning({"cnf": {"jkt": "forged"}}),
+        )
+    )
+    key = generate_proof_key()
+    bound = await s.post(PASSWORD, APP, key)
+    unbound = await s.post(PASSWORD, APP)
+    claims = verify_jwt(bound.body["access_token"], signing_key.public_jwk, clock=ManualClock(NOW))
+    assert claims is not None
+    assert claims["cnf"] == {"jkt": key.jkt}
+    bearer = verify_jwt(
+        unbound.body["access_token"], signing_key.public_jwk, clock=ManualClock(NOW)
+    )
+    assert bearer is not None
+    assert "cnf" not in bearer
 
 
 class TestDpopAtTheTokenEndpoint:

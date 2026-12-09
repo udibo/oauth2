@@ -1,7 +1,6 @@
 """Ported from ``typescript/src/server/resource-indicators.test.ts``.
 
-The resource-bound JWT audience cases move to the OIDC milestone with
-``jwt_token_generator``; the Hono runs arrive with the framework adapters.
+The Hono runs arrive with the framework adapters.
 The TypeScript ``File`` case has no analogue: a Python ``Form`` holds strings.
 """
 
@@ -12,6 +11,7 @@ import json
 import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -23,8 +23,15 @@ from udibo.oauth2.server import (
     AuthorizationServerContext,
     AuthorizationServerGrants,
     ClientCredentialsGrant,
+    JwksTokenReader,
+    JwtAccessTokenClaims,
     RefreshTokenGrant,
+    StaticSigningKeyProvider,
+    TokenGenerator,
+    generate_signing_key,
+    jwt_token_generator,
     opaque_token_generator,
+    verify_jwt,
 )
 from udibo.oauth2.server.services import (
     AccessTokenRequest,
@@ -33,7 +40,10 @@ from udibo.oauth2.server.services import (
     RejectScope,
     ResourcePolicyContext,
     ScopeDecision,
+    TokenTypeHint,
 )
+from udibo.oauth2.testing import ManualClock
+from udibo.oauth2.transport import HttpLimits
 
 from ._server_fixtures import (
     PassThrough,
@@ -42,6 +52,7 @@ from ._server_fixtures import (
     create_test_services,
     form_request,
     header,
+    returning,
 )
 
 ISSUER = "https://auth.example.com"
@@ -99,7 +110,7 @@ class RecordingGenerator:
     """The opaque generator, recording each access token request."""
 
     def __init__(self) -> None:
-        self._inner = opaque_token_generator()
+        self.inner: TokenGenerator[Client, User] = opaque_token_generator()
         self.requests: list[AccessTokenRequest[Client, User]] = []
         self.pause = False
 
@@ -110,12 +121,12 @@ class RecordingGenerator:
         if self.pause:
             await asyncio.sleep(0)
             return secrets.token_urlsafe(16)
-        return await self._inner.generate_access_token(request)
+        return await self.inner.generate_access_token(request)
 
     async def generate_refresh_token(
         self, request: RefreshTokenRequest[Client, User], /
     ) -> str | Secret:
-        return await self._inner.generate_refresh_token(request)
+        return await self.inner.generate_refresh_token(request)
 
 
 class ScopePolicy:
@@ -494,3 +505,98 @@ class TestResourcePolicyAndPersistedAuthority:
         assert f.rotations == []
         assert f.saved == []
         assert await f.token_service.get_refresh_token("parent-refresh") is not None
+
+
+class _JwksTransport:
+    def __init__(self, jwks: object) -> None:
+        self.jwks = jwks
+
+    async def send(self, _request: Request, _limits: HttpLimits, /) -> Response:
+        return Response(
+            status=200,
+            headers=(("content-type", "application/json"),),
+            body=json.dumps(self.jwks).encode(),
+        )
+
+
+class TestResourceBoundJwtAudience:
+    async def test_keeps_signed_issuance_stored_metadata_and_introspection_on_one_target(
+        self,
+    ) -> None:
+        key = generate_signing_key()
+        f = await fixture()
+        f.generator.inner = jwt_token_generator(
+            signing_keys=StaticSigningKeyProvider([key]), issuer=ISSUER, audience=OTHER
+        )
+        issued = body_of(await f.send([RESOURCE]))
+        stored = await f.token_service.get_token(issued["access_token"])
+        assert stored is not None
+        assert stored.resource == RESOURCE
+        claims = verify_jwt(issued["access_token"], key.public_jwk, clock=ManualClock())
+        assert claims is not None
+        assert claims["aud"] == stored.resource
+        assert (await f.introspect(issued["access_token"]))["aud"] == claims["aud"]
+        await f.token_service.revoke(issued["access_token"], TokenTypeHint.ACCESS_TOKEN)
+        assert await f.introspect(issued["access_token"]) == {"active": False}
+
+    async def test_overrides_the_configured_audience_with_the_accepted_target(self) -> None:
+        key = generate_signing_key()
+        provider = StaticSigningKeyProvider([key])
+        generator = jwt_token_generator(
+            signing_keys=provider,
+            issuer=ISSUER,
+            audience=OTHER,
+            user_claims=returning({"aud": OTHER, "iss": "https://wrong.example.com"}),
+        )
+        now = ManualClock().now()
+        jwt = str(
+            await generator.generate_access_token(
+                AccessTokenRequest(
+                    client=CLIENT,
+                    scope=Scope("read"),
+                    expires_at=now + timedelta(minutes=1),
+                    resource=RESOURCE,
+                )
+            )
+        )
+        claims = verify_jwt(jwt, key.public_jwk, clock=ManualClock())
+        assert claims is not None
+        assert claims["aud"] == RESOURCE
+        assert "exp" in claims
+        jwks = await provider.get_public_jwks()
+
+        def client_of(found: JwtAccessTokenClaims) -> Client:
+            return Client(id=str(found.get("client_id")))
+
+        def reader(issuer: str, audience: str) -> JwksTokenReader[Client, User]:
+            return JwksTokenReader(
+                issuer=issuer,
+                audience=audience,
+                jwks_uri=f"{ISSUER}/jwks",
+                get_client=client_of,
+                transport=_JwksTransport(jwks),
+                clock=ManualClock(),
+            )
+
+        found = await reader(ISSUER, RESOURCE).get_token(jwt)
+        assert found is not None
+        assert found.claims is not None
+        assert found.claims.get("aud") == RESOURCE
+        assert await reader(ISSUER, OTHER).get_token(jwt) is None
+        assert await reader("https://wrong.example.com", RESOURCE).get_token(jwt) is None
+        legacy = str(
+            await generator.generate_access_token(
+                AccessTokenRequest(client=CLIENT, scope=Scope("read"))
+            )
+        )
+        legacy_claims = verify_jwt(legacy, key.public_jwk, clock=ManualClock())
+        assert legacy_claims is not None
+        assert legacy_claims["aud"] == OTHER
+        user_token = str(
+            await generator.generate_access_token(
+                AccessTokenRequest(client=CLIENT, user=BOT, scope=Scope("read"), resource=RESOURCE)
+            )
+        )
+        user_claims = verify_jwt(user_token, key.public_jwk, clock=ManualClock())
+        assert user_claims is not None
+        assert user_claims["aud"] == RESOURCE

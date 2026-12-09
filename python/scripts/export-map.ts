@@ -138,6 +138,9 @@ const implemented: Record<string, string> = {
   ENDPOINT_METHODS: "the `methods` of each entry in `udibo.oauth2.endpoints.ENDPOINTS`",
   ENDPOINT_PATHS: "the `path` of each entry in `udibo.oauth2.endpoints.ENDPOINTS`",
   EndpointKey: "`udibo.oauth2.endpoints.Endpoint`",
+  EndSessionContext: "`udibo.oauth2.server.EndSessionContext`",
+  EndSessionFn: "`udibo.oauth2.server.EndSession`",
+  EndSessionResult: "`udibo.oauth2.server.EndSessionResult`",
   epochSeconds: "`udibo.oauth2.clock.epoch_seconds`",
   ErrorEvent: "`udibo.oauth2.client.ErrorEvent`",
   ErrorResponse: "the dict from `udibo.oauth2.OAuth2Error.to_oauth2_dict`",
@@ -439,7 +442,6 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
     return ["Planned", issue(698)];
   }
-  if (/^EndSession/.test(name)) return ["Planned", issue(702)];
   if (file.includes("/grants/")) return ["Planned", issue(701)];
   if (/oidc|signing|userinfo|id-token/i.test(file)) return ["Planned", issue(702)];
   if (file.startsWith("server/services/")) return ["Planned", issue(696)];

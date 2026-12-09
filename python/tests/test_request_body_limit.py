@@ -4,7 +4,6 @@ A Python ``Request`` carries its whole body, so the server checks its
 length; reading a streamed body up to the limit is the ASGI layer's job
 (``request_from_asgi``, tested in ``test_asgi.py``). The cases that stream
 a body therefore run through ``request_from_asgi`` with the server's limit.
-The end-session endpoint's cases move to the OIDC milestone.
 """
 
 from __future__ import annotations
@@ -25,6 +24,7 @@ from udibo.oauth2.server import (
     AuthorizationServerGrants,
     ClientCredentialsGrant,
     DeviceAuthorizationGrant,
+    EndSessionResult,
 )
 from udibo.oauth2.testing import MemoryDeviceAuthorizationService
 
@@ -54,7 +54,11 @@ async def create_server(max_body_bytes: Any = None) -> Setup:
     )
     await test.user_service.add(TEST_USER, "password")
     await test.client_service.add(TEST_CLIENT, "secret", TEST_USER.id)
-    calls = {"resolve": 0}
+    calls = {"resolve": 0, "end_session": 0}
+
+    def end_session(_context: object) -> EndSessionResult:
+        calls["end_session"] += 1
+        return EndSessionResult(fallback="/signed-out")
 
     def resolve(_request: Request) -> AuthorizationServerContext[Client, User]:
         calls["resolve"] += 1
@@ -72,6 +76,7 @@ async def create_server(max_body_bytes: Any = None) -> Setup:
             client_credentials=ClientCredentialsGrant(clock=test.clock),
             device_code=DeviceAuthorizationGrant(clock=test.clock),
         ),
+        end_session=end_session,
         **options,
     )
     return Setup(server, calls)
@@ -114,7 +119,15 @@ ENDPOINTS = [
         lambda server, request: server.handle_device_authorization_request(request),
     ),
 ]
-ENDPOINT_PARAMS = [pytest.param(endpoint, id=endpoint.name) for endpoint in ENDPOINTS]
+END_SESSION = Endpoint(
+    "end-session",
+    "/end_session",
+    "client_id=client-1",
+    lambda server, request: server.handle_end_session_request(request),
+)
+ENDPOINT_PARAMS = [
+    pytest.param(endpoint, id=endpoint.name) for endpoint in (*ENDPOINTS, END_SESSION)
+]
 
 
 def padded_form(fields: str, size: int) -> bytes:
@@ -187,6 +200,7 @@ class TestRequestBodyLimit:
         )
         assert_too_large(response)
         assert setup.calls["resolve"] == 0
+        assert setup.calls["end_session"] == 0
 
     async def test_stops_reading_a_streamed_body_at_the_limit(self, endpoint: Endpoint) -> None:
         upload = Upload(padded_form(endpoint.fields, 4 * 1024 * 1024))
@@ -227,3 +241,12 @@ async def test_rejects_a_max_body_bytes_that_is_not_a_positive_integer(
 ) -> None:
     with pytest.raises(ValueError, match="max_body_bytes"):
         await create_server(max_body_bytes)
+
+
+async def test_leaves_a_get_end_session_request_which_has_no_body_unaffected() -> None:
+    setup = await create_server(1)
+    response = await setup.server.handle_end_session_request(
+        Request(method="GET", url="http://localhost/end_session?client_id=client-1")
+    )
+    assert response.status == 302
+    assert setup.calls["end_session"] == 1

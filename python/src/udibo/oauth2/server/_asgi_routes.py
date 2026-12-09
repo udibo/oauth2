@@ -57,6 +57,8 @@ class AuthorizationServerApp:
             Endpoint.INTROSPECTION: server.handle_introspection_request,
             Endpoint.DEVICE_AUTHORIZATION: server.handle_device_authorization_request,
             Endpoint.JWKS: server.handle_jwks_request,
+            Endpoint.USERINFO: server.handle_userinfo_request,
+            Endpoint.END_SESSION: server.handle_end_session_request,
             Endpoint.METADATA: server.handle_metadata_request,
             Endpoint.OIDC_METADATA: server.handle_oidc_metadata_request,
         }

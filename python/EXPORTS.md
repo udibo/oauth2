@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 414 available in Python, 12 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 417 available in Python, 12 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -92,9 +92,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `EndSessionContext` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `EndSessionResult` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
-| `EndSessionFn` | Planned | [#702](https://github.com/udibo/oauth2/issues/702) |
+| `EndSessionContext` | `udibo.oauth2.server.EndSessionContext` | Available |
+| `EndSessionResult` | `udibo.oauth2.server.EndSessionResult` | Available |
+| `EndSessionFn` | `udibo.oauth2.server.EndSession` | Available |
 | `UncheckedServices` | Python checks a grant's services when the server is built and on each request (TypeError naming what is missing), not in the type system. | Not ported |
 | `ServedBy` | Python checks a grant's services when the server is built and on each request (TypeError naming what is missing), not in the type system. | Not ported |
 | `AuthorizationServerGrants` | `udibo.oauth2.server.AuthorizationServerGrants` | Available |

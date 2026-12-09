@@ -10,12 +10,17 @@ from typing import Any
 
 from aiohttp.test_utils import TestClient, TestServer
 
+from udibo.oauth2.server import export_signing_key_jwk, generate_signing_key
+
 from ._server_fixtures import basic_auth_header
+
+KEY = generate_signing_key()
 
 PATH = Path(__file__).parent.parent / "conformance" / "server_harness.py"
 
 SEED = {
     "scopes": ["read"],
+    "signing_keys": [export_signing_key_jwk(KEY)],
     "clients": [
         {
             "id": "service",
@@ -75,10 +80,12 @@ async def test_control_api_and_round_trip() -> None:
         body: dict[str, Any] = await resource.json()
         assert (resource.status, body["client_id"], body["sub"]) == (200, "service", None)
 
-        # JWT access tokens arrive with #702: their clients stay unregistered.
-        refused = await client.post(
+        signed = await client.post(
             "/token",
             data={"grant_type": "client_credentials"},
             headers=basic_auth_header("jwt-client", "s"),
         )
-        assert refused.status == 401
+        assert signed.status == 200
+        assert len((await signed.json())["access_token"].split(".")) == 3
+        jwks = await client.get("/jwks")
+        assert (await jwks.json())["keys"] == [dict(KEY.public_jwk)]

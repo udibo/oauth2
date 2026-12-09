@@ -8,9 +8,8 @@ bridge runs that ASGI app on aiohttp's server, which also serves the control
 API. Run it from ``python/`` with ``uv run python conformance/server_harness.py``;
 it prints ``Listening on <url>``.
 
-OpenID Connect (ID tokens, JWKS keys, UserInfo, end session, JWT access
-tokens) arrives with #702: until then ``signing_keys`` are not used and the
-scenarios that need them are listed in ``conformance/expected-failures/python.json``.
+A seed with ``signing_keys`` turns OpenID Connect on: ID tokens, JWKS,
+UserInfo, end session and JWT access tokens.
 """
 
 from __future__ import annotations
@@ -65,9 +64,12 @@ from udibo.oauth2.server import (
     ResourcePolicyContext,
     ResourceServer,
     ResourceServerServices,
+    StaticSigningKeyProvider,
     TokenExchangeGrant,
     default_token_policy,
     device_authorization_key,
+    import_signing_key_jwk,
+    jwt_token_generator,
     opaque_token_generator,
 )
 from udibo.oauth2.testing import (
@@ -130,6 +132,21 @@ class HarnessUser(User):
     """A seeded user with its OpenID Connect claims."""
 
     claims: dict[str, Any] = field(default_factory=dict[str, Any])
+
+
+def claims_for(user: HarnessUser, scope: Scope | None) -> dict[str, object]:
+    """The seeded claims ``scope`` releases: ``profile`` and ``email`` members."""
+    granted: set[str] = set() if scope is None else set(scope)
+    released: dict[str, object] = {}
+    if "profile" in granted:
+        for key in ("name", "given_name", "family_name", "preferred_username"):
+            if key in user.claims:
+                released[key] = user.claims[key]
+    if "email" in granted:
+        for key in ("email", "email_verified"):
+            if key in user.claims:
+                released[key] = user.claims[key]
+    return released
 
 
 def _object(value: object) -> dict[str, Any]:
@@ -452,6 +469,20 @@ async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: 
             return resource is None or (resources is not None and resource in resources)
 
     resource_policy: Any = SeedResourcePolicy() if resources is not None else None
+    keys = [import_signing_key_jwk(_object(jwk)) for jwk in _array(seed.get("signing_keys"))]
+    signing_keys = StaticSigningKeyProvider(keys) if keys else None
+    if signing_keys is not None:
+
+        def access_token_claims(
+            user: HarnessUser, scope: Scope | None, *_rest: object
+        ) -> dict[str, object]:
+            return claims_for(user, scope)
+
+        token_generator: Any = jwt_token_generator(
+            signing_keys=signing_keys, issuer=issuer, clock=clock, user_claims=access_token_claims
+        )
+    else:
+        token_generator = opaque_token_generator()
     grant_types = {
         grant
         for client in _array(seed["clients"])
@@ -483,7 +514,10 @@ async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: 
         )
     if TOKEN_EXCHANGE_GRANT_TYPE in grant_types:
         grants["token_exchange"] = TokenExchangeGrant(
-            issuer=issuer, resource_indicators=resource_policy, clock=clock
+            issuer=issuer,
+            resource_indicators=resource_policy,
+            signing_keys=signing_keys,
+            clock=clock,
         )
 
     services = AuthorizationServerContext(
@@ -497,7 +531,7 @@ async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: 
                 faults.get("token_lookup"),
             ),
             token_policy=token_policy,
-            token_generator=opaque_token_generator(),
+            token_generator=token_generator,
             authorization_code_service=code_service,
             device_authorization_service=devices,
             user_service=users,
@@ -519,6 +553,23 @@ async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: 
         server_options["scopes_supported"] = seed["scopes"]
     if dpop is not None:
         server_options["dpop"] = dpop
+    if signing_keys is not None:
+        server_options["signing_keys"] = signing_keys
+    user_claims_fault = faults.get("user_claims")
+
+    def user_claims(
+        user: HarnessUser, scope: Scope | None, context: AuthenticationContext | None
+    ) -> dict[str, object]:
+        if user_claims_fault is not None and user_claims_fault.strikes():
+            raise user_claims_fault.error()
+        released = claims_for(user, scope)
+        if context is not None and context.amr is not None:
+            released["amr"] = list(context.amr)
+        return released
+
+    def end_session(_context: object) -> None:
+        built.login = {**built.login, "user": None}
+
     introspect_fault = faults.get("can_introspect")
     if introspect_fault is not None:
 
@@ -544,6 +595,8 @@ async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: 
         resolve=resolve,
         grants=AuthorizationServerGrants(**grants),
         clock=clock,
+        user_claims=user_claims,
+        end_session=end_session,
         **server_options,
     )
     resource_server: ResourceServer[Client, HarnessUser] = ResourceServer(
@@ -561,11 +614,6 @@ async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: 
             user["password"],
         )
     for client in seed["clients"]:
-        if client.get("access_token_format") == "jwt":
-            # JWT access tokens arrive with OpenID Connect (#702). Leaving the client
-            # unregistered fails its scenarios closed (invalid_client) without refusing
-            # the seeds other scenarios share.
-            continue
         await clients.add(
             Client(
                 id=client["id"],
@@ -576,6 +624,8 @@ async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: 
                     client.get("access_token_format") or "opaque"
                 ),
                 dpop_bound_access_tokens=bool(client.get("dpop_bound_access_tokens")),
+                id_token_signed_response_alg=client.get("id_token_signed_response_alg"),
+                access_token_signed_response_alg=client.get("access_token_signed_response_alg"),
             ),
             client.get("secret"),
             client.get("owner_user_id"),

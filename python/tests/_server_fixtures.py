@@ -301,3 +301,12 @@ class PassThrough:
         if name in self._overrides:
             return self._overrides[name]
         return getattr(self._target, name)
+
+
+def returning(value: object) -> Callable[..., Any]:
+    """A plain function that ignores its arguments and returns ``value``."""
+
+    def answer(*_args: object) -> Any:
+        return value
+
+    return answer
