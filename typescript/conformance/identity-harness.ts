@@ -47,7 +47,10 @@ import {
   type MfaServiceOptions,
   type MfaStore,
 } from "../src/identity/mfa/mod.ts";
-import { PasswordNotCheckedError } from "../src/identity/migration.ts";
+import {
+  PasswordNotCheckedError,
+  pbkdf2Verifier,
+} from "../src/identity/migration.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
 const START_MS = 1_000_000_000_000;
@@ -102,6 +105,7 @@ interface Configuration {
   log_only?: boolean;
   failed_sign_in_floor_ms?: number;
   resolver?: Resolver;
+  legacy?: { id?: string };
   mfa?: {
     recovery_code_count?: number;
     totp?: { algorithm?: string; digits?: number; period_ms?: number };
@@ -123,6 +127,7 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "log_only",
     "failed_sign_in_floor_ms",
     "resolver",
+    "legacy",
     "mfa",
     "mail",
     "faults",
@@ -130,6 +135,7 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
   mail: ["codes"],
   "mail.codes": ["digits", "ttl_ms", "max_attempts"],
   resolver: ["returns", "password", "login"],
+  legacy: ["id"],
   password: ["iterations"],
   lockout: ["max_attempts", "lock_duration_ms", "store"],
   "lockout.store": ["ttl_ms", "max_entries"],
@@ -274,6 +280,15 @@ class State {
       onEvent: (event) => harness.emit(eventJson(event)),
       sleep: async (ms) => harness.wait(ms),
       ...(config.password ? { passwords } : {}),
+      ...(config.legacy
+        ? {
+            legacyVerifiers: [
+              pbkdf2Verifier(
+                config.legacy.id === undefined ? {} : { id: config.legacy.id },
+              ),
+            ],
+          }
+        : {}),
       ...(config.resolver
         ? {
             resolveUnknownIdentifier: this.#resolver(
@@ -577,13 +592,17 @@ export class HarnessUsers {
   #nextSession = 0;
 
   /** Adds a user with no password credential, around the fault points. */
-  seed(login: string, email: string): string | undefined {
+  seed(
+    login: string,
+    email: string,
+    legacy: string | null = null,
+  ): string | undefined {
     const taken = [...this.records.values()].some(({ user }) =>
       clashes(user, login, email),
     );
     if (taken) return undefined;
     const user = { id: `user-${++this.#nextUser}`, login, email };
-    this.records.set(user.id, { user, legacy: null, verified: false });
+    this.records.set(user.id, { user, legacy, verified: false });
     return user.id;
   }
 
@@ -756,6 +775,7 @@ const method = (
 const OP_ARGS: Record<string, string[]> = {
   "users.get": ["id"],
   "users.seed": ["login", "email"],
+  "users.import": ["login", "email", "legacy"],
   sign_up: ["login", "email", "password"],
   sign_in: ["identifier", "password"],
   reset_sign_in_throttle: ["identifier"],
@@ -923,6 +943,12 @@ const OPS: Record<string, Op> = {
     const id = state.users.seed(s(login), s(email));
     if (id === undefined)
       throw new BadArgs("users.seed: the login or email is taken");
+    return { user_id: id };
+  },
+  "users.import": async (state, { login, email, legacy }) => {
+    const id = state.users.seed(s(login), s(email), s(legacy));
+    if (id === undefined)
+      throw new BadArgs("users.import: the login or email is taken");
     return { user_id: id };
   },
   sign_up: async (state, { login, email, password }) => {

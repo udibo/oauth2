@@ -181,12 +181,15 @@ type config struct {
 		Default *limit `json:"default"`
 		SignIn  *limit `json:"sign_in"`
 	} `json:"rate_limits"`
-	LogOnly             bool              `json:"log_only"`
-	FailedSignInFloorMS *int64            `json:"failed_sign_in_floor_ms"`
-	Resolver            *resolverConfig   `json:"resolver"`
-	MFA                 *mfaConfig        `json:"mfa"`
-	Mail                *mailConfig       `json:"mail"`
-	Faults              map[string]*fault `json:"faults"`
+	LogOnly             bool            `json:"log_only"`
+	FailedSignInFloorMS *int64          `json:"failed_sign_in_floor_ms"`
+	Resolver            *resolverConfig `json:"resolver"`
+	Legacy              *struct {
+		ID string `json:"id"`
+	} `json:"legacy"`
+	MFA    *mfaConfig        `json:"mfa"`
+	Mail   *mailConfig       `json:"mail"`
+	Faults map[string]*fault `json:"faults"`
 }
 
 type resolverConfig struct {
@@ -684,6 +687,10 @@ func (h *Handler) build(c config) (*state, error) {
 			h.sinkMu.Unlock()
 			return ctx.Err()
 		},
+	}
+	if c.Legacy != nil {
+		opts.Imported = st.users
+		opts.LegacyVerifiers = []identity.LegacyPasswordVerifier{identity.PBKDF2Verifier{Name: c.Legacy.ID}}
 	}
 	hasher := identity.PasswordHasher{}
 	if c.Password != nil {

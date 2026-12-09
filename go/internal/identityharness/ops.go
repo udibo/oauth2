@@ -34,6 +34,7 @@ func args[T any](raw json.RawMessage) (T, error) {
 var opArgs = map[string][]string{
 	"users.get":                     {"id"},
 	"users.seed":                    {"login", "email"},
+	"users.import":                  {"login", "email", "legacy"},
 	"sign_up":                       {"login", "email", "password"},
 	"sign_in":                       {"identifier", "password"},
 	"reset_sign_in_throttle":        {"identifier"},
@@ -286,9 +287,24 @@ var ops = map[string]opFunc{
 		if err != nil {
 			return nil, err
 		}
-		id, ok := st.users.seed(a.Login, a.Email)
+		id, ok := st.users.seed(a.Login, a.Email, nil)
 		if !ok {
 			return nil, &badArgs{"users.seed: the login or email is taken"}
+		}
+		return map[string]any{"user_id": id}, nil
+	},
+	"users.import": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
+		a, err := args[struct {
+			Login  string `json:"login"`
+			Email  string `json:"email"`
+			Legacy string `json:"legacy"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		id, ok := st.users.seed(a.Login, a.Email, &a.Legacy)
+		if !ok {
+			return nil, &badArgs{"users.import: the login or email is taken"}
 		}
 		return map[string]any{"user_id": id}, nil
 	},

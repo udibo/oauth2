@@ -103,7 +103,7 @@ func clashes(u user, login, email string) bool {
 }
 
 // seed adds a user with no password credential, around the fault points.
-func (s *users) seed(login, email string) (string, bool) {
+func (s *users) seed(login, email string, legacy *string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, taken := s.find(func(u user) bool { return clashes(u, login, email) }); taken {
@@ -111,7 +111,7 @@ func (s *users) seed(login, email string) (string, bool) {
 	}
 	s.next++
 	u := user{ID: "user-" + strconv.Itoa(s.next), Login: login, Email: email}
-	s.byID[u.ID] = &userRecord{user: u}
+	s.byID[u.ID] = &userRecord{user: u, legacy: legacy}
 	return u.ID, true
 }
 

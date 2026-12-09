@@ -312,6 +312,19 @@ scenarios:
         args: { email: alice@example.com }
         expect: { error: { code: unexpected }, events: [], outbox: [] }
 
+  - id: identity.mail.reset-address-lookup-failure-sends-nothing
+    title: A reset request whose stored-address lookup fails answers as usual, reports credential_mint.failed, and mails nothing
+    configure: { mail: {} }
+    steps:
+      - *sign-up
+      - { faults: { users.email_of: { plain: true } } }
+      - call: request_password_reset
+        args: { email: alice@example.com }
+        expect:
+          ok: {}
+          events: [{ type: credential_mint.failed, flow: password_reset, error: { $type: string } }]
+          outbox: []
+
   - id: identity.mail.reset-token-store-read-fails-closed
     title: A reset whose token lookup fails answers the store's error and leaves the link usable
     configure: { mail: {} }

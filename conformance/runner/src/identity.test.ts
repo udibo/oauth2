@@ -230,12 +230,8 @@ describe("expectAnswer on before calls", () => {
 describe("fault point coverage", () => {
   const LATER: Record<string, string> = Object.fromEntries(
     [
-      "email_of",
       "set_credential",
-      "replace_credential",
-      "get_legacy_credential",
-      "clear_legacy_credential",
-    ].map((method) => [`users.${method}`, "phase 2: migration"]),
+    ].map((method) => [`users.${method}`, "never: the identity service does not call it; the user-store contract covers it"]),
   );
 
   it("uses every fault point in some scenario, or names the phase that will", () => {

@@ -60,7 +60,9 @@ use udibo_oauth2_identity::mfa::{
     MemoryMfaStore, MfaEnrollmentConfirmation, MfaEnrollmentStatus, MfaService, MfaStore,
     MfaTotpRecord, MfaVerification, TotpAlgorithm, TotpSettings,
 };
-use udibo_oauth2_identity::migration::PasswordNotCheckedError;
+use udibo_oauth2_identity::migration::{
+    LegacyPasswordVerifier, PasswordNotCheckedError, Pbkdf2Verifier,
+};
 use udibo_oauth2_identity::otp::{MemoryOtpStore, OtpRecord, OtpStore};
 use udibo_oauth2_identity::password::{
     PasswordCredential, PasswordHasher, PasswordIdentityService,
@@ -83,6 +85,7 @@ const START_MS: i64 = 1_000_000_000_000;
 const OPS: &[&str] = &[
     "users.get",
     "users.seed",
+    "users.import",
     "sign_up",
     "sign_in",
     "reset_sign_in_throttle",
@@ -121,6 +124,7 @@ const OPS: &[&str] = &[
 const OP_ARGS: &[(&str, &[&str])] = &[
     ("users.get", &["id"]),
     ("users.seed", &["login", "email"]),
+    ("users.import", &["login", "email", "legacy"]),
     ("sign_up", &["login", "email", "password"]),
     ("sign_in", &["identifier", "password"]),
     ("reset_sign_in_throttle", &["identifier"]),
@@ -508,10 +512,18 @@ struct Config {
     log_only: bool,
     failed_sign_in_floor_ms: Option<u64>,
     resolver: Option<ResolverConfig>,
+    legacy: Option<LegacyConfig>,
     mfa: Option<MfaConfig>,
     mail: Option<MailConfig>,
     #[serde(default)]
     faults: HashMap<String, Fault>,
+}
+
+/// The `legacy` setting: a PBKDF2 legacy verifier, under `id` when given.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyConfig {
+    id: Option<String>,
 }
 
 /// The `mail` setting: token flows over the fault-wrapped token store, with
@@ -854,6 +866,14 @@ impl Harness {
                 passwords,
             }));
         }
+        if let Some(legacy) = config.legacy {
+            let mut verifier = Pbkdf2Verifier::new();
+            if let Some(id) = legacy.id {
+                verifier = verifier.with_id(id);
+            }
+            builder = builder
+                .legacy_verifiers(vec![Arc::new(verifier) as Arc<dyn LegacyPasswordVerifier>]);
+        }
         if config.lockout.is_some() {
             builder = builder.lockout(Arc::clone(&lockout) as Arc<dyn AccountLockout>);
         }
@@ -1124,7 +1144,7 @@ struct Users {
 
 impl Users {
     /// Adds a user with no password credential, around the fault points.
-    fn seed(&self, login: String, email: String) -> Option<String> {
+    fn seed(&self, login: String, email: String, legacy: Option<String>) -> Option<String> {
         let mut records = lock(&self.records);
         if records.find(|user| clashes(user, &login, &email)).is_some() {
             return None;
@@ -1141,7 +1161,7 @@ impl Users {
             UserRecord {
                 user,
                 credential: None,
-                legacy: None,
+                legacy,
                 verified: false,
             },
         );
@@ -1693,9 +1713,26 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
                 email: String,
             }
             let a: A = args(raw)?;
-            let id = state.users.seed(a.login, a.email).ok_or_else(|| {
+            let id = state.users.seed(a.login, a.email, None).ok_or_else(|| {
                 OpError::BadArgs("users.seed: the login or email is taken".into())
             })?;
+            Ok(json!({ "user_id": id }))
+        }
+        "users.import" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                login: String,
+                email: String,
+                legacy: String,
+            }
+            let a: A = args(raw)?;
+            let id = state
+                .users
+                .seed(a.login, a.email, Some(a.legacy))
+                .ok_or_else(|| {
+                    OpError::BadArgs("users.import: the login or email is taken".into())
+                })?;
             Ok(json!({ "user_id": id }))
         }
         "sign_up" => {

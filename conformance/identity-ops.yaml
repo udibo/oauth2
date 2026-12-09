@@ -29,6 +29,14 @@ ops:
     args: [login, email]
     result: [user_id]
     exports: { typescript: [], rust: [], go: [] }
+  users.import:
+    summary: >-
+      Add an account carrying only an imported password hash from another
+      system (legacy), with no native credential, straight to the harness's
+      own user store.
+    args: [login, email, legacy]
+    result: [user_id]
+    exports: { typescript: [], rust: [], go: [] }
   sign_up:
     exact_events: true
     summary: Create an account with a password.
@@ -431,6 +439,7 @@ events:
   signin_code.rate_limited: { fields: [email, retry_after_ms, enforced] }
   signin_code.verified: { fields: [user_id] }
   signin_code.failed: { fields: [email, reason] }
+  password.upgraded: { fields: [user_id, verifier_id] }
   credential_mint.failed: { fields: [flow, error] }
   delivery.failed: { fields: [hook, invalidated, error] }
 

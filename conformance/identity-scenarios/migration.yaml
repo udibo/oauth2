@@ -1,0 +1,162 @@
+area: identity.migration
+# Imported password hashes. An account carrying only a hash from another
+# system signs in through a configured legacy verifier; the first success
+# replaces the hash with a native credential and reports password.upgraded.
+# A native credential is authoritative once present. Failures to persist the
+# upgrade never block the sign-in that proved the password.
+fragments:
+  hash: &hash pbkdf2_sha256$1000$harnesssalt1234$cF1N/uR3R9EQuEnjDjKxoy1jWxfeq18NLG6b5ORNqbU=
+  import: &import
+    call: users.import
+    args: { login: erin, email: erin@example.com, legacy: *hash }
+    capture: { id: ok.user_id }
+  signed-in: &signed-in
+    ok: { user_id: "${id}" }
+    events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: erin }]
+  upgraded: &upgraded
+    ok: { user_id: "${id}" }
+    events:
+      - { type: password.upgraded, user_id: "${id}", verifier_id: pbkdf2 }
+      - { type: sign_in.succeeded, user_id: "${id}", identifier: erin }
+
+scenarios:
+  - id: identity.migration.imported-hash-signs-in-and-upgrades
+    title: An imported hash signs in once through the legacy verifier and is replaced by a native credential
+    configure: { legacy: {} }
+    steps:
+      - *import
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect: *upgraded
+      - call: users.get
+        args: { id: "${id}" }
+        expect:
+          ok:
+            has_credential: true
+            credential_params: { algorithm: pbkdf2-sha256, iterations: 10 }
+            legacy: false
+            verified: false
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect: *signed-in
+
+  - id: identity.migration.verifier-id-names-the-event
+    title: The password.upgraded event names the verifier that checked the hash
+    configure: { legacy: { id: old-django } }
+    steps:
+      - *import
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect:
+          ok: { user_id: "${id}" }
+          events:
+            - { type: password.upgraded, user_id: "${id}", verifier_id: old-django }
+            - { type: sign_in.succeeded, user_id: "${id}", identifier: erin }
+
+  - id: identity.migration.wrong-password-keeps-the-hash
+    title: A wrong password against an imported hash is refused and leaves the hash in place
+    configure: { legacy: {} }
+    steps:
+      - *import
+      - call: sign_in
+        args: { identifier: erin, password: wrong horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: erin, reason: wrong_password, user_id: "${id}" }]
+      - call: users.get
+        args: { id: "${id}" }
+        expect: { ok: { has_credential: false, legacy: true } }
+
+  - id: identity.migration.unrecognised-hash-refused
+    title: A hash no configured verifier recognises is refused as a wrong password
+    configure: { legacy: {} }
+    steps:
+      - call: users.import
+        args: { login: erin, email: erin@example.com, legacy: "$2b$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyzABCDE" }
+        capture: { id: ok.user_id }
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: erin, reason: wrong_password, user_id: "${id}" }]
+
+  - id: identity.migration.hash-ignored-without-verifiers
+    title: Without legacy verifiers an imported hash is not read, and the account has no password
+    steps:
+      - *import
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: erin, reason: no_password, user_id: "${id}" }]
+
+  - id: identity.migration.native-credential-wins
+    title: Once the account has a native credential, the old password no longer signs in even if the hash is still stored
+    configure: { legacy: {}, mail: {} }
+    steps:
+      - *import
+      - { faults: { users.clear_legacy_credential: { plain: true } } }
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect: *upgraded
+      - { faults: {} }
+      - call: request_password_reset
+        args: { email: erin@example.com }
+        capture: { token: outbox.0.token }
+        expect:
+          ok: {}
+          events: [{ type: password_reset.requested, email: erin@example.com, user_id: "${id}" }]
+          outbox:
+            - { kind: password_reset, to: erin@example.com, user_id: "${id}", token: { $type: string }, expires_at_ms: "${now+3600000}" }
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: erin, reason: wrong_password, user_id: "${id}" }]
+
+  - id: identity.migration.clear-failure-still-signs-in
+    title: A sign-in whose clearing of the imported hash fails still succeeds and reports the upgrade
+    configure: { legacy: {} }
+    steps:
+      - *import
+      - { faults: { users.clear_legacy_credential: { plain: true } } }
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect: *upgraded
+      - { faults: {} }
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect: *signed-in
+
+  - id: identity.migration.upgrade-write-failure-still-signs-in
+    title: A sign-in whose upgrade write fails still succeeds, reports no upgrade, and the hash keeps working
+    configure: { legacy: {} }
+    steps:
+      - *import
+      - { faults: { users.replace_credential: { plain: true } } }
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect: *signed-in
+      - { faults: {} }
+      - call: users.get
+        args: { id: "${id}" }
+        expect: { ok: { has_credential: false, legacy: true } }
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect: *upgraded
+
+  - id: identity.migration.hash-read-failure-fails-sign-in
+    title: A sign-in whose imported-hash read fails answers the store's error
+    configure: { legacy: {} }
+    steps:
+      - *import
+      - { faults: { users.get_legacy_credential: { plain: true } } }
+      - call: sign_in
+        args: { identifier: erin, password: correct horse battery }
+        expect: { error: { code: unexpected }, events: [] }
