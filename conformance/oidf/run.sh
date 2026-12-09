@@ -2,12 +2,14 @@
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans,
 # and with pkce-optional the RP-Initiated Logout OP plan,
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
-#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go]
+#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java]
 # `default` runs idp.json as written; `pkce-optional` runs it with
 # "requirePKCE": false, checked against expected-failures-pkce-optional.json.
 # `typescript` (the default) runs the package's `idp dev`; `rust` runs the
 # Rust binary from rust/target/release (`cargo build --release -p
 # udibo-oauth2-cli`). Go runs the default profile using GO_BIN_DIR/udibo-oauth2.
+# `java` runs the CLI that `./gradlew :cli:installDist` installs under
+# java/cli/build/install/udibo-oauth2 (JAVA_CLI_DIR overrides it).
 # Needs Docker with Compose, python3, openssl, git and a built provider.
 # Exits non-zero when a result differs from expected-failures.json or
 # expected-skips.json.
@@ -46,6 +48,9 @@ case "$LANGUAGE" in
   go)
     test -x "${GO_BIN_DIR:-$HERE/../../go/bin}/udibo-oauth2" ||
       { echo "Build the Go CLI first (see conformance/oidf/README.md)" >&2; exit 2; } ;;
+  java)
+    test -x "${JAVA_CLI_DIR:-$HERE/../../java/cli/build/install/udibo-oauth2}/bin/udibo-oauth2" ||
+      { echo "Run ./gradlew :cli:installDist in java/ first" >&2; exit 2; } ;;
   *) echo "Unknown language: $LANGUAGE" >&2; exit 2 ;;
 esac
 

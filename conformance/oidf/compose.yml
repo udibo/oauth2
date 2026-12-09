@@ -1,4 +1,5 @@
-# OpenID Foundation conformance suite against `idp dev` (TypeScript or Rust),
+# OpenID Foundation conformance suite against `idp dev` (TypeScript, Rust, Go
+# or Java),
 # on a private network.
 # Images are pinned by digest; override with the *_IMAGE variables only to
 # run a locally built copy of the same suite release.
@@ -35,6 +36,7 @@ services:
       idp-http-typescript: { condition: service_started, required: false }
       idp-http-rust: { condition: service_started, required: false }
       idp-http-go: { condition: service_started, required: false }
+      idp-http-java: { condition: service_started, required: false }
   # The selected provider answers as idp-http behind the TLS proxy.
   idp-http-typescript:
     profiles: [typescript]
@@ -81,6 +83,22 @@ services:
       - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
     command:
       - /bin-udibo/udibo-oauth2
+      - idp
+      - dev
+      - --config
+      - /config/idp.json
+      - --unsafe-remote-access
+  idp-http-java:
+    profiles: [java]
+    image: ${JAVA_IMAGE:-eclipse-temurin:21.0.13.1_2-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443}
+    networks:
+      default:
+        aliases: [idp-http]
+    volumes:
+      - ${JAVA_CLI_DIR:-../../java/cli/build/install/udibo-oauth2}:/udibo-oauth2:ro
+      - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
+    command:
+      - /udibo-oauth2/bin/udibo-oauth2
       - idp
       - dev
       - --config
