@@ -321,10 +321,11 @@ scenarios:
     configure: { mfa: {} }
     steps:
       - *start
-      - faults: { mfa_store.confirm: { plain: true, times: 1 } }
+      - faults: { mfa_store.confirm: { plain: true } }
       - call: mfa.confirm_enrollment
         args: { user: u1, code: { $totp: { secret: "${secret}" } } }
         expect: { error: { code: unexpected } }
+      - faults: {}
       - call: mfa.status
         args: { user: u1 }
         expect: { ok: { status: pending } }

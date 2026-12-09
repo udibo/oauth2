@@ -35,7 +35,9 @@ for (const file of files) {
       const excluded = exclusions.get(scenario.id);
       const name = `${scenario.id}: ${scenario.title}`;
       if (excluded) {
-        it.skip(`${name} [excluded: ${excluded.reason}]`, () => {});
+        it.fails(`${name} [excluded: ${excluded.reason}; passing means the exclusion is stale]`, async () => {
+          await runIdentityScenario(target, scenario, ops);
+        });
       } else {
         it(name, async () => {
           await runIdentityScenario(target, scenario, ops);

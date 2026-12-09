@@ -11703,8 +11703,11 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 - `MemoryLockoutStore` is bounded the same way: it forgets an account's failures
   `ttlMs` (24 hours) after the last one, never while the account's lock is
   active, and holds at most `maxEntries` (10,000) records. At the cap it drops
-  expired records first, then evicts unlocked records before locked ones, the
-  fewest failures first. Lockout keys are account ids, so displacing an active
+  expired records first, then evicts unlocked records before locked ones: the
+  fewest failures first among unlocked records, the lock that ends soonest
+  among locked ones, and the record first written on a tie. A store full of
+  active locks therefore still tracks a new account, at the cost of its oldest
+  lock. Lockout keys are account ids, so displacing an active
   lock takes failures against more than 10,000 other accounts that each end
   locked. The TTL also means a slow guesser who waits a day between failures
   never reaches the threshold in this store; a store over your database keeps

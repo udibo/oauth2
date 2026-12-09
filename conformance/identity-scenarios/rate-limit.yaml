@@ -33,16 +33,19 @@ scenarios:
         expect: { ok: { allowed: false, retry_after_ms: 900000 } }
 
   - id: identity.rate_limit.fresh-window
-    title: A new window starts once the old one has elapsed
+    title: A window blocks until the instant it ends, and the next call starts a new one
     configure: { rate_limit: { limit: 1, window_ms: 1000 } }
     steps:
       - <<: *check
         expect: { ok: { allowed: true } }
       - <<: *check
         expect: { ok: { allowed: false } }
-      - clock: { advance_ms: 1001 }
+      - clock: { set_ms: "${start+999}" }
       - <<: *check
-        expect: { ok: { allowed: true, reset_at_ms: "${start+2001}" } }
+        expect: { ok: { allowed: false, retry_after_ms: 1 } }
+      - clock: { set_ms: "${start+1000}" }
+      - <<: *check
+        expect: { ok: { allowed: true, reset_at_ms: "${start+2000}" } }
 
   - id: identity.rate_limit.retry-after-counts-down
     title: Retry-after is the time left in the window
@@ -106,8 +109,8 @@ scenarios:
       - call: rate_store.size
         expect: { ok: { size: { $at_most: 10000, $at_least: 1 } } }
 
-  - id: identity.rate_limit.store-sweeps-lapsed
-    title: Lapsed windows are swept as writes accumulate
+  - id: identity.rate_limit.store-forgets-lapsed
+    title: A lapsed window does not keep its count
     configure: {}
     steps:
       - call: rate_store.increment
@@ -116,8 +119,11 @@ scenarios:
       - call: rate_store.increment
         args: { key: live, window_ms: 60000, at_ms: "${start+2000}" }
         repeat: 1000
+      - call: rate_store.increment
+        args: { key: lapsing0, window_ms: 1000, at_ms: "${start+2000}" }
+        expect: { ok: { count: 1, reset_at_ms: "${start+3000}" } }
       - call: rate_store.size
-        expect: { ok: { size: 1 } }
+        expect: { ok: { size: { $at_most: 51 } } }
 
   - id: identity.rate_limit.store-keeps-blocking-counter-under-flood
     title: A key that is already blocked stays blocked while unique keys flood the store

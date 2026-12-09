@@ -286,7 +286,7 @@ var ops = map[string]opFunc{
 		if v.Method != "" {
 			out["method"] = string(v.Method)
 		}
-		if v.Method == identity.FactorRecovery {
+		if v.Method == identity.FactorRecovery || v.RemainingRecoveryCodes != 0 {
 			out["remaining_recovery_codes"] = v.RemainingRecoveryCodes
 		}
 		return out, nil

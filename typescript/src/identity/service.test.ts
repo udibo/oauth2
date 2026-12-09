@@ -6161,3 +6161,46 @@ describe("IdentityService mail to the stored address", () => {
     ).toStrictEqual({ status: "invalid" });
   });
 });
+
+describe("IdentityService sleep option", () => {
+  it("waits out a refusal's floor through the injected sleeper and never a success's", async () => {
+    const { store } = makeStore();
+    const waits: number[] = [];
+    const service = new IdentityService<TestUser>({
+      users: store,
+      passwords: new PasswordIdentityService({ iterations: 1 }),
+      failedSignInFloorMs: 60_000,
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    await service.signUp({
+      password: "correct horse battery",
+      profile: { email: "a@b.co" },
+    });
+    expect(
+      await service.signIn({
+        identifier: "a@b.co",
+        password: "wrong password!",
+      }),
+    ).toBeNull();
+    expect(
+      await service.signIn({
+        identifier: "nobody@b.co",
+        password: "wrong password!",
+      }),
+    ).toBeNull();
+    expect(waits).toHaveLength(2);
+    for (const ms of waits) {
+      expect(ms).toBeGreaterThan(59_000);
+      expect(ms).toBeLessThanOrEqual(60_000);
+    }
+    expect(
+      await service.signIn({
+        identifier: "a@b.co",
+        password: "correct horse battery",
+      }),
+    ).not.toBeNull();
+    expect(waits).toHaveLength(2);
+  });
+});

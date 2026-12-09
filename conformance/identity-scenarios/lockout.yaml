@@ -32,14 +32,17 @@ scenarios:
         expect: { ok: { failures: 10, locked: true, just_locked: true, locked_until_ms: "${start+900000}" } }
 
   - id: identity.lockout.expired-lock-reads-unlocked-and-counts-fresh
-    title: An expired lock reads as unlocked and the next attempt starts a fresh count
+    title: A lock holds until the instant it ends, then reads as unlocked, and the next attempt starts a fresh count
     configure: { lockout: { max_attempts: 2, lock_duration_ms: 1000 } }
     steps:
       - <<: *reserve
         repeat: 2
-      - clock: { set_ms: "${start+500}" }
+      - clock: { set_ms: "${start+999}" }
       - <<: *status
-        expect: { ok: { locked: true } }
+        expect: { ok: { locked: true, locked_until_ms: "${start+1000}" } }
+      - clock: { set_ms: "${start+1000}" }
+      - <<: *status
+        expect: { ok: { locked: false } }
       - clock: { set_ms: "${start+1001}" }
       - <<: *status
         expect: { ok: { locked: false, locked_until_ms: null } }
@@ -262,24 +265,30 @@ scenarios:
         expect: { ok: null }
 
   - id: identity.lockout.store-cap
-    title: The memory store never holds more than max_entries records
+    title: The memory store never holds more than max_entries records, keeping the newest
     configure: { lockout: { store: { max_entries: 100 } } }
     steps:
       - call: lockout_store.increment
         args: { user: "u${i}", at_ms: "${start}" }
         each: { i: { from: 0, to: 999 } }
       - call: lockout_store.size
-        expect: { ok: { size: 100 } }
+        expect: { ok: { size: { $at_most: 100 } } }
+      - call: lockout_store.get
+        args: { user: u999, at_ms: "${start}" }
+        expect: { ok: { failures: 1 } }
 
   - id: identity.lockout.store-default-cap
-    title: The memory store holds at most 10000 records by default
+    title: The memory store holds at most 10000 records by default, keeping the newest
     configure: { lockout: {} }
     steps:
       - call: lockout_store.increment
         args: { user: "u${i}", at_ms: "${start}" }
         each: { i: { from: 0, to: 10049 } }
       - call: lockout_store.size
-        expect: { ok: { size: 10000 } }
+        expect: { ok: { size: { $at_most: 10000 } } }
+      - call: lockout_store.get
+        args: { user: u10049, at_ms: "${start}" }
+        expect: { ok: { failures: 1 } }
 
   - id: identity.lockout.store-unbounded-cap
     title: An unbounded cap never evicts by count
@@ -291,8 +300,8 @@ scenarios:
       - call: lockout_store.size
         expect: { ok: { size: 10050 } }
 
-  - id: identity.lockout.store-sweeps-expired
-    title: Expired records are swept as writes accumulate
+  - id: identity.lockout.store-forgets-expired
+    title: An expired record is never returned and does not keep its count
     configure: { lockout: { store: { ttl_ms: 3600000 } } }
     steps:
       - call: lockout_store.increment
@@ -301,8 +310,14 @@ scenarios:
       - call: lockout_store.increment
         args: { user: active, at_ms: "${start+7200000}" }
         repeat: 1000
+      - call: lockout_store.get
+        args: { user: idle0, at_ms: "${start+7200000}" }
+        expect: { ok: null }
+      - call: lockout_store.increment
+        args: { user: idle1, at_ms: "${start+7200000}" }
+        expect: { ok: { failures: 1 } }
       - call: lockout_store.size
-        expect: { ok: { size: 1 } }
+        expect: { ok: { size: { $at_most: 51 } } }
 
   - id: identity.lockout.lock-survives-flood
     title: A locked account stays locked while other accounts flood a full store
@@ -319,3 +334,47 @@ scenarios:
         expect: { ok: { locked: true } }
       - call: lockout_store.size
         expect: { ok: { size: 100 } }
+
+  - id: identity.lockout.full-of-locks-evicts-the-oldest-lock
+    title: When every record holds a lock, a new account is still tracked and the oldest of the locks ending soonest is evicted
+    configure: { lockout: { max_attempts: 1, lock_duration_ms: 3600000, store: { max_entries: 3 } } }
+    steps:
+      - call: lockout.reserve
+        args: { user: "u${i}" }
+        each: { i: { from: 1, to: 3 } }
+      - call: lockout.reserve
+        args: { user: newcomer }
+        expect: { ok: { failures: 1, locked: true, just_locked: true } }
+      - call: lockout_store.size
+        expect: { ok: { size: { $at_most: 3 } } }
+      - call: lockout.status
+        args: { user: u1 }
+        expect: { ok: { failures: 0, locked: false } }
+      - call: lockout.status
+        args: { user: u2 }
+        expect: { ok: { locked: true } }
+      - call: lockout.status
+        args: { user: u3 }
+        expect: { ok: { locked: true } }
+      - call: lockout.status
+        args: { user: newcomer }
+        expect: { ok: { locked: true } }
+
+  - id: identity.lockout.full-of-locks-evicts-the-soonest-ending-lock
+    title: Among locked records, the lock that ends soonest is evicted first
+    configure: { lockout: { max_attempts: 1, lock_duration_ms: 3600000, store: { max_entries: 2 } } }
+    steps:
+      - call: lockout.reserve
+        args: { user: early }
+      - clock: { advance_ms: 1000 }
+      - call: lockout.reserve
+        args: { user: late }
+      - call: lockout.reserve
+        args: { user: newcomer }
+        expect: { ok: { locked: true } }
+      - call: lockout.status
+        args: { user: early }
+        expect: { ok: { locked: false } }
+      - call: lockout.status
+        args: { user: late }
+        expect: { ok: { locked: true } }

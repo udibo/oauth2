@@ -299,7 +299,10 @@ comes from the library's own code-to-status function (TypeScript
 `identityErrorStatus`, Rust `IdentityErrorCode::status`, Go
 `AccountError.HTTPStatus`). A failure that is not an identity error answers
 `{ "code": "unexpected" }` with nothing else, so a raw message never reaches
-the runner.
+the runner. Only the outermost error counts: an identity error wrapped in
+another error answers `unexpected`, so a library that wraps its own identity
+errors shows up as a difference. None of the libraries has a Problem Details
+serialiser for identity errors; if one is added, the answer moves to it.
 
 `conformance/identity-ops.yaml` is the operation list: each op's arguments,
 its exact result fields, and the public export it calls in each language.
@@ -314,6 +317,14 @@ snake_case fields; times are epoch milliseconds under `*_ms` names, durations
 are milliseconds, and an absent time is `null`. Secrets in results (TOTP
 secrets, provisioning URIs, recovery codes) are exposed, because the runner
 needs them as inputs.
+
+No library ships a user store, so each harness keeps an in-memory one, and
+that store MUST pass the language's run of the shared `identity-user-store`
+contract (`contracts/identity-user-store.yaml`) in CI. It matches a user by
+login, or by a non-empty email, as identifier; refuses a duplicate login or
+email with `identifier_taken`; compares credentials by value; and makes
+`reset_credential` all-or-nothing, revoking the user's sessions. `users.get`
+reads it around the fault points, so inspecting state never trips a fault.
 
 `configure` builds every service anew. A field it leaves out stays at the
 library default; the harness MUST NOT pick its own value:
