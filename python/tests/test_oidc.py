@@ -296,6 +296,8 @@ class TestOidcIssuance:
         )
         assert userinfo.status == 200
         assert header(userinfo, "cache-control") == "no-store"
+        # As TypeScript answers: no Pragma (found by the differential runner).
+        assert header(userinfo, "pragma") is None
         claims = body_of(userinfo)
         assert claims["sub"] == "user-1"
         assert claims["preferred_username"] == "testuser"
