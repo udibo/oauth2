@@ -18,7 +18,8 @@ complete_languages: [typescript, rust, go, python]
 # skip because they call one. Change the numbers in the same change as the
 # pending entries; they only ever go down. A port's tracking issue carries
 # its numbers, and a port is not at parity while either is above zero.
-pending_ceiling: {}
+pending_ceiling:
+  java: { ops: 3, scenarios: 85 }
 ops:
   users.get:
     summary: >-
