@@ -272,6 +272,7 @@ const implemented: Record<string, string> = {
   jwtTokenGenerator: "JwtTokenGenerator.builder(SigningKeyProvider, String issuer)",
   JwtTokenGeneratorOptions: "JwtTokenGenerator.Builder audience, lifetime (Duration), maxTokenBytes, noMaxTokenBytes, clock and userClaims (UserClaims)",
   JwtAccessTokenClient: "Client.id(), accessTokenFormat() and accessTokenSignedResponseAlg()",
+  DEFAULT_MAX_ID_TOKEN_BYTES: "AuthorizationServer.DEFAULT_MAX_ID_TOKEN_BYTES",
   runDpopReplayStoreContractTests: "udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface)",
   DpopReplayStoreContractOptions: "DpopReplayStoreContract.newStore() and clock()",
   BEARER_TOKEN: "ResourceServer.BEARER_TOKEN (Pattern)",

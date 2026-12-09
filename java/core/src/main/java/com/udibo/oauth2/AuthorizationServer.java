@@ -58,6 +58,13 @@ public final class AuthorizationServer<
   /** The default {@code Cache-Control} of the discovery documents. */
   public static final String DEFAULT_DISCOVERY_CACHE_CONTROL = "no-store";
 
+  /**
+   * The default largest ID token, in bytes. A browser only guarantees 4,096 bytes per cookie, name
+   * and attributes included (RFC 6265 §6.1), so this leaves room for both. With typical claims,
+   * ES256, RS256 and ML-DSA-44 ID tokens fit; ML-DSA-65 and ML-DSA-87 do not.
+   */
+  public static final int DEFAULT_MAX_ID_TOKEN_BYTES = 3900;
+
   private static final String JSON_MEDIA_TYPE = "application/json;charset=UTF-8";
   private static final String FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
   private static final List<String> CLIENT_AUTH_METHODS =
@@ -82,6 +89,7 @@ public final class AuthorizationServer<
   private final Map<String, Grant<C, U, ? super S>> grants;
   private final Clock clock;
   private final String realm;
+  private final String rawRealm;
   private final @Nullable List<String> scopesSupported;
   private final @Nullable List<String> claimsSupported;
   private final String discoveryCacheControl;
@@ -91,6 +99,10 @@ public final class AuthorizationServer<
   private final @Nullable RotatedOutRevocationHook<C, U> onRotatedOutRevocation;
   private final @Nullable IntrospectionPolicy<C, U> canIntrospectToken;
   private final @Nullable IntrospectionClaims<C, U> introspectionClaims;
+  private final @Nullable SigningKeyProvider signingKeys;
+  private final int maxIdTokenBytes;
+  private final @Nullable UserClaims<C, U> userClaims;
+  private final @Nullable List<String> acrValuesSupported;
 
   private AuthorizationServer(Builder<C, U, S> b) {
     this.resolver = b.resolver;
@@ -101,6 +113,7 @@ public final class AuthorizationServer<
     this.grants = Collections.unmodifiableMap(byType);
     this.clock = b.clock;
     this.realm = b.realm.replace("\\", "\\\\").replace("\"", "\\\"");
+    this.rawRealm = b.realm;
     this.scopesSupported = b.scopesSupported;
     this.claimsSupported = b.claimsSupported;
     this.discoveryCacheControl = b.discoveryCacheControl;
@@ -110,6 +123,10 @@ public final class AuthorizationServer<
     this.onRotatedOutRevocation = b.onRotatedOutRevocation;
     this.canIntrospectToken = b.canIntrospectToken;
     this.introspectionClaims = b.introspectionClaims;
+    this.signingKeys = b.signingKeys;
+    this.maxIdTokenBytes = b.maxIdTokenBytes;
+    this.userClaims = b.userClaims;
+    this.acrValuesSupported = b.acrValuesSupported;
   }
 
   /**
@@ -254,6 +271,20 @@ public final class AuthorizationServer<
    */
   public Map<String, Object> tokenResponse(
       IssuedToken<C, U> issued, @Nullable String issuedTokenType) {
+    return tokenResponse(issued, issuedTokenType, null);
+  }
+
+  /**
+   * The token response body for an issued token, as {@link #tokenResponse(IssuedToken, String)}
+   * builds it, with an {@code id_token} last when one is given.
+   *
+   * @param issued the issued token
+   * @param issuedTokenType the grant's issued token type, or {@code null}
+   * @param idToken the ID token, or {@code null}
+   * @return the response members, in order
+   */
+  public Map<String, Object> tokenResponse(
+      IssuedToken<C, U> issued, @Nullable String issuedTokenType, @Nullable String idToken) {
     Token<C, U> token = issued.token();
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("token_type", token.confirmation() != null ? "DPoP" : "Bearer");
@@ -274,7 +305,132 @@ public final class AuthorizationServer<
     if (issuedTokenType != null) {
       body.put("issued_token_type", issuedTokenType);
     }
+    if (idToken != null) {
+      body.put("id_token", idToken);
+    }
     return body;
+  }
+
+  /**
+   * Whether the OpenID Connect surface is on: a {@link Builder#signingKeys} provider is set, which
+   * is what gates ID token issuance, the JWKS endpoint and the OpenID configuration.
+   *
+   * @return whether OIDC is enabled
+   */
+  public boolean isOidcEnabled() {
+    return signingKeys != null;
+  }
+
+  /**
+   * Mints an OpenID Connect ID token for a user-bound token whose scope includes {@code openid}, or
+   * returns {@code null} when OIDC is off, the token has no user, the scope lacks {@code openid},
+   * or the context has no issuer. Its {@code aud} is the client id and it expires one hour after
+   * issue. Its {@code auth_time} and {@code acr} are the token's recorded authentication context,
+   * present exactly when the context has them, whatever the user claims return; {@code nonce} and
+   * {@code act} come from the token alone too.
+   *
+   * @param token the issued token
+   * @param context the request's context
+   * @return the ID token, or {@code null}
+   * @throws OAuth2Exception {@code server_error} when the token is over {@link
+   *     Builder#maxIdTokenBytes}, or the client's algorithm has no current key
+   * @throws Exception any failure of the signing keys or the user claims
+   */
+  public @Nullable String idToken(Token<C, U> token, AuthorizationServerContext<S> context)
+      throws Exception {
+    SignedIdToken signed = signIdToken(token, context);
+    if (signed == null) {
+      return null;
+    }
+    TokenBudget.assertWithin(
+        signed.idToken(),
+        maxIdTokenBytes,
+        signed.alg(),
+        "ID token",
+        token.client().id(),
+        "maxIdTokenBytes",
+        "raise maxIdTokenBytes for clients that keep ID tokens out of cookies");
+    return signed.idToken();
+  }
+
+  private @Nullable String refreshedIdToken(
+      Token<C, U> token, AuthorizationServerContext<S> context) throws Exception {
+    SignedIdToken signed = signIdToken(token, context);
+    if (signed == null) {
+      return null;
+    }
+    if (maxIdTokenBytes == 0 || signed.idToken().length() <= maxIdTokenBytes) {
+      return signed.idToken();
+    }
+    LOG.log(
+        System.Logger.Level.ERROR,
+        "[@udibo/oauth2] left the "
+            + signed.alg()
+            + " ID token for client "
+            + token.client().id()
+            + " out of a refresh response: it is "
+            + signed.idToken().length()
+            + " bytes, over the "
+            + maxIdTokenBytes
+            + "-byte maxIdTokenBytes budget");
+    return null;
+  }
+
+  private record SignedIdToken(String idToken, SigningAlgorithm alg) {}
+
+  private @Nullable SignedIdToken signIdToken(
+      Token<C, U> token, AuthorizationServerContext<S> context) throws Exception {
+    SigningKeyProvider keys = signingKeys;
+    U user = token.user();
+    String issuer = context.issuer();
+    Scope scope = token.scope();
+    if (keys == null || user == null || issuer == null || scope == null) {
+      return null;
+    }
+    if (!scope.contains("openid")) {
+      return null;
+    }
+    C client = token.client();
+    SigningKey key =
+        SigningKeyProvider.clientSigningKey(
+            keys, client.id(), client.idTokenSignedResponseAlg(), "ID tokens");
+    long now = Expiry.epochSeconds(clock);
+    Map<String, @Nullable Object> claims = new LinkedHashMap<>();
+    AuthenticationContext event = token.authenticationContext();
+    UserClaims<C, U> extra = userClaims;
+    if (extra != null) {
+      extra
+          .claims(user, scope, client, event)
+          .forEach((name, value) -> {
+            if (value != null) {
+              claims.put(name, value);
+            }
+          });
+    }
+    claims.put("sub", Client.subject(client, user));
+    claims.put("iss", issuer);
+    claims.put("aud", client.id());
+    claims.put("iat", now);
+    claims.put("exp", now + 3600);
+    claims.remove("nonce");
+    claims.remove("auth_time");
+    claims.remove("acr");
+    claims.remove("act");
+    String nonce = token.nonce();
+    if (nonce != null) {
+      claims.put("nonce", nonce);
+    }
+    if (event != null && event.authTime() != null) {
+      claims.put("auth_time", Math.floorDiv(event.authTime().toEpochMilli(), 1000L));
+    }
+    if (event != null && event.acr() != null) {
+      claims.put("acr", event.acr());
+    }
+    ActorClaim actor = token.actor();
+    if (actor != null) {
+      claims.put("act", Claims.actorJson(actor));
+    }
+    return new SignedIdToken(key.signJwt(claims, Map.of()), key.alg());
   }
 
   /**
@@ -338,8 +494,15 @@ public final class AuthorizationServer<
         throw OAuth2Exception.of(
             ErrorCode.Standard.SERVER_ERROR, "token storage did not preserve the DPoP binding");
       }
+      String idToken = null;
+      if (grant.issuesIdToken()) {
+        idToken =
+            grant.grantType().equals(GrantType.Standard.REFRESH_TOKEN.value())
+                ? refreshedIdToken(issued.token(), context)
+                : idToken(issued.token(), context);
+      }
       byte[] json =
-          Json.write(tokenResponse(issued, grant.issuedTokenType()))
+          Json.write(tokenResponse(issued, grant.issuedTokenType(), idToken))
               .getBytes(StandardCharsets.UTF_8);
       return HttpResponse.of(
           200,
@@ -1144,6 +1307,25 @@ public final class AuthorizationServer<
     if (claims != null) {
       metadata.put("claims_supported", claims);
     }
+    SigningKeyProvider keys = signingKeys;
+    if (keys != null) {
+      String jwks = endpoints.get(AuthorizationServerEndpoint.JWKS);
+      if (jwks != null) {
+        metadata.put("jwks_uri", jwks);
+      }
+      String userinfo = endpoints.get(AuthorizationServerEndpoint.USERINFO);
+      if (userinfo != null) {
+        metadata.put("userinfo_endpoint", userinfo);
+      }
+      metadata.put(
+          "id_token_signing_alg_values_supported",
+          keys.signingAlgorithms().stream().map(SigningAlgorithm::value).toList());
+      metadata.put("subject_types_supported", List.of("public"));
+      List<String> acr = acrValuesSupported;
+      if (hasCodeGrant && acr != null && !acr.isEmpty()) {
+        metadata.put("acr_values_supported", acr);
+      }
+    }
     return metadata;
   }
 
@@ -1174,6 +1356,116 @@ public final class AuthorizationServer<
     } catch (Exception e) {
       return errorResponse(OAuth2Exception.from(e), HttpHeaders.EMPTY);
     }
+  }
+
+  /**
+   * Handles an OpenID Connect discovery request ({@code GET /.well-known/openid-configuration}):
+   * the {@link #metadata} with its OpenID members. 404 {@code not_found} when OIDC is off, so
+   * relying parties fail fast instead of reading a document missing its required OIDC members.
+   *
+   * @param request the request
+   * @return the metadata response, or the error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public HttpResponse handleOidcMetadataRequest(HttpRequest request) throws InterruptedException {
+    if (signingKeys == null) {
+      return oidcNotEnabled();
+    }
+    return handleMetadataRequest(request);
+  }
+
+  /**
+   * Handles a JWKS request ({@code GET /jwks}): {@code {"keys": [...]}}, the public keys ID tokens
+   * and JWT access tokens verify against, cacheable for five minutes. 404 {@code not_found} when
+   * OIDC is off.
+   *
+   * @param request the request
+   * @return the JWKS response, or the error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public HttpResponse handleJwksRequest(HttpRequest request) throws InterruptedException {
+    SigningKeyProvider keys = signingKeys;
+    if (keys == null) {
+      return oidcNotEnabled();
+    }
+    try {
+      return HttpResponse.of(
+          200,
+          HttpHeaders.of("Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "public, max-age=300"),
+          Json.write(Map.of("keys", keys.publicJwks())).getBytes(StandardCharsets.UTF_8));
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return errorResponse(OAuth2Exception.from(e), HttpHeaders.EMPTY);
+    }
+  }
+
+  /**
+   * Handles an OpenID Connect UserInfo request ({@code GET} or {@code POST /userinfo}): validates
+   * the bearer token, which must carry the {@code openid} scope and a user, and answers {@code sub}
+   * plus the configured {@link Builder#userClaims}, with {@code act} for a delegated token.
+   *
+   * <p>Failures follow RFC 6750 §3.1, which OpenID Connect Core §5.3.3 defers to: a missing,
+   * malformed or expired token is a 401 ({@code invalid_token}, left out of the challenge when no
+   * credential was presented), while a valid token without the {@code openid} scope is a 403 {@code
+   * insufficient_scope} whose challenge names {@code scope="openid"}.
+   *
+   * @param request the request
+   * @return the claims response, or the error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public HttpResponse handleUserInfoRequest(HttpRequest request) throws InterruptedException {
+    try {
+      AuthorizationServerContext<S> context = authorizationContext(request);
+      S services = context.services();
+      ResourceServer<C, U> resourceServer =
+          ResourceServer.<C, U>builder(token -> services.tokenService().getToken(token))
+              .realm(rawRealm)
+              .clock(clock)
+              .build();
+      Token<C, U> token = resourceServer.authenticate(request, Scope.of("openid"));
+      U user = token.user();
+      if (user == null) {
+        throw OAuth2Exception.builder(ErrorCode.Standard.INVALID_TOKEN)
+            .description("access token has no resource owner")
+            .header(
+                "WWW-Authenticate",
+                resourceServer.challenge(
+                    ErrorCode.Standard.INVALID_TOKEN, "access token has no resource owner", ""))
+            .build();
+      }
+      Map<String, @Nullable Object> claims = new LinkedHashMap<>();
+      UserClaims<C, U> extra = userClaims;
+      if (extra != null) {
+        extra
+            .claims(user, token.scope(), token.client(), token.authenticationContext())
+            .forEach((name, value) -> {
+              if (value != null) {
+                claims.put(name, value);
+              }
+            });
+      }
+      claims.put("sub", Client.subject(token.client(), user));
+      claims.remove("act");
+      ActorClaim actor = token.actor();
+      if (actor != null) {
+        claims.put("act", Claims.actorJson(actor));
+      }
+      return HttpResponse.of(
+          200,
+          HttpHeaders.of("Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "no-store"),
+          Json.write(claims).getBytes(StandardCharsets.UTF_8));
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return errorResponse(OAuth2Exception.from(e), HttpHeaders.EMPTY);
+    }
+  }
+
+  private static HttpResponse oidcNotEnabled() {
+    return errorResponse(
+        OAuth2Exception.of(ErrorCode.Standard.NOT_FOUND, "OIDC issuance is not enabled"),
+        HttpHeaders.EMPTY);
   }
 
   // An error response from a client-authenticated endpoint: no-store cache headers, and the
@@ -1303,6 +1595,11 @@ public final class AuthorizationServer<
     private @Nullable RotatedOutRevocationHook<C, U> onRotatedOutRevocation;
     private @Nullable IntrospectionPolicy<C, U> canIntrospectToken;
     private @Nullable IntrospectionClaims<C, U> introspectionClaims;
+    private @Nullable SigningKeyProvider signingKeys;
+    private int maxIdTokenBytes = DEFAULT_MAX_ID_TOKEN_BYTES;
+    private boolean requireOidc;
+    private @Nullable UserClaims<C, U> userClaims;
+    private @Nullable List<String> acrValuesSupported;
 
     private Builder(ContextResolver<S> resolver) {
       this.resolver = resolver;
@@ -1466,12 +1763,90 @@ public final class AuthorizationServer<
     }
 
     /**
+     * Sets the OpenID Connect signing keys, which turns the OIDC surface on: the token endpoint
+     * mints an {@code id_token} for user-bound grants with the {@code openid} scope, and the JWKS
+     * endpoint and OpenID configuration go live. In multi-instance deployments load one persisted
+     * key on every instance (see {@link SigningKey#fromJwk(Secret)}).
+     *
+     * @param value the signing keys
+     * @return this builder
+     */
+    public Builder<C, U, S> signingKeys(SigningKeyProvider value) {
+      this.signingKeys = Objects.requireNonNull(value, "signingKeys");
+      return this;
+    }
+
+    /**
+     * Sets the largest ID token, in bytes, the server issues. A larger token fails the token
+     * request with {@code server_error} naming its size and algorithm; a refresh token response
+     * leaves it out instead, so the client still receives its rotated refresh token. Defaults to
+     * {@link #DEFAULT_MAX_ID_TOKEN_BYTES}.
+     *
+     * @param value the budget
+     * @return this builder
+     * @throws IllegalArgumentException when it is not positive
+     */
+    public Builder<C, U, S> maxIdTokenBytes(int value) {
+      this.maxIdTokenBytes = TokenBudget.check(value, "maxIdTokenBytes");
+      return this;
+    }
+
+    /**
+     * Issues ID tokens of any size.
+     *
+     * @return this builder
+     */
+    public Builder<C, U, S> noMaxIdTokenBytes() {
+      this.maxIdTokenBytes = 0;
+      return this;
+    }
+
+    /**
+     * Refuses to build a server that would run with OIDC off. Set it on any deployment that issues
+     * ID tokens, so a rollout that dropped the key fails to start instead of answering 404 from the
+     * OIDC surface. It asserts that a provider is set, not that it can produce a key.
+     *
+     * @param value whether OIDC is required
+     * @return this builder
+     */
+    public Builder<C, U, S> requireOidc(boolean value) {
+      this.requireOidc = value;
+      return this;
+    }
+
+    /**
+     * Sets the extra claims of a user's ID tokens, such as {@code name} or {@code email} when the
+     * scope allows. The protocol claims ({@code sub}, {@code iss}, {@code aud}, {@code iat}, {@code
+     * exp}, {@code nonce}, {@code auth_time}, {@code acr}, {@code act}) always come from the token.
+     *
+     * @param value the claims source
+     * @return this builder
+     */
+    public Builder<C, U, S> userClaims(UserClaims<C, U> value) {
+      this.userClaims = Objects.requireNonNull(value, "userClaims");
+      return this;
+    }
+
+    /**
+     * Sets the {@code acr_values_supported} the OpenID metadata advertises with an authorization
+     * code grant.
+     *
+     * @param value the ACR values
+     * @return this builder
+     */
+    public Builder<C, U, S> acrValuesSupported(List<String> value) {
+      this.acrValuesSupported = List.copyOf(value);
+      return this;
+    }
+
+    /**
      * Builds the server.
      *
      * @return the server
      * @throws IllegalArgumentException when the realm is not printable ASCII, {@code maxBodyBytes}
-     *     is not positive, a prompt value is empty or has a character outside visible ASCII, or the
-     *     fixed context's services do not implement a grant's {@link Grant#servicesType()}
+     *     is not positive, a prompt or ACR value is empty or has a character outside visible ASCII,
+     *     {@code requireOidc} is set without signing keys, or the fixed context's services do not
+     *     implement a grant's {@link Grant#servicesType()}
      */
     public AuthorizationServer<C, U, S> build() {
       if (realm.chars().anyMatch(c -> c < 0x20 || c > 0x7e)) {
@@ -1485,6 +1860,22 @@ public final class AuthorizationServer<
           throw new IllegalArgumentException(
               "promptValuesSupported entries must be non-empty visible ASCII");
         }
+      }
+      List<String> acr = acrValuesSupported;
+      if (acr != null) {
+        for (String value : acr) {
+          if (!GrantType.isValid(value)) {
+            throw new IllegalArgumentException(
+                "acrValuesSupported entries must be non-empty visible ASCII");
+          }
+        }
+      }
+      if (requireOidc && signingKeys == null) {
+        throw new IllegalArgumentException(
+            "requireOidc is set but no signingKeys provider was configured, so this server would"
+                + " not issue ID tokens or serve /jwks: load the signing key (SigningKey.fromJwk)"
+                + " and pass it as signingKeys, or unset requireOidc if this server is not an"
+                + " OpenID provider");
       }
       Object services = fixedServices;
       if (services != null) {
