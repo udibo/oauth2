@@ -78,9 +78,19 @@ def authorization_response_issuer_problem(
     )
 
 
+_ISSUER_REFUSAL: Final = "_udibo_oauth2_issuer_refusal"
+
+
 def issuer_refusal(problem: str) -> OAuth2Error:
     """The upstream ``invalid_request`` for an authorization response's ``iss`` problem."""
-    return upstream(InvalidRequestError(problem))
+    error = upstream(InvalidRequestError(problem))
+    error.__dict__[_ISSUER_REFUSAL] = True
+    return error
+
+
+def is_issuer_refusal(error: BaseException) -> bool:
+    """Whether ``error`` refused an authorization response's ``iss``."""
+    return isinstance(error, OAuth2Error) and error.__dict__.get(_ISSUER_REFUSAL) is True
 
 
 # ID token claims (OpenID Connect Core 1.0 section 3.1.3.7) -----------------

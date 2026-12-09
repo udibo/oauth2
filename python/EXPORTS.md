@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 640 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 649 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -617,16 +617,16 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `BackchannelLogoutSubject` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BffCallbackError` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBff` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffBackchannelOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffCookieOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffCsrfOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffPaths` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `BackchannelLogoutSubject` | `udibo.oauth2.bff.BackchannelLogoutSubject` | Available |
+| `BffCallbackError` | `udibo.oauth2.bff.BffCallbackError` | Available |
+| `HonoBff` | `udibo.oauth2.bff.Bff` (serve with `Bff.handle` or `Bff.asgi`) | Available |
+| `HonoBffBackchannelOptions` | `udibo.oauth2.bff.BackchannelLogoutOptions` | Available |
+| `HonoBffCookieOptions` | `udibo.oauth2.bff.BffCookieOptions` | Available |
+| `HonoBffCsrfOptions` | `udibo.oauth2.bff.BffCsrfOptions` | Available |
+| `HonoBffOptions` | keyword arguments of `udibo.oauth2.bff.Bff` | Available |
+| `HonoBffPaths` | `udibo.oauth2.bff.BffPaths` | Available |
 | `HonoBffResourceServer` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `SessionCookieTooLargeError` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `SessionCookieTooLargeError` | `udibo.oauth2.bff.SessionCookieTooLargeError` | Available |
 | `AuthRequestCookieOptions` | `udibo.oauth2.bff.CookieOptions` | Available |
 | `AuthRequestStorageFactory` | `udibo.oauth2.bff.AuthRequestStorageFactory` | Available |
 | `EncryptedCookieAuthRequestStorage` | `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
