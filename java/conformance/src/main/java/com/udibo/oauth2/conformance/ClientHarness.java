@@ -47,7 +47,7 @@ public final class ClientHarness {
 
   /** The injected clock: it moves only on control calls. */
   static final class HarnessClock extends Clock {
-    private volatile Instant now = Instant.ofEpochSecond(DEFAULT_CLOCK);
+    volatile Instant now = Instant.ofEpochSecond(DEFAULT_CLOCK);
 
     @Override
     public ZoneId getZone() {
