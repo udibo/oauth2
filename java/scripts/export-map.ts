@@ -174,6 +174,19 @@ const implemented: Record<string, string> = {
   MemoryAuthorizationServerGrants: "MemoryAuthorizationServer.Builder authorizationCode, clientCredentials, refreshToken, password and deviceCode",
   MemoryAuthorizationServerHarness: "MemoryAuthorizationServer (server(), services(), transport(), authorize, addUser, addClient)",
   MemoryAuthorizationServerUserSeed: "MemoryAuthorizationServer.Builder.user(user, password)",
+  RefreshToken: "RefreshToken<C, U> (record: token, refreshToken as a Secret, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt)",
+  TokenResponse: "ClientToken (what DirectClient answers after validating the RFC 6749 §5.1 response; credentials are Secrets)",
+  DpopOptions: "DpopVerifier.builder() (replayStore, maxAge, maxFuture, noncePolicy, clock), passed to AuthorizationServer.Builder.dpop and ResourceServer.Builder.dpop",
+  DpopNonceOptions: "DpopVerifier.NoncePolicy (challenge(nonce) answers null to accept or the fresh nonce to send in DPoP-Nonce)",
+  AuthorizationServer: "AuthorizationServer<C, U, S> (handle*Request methods over oauth2.http)",
+  AuthorizationServerOptions: "AuthorizationServer.Builder (AuthorizationServer.builder(context): grant, clock, signingKeys, scopesSupported, dpop and the other options)",
+  authorizationCodeServiceDefaults: "the default methods of AuthorizationCodeService (generateCode, expiresAt, lifetime, clock)",
+  LogoutTokenSubject: "bff.LogoutCriteria (record: sub, sid)",
+  StartEnrollmentOptions: "the issuer and accountName arguments of identity.MfaService.startEnrollment",
+  honoIdentityRoutes: "identity.IdentityRoutes.builder(service)...build() (handle(path, request) over oauth2.http); servlet.IdentityServlet serves it",
+  HonoIdentityOptions: "identity.IdentityRoutes.Builder (paths, onAuthenticated, sessionUserId, allowedOrigins, withoutCsrf, maxBodyBytes)",
+  HonoIdentityPaths: "identity.IdentityPaths (DEFAULTS, under(prefix) and with* methods)",
+  HonoIdentityCsrfOptions: "IdentityRoutes.Builder.allowedOrigins and withoutCsrf()",
   createFakeTenant: "udibo-oauth2-testing: testing.FakeTenant.builder(issuer).build()",
   runTenantContractTests: "udibo-oauth2-testing: implement testing.contract.TenantContract (JUnit test interface)",
   TenantContractClient: "testing.contract.TenantContractClient (record; secret is a Secret)",
@@ -639,6 +652,7 @@ const implemented: Record<string, string> = {
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
 // the port leaves out"), with the reason.
 const languageSpecific: Record<string, string> = {
+  AuthorizeParameters: "the server parses the authorize query itself; hooks receive AuthorizeAuthenticationRequest and AuthenticationRequest",
   SecretInput: "Java overloads take String or Secret where TypeScript takes either",
   OAuth2Types: "Type parameters TClient extends Client and TUser extends User (rule 5)",
   Clock: "java.time.Clock (rule 13)",

@@ -16,10 +16,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
 | `ActorClaim` | ActorClaim (record: sub, clientId, act; at most ActorClaim.MAX_DEPTH deep) | Available |
 | `IntrospectionResponse` | the ordered Map<String, Object> AuthorizationServer.handleIntrospectionRequest writes; IntrospectionTokenReader reads one | Available |
-| `RefreshToken` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `RefreshToken` | RefreshToken<C, U> (record: token, refreshToken as a Secret, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt) | Available |
 | `Token` | Token<C extends Client, U extends User> (record with a builder) | Available |
 | `TokenConfirmation` | TokenConfirmation (record: jkt) | Available |
-| `TokenResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `TokenResponse` | ClientToken (what DirectClient answers after validating the RFC 6749 §5.1 response; credentials are Secrets) | Available |
 | `User` | User (interface) | Available |
 | `OAuth2Types` | Type parameters TClient extends Client and TUser extends User (rule 5) | Language-specific |
 | `Scope` | Scope | Available |
@@ -76,8 +76,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DPOP_SIGNING_ALGORITHMS` | DpopVerifier.SIGNING_ALGORITHMS | Available |
 | `MemoryDpopReplayStore` | MemoryDpopReplayStore (refuses new proofs when full rather than forgetting live ones) | Available |
 | `verifyDpopProof` | DpopVerifier.verify(proof, Target); the caller reads the DPoP header | Available |
-| `DpopNonceOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DpopOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `DpopNonceOptions` | DpopVerifier.NoncePolicy (challenge(nonce) answers null to accept or the fresh nonce to send in DPoP-Nonce) | Available |
+| `DpopOptions` | DpopVerifier.builder() (replayStore, maxAge, maxFuture, noncePolicy, clock), passed to AuthorizationServer.Builder.dpop and ResourceServer.Builder.dpop | Available |
 | `DpopProof` | DpopProof (record: thumbprint, publicJwk) | Available |
 | `DpopProofTarget` | DpopVerifier.Target (record; the nonce requirement is the verifier's NoncePolicy) | Available |
 | `DpopReplayStore` | DpopReplayStore (interface; spend throws Exception) | Available |
@@ -100,7 +100,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthorizationServerGrants` | AuthorizationServer.Builder.grant(grant), repeated (duplicate grant types refused); AuthorizationServer.grants() | Available |
 | `AuthorizationServerServices` | the S type parameter of AuthorizationServer<C, U, S extends GrantServices<C, U>> | Available |
 | `AuthorizationServerContext` | AuthorizationServerContext<S> (record with builder; endpoint overrides keyed by AuthorizationServerEndpoint) | Available |
-| `AuthorizationServerOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServerOptions` | AuthorizationServer.Builder (AuthorizationServer.builder(context): grant, clock, signingKeys, scopesSupported, dpop and the other options) | Available |
 | `RotatedOutRevocationEvent` | RotatedOutRevocationEvent<C, U> (record), delivered to AuthorizationServer.Builder.onRotatedOutRevocation | Available |
 | `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<C> (record: authentication, client, requestedScope, redirectUri) | Available |
 | `AuthenticateUserFn` | UserAuthenticator<C, U> (answers a sealed UserAuthentication: SignedIn, Denied or Reply) | Available |
@@ -112,7 +112,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ENDPOINT_PATHS` | AuthorizationServerEndpoint.path() | Available |
 | `ENDPOINT_METHODS` | AuthorizationServerEndpoint.methods() | Available |
 | `AuthorizationServerConstructor` | AuthorizationServer.builder(context) or AuthorizationServer.builder(resolver) | Available |
-| `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServer` | AuthorizationServer<C, U, S> (handle*Request methods over oauth2.http) | Available |
 | `localAuthServerFetch` | AuthorizationServer.localTransport() answers an HttpTransport for DirectClient.Builder.transport | Available |
 | `AuthenticatedClient` | AuthenticatedClient (record) | Available |
 | `authenticateRequestClient` | ClientAuthentication.authenticateRequest(request, form, clientService) | Available |
@@ -198,7 +198,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
 | `ClientService` | ClientService (interface; methods throw Exception) | Available |
 | `AuthorizationCodeServiceDefaults` | AuthorizationCodeService default methods | Available |
-| `authorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `authorizationCodeServiceDefaults` | the default methods of AuthorizationCodeService (generateCode, expiresAt, lifetime, clock) | Available |
 | `AuthorizationCodeServiceDefaultsOptions` | AuthorizationCodeService.lifetime() and clock() | Available |
 | `AuthorizationCodeService` | AuthorizationCodeService (interface; generateCode, expiresAt, lifetime and clock have defaults) | Available |
 | `DeviceAuthorizationKey` | DeviceAuthorizationKey (sealed: DeviceCode(Secret) | UserCode(Secret)) | Available |
@@ -206,7 +206,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `deviceAuthorizationKey` | DeviceAuthorizationKey.of(DeviceAuthorization) | Available |
 | `UserService` | UserService (interface; methods throw Exception) | Available |
 | `AuthorizationCode` | AuthorizationCode (record with a builder; code is a Secret) | Available |
-| `AuthorizeParameters` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `AuthorizeParameters` | the server parses the authorize query itself; hooks receive AuthorizeAuthenticationRequest and AuthenticationRequest | Language-specific |
 | `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
 | `AuthenticationOutcome` | the authenticationContext and reauthenticated arguments of AuthenticationRequest.shortfall and satisfiedBy | Available |
 | `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
@@ -294,7 +294,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
 | `IntrospectionResult` | Map<String, @Nullable Object> from DirectClient.introspect | Available |
 | `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize); origin moves the authorization endpoint, and the caller passes the redirect URI at that origin | Available |
-| `LogoutTokenSubject` | Pending | [#738](https://github.com/udibo/oauth2/issues/738) |
+| `LogoutTokenSubject` | bff.LogoutCriteria (record: sub, sid) | Available |
 | `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
 | `VerifyIssuerOptions` | VerifyIssuerOptions (record: origin); taken by DirectClient.callback, exchangeAuthorizationCode, refresh and verifyIdToken | Available |
@@ -545,7 +545,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MfaVerification` | identity.MfaVerification (sealed: Refused, TotpAccepted, RecoveryAccepted) | Available |
 | `MfaVerifyFailureReason` | identity.MfaVerifyFailureReason (enum) | Available |
 | `MfaVerifyOptions` | the MfaService.verify(userId, code, MfaMethod) argument | Available |
-| `StartEnrollmentOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `StartEnrollmentOptions` | the issuer and accountName arguments of identity.MfaService.startEnrollment | Available |
 
 ## `@udibo/oauth2/identity/passkeys`
 
@@ -670,10 +670,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `HonoIdentityPaths` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `HonoIdentityCsrfOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `HonoIdentityOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `honoIdentityRoutes` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `HonoIdentityPaths` | identity.IdentityPaths (DEFAULTS, under(prefix) and with* methods) | Available |
+| `HonoIdentityCsrfOptions` | IdentityRoutes.Builder.allowedOrigins and withoutCsrf() | Available |
+| `HonoIdentityOptions` | identity.IdentityRoutes.Builder (paths, onAuthenticated, sessionUserId, allowedOrigins, withoutCsrf, maxBodyBytes) | Available |
+| `honoIdentityRoutes` | identity.IdentityRoutes.builder(service)...build() (handle(path, request) over oauth2.http); servlet.IdentityServlet serves it | Available |
 
 ## `@udibo/oauth2/hono/log`
 
