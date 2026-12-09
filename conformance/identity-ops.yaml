@@ -230,6 +230,23 @@ fault_points:
   - mfa_store.disable
   - mfa_store.get
 
+# The identity error codes a library may answer, besides `unexpected`. An
+# `error:` fault must use one of these: a harness answers 400 to any other
+# code, and `info` lists these.
+error_codes:
+  - invalid_credentials
+  - invalid_token
+  - rate_limited
+  - weak_password
+  - identifier_taken
+  - email_not_verified
+  - mfa_not_enrolled
+  - mfa_already_enrolled
+  - passkey_limit_reached
+  - passkey_not_registered
+  - captcha_failed
+  - forbidden_origin
+
 events:
   sign_up: { fields: [user_id] }
   sign_in.succeeded: { fields: [user_id, identifier] }

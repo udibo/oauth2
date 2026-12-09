@@ -12,5 +12,5 @@ import (
 func sharedIdentity(t *testing.T, run scenarioRun) {
 	s := httptest.NewServer(identityharness.New())
 	defer s.Close()
-	run(t, "identity", `identity\.`, s.URL, "")
+	run(t, "identity", `.`, s.URL, "")
 }

@@ -83,6 +83,71 @@ const OPS: &[&str] = &[
     "mfa.status",
 ];
 
+/// Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info`
+/// lists them.
+const OP_ARGS: &[(&str, &[&str])] = &[
+    ("users.get", &["id"]),
+    ("sign_up", &["login", "email", "password"]),
+    ("sign_in", &["identifier", "password"]),
+    ("reset_sign_in_throttle", &["identifier"]),
+    ("lockout.reserve", &["user"]),
+    ("lockout.release", &["user"]),
+    ("lockout.reset", &["user"]),
+    ("lockout.status", &["user"]),
+    ("lockout_store.increment", &["user", "at_ms"]),
+    ("lockout_store.get", &["user", "at_ms"]),
+    ("lockout_store.size", &[]),
+    ("rate.check", &["key"]),
+    ("rate.reset", &["key"]),
+    ("rate_store.increment", &["key", "window_ms", "at_ms"]),
+    ("rate_store.size", &[]),
+    ("mfa_store.activate", &["user", "secret", "step"]),
+    ("mfa.start_enrollment", &["user", "issuer", "account_name"]),
+    ("mfa.confirm_enrollment", &["user", "code"]),
+    ("mfa.verify", &["user", "code", "method"]),
+    ("mfa.regenerate_recovery_codes", &["user"]),
+    ("mfa.disable", &["user"]),
+    ("mfa.status", &["user"]),
+];
+
+/// Names a missing or extra argument, so a scenario mistake is a 400, never
+/// an answer.
+fn arg_problem(op: &str, args: &Value) -> Option<String> {
+    let wanted = OP_ARGS
+        .iter()
+        .find(|(name, _)| *name == op)
+        .map_or(&[][..], |(_, args)| *args);
+    let empty = Map::new();
+    let given = match args {
+        Value::Null => &empty,
+        Value::Object(fields) => fields,
+        _ => return Some(format!("{op}: args must be an object")),
+    };
+    if let Some(extra) = given.keys().find(|key| !wanted.contains(&key.as_str())) {
+        return Some(format!("{op} takes no argument {extra}"));
+    }
+    wanted
+        .iter()
+        .find(|key| !given.contains_key(**key))
+        .map(|missing| format!("{op} needs argument {missing}"))
+}
+
+/// Why a call could not be answered as the library's own outcome.
+enum OpError {
+    /// The library refused or failed.
+    Identity(IdentityError),
+    /// The scenario sent arguments the op does not take: HTTP 400.
+    BadArgs(String),
+    /// The harness met a case it cannot serialise: HTTP 500.
+    Harness(String),
+}
+
+impl From<IdentityError> for OpError {
+    fn from(error: IdentityError) -> Self {
+        Self::Identity(error)
+    }
+}
+
 /// The store methods the harness wraps (`conformance/identity-ops.yaml`,
 /// `fault_points`).
 const FAULT_POINTS: &[&str] = &[
@@ -120,9 +185,20 @@ fn check_faults(faults: &HashMap<String, Fault>) -> Result<(), String> {
         if !FAULT_POINTS.contains(&point.as_str()) {
             return Err(format!("the harness does not wrap fault point {point}"));
         }
+        if let Some(code) = &fault.error
+            && !CODES.iter().any(|known| known.as_str() == code)
+        {
+            return Err(format!(
+                "fault {point}: {code} is not an identity error code"
+            ));
+        }
         for step in &fault.before {
             match (&step.call, step.clock) {
-                (Some(op), None) if OPS.contains(&op.as_str()) => {}
+                (Some(op), None) if OPS.contains(&op.as_str()) => {
+                    if let Some(problem) = arg_problem(op, &step.args) {
+                        return Err(format!("fault {point}: {problem}"));
+                    }
+                }
                 (Some(op), None) => {
                     return Err(format!(
                         "fault {point}: the harness does not serve before op {op}"
@@ -340,6 +416,8 @@ struct Harness {
     state: Mutex<Option<Arc<State>>>,
     faults: Mutex<Faults>,
     sink: Mutex<Sink>,
+    /// Set when a call cannot be answered as the library's outcome.
+    broken: Mutex<Option<(StatusCode, String)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -380,6 +458,7 @@ impl Harness {
             state: Mutex::new(None),
             faults: Mutex::new(Faults::default()),
             sink: Mutex::new(Sink::default()),
+            broken: Mutex::new(None),
         }
     }
 
@@ -404,6 +483,10 @@ impl Harness {
         };
     }
 
+    fn fail(&self, status: StatusCode, message: String) {
+        lock(&self.broken).get_or_insert((status, message));
+    }
+
     fn emit(&self, event: Value) {
         if let Some(events) = lock(&self.sink).events.as_mut() {
             events.push(event);
@@ -426,9 +509,17 @@ impl Harness {
             let result = run_op(&state, &call.op, call.args).await;
             let mut answer = Map::new();
             match result {
-                Ok(value) => answer.insert("ok".into(), value),
-                Err(error) => answer.insert("error".into(), error_answer(&error)),
-            };
+                Ok(value) => {
+                    answer.insert("ok".into(), value);
+                }
+                Err(OpError::Identity(error)) => {
+                    answer.insert("error".into(), error_answer(&error));
+                }
+                Err(OpError::BadArgs(message)) => self.fail(StatusCode::BAD_REQUEST, message),
+                Err(OpError::Harness(message)) => {
+                    self.fail(StatusCode::INTERNAL_SERVER_ERROR, message);
+                }
+            }
             if let Some(saved) = saved {
                 let mine = std::mem::replace(&mut *lock(&self.sink), saved);
                 answer.insert(
@@ -475,10 +566,19 @@ impl Harness {
             let state = lock(&self.state).clone();
             for step in &fault.before {
                 if let Some(clock) = step.clock {
-                    let _ = self.move_clock(clock);
+                    if let Err(message) = self.move_clock(clock) {
+                        self.fail(
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            format!("before clock step at {point}: {message}"),
+                        );
+                    }
                     continue;
                 }
                 let (Some(op), Some(state)) = (&step.call, &state) else {
+                    self.fail(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("before step at {point} has no call or no state"),
+                    );
                     continue;
                 };
                 let call = Call {
@@ -693,7 +793,7 @@ fn error_answer(error: &IdentityError) -> Value {
         return json!({ "code": "unexpected" });
     }
     let mut out = json!({ "code": code.as_str(), "status": error.status() });
-    if let Some(retry_after) = error.retry_after().filter(|d| !d.is_zero())
+    if let Some(retry_after) = error.retry_after()
         && let Some(fields) = out.as_object_mut()
     {
         fields.insert("retry_after_ms".into(), json!(duration_ms(retry_after)));
@@ -716,11 +816,11 @@ fn snake(key: &str) -> String {
 
 /// Serialises an event with canonical field names: camelCase to
 /// snake_case, epoch times as `*_ms`.
-fn event_json(event: &IdentityEvent) -> Value {
+fn event_json(event: &IdentityEvent) -> Option<Value> {
     let Ok(Value::Object(fields)) = serde_json::to_value(event) else {
-        return json!({ "type": event.kind() });
+        return None;
     };
-    Value::Object(
+    Some(Value::Object(
         fields
             .into_iter()
             .filter(|(_, value)| !value.is_null())
@@ -733,7 +833,7 @@ fn event_json(event: &IdentityEvent) -> Value {
                 (key, value)
             })
             .collect(),
-    )
+    ))
 }
 
 struct Hook(Weak<Harness>);
@@ -742,7 +842,13 @@ struct Hook(Weak<Harness>);
 impl IdentityEventHook for Hook {
     async fn on_event(&self, event: &IdentityEvent) -> Result<(), IdentityError> {
         if let Some(harness) = self.0.upgrade() {
-            harness.emit(event_json(event));
+            match event_json(event) {
+                Some(json) => harness.emit(json),
+                None => harness.fail(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("cannot serialise event {}", event.kind()),
+                ),
+            }
         }
         Ok(())
     }
@@ -1143,9 +1249,9 @@ impl MfaStore for MfaFaults {
     }
 }
 
-fn args<T: DeserializeOwned>(raw: Value) -> Result<T, IdentityError> {
+fn args<T: DeserializeOwned>(raw: Value) -> Result<T, OpError> {
     let raw = if raw.is_null() { json!({}) } else { raw };
-    serde_json::from_value(raw).map_err(IdentityError::unexpected)
+    serde_json::from_value(raw).map_err(|error| OpError::BadArgs(error.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -1175,7 +1281,7 @@ fn codes_json(codes: &[udibo_oauth2::secret::SecretString]) -> Value {
     )
 }
 
-async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, IdentityError> {
+async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
     match op {
         "users.get" => {
             #[derive(Deserialize)]
@@ -1378,7 +1484,10 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, IdentityEr
                     MfaEnrollmentConfirmation::Confirmed { recovery_codes } => {
                         json!({ "confirmed": true, "recovery_codes": codes_json(&recovery_codes) })
                     }
-                    _ => json!({ "confirmed": false, "recovery_codes": [] }),
+                    MfaEnrollmentConfirmation::NotConfirmed => {
+                        json!({ "confirmed": false, "recovery_codes": [] })
+                    }
+                    _ => return Err(OpError::Harness("unknown confirmation outcome".into())),
                 },
             )
         }
@@ -1396,7 +1505,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, IdentityEr
                 Some("totp") => Some(MfaMethod::Totp),
                 Some("recovery") => Some(MfaMethod::Recovery),
                 Some(other) => {
-                    return Err(IdentityError::unexpected(format!("unknown method {other}")));
+                    return Err(OpError::BadArgs(format!("unknown method {other}")));
                 }
             };
             Ok(match state.mfa.verify(&a.user, &a.code, method).await? {
@@ -1412,7 +1521,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, IdentityEr
                     "valid": true, "reason": null, "method": "recovery",
                     "remaining_recovery_codes": remaining_recovery_codes,
                 }),
-                _ => return Err(IdentityError::unexpected("unknown verification outcome")),
+                _ => return Err(OpError::Harness("unknown verification outcome".into())),
             })
         }
         "mfa.regenerate_recovery_codes" => {
@@ -1430,11 +1539,12 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, IdentityEr
             let status = match state.mfa.enrollment_status(&a.user).await? {
                 MfaEnrollmentStatus::Active => "active",
                 MfaEnrollmentStatus::Pending => "pending",
-                _ => "none",
+                MfaEnrollmentStatus::None => "none",
+                _ => return Err(OpError::Harness("unknown enrollment status".into())),
             };
             Ok(json!({ "status": status }))
         }
-        other => Err(IdentityError::unexpected(format!("unknown op {other}"))),
+        other => Err(OpError::BadArgs(format!("unknown op {other}"))),
     }
 }
 
@@ -1485,6 +1595,13 @@ async fn serve_calls(
             Some(json!({ "error": "unknown_op", "op": unknown.op })),
         );
     }
+    if let Some(problem) = calls
+        .iter()
+        .find_map(|call| arg_problem(&call.op, &call.args))
+    {
+        return refuse(problem);
+    }
+    lock(&harness.broken).take();
     let mut answers = Vec::with_capacity(calls.len());
     if parallel {
         let mut tasks = tokio::task::JoinSet::new();
@@ -1504,6 +1621,17 @@ async fn serve_calls(
             );
         }
     }
+    if let Some((status, message)) = lock(&harness.broken).take() {
+        let error = if status == StatusCode::BAD_REQUEST {
+            "invalid_request"
+        } else {
+            "harness_failure"
+        };
+        return reply(
+            status,
+            Some(json!({ "error": error, "error_description": message })),
+        );
+    }
     if single {
         return reply(StatusCode::OK, answers.pop());
     }
@@ -1520,9 +1648,14 @@ async fn handle(
     if method == Method::GET && path == "/__conformance/info" {
         return reply(
             StatusCode::OK,
-            Some(
-                json!({ "language": "rust", "role": "identity", "ops": OPS, "fault_points": FAULT_POINTS }),
-            ),
+            Some(json!({
+                "language": "rust",
+                "role": "identity",
+                "ops": OPS,
+                "op_args": OP_ARGS.iter().copied().collect::<HashMap<_, _>>(),
+                "fault_points": FAULT_POINTS,
+                "error_codes": CODES.iter().map(|code| code.as_str()).collect::<Vec<_>>(),
+            })),
         );
     }
     if method == Method::GET && path == "/__conformance/identity/faults" {

@@ -3,6 +3,8 @@ package identityharness
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"time"
 
 	"github.com/udibo/oauth2/go/identity"
@@ -10,13 +12,71 @@ import (
 
 type opFunc func(context.Context, *state, json.RawMessage) (any, error)
 
+// badArgs is a scenario mistake, not a library outcome: the harness answers
+// 400.
+type badArgs struct{ msg string }
+
+func (e *badArgs) Error() string { return e.msg }
+
 func args[T any](raw json.RawMessage) (T, error) {
 	var v T
 	if len(raw) == 0 {
 		raw = []byte("{}")
 	}
-	err := decode(bytesReader(raw), &v)
-	return v, err
+	if err := decode(bytesReader(raw), &v); err != nil {
+		return v, &badArgs{err.Error()}
+	}
+	return v, nil
+}
+
+// opArgs lists each op's arguments (conformance/identity-ops.yaml, args);
+// info lists them.
+var opArgs = map[string][]string{
+	"users.get":                     {"id"},
+	"sign_up":                       {"login", "email", "password"},
+	"sign_in":                       {"identifier", "password"},
+	"reset_sign_in_throttle":        {"identifier"},
+	"lockout.reserve":               {"user"},
+	"lockout.release":               {"user"},
+	"lockout.reset":                 {"user"},
+	"lockout.status":                {"user"},
+	"lockout_store.increment":       {"user", "at_ms"},
+	"lockout_store.get":             {"user", "at_ms"},
+	"lockout_store.size":            {},
+	"rate.check":                    {"key"},
+	"rate.reset":                    {"key"},
+	"rate_store.increment":          {"key", "window_ms", "at_ms"},
+	"rate_store.size":               {},
+	"mfa_store.activate":            {"user", "secret", "step"},
+	"mfa.start_enrollment":          {"user", "issuer", "account_name"},
+	"mfa.confirm_enrollment":        {"user", "code"},
+	"mfa.verify":                    {"user", "code", "method"},
+	"mfa.regenerate_recovery_codes": {"user"},
+	"mfa.disable":                   {"user"},
+	"mfa.status":                    {"user"},
+}
+
+// argProblem names a missing or extra argument, so a scenario mistake is a
+// 400, never an answer.
+func argProblem(op string, raw json.RawMessage) error {
+	given := map[string]json.RawMessage{}
+	if len(raw) > 0 && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &given); err != nil {
+			return errors.New(op + ": args must be an object")
+		}
+	}
+	wanted := opArgs[op]
+	for key := range given {
+		if !slices.Contains(wanted, key) {
+			return errors.New(op + " takes no argument " + key)
+		}
+	}
+	for _, key := range wanted {
+		if _, ok := given[key]; !ok {
+			return errors.New(op + " needs argument " + key)
+		}
+	}
+	return nil
 }
 
 func ms(t time.Time) any {
@@ -274,6 +334,9 @@ var ops = map[string]opFunc{
 		var method identity.MFAMethod
 		if a.Method != nil {
 			method = identity.MFAMethod(*a.Method)
+			if method != identity.FactorTOTP && method != identity.FactorRecovery {
+				return nil, &badArgs{"unknown method " + *a.Method}
+			}
 		}
 		v, err := st.mfa.Verify(ctx, a.User, a.Code, method)
 		if err != nil {

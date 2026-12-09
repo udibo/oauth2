@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { flattenSteps, lintScenario, loadExclusions, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
+import { expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
@@ -164,6 +164,61 @@ describe("lintScenario on service-level events", () => {
   it("leaves batched steps and ops without exact events alone", () => {
     expect(lint({ ...signIn, repeat: 3 })).toEqual([]);
     expect(lint({ call: "rate.reset", args: { key: "k" } })).toEqual([]);
+  });
+});
+
+describe("lintScenario on keys", () => {
+  const ops = loadOps();
+  const reset = { call: "rate.reset", args: { key: "k" } };
+  const lint = (scenario: object): string[] => lintScenario({ id: "x", title: "x", steps: [reset], ...scenario } as never, ops);
+
+  it("refuses an unknown scenario, step, expect, fault or before key", () => {
+    expect(lint({ note: "n" })).toEqual(["x: unknown key note"]);
+    expect(lint({ steps: [{ ...reset, expcet: {} }] })).toEqual(["x step 1: unknown key expcet"]);
+    expect(lint({ steps: [{ ...reset, expect: { evnts: [] } }] })).toEqual(["x step 1 expect: unknown key evnts"]);
+    expect(lint({ configure: { faults: { "rate_store.reset": { plain: true, tmes: 1 } } } })).toEqual([
+      "x fault rate_store.reset: unknown key tmes",
+    ]);
+    expect(
+      lint({ configure: { faults: { "rate_store.reset": { plain: true, before: [{ clock: { advance_ms: 1 }, wait: 1 }] } } } }),
+    ).toEqual(["x fault rate_store.reset before 1: unknown key wait"]);
+  });
+
+  it("refuses a missing argument", () => {
+    expect(lint({ steps: [{ call: "rate.reset", args: {} }] })).toEqual(["x step 1: rate.reset needs argument key"]);
+  });
+
+  it("refuses a parallel step without an expect", () => {
+    expect(lint({ steps: [{ parallel: { call: "rate.check", args: { key: "k" }, count: 2 } }] })).toEqual([
+      "x step 1: parallel steps need an expect",
+    ]);
+  });
+
+  it("refuses an error fault whose code is not in error_codes", () => {
+    expect(lint({ configure: { faults: { "rate_store.reset": { error: "nope" } } } })).toEqual([
+      "x fault rate_store.reset: nope is not in error_codes",
+    ]);
+  });
+
+  it("refuses a before fault armed across a parallel step", () => {
+    const problems = lint({
+      configure: { faults: { "rate_store.increment": { plain: true, before: [{ clock: { advance_ms: 1 } }] } } },
+      steps: [{ parallel: { call: "rate.check", args: { key: "k" }, count: 2 }, expect: { sorted: { field: "count", equals: [1, 2] } } }],
+    });
+    expect(problems).toEqual(["x step 1: a fault with before steps is armed across a parallel step"]);
+  });
+});
+
+describe("expectAnswer on before calls", () => {
+  const failed = { ok: {}, events: [], before_answers: [{ op: "rate.reset", error: { code: "unexpected" } }] };
+
+  it("fails a step whose before call errored when before_answers is not asserted", () => {
+    expect(() => expectAnswer(failed, { ok: {} }, "w", {})).toThrow(/before call failed/);
+    expect(() => expectAnswer(failed, undefined, "w", {})).toThrow(/before call failed/);
+  });
+
+  it("passes when before_answers names the error", () => {
+    expect(() => expectAnswer(failed, { ok: {}, before_answers: [{ error: { code: "unexpected" } }] }, "w", {})).not.toThrow();
   });
 });
 

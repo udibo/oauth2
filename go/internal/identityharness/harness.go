@@ -64,6 +64,15 @@ var faultPoints = []string{
 	"mfa_store.spend_recovery", "mfa_store.disable", "mfa_store.get",
 }
 
+// errorCodes are the identity error codes an error fault may name
+// (conformance/identity-ops.yaml, error_codes).
+var errorCodes = []string{
+	"invalid_credentials", "invalid_token", "rate_limited", "weak_password",
+	"identifier_taken", "email_not_verified", "mfa_not_enrolled",
+	"mfa_already_enrolled", "passkey_limit_reached", "passkey_not_registered",
+	"captcha_failed", "forbidden_origin",
+}
+
 // checkFaults refuses a fault at a point the harness does not wrap, a before
 // call to an op it does not serve and a before clock step it cannot apply,
 // so no armed fault can be a silent no-op.
@@ -75,6 +84,9 @@ func checkFaults(f map[string]*fault) error {
 		if fl == nil {
 			return errors.New("fault " + point + " is null")
 		}
+		if fl.Error != "" && !slices.Contains(errorCodes, fl.Error) {
+			return errors.New("fault " + point + ": " + fl.Error + " is not an identity error code")
+		}
 		for _, s := range fl.Before {
 			switch {
 			case s.Clock != nil && s.Call == "":
@@ -85,6 +97,9 @@ func checkFaults(f map[string]*fault) error {
 			case s.Clock == nil && s.Call != "":
 				if _, ok := ops[s.Call]; !ok {
 					return errors.New("fault " + point + ": the harness does not serve before op " + s.Call)
+				}
+				if err := argProblem(s.Call, s.Args); err != nil {
+					return errors.New("fault " + point + ": " + err.Error())
 				}
 			default:
 				return errors.New("fault " + point + ": a before step is exactly one of call or clock")
@@ -196,6 +211,19 @@ type Handler struct {
 	sinkMu sync.Mutex
 	sink   *[]map[string]any
 	waited time.Duration
+
+	// broken is set when a call cannot be answered as the library's outcome.
+	brokenMu     sync.Mutex
+	brokenStatus int
+	broken       string
+}
+
+func (h *Handler) fail(status int, msg string) {
+	h.brokenMu.Lock()
+	defer h.brokenMu.Unlock()
+	if h.broken == "" {
+		h.brokenStatus, h.broken = status, msg
+	}
 }
 
 // New returns an unseeded harness.
@@ -259,7 +287,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for name := range ops {
 			names = append(names, name)
 		}
-		write(w, 200, map[string]any{"language": "go", "role": "identity", "ops": names, "fault_points": faultPoints})
+		write(w, 200, map[string]any{"language": "go", "role": "identity", "ops": names, "op_args": opArgs, "fault_points": faultPoints, "error_codes": errorCodes})
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/__conformance/identity/faults" {
@@ -358,6 +386,15 @@ func (h *Handler) serveCalls(w http.ResponseWriter, calls []call, parallel, sing
 			return
 		}
 	}
+	for _, c := range calls {
+		if err := argProblem(c.Op, c.Args); err != nil {
+			refuse(w, err)
+			return
+		}
+	}
+	h.brokenMu.Lock()
+	h.broken = ""
+	h.brokenMu.Unlock()
 	answers := make([]map[string]any, len(calls))
 	if parallel {
 		var wg sync.WaitGroup
@@ -374,6 +411,17 @@ func (h *Handler) serveCalls(w http.ResponseWriter, calls []call, parallel, sing
 		for i, c := range calls {
 			answers[i] = st.invoke(context.Background(), c, true)
 		}
+	}
+	h.brokenMu.Lock()
+	status, broken := h.brokenStatus, h.broken
+	h.brokenMu.Unlock()
+	if broken != "" {
+		code := "harness_failure"
+		if status == http.StatusBadRequest {
+			code = "invalid_request"
+		}
+		write(w, status, map[string]string{"error": code, "error_description": broken})
+		return
 	}
 	if single {
 		write(w, 200, answers[0])
@@ -401,6 +449,10 @@ func (st *state) invoke(ctx context.Context, c call, record bool) map[string]any
 	}
 	result, err := ops[c.Op](ctx, st, c.Args)
 	answer := map[string]any{}
+	var bad *badArgs
+	if errors.As(err, &bad) {
+		h.fail(http.StatusBadRequest, bad.msg)
+	}
 	if err != nil {
 		answer["error"] = errorAnswer(err)
 	} else {
@@ -429,7 +481,7 @@ func errorAnswer(err error) map[string]any {
 		return map[string]any{"code": "unexpected"}
 	}
 	out := map[string]any{"code": e.Code, "status": e.HTTPStatus()}
-	if e.RetryAfter > 0 {
+	if e.RetryAfter != 0 {
 		out["retry_after_ms"] = e.RetryAfter.Milliseconds()
 	}
 	return out
@@ -476,7 +528,9 @@ func (st *state) hit(ctx context.Context, point string) (refused bool, err error
 		answers, _ := ctx.Value(beforeKey{}).(*[]map[string]any)
 		for _, s := range f.Before {
 			if s.Clock != nil {
-				_ = h.moveClock(*s.Clock)
+				if err := h.moveClock(*s.Clock); err != nil {
+					h.fail(http.StatusInternalServerError, "before clock step at "+point+": "+err.Error())
+				}
 				continue
 			}
 			a := st.invoke(context.Background(), call{Op: s.Call, Args: s.Args}, true)

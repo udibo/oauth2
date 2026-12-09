@@ -32,6 +32,8 @@ export interface OpsFile {
   version: number;
   ops: Record<string, OpSpec>;
   fault_points: string[];
+  /** Every identity error code a library may answer; `error:` faults must use one. */
+  error_codes: string[];
   events: Record<string, EventSpec>;
 }
 
@@ -95,6 +97,18 @@ export interface Exclusion {
 }
 
 const STEP_KINDS = ["call", "clock", "parallel", "faults"] as const;
+const SCENARIO_KEYS = ["id", "title", "configure", "steps"];
+const STEP_KEYS = ["call", "args", "repeat", "each", "clock", "parallel", "faults", "expect", "capture"];
+const EXPECT_KEYS = ["ok", "error", "events", "waited_ms", "before_answers"];
+const FAULT_KEYS = ["plain", "error", "refuse", "after", "times", "before", "optional"];
+const BEFORE_KEYS = ["call", "args", "clock"];
+
+function unknownKeys(value: unknown, allowed: string[], where: string): string[] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  return Object.keys(value)
+    .filter((key) => !allowed.includes(key))
+    .map((key) => `${where}: unknown key ${key}`);
+}
 
 /** Loads `identity-ops.yaml`. */
 export function loadOps(root = SUITE_ROOT): OpsFile {
@@ -148,7 +162,7 @@ export function flattenSteps(steps: IdentityScenario["steps"]): IdentityStep[] {
  * Returns every problem found.
  */
 export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[] {
-  const problems: string[] = [];
+  const problems: string[] = unknownKeys(scenario, SCENARIO_KEYS, scenario.id);
   const checkCall = (where: string, op: string, args: Record<string, unknown> | undefined): void => {
     const spec = ops.ops[op];
     if (!spec) {
@@ -158,9 +172,15 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
     for (const key of Object.keys(args ?? {})) {
       if (!spec.args.includes(key)) problems.push(`${where}: ${op} has no argument ${key}`);
     }
+    for (const key of spec.args) {
+      if (!Object.hasOwn(args ?? {}, key)) problems.push(`${where}: ${op} needs argument ${key}`);
+    }
   };
   flattenSteps(scenario.steps).forEach((step, index) => {
     const where = `${scenario.id} step ${index + 1}`;
+    problems.push(...unknownKeys(step, STEP_KEYS, where));
+    if (step.call) problems.push(...unknownKeys(step.expect, EXPECT_KEYS, `${where} expect`));
+    if (step.parallel && !step.expect) problems.push(`${where}: parallel steps need an expect`);
     const kinds = STEP_KINDS.filter((kind) => step[kind] !== undefined);
     if (kinds.length !== 1) problems.push(`${where}: needs exactly one of ${STEP_KINDS.join(", ")}`);
     if (step.call) checkCall(where, step.call, step.args);
@@ -178,22 +198,36 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
       }
     }
   });
-  const faultSets = [scenario.configure?.faults, ...flattenSteps(scenario.steps).map((step) => step.faults)];
-  for (const set of faultSets.filter(Boolean) as Record<string, { after?: number; times?: number }>[]) {
+  type FaultSpec = { after?: number; times?: number; error?: string; before?: IdentityStep[] };
+  const checkFaults = (set: Record<string, FaultSpec>): void => {
     for (const [point, fault] of Object.entries(set)) {
+      const at = `${scenario.id} fault ${point}`;
+      if (!ops.fault_points.includes(point)) problems.push(`${scenario.id}: unknown fault point ${point}`);
+      problems.push(...unknownKeys(fault, FAULT_KEYS, at));
       // Semantic MFA points map onto different store writes per language, so hit counts differ.
       if (point.startsWith("mfa_store.") && (fault.after !== undefined || fault.times !== undefined)) {
         problems.push(`${scenario.id}: ${point} is a semantic point and takes no after or times`);
       }
+      if (fault.error !== undefined && !ops.error_codes.includes(fault.error)) {
+        problems.push(`${at}: ${fault.error} is not in error_codes`);
+      }
+      for (const [index, step] of (fault.before ?? []).entries()) {
+        problems.push(...unknownKeys(step, BEFORE_KEYS, `${at} before ${index + 1}`));
+        if (step.call) checkCall(`${at} before ${index + 1}`, step.call, step.args);
+      }
     }
-  }
-  const faults = Object.assign({}, ...faultSets.filter(Boolean)) as Record<string, { before?: IdentityStep[] }>;
-  for (const [point, fault] of Object.entries(faults)) {
-    if (!ops.fault_points.includes(point)) problems.push(`${scenario.id}: unknown fault point ${point}`);
-    for (const [index, step] of (fault.before ?? []).entries()) {
-      if (step.call) checkCall(`${scenario.id} fault ${point} before ${index + 1}`, step.call, step.args);
+  };
+  let armed = (scenario.configure?.faults ?? {}) as Record<string, FaultSpec>;
+  checkFaults(armed);
+  flattenSteps(scenario.steps).forEach((step, index) => {
+    if (step.faults) {
+      armed = step.faults as Record<string, FaultSpec>;
+      checkFaults(armed);
     }
-  }
+    if (step.parallel && Object.values(armed).some((fault) => fault.before)) {
+      problems.push(`${scenario.id} step ${index + 1}: a fault with before steps is armed across a parallel step`);
+    }
+  });
   return problems;
 }
 
@@ -331,7 +365,12 @@ async function post(target: string, path: string, body: unknown): Promise<{ stat
 /** The harness refused a configure body or does not serve an op. */
 export class Unsupported extends Error {}
 
-function expectAnswer(answer: CallAnswer, expected: IdentityExpect | undefined, where: string, vars: Vars): void {
+/** Throws when a call's answer does not meet the step's `expect`, or a `before` call failed unasserted. */
+export function expectAnswer(answer: CallAnswer, expected: IdentityExpect | undefined, where: string, vars: Vars): void {
+  const failedBefore = (answer.before_answers ?? []).filter((before) => before.error);
+  if (failedBefore.length && !(expected && "before_answers" in expected)) {
+    throw new Error(`${where}: a before call failed and before_answers does not expect it: ${JSON.stringify(failedBefore)}`);
+  }
   if (!expected) {
     if (answer.error) throw new Error(`${where}: unexpected error ${JSON.stringify(answer.error)}`);
     return;
@@ -476,7 +515,11 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
       });
       const last = answers.at(-1);
       if (last && step.capture) {
-        for (const [name, path] of Object.entries(step.capture)) vars[name] = pick(last, path);
+        for (const [name, path] of Object.entries(step.capture)) {
+          const value = pick(last, path);
+          if (value === undefined) throw new Error(`${where}: capture ${name} found nothing at ${path}: ${JSON.stringify(last)}`);
+          vars[name] = value;
+        }
       }
       continue;
     }
