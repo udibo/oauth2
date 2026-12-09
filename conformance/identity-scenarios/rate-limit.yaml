@@ -8,6 +8,8 @@ sign-up: &sign-up
   call: sign_up
   args: { login: a@b.co, email: a@b.co, password: correct horse battery }
   capture: { id: ok.user_id }
+  expect:
+    events: [{ type: sign_up, user_id: "${id}" }]
 scenarios:
   - id: identity.rate_limit.allows-up-to-limit
     title: A key is allowed up to the limit and then blocked until its window resets
@@ -146,13 +148,14 @@ scenarios:
       - *sign-up
       - call: sign_in
         args: { identifier: a@b.co, password: wrong }
-        expect: { ok: { user_id: null } }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
       - call: sign_in
         args: { identifier: a@b.co, password: correct horse battery }
         expect:
           error: { code: rate_limited, status: 429, retry_after_ms: 60000 }
-          events:
-            $includes: { type: sign_in.rate_limited, identifier: a@b.co, retry_after_ms: 60000, enforced: true }
+          events: [{ type: sign_in.rate_limited, identifier: a@b.co, retry_after_ms: 60000, enforced: true }]
 
   - id: identity.rate_limit.sign-in-log-only
     title: In log-only mode the limited sign-in proceeds and the event says it was not enforced
@@ -161,12 +164,13 @@ scenarios:
       - *sign-up
       - call: sign_in
         args: { identifier: a@b.co, password: wrong }
+        expect:
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
       - call: sign_in
         args: { identifier: a@b.co, password: correct horse battery }
         expect:
           ok: { user_id: "${id}" }
-          events:
-            $includes: { type: sign_in.rate_limited, enforced: false, retry_after_ms: 60000 }
+          events: [{ type: sign_in.rate_limited, identifier: a@b.co, retry_after_ms: 60000, enforced: false }, { type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
 
   - id: identity.rate_limit.store-failure-refuses-without-event
     title: When the rate-limit store fails under enforcement the sign-in is refused as rate_limited, with no rate-limit event
@@ -179,7 +183,7 @@ scenarios:
         args: { identifier: a@b.co, password: correct horse battery }
         expect:
           error: { code: rate_limited, status: 429 }
-          events: { $not: { $includes: { type: sign_in.rate_limited } } }
+          events: []
 
   - id: identity.rate_limit.store-failure-log-only-admits
     title: In log-only mode a failing rate-limit store lets the sign-in through with no rate-limit event
@@ -193,7 +197,7 @@ scenarios:
         args: { identifier: a@b.co, password: correct horse battery }
         expect:
           ok: { user_id: "${id}" }
-          events: { $not: { $includes: { type: sign_in.rate_limited } } }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
 
   - id: identity.rate_limit.store-identity-error-passes-through
     title: An identity error raised by the rate-limit store reaches the caller unchanged in both modes
@@ -204,7 +208,7 @@ scenarios:
       - *sign-up
       - call: sign_in
         args: { identifier: a@b.co, password: correct horse battery }
-        expect: { error: { code: invalid_token } }
+        expect: { error: { code: invalid_token }, events: [] }
 
   - id: identity.rate_limit.store-identity-error-passes-through-log-only
     title: An identity error raised by the rate-limit store reaches the caller in log-only mode too
@@ -216,7 +220,7 @@ scenarios:
       - *sign-up
       - call: sign_in
         args: { identifier: a@b.co, password: correct horse battery }
-        expect: { error: { code: invalid_token } }
+        expect: { error: { code: invalid_token }, events: [] }
 
   - id: identity.rate_limit.success-resets-sign-in-window
     title: A successful sign-in clears the identifier's window
@@ -225,12 +229,20 @@ scenarios:
       - *sign-up
       - call: sign_in
         args: { identifier: a@b.co, password: wrong }
+        expect:
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
       - call: sign_in
         args: { identifier: a@b.co, password: correct horse battery }
-        expect: { ok: { user_id: "${id}" } }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
       - call: sign_in
         args: { identifier: a@b.co, password: wrong }
-        expect: { ok: { user_id: null } }
+        expect:
+          ok: { user_id: null }
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
       - call: sign_in
         args: { identifier: a@b.co, password: correct horse battery }
-        expect: { ok: { user_id: "${id}" } }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]

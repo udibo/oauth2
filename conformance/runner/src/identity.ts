@@ -16,6 +16,8 @@ export interface OpSpec {
   args: string[];
   result: string[];
   nullable?: boolean;
+  /** Every single-call step of this op must list its events as an array. */
+  exact_events?: boolean;
   exports: Record<string, string[]>;
 }
 
@@ -162,6 +164,11 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
     const kinds = STEP_KINDS.filter((kind) => step[kind] !== undefined);
     if (kinds.length !== 1) problems.push(`${where}: needs exactly one of ${STEP_KINDS.join(", ")}`);
     if (step.call) checkCall(where, step.call, step.args);
+    const single = step.call && (step.repeat ?? 1) <= 1 && !step.each;
+    if (single && ops.ops[step.call!]?.exact_events) {
+      const events = (step.expect as IdentityExpect | undefined)?.events;
+      if (!Array.isArray(events)) problems.push(`${where}: ${step.call} steps must list their events as an array`);
+    }
     if (step.parallel) {
       checkCall(where, step.parallel.call, step.parallel.args);
       const keys = Object.keys(step.expect ?? {});

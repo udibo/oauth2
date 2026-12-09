@@ -143,6 +143,30 @@ describe("lintScenario on semantic MFA points", () => {
   });
 });
 
+describe("lintScenario on service-level events", () => {
+  const ops = loadOps();
+  const signIn = { call: "sign_in", args: { identifier: "a@b.co", password: "p" } };
+  const lint = (step: object): string[] => lintScenario({ id: "x", title: "x", steps: [step] } as never, ops);
+
+  it("refuses a sign-in step that does not list its events", () => {
+    expect(lint(signIn)).toEqual(["x step 1: sign_in steps must list their events as an array"]);
+    expect(lint({ ...signIn, expect: { ok: { user_id: null } } })).toHaveLength(1);
+  });
+
+  it("refuses a matcher in place of the event list", () => {
+    expect(lint({ ...signIn, expect: { events: { $includes: { type: "sign_in.failed" } } } })).toHaveLength(1);
+  });
+
+  it("accepts an exact list, including an empty one", () => {
+    expect(lint({ ...signIn, expect: { events: [] } })).toEqual([]);
+  });
+
+  it("leaves batched steps and ops without exact events alone", () => {
+    expect(lint({ ...signIn, repeat: 3 })).toEqual([]);
+    expect(lint({ call: "rate.reset", args: { key: "k" } })).toEqual([]);
+  });
+});
+
 describe("loadExclusions", () => {
   const withFile = (text: string): string => {
     const root = mkdtempSync(join(tmpdir(), "exclusions-"));

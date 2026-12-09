@@ -5,10 +5,14 @@ start: &start
   call: mfa.start_enrollment
   args: { user: u1, issuer: Example, account_name: u1@example.com }
   capture: { secret: ok.secret, uri: ok.provisioning_uri }
+  expect:
+    events: []
 confirm: &confirm
   call: mfa.confirm_enrollment
   args: { user: u1, code: { $totp: { secret: "${secret}" } } }
   capture: { codes: ok.recovery_codes, code0: ok.recovery_codes.0, code1: ok.recovery_codes.1 }
+  expect:
+    events: [{ type: mfa.enrollment.confirmed, user_id: u1 }]
 enroll: &enroll
   - *start
   - *confirm
@@ -25,6 +29,7 @@ scenarios:
           ok:
             secret: { $regex: "^[A-Z2-7]{32}$" }
             provisioning_uri: { $regex: "^otpauth://totp/Example:u1%40example\\.com\\?" }
+          events: []
       - call: mfa.status
         args: { user: u1 }
         expect: { ok: { status: pending } }
@@ -43,7 +48,9 @@ scenarios:
       - *start
       - call: mfa.verify
         args: { user: u1, code: { $totp: { secret: "${secret}" } }, method: null }
-        expect: { ok: { valid: false, reason: invalid } }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
 
   - id: identity.mfa.wrong-confirmation-code
     title: A wrong confirmation code leaves the enrollment pending
@@ -52,7 +59,7 @@ scenarios:
       - *start
       - call: mfa.confirm_enrollment
         args: { user: u1, code: "000000" }
-        expect: { ok: { confirmed: false, recovery_codes: [] } }
+        expect: { ok: { confirmed: false, recovery_codes: [] }, events: [] }
       - call: mfa.status
         args: { user: u1 }
         expect: { ok: { status: pending } }
@@ -64,10 +71,10 @@ scenarios:
       - *enroll
       - call: mfa.start_enrollment
         args: { user: u1, issuer: Example, account_name: u1 }
-        expect: { error: { code: mfa_already_enrolled, status: 409 } }
+        expect: { error: { code: mfa_already_enrolled, status: 409 }, events: [] }
       - call: mfa.confirm_enrollment
         args: { user: u1, code: { $totp: { secret: "${secret}" } } }
-        expect: { error: { code: mfa_already_enrolled, status: 409 } }
+        expect: { error: { code: mfa_already_enrolled, status: 409 }, events: [] }
 
   - id: identity.mfa.confirmation-code-cannot-be-replayed
     title: The code that confirmed enrollment is refused as a replay
@@ -76,7 +83,9 @@ scenarios:
       - *enroll
       - call: mfa.verify
         args: { user: u1, code: { $totp: { secret: "${secret}" } }, method: null }
-        expect: { ok: { valid: false, reason: replayed } }
+        expect:
+          ok: { valid: false, reason: replayed }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: replayed }]
 
   - id: identity.mfa.totp-verifies-once-per-step
     title: A fresh TOTP code verifies once, and the same code again is a replay
@@ -103,7 +112,9 @@ scenarios:
       - clock: { advance_ms: 60000 }
       - call: mfa.verify
         args: { user: u1, code: { $totp: { secret: "${secret}", offset_ms: -30000 } }, method: totp }
-        expect: { ok: { valid: true, method: totp } }
+        expect:
+          ok: { valid: true, method: totp }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: totp }]
 
   - id: identity.mfa.refuses-two-steps-old
     title: A code two steps old is refused
@@ -113,7 +124,9 @@ scenarios:
       - clock: { advance_ms: 120000 }
       - call: mfa.verify
         args: { user: u1, code: { $totp: { secret: "${secret}", offset_ms: -60000 } }, method: totp }
-        expect: { ok: { valid: false, reason: invalid } }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
 
   - id: identity.mfa.recovery-code-once
     title: A recovery code works once, in any case and without separators, and reports how many remain
@@ -127,7 +140,9 @@ scenarios:
           events: [{ type: mfa.verify.succeeded, user_id: u1, method: recovery, remaining_recovery_codes: 9 }]
       - call: mfa.verify
         args: { user: u1, code: "${code0}", method: null }
-        expect: { ok: { valid: false, reason: invalid } }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
 
   - id: identity.mfa.method-scoping
     title: A recovery code is refused when the caller asks for TOTP, and a TOTP code is refused when the caller asks for recovery
@@ -136,14 +151,20 @@ scenarios:
       - *enroll
       - call: mfa.verify
         args: { user: u1, code: "${code0}", method: totp }
-        expect: { ok: { valid: false, reason: invalid } }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
       - clock: { advance_ms: 30000 }
       - call: mfa.verify
         args: { user: u1, code: { $totp: { secret: "${secret}" } }, method: recovery }
-        expect: { ok: { valid: false, reason: invalid } }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
       - call: mfa.verify
         args: { user: u1, code: "${code0}", method: recovery }
-        expect: { ok: { valid: true, method: recovery } }
+        expect:
+          ok: { valid: true, method: recovery }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: recovery, remaining_recovery_codes: 9 }]
 
   - id: identity.mfa.regenerate-replaces-codes
     title: Regenerating recovery codes invalidates the old ones
@@ -158,10 +179,14 @@ scenarios:
         capture: { fresh0: ok.recovery_codes.0 }
       - call: mfa.verify
         args: { user: u1, code: "${code1}", method: recovery }
-        expect: { ok: { valid: false, reason: invalid } }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
       - call: mfa.verify
         args: { user: u1, code: "${fresh0}", method: recovery }
-        expect: { ok: { valid: true } }
+        expect:
+          ok: { valid: true }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: recovery, remaining_recovery_codes: 9 }]
 
   - id: identity.mfa.not-enrolled
     title: Regenerating codes without an active enrollment is refused as mfa_not_enrolled
@@ -169,7 +194,7 @@ scenarios:
     steps:
       - call: mfa.regenerate_recovery_codes
         args: { user: u1 }
-        expect: { error: { code: mfa_not_enrolled, status: 409 } }
+        expect: { error: { code: mfa_not_enrolled, status: 409 }, events: [] }
 
   - id: identity.mfa.disable-then-enroll-again
     title: Disabling removes TOTP and recovery codes, and a fresh enrollment can follow
@@ -186,7 +211,9 @@ scenarios:
         expect: { ok: { status: none } }
       - call: mfa.verify
         args: { user: u1, code: "${code1}", method: null }
-        expect: { ok: { valid: false, reason: invalid } }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
       - *enroll
       - call: mfa.status
         args: { user: u1 }
@@ -199,7 +226,9 @@ scenarios:
       - *enroll
       - call: mfa.verify
         args: { user: u2, code: "${code0}", method: null }
-        expect: { ok: { valid: false, reason: invalid } }
+        expect:
+          ok: { valid: false, reason: invalid }
+          events: [{ type: mfa.verify.failed, user_id: u2, reason: invalid }]
       - call: mfa.status
         args: { user: u2 }
         expect: { ok: { status: none } }
@@ -226,11 +255,15 @@ scenarios:
       - clock: { set_ms: 27322140000 }
       - call: mfa.verify
         args: { user: u1, code: { $totp: { secret: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ } }, method: totp }
-        expect: { ok: { valid: true, method: totp } }
+        expect:
+          ok: { valid: true, method: totp }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: totp }]
       - clock: { advance_ms: 30000 }
       - call: mfa.verify
         args: { user: u1, code: { $totp: { secret: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ, offset_ms: -30000 } }, method: totp }
-        expect: { ok: { valid: false, reason: replayed } }
+        expect:
+          ok: { valid: false, reason: replayed }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: replayed }]
 
   - id: identity.mfa.rate-limit-shared
     title: Confirm and verify share one per-user rate limit, and the refusal names its retry-after
@@ -239,8 +272,12 @@ scenarios:
       - *start
       - call: mfa.confirm_enrollment
         args: { user: u1, code: "000000" }
+        expect:
+          events: []
       - call: mfa.verify
         args: { user: u1, code: "000000", method: null }
+        expect:
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
       - call: mfa.verify
         args: { user: u1, code: "000000", method: null }
         expect:
@@ -248,7 +285,9 @@ scenarios:
           events: [{ type: mfa.verify.rate_limited, user_id: u1 }]
       - call: mfa.verify
         args: { user: u2, code: "000000", method: null }
-        expect: { ok: { valid: false } }
+        expect:
+          ok: { valid: false }
+          events: [{ type: mfa.verify.failed, user_id: u2, reason: invalid }]
 
   - id: identity.mfa.success-resets-limit
     title: A successful verification clears the user's rate-limit window
@@ -257,15 +296,23 @@ scenarios:
       - *enroll
       - call: mfa.verify
         args: { user: u1, code: "000000", method: null }
+        expect:
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
       - call: mfa.verify
         args: { user: u1, code: "${code0}", method: null }
-        expect: { ok: { valid: true } }
+        expect:
+          ok: { valid: true }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: recovery, remaining_recovery_codes: 9 }]
       - call: mfa.verify
         args: { user: u1, code: "000000", method: null }
-        expect: { ok: { valid: false } }
+        expect:
+          ok: { valid: false }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
       - call: mfa.verify
         args: { user: u1, code: "000000", method: null }
-        expect: { ok: { valid: false } }
+        expect:
+          ok: { valid: false }
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
 
   - id: identity.mfa.log-only-admits
     title: In log-only mode a limited attempt is checked and emits a rate-limit event
@@ -274,6 +321,8 @@ scenarios:
       - *enroll
       - call: mfa.verify
         args: { user: u1, code: "000000", method: null }
+        expect:
+          events: [{ type: mfa.verify.failed, user_id: u1, reason: invalid }]
       - call: mfa.verify
         args: { user: u1, code: "${code0}", method: null }
         expect:
@@ -311,10 +360,14 @@ scenarios:
     configure: { mfa: { totp: { algorithm: SHA-256, digits: 8, period_ms: 60000 } } }
     steps:
       - <<: *start
-        expect: { ok: { provisioning_uri: { $all: [{ $includes: "digits=8" }, { $includes: "period=60" }, { $includes: "algorithm=SHA256" }] } } }
+        expect:
+          ok: { provisioning_uri: { $all: [{ $includes: "digits=8" }, { $includes: "period=60" }, { $includes: "algorithm=SHA256" }] } }
+          events: []
       - call: mfa.confirm_enrollment
         args: { user: u1, code: { $totp: { secret: "${secret}", algorithm: SHA-256, digits: 8, period_ms: 60000 } } }
-        expect: { ok: { confirmed: true } }
+        expect:
+          ok: { confirmed: true }
+          events: [{ type: mfa.enrollment.confirmed, user_id: u1 }]
 
   - id: identity.mfa.store-write-failure-on-confirm-allows-retry
     title: When storing the confirmed enrollment fails, the enrollment stays pending and can be confirmed again
@@ -324,13 +377,15 @@ scenarios:
       - faults: { mfa_store.confirm: { plain: true } }
       - call: mfa.confirm_enrollment
         args: { user: u1, code: { $totp: { secret: "${secret}" } } }
-        expect: { error: { code: unexpected } }
+        expect: { error: { code: unexpected }, events: [] }
       - faults: {}
       - call: mfa.status
         args: { user: u1 }
         expect: { ok: { status: pending } }
       - <<: *confirm
-        expect: { ok: { confirmed: true } }
+        expect:
+          ok: { confirmed: true }
+          events: [{ type: mfa.enrollment.confirmed, user_id: u1 }]
 
   - id: identity.mfa.regenerate-failure-keeps-codes
     title: When regenerating codes fails to store, the old codes still work
@@ -340,10 +395,12 @@ scenarios:
       - faults: { mfa_store.rotate_recovery: { plain: true } }
       - call: mfa.regenerate_recovery_codes
         args: { user: u1 }
-        expect: { error: { code: unexpected } }
+        expect: { error: { code: unexpected }, events: [] }
       - call: mfa.verify
         args: { user: u1, code: "${code0}", method: recovery }
-        expect: { ok: { valid: true } }
+        expect:
+          ok: { valid: true }
+          events: [{ type: mfa.verify.succeeded, user_id: u1, method: recovery, remaining_recovery_codes: 9 }]
 
   - id: identity.mfa.concurrent-recovery-redemption
     title: Of concurrent redemptions of one recovery code, exactly one is accepted
