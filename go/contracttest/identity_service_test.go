@@ -457,8 +457,11 @@ func TestAccountLifecycleObserver(t *testing.T) {
 	if got, err := s.SignIn(ctx, p.Identifier, "valid password"); got != id || err != nil || last("sign_in.succeeded").UserID != id {
 		t.Fatal(got, err)
 	}
-	if err := s.RequestPasswordReset(ctx, p.Email); err != nil || !last("delivery.failed").Invalidated {
+	if err := s.RequestPasswordReset(ctx, p.Email); err != nil || last("password_reset.requested").UserID != id {
 		t.Fatal(err, events)
+	}
+	if failed := events[len(events)-2]; failed.Kind != "delivery.failed" || !failed.Invalidated || failed.Hook != "sendPasswordReset" || failed.Error == "" {
+		t.Fatal("delivery failure is reported before the request", events)
 	}
 	if got, err := s.ResetPassword(ctx, delivered.Token.Expose(), "valid password"); err != nil || got != "" || last("password_reset.failed").Reason != "invalid_token" {
 		t.Fatal(err, events)

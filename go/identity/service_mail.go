@@ -48,7 +48,10 @@ func (s *Service[P, U]) mail() (*MailOptions, error) {
 	return m, nil
 }
 
-func (s *Service[P, U]) issueMail(ctx context.Context, purpose, to, subject, binding string, ttl time.Duration) error {
+// issueMail mints a token and delivers it, then emits requested. A delivery
+// failure is reported before requested; a mint failure fails the request
+// without it.
+func (s *Service[P, U]) issueMail(ctx context.Context, purpose, to, subject, binding string, ttl time.Duration, requested IdentityEvent) error {
 	m := s.o.Mail
 	flow := mailFlow(purpose)
 	address, err := json.Marshal(to)
@@ -65,7 +68,9 @@ func (s *Service[P, U]) issueMail(ctx context.Context, purpose, to, subject, bin
 	}
 	token, err := m.Tokens.Create(ctx, TokenOptions{Purpose: purpose, Subject: subject, Data: data, Lifetime: ttl, ReplacePending: true})
 	if err != nil {
-		s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: flow})
+		if mintFailureFlows[flow] {
+			s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: flow, Error: err.Error()})
+		}
 		return err
 	}
 	message := DeliveryMessage{Purpose: purpose, To: to, Subject: subject, Token: token.Token, ExpiresAt: token.ExpiresAt}
@@ -89,12 +94,14 @@ func (s *Service[P, U]) issueMail(ctx context.Context, purpose, to, subject, bin
 	}
 	if err = m.Deliver(ctx, message); err != nil {
 		spent, invalidateErr := m.Tokens.Consume(context.WithoutCancel(ctx), purpose, token.Token.Expose())
-		s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Flow: flow, Invalidated: spent != nil && invalidateErr == nil})
+		s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Hook: deliveryHooks[purpose], Error: err.Error(), Invalidated: spent != nil && invalidateErr == nil})
+		s.emit(ctx, requested)
 		if invalidateErr != nil {
 			return errors.Join(err, invalidateErr)
 		}
 		return ctx.Err()
 	}
+	s.emit(ctx, requested)
 	return nil
 }
 
@@ -140,21 +147,21 @@ func (s *Service[P, U]) mailByEmail(ctx context.Context, email, purpose, binding
 	if err != nil {
 		return err
 	}
-	event := IdentityEvent{Kind: mailFlow(purpose) + ".requested", Email: email}
-	if found {
-		event.UserID = user.UserID()
-	}
-	s.emit(ctx, event)
+	unmailed := IdentityEvent{Kind: mailFlow(purpose) + ".requested", Email: email}
 	if !found {
+		s.emit(ctx, unmailed)
 		return nil
 	}
 	to, err := s.o.Users.EmailOf(ctx, user)
 	if err != nil || strings.TrimSpace(to) == "" || user.UserID() == "" {
+		s.emit(ctx, unmailed)
 		return ctx.Err()
 	}
+	requested := unmailed
+	requested.UserID = user.UserID()
 	// An account-specific mint or delivery failure has the same public result
 	// as a missing account. Cancellation still belongs to the request.
-	_ = s.issueMail(ctx, purpose, to, user.UserID(), binding, ttl)
+	_ = s.issueMail(ctx, purpose, to, user.UserID(), binding, ttl, requested)
 	return ctx.Err()
 }
 
@@ -249,8 +256,7 @@ func (s *Service[P, U]) RequestEmailVerification(ctx context.Context, id, email 
 	if ttl == 0 {
 		ttl = 24 * time.Hour
 	}
-	s.emit(ctx, IdentityEvent{Kind: "email_verification.requested", UserID: id, Email: email})
-	return s.issueMail(ctx, PurposeEmailVerification, email, id, "", ttl)
+	return s.issueMail(ctx, PurposeEmailVerification, email, id, "", ttl, IdentityEvent{Kind: "email_verification.requested", UserID: id, Email: email})
 }
 
 // VerifyEmailStatus is the outcome of VerifyEmail.

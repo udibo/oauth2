@@ -187,6 +187,7 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 	}
 	var id string
 	var ok bool
+	var lockout IdentityEvent
 	failure := IdentityEvent{Kind: "sign_in.failed", Identifier: identifier, Reason: UnknownIdentifier}
 	if found {
 		id = user.UserID()
@@ -195,7 +196,7 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 		}
 		failure.UserID = id
 		failure.Reason = WrongPassword
-		ok, err = s.authenticate(ctx, id, password, &failure)
+		ok, err = s.authenticate(ctx, id, password, &failure, &lockout)
 	} else if resolve := s.o.ResolveUnknownIdentifier; resolve != nil && identifier != "" {
 		resolved, got, resolveErr := resolve(ctx, identifier, password)
 		if errors.Is(resolveErr, ErrPasswordNotChecked) {
@@ -236,6 +237,9 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 			}
 		}
 		s.emit(ctx, failure)
+		if lockout.Kind != "" {
+			s.emit(ctx, lockout)
+		}
 		if delay := s.floor - time.Since(start); delay > 0 {
 			return "", s.o.Wait(ctx, delay)
 		}
@@ -255,7 +259,10 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 	return id, nil
 }
 
-func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, failure *IdentityEvent) (ok bool, err error) {
+// authenticate checks the password for a found account. It sets *lockout to
+// the lockout event a wrong password triggers, which SignIn emits after the
+// failure it explains.
+func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, failure, lockout *IdentityEvent) (ok bool, err error) {
 	hash, err := s.o.Users.GetCredential(ctx, id)
 	if err != nil {
 		return false, err
@@ -280,7 +287,7 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, f
 		if res.JustLocked {
 			defer func() {
 				if !ok && err == nil && failure.Reason == WrongPassword {
-					s.emit(ctx, IdentityEvent{Kind: "lockout", UserID: id, Identifier: failure.Identifier, Failures: res.Failures, LockedUntil: res.LockedUntil, Enforced: !s.o.LogOnly})
+					*lockout = IdentityEvent{Kind: "lockout", UserID: id, Identifier: failure.Identifier, Failures: res.Failures, LockedUntil: res.LockedUntil, Enforced: !s.o.LogOnly}
 				}
 			}()
 		}

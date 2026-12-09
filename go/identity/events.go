@@ -12,10 +12,16 @@ type IdentityEvent struct {
 	Kind, UserID, Identifier, Email string
 	Reason                          FailureReason
 	Flow, VerifierID                string
-	RetryAfter                      time.Duration
-	Failures, SessionsRevoked       int
-	LockedUntil                     time.Time
-	Invalidated                     bool
+	// Hook names the delivery hook a delivery.failed event reports, as the
+	// TypeScript hook name such as "sendPasswordReset".
+	Hook string
+	// Error is the failure message a delivery.failed or
+	// credential_mint.failed event carries, for logs.
+	Error                     string
+	RetryAfter                time.Duration
+	Failures, SessionsRevoked int
+	LockedUntil               time.Time
+	Invalidated               bool
 	// Enforced indicates whether the reported lockout or rate limit is in enforcing mode.
 	Enforced bool
 }
@@ -90,6 +96,18 @@ func limiterFailure(limited *AccountError, logOnly bool) error {
 	}
 	return limited
 }
+
+// deliveryHooks names the delivery hook of each token purpose.
+var deliveryHooks = map[string]string{
+	PurposePasswordReset:     "sendPasswordReset",
+	PurposeEmailVerification: "sendEmailVerification",
+	PurposeAccountUnlock:     "sendAccountUnlock",
+	PurposeSignIn:            "sendSignInLink",
+}
+
+// mintFailureFlows are the flows that answer a token store failure like an
+// unknown address, so credential_mint.failed is their only signal.
+var mintFailureFlows = map[string]bool{"password_reset": true, "signin_link": true, "signin_code": true}
 
 func mailFlow(purpose string) string {
 	switch purpose {
