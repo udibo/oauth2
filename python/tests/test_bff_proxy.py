@@ -22,6 +22,7 @@ from urllib.parse import parse_qs
 import pytest
 from ada_url import URL
 
+from tests._fake_auth_server import ID_TOKEN_JWKS
 from udibo.oauth2 import Secret
 from udibo.oauth2.asgi import Message
 from udibo.oauth2.bff import (
@@ -150,6 +151,8 @@ def make_bff(idp: Any, **overrides: Any) -> Bff:
                 token=f"{ISSUER}/token",
                 revocation=f"{ISSUER}/revoke",
             ),
+            expected_issuer=ISSUER,
+            id_token_keys=ID_TOKEN_JWKS,
             transport=idp,
         ),
         "session_store": MemorySessionStore(),

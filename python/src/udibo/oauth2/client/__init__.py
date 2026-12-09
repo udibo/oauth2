@@ -16,6 +16,7 @@ from udibo.oauth2.client.direct_client import (
     CallbackParams,
     DirectClient,
     ExchangeResult,
+    LogoutTokenSubject,
     PrivateNetworkRefusedError,
 )
 from udibo.oauth2.client.discovery_cache import (
@@ -83,6 +84,7 @@ __all__ = [
     "LoggedOutReason",
     "LoginRedirect",
     "LogoutRedirect",
+    "LogoutTokenSubject",
     "MemoryAuthRequestStorage",
     "MemoryDiscoveryCache",
     "MemoryRefreshTokenStorage",

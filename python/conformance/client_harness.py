@@ -25,6 +25,7 @@ from aiohttp import web
 
 from udibo.oauth2 import OAuth2Error, Secret
 from udibo.oauth2.client import (
+    AuthorizationServerEndpoints,
     DirectClient,
     MemoryAuthRequestStorage,
     MemoryRefreshTokenStorage,
@@ -36,7 +37,7 @@ from udibo.oauth2.testing import ManualClock
 DEFAULT_CLOCK_SECONDS = 1767225600
 """The seed's default ``clock``, 2026-01-01T00:00:00Z, per ``conformance/HARNESS.md``."""
 
-_COMMAND = re.compile(r"/__conformance/client/([a-z]+)")
+_COMMAND = re.compile(r"/__conformance/client/([a-z_]+)")
 _AUTH_METHODS = frozenset({"client_secret_basic", "client_secret_post", "none"})
 
 
@@ -77,6 +78,28 @@ def _text(body: dict[str, Any], key: str) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+def _fixed_endpoints(body: dict[str, Any]) -> AuthorizationServerEndpoints | None:
+    fixed = body.get("endpoints")
+    if fixed is None:
+        return None
+    if not isinstance(fixed, dict):
+        raise UnsupportedConfigurationError("endpoints must be an object")
+    urls: dict[str, str | None] = {}
+    for key in ("authorization", "token", "jwks", "device_authorization"):
+        value = fixed.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if value is not None and not (isinstance(value, str) and value):
+            raise UnsupportedConfigurationError(f"endpoints.{key} must be a URL")
+        urls[key] = value  # pyright: ignore[reportUnknownArgumentType]
+    if urls["authorization"] is None or urls["token"] is None or urls["jwks"] is None:
+        raise UnsupportedConfigurationError("endpoints needs authorization, token and jwks")
+    return AuthorizationServerEndpoints(
+        authorization=urls["authorization"],
+        token=urls["token"],
+        jwks=urls["jwks"],
+        device_authorization=urls["device_authorization"],
+    )
+
+
 def _configure(body: dict[str, Any], clock: ManualClock) -> _Session:
     method = body.get("token_endpoint_auth_method")
     if method is not None and method not in _AUTH_METHODS:
@@ -98,10 +121,13 @@ def _configure(body: dict[str, Any], clock: ManualClock) -> _Session:
         and timeout_ms > 0
     ):
         raise UnsupportedConfigurationError("timeout_ms must be a positive number")
+    endpoints = _fixed_endpoints(body)
     tokens = MemoryTokenStorage()
     refresh_tokens = MemoryRefreshTokenStorage()
     client = DirectClient(
-        issuer=issuer,
+        issuer=None if endpoints else issuer,
+        endpoints=endpoints,
+        expected_issuer=issuer if endpoints else None,
         client_id=client_id,
         client_secret=secret,
         redirect_uri=_text(body, "redirect_uri"),
@@ -189,7 +215,7 @@ async def _request(session: _Session, body: dict[str, Any]) -> dict[str, Any]:
     return {"status": response.status, "headers": merged, "body": _parse_body(response.body)}
 
 
-async def _run(session: _Session, name: str, body: dict[str, Any]) -> object:
+async def _run(session: _Session, name: str, body: dict[str, Any]) -> object:  # noqa: PLR0911
     client = session.client
     if name == "authorize":
         extra = body.get("extra")
@@ -208,6 +234,18 @@ async def _run(session: _Session, name: str, body: dict[str, Any]) -> object:
         return await _token_response(session)
     if name == "refresh":
         await client.refresh()
+        return await _token_response(session)
+    if name == "device_authorize":
+        scope = body.get("scope")
+        return dict(
+            await client.start_device_authorization(scope=scope if isinstance(scope, str) else None)
+        )
+    if name == "device_poll":
+        device_code = body.get("device_code")
+        if not isinstance(device_code, str):
+            raise UnsupportedConfigurationError("device_poll needs a device_code")
+        interval = _as_int(body.get("interval"))
+        await client.poll_device_token(device_code, interval=interval)
         return await _token_response(session)
     if name == "revoke":
         hint: Literal["access_token", "refresh_token"] = (

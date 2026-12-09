@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from ada_url import URL
 
+from tests._fake_auth_server import signed_jwt
 from udibo.oauth2 import AuthenticationContext, Secret, User
 from udibo.oauth2.bff import (
     BffCookieOptions,
@@ -342,21 +343,15 @@ class TestASignInInABrowserThatHoldsASession:
         earlier = await opened(fixture, app)
         now = int(fixture.clock.now().timestamp())
 
-        def segment(value: object) -> str:
-            return base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
-
-        stale = (
-            f"{segment({'alg': 'ES256'})}."
-            + segment(
-                {
-                    "iss": ISSUER,
-                    "sub": TEST_USER.id,
-                    "aud": TEST_CLIENT.id,
-                    "exp": now + 3600,
-                    "auth_time": now - 3600,
-                }
-            )
-            + ".sig"
+        stale = signed_jwt(
+            {
+                "iss": ISSUER,
+                "sub": TEST_USER.id,
+                "aud": TEST_CLIENT.id,
+                "exp": now + 3600,
+                "iat": now,
+                "auth_time": now - 3600,
+            }
         )
         inner = LocalAuthServerTransport(fixture.server)
 

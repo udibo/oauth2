@@ -1,3 +1,9 @@
+## [0.119.1](https://github.com/udibo/oauth2/compare/0.119.0...0.119.1) (2026-12-09)
+
+### Bug Fixes
+
+* **url:** refuse a return_to naming the resolution host; client scenarios for fixed endpoints and device flow ([#959](https://github.com/udibo/oauth2/issues/959)) ([b221b3f](https://github.com/udibo/oauth2/commit/b221b3f81400c5475393ad99ffcfe4af8e553189))
+
 ## [0.119.0](https://github.com/udibo/oauth2/compare/0.118.0...0.119.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES

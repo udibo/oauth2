@@ -15,6 +15,7 @@ from tests._fake_auth_server import (
     END_SESSION_URL,
     INTROSPECT_URL,
     ISSUER,
+    JWKS_URL,
     NOW,
     REDIRECT_URI,
     REVOKE_URL,
@@ -25,6 +26,7 @@ from tests._fake_auth_server import (
     form_of,
     json_response,
     query_of,
+    signed_jwt,
     unsigned_jwt,
 )
 from udibo.oauth2 import (
@@ -64,7 +66,10 @@ ENDPOINTS = AuthorizationServerEndpoints(
     introspection=INTROSPECT_URL,
     device_authorization=DEVICE_URL,
     user_info=USERINFO_URL,
+    jwks=JWKS_URL,
 )
+
+ID_TOKEN_REFUSED = "returned an id_token that did not verify"
 
 
 def make_client(server: FakeAuthServer, **options: Any) -> DirectClient:
@@ -73,6 +78,14 @@ def make_client(server: FakeAuthServer, **options: Any) -> DirectClient:
         options.setdefault("client_secret", server.client_secret)
     if "issuer" not in options:
         options.setdefault("endpoints", ENDPOINTS)
+        endpoints = options["endpoints"]
+        if endpoints is not None and (
+            endpoints.jwks is not None
+            or "id_token_keys" in options
+            or endpoints.authorization is not None
+            or endpoints.device_authorization is not None
+        ):
+            options.setdefault("expected_issuer", ISSUER)
     options.setdefault("redirect_uri", REDIRECT_URI)
     options.setdefault("auth_request_storage", MemoryAuthRequestStorage())
     options.setdefault("refresh_token_storage", MemoryRefreshTokenStorage())
@@ -229,6 +242,7 @@ async def test_drops_client_owned_names_from_the_endpoint_query() -> None:
     endpoints = AuthorizationServerEndpoints(
         authorization=f"{AUTHORIZE_URL}?state=evil&Redirect_Uri=x&keep=1&scope=admin",
         token=TOKEN_URL,
+        jwks=JWKS_URL,
     )
     client = make_client(FakeAuthServer(), endpoints=endpoints)
     redirect = await client.login()
@@ -415,7 +429,9 @@ async def test_exchange_result_carries_the_record() -> None:
 
 async def test_refuses_sign_in_without_auth_request_storage() -> None:
     server = FakeAuthServer()
-    client = DirectClient(client_id="app", endpoints=ENDPOINTS, transport=server)
+    client = DirectClient(
+        client_id="app", endpoints=ENDPOINTS, expected_issuer=ISSUER, transport=server
+    )
     with pytest.raises(TypeError, match="auth_request_storage"):
         await client.login()
     with pytest.raises(TypeError, match="auth_request_storage"):
@@ -431,6 +447,7 @@ async def test_signs_in_with_per_call_storage() -> None:
     client = DirectClient(
         client_id="app",
         endpoints=ENDPOINTS,
+        expected_issuer=ISSUER,
         redirect_uri=REDIRECT_URI,
         transport=server,
         clock=ManualClock(NOW),
@@ -449,6 +466,7 @@ async def test_refuses_callback_without_refresh_token_storage_leaving_the_reques
     client = DirectClient(
         client_id="app",
         endpoints=ENDPOINTS,
+        expected_issuer=ISSUER,
         redirect_uri=REDIRECT_URI,
         auth_request_storage=storage,
         transport=server,
@@ -461,7 +479,9 @@ async def test_refuses_callback_without_refresh_token_storage_leaving_the_reques
 
 async def test_refuses_device_flow_without_refresh_token_storage() -> None:
     server = FakeAuthServer()
-    client = DirectClient(client_id="app", endpoints=ENDPOINTS, transport=server)
+    client = DirectClient(
+        client_id="app", endpoints=ENDPOINTS, expected_issuer=ISSUER, transport=server
+    )
     with pytest.raises(TypeError, match="refresh_token_storage"):
         await client.start_device_authorization()
     with pytest.raises(TypeError, match="refresh_token_storage"):
@@ -472,7 +492,10 @@ async def test_refuses_device_flow_without_refresh_token_storage() -> None:
 async def test_client_credentials_needs_neither_storage() -> None:
     server = FakeAuthServer(client_secret="s3cret")
     client = DirectClient(
-        client_id="app", client_secret="s3cret", endpoints=ENDPOINTS, transport=server
+        client_id="app",
+        client_secret="s3cret",
+        endpoints=AuthorizationServerEndpoints(token=TOKEN_URL),
+        transport=server,
     )
     tokens = await client.get_client_credentials_token(scope="read")
     assert tokens.scope == "read"
@@ -1195,12 +1218,16 @@ async def test_refuses_an_html_userinfo_response() -> None:
 @pytest.mark.parametrize(
     ("claims", "problem"),
     [
-        ({"iss": "https://evil.example"}, "iss is not the issuer"),
-        ({"aud": "other"}, "aud does not include"),
-        ({"aud": ["other", "app"]}, None),
-        ({"exp": int(NOW.timestamp()) - 120}, "has expired"),
+        ({"iss": "https://evil.example"}, 'id_token "iss" is'),
+        ({"aud": "other"}, 'id_token "aud"'),
+        ({"aud": ["other", "app"]}, 'id_token "azp"'),
+        ({"aud": ["other", "app"], "azp": "app"}, None),
+        ({"exp": int(NOW.timestamp()) - 120}, "expired"),
         ({"exp": int(NOW.timestamp()) - 119}, None),
-        ({"exp": None}, "has expired"),
+        ({"exp": None}, "expired"),
+        ({"iat": None}, '"iat" (null)'),
+        ({"iat": int(NOW.timestamp()) + 121}, '"iat"'),
+        ({"nbf": int(NOW.timestamp()) + 121}, '"nbf"'),
     ],
 )
 async def test_checks_id_token_claims(claims: dict[str, Any], problem: str | None) -> None:
@@ -1209,13 +1236,18 @@ async def test_checks_id_token_claims(claims: dict[str, Any], problem: str | Non
     if problem is None:
         await sign_in(client, server)
         return
-    with pytest.raises(ServerError, match=problem):
+    with pytest.raises(ServerError, match=ID_TOKEN_REFUSED) as caught:
         await sign_in(client, server)
+    assert problem in str(caught.value.__cause__)
 
 
 @pytest.mark.parametrize(
     ("claims", "problem"),
-    [({"aud": "other"}, "aud does not include"), ({"iss": "https://evil.example"}, "iss")],
+    [
+        ({"aud": "other"}, '"aud"'),
+        ({"iss": "https://evil.example"}, '"iss"'),
+        ({"sub": "someone-else"}, 'keep the original "iss" and "sub"'),
+    ],
 )
 async def test_refresh_refuses_a_bad_id_token_and_keeps_the_old_tokens(
     claims: dict[str, Any], problem: str
@@ -1225,8 +1257,9 @@ async def test_refresh_refuses_a_bad_id_token_and_keeps_the_old_tokens(
     client = make_client(server, issuer=ISSUER, token_storage=tokens)
     before = await sign_in(client, server)
     server.id_token_claims = {"sub": "u", **claims}
-    with pytest.raises(ServerError, match=problem):
+    with pytest.raises(ServerError, match=ID_TOKEN_REFUSED) as caught:
         await client.refresh()
+    assert problem in str(caught.value.__cause__)
     stored = await tokens.get()
     assert stored is not None
     assert stored.access_token.expose() == before.access_token.expose()
@@ -1235,10 +1268,11 @@ async def test_refresh_refuses_a_bad_id_token_and_keeps_the_old_tokens(
 async def test_refresh_at_an_origin_still_checks_the_id_token_issuer() -> None:
     server = FakeAuthServer(id_token_claims={"sub": "u", "iss": "https://evil.example"})
     client = make_client(server, issuer=ISSUER)
-    with pytest.raises(ServerError, match="iss"):
+    with pytest.raises(ServerError, match=ID_TOKEN_REFUSED) as caught:
         await client.exchange_refresh_token(
             server.mint_refresh_token(), origin="https://tenant.example.com"
         )
+    assert '"iss"' in str(caught.value.__cause__)
 
 
 async def test_id_token_must_be_a_jwt() -> None:
@@ -1248,20 +1282,22 @@ async def test_id_token_must_be_a_jwt() -> None:
         json_response(200, {"access_token": "a", "token_type": "Bearer", "id_token": None}),
     )
     client = make_client(server)
-    with pytest.raises(ServerError, match="not a JWT"):
+    with pytest.raises(ServerError, match=ID_TOKEN_REFUSED) as caught:
         await client.exchange_refresh_token("r")
+    assert "not a string" in str(caught.value.__cause__)
 
 
 async def test_id_token_missing_exp_has_expired() -> None:
     server = FakeAuthServer()
-    token = unsigned_jwt({"iss": ISSUER, "aud": "app"})
+    token = signed_jwt({"iss": ISSUER, "aud": "app", "iat": int(NOW.timestamp())})
     server.override(
         "/token",
         json_response(200, {"access_token": "a", "token_type": "Bearer", "id_token": token}),
     )
     client = make_client(server, issuer=ISSUER)
-    with pytest.raises(ServerError, match="expired"):
+    with pytest.raises(ServerError, match=ID_TOKEN_REFUSED) as caught:
         await client.exchange_refresh_token("r")
+    assert "expired" in str(caught.value.__cause__)
 
 
 # Logout --------------------------------------------------------------------------
@@ -1903,7 +1939,7 @@ async def test_without_issuer_the_iss_is_not_checked() -> None:
 
 
 async def test_owned_transport_is_closed_and_refused_after() -> None:
-    client = DirectClient(client_id="app", endpoints=ENDPOINTS)
+    client = DirectClient(client_id="app", endpoints=ENDPOINTS, expected_issuer=ISSUER)
     async with client:
         assert client._http() is client._http()  # pyright: ignore[reportPrivateUsage]
     with pytest.raises(RuntimeError, match="closed"):

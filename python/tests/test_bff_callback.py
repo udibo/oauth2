@@ -9,7 +9,6 @@ the max_age was recorded" is one built without them, which leaves
 
 from __future__ import annotations
 
-import base64
 import json
 from collections.abc import Callable
 from dataclasses import replace
@@ -18,6 +17,7 @@ from typing import Any
 import pytest
 from ada_url import URL, URLSearchParams
 
+from tests._fake_auth_server import signed_jwt
 from udibo.oauth2 import AuthenticationContext, User
 from udibo.oauth2.bff import (
     Bff,
@@ -224,10 +224,6 @@ class TestCallbackHandler:
         assert cookie_value(response, "oauth2_session") is None
 
 
-def _segment(value: object) -> str:
-    return base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
-
-
 def _max_age_as_text(record: AuthRequestRecord) -> AuthRequestRecord:
     return replace(record, max_age=str(record.max_age))  # type: ignore[arg-type]
 
@@ -270,9 +266,10 @@ class AuthTimeHelpers:
             "sub": TEST_USER.id,
             "aud": TEST_CLIENT.id,
             "exp": self.now(fixture) + 3600,
+            "iat": self.now(fixture),
             **claims,
         }
-        return f"{_segment({'alg': 'ES256'})}.{_segment(payload)}.sig"
+        return signed_jwt(payload)
 
     def id_token_bff(self, fixture: Fixture, id_token: str | None, **extra: Any) -> Bff:
         transport = IdTokenTransport(LocalAuthServerTransport(fixture.server), id_token)
