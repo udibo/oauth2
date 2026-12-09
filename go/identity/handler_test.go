@@ -41,8 +41,11 @@ func (a *passwordAccounts) RequestPasswordReset(_ context.Context, email string)
 	}
 	return nil
 }
-func (*passwordAccounts) ResetPassword(_ context.Context, token, password string) (bool, error) {
-	return token == "issued" && password != "", nil
+func (*passwordAccounts) ResetPassword(_ context.Context, token, password string) (string, error) {
+	if token == "issued" && password != "" {
+		return "user", nil
+	}
+	return "", nil
 }
 func (a *passwordAccounts) VerifyEmail(_ context.Context, token, session string) (identity.VerifyEmailResult, error) {
 	switch {

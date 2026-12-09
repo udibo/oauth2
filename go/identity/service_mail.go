@@ -164,47 +164,48 @@ func issuedEmail(r *TokenFlowRecord) (string, bool) {
 	return address, err == nil && strings.TrimSpace(address) != ""
 }
 
-// ResetPassword spends a reset token and sets the new password. It reports
-// false when the token is invalid, expired or spent.
-func (s *Service[P, U]) ResetPassword(ctx context.Context, token, password string) (done bool, failure error) {
+// ResetPassword spends a reset token and sets the new password, returning the
+// ID of the account whose password changed. It returns "" when the token is
+// invalid, expired or spent.
+func (s *Service[P, U]) ResetPassword(ctx context.Context, token, password string) (userID string, failure error) {
 	m, err := s.mail()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if err = s.o.Policy.Require(ctx, password); err != nil {
-		return false, err
+		return "", err
 	}
 	event := IdentityEvent{Kind: "password_reset.failed", Reason: "invalid_token"}
 	defer func() {
-		if done || event.UserID != "" || failure == nil {
+		if userID != "" || event.UserID != "" || failure == nil {
 			s.emit(ctx, event)
 		}
 	}()
 	status, r, err := m.Tokens.Inspect(ctx, PurposePasswordReset, token)
 	if err != nil || status != TokenValid {
-		return false, err
+		return "", err
 	}
 	address, ok := issuedEmail(r)
 	if !ok {
-		return false, nil
+		return "", nil
 	}
 	u, found, err := s.o.Users.FindByEmail(ctx, address)
 	if err != nil || !found || u.UserID() != r.Subject {
-		return false, err
+		return "", err
 	}
 	spent, err := m.Tokens.Consume(ctx, PurposePasswordReset, token)
 	if err != nil || spent == nil {
-		return false, err
+		return "", err
 	}
 	event.UserID = r.Subject
 	event.Reason = "credential_write_failed"
 	next, err := s.o.Passwords.Hash(ctx, password)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	event.SessionsRevoked, err = s.o.Users.ResetCredential(ctx, r.Subject, next)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	_ = m.Tokens.Store.DeleteBySubject(ctx, PurposeSignIn, r.Subject)
 	if m.OTP != nil {
@@ -214,19 +215,22 @@ func (s *Service[P, U]) ResetPassword(ctx context.Context, token, password strin
 		event.Reason = "session_revocation_failed"
 		n, err := m.RevokeSessions(ctx, r.Subject)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		event.SessionsRevoked += n
 	}
 	if s.o.Lockout != nil {
 		event.Reason = "lockout_reset_failed"
 		if err = s.o.Lockout.Reset(ctx, r.Subject); err != nil {
-			return false, err
+			return "", err
 		}
 	}
 	event.Kind = "password_reset.completed"
 	event.Reason = ""
-	return true, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return r.Subject, nil
 }
 
 // RequestEmailVerification sends a link to a stored address. The caller

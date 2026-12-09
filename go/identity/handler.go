@@ -20,7 +20,8 @@ import (
 // PasswordAccounts connects the browser routes to the application's account
 // and delivery services. Return a stable nonempty user ID on authentication,
 // or an empty ID for rejected sign-in. Reset requests must reveal nothing about
-// whether the account exists. ResetPassword must consume its token atomically.
+// whether the account exists. ResetPassword must consume its token atomically
+// and return the reset account's ID, or "" for a refused token.
 // VerifyEmail must validate purpose, expiry and session ownership before
 // atomically spending its token, answering a refused link with its status.
 // SignUp receives every submitted field except password, straight from the
@@ -30,7 +31,7 @@ type PasswordAccounts interface {
 	SignUp(ctx context.Context, password string, profile map[string]json.RawMessage) (string, error)
 	SignIn(ctx context.Context, identifier, password string) (string, error)
 	RequestPasswordReset(ctx context.Context, email string) error
-	ResetPassword(ctx context.Context, token, password string) (bool, error)
+	ResetPassword(ctx context.Context, token, password string) (string, error)
 	VerifyEmail(ctx context.Context, token, sessionUserID string) (VerifyEmailResult, error)
 }
 
@@ -260,9 +261,9 @@ func NewHandler(accounts PasswordAccounts, o HandlerOptions) (http.Handler, erro
 		case "/password/reset-request":
 			err = accounts.RequestPasswordReset(ctx, input["email"])
 		case "/password/reset":
-			var ok bool
-			ok, err = accounts.ResetPassword(ctx, input["token"], input["password"])
-			if err == nil && !ok {
+			var id string
+			id, err = accounts.ResetPassword(ctx, input["token"], input["password"])
+			if err == nil && id == "" {
 				accountFailure(w, 400, "invalid_token")
 				return
 			}

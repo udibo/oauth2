@@ -73,11 +73,11 @@ func TestIdentityPasswordService(t *testing.T) {
 		t.Fatal("delivery", err)
 	}
 	reset := message.Token
-	if ok, err := s.ResetPassword(ctx, reset.Expose(), "weak"); ok || err == nil {
+	if got, err := s.ResetPassword(ctx, reset.Expose(), "weak"); got != "" || err == nil {
 		t.Fatal("weak reset password", err)
 	}
 	f.SetEmail(id, "updated@example.invalid")
-	if ok, err := s.ResetPassword(ctx, reset.Expose(), "new password"); ok || err != nil {
+	if got, err := s.ResetPassword(ctx, reset.Expose(), "new password"); got != "" || err != nil {
 		t.Fatal("address mismatch", err)
 	}
 	f.SetEmail(id, p.Email)
@@ -86,11 +86,14 @@ func TestIdentityPasswordService(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			ok, err := s.ResetPassword(ctx, reset.Expose(), "new password")
+			got, err := s.ResetPassword(ctx, reset.Expose(), "new password")
 			if err != nil {
 				t.Error(err)
 			}
-			if ok {
+			if got != "" {
+				if got != id {
+					t.Error("reset answered another account", got)
+				}
 				wins.Add(1)
 			}
 		})
@@ -290,7 +293,7 @@ func TestIdentityMailFailure(t *testing.T) {
 	if err := s.RequestPasswordReset(t.Context(), p.Email); err != nil || issued == "" {
 		t.Fatal("delivery revealed account", err)
 	}
-	if ok, err := s.ResetPassword(t.Context(), issued, "valid password"); ok || err != nil {
+	if got, err := s.ResetPassword(t.Context(), issued, "valid password"); got != "" || err != nil {
 		t.Fatal("undelivered reset survived", err)
 	}
 }
@@ -457,7 +460,7 @@ func TestAccountLifecycleObserver(t *testing.T) {
 	if err := s.RequestPasswordReset(ctx, p.Email); err != nil || !last("delivery.failed").Invalidated {
 		t.Fatal(err, events)
 	}
-	if ok, err := s.ResetPassword(ctx, delivered.Token.Expose(), "valid password"); err != nil || ok || last("password_reset.failed").Reason != "invalid_token" {
+	if got, err := s.ResetPassword(ctx, delivered.Token.Expose(), "valid password"); err != nil || got != "" || last("password_reset.failed").Reason != "invalid_token" {
 		t.Fatal(err, events)
 	}
 	sendFails = false
