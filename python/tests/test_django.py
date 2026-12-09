@@ -46,6 +46,7 @@ from udibo.oauth2.django import (
     endpoint_view,
     from_django_request,
     get_context,
+    identity_urls,
     protect,
     require,
     to_django_response,
@@ -715,3 +716,89 @@ async def test_serves_one_endpoint_at_a_path_of_its_own() -> None:
         endpoint_view(test.server, "token")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="throw_on_error"):
         endpoint_view(create_test_server(throw_on_error=True).server, Endpoint.TOKEN)
+
+
+# Identity routes ------------------------------------------------------------------
+
+
+def _identity_routes(**options: Any) -> Any:
+    from tests._identity_service import (  # noqa: PLC0415 - only these tests need it
+        MemoryUserStore,
+        service_without_floor,
+        tokens_for,
+    )
+    from udibo.oauth2.identity.routes import IdentityRoutes  # noqa: PLC0415
+
+    seen: list[object] = []
+
+    async def signed_in(request: Request, user: Any, action: Any) -> Response:
+        seen.append(request.extensions["django.request"])
+        return Response(
+            status=200,
+            headers=(("content-type", "application/json"),),
+            body=json.dumps({"user": user.id, "action": action}).encode(),
+        )
+
+    service = service_without_floor(users=MemoryUserStore(), tokens=tokens_for())
+    options.setdefault("prefix", "/auth")
+    return IdentityRoutes(service, on_authenticated=signed_in, **options), seen
+
+
+SIGN_UP = json.dumps({"password": "hunter2hunter2", "email": "a@b.co"})
+
+
+async def test_serves_the_identity_routes() -> None:
+    routes, seen = _identity_routes()
+    with _django.urls(identity_urls(routes)):
+        client = AsyncClient()
+        signed = await client.post("/auth/signup", SIGN_UP, content_type="application/json")
+        assert signed.status_code == 200
+        assert json.loads(signed.content) == {"user": "u1", "action": "signUp"}
+        assert isinstance(seen[0], HttpRequest)
+        cross = await client.post(
+            "/auth/signin",
+            SIGN_UP,
+            content_type="application/json",
+            headers={"sec-fetch-site": "cross-site", "origin": "https://evil.example"},
+        )
+        assert (cross.status_code, json.loads(cross.content)) == (
+            403,
+            {"error": "forbidden_origin"},
+        )
+        assert (await client.get("/auth/signup")).status_code == 404
+        assert (
+            await client.post("/auth/email/verify", "{}", content_type="application/json")
+        ).status_code == 404
+
+
+def test_serves_the_identity_routes_under_wsgi() -> None:
+    routes, _ = _identity_routes(max_body_bytes=64)
+    with _django.urls(identity_urls(routes)):
+        client = Client()
+        signed = client.post("/auth/signup", SIGN_UP, content_type="application/json")
+        assert signed.status_code == 200
+        big = client.post(
+            "/auth/signin", json.dumps({"pad": "a" * 100}), content_type="application/json"
+        )
+        assert (big.status_code, json.loads(big.content)) == (413, {"error": "invalid_request"})
+        bad_host = client.post(
+            "/auth/signin", SIGN_UP, content_type="application/json", HTTP_HOST="a b"
+        )
+        assert bad_host.status_code == 400
+    with pytest.raises(TypeError, match="LoopRunner"):
+        identity_urls(routes, runner=object())  # type: ignore[arg-type]
+
+
+def test_the_identity_views_skip_djangos_csrf_middleware() -> None:
+    routes, _ = _identity_routes()
+    with _django.urls(identity_urls(routes)):
+        client = Client(enforce_csrf_checks=True)
+        signed = client.post("/auth/signup", SIGN_UP, content_type="application/json")
+        assert signed.status_code == 200
+        cross = client.post(
+            "/auth/signin",
+            SIGN_UP,
+            content_type="application/json",
+            headers={"origin": "https://evil.example"},
+        )
+        assert cross.status_code == 403

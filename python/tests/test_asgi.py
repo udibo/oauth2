@@ -269,3 +269,66 @@ async def test_app_round_trips_repeated_request_headers() -> None:
 
     await AsgiApp(handler)(_scope(), wire.receive, wire.send)
     assert seen == [("a=1", "b=2")]
+
+
+def _with_length(*values: bytes) -> Scope:
+    headers = [(b"host", b"login.example.com")]
+    headers += [(b"content-length", value) for value in values]
+    return _scope(headers=headers)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        (b"11",),
+        (b"9" * 5000,),
+        (b"0" * 5000 + b"11",),
+        (b"5", b"11"),
+        (b"100",),
+    ],
+)
+async def test_refuses_a_declared_length_past_the_limit_before_reading(
+    values: tuple[bytes, ...],
+) -> None:
+    wire = _Wire(b"x")
+    await AsgiApp(_echo, max_body_bytes=10)(_with_length(*values), wire.receive, wire.send)
+    assert wire.sent[0]["status"] == 413
+    assert len(wire.incoming) == 1  # nothing was read
+
+
+@pytest.mark.parametrize(
+    "values", [(b"10",), (b"0" * 5000 + b"9",), (b"x11",), (b"-11",), (b" 11",)]
+)
+async def test_reads_a_body_whose_declared_length_is_within_or_unreadable(
+    values: tuple[bytes, ...],
+) -> None:
+    wire = _Wire(b"hi")
+    await AsgiApp(_echo, max_body_bytes=10)(_with_length(*values), wire.receive, wire.send)
+    assert wire.sent[0]["status"] == 201
+
+
+async def test_answers_a_body_past_the_limit_with_the_given_response() -> None:
+    too_large = Response(status=413, body=b"custom")
+    for limit_scope in (_with_length(b"99"), _scope()):
+        wire = _Wire(b"x" * 20)
+        await AsgiApp(_echo, max_body_bytes=10, too_large=too_large)(
+            limit_scope, wire.receive, wire.send
+        )
+        assert wire.sent[1]["body"] == b"custom"
+        downstream, wire = _Downstream(), _Wire(b"x" * 20)
+        middleware = AsgiMiddleware(
+            downstream, _only_token, claims=lambda _: True, max_body_bytes=10, too_large=too_large
+        )
+        await middleware(limit_scope, wire.receive, wire.send)
+        assert wire.sent[1]["body"] == b"custom"
+        assert downstream.calls == 0
+
+
+async def test_middleware_passes_an_unclaimed_path_whatever_its_declared_length() -> None:
+    downstream, wire = _Downstream(), _Wire(b"take")
+    scope = _with_length(b"9" * 5000)
+    scope.update(path="/other", raw_path=b"/other")
+    await AsgiMiddleware(
+        downstream, _only_token, claims=lambda p: p == "/token", max_body_bytes=10
+    )(scope, wire.receive, wire.send)
+    assert downstream.bodies == [b"take"]

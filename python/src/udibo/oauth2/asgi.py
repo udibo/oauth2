@@ -118,6 +118,18 @@ def _url(scope: Scope) -> str:
     return url
 
 
+def _refuse_declared_length(scope: Scope, limit: int) -> None:
+    """Refuse a ``Content-Length`` past ``limit`` before reading any of the body."""
+    bound = str(limit).encode()
+    for name, value in scope.get("headers", ()):
+        if name.lower() != b"content-length" or not value.isdigit():
+            continue
+        # Compared as digit strings: int() refuses more than 4300 digits.
+        digits = value.lstrip(b"0") or b"0"
+        if len(digits) > len(bound) or (len(digits) == len(bound) and digits > bound):
+            raise RequestBodyTooLargeError(limit)
+
+
 async def _read_body(receive: Receive, limit: int) -> bytes:
     body = bytearray()
     while True:
@@ -193,12 +205,17 @@ async def _lifespan(receive: Receive, send: Send) -> None:
 
 
 async def _serve(
-    handler: OptionalHandler, scope: Scope, receive: Receive, send: Send, limit: int
+    handler: OptionalHandler,
+    scope: Scope,
+    receive: Receive,
+    limit: int,
+    too_large: Response,
 ) -> tuple[Response | None, bytes]:
     try:
+        _refuse_declared_length(scope, limit)
         request = await request_from_asgi(scope, receive, max_body_bytes=limit)
     except RequestBodyTooLargeError:
-        return _TOO_LARGE, b""
+        return too_large, b""
     except MalformedRequestError:
         return _BAD_REQUEST, b""
     return await handler(request), request.body
@@ -210,14 +227,24 @@ class AsgiApp:
     Lifespan events are acknowledged; other scope types are refused.
     """
 
-    __slots__ = ("_handler", "_max_body_bytes")
+    __slots__ = ("_handler", "_max_body_bytes", "_too_large")
 
     def __init__(
-        self, handler: Handler, *, max_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES
+        self,
+        handler: Handler,
+        *,
+        max_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES,
+        too_large: Response = _TOO_LARGE,
     ) -> None:
-        """Serve ``handler``, reading request bodies up to ``max_body_bytes`` (larger get 413)."""
+        """Serve ``handler``, reading request bodies up to ``max_body_bytes``.
+
+        A larger body, or a ``Content-Length`` past the limit (refused before any
+        of the body is read), is answered with ``too_large``, a plain-text
+        ``413`` by default.
+        """
         self._handler = handler
         self._max_body_bytes = max_body_bytes
+        self._too_large = too_large
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Handle one ASGI connection.
@@ -232,7 +259,9 @@ class AsgiApp:
         if scope["type"] != "http":
             raise ValueError(f"AsgiApp does not serve {scope['type']!r} connections")
         try:
-            response, _ = await _serve(self._handler, scope, receive, send, self._max_body_bytes)
+            response, _ = await _serve(
+                self._handler, scope, receive, self._max_body_bytes, self._too_large
+            )
         except _Disconnected:
             return
         assert response is not None
@@ -255,7 +284,7 @@ class AsgiMiddleware:
     answered 400 or 413 and never reaches ``app``.
     """
 
-    __slots__ = ("_app", "_claims", "_handler", "_max_body_bytes")
+    __slots__ = ("_app", "_claims", "_handler", "_max_body_bytes", "_too_large")
 
     def __init__(
         self,
@@ -264,12 +293,18 @@ class AsgiMiddleware:
         *,
         claims: Callable[[str], bool],
         max_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES,
+        too_large: Response = _TOO_LARGE,
     ) -> None:
-        """Put ``handler`` in front of ``app`` for the paths ``claims`` accepts."""
+        """Put ``handler`` in front of ``app`` for the paths ``claims`` accepts.
+
+        A claimed body or ``Content-Length`` past ``max_body_bytes`` is answered with ``too_large``,
+        a plain-text ``413`` by default.
+        """
         self._app = app
         self._handler = handler
         self._claims = claims
         self._max_body_bytes = max_body_bytes
+        self._too_large = too_large
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Handle one ASGI connection."""
@@ -277,7 +312,9 @@ class AsgiMiddleware:
             await self._app(scope, receive, send)
             return
         try:
-            response, body = await _serve(self._handler, scope, receive, send, self._max_body_bytes)
+            response, body = await _serve(
+                self._handler, scope, receive, self._max_body_bytes, self._too_large
+            )
         except _Disconnected:
             return
         if response is not None:

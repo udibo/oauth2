@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 846 public TypeScript exports, grouped by import path: 688 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 846 public TypeScript exports, grouped by import path: 692 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -670,10 +670,10 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `HonoIdentityPaths` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoIdentityCsrfOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoIdentityOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `honoIdentityRoutes` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `HonoIdentityPaths` | `udibo.oauth2.identity.routes.IdentityPaths` | Available |
+| `HonoIdentityCsrfOptions` | `udibo.oauth2.identity.routes.IdentityCsrfOptions` | Available |
+| `HonoIdentityOptions` | keyword arguments of `udibo.oauth2.identity.routes.IdentityRoutes` | Available |
+| `honoIdentityRoutes` | `udibo.oauth2.identity.routes.IdentityRoutes` (serve with `IdentityRoutes.handle`, `IdentityRoutes.asgi`, `udibo.oauth2.django.identity_urls` or `udibo.oauth2.flask.identity_blueprint`) | Available |
 
 ## `@udibo/oauth2/hono/log`
 

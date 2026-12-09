@@ -35,6 +35,7 @@ from udibo.oauth2.flask import (
     endpoint_view,
     from_flask_request,
     get_context,
+    identity_blueprint,
     protect,
     require,
     to_flask_response,
@@ -678,3 +679,58 @@ def test_every_view_refuses_a_request_it_cannot_read() -> None:
     assert b"invalid_request" in refused.data
     big = client.post("/auth/session", data=b"x" * (bff.max_body_bytes + 1))
     assert big.status_code == 413
+
+
+# Identity routes ------------------------------------------------------------------
+
+
+def test_serves_the_identity_routes() -> None:
+    from tests._identity_service import (  # noqa: PLC0415 - only this test needs it
+        MemoryUserStore,
+        service_without_floor,
+        tokens_for,
+    )
+    from udibo.oauth2.identity.routes import IdentityRoutes  # noqa: PLC0415
+
+    seen: list[object] = []
+
+    async def signed_in(converted: Request, user: Any, action: Any) -> Response:
+        seen.append(converted.extensions["flask.request"])
+        return Response(
+            status=200,
+            headers=(("content-type", "application/json"),),
+            body=json.dumps({"user": user.id, "action": action}).encode(),
+        )
+
+    service = service_without_floor(users=MemoryUserStore(), tokens=tokens_for())
+    routes = IdentityRoutes(service, on_authenticated=signed_in, prefix="/auth", max_body_bytes=64)
+    app = _app()
+    app.register_blueprint(identity_blueprint(routes))
+    client = app.test_client()
+    body = json.dumps({"password": "hunter2hunter2", "email": "a@b.co"})
+    signed = client.post("/auth/signup", data=body, content_type="application/json")
+    assert signed.status_code == 200
+    assert signed.json == {"user": "u1", "action": "signUp"}
+    assert len(seen) == 1
+    cross = client.post(
+        "/auth/signin",
+        data=body,
+        content_type="application/json",
+        headers={"sec-fetch-site": "cross-site"},
+    )
+    assert (cross.status_code, cross.json) == (403, {"error": "forbidden_origin"})
+    foreign = client.post(
+        "/auth/signin",
+        data=body,
+        content_type="application/json",
+        headers={"origin": "https://evil.example"},
+    )
+    assert foreign.status_code == 403
+    big = client.post(
+        "/auth/signin", data=json.dumps({"pad": "a" * 100}), content_type="application/json"
+    )
+    assert (big.status_code, big.json) == (413, {"error": "invalid_request"})
+    assert client.get("/auth/signup").status_code == 404
+    assert client.post("/auth/email/verify").status_code == 404
+    with pytest.raises(TypeError, match="LoopRunner"):
+        identity_blueprint(routes, runner=object())  # type: ignore[arg-type]
