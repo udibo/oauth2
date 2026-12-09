@@ -32,6 +32,7 @@ function check(overrides: Partial<IdTokenClaimsInput> = {}): void {
       aud: clientId,
       sub: "user-1",
       exp: NOW_SECONDS + 600,
+      iat: NOW_SECONDS,
       ...claims,
     },
   });
@@ -243,6 +244,7 @@ describe("assertIdTokenClaims", () => {
               aud: clientId,
               azp: "another-client",
               exp: NOW_SECONDS + 600,
+              iat: NOW_SECONDS,
             },
           }),
         ExternalAuthError,

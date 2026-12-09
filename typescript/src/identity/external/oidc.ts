@@ -100,10 +100,16 @@ export interface OidcProviderOptions {
  * always on. The profile is built from the id_token claims, merged with the
  * UserInfo response when the provider advertises a `userinfo_endpoint`.
  * UserInfo values override id_token claims of the same name, except the
- * id_token's protocol claims (`iss`, `sub`, `aud`, `nonce`, times). `email`
- * and `email_verified` come from one source as a pair: when UserInfo gives an
- * address, the profile uses it and it is verified only if UserInfo itself says
- * `email_verified: true`; otherwise the id_token's pair stands. A UserInfo
+ * id_token's protocol claims (`iss`, `sub`, `aud`, `nonce`, times, hashes,
+ * `jti`, `cnf` and the rest of rule `external-userinfo-merge` in
+ * `spec/identity.yaml`); members named `__proto__`, `constructor` or
+ * `prototype` are dropped. `email`
+ * and `email_verified` come from one source as a pair: when UserInfo gives a
+ * different address, the profile uses it and it is verified only if UserInfo
+ * itself says `email_verified: true`. When UserInfo repeats the id_token's
+ * address, its own `email_verified` wins if it has one, and otherwise the
+ * signed id_token's flag stands. A missing or empty UserInfo address leaves
+ * the id_token's pair. A UserInfo
  * response whose `sub` differs from the id_token `sub` (OIDC Core §5.3.2)
  * refuses the sign-in with `provider_error`; an unreachable or failing
  * UserInfo endpoint is non-fatal, and the profile then comes from the
@@ -422,12 +428,19 @@ const ID_TOKEN_CLAIMS = [
   "amr",
   "sid",
   "events",
+  "c_hash",
+  "s_hash",
+  "jti",
+  "cnf",
+  "sub_jwk",
 ];
+
+/** Member names UserInfo may not add to the profile's `raw` claims. */
+const PROTOTYPE_KEYS = ["__proto__", "constructor", "prototype"];
 
 /**
  * Merges UserInfo claims over the id_token's. `email` and `email_verified`
- * travel as a pair: when UserInfo gives an address, it is verified only if
- * UserInfo itself says so; otherwise the id_token's pair stands.
+ * travel as a pair (`external-email-pairing` in `spec/identity.yaml`).
  */
 function mergeUserInfo(
   claims: Record<string, unknown>,
@@ -438,15 +451,19 @@ function mergeUserInfo(
     Object.entries(userInfo).filter(
       ([key]) =>
         !ID_TOKEN_CLAIMS.includes(key) &&
+        !PROTOTYPE_KEYS.includes(key) &&
         key !== "email" &&
         key !== "email_verified",
     ),
   );
   const merged = { ...claims, ...extra };
-  if (typeof userInfo.email === "string") {
+  if (typeof userInfo.email === "string" && userInfo.email !== "") {
+    if (userInfo.email_verified !== undefined) {
+      merged.email_verified = userInfo.email_verified;
+    } else if (userInfo.email !== claims.email) {
+      delete merged.email_verified;
+    }
     merged.email = userInfo.email;
-    if (userInfo.email_verified === undefined) delete merged.email_verified;
-    else merged.email_verified = userInfo.email_verified;
   }
   return merged;
 }

@@ -560,7 +560,7 @@ type beforeKey struct{}
 // status; anything else is "unexpected".
 func errorAnswer(err error) map[string]any {
 	if e, ok := err.(*external.Error); ok {
-		return map[string]any{"code": string(e.Code)}
+		return map[string]any{"code": string(e.Code), "message": e.Message}
 	}
 	e, ok := err.(*identity.AccountError)
 	if !ok {

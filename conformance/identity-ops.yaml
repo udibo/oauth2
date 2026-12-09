@@ -12,6 +12,13 @@
 # `exact_events: true` marks a service-level op: every single-call step of it
 # must list its events as an array, so an extra or duplicated event fails.
 version: 1
+# Languages whose harness serves every op; no op may be pending in them.
+complete_languages: [typescript, rust, go, python]
+# The exact number of ops pending in each language, and of scenarios that
+# skip because they call one. Change the numbers in the same change as the
+# pending entries; they only ever go down. A port's tracking issue carries
+# its numbers, and a port is not at parity while either is above zero.
+pending_ceiling: {}
 ops:
   users.get:
     summary: >-
@@ -391,7 +398,7 @@ ops:
       typescript: [ExternalAuthFlow.start]
       rust: [ExternalAuthFlow::start]
       go: [Flow.Start]
-    pending: { python: "The Python port has no external sign-in connectors yet." }
+      python: [ExternalAuthFlow.start]
   external.finish:
     exact_events: true
     exact_upstream: true
@@ -406,7 +413,7 @@ ops:
       typescript: [ExternalAuthFlow.finish]
       rust: [ExternalAuthFlow::finish]
       go: [Flow.Finish]
-    pending: { python: "The Python port has no external sign-in connectors yet." }
+      python: [ExternalAuthFlow.finish]
   external.alter_transient:
     summary: >-
       Change fields of a stored transient, as an app's own storage could, and
@@ -415,8 +422,7 @@ ops:
       codeVerifier) to new values. Calls no library export.
     args: [transient, set]
     result: [transient]
-    exports: { typescript: [], rust: [], go: [] }
-    pending: { python: "The Python port has no external sign-in connectors yet." }
+    exports: { typescript: [], rust: [], go: [], python: [] }
 
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without
@@ -482,7 +488,8 @@ error_codes:
 # The external sign-in error codes, the same closed list in every language
 # (TypeScript ExternalAuthErrorCode, Rust ExternalAuthErrorCode, Go
 # external.ErrorCode). The library gives them no HTTP status, so an answer
-# carries `{ code }` alone. Faults cannot name them.
+# carries `{ code, message }`, the message as the library wrote it. Faults
+# cannot name them.
 external_error_codes:
   - configuration
   - provider_error

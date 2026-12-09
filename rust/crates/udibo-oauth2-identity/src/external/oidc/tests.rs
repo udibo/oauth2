@@ -79,6 +79,7 @@ impl TokenStub {
                 "aud": CLIENT_ID,
                 "sub": "sso-1",
                 "exp": now_seconds() + 3600,
+                "iat": now_seconds(),
                 "nonce": *seen.lock().unwrap(),
             });
             for (name, value) in claims.as_object().unwrap() {
@@ -582,6 +583,7 @@ mod google {
                     "iss": "https://accounts.google.com",
                     "aud": CLIENT_ID,
                     "exp": now_seconds() + 3600,
+                    "iat": now_seconds(),
                     "nonce": *seen.lock().unwrap(),
                 });
                 for (name, value) in claims.as_object().unwrap() {

@@ -510,7 +510,7 @@ impl OidcProvider {
 }
 
 /// The ID token's protocol claims, which UserInfo never overrides.
-const ID_TOKEN_CLAIMS: [&str; 14] = [
+const ID_TOKEN_CLAIMS: [&str; 19] = [
     "iss",
     "aud",
     "azp",
@@ -525,25 +525,39 @@ const ID_TOKEN_CLAIMS: [&str; 14] = [
     "amr",
     "sid",
     "events",
+    "c_hash",
+    "s_hash",
+    "jti",
+    "cnf",
+    "sub_jwk",
 ];
 
-/// Merges UserInfo over the ID token's claims, keeping the protocol claims,
-/// and moving `email` and `email_verified` together from UserInfo when it
-/// gives an address.
+/// Member names UserInfo may not add to the profile's `raw` claims.
+const PROTOTYPE_KEYS: [&str; 3] = ["__proto__", "constructor", "prototype"];
+
+/// Merges UserInfo over the ID token's claims, keeping the protocol claims.
+/// `email` and `email_verified` travel as a pair (`external-email-pairing` in
+/// `spec/identity.yaml`).
 fn merge_user_info(claims: &mut Map<String, Value>, mut info: Map<String, Value>) {
     let email = info.remove("email");
     let email_verified = info.remove("email_verified");
     for (name, value) in info {
-        if !ID_TOKEN_CLAIMS.contains(&name.as_str()) {
+        if !ID_TOKEN_CLAIMS.contains(&name.as_str()) && !PROTOTYPE_KEYS.contains(&name.as_str()) {
             claims.insert(name, value);
         }
     }
-    if let Some(email) = email.filter(Value::is_string) {
-        claims.insert("email".to_owned(), email);
+    if let Some(email) = email.filter(|email| email.as_str().is_some_and(|email| !email.is_empty()))
+    {
         match email_verified {
-            Some(verified) => claims.insert("email_verified".to_owned(), verified),
-            None => claims.remove("email_verified"),
-        };
+            Some(verified) => {
+                claims.insert("email_verified".to_owned(), verified);
+            }
+            None if claims.get("email") != Some(&email) => {
+                claims.remove("email_verified");
+            }
+            None => {}
+        }
+        claims.insert("email".to_owned(), email);
     }
 }
 
