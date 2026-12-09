@@ -4,6 +4,10 @@ plugins { application }
 dependencies {
     implementation(project(":core"))
     implementation(project(":testing"))
+    implementation(project(":servlet"))
+    // The server harness serves the servlet adapter from an embedded Tomcat (version from Boot's BOM).
+    implementation(platform(libs.spring.boot.dependencies))
+    implementation(libs.tomcat.embed.core)
 }
 
 application { mainClass = "com.udibo.oauth2.conformance.ClientHarness" }
