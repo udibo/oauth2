@@ -171,9 +171,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PasswordGrant` | PasswordGrant<C, U> (builder; Grant<C, U, PasswordGrantServices<C, U>>) | Available |
 | `PasswordGrantOptions` | PasswordGrant.Builder (allowRefreshToken, clock) | Available |
 | `PasswordGrantServices` | PasswordGrantServices (interface; PasswordGrantServices.of) | Available |
-| `DeviceAuthorizationGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DeviceAuthorizationGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DeviceAuthorizationGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `DeviceAuthorizationGrant` | DeviceAuthorizationGrant (builder; initiateDeviceAuthorization and token) | Available |
+| `DeviceAuthorizationGrantOptions` | DeviceAuthorizationGrant.Builder allowRefreshToken and clock | Available |
+| `DeviceAuthorizationGrantServices` | DeviceAuthorizationGrantServices (GrantServices with a DeviceCodeTokenStore and a DeviceAuthorizationService) | Available |
 | `TokenExchangeGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenExchangeContext` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `TokenExchangeEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
@@ -185,7 +185,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `CodeExchange` | CodeExchangeOutcome (sealed: Exchanged, Claimed, Refused); CodeExchange already names the DirectClient callback record | Available |
 | `defaultTokenPolicy` | DefaultTokenPolicy.create() or DefaultTokenPolicy.builder() | Available |
 | `DefaultTokenPolicyOptions` | DefaultTokenPolicy.Builder (Duration lifetimes, clock) | Available |
-| `DeviceCodeTokenStore` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `DeviceCodeTokenStore` | DeviceCodeTokenStore (TokenStore with exchangeDeviceCode answering CodeExchangeOutcome) | Available |
 | `opaqueTokenGenerator` | TokenGenerator.opaque() | Available |
 | `RefreshTokenRequest` | RefreshTokenRequest (record) | Available |
 | `RefreshTokenStore` | RefreshTokenStore (interface; rotate, hasLiveRefreshToken, isWithinReplayGrace) | Available |
@@ -834,7 +834,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryDeviceAuthorizationService` | udibo-oauth2-testing: testing.MemoryDeviceAuthorizationService | Available |
 | `MemoryDeviceAuthorizationServiceOptions` | MemoryDeviceAuthorizationService.create(Clock, Duration lifetime, Duration interval) | Available |
 | `MemoryTokenStore` | udibo-oauth2-testing: testing.MemoryTokenStore | Available |
-| `MemoryTokenStoreOptions` | MemoryTokenStore.create(AuthorizationCodeService, Clock) | Available |
+| `MemoryTokenStoreOptions` | MemoryTokenStore.create(AuthorizationCodeService, Clock), or create(AuthorizationCodeService, DeviceAuthorizationService, Clock) for device codes | Available |
 | `MemoryUserService` | udibo-oauth2-testing: testing.MemoryUserService | Available |
 | `MemoryUserServiceOptions` | MemoryUserService.register(user, username, password) | Available |
 | `MemoryUserShape` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
@@ -895,10 +895,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `CodeExchangeContractOptions` | CodeExchangeContract.newServices(barriers), client(seq), user(seq), exchangeAwaitsBarrier(), blockedAfter(), revokeCodeChecksVerifier(), supportedResource(), clock(), openHandle(), closeHandle() and unpersistable() | Available |
 | `CodeExchangeContractServices` | testing.contract.CodeExchangeContractServices (record) | Available |
 | `runCodeExchangeContractTests` | udibo-oauth2-testing: implement testing.contract.CodeExchangeContract (JUnit test interface) | Available |
-| `DeviceCodeExchangeBarriers` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `DeviceCodeExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `DeviceCodeExchangeContractServices` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runDeviceCodeExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `DeviceCodeExchangeBarriers` | udibo-oauth2-testing: testing.contract.DeviceCodeExchangeBarriers | Available |
+| `DeviceCodeExchangeContractOptions` | DeviceCodeExchangeContract.newServices(barriers), client(), user(), exchangeAwaitsBarrier(), blockedAfter(), clock(), openHandle(), closeHandle() and unpersistable() | Available |
+| `DeviceCodeExchangeContractServices` | udibo-oauth2-testing: testing.contract.DeviceCodeExchangeContractServices (record) | Available |
+| `runDeviceCodeExchangeContractTests` | udibo-oauth2-testing: implement testing.contract.DeviceCodeExchangeContract (JUnit test interface) | Available |
 | `runTokenReaderContractTests` | udibo-oauth2-testing: implement testing.contract.TokenReaderContract (JUnit test interface) | Available |
 | `TokenReaderContractFixture` | TokenReaderContract.Fixture (record) | Available |
 | `TokenReaderContractOptions` | TokenReaderContract.newFixture() | Available |

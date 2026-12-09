@@ -48,7 +48,7 @@ import org.snakeyaml.engine.v2.api.LoadSettings;
 
 /**
  * Replays spec/exchange.yaml through the authorization code grant: what the grant does with each
- * outcome of the token store's exchange. The device code rows land with the device code grant.
+ * outcome of the token store's exchange. DeviceExchangeMatrixTest replays the device code column.
  */
 class ExchangeMatrixTest {
   record App(String id) implements Client {}
