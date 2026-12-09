@@ -141,6 +141,7 @@ const toMs = (
 
 interface Answer {
   op?: string;
+  waited_ms?: number;
   ok?: unknown;
   error?: Record<string, unknown>;
   events?: Record<string, unknown>[];
@@ -239,6 +240,7 @@ class State {
       users: this.#userStore(),
       clock,
       onEvent: (event) => harness.emit(eventJson(event)),
+      sleep: async (ms) => harness.wait(ms),
       ...(config.password
         ? {
             passwords: new PasswordIdentityService({
@@ -699,6 +701,7 @@ class Harness {
   fired = new Map<string, number>();
   running = new Set<string>();
   sink?: Record<string, unknown>[];
+  waited?: number;
   befores?: Answer[];
 
   setFaults(faults: Record<string, Fault>): void {
@@ -706,6 +709,10 @@ class Harness {
     this.hits.clear();
     this.fired.clear();
     this.running.clear();
+  }
+
+  wait(ms: number): void {
+    if (this.waited !== undefined) this.waited += ms;
   }
 
   emit(event: Record<string, unknown>): void {
@@ -769,23 +776,32 @@ class Harness {
     const answer: Answer = {};
     const events: Record<string, unknown>[] = [];
     const befores: Answer[] = [];
-    const previous = { sink: this.sink, befores: this.befores };
+    const previous = {
+      sink: this.sink,
+      befores: this.befores,
+      waited: this.waited,
+    };
     if (record) {
       this.sink = events;
       this.befores = befores;
+      this.waited = 0;
     }
+    let waited = 0;
     try {
       answer.ok = await OPS[op]!(this.state!, args);
     } catch (error) {
       answer.error = errorJson(error);
     } finally {
       if (record) {
+        waited = this.waited ?? 0;
         this.sink = previous.sink;
         this.befores = previous.befores;
+        this.waited = previous.waited;
       }
     }
     if (record) {
       answer.events = events;
+      answer.waited_ms = Math.round(waited);
       if (befores.length) answer.before_answers = befores;
     }
     answer.now_ms = this.clock.now();
