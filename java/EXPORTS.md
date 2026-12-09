@@ -168,9 +168,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `RefreshTokenGrantOptions` | RefreshTokenGrant.Builder (clock, onTokenReuse, replayGrace as a Duration, resourceIndicators) | Available |
 | `RefreshTokenGrantServices` | RefreshTokenGrantServices (GrantServices with a RefreshTokenStore) | Available |
 | `TokenReuseEvent` | TokenReuseEvent (record) | Available |
-| `PasswordGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `PasswordGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `PasswordGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `PasswordGrant` | PasswordGrant<C, U> (builder; Grant<C, U, PasswordGrantServices<C, U>>) | Available |
+| `PasswordGrantOptions` | PasswordGrant.Builder (allowRefreshToken, clock) | Available |
+| `PasswordGrantServices` | PasswordGrantServices (interface; PasswordGrantServices.of) | Available |
 | `DeviceAuthorizationGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DeviceAuthorizationGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `DeviceAuthorizationGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
