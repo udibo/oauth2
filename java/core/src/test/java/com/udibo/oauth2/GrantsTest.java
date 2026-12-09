@@ -1,241 +1,437 @@
 package com.udibo.oauth2;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.udibo.oauth2.http.HttpHeaders;
-import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
-import com.udibo.oauth2.http.HttpResponse;
-import com.udibo.oauth2.http.HttpTransport;
-import java.nio.charset.StandardCharsets;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-/** Refresh, revocation and the device grant. */
 class GrantsTest {
-  private static final String ISSUER = "https://as.example";
-  private static final String TOKEN = "{\"access_token\":\"at\",\"token_type\":\"Bearer\"}";
+  record App(String id) implements Client {}
 
-  private static final class MutableClock extends Clock {
-    Instant now = Instant.parse("2026-01-01T00:00:00Z");
+  record Person(String id) implements User {}
+
+  static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
+  static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+  static final App CLIENT = new App("client-1");
+  static final Person USER = new Person("u1");
+
+  /** A policy with fixed answers for the tests. */
+  static final class Policy implements TokenPolicy<App, Person> {
+    ScopeDecision decision = ScopeDecision.accept();
+    @Nullable Instant access = NOW.plus(Duration.ofHours(1));
+    @Nullable Instant refresh = NOW.plus(Duration.ofDays(14));
+    @Nullable Instant family;
 
     @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
+    public ScopeDecision acceptedScope(App client, @Nullable Person user, @Nullable Scope scope) {
+      return decision;
     }
 
     @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
+    public @Nullable Instant accessTokenExpiresAt(
+        App client, @Nullable Person user, @Nullable Scope scope) {
+      return access;
     }
 
     @Override
-    public Instant instant() {
-      return now;
+    public @Nullable Instant refreshTokenExpiresAt(App client, Person user, @Nullable Scope scope) {
+      return refresh;
+    }
+
+    @Override
+    public @Nullable Instant refreshTokenFamilyExpiresAt(
+        App client, @Nullable Person user, Instant familyCreatedAt, @Nullable Scope scope) {
+      return family;
     }
   }
 
-  /** Answers each request with the next queued response. */
-  private static final class Queue implements HttpTransport {
-    final Deque<HttpResponse> responses = new ArrayDeque<>();
-    final List<HttpRequest> sent = new ArrayList<>();
+  /** A generator that records what it was asked. */
+  static final class Generator implements TokenGenerator<App, Person> {
+    final List<AccessTokenRequest<App, Person>> accessRequests = new ArrayList<>();
+    int n;
 
-    Queue then(int status, String body) {
-      responses.add(
-          HttpResponse.of(status, HttpHeaders.of("Content-Type", "application/json"), body));
-      return this;
+    @Override
+    public Secret generateAccessToken(AccessTokenRequest<App, Person> request) {
+      accessRequests.add(request);
+      return Secret.of("at-" + n++);
     }
 
     @Override
-    public HttpResponse send(HttpRequest request, HttpLimits limits) {
-      sent.add(request);
-      return responses.remove();
-    }
-
-    String body(int index) {
-      return new String(sent.get(index).body(), StandardCharsets.UTF_8);
+    public Secret generateRefreshToken(RefreshTokenRequest<App, Person> request) {
+      return Secret.of("rt-" + n++);
     }
   }
 
-  private final MutableClock clock = new MutableClock();
-  private final List<Duration> waits = new ArrayList<>();
+  /** Knows client-1 with secret s3cret, public-1 with none, and machine-1 acting as u1. */
+  static final class Clients implements ClientService<App, Person> {
+    @Override
+    public @Nullable App get(String id) {
+      return null;
+    }
 
-  private DirectClient client(Queue queue) {
-    return DirectClient.builder("app")
-        .issuer(ISSUER)
-        .endpoint("token_endpoint", ISSUER + "/token")
-        .endpoint("revocation_endpoint", ISSUER + "/revoke")
-        .endpoint("device_authorization_endpoint", ISSUER + "/device")
-        .clock(clock)
-        .sleeper(d -> {
-          waits.add(d);
-          clock.now = clock.now.plus(d);
-        })
-        .transport(queue)
-        .build();
+    @Override
+    public @Nullable App getAuthenticated(String id, @Nullable String secret) {
+      if ((id.equals("client-1") || id.equals("machine-1")) && "s3cret".equals(secret)) {
+        return new App(id);
+      }
+      return id.equals("public-1") && (secret == null || secret.isEmpty()) ? new App(id) : null;
+    }
+
+    @Override
+    public @Nullable Person getUser(App client) {
+      return client.id().equals("machine-1") ? USER : null;
+    }
   }
 
-  private static UpstreamOAuth2Exception upstream(org.junit.jupiter.api.function.Executable call) {
-    return assertThrows(UpstreamOAuth2Exception.class, call);
+  /** A map-backed store. */
+  static final class Store implements TokenStore<App, Person> {
+    final Map<String, Token<App, Person>> access = new HashMap<>();
+    final Map<String, RefreshToken<App, Person>> refresh = new HashMap<>();
+    boolean dropResource;
+
+    @Override
+    public @Nullable Token<App, Person> getToken(String accessToken) {
+      return access.get(accessToken);
+    }
+
+    @Override
+    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
+      return refresh.get(refreshToken);
+    }
+
+    @Override
+    public Token<App, Person> save(Token<App, Person> token) {
+      Token<App, Person> kept = dropResource ? token.toBuilder().resource(null).build() : token;
+      access.put(token.accessToken().expose(), kept);
+      return kept;
+    }
+
+    @Override
+    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
+      refresh.put(token.refreshToken().expose(), token);
+      save(token.token());
+      return token;
+    }
+
+    @Override
+    public boolean revoke(String value, TokenTypeHint tokenType) {
+      return access.remove(value) != null || refresh.remove(value) != null;
+    }
+
+    @Override
+    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
+      return null;
+    }
+
+    @Override
+    public boolean revokeFamily(String familyId) {
+      return false;
+    }
+
+    @Override
+    public boolean revokeByUser(String userId) {
+      return false;
+    }
+  }
+
+  static RefreshToken<App, Person> refreshOf(IssuedToken<App, Person> token) {
+    if (token instanceof IssuedToken.WithRefresh<App, Person> w) {
+      return w.refresh();
+    }
+    throw new AssertionError("expected a refresh token: " + token);
   }
 
   @Test
-  void refreshKeepsTheRefreshTokenUnlessRotated() throws Exception {
-    Queue queue =
-        new Queue()
-            .then(200, TOKEN)
-            .then(
-                200,
-                "{\"access_token\":\"at2\",\"token_type\":\"Bearer\",\"refresh_token\":\"r2\"}");
-    DirectClient client = client(queue);
-    ClientToken kept = client.refresh(Secret.of("r1"), Scope.of("read"));
-    assertEquals("r1", kept.refreshToken().expose());
+  void parsesScopeOrNothing() {
+    assertNull(Grants.parseScope(null));
+    assertNull(Grants.parseScope(""));
+    assertEquals(Scope.of("read", "write"), Grants.parseScope("read write"));
     assertEquals(
-        "grant_type=refresh_token&refresh_token=r1&scope=read&client_id=app", queue.body(0));
-    assertEquals("r2", client.refresh(Secret.of("r1"), null).refreshToken().expose());
-    assertEquals("grant_type=refresh_token&refresh_token=r1&client_id=app", queue.body(1));
-    assertThrows(IllegalArgumentException.class, () -> client.refresh(Secret.of(""), null));
-    Queue refused = new Queue().then(400, "{\"error\":\"invalid_grant\"}");
-    assertEquals(
-        ErrorCode.Standard.INVALID_GRANT,
-        upstream(() -> client(refused).refresh(Secret.of("r1"), null)).code());
+        ErrorCode.Standard.INVALID_SCOPE,
+        assertThrows(OAuth2Exception.class, () -> Grants.parseScope("a\"b")).code());
   }
 
   @Test
-  void revokeRequiresHttp200() throws Exception {
-    Queue queue =
-        new Queue()
-            .then(200, "")
-            .then(204, "")
-            .then(400, "{\"error\":\"unsupported_token_type\"}")
-            .then(503, "");
-    DirectClient client = client(queue);
-    client.revoke(Secret.of("t"), TokenTypeHint.REFRESH_TOKEN);
-    assertEquals("token=t&token_type_hint=refresh_token&client_id=app", queue.body(0));
+  void acceptsScopeByTheDecision() throws Exception {
+    Policy policy = new Policy();
+    Scope requested = Scope.of("read", "write");
+    assertSame(requested, Grants.acceptScope(CLIENT, USER, requested, policy));
+    assertNull(Grants.acceptScope(CLIENT, null, null, policy));
+    policy.decision = ScopeDecision.grant(Scope.of("read"));
+    assertEquals(Scope.of("read"), Grants.acceptScope(CLIENT, USER, requested, policy));
+    policy.decision = ScopeDecision.reject();
+    OAuth2Exception invalid =
+        assertThrows(
+            OAuth2Exception.class, () -> Grants.acceptScope(CLIENT, USER, requested, policy));
+    assertEquals(ErrorCode.Standard.INVALID_SCOPE, invalid.code());
+    assertEquals("invalid scope", invalid.description());
+    assertEquals(
+        "scope required",
+        assertThrows(OAuth2Exception.class, () -> Grants.acceptScope(CLIENT, USER, null, policy))
+            .description());
+  }
+
+  @Test
+  void generatesAnAccessTokenWithoutAUser() throws Exception {
+    Generator generator = new Generator();
+    IssuedToken<App, Person> token =
+        Grants.generateToken(
+            new GrantSettings(true, CLOCK),
+            new Policy(),
+            generator,
+            GenerateTokenRequest.<App, Person>builder(CLIENT)
+                .scope(Scope.of("read"))
+                .authenticationContext(new AuthenticationContext(NOW, "acr", List.of("pwd")))
+                .build());
+    assertInstanceOf(IssuedToken.Access.class, token);
+    assertNull(token.token().user());
+    assertNull(token.token().authenticationContext());
+    assertEquals(NOW.plus(Duration.ofHours(1)), token.token().accessTokenExpiresAt());
+    assertNull(generator.accessRequests.get(0).authenticationContext());
+  }
+
+  @Test
+  void generatesARefreshTokenForAUserAndHandsTheGeneratorEveryField() throws Exception {
+    Generator generator = new Generator();
+    AuthenticationContext event = new AuthenticationContext(NOW, null, List.of("pwd"));
+    TokenConfirmation key = new TokenConfirmation("thumbprint");
+    IssuedToken<App, Person> token =
+        Grants.generateToken(
+            new GrantSettings(true, CLOCK),
+            new Policy(),
+            generator,
+            GenerateTokenRequest.<App, Person>builder(CLIENT)
+                .user(USER)
+                .scope(Scope.of("read"))
+                .authenticationContext(event)
+                .resource("https://api.example.com/")
+                .extensions(new TokenRequestBinding(key).extensions())
+                .build());
+    RefreshToken<App, Person> refresh = refreshOf(token);
+    assertNotNull(refresh.familyId());
+    assertEquals(NOW, refresh.familyCreatedAt());
+    assertEquals(NOW.plus(Duration.ofDays(14)), refresh.refreshTokenExpiresAt());
+    assertEquals(event, refresh.token().authenticationContext());
+    assertEquals(key, refresh.token().confirmation());
+    AccessTokenRequest<App, Person> asked = generator.accessRequests.get(0);
+    assertEquals(USER, asked.user());
+    assertEquals("https://api.example.com/", asked.resource());
+    assertEquals(refresh.token().accessTokenExpiresAt(), asked.expiresAt());
+    assertEquals(key, asked.extensions().confirmation());
+  }
+
+  @Test
+  void issuesNoRefreshTokenWhenOffOrForAnActor() throws Exception {
+    Policy policy = new Policy();
+    assertInstanceOf(
+        IssuedToken.Access.class,
+        Grants.generateToken(
+            new GrantSettings(false, CLOCK),
+            policy,
+            new Generator(),
+            GenerateTokenRequest.<App, Person>builder(CLIENT).user(USER).build()));
+    IssuedToken<App, Person> acted =
+        Grants.generateToken(
+            new GrantSettings(true, CLOCK),
+            policy,
+            new Generator(),
+            GenerateTokenRequest.<App, Person>builder(CLIENT)
+                .user(USER)
+                .extensions(new AccessTokenExtensions(new ActorClaim("agent", "agent", null), null))
+                .build());
+    assertInstanceOf(IssuedToken.Access.class, acted);
+    assertNotNull(acted.token().actor());
+  }
+
+  @Test
+  void clampsExpiriesToTheFamilyCeiling() throws Exception {
+    Policy policy = new Policy();
+    policy.family = NOW.plus(Duration.ofMinutes(30));
+    Generator generator = new Generator();
+    IssuedToken<App, Person> token =
+        Grants.generateToken(
+            new GrantSettings(true, CLOCK),
+            policy,
+            generator,
+            GenerateTokenRequest.<App, Person>builder(CLIENT).user(USER).build());
+    RefreshToken<App, Person> refresh = refreshOf(token);
+    assertEquals(policy.family, refresh.token().accessTokenExpiresAt());
+    assertEquals(policy.family, refresh.refreshTokenExpiresAt());
+    assertEquals(policy.family, generator.accessRequests.get(0).expiresAt());
+
+    Instant joined = NOW.plus(Duration.ofMinutes(10));
+    policy.access = null;
+    policy.refresh = null;
+    IssuedToken<App, Person> rotated =
+        Grants.generateToken(
+            new GrantSettings(true, CLOCK),
+            policy,
+            new Generator(),
+            GenerateTokenRequest.<App, Person>builder(CLIENT)
+                .user(USER)
+                .familyExpiresAt(joined)
+                .build());
+    assertEquals(joined, rotated.token().accessTokenExpiresAt());
+
+    IssuedToken<App, Person> accessOnly =
+        Grants.generateToken(
+            new GrantSettings(false, CLOCK),
+            policy,
+            new Generator(),
+            GenerateTokenRequest.<App, Person>builder(CLIENT).familyExpiresAt(joined).build());
+    assertEquals(joined, accessOnly.token().accessTokenExpiresAt());
+  }
+
+  @Test
+  void capAtFamilyExpiryKeepsEarlierExpiries() {
+    Token<App, Person> early =
+        Token.<App, Person>builder(Secret.of("a"), CLIENT)
+            .accessTokenExpiresAt(NOW.plusSeconds(5))
+            .build();
+    IssuedToken<App, Person> capped =
+        Grants.capAtFamilyExpiry(new IssuedToken.Access<>(early), NOW.plusSeconds(60));
+    assertSame(early, capped.token());
+    IssuedToken<App, Person> refresh =
+        Grants.capAtFamilyExpiry(
+            new IssuedToken.WithRefresh<>(
+                RefreshToken.of(early, Secret.of("r"))
+                    .withRefreshTokenExpiresAt(NOW.plusSeconds(10))),
+            NOW.plusSeconds(7));
+    assertEquals(NOW.plusSeconds(7), refreshOf(refresh).refreshTokenExpiresAt());
+    assertEquals(NOW.plusSeconds(5), refresh.token().accessTokenExpiresAt());
+  }
+
+  @Test
+  void refusesAUserWithNoIdBeforeMinting() {
+    Generator generator = new Generator();
+    OAuth2Exception e =
+        assertThrows(
+            OAuth2Exception.class,
+            () ->
+                Grants.generateToken(
+                    new GrantSettings(true, CLOCK),
+                    new Policy(),
+                    generator,
+                    GenerateTokenRequest.<App, Person>builder(CLIENT)
+                        .user(new Person(""))
+                        .build()));
+    assertEquals(ErrorCode.Standard.SERVER_ERROR, e.code());
+    assertEquals(0, generator.n);
+  }
+
+  @Test
+  void savesEachKindWithItsOwnMethod() throws Exception {
+    Store store = new Store();
+    Token<App, Person> token = Token.<App, Person>builder(Secret.of("a1"), CLIENT).build();
+    Grants.saveIssuedToken(store, new IssuedToken.Access<>(token));
+    assertTrue(store.refresh.isEmpty());
+    Grants.saveIssuedToken(
+        store,
+        new IssuedToken.WithRefresh<>(
+            RefreshToken.of(
+                Token.<App, Person>builder(Secret.of("a2"), CLIENT).user(USER).build(),
+                Secret.of("r2"))));
+    assertNotNull(store.refresh.get("r2"));
+  }
+
+  @Test
+  void settlesCodeExchangesByTheOneRule() throws Exception {
+    IssuedToken<App, Person> issued =
+        new IssuedToken.Access<>(Token.<App, Person>builder(Secret.of("a"), CLIENT).build());
+    assertInstanceOf(
+        CodeExchangeOutcome.Exchanged.class,
+        Grants.<App, Person>settleCodeExchange(() -> new CodeExchangeOutcome.Exchanged<>(issued)));
+    assertInstanceOf(
+        CodeExchangeOutcome.Claimed.class,
+        Grants.<App, Person>settleCodeExchange(CodeExchangeOutcome.Claimed::new));
+    OAuth2Exception grant = OAuth2Exception.of(ErrorCode.Standard.INVALID_GRANT, "no");
+    assertSame(
+        grant,
+        assertInstanceOf(
+                CodeExchangeOutcome.Refused.class,
+                Grants.<App, Person>settleCodeExchange(() -> {
+                  throw grant;
+                }))
+            .error());
+    assertInstanceOf(
+        CodeExchangeOutcome.Refused.class,
+        Grants.<App, Person>settleCodeExchange(() -> new CodeExchangeOutcome.Refused<>(grant)));
+    OAuth2Exception server = OAuth2Exception.of(ErrorCode.Standard.SERVER_ERROR, "db");
+    assertSame(
+        server,
+        assertThrows(
+            OAuth2Exception.class,
+            () ->
+                Grants.<App, Person>settleCodeExchange(() -> {
+                  throw server;
+                })));
+    assertSame(
+        server,
+        assertThrows(
+            OAuth2Exception.class,
+            () ->
+                Grants.<App, Person>settleCodeExchange(
+                    () -> new CodeExchangeOutcome.Refused<>(server))));
+    IllegalStateException bug = new IllegalStateException();
+    assertSame(
+        bug,
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                Grants.<App, Person>settleCodeExchange(() -> {
+                  throw bug;
+                })));
     assertEquals(
         ErrorCode.Standard.SERVER_ERROR,
-        upstream(() -> client.revoke(Secret.of("t"), null)).code());
-    assertEquals(
-        ErrorCode.Standard.UNSUPPORTED_TOKEN_TYPE,
-        upstream(() -> client.revoke(Secret.of("t"), null)).code());
-    assertEquals(
-        ErrorCode.Standard.TEMPORARILY_UNAVAILABLE,
-        upstream(() -> client.revoke(Secret.of("t"), null)).code());
-    assertThrows(IllegalArgumentException.class, () -> client.revoke(Secret.of(""), null));
-  }
-
-  @Test
-  void startsDeviceAuthorization() throws Exception {
-    Queue queue =
-        new Queue()
-            .then(
-                200,
-                "{\"device_code\":\"dc\",\"user_code\":\"ABCD\",\"verification_uri\":"
-                    + "\"https://as.example/device\",\"verification_uri_complete\":"
-                    + "\"https://as.example/device?c=ABCD\",\"expires_in\":600,\"interval\":7}")
-            .then(
-                200,
-                "{\"device_code\":\"dc\",\"user_code\":\"ABCD\",\"verification_uri\":"
-                    + "\"https://as.example/device\",\"expires_in\":600}");
-    DirectClient client = client(queue);
-    DeviceAuthorizationResponse grant = client.startDeviceAuthorization(Scope.of("read"));
-    assertEquals("dc", grant.deviceCode().expose());
-    assertEquals("ABCD", grant.userCode());
-    assertEquals("https://as.example/device?c=ABCD", grant.verificationUriComplete());
-    assertEquals(clock.now.plusSeconds(600), grant.expiresAt());
-    assertEquals(Duration.ofSeconds(7), grant.interval());
-    assertEquals("scope=read&client_id=app", queue.body(0));
-    DeviceAuthorizationResponse defaults = client.startDeviceAuthorization(null);
-    assertEquals(DirectClient.DEFAULT_DEVICE_INTERVAL, defaults.interval());
-    assertNull(defaults.verificationUriComplete());
-  }
-
-  @Test
-  void refusesInvalidDeviceAuthorizations() {
-    String base =
-        "\"device_code\":\"dc\",\"user_code\":\"U\",\"verification_uri\":\"https://as.example/d\"";
-    String[] bodies = {
-      "{" + base + "}",
-      "{" + base + ",\"expires_in\":0}",
-      "{" + base + ",\"expires_in\":\"600\"}",
-      "{" + base + ",\"expires_in\":600,\"interval\":0}",
-      "{" + base + ",\"expires_in\":600,\"verification_uri_complete\":\"http://evil.example\"}",
-      "{" + base + ",\"expires_in\":600,\"verification_uri_complete\":5}",
-      "{" + base + ",\"expires_in\":600,\"error\":\"x\"}",
-      "{" + base + ",\"expires_in\":9223372036854775807}",
-      "{\"device_code\":\"\",\"user_code\":\"U\",\"verification_uri\":\"https://as.example/d\",\"expires_in\":600}",
-      "{\"device_code\":\"dc\",\"user_code\":\"\",\"verification_uri\":\"https://as.example/d\",\"expires_in\":600}",
-      "{\"device_code\":\"dc\",\"user_code\":\"U\",\"verification_uri\":\"javascript:x\",\"expires_in\":600}",
-    };
-    for (String body : bodies) {
-      Queue queue = new Queue().then(200, body);
-      assertEquals(
-          ErrorCode.Standard.SERVER_ERROR,
-          upstream(() -> client(queue).startDeviceAuthorization(null)).code(),
-          body);
-    }
-  }
-
-  @Test
-  void pollsThroughPendingAndSlowDown() throws Exception {
-    Queue queue =
-        new Queue()
-            .then(400, "{\"error\":\"authorization_pending\"}")
-            .then(400, "{\"error\":\"slow_down\"}")
-            .then(400, "{\"error\":\"authorization_pending\"}")
-            .then(200, TOKEN);
-    ClientToken token = client(queue).pollDeviceToken(Secret.of("dc"), Duration.ofSeconds(2), null);
-    assertEquals("at", token.accessToken().expose());
-    assertEquals(
-        List.of(Duration.ofSeconds(2), Duration.ofSeconds(7), Duration.ofSeconds(7)), waits);
-    assertEquals(
-        "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=dc&client_id=app",
-        queue.body(0));
-  }
-
-  @Test
-  void pollingStopsAtExpiryDenialOrInterrupt() throws Exception {
-    Queue pending = new Queue();
-    for (int i = 0; i < 10; i++) {
-      pending.then(400, "{\"error\":\"authorization_pending\"}");
-    }
-    DirectClient client = client(pending);
-    Instant expires = clock.now.plusSeconds(12);
-    assertEquals(
-        ErrorCode.Standard.INVALID_GRANT,
-        upstream(() -> client.pollDeviceToken(Secret.of("dc"), Duration.ZERO, expires)).code());
-    assertEquals(
-        List.of(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(2)), waits);
-
-    Queue denied = new Queue().then(400, "{\"error\":\"access_denied\"}");
-    assertEquals(
-        ErrorCode.Standard.ACCESS_DENIED,
-        upstream(() -> client(denied).pollDeviceToken(Secret.of("dc"), Duration.ofMillis(10), null))
+        assertThrows(
+                OAuth2Exception.class, () -> Grants.<App, Person>settleCodeExchange(() -> null))
             .code());
+  }
 
-    Queue never = new Queue();
-    Thread.currentThread().interrupt();
+  @Test
+  void readsOneResourceIndicator() {
+    assertNull(Grants.resourceIndicatorOf(Form.EMPTY));
+    assertEquals(
+        "https://api.example.com/",
+        Grants.resourceIndicatorOf(Form.of("resource", "https://api.example.com/")));
     assertThrows(
-        InterruptedException.class,
-        () -> client(never).pollDeviceToken(Secret.of("dc"), Duration.ofSeconds(1), null));
-    assertTrue(never.sent.isEmpty());
+        OAuth2Exception.class,
+        () -> Grants.resourceIndicatorOf(Form.of("resource", "a:b", "resource", "c:d")));
+    assertThrows(
+        OAuth2Exception.class, () -> Grants.resourceIndicatorOf(Form.of("resource", "relative")));
+  }
 
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> client.pollDeviceToken(Secret.of(""), Duration.ZERO, null));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> client.pollDeviceToken(Secret.of("dc"), Duration.ofSeconds(-1), null));
+  @Test
+  void requestValuesHoldWhatTheyWereGiven() throws Exception {
+    assertEquals(GrantSettings.of(true).allowRefreshToken(), true);
+    assertEquals(AccessTokenExtensions.NONE, TokenRequestBinding.NONE.extensions());
+    HttpRequest http = HttpRequest.builder("POST", URI.create("https://a.example/token")).build();
+    TokenRequest bare = TokenRequest.of(http, Form.EMPTY);
+    bare.prepare(Token.<App, Person>builder(Secret.of("x"), CLIENT).build());
+    List<Token<?, ?>> prepared = new ArrayList<>();
+    TokenRequest withPrepare = new TokenRequest(http, Form.EMPTY, prepared::add);
+    withPrepare.prepare(Token.<App, Person>builder(Secret.of("y"), CLIENT).build());
+    assertEquals(1, prepared.size());
+    GrantServices<App, Person> services =
+        GrantServices.of(new Clients(), new Store(), new Policy(), new Generator());
+    assertNotNull(services.clientService());
+    assertNotEquals(services.tokenPolicy(), services.tokenGenerator());
   }
 }

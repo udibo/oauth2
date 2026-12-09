@@ -114,33 +114,33 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthorizationServerConstructor` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthenticatedClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `authenticateRequestClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientAuthenticationMethod` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `acceptScope` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `bindingExtensions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `capAtFamilyExpiry` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `generateToken` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GenerateTokenRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `Grant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GrantServiceRequirements` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `grantServiceRequirements` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GrantSettings` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `grantSettings` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `parseScope` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `saveIssuedToken` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenRequest` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `TokenRequestBinding` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthenticatedClient` | AuthenticatedClient (record) | Available |
+| `authenticateRequestClient` | ClientAuthentication.authenticateRequest(request, form, clientService) | Available |
+| `ClientAuthenticationMethod` | ClientAuthenticationMethod (record; NONE, CLIENT_SECRET_BASIC, CLIENT_SECRET_POST) | Available |
+| `acceptScope` | Grants.acceptScope | Available |
+| `bindingExtensions` | TokenRequestBinding.extensions() | Available |
+| `capAtFamilyExpiry` | Grants.capAtFamilyExpiry (returns the clamped IssuedToken; records are immutable) | Available |
+| `generateToken` | Grants.generateToken (returns an unsaved IssuedToken) | Available |
+| `GenerateTokenRequest` | GenerateTokenRequest (record with builder) | Available |
+| `Grant` | Grant<C, U, S extends GrantServices> (interface; token answers an IssuedToken) | Available |
+| `GrantOptions` | the clock and resourceIndicators methods on each grant's Builder | Available |
+| `GrantServiceRequirements` | not needed: the services type S states what a grant calls, and javac checks it | Available |
+| `grantServiceRequirements` | not needed: the services type S states what a grant calls, and javac checks it | Available |
+| `GrantServices` | GrantServices (interface; GrantServices.of) | Available |
+| `GrantSettings` | GrantSettings (record) | Available |
+| `grantSettings` | new GrantSettings(allowRefreshToken, clock) or GrantSettings.of(allowRefreshToken) | Available |
+| `parseScope` | Grants.parseScope | Available |
+| `saveIssuedToken` | Grants.saveIssuedToken | Available |
+| `TokenRequest` | TokenRequest (record: HttpRequest, Form, PrepareResponse) | Available |
+| `TokenRequestBinding` | TokenRequestBinding (record; NONE) | Available |
 | `AuthorizationCodeGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizationCodeGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizationCodeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `CodeReuseEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `GenerateAuthorizationCodeOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientCredentialsGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientCredentialsGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientCredentialsGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
+| `ClientCredentialsGrantOptions` | ClientCredentialsGrant.Builder (clock, resourceIndicators) | Available |
+| `ClientCredentialsGrantServices` | GrantServices | Available |
 | `checkClientTokenSizes` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `CheckClientTokenSizesOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ClientTokenSizes` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
