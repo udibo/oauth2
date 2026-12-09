@@ -325,6 +325,21 @@ const implemented: Record<string, string> = {
   IdentityErrorStatus: "the int IdentityErrorCode.status() returns",
   identityErrorStatus: "IdentityErrorCode.status()",
   isIdentityError: "instanceof IdentityException",
+  DEFAULT_PBKDF2_ITERATIONS: "identity.Passwords.DEFAULT_PBKDF2_ITERATIONS",
+  LEGACY_PBKDF2_ITERATIONS: "identity.Passwords.LEGACY_PBKDF2_ITERATIONS",
+  PBKDF2_SHA256: "identity.Passwords.PBKDF2_SHA256",
+  generateSalt: "identity.Passwords.generateSalt() / generateSalt(int)",
+  hashPassword: "identity.Passwords.hashPassword(Secret password, String salt, int iterations) (Secret hex digest)",
+  verifyPassword: "identity.Passwords.verifyPassword(Secret password, String salt, Secret hash, int iterations)",
+  PasswordHashParams: "identity.PasswordHashParams (record)",
+  PasswordCredential: "identity.PasswordCredential (record; hash and salt are Secret)",
+  PasswordHasher: "identity.PasswordHasher (interface; hash, verify, needsRehash)",
+  PasswordIdentityService: "identity.PasswordIdentityService",
+  PasswordIdentityServiceOptions: "the PasswordIdentityService(int iterations) constructor",
+  PasswordPolicy: "identity.PasswordPolicy.builder() (minLength, maxLength, validator(PasswordValidator))",
+  PasswordPolicyResult: "identity.PasswordPolicy.Result (record; ok(), issues())",
+  checkPasswordPolicy: "PasswordPolicy.check(Secret password)",
+  assertPasswordPolicy: "PasswordPolicy.enforce(Secret password) (throws IdentityException weak_password)",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
