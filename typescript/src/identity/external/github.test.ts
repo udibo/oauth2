@@ -170,27 +170,6 @@ describe("githubProvider", () => {
     expect(tokenRequest.body.get("redirect_uri")).toStrictEqual(redirectUri);
   });
 
-  it("reports emailVerified false when the primary email is unverified", async () => {
-    const stub = createGithubStub({
-      emails: [
-        { email: "octocat@example.com", primary: true, verified: false },
-      ],
-    });
-    const profile = await signIn(stub);
-    expect(profile.email).toStrictEqual("octocat@example.com");
-    expect(profile.emailVerified).toStrictEqual(false);
-  });
-
-  it("falls back to the public profile email, unverified, when /user/emails is unavailable", async () => {
-    const stub = createGithubStub({
-      user: { ...octocat, email: "octocat@public.example" },
-      emailsStatus: 403,
-    });
-    const profile = await signIn(stub);
-    expect(profile.email).toStrictEqual("octocat@public.example");
-    expect(profile.emailVerified).toStrictEqual(false);
-  });
-
   it("ignores /user/emails entries that carry no string email", async () => {
     const stub = createGithubStub({
       emails: [
@@ -215,16 +194,6 @@ describe("githubProvider", () => {
     expect(profile.emailVerified).toStrictEqual(false);
   });
 
-  it("falls back to the public email when /user/emails returns a non-array body", async () => {
-    const stub = createGithubStub({
-      user: { ...octocat, email: "octocat@public.example" },
-      emails: { message: "Not Found" },
-    });
-    const profile = await signIn(stub);
-    expect(profile.email).toStrictEqual("octocat@public.example");
-    expect(profile.emailVerified).toStrictEqual(false);
-  });
-
   it.each([
     ["a name", "octocat"],
     ["zero", 0],
@@ -240,58 +209,6 @@ describe("githubProvider", () => {
   it("accepts a user id given as decimal text", async () => {
     const stub = createGithubStub({ user: { ...octocat, id: "583231" } });
     expect((await signIn(stub)).subject).toStrictEqual("583231");
-  });
-
-  it("does not request the email list when the user cannot be read", async () => {
-    const requested: string[] = [];
-    const flow = new ExternalAuthFlow({
-      provider: githubProvider({
-        clientId,
-        clientSecret,
-        fetch: (input) => {
-          const url = input instanceof Request ? input.url : String(input);
-          requested.push(url);
-          return url.endsWith("/access_token")
-            ? Promise.resolve(Response.json({ access_token: "gh-token" }))
-            : Promise.resolve(new Response("no", { status: 401 }));
-        },
-      }),
-    });
-    const { transient } = await flow.start({ redirectUri });
-    await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({ code: "c", state: transient.state }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
-    expect(requested).toStrictEqual([
-      "https://github.com/login/oauth/access_token",
-      "https://api.github.com/user",
-    ]);
-  });
-
-  it("refuses a callback iss other than https://github.com before redeeming the code", async () => {
-    const stub = createGithubStub({});
-    const flow = new ExternalAuthFlow({
-      provider: githubProvider({ clientId, clientSecret, fetch: stub.fetch }),
-    });
-    const { transient } = await flow.start({ redirectUri });
-    const error = await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({
-            code: "c",
-            state: transient.state,
-            iss: "https://evil.example",
-          }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
-    expect(error.code).toStrictEqual("invalid_callback");
-    expect(stub.context.tokenRequest).toStrictEqual(undefined);
   });
 
   it("wraps a network failure as an ExternalAuthError instead of leaking it", async () => {

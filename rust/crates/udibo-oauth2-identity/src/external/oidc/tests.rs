@@ -691,26 +691,6 @@ mod google {
     }
 
     #[test]
-    fn accepts_a_cross_client_azp_when_the_config_opts_out_of_the_check() {
-        let stub = google_stub(
-            json!({
-                "sub": "g-cross-client",
-                "email": "cross@example.com",
-                "azp": "another-client-of-the-same-project",
-            }),
-            None,
-            false,
-        );
-        let profile = sign_in(
-            &stub,
-            OidcProviderOptions::new().with_azp(AzpPolicy::Ignore),
-            None,
-        )
-        .unwrap();
-        assert_eq!(profile.subject, "g-cross-client");
-    }
-
-    #[test]
     fn accepts_a_single_element_aud_array_with_no_azp_claim() {
         let stub = google_stub(
             json!({

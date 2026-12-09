@@ -297,3 +297,113 @@ Kept: constructor checks, public clients, shared discovery caches, a foreign azp
 | accepts_a_missing_iss_when_discovery_does_not_advertise_the_parameter | `identity.external_oidc.iss-optional-when-not-advertised` |
 | checks_at_hash_against_the_access_token_when_present | `identity.external_oidc.wrong-at-hash`, `identity.external_oidc.right-at-hash` |
 
+
+## External GitHub provider
+
+Kept: an attempt with no PKCE verifier, the S256 challenge checked against the verifier, the token request's accept header and the raw email list, malformed /user/emails entries, user ids given as decimal text and the other non-integer forms, and every error message check.
+
+### TypeScript: `typescript/src/identity/external/github.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| reports emailVerified false when the primary email is unverified | `identity.external_github.unverified-primary-email` |
+| falls back to the public profile email, unverified, when /user/emails is unavailable | `identity.external_github.emails-unavailable` |
+| falls back to the public email when /user/emails returns a non-array body | `identity.external_github.emails-not-a-list` |
+| does not request the email list when the user cannot be read | `identity.external_github.user-error` |
+| refuses a callback iss other than https://github.com before redeeming the code | `identity.external_github.iss-from-another-issuer` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/external/github/tests.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| prefers_a_verified_address_then_the_first_when_none_is_primary | `identity.external_github.first-verified-without-primary`, `identity.external_github.only-unverified-emails` |
+| reports_email_verified_false_when_the_primary_email_is_unverified | `identity.external_github.unverified-primary-email` |
+| falls_back_to_the_public_profile_email_unverified_when_user_emails_is_unavailable | `identity.external_github.emails-unavailable` |
+| falls_back_to_the_public_email_when_user_emails_returns_a_non_array_body | `identity.external_github.emails-not-a-list` |
+| refuses_a_user_without_an_id | `identity.external_github.user-without-id` |
+| does_not_request_the_email_list_when_the_user_cannot_be_read | `identity.external_github.user-error` |
+| refuses_a_callback_iss_other_than_github_before_redeeming_the_code | `identity.external_github.iss-from-another-issuer` |
+
+
+## External Discord provider
+
+Kept: the other non-hash avatar forms, and every error message check.
+
+### TypeScript: `typescript/src/identity/external/discord.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| builds the profile from /users/@me and exchanges via client_secret_post | `identity.external_discord.signs-in` |
+| falls back to the username when global_name is absent | `identity.external_discord.username-and-animated-avatar` |
+| reports emailVerified false when Discord has not verified the email | `identity.external_discord.username-and-animated-avatar` |
+| uses an animated avatar's gif extension | `identity.external_discord.username-and-animated-avatar` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/external/oauth2/tests.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| builds_the_profile_from_users_me_and_exchanges_via_client_secret_post | `identity.external_discord.signs-in` |
+| falls_back_to_the_username_when_global_name_is_absent | `identity.external_discord.username-and-animated-avatar` |
+| reports_email_verified_false_when_discord_has_not_verified_the_email | `identity.external_discord.username-and-animated-avatar` |
+| uses_an_animated_avatars_gif_extension | `identity.external_discord.username-and-animated-avatar` |
+
+
+## External Google provider
+
+Kept: name, given and family name and picture mapping, Basic client authentication, email_verified absent or false, UserInfo merging, callback iss checks, and every error message check.
+
+### TypeScript: `typescript/src/identity/external/google.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| accepts a cross-client azp when the config opts out of the check | `identity.external_google.cross-client-identity` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/external/oidc/tests.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| accepts_a_cross_client_azp_when_the_config_opts_out_of_the_check | `identity.external_google.cross-client-identity` |
+
+
+## External Apple provider
+
+Kept: form_post scopes, the raw private-relay flag, signature and segment failures, audience, azp, expiry and algorithm refusals (each checks its message), header kid and alg handling, JWKS caching, an injected client-secret source, and a callback iss from another issuer (checks its message).
+
+### TypeScript: `typescript/src/identity/external/apple.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| exchanges the code and returns a JWKS-verified profile | `identity.external_apple.signs-in` |
+| rejects a replayed id_token with a mismatched nonce | `identity.external_apple.nonce-mismatch` |
+| accepts the callback without iss, which Apple does not advertise | `identity.external_apple.signs-in` |
+| accepts an iss of https://appleid.apple.com | `identity.external_apple.callback-iss-accepted` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/external/apple/tests.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| leaves_response_mode_off_when_no_scope_is_requested | `identity.external_apple.no-scopes-no-form-post` |
+| exchanges_the_code_and_returns_a_jwks_verified_profile | `identity.external_apple.signs-in` |
+| rejects_a_replayed_id_token_with_a_mismatched_nonce | `identity.external_apple.nonce-mismatch` |
+| accepts_the_callback_without_iss_which_apple_does_not_advertise | `identity.external_apple.signs-in` |
+| accepts_an_iss_of_appleid_apple_com | `identity.external_apple.callback-iss-accepted` |
+
+
+## External generic OAuth 2.0 provider
+
+Kept: protocol parameters checked against a given verifier, construction errors with their messages, loopback hosts in upper case, the empty raw profile, the iss checks that assert a message, and an iss equal to the configured issuer.
+
+### TypeScript: `typescript/src/identity/external/oauth2.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| compares reserved names exactly, so a differently-cased name is sent as given | `identity.external_oauth2.reserved-names-compared-exactly` |
+| accepts a missing iss unless the provider is configured as sending it | `identity.external_oauth2.iss-optional-unless-required` |
+
+### Rust: `rust/crates/udibo-oauth2-identity/src/external/oauth2/tests.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| compares_reserved_names_exactly | `identity.external_oauth2.reserved-names-compared-exactly` |
+| accepts_a_missing_iss_unless_the_provider_is_configured_as_sending_it | `identity.external_oauth2.iss-optional-unless-required` |
+
