@@ -58,10 +58,11 @@ person: the access token names it in `act` and no refresh token is issued.
 Refuse device approvals and credential changes in your own routes while
 someone acts as a user.
 
-`udibo.oauth2.identity` supplies the sign-in itself: `IdentityService` runs
-sign-up, password sign-in and reset over your user table, with MFA, passkeys,
-passwordless sign-in, external providers and imported password hashes beside
-it, and `IdentityRoutes` serves them.
+`udibo.oauth2.identity` supplies the sign-in itself: see
+[Add login over your database](add-login.md), then [MFA](add-mfa.md),
+[passkeys](add-passkeys.md), [passwordless sign-in](passwordless.md),
+[external sign-in](social-sign-in.md) and
+[password migration](migrate-passwords.md).
 
 A consent step is a second coroutine, `handle_consent`. Leave it out for your
 own first-party clients; add it before third-party clients can ask for access.

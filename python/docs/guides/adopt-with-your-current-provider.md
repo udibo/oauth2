@@ -106,8 +106,8 @@ change first:
   ones kept plain values, migrate the rows in one transaction, and treat
   backups from before the cutover as live credentials until their tokens
   expire.
-- **Users' passwords.** Keep their hashes and upgrade them at sign-in with a
-  `LegacyPasswordVerifier` (`udibo.oauth2.identity.migration`).
+- **Users' passwords.** Keep their hashes and upgrade them at sign-in, as
+  [Migrate passwords](migrate-passwords.md) shows.
 - **Rollback.** Keep the previous deployment and a backup until the new one
   has run through a full refresh-token lifetime.
 
