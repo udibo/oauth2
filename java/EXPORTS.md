@@ -584,14 +584,14 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `LegacyPasswordVerifier` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PasswordNotCheckedError` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `findLegacyVerifier` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `verifyLegacyPassword` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `PhcHash` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `parsePhc` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `Pbkdf2VerifierOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `pbkdf2Verifier` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `LegacyPasswordVerifier` | identity.LegacyPasswordVerifier (interface; canVerify(Secret phc), verify(Secret password, Secret phc)) | Available |
+| `PasswordNotCheckedError` | identity.PasswordNotCheckedException | Available |
+| `findLegacyVerifier` | identity.LegacyPasswords.find(verifiers, phc) | Available |
+| `verifyLegacyPassword` | identity.LegacyPasswords.verify(verifiers, password, phc) | Available |
+| `PhcHash` | identity.PhcHash (salt() and hash() answer copies; toString redacts them) | Available |
+| `parsePhc` | identity.PhcHash.parse(phc) (Optional<PhcHash>) | Available |
+| `Pbkdf2VerifierOptions` | the Pbkdf2Verifier(String id) constructor | Available |
+| `pbkdf2Verifier` | new identity.Pbkdf2Verifier() | Available |
 
 ## `@udibo/oauth2/hono/resource-server`
 
