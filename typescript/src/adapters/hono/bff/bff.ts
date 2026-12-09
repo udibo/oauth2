@@ -65,6 +65,7 @@ import type {
   AuthRequestRecord,
   AuthRequestStorage,
   DirectClient,
+  LogoutTokenSubject,
   SessionState,
   TokenBundle,
   UserInfoClaims,
@@ -322,24 +323,18 @@ export interface HonoBffPaths {
  * The subject / OP-session-id a validated OIDC `logout_token` says to log out.
  * Returned by {@link HonoBffBackchannelOptions.verifyLogoutToken}.
  */
-export interface BackchannelLogoutSubject {
-  /** The `sub` claim — log out all of the subject's sessions when no `sid`. */
-  sub?: string;
-  /** The `sid` claim — log out only the session with this OP session id. */
-  sid?: string;
-}
+export type BackchannelLogoutSubject = LogoutTokenSubject;
 
 /**
  * OIDC Back-Channel Logout configuration. When set, {@link HonoBff.routes}
  * mounts a `POST /auth/backchannel` receiver.
  *
- * **Signature verification is yours.** The package stays dependency-free, so you
- * supply `verifyLogoutToken`: verify the JWT's signature (against the OP's JWKS,
- * e.g. with `jose`, or in-process for a co-located IDP) **and** its claims
- * (`iss`, `aud`, `iat`, `exp`, the required `events` member
- * `http://schemas.openid.net/event/backchannel-logout`, `sub`/`sid` presence,
- * `nonce` absence, and `jti` replay), then return the `{ sub, sid }` to log out.
- * Throw or return `null` to reject (the receiver responds `400`).
+ * By default the receiver verifies the `logout_token` with the BFF's
+ * client, against the same keys it verifies ID tokens with
+ * ({@linkcode DirectClient.verifyLogoutToken}). Supply `verifyLogoutToken`
+ * to replace that, for example to also refuse a replayed `jti`; it must check
+ * the signature and every claim rule itself. Throw or return `null` to reject
+ * (the receiver responds `400`).
  *
  * Requires a {@link SessionStore} that implements `destroyByLogout`
  * (the in-memory and DB-backed stateful stores do; the stateless encrypted
@@ -349,8 +344,9 @@ export interface HonoBffBackchannelOptions {
   /**
    * Verifies a raw `logout_token` JWT (signature and claims) and returns the
    * `{ sub, sid }` to log out. Throw or return `null` to reject the request.
+   * Defaults to the client's {@linkcode DirectClient.verifyLogoutToken}.
    */
-  verifyLogoutToken: (
+  verifyLogoutToken?: (
     logoutToken: string,
   ) =>
     | Promise<BackchannelLogoutSubject | null>
@@ -2388,7 +2384,9 @@ export class HonoBff {
 
       let subject: BackchannelLogoutSubject | null;
       try {
-        subject = await opts.verifyLogoutToken(logoutToken);
+        subject = opts.verifyLogoutToken
+          ? await opts.verifyLogoutToken(logoutToken)
+          : await this.#client.verifyLogoutToken(logoutToken);
       } catch {
         subject = null;
       }

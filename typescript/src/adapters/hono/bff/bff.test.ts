@@ -2186,6 +2186,39 @@ describe("HonoBff", () => {
       });
     }
 
+    it("verifies with the client's verifyLogoutToken when no verifier is supplied", async () => {
+      const store = new MemorySessionStore();
+      const bff = new HonoBff({
+        ...memoryStores(),
+        client: fixture.oauthClient,
+        cookie: { secure: false },
+        defaultReturnTo: "/",
+        csrf: { enabled: false },
+        sessionStore: store,
+        backchannelLogout: {},
+      });
+      const verify = vi
+        .spyOn(fixture.oauthClient, "verifyLogoutToken")
+        .mockResolvedValueOnce({ sid: "S1" })
+        .mockRejectedValueOnce(new Error("did not verify"));
+      try {
+        const app = makeApp(bff);
+        const ended = await seed(store, { user: { sub: "user-1" }, sid: "S1" });
+        const res = await post(app, { logout_token: "signed-token" });
+        expect(res.status).toBe(200);
+        await res.body?.cancel();
+        expect(verify).toHaveBeenCalledWith("signed-token");
+        expect(await store.read(ended)).toBe(null);
+        const kept = await seed(store, { user: { sub: "user-2" }, sid: "S2" });
+        const refused = await post(app, { logout_token: "forged-token" });
+        expect(refused.status).toBe(400);
+        await refused.body?.cancel();
+        expect(await store.read(kept)).not.toBe(null);
+      } finally {
+        verify.mockRestore();
+      }
+    });
+
     it("is not mounted unless backchannelLogout is configured", async () => {
       const res = await makeApp(makeBff()).request("/auth/backchannel", {
         method: "POST",

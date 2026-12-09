@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
+This inventory covers 846 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -306,6 +306,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExchangeResult` | ClientExchange | Available |
 | `IntrospectionResult` | map[string]json.RawMessage from DirectClient.Introspect | Available |
 | `LoginOptions` | LoginOptions and StoredAuthorizationOptions | Available |
+| `LogoutTokenSubject` | LogoutSubject | Available |
 | `PollDeviceTokenOptions` | PollDeviceTokenOptions | Available |
 | `PrivateNetworkRefusedError` | ErrPrivateNetworkRefused (errors.Is) | Available |
 | `VerifyIssuerOptions` | trusted origin argument to DirectClient.VerifyAuthorizationResponseIssuer | Available |
