@@ -16,7 +16,7 @@ A user who never signs in again keeps the legacy hash. After a cutoff you can se
 
 | Format | Verifier |
 | --- | --- |
-| PBKDF2 (Django `pbkdf2_sha256$`, PHC `$pbkdf2-sha256$`, and SHA-1/SHA-512 variants) | `identity.PBKDF2Verifier{}` |
+| PBKDF2 (Django `pbkdf2_sha256$`, PHC `$pbkdf2-sha256$i=`, passlib `$pbkdf2-sha256$`, and SHA-1/SHA-512 variants) | `identity.PBKDF2Verifier{}` |
 | bcrypt (`$2a$`, `$2b$`, `$2y$`) | `identity.BcryptVerifier` |
 | argon2 (`$argon2id$`, `$argon2i$`, `$argon2d$`) | `identity.Argon2Verifier` |
 | scrypt (`$scrypt$`) | `identity.ScryptVerifier` |

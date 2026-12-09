@@ -48,6 +48,51 @@ fn verifies_django_and_phc_hashes() {
 }
 
 #[test]
+fn verifies_passlib_pbkdf2_hashes_whose_salt_and_checksum_write_dot_for_plus() {
+    let verifier = Pbkdf2Verifier::new();
+    for (password, phc) in [
+        (
+            "password",
+            "$pbkdf2-sha256$6400$0ZrzXitFSGltTQnBWOsdAw$Y11AchqV4b0sUisdZd0Xr97KWoymNE0LNNrnEgY4H9M",
+        ),
+        (
+            "correct horse battery staple",
+            "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        ),
+        (
+            "correct horse battery staple",
+            "$pbkdf2-sha512$25000$ep1XkerBkkQ9nEqf2h7GMA$OHC.QKuoWT.0XCH3ZICo1XISuV8XWl0/QCT9n37aobxKzOdjc1zmFFVaM0XiKLGJcOV8vojkMdu6SrOpqMcH7Q",
+        ),
+        (
+            "correct horse battery staple",
+            "$pbkdf2$131000$wReUNvFYXAr3uXZKEzChSw$o/M4.bR5yaQYiGcm4royyrwt4ds",
+        ),
+    ] {
+        assert!(verifier.can_verify(phc), "{phc}");
+        assert!(verify(&verifier, password, phc), "{phc}");
+        assert!(!verify(&verifier, "wrong password", phc), "{phc}");
+    }
+}
+
+#[test]
+fn declines_a_passlib_shaped_hash_with_malformed_rounds_digest_fields_or_checksum() {
+    let verifier = Pbkdf2Verifier::new();
+    for phc in [
+        "$pbkdf2-sha256$029000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$0$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$2000001$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-md5$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk$extra",
+        "$pbkdf2-sha256$29000$SZSoUP6jfHby643xqaMirQ$lQYce7EF",
+        "$pbkdf2-sha256$29000$abcde$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+        "$pbkdf2-sha256$29000$SZSo+P6jfHby643xqaMirQ$lQYce7EFbPfKzaWl0P9GSpxGWgf/q.JdOsI9TE6/chk",
+    ] {
+        assert!(!verifier.can_verify(phc), "{phc}");
+        assert!(!verify(&verifier, DJANGO_PASSWORD, phc), "{phc}");
+    }
+}
+
+#[test]
 fn declines_malformed_or_foreign_hashes() {
     let verifier = Pbkdf2Verifier::new();
     for phc in [

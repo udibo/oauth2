@@ -323,13 +323,33 @@ function parsePhcPbkdf2(phc: string): Pbkdf2Parsed | null {
   return { digest, iterations, salt: parsed.salt, expected: parsed.hash };
 }
 
+const PASSLIB_PBKDF2 =
+  /^\$pbkdf2(?:-(sha1|sha256|sha512))?\$([1-9]\d{0,9})\$([./A-Za-z\d]+)\$([./A-Za-z\d]+)$/;
+
+function parsePasslibPbkdf2(match: RegExpExecArray): Pbkdf2Parsed | null {
+  const [, digestName = "sha1", rounds, salt, checksum] = match;
+  try {
+    return {
+      digest: PBKDF2_DIGEST[digestName],
+      iterations: Number(rounds),
+      salt: decodeB64(salt.replaceAll(".", "+")),
+      expected: decodeB64(checksum.replaceAll(".", "+")),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
   if (phc.length > MAX_ENCODED_LENGTH) return null;
+  const passlib = PASSLIB_PBKDF2.exec(phc);
   const parsed = phc.startsWith("pbkdf2_")
     ? parseDjango(phc)
-    : phc.startsWith("$pbkdf2-")
-      ? parsePhcPbkdf2(phc)
-      : null;
+    : passlib
+      ? parsePasslibPbkdf2(passlib)
+      : phc.startsWith("$pbkdf2-")
+        ? parsePhcPbkdf2(phc)
+        : null;
   if (!parsed) return null;
   if (parsed.expected.length < MIN_HASH_BYTES) return null;
   if (parsed.expected.length > MAX_HASH_BYTES) return null;
@@ -346,7 +366,7 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
 /**
  * Built-in {@link LegacyPasswordVerifier} for PBKDF2 hashes — the only family
  * this package can verify dep-free (PBKDF2 is a Web Crypto primitive). Handles
- * two common encodings, auto-detected:
+ * three common encodings, auto-detected:
  *
  * - **Django** — `pbkdf2_<digest>$<iterations>$<salt>$<base64 hash>`, where the
  *   salt is used as raw UTF-8 bytes and the hash is standard base64. This is
@@ -354,6 +374,9 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
  * - **PHC** — `$pbkdf2-<digest>$i=<iterations>$<base64 salt>$<base64 hash>`
  *   (`rounds=` is accepted in place of `i=`), with base64 (padding optional)
  *   salt and hash.
+ * - **passlib** — `$pbkdf2-<digest>$<iterations>$<salt>$<hash>`, or
+ *   `$pbkdf2$…` for SHA-1, with salt and hash in passlib's base64, which
+ *   writes `.` for `+` and no padding.
  *
  * `<digest>` is one of `sha1`, `sha256`, `sha512`. The derived-key length is
  * taken from the stored hash. Comparison is constant-time. On a match,
