@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.11.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.11.0) (2026-12-09)
+
+### Breaking changes
+
+- verify ID token signatures in token responses (#948) (3fd7a68e)
+
 ## [v0.10.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.10.1) (2026-12-09)
 
 ### Bug fixes
