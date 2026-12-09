@@ -113,7 +113,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ENDPOINT_METHODS` | AuthorizationServerEndpoint.methods() | Available |
 | `AuthorizationServerConstructor` | AuthorizationServer.builder(context) or AuthorizationServer.builder(resolver) | Available |
 | `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `localAuthServerFetch` | AuthorizationServer.localTransport() answers an HttpTransport for DirectClient.Builder.transport | Available |
 | `AuthenticatedClient` | AuthenticatedClient (record) | Available |
 | `authenticateRequestClient` | ClientAuthentication.authenticateRequest(request, form, clientService) | Available |
 | `ClientAuthenticationMethod` | ClientAuthenticationMethod (record; NONE, CLIENT_SECRET_BASIC, CLIENT_SECRET_POST) | Available |
@@ -838,13 +838,13 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryTokenStoreOptions` | MemoryTokenStore.create(AuthorizationCodeService, Clock), or create(AuthorizationCodeService, DeviceAuthorizationService, Clock) for device codes | Available |
 | `MemoryUserService` | udibo-oauth2-testing: testing.MemoryUserService | Available |
 | `MemoryUserServiceOptions` | MemoryUserService.register(user, username, password) | Available |
-| `MemoryUserShape` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `createMemoryAuthorizationServer` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `CreateMemoryAuthorizationServerOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerClientSeed` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerGrants` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerHarness` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerUserSeed` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `MemoryUserShape` | any User whose username() is present (MemoryUserService.register takes the username) | Available |
+| `createMemoryAuthorizationServer` | udibo-oauth2-testing: testing.MemoryAuthorizationServer.builder()...build() | Available |
+| `CreateMemoryAuthorizationServerOptions` | MemoryAuthorizationServer.Builder (issuer, clock, endpoint, verificationUri, scopesSupported, realm, grant switches, user, client, tokenPolicy, tokenGenerator) | Available |
+| `MemoryAuthorizationServerClientSeed` | MemoryAuthorizationServer.Builder.client(client, secret, ownerUserId) | Available |
+| `MemoryAuthorizationServerGrants` | MemoryAuthorizationServer.Builder authorizationCode, clientCredentials, refreshToken, password and deviceCode | Available |
+| `MemoryAuthorizationServerHarness` | MemoryAuthorizationServer (server(), services(), transport(), authorize, addUser, addClient) | Available |
+| `MemoryAuthorizationServerUserSeed` | MemoryAuthorizationServer.Builder.user(user, password) | Available |
 | `createFakeTenant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `FakeTenant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
 | `FakeTenantClient` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
