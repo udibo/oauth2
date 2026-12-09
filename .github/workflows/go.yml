@@ -30,13 +30,27 @@ jobs:
           binaries="$(git ls-files -z . | xargs -0 file --mime-type | grep -E 'application/x-(executable|pie-executable|sharedlib|mach-binary)|application/x-dosexec' || true)"
           test -z "$binaries" || { echo "$binaries"; exit 1; }
       - run: go vet ./...
-      - name: Race tests and shared contract coverage
+      # -coverpkg counts a package's statements reached from any test binary,
+      # since contracttest and oauthtest run from the other packages' tests.
+      - name: Race tests, shared contract coverage and code coverage
         shell: bash
         run: |
           set -o pipefail
-          go test -mod=readonly -race -json ./... | tee "$RUNNER_TEMP/go-results.json" | go run ./internal/contractcoverage
+          coverpkg="$(go list ./... | grep -vE '/(examples|internal|cmd|interop|docs)(/|$)' | paste -sd, -)"
+          go test -mod=readonly -race -coverpkg="$coverpkg" -coverprofile="$RUNNER_TEMP/go-coverage.out" -json ./... \
+            | tee "$RUNNER_TEMP/go-results.json" | go run ./internal/contractcoverage
       - if: failure()
         run: test ! -f "$RUNNER_TEMP/go-results.json" || jq -r 'select(.Action == "output") | .Output' "$RUNNER_TEMP/go-results.json"
+      - name: Check coverage floors per package
+        run: go run ./internal/coveragefloor "$RUNNER_TEMP/go-coverage.out"
+      - name: Upload coverage
+        if: matrix.go == 'stable'
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          files: ${{ runner.temp }}/go-coverage.out
+          flags: go
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 26
