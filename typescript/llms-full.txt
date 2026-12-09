@@ -11632,10 +11632,13 @@ fix changes what a conforming client sees on the wire, it follows the
 
 ## OIDC connector validation
 
-Generic `oidcProvider` and Google validate ID-token claims while trusting the
-direct TLS token exchange for integrity. They do not verify ID-token signatures.
-Apple verifies its signature separately. Do not pass out-of-band ID tokens to
-connectors designed for a direct authorization-code exchange. Generic OIDC
+Every OIDC connector (generic, Google and Apple, in every language) verifies
+the ID token's signature against the provider's JWKS (ES256 or RS256) and
+refuses an unsecured token or one whose JWKS cannot be fetched. It checks
+`iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and `exp`, `nbf` and
+`iat` with 120 seconds of clock tolerance. `acr` and `auth_time` are not
+checked. The connectors are still designed for a direct authorization-code
+exchange, not for ID tokens received out of band. Generic OIDC
 requires HTTPS endpoints except loopback development URLs and refuses provider
 fetch redirects. A trusted provider configuration is part of that boundary.
 
