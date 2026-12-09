@@ -116,7 +116,9 @@ def _float(value: float) -> str:
     return sign + body
 
 
-def _encode(value: object, out: list[str], depth: int) -> None:  # noqa: PLR0912 - one per JSON type
+def _encode(  # noqa: PLR0912 - one per JSON type
+    value: object, out: list[str], depth: int, indent: str | None = None
+) -> None:
     if depth > _MAX_DEPTH:
         raise ValueError("JSON nested too deeply")
     if value is None:
@@ -134,29 +136,38 @@ def _encode(value: object, out: list[str], depth: int) -> None:  # noqa: PLR0912
     elif isinstance(value, float):
         out.append(_float(value))
     elif isinstance(value, Mapping):
+        items = list(cast("Mapping[object, object]", value).items())
         out.append("{")
-        for index, (key, item) in enumerate(cast("Mapping[object, object]", value).items()):
+        for index, (key, item) in enumerate(items):
             if not isinstance(key, str):
                 raise ValueError("JSON object keys must be strings")
-            if index:
-                out.append(",")
+            out.append(_separator(index, depth, indent))
             out.append(_string(key))
-            out.append(":")
-            _encode(item, out, depth + 1)
+            out.append(":" if indent is None else ": ")
+            _encode(item, out, depth + 1, indent)
+        if items and indent is not None:
+            out.append("\n" + indent * depth)
         out.append("}")
     elif isinstance(value, (list, tuple)):
+        elements = cast("list[object] | tuple[object, ...]", value)
         out.append("[")
-        for index, item in enumerate(cast("list[object] | tuple[object, ...]", value)):
-            if index:
-                out.append(",")
-            _encode(item, out, depth + 1)
+        for index, item in enumerate(elements):
+            out.append(_separator(index, depth, indent))
+            _encode(item, out, depth + 1, indent)
+        if elements and indent is not None:
+            out.append("\n" + indent * depth)
         out.append("]")
     else:
         raise ValueError(f"JSON cannot represent {type(value).__name__}")
 
 
-def dumps(value: object) -> str:
-    """Serialize as ``JSON.stringify`` does.
+def _separator(index: int, depth: int, indent: str | None) -> str:
+    comma = "," if index else ""
+    return comma if indent is None else f"{comma}\n{indent * (depth + 1)}"
+
+
+def dumps(value: object, *, indent: int | None = None) -> str:
+    """Serialize as ``JSON.stringify(value, null, indent)`` does.
 
     Raises:
         ValueError: For a value JavaScript could not represent or round-trip.
@@ -164,7 +175,7 @@ def dumps(value: object) -> str:
     """
     out: list[str] = []
     try:
-        _encode(value, out, 0)
+        _encode(value, out, 0, None if indent is None else " " * indent)
     except RecursionError:  # pragma: no cover - only under a lowered recursion limit
         raise ValueError("JSON nested too deeply") from None
     return "".join(out)
