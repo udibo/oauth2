@@ -2,6 +2,8 @@ description = "Identity for udibo-oauth2: accounts, sessions, lockout, rate limi
 
 dependencies {
     api(project(":core"))
+    // Argon2, scrypt and bcrypt for imported password hashes; the JDK has none of them.
+    implementation(libs.bcprov)
     testImplementation(libs.jackson.core)
     testImplementation(libs.snakeyaml.engine)
 }

@@ -7,6 +7,7 @@
 module com.udibo.oauth2.identity {
   requires transitive com.udibo.oauth2;
   requires static transitive org.jspecify;
+  requires org.bouncycastle.provider;
 
   exports com.udibo.oauth2.identity;
 }
