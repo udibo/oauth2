@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.8.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.2) (2026-12-09)
+
+### Bug fixes
+
+- refuse a resolved locked account with only the sign_in.locked event (#886) (3aa14596)
+
 ## [v0.8.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.1) (2026-12-09)
 
 ### Bug fixes
