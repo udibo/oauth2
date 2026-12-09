@@ -44,19 +44,19 @@ func (a *passwordAccounts) RequestPasswordReset(_ context.Context, email string)
 func (*passwordAccounts) ResetPassword(_ context.Context, token, password string) (bool, error) {
 	return token == "issued" && password != "", nil
 }
-func (a *passwordAccounts) VerifyEmail(_ context.Context, token, session string) (string, error) {
+func (a *passwordAccounts) VerifyEmail(_ context.Context, token, session string) (identity.VerifyEmailResult, error) {
 	switch {
-	case a.spent:
-		return "", &identity.AccountError{Code: "token_consumed"}
-	case token != "issued":
-		return "", &identity.AccountError{Code: "token_invalid"}
+	case token == "stale":
+		return identity.VerifyEmailResult{Status: identity.VerifyEmailExpired}, nil
+	case a.spent || token != "issued":
+		return identity.VerifyEmailResult{Status: identity.VerifyEmailInvalid}, nil
 	case session == "":
-		return "", &identity.AccountError{Code: "sign_in_required"}
+		return identity.VerifyEmailResult{Status: identity.VerifyEmailSignInRequired}, nil
 	case session != "user":
-		return "", &identity.AccountError{Code: "wrong_account"}
+		return identity.VerifyEmailResult{Status: identity.VerifyEmailWrongAccount}, nil
 	}
 	a.spent = true
-	return session, nil
+	return identity.VerifyEmailResult{Status: identity.VerifyEmailSuccess, UserID: session}, nil
 }
 
 func TestPasswordRoutes(t *testing.T) {
@@ -115,7 +115,8 @@ func TestPasswordRoutes(t *testing.T) {
 	send("/email/verify", form, "token=issued&userId=user", nil, 403, "wrong_account")
 	session = "user"
 	send("/email/verify", form, "token=issued", nil, 200, `"userId":"user"`)
-	send("/email/verify", form, "token=issued", nil, 400, "token_consumed")
+	send("/email/verify", form, "token=issued", nil, 400, "token_invalid")
+	send("/email/verify", form, "token=stale", nil, 400, "token_expired")
 	h, err = identity.NewHandler(a, identity.HandlerOptions{Origin: origin})
 	if err != nil {
 		t.Fatal(err)

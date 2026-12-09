@@ -104,18 +104,20 @@ func TestIdentityPasswordService(t *testing.T) {
 	if err := s.RequestEmailVerification(ctx, id, p.Email); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ session, code string }{{"", "sign_in_required"}, {"other", "wrong_account"}} {
-		_, err := s.VerifyEmail(ctx, message.Token.Expose(), tc.session)
-		var e *identity.AccountError
-		if !errors.As(err, &e) || e.Code != tc.code || f.EmailVerified(id) {
-			t.Fatal("verification ownership", err)
+	for _, tc := range []struct {
+		session string
+		status  identity.VerifyEmailStatus
+	}{{"", identity.VerifyEmailSignInRequired}, {"other", identity.VerifyEmailWrongAccount}} {
+		got, err := s.VerifyEmail(ctx, message.Token.Expose(), tc.session)
+		if err != nil || got != (identity.VerifyEmailResult{Status: tc.status}) || f.EmailVerified(id) {
+			t.Fatal("verification ownership", got, err)
 		}
 	}
-	if got, err := s.VerifyEmail(ctx, message.Token.Expose(), id); got != id || err != nil || !f.EmailVerified(id) {
+	if got, err := s.VerifyEmail(ctx, message.Token.Expose(), id); got.Status != identity.VerifyEmailSuccess || got.UserID != id || err != nil || !f.EmailVerified(id) {
 		t.Fatal("verification", got, err)
 	}
-	if got, err := s.VerifyEmail(ctx, message.Token.Expose(), id); got != "" || err == nil {
-		t.Fatal("verification replay", err)
+	if got, err := s.VerifyEmail(ctx, message.Token.Expose(), id); got != (identity.VerifyEmailResult{Status: identity.VerifyEmailInvalid}) || err != nil {
+		t.Fatal("verification replay", got, err)
 	}
 }
 
@@ -462,12 +464,12 @@ func TestAccountLifecycleObserver(t *testing.T) {
 	if err := s.RequestEmailVerification(ctx, id, p.Email); err != nil {
 		t.Fatal(err)
 	}
-	v, err := s.VerifyEmailAddress(ctx, delivered.Token.Expose(), id)
-	if err != nil || v.UserID != id || v.Email != p.Email || last("email_verification.completed").Email != p.Email {
+	v, err := s.VerifyEmail(ctx, delivered.Token.Expose(), id)
+	if err != nil || v.Status != identity.VerifyEmailSuccess || v.UserID != id || v.Email != p.Email || last("email_verification.completed").Email != p.Email {
 		t.Fatal(v, err)
 	}
-	if _, err := s.VerifyEmailAddress(ctx, delivered.Token.Expose(), id); err == nil || last("email_verification.failed").Reason != "invalid" {
-		t.Fatal(err, events)
+	if v, err := s.VerifyEmail(ctx, delivered.Token.Expose(), id); err != nil || v.Status != identity.VerifyEmailInvalid || last("email_verification.failed").Reason != "invalid" {
+		t.Fatal(v, err, events)
 	}
 }
 
@@ -669,4 +671,40 @@ var testFloor = 5 * time.Second
 // heldToFloor reports a wait testFloor asked for, less the call's own work.
 func heldToFloor(d time.Duration) bool {
 	return d > testFloor-time.Second && d <= testFloor
+}
+
+func TestVerifyEmailAnswersAnExpiredLinkAsAStatusWithItsEvent(t *testing.T) {
+	f := identityUserFixture(t)
+	ctx := t.Context()
+	now := time.Unix(100, 0)
+	clock := func() time.Time { return now }
+	var message identity.DeliveryMessage
+	var events []identity.IdentityEvent
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{
+		Users: f.Store, Passwords: identity.PasswordHasher{Iterations: 10}, Clock: clock,
+		OnEvent: func(_ context.Context, e identity.IdentityEvent) { events = append(events, e) },
+		Mail: &identity.MailOptions{
+			Tokens:  identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()},
+			Deliver: func(_ context.Context, m identity.DeliveryMessage) error { message = m; return nil },
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.Profile(1)
+	id, err := s.SignUp(ctx, "valid password", p.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RequestEmailVerification(ctx, id, p.Email); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(25 * time.Hour)
+	got, err := s.VerifyEmail(ctx, message.Token.Expose(), id)
+	if err != nil || got != (identity.VerifyEmailResult{Status: identity.VerifyEmailExpired}) || f.EmailVerified(id) {
+		t.Fatal(got, err)
+	}
+	if last := events[len(events)-1]; last.Kind != "email_verification.failed" || last.Reason != "expired" {
+		t.Fatal(last)
+	}
 }

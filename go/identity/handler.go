@@ -22,7 +22,7 @@ import (
 // or an empty ID for rejected sign-in. Reset requests must reveal nothing about
 // whether the account exists. ResetPassword must consume its token atomically.
 // VerifyEmail must validate purpose, expiry and session ownership before
-// atomically spending its token, returning the verified account ID on success.
+// atomically spending its token, answering a refused link with its status.
 // SignUp receives every submitted field except password, straight from the
 // request: copy only the profile fields a visitor may set, never a role, a
 // verified flag or another field your application trusts.
@@ -31,7 +31,7 @@ type PasswordAccounts interface {
 	SignIn(ctx context.Context, identifier, password string) (string, error)
 	RequestPasswordReset(ctx context.Context, email string) error
 	ResetPassword(ctx context.Context, token, password string) (bool, error)
-	VerifyEmail(ctx context.Context, token, sessionUserID string) (string, error)
+	VerifyEmail(ctx context.Context, token, sessionUserID string) (VerifyEmailResult, error)
 }
 
 // AccountError carries a public identity code and an optional diagnostic cause.
@@ -113,7 +113,27 @@ type HandlerOptions struct {
 var accountStatus = map[string]int{
 	"invalid_credentials": 401, "invalid_token": 400, "rate_limited": 429, "weak_password": 422,
 	"mfa_already_enrolled": 409, "mfa_not_enrolled": 409, "passkey_limit_reached": 409, "passkey_not_registered": 409, "forbidden_origin": 403, "identifier_taken": 409, "email_not_verified": 403, "captcha_failed": 403,
-	"sign_in_required": 401, "wrong_account": 403, "token_invalid": 400, "token_consumed": 400, "token_expired": 400,
+}
+
+func verifyEmailAnswer(w http.ResponseWriter, session string, result VerifyEmailResult) {
+	switch result.Status {
+	case VerifyEmailSuccess:
+		if session == "" || result.UserID != session {
+			accountFailure(w, 500, "server_error")
+			return
+		}
+		accountJSON(w, 200, map[string]any{"ok": true, "userId": result.UserID})
+	case VerifyEmailSignInRequired:
+		accountFailure(w, 401, "sign_in_required")
+	case VerifyEmailWrongAccount:
+		accountFailure(w, 403, "wrong_account")
+	case VerifyEmailExpired:
+		accountFailure(w, 400, "token_expired")
+	case VerifyEmailInvalid:
+		accountFailure(w, 400, "token_invalid")
+	default:
+		accountFailure(w, 500, "server_error")
+	}
 }
 
 func accountJSON(w http.ResponseWriter, status int, v any) {
@@ -247,17 +267,14 @@ func NewHandler(accounts PasswordAccounts, o HandlerOptions) (http.Handler, erro
 				return
 			}
 		case "/email/verify":
-			var session, id string
+			var session string
+			var result VerifyEmailResult
 			session, err = o.SessionUserID(ctx, r)
 			if err == nil {
-				id, err = accounts.VerifyEmail(ctx, input["token"], session)
+				result, err = accounts.VerifyEmail(ctx, input["token"], session)
 			}
 			if err == nil {
-				if session == "" || id != session {
-					accountFailure(w, 500, "server_error")
-					return
-				}
-				accountJSON(w, 200, map[string]any{"ok": true, "userId": id})
+				verifyEmailAnswer(w, session, result)
 				return
 			}
 		}

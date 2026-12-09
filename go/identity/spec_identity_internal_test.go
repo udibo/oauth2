@@ -8,11 +8,6 @@ import (
 	"github.com/udibo/oauth2/go/internal/testvectors"
 )
 
-// goOnlyAccountCodes are mail-flow refusals Go answers as errors where
-// TypeScript and Rust return a result status. They go when the shared mail
-// scenarios align the flows; the list may only shrink.
-var goOnlyAccountCodes = []string{"sign_in_required", "token_consumed", "token_expired", "token_invalid", "wrong_account"}
-
 func TestSpecIdentityErrorCodes(t *testing.T) {
 	var spec struct {
 		Errors []struct {
@@ -35,7 +30,7 @@ func TestSpecIdentityErrorCodes(t *testing.T) {
 		}
 	}
 	slices.Sort(extra)
-	if !slices.Equal(extra, goOnlyAccountCodes) {
-		t.Fatalf("codes outside spec/identity.yaml: %v, want only %v", extra, goOnlyAccountCodes)
+	if len(extra) > 0 {
+		t.Fatalf("codes outside spec/identity.yaml: %v", extra)
 	}
 }

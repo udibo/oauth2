@@ -420,7 +420,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ReplaceCredentialBinding` | imported argument of identity.UserStore.ReplaceCredential | Available |
 | `UnlockAccountResult` | identity.LinkResult | Available |
 | `VerifyEmailInput` | identity.Service.VerifyEmail arguments | Available |
-| `VerifyEmailResult` | identity.VerifiedEmail and identity.AccountError | Available |
+| `VerifyEmailResult` | identity.VerifyEmailResult | Available |
 | `VerifySignInCodeResult` | user ID returned by identity.Service.VerifySignInCode | Available |
 | `EmailOtpService` | identity.EmailOTP | Available |
 | `EmailOtpServiceOptions` | identity.EmailOTPOptions | Available |

@@ -249,73 +249,87 @@ func (s *Service[P, U]) RequestEmailVerification(ctx context.Context, id, email 
 	return s.issueMail(ctx, PurposeEmailVerification, email, id, "", ttl)
 }
 
-// VerifiedEmail describes the address verified for the signed-in account.
-type VerifiedEmail struct{ UserID, Email string }
+// VerifyEmailStatus is the outcome of VerifyEmail.
+type VerifyEmailStatus string
 
-// VerifyEmail spends an email verification token for the signed-in user and
-// returns the verified user's ID.
-func (s *Service[P, U]) VerifyEmail(ctx context.Context, token, sessionUserID string) (string, error) {
-	result, err := s.VerifyEmailAddress(ctx, token, sessionUserID)
-	if err != nil {
-		return "", err
-	}
-	return result.UserID, nil
+const (
+	// VerifyEmailSuccess verified the address the link was sent to.
+	VerifyEmailSuccess VerifyEmailStatus = "success"
+	// VerifyEmailExpired answers a link past its lifetime, so the UI can offer
+	// a fresh one.
+	VerifyEmailExpired VerifyEmailStatus = "expired"
+	// VerifyEmailInvalid answers an unknown, spent or no longer matching link.
+	VerifyEmailInvalid VerifyEmailStatus = "invalid"
+	// VerifyEmailSignInRequired answers a live link presented without a
+	// session. The link stays unspent for the account it was minted for.
+	VerifyEmailSignInRequired VerifyEmailStatus = "sign-in-required"
+	// VerifyEmailWrongAccount answers a live link presented by another
+	// account's session. The link stays unspent.
+	VerifyEmailWrongAccount VerifyEmailStatus = "wrong-account"
+)
+
+// VerifyEmailResult is the outcome of VerifyEmail. UserID and Email are set
+// only on VerifyEmailSuccess: Email is the exact address bound to the link.
+type VerifyEmailResult struct {
+	Status        VerifyEmailStatus
+	UserID, Email string
 }
 
-// VerifyEmailAddress returns the exact address bound to the consumed link.
-func (s *Service[P, U]) VerifyEmailAddress(ctx context.Context, token, sessionUserID string) (result *VerifiedEmail, failure error) {
-	defer func() {
-		var e *AccountError
-		if errors.As(failure, &e) {
-			switch e.Code {
-			case "token_expired":
-				s.emit(ctx, IdentityEvent{Kind: "email_verification.failed", Reason: "expired"})
-			case "token_invalid":
-				s.emit(ctx, IdentityEvent{Kind: "email_verification.failed", Reason: "invalid"})
-			}
-		}
-	}()
+// VerifyEmail spends an email verification token for the signed-in user,
+// whose ID the caller reads from its session ("" when there is none). A
+// refused link is a result status, not an error; the error reports only a
+// store or configuration failure.
+func (s *Service[P, U]) VerifyEmail(ctx context.Context, token, sessionUserID string) (VerifyEmailResult, error) {
 	m, err := s.mail()
 	if err != nil {
-		return nil, err
+		return VerifyEmailResult{}, err
+	}
+	refused := func(status VerifyEmailStatus) (VerifyEmailResult, error) {
+		switch status {
+		case VerifyEmailExpired:
+			s.emit(ctx, IdentityEvent{Kind: "email_verification.failed", Reason: "expired"})
+		case VerifyEmailInvalid:
+			s.emit(ctx, IdentityEvent{Kind: "email_verification.failed", Reason: "invalid"})
+		}
+		return VerifyEmailResult{Status: status}, nil
 	}
 	status, r, err := m.Tokens.Inspect(ctx, PurposeEmailVerification, token)
 	if err != nil {
-		return nil, err
+		return VerifyEmailResult{}, err
 	}
 	if status == TokenExpired {
-		return nil, &AccountError{Code: "token_expired"}
+		return refused(VerifyEmailExpired)
 	}
 	if status != TokenValid {
-		return nil, &AccountError{Code: "token_invalid"}
+		return refused(VerifyEmailInvalid)
 	}
 	if sessionUserID == "" {
-		return nil, &AccountError{Code: "sign_in_required"}
+		return refused(VerifyEmailSignInRequired)
 	}
 	if sessionUserID != r.Subject {
-		return nil, &AccountError{Code: "wrong_account"}
+		return refused(VerifyEmailWrongAccount)
 	}
 	address, ok := issuedEmail(r)
 	if !ok {
-		return nil, &AccountError{Code: "token_invalid"}
+		return refused(VerifyEmailInvalid)
 	}
 	owner, found, err := s.o.Users.FindByEmail(ctx, address)
 	if err != nil {
-		return nil, err
+		return VerifyEmailResult{}, err
 	}
 	if !found || owner.UserID() != r.Subject {
-		return nil, &AccountError{Code: "token_invalid"}
+		return refused(VerifyEmailInvalid)
 	}
 	if err := s.o.Users.MarkEmailVerified(ctx, r.Subject, &address); err != nil {
-		return nil, err
+		return VerifyEmailResult{}, err
 	}
 	spent, err := m.Tokens.Consume(ctx, PurposeEmailVerification, token)
 	if err != nil {
-		return nil, err
+		return VerifyEmailResult{}, err
 	}
 	if spent == nil {
-		return nil, &AccountError{Code: "token_invalid"}
+		return refused(VerifyEmailInvalid)
 	}
 	s.emit(ctx, IdentityEvent{Kind: "email_verification.completed", UserID: r.Subject, Email: address})
-	return &VerifiedEmail{UserID: r.Subject, Email: address}, nil
+	return VerifyEmailResult{Status: VerifyEmailSuccess, UserID: r.Subject, Email: address}, nil
 }
