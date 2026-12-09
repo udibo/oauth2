@@ -115,3 +115,58 @@ func TestFlowCallback(t *testing.T) {
 		t.Fatal("accepted profile from a different provider")
 	}
 }
+
+func TestProviderURL(t *testing.T) {
+	for _, raw := range []string{
+		"https://idp.example/token",
+		"https://idp.example:8443/token?x=1",
+		"http://localhost/token",
+		"http://localhost:8080/token",
+		"http://LocalHost:8080/token",
+		"http://127.0.0.1:9000",
+		"http://[::1]:9000/token",
+		"http://[::1]",
+	} {
+		if !providerURL(raw) {
+			t.Errorf("refused %q", raw)
+		}
+	}
+	for _, raw := range []string{
+		"http://idp.example/token",
+		"http://localhost.idp.example/token",
+		"http://127.0.0.2/token",
+		"http://127.1/token",
+		"http://0x7f000001/token",
+		"http://[0:0:0:0:0:0:0:1]/token",
+		"http://localhost:8080@idp.example/token",
+		"https://user@idp.example/token",
+		"https://idp.example/token#fragment",
+		"https://idp.example\\token",
+		"ftp://idp.example/token",
+		"http:localhost/token",
+		"/token",
+		"",
+	} {
+		if providerURL(raw) {
+			t.Errorf("allowed %q", raw)
+		}
+	}
+}
+
+func TestFlowCallbackURIMayBeLoopbackHTTP(t *testing.T) {
+	flow, err := NewFlow(Options{Provider: &testProvider{}, Clock: func() time.Time { return time.Unix(9000, 0) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, redirect := range []string{"https://app.example/callback", "http://localhost:3000/callback", "http://127.0.0.1:3000/callback", "http://[::1]:3000/callback"} {
+		if _, err := flow.Start(context.Background(), StartOptions{RedirectURI: redirect}); err != nil {
+			t.Errorf("refused %q: %v", redirect, err)
+		}
+	}
+	for _, redirect := range []string{"http://app.example/callback", "http://localhost.app.example/callback", "https://app.example/callback#done", "https://user@app.example/callback"} {
+		var refusal *Error
+		if _, err := flow.Start(context.Background(), StartOptions{RedirectURI: redirect}); !errors.As(err, &refusal) || refusal.Code != Configuration {
+			t.Errorf("allowed %q: %v", redirect, err)
+		}
+	}
+}

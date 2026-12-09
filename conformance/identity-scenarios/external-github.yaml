@@ -1,0 +1,269 @@
+area: identity.external_github
+# External sign-in through the GitHub connector: fixed endpoints on
+# github.com and api.github.com, PKCE, and a profile built from /user and
+# /user/emails. Every request goes to a fake upstream that answers as those
+# hosts.
+fragments:
+  provider-text: &provider-text "provider-text\u0007\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\nend"
+  github-provider: &github-provider
+    provider: github
+    client_id: harness-client
+    client_secret: harness-client-secret
+    upstream_hosts: [github.com, api.github.com]
+  github: &github { external: *github-provider }
+  start: &start
+    call: external.start
+    args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+    capture: { transient: ok.transient, state: ok.url.query.state }
+    expect:
+      ok:
+        url:
+          origin: https://github.com
+          path: /login/oauth/authorize
+          query:
+            client_id: harness-client
+            redirect_uri: https://app.test/callback
+            scope: { $space_set: "read:user user:email" }
+            state: { $type: string }
+            code_challenge: { $type: string }
+            code_challenge_method: S256
+            nonce: { $absent: true }
+        transient: { $type: string }
+      events: []
+      upstream: []
+  token: &token
+    "POST https://github.com/login/oauth/access_token":
+      json: { access_token: upstream-access-token-1, token_type: bearer, scope: "read:user,user:email" }
+  user: &user
+    "GET https://api.github.com/user":
+      json: { id: 583231, login: octocat, name: The Octocat, email: public@example.com, avatar_url: "https://avatars.githubusercontent.com/u/583231" }
+  emails: &emails
+    "GET https://api.github.com/user/emails":
+      json:
+        - { email: other@example.com, primary: false, verified: true }
+        - { email: octocat@example.com, primary: true, verified: true }
+  token-request: &token-request
+    method: POST
+    url: https://github.com/login/oauth/access_token
+    form:
+      client_id: harness-client
+      client_secret: harness-client-secret
+      code: code-1
+      redirect_uri: https://app.test/callback
+      code_verifier: { $type: string }
+  user-request: &user-request
+    method: GET
+    url: https://api.github.com/user
+    headers: { authorization: Bearer upstream-access-token-1 }
+  emails-request: &emails-request
+    method: GET
+    url: https://api.github.com/user/emails
+    headers: { authorization: Bearer upstream-access-token-1 }
+  callback: &callback { code: code-1, state: "${state}" }
+  finish: &finish
+    call: external.finish
+    args: { params: *callback, transient: "${transient}" }
+scenarios:
+
+  - id: identity.external_github.signs-in
+    title: A sign-in redeems the code with PKCE and the client credentials, then builds the profile from the user and its primary email
+    configure: *github
+    steps:
+      - *start
+      - upstream: { <<: [*token, *user, *emails] }
+      - <<: *finish
+        expect:
+          ok:
+            provider: github
+            subject: "583231"
+            email: octocat@example.com
+            email_verified: true
+            name: The Octocat
+            given_name: null
+            family_name: null
+            picture: "https://avatars.githubusercontent.com/u/583231"
+            raw: { login: octocat }
+          events: []
+          upstream: [*token-request, *user-request, *emails-request]
+
+  - id: identity.external_github.passes-scopes-and-prompt
+    title: Start sends the scopes and prompt it is given instead of the defaults
+    configure: *github
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: [read:user], prompt: consent }
+        expect: { ok: { url: { query: { scope: "read:user", prompt: consent } } }, events: [], upstream: [] }
+
+  - id: identity.external_github.unverified-primary-email
+    title: An unverified primary email is used, unverified
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *user]
+          "GET https://api.github.com/user/emails":
+            json:
+              - { email: verified@example.com, primary: false, verified: true }
+              - { email: octocat@example.com, primary: true, verified: false }
+      - <<: *finish
+        expect: { ok: { email: octocat@example.com, email_verified: false }, events: [], upstream: [*token-request, *user-request, *emails-request] }
+
+  - id: identity.external_github.first-verified-without-primary
+    title: Without a primary email, the first verified one is used
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *user]
+          "GET https://api.github.com/user/emails":
+            json:
+              - { email: unverified@example.com, primary: false, verified: false }
+              - { email: first@example.com, primary: false, verified: true }
+              - { email: second@example.com, primary: false, verified: true }
+      - <<: *finish
+        expect: { ok: { email: first@example.com, email_verified: true }, events: [], upstream: [*token-request, *user-request, *emails-request] }
+
+  - id: identity.external_github.only-unverified-emails
+    title: With no primary or verified email, the first listed is used, unverified
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *user]
+          "GET https://api.github.com/user/emails":
+            json:
+              - { email: "", primary: true, verified: true }
+              - { email: first@example.com, primary: false, verified: false }
+              - { email: second@example.com, primary: false, verified: false }
+      - <<: *finish
+        expect: { ok: { email: first@example.com, email_verified: false }, events: [], upstream: [*token-request, *user-request, *emails-request] }
+
+  - id: identity.external_github.emails-unavailable
+    title: When the email list is refused, the public profile email is used, unverified
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *user]
+          "GET https://api.github.com/user/emails": { status: 404, json: { message: Not Found } }
+      - <<: *finish
+        expect: { ok: { subject: "583231", email: public@example.com, email_verified: false }, events: [], upstream: [*token-request, *user-request, *emails-request] }
+
+  - id: identity.external_github.emails-not-a-list
+    title: An email list that is JSON but not a list is ignored, and the public profile email is used, unverified
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *user]
+          "GET https://api.github.com/user/emails": { json: { message: Not Found } }
+      - <<: *finish
+        expect: { ok: { email: public@example.com, email_verified: false }, events: [], upstream: [*token-request, *user-request, *emails-request] }
+
+  - id: identity.external_github.emails-not-json
+    title: An email list that is not JSON is a provider error
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *user]
+          "GET https://api.github.com/user/emails": { text: not json, headers: { content-type: application/json } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request, *emails-request] }
+
+  - id: identity.external_github.user-error
+    title: A refused user request is a provider error
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *emails]
+          "GET https://api.github.com/user": { status: 401, json: { message: *provider-text } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request] }
+
+  - id: identity.external_github.user-without-id
+    title: A user without an id is a provider error
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *emails]
+          "GET https://api.github.com/user": { json: { login: octocat } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request] }
+
+  - id: identity.external_github.user-id-not-a-number
+    title: A user id that is not a positive integer is a provider error
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *emails]
+          "GET https://api.github.com/user": { json: { id: "octocat", login: octocat } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request] }
+
+  - id: identity.external_github.token-error
+    title: A token endpoint error is a provider error, and nothing else is requested
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          "POST https://github.com/login/oauth/access_token": { json: { error: bad_verification_code, error_description: *provider-text } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_github.token-redirect-not-followed
+    title: A redirect from the token endpoint is not followed
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          "POST https://github.com/login/oauth/access_token": { status: 307, headers: { location: "https://github.com/elsewhere" } }
+          "POST https://github.com/elsewhere": { json: { access_token: upstream-access-token-1, token_type: bearer } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_github.user-redirect-not-followed
+    title: A redirect from the user endpoint is not followed, so the access token goes nowhere else
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *emails]
+          "GET https://api.github.com/user": { status: 302, headers: { location: "https://api.github.com/elsewhere" } }
+          "GET https://api.github.com/elsewhere": { json: { id: 583231, login: octocat } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request] }
+
+  - id: identity.external_github.iss-from-github
+    title: A callback iss equal to https://github.com is accepted
+    configure: *github
+    steps:
+      - *start
+      - upstream: { <<: [*token, *user, *emails] }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", iss: "https://github.com" }, transient: "${transient}" }
+        expect: { ok: { subject: "583231" }, events: [], upstream: [*token-request, *user-request, *emails-request] }
+
+  - id: identity.external_github.iss-from-another-issuer
+    title: A callback iss other than https://github.com is refused before the code is redeemed
+    configure: *github
+    steps:
+      - *start
+      - upstream: { <<: [*token, *user, *emails] }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", iss: "https://evil.test" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_github.user-over-limit
+    title: A user response larger than the provider response limit is a provider error
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*token, *emails]
+          "GET https://api.github.com/user": { json: { id: 583231, bio: { $repeat: [x, "${default.external_provider_response_bytes}"] } } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request] }

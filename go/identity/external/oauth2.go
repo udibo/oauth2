@@ -54,8 +54,8 @@ type oauthProvider struct {
 
 // NewOAuth2Provider checks o and returns a provider.
 func NewOAuth2Provider(o OAuth2Options) (Provider, error) {
-	if o.ID == "" || o.ClientID == "" || o.ClientSecret.IsEmpty() || o.MapProfile == nil || !httpsURL(o.AuthorizationEndpoint) || !httpsURL(o.TokenEndpoint) ||
-		o.UserInfoEndpoint != "" && !httpsURL(o.UserInfoEndpoint) || o.Issuer != "" && !httpsURL(o.Issuer) || o.RequireIssuer && o.Issuer == "" {
+	if o.ID == "" || o.ClientID == "" || o.ClientSecret.IsEmpty() || o.MapProfile == nil || !providerURL(o.AuthorizationEndpoint) || !providerURL(o.TokenEndpoint) ||
+		o.UserInfoEndpoint != "" && !providerURL(o.UserInfoEndpoint) || o.Issuer != "" && !providerURL(o.Issuer) || o.RequireIssuer && o.Issuer == "" {
 		return nil, &Error{o.ID, Configuration, "invalid OAuth provider endpoints, credentials, issuer policy or profile mapper"}
 	}
 	u, _ := url.Parse(o.AuthorizationEndpoint)
@@ -83,7 +83,7 @@ func (p *oauthProvider) AuthorizationURL(ctx context.Context, in AuthorizationIn
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if !httpsURL(in.RedirectURI) || in.State == "" || (p.o.UsesPKCE && in.CodeChallenge == "") {
+	if !providerURL(in.RedirectURI) || in.State == "" || (p.o.UsesPKCE && in.CodeChallenge == "") {
 		return "", &Error{p.o.ID, Configuration, "missing callback URI, state or S256 binding"}
 	}
 	u, _ := url.Parse(p.o.AuthorizationEndpoint)
@@ -153,7 +153,7 @@ func (p *oauthProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if p.o.RequireIssuer && in.Issuer == nil || in.Issuer != nil && (p.o.Issuer == "" || *in.Issuer != p.o.Issuer) {
 		return nil, &Error{p.o.ID, InvalidCallback, "response issuer does not match the provider"}
 	}
-	if in.Code == "" || !httpsURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier) {
+	if in.Code == "" || !providerURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier) {
 		return nil, &Error{p.o.ID, InvalidCallback, "callback lacks authorization code, redirect or required proof key"}
 	}
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret.Expose()}}

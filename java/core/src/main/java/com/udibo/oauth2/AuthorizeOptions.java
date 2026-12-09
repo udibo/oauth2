@@ -23,6 +23,9 @@ import org.jspecify.annotations.Nullable;
  * @param replacesSession the session the callback should end when it opens the new one, or {@code
  *     null}
  * @param scopeForwarded whether the browser chose the scope, or {@code null} when not recorded
+ * @param origin the origin ({@code scheme://host[:port]}) to move the authorization endpoint to,
+ *     keeping its path, or {@code null} to use it as configured or discovered; see {@link
+ *     Builder#origin(String)}
  */
 public record AuthorizeOptions(
     String redirectUri,
@@ -31,7 +34,8 @@ public record AuthorizeOptions(
     Presence<Long> maxAge,
     @Nullable String returnTo,
     @Nullable Secret replacesSession,
-    @Nullable Boolean scopeForwarded) {
+    @Nullable Boolean scopeForwarded,
+    @Nullable String origin) {
   /** The authorization parameters the client sets itself, compared case-insensitively. */
   public static final Set<String> RESERVED_PARAMS =
       Set.of(
@@ -89,6 +93,7 @@ public record AuthorizeOptions(
     private @Nullable String returnTo;
     private @Nullable Secret replacesSession;
     private @Nullable Boolean scopeForwarded;
+    private @Nullable String origin;
 
     private Builder(String redirectUri) {
       this.redirectUri = redirectUri;
@@ -162,6 +167,23 @@ public record AuthorizeOptions(
     }
 
     /**
+     * Moves the authorization endpoint to {@code origin}, keeping its path and query, for one
+     * client serving several origins (preview deployments, per-tenant hosts). The redirect URI is
+     * the caller's, so pass one at the same origin, and give the same origin to {@link
+     * DirectClient#callback(AuthRequestStorage, Secret, String, String, VerifyIssuerOptions)}: the
+     * issuer moved to that origin is then accepted as {@code iss}. The origin is held to the
+     * endpoint rule: {@code https}, or {@code http} to a literal loopback address when {@link
+     * DirectClient.Builder#allowLoopbackHttp} is on.
+     *
+     * @param origin the origin, such as {@code https://preview-42.app.example}
+     * @return this builder
+     */
+    public Builder origin(String origin) {
+      this.origin = Objects.requireNonNull(origin, "origin");
+      return this;
+    }
+
+    /**
      * The options.
      *
      * @return the options
@@ -169,7 +191,7 @@ public record AuthorizeOptions(
      */
     public AuthorizeOptions build() {
       return new AuthorizeOptions(
-          redirectUri, scope, params, maxAge, returnTo, replacesSession, scopeForwarded);
+          redirectUri, scope, params, maxAge, returnTo, replacesSession, scopeForwarded, origin);
     }
   }
 }

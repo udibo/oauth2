@@ -59,10 +59,17 @@ from udibo.oauth2.identity import (
     identity_error_status,
 )
 from udibo.oauth2.identity.external import (
+    AzpPolicy,
     ExternalAuthError,
     ExternalAuthFlow,
     ExternalConnector,
+    OAuth2ProfileMapping,
     StoredExternalAuthTransient,
+    apple_provider,
+    discord_provider,
+    github_provider,
+    google_provider,
+    oauth2_provider,
     oidc_provider,
     restore_external_auth_transient,
     stored_external_auth_transient,
@@ -132,6 +139,17 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "scopes",
         "max_transient_age_ms",
         "upstream",
+        "authorization_endpoint",
+        "token_endpoint",
+        "userinfo_endpoint",
+        "require_iss",
+        "uses_pkce",
+        "scope_separator",
+        "authorization_params",
+        "azp",
+        "team_id",
+        "key_id",
+        "private_key",
     ),
     "mail": ("codes",),
     "mail.codes": ("digits", "ttl_ms", "max_attempts"),
@@ -149,6 +167,88 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
     "mfa.rate_limit": ("limit", "window_ms"),
 }
 _RESOLVER_RETURNS: Final = ("create", "none", "fail", "not_checked", "existing")
+
+
+def _apple_provider(
+    config: JsonObject, transport: _UpstreamTransport, clock: ManualClock
+) -> ExternalConnector:
+    apple: JsonObject = {
+        "client_id": _str(config.get("client_id")),
+        "team_id": _str(config.get("team_id")),
+        "key_id": _str(config.get("key_id")),
+        "private_key": _str(config.get("private_key")),
+        "transport": transport,
+        "clock": clock,
+    }
+    if config.get("scopes") is not None:
+        apple["scopes"] = [_str(scope) for scope in config["scopes"]]
+    return apple_provider(**apple)
+
+
+def _oauth2_provider(config: JsonObject, transport: _UpstreamTransport) -> ExternalConnector:
+    """The provider: oauth2 connector with the fixed harness mapping."""
+    if not isinstance(config.get("authorization_endpoint"), str) or not isinstance(
+        config.get("token_endpoint"), str
+    ):
+        raise ValueError("provider: oauth2 needs authorization_endpoint and token_endpoint")
+    params: object = config.get("authorization_params") or {}
+    if not isinstance(params, dict):
+        raise ValueError("external.authorization_params must map names to values")
+    oauth2_options: JsonObject = {
+        "id": "oauth2",
+        "display_name": "Example",
+        "authorization_endpoint": config["authorization_endpoint"],
+        "token_endpoint": config["token_endpoint"],
+        "client_id": _str(config.get("client_id")),
+        "client_secret": _str(config.get("client_secret") or ""),
+        "map_profile": _harness_profile,
+        "default_scopes": ["profile", "email"],
+        "transport": transport,
+        "authorization_params": {
+            _str(k): _str(v) for k, v in cast("dict[object, object]", params).items()
+        },
+    }
+    if config.get("userinfo_endpoint") is not None:
+        oauth2_options["user_info_endpoint"] = _str(config["userinfo_endpoint"])
+    if config.get("scopes") is not None:
+        oauth2_options["scopes"] = [_str(scope) for scope in config["scopes"]]
+    if config.get("issuer") is not None:
+        oauth2_options["issuer"] = _str(config["issuer"])
+    if config.get("require_iss") is not None:
+        oauth2_options["authorization_response_iss_parameter_supported"] = bool(
+            config["require_iss"]
+        )
+    if config.get("uses_pkce") is not None:
+        oauth2_options["uses_pkce"] = bool(config["uses_pkce"])
+    if config.get("scope_separator") is not None:
+        oauth2_options["scope_separator"] = _str(config["scope_separator"])
+    return oauth2_provider(**oauth2_options)
+
+
+def _harness_profile(profile: Mapping[str, object], _tokens: object) -> OAuth2ProfileMapping:
+    """HARNESS.md's fixed mapping for provider: oauth2."""
+
+    def text(name: str) -> str | None:
+        value = profile.get(name)
+        return value if isinstance(value, str) else None
+
+    raw_id = profile.get("id")
+    if isinstance(raw_id, str):
+        subject = raw_id
+    elif isinstance(raw_id, int) and not isinstance(raw_id, bool) and abs(raw_id) <= 2**53 - 1:
+        subject = str(raw_id)
+    else:
+        subject = ""
+    verified = profile.get("email_verified")
+    return OAuth2ProfileMapping(
+        subject=subject,
+        email=text("email"),
+        email_verified=verified if isinstance(verified, bool) else False,
+        name=text("name"),
+        given_name=text("given_name"),
+        family_name=text("family_name"),
+        picture=text("picture"),
+    )
 
 
 def _unknown_key(value: Mapping[str, Any], path: str = "") -> str | None:
@@ -746,25 +846,62 @@ class State:
         if not isinstance(upstream, dict):
             raise ValueError("external.upstream must map hosts to fake upstream URLs")
         transport = _UpstreamTransport(self.harness, cast("dict[str, str]", upstream))
-        if config.get("provider") != "oidc":
-            raise ValueError(f"external.provider {config.get('provider')} is not served")
+        provider = self._external_provider(config, transport)
+        flow_options: JsonObject = {"provider": provider, "clock": clock}
+        if config.get("max_transient_age_ms") is not None:
+            flow_options["max_transient_age"] = _int(config["max_transient_age_ms"]) * _MS
+        return ExternalAuthFlow(**flow_options)
+
+    def _external_provider(
+        self, config: JsonObject, transport: _UpstreamTransport
+    ) -> ExternalConnector:
+        kind = config.get("provider")
+        if kind == "oidc":
+            return self._oidc_provider(config, transport)
+        if kind == "apple":
+            return _apple_provider(config, transport, self.harness.clock)
+        if kind == "google":
+            google: JsonObject = {
+                "client_id": _str(config.get("client_id")),
+                "client_secret": _str(config.get("client_secret") or ""),
+                "transport": transport,
+                "clock": self.harness.clock,
+            }
+            if config.get("scopes") is not None:
+                google["scopes"] = [_str(scope) for scope in config["scopes"]]
+            if config.get("azp") is not None:
+                google["azp"] = AzpPolicy(_str(config["azp"]))
+            return google_provider(**google)
+        if kind in ("github", "discord"):
+            make = github_provider if kind == "github" else discord_provider
+            fixed: JsonObject = {
+                "client_id": _str(config.get("client_id")),
+                "client_secret": _str(config.get("client_secret") or ""),
+                "transport": transport,
+            }
+            if config.get("scopes") is not None:
+                fixed["scopes"] = [_str(scope) for scope in config["scopes"]]
+            return make(**fixed)
+        if kind != "oauth2":
+            raise ValueError(f"external.provider {kind} is not served")
+        return _oauth2_provider(config, transport)
+
+    def _oidc_provider(
+        self, config: JsonObject, transport: _UpstreamTransport
+    ) -> ExternalConnector:
         if not isinstance(config.get("issuer"), str):
             raise ValueError("external.issuer goes with provider: oidc")
         options: JsonObject = {
             "issuer": config["issuer"],
             "client_id": _str(config.get("client_id")),
             "transport": transport,
-            "clock": clock,
+            "clock": self.harness.clock,
         }
         if config.get("client_secret") is not None:
             options["client_secret"] = _str(config["client_secret"])
         if config.get("scopes") is not None:
             options["scopes"] = [_str(scope) for scope in config["scopes"]]
-        provider: ExternalConnector = oidc_provider(**options)
-        flow_options: JsonObject = {"provider": provider, "clock": clock}
-        if config.get("max_transient_age_ms") is not None:
-            flow_options["max_transient_age"] = _int(config["max_transient_age_ms"]) * _MS
-        return ExternalAuthFlow(**flow_options)
+        return oidc_provider(**options)
 
     def external_flow(self) -> ExternalAuthFlow:
         """The configured flow, or what building it threw."""

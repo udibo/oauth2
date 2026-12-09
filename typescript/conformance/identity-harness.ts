@@ -55,9 +55,15 @@ import {
   ExternalAuthError,
   ExternalAuthFlow,
   type ExternalProvider,
+  oauth2Provider,
+  type OAuth2ProfileMapping,
   oidcProvider,
   restoreExternalAuthTransient,
   storedExternalAuthTransient,
+  discordProvider,
+  githubProvider,
+  appleProvider,
+  googleProvider,
 } from "../src/identity/external/mod.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
@@ -135,6 +141,17 @@ interface External {
   client_secret?: string;
   scopes?: string[];
   max_transient_age_ms?: number;
+  authorization_endpoint?: string;
+  token_endpoint?: string;
+  userinfo_endpoint?: string | null;
+  require_iss?: boolean;
+  uses_pkce?: boolean;
+  scope_separator?: string;
+  authorization_params?: Record<string, string>;
+  azp?: "conditional" | "ignore";
+  team_id?: string;
+  key_id?: string;
+  private_key?: string;
   /** Each faked `https` host and the plain-HTTP fake upstream standing in for it. */
   upstream: Record<string, string>;
 }
@@ -161,6 +178,17 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "client_secret",
     "scopes",
     "max_transient_age_ms",
+    "authorization_endpoint",
+    "token_endpoint",
+    "userinfo_endpoint",
+    "require_iss",
+    "uses_pkce",
+    "scope_separator",
+    "authorization_params",
+    "azp",
+    "team_id",
+    "key_id",
+    "private_key",
     "upstream",
   ],
   mail: ["codes"],
@@ -423,6 +451,81 @@ class State {
         if (typeof config.issuer !== "string")
           throw new Error("external.issuer goes with provider: oidc");
         provider = oidcProvider({ ...common, issuer: config.issuer });
+        break;
+      case "oauth2":
+        if (
+          typeof config.authorization_endpoint !== "string" ||
+          typeof config.token_endpoint !== "string"
+        )
+          throw new Error(
+            "provider: oauth2 needs authorization_endpoint and token_endpoint",
+          );
+        provider = oauth2Provider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+          id: "oauth2",
+          displayName: "Example",
+          authorizationEndpoint: config.authorization_endpoint,
+          tokenEndpoint: config.token_endpoint,
+          ...(config.userinfo_endpoint == null
+            ? {}
+            : { userInfoEndpoint: config.userinfo_endpoint }),
+          defaultScopes: ["profile", "email"],
+          mapProfile: ({ profile }) => harnessProfile(profile),
+          ...(config.issuer === undefined ? {} : { issuer: config.issuer }),
+          ...(config.require_iss === undefined
+            ? {}
+            : {
+                authorizationResponseIssParameterSupported: config.require_iss,
+              }),
+          ...(config.uses_pkce === undefined
+            ? {}
+            : { usesPkce: config.uses_pkce }),
+          ...(config.scope_separator === undefined
+            ? {}
+            : { scopeSeparator: config.scope_separator }),
+          ...(config.authorization_params === undefined
+            ? {}
+            : { authorizationParams: config.authorization_params }),
+        });
+        break;
+      case "google":
+        provider = googleProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+          ...(config.azp === undefined ? {} : { azp: config.azp }),
+        });
+        break;
+      case "apple":
+        if (
+          typeof config.team_id !== "string" ||
+          typeof config.key_id !== "string" ||
+          typeof config.private_key !== "string"
+        )
+          throw new Error(
+            "provider: apple needs team_id, key_id and private_key",
+          );
+        provider = appleProvider({
+          clientId: config.client_id,
+          teamId: config.team_id,
+          keyId: config.key_id,
+          privateKey: config.private_key,
+          ...(config.scopes === undefined ? {} : { scopes: config.scopes }),
+          fetch,
+          clock,
+        });
+        break;
+      case "github":
+        provider = githubProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+        });
+        break;
+      case "discord":
+        provider = discordProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+        });
         break;
       default:
         throw new Error(`external.provider ${config.provider} is not served`);
@@ -1720,4 +1823,40 @@ if (import.meta.main) {
   }
   for (const signal of ["SIGTERM", "SIGINT"] as const)
     process.on(signal, () => process.exit(0));
+}
+
+/**
+ * The fixed profile mapping `conformance/HARNESS.md` gives provider: oauth2:
+ * `id` (a string, or an integer as its decimal text) is the subject, and the
+ * string members and a boolean `email_verified` pass through by name.
+ */
+function harnessProfile(
+  profile: Record<string, unknown>,
+): OAuth2ProfileMapping {
+  const text = (name: string): string | undefined => {
+    const value = profile[name];
+    return typeof value === "string" ? value : undefined;
+  };
+  const id = profile.id;
+  const subject =
+    typeof id === "string"
+      ? id
+      : typeof id === "number" && Number.isSafeInteger(id)
+        ? String(id)
+        : "";
+  const mapping: OAuth2ProfileMapping = { subject };
+  const email = text("email");
+  if (email !== undefined) mapping.email = email;
+  if (typeof profile.email_verified === "boolean") {
+    mapping.emailVerified = profile.email_verified;
+  }
+  const name = text("name");
+  if (name !== undefined) mapping.name = name;
+  const given = text("given_name");
+  if (given !== undefined) mapping.givenName = given;
+  const family = text("family_name");
+  if (family !== undefined) mapping.familyName = family;
+  const picture = text("picture");
+  if (picture !== undefined) mapping.picture = picture;
+  return mapping;
 }

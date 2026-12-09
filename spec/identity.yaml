@@ -311,3 +311,148 @@ rules:
     scenarios:
       - identity.external_oidc.userinfo-cannot-override-protocol-claims
       - identity.external_oidc.userinfo-prototype-members-dropped
+  - id: external-oauth2-endpoint-urls
+    rule: >-
+      A generic OAuth 2.0 connector's authorization, token and UserInfo
+      endpoints and its issuer are absolute https URLs. Plain http is
+      allowed only when the host is written exactly localhost, 127.0.0.1 or
+      [::1] (letter case aside, any port), for development: a longer name
+      such as localhost.example and another spelling of a loopback address
+      such as 127.1 are not loopback. A URL with user information, a
+      fragment or a backslash is refused. A connector refuses such a
+      configuration before it sends any request.
+    scenarios:
+      - identity.external_oauth2.http-endpoint-refused
+      - identity.external_oauth2.loopback-http-endpoints
+      - identity.external_oauth2.loopback-lookalike-refused
+      - identity.external_oauth2.loopback-alternate-form-refused
+      - identity.external_oauth2.endpoint-with-credentials-refused
+  - id: external-callback-uri
+    rule: >-
+      Every external sign-in, whatever the connector, refuses to start
+      unless its callback URI follows the endpoint rule of
+      external-oauth2-endpoint-urls: an absolute https URL, or plain http
+      only on a host written exactly localhost, 127.0.0.1 or [::1], with no
+      user information, fragment or backslash. The refusal is a
+      configuration error raised before any request.
+    scenarios:
+      - identity.external_oauth2.loopback-http-callback
+      - identity.external_oauth2.http-callback-refused
+      - identity.external_oauth2.callback-with-fragment-refused
+  - id: external-oauth2-authorization-params
+    rule: >-
+      A generic OAuth 2.0 connector's fixed authorization parameters, and
+      the authorization endpoint's own query, must not name client_secret,
+      code_verifier, access_token, code_challenge, code_challenge_method or
+      nonce; the connector refuses such a configuration before it sends any
+      request. Names are compared exactly as written, so a differently-cased
+      name is an ordinary parameter. Every other fixed parameter is sent
+      once, and response_type, client_id, redirect_uri, scope, state and
+      prompt (when given) are the connector's own values.
+    scenarios:
+      - identity.external_oauth2.authorization-params-cannot-replace-protocol
+      - identity.external_oauth2.reserved-authorization-param-refused
+      - identity.external_oauth2.reserved-param-in-endpoint-query-refused
+      - identity.external_oauth2.reserved-names-compared-exactly
+  - id: external-oauth2-callback-issuer
+    rule: >-
+      A generic OAuth 2.0 connector with an issuer refuses a callback whose
+      iss (RFC 9207) differs from it, and, when the provider is configured as
+      sending iss, a callback without one. A connector without an issuer
+      refuses any callback that carries iss, since it cannot check it. Each
+      refusal comes before the code is redeemed, and its message does not
+      quote the received iss.
+    scenarios:
+      - identity.external_oauth2.callback-from-another-issuer
+      - identity.external_oauth2.iss-optional-unless-required
+      - identity.external_oauth2.callback-without-required-iss
+      - identity.external_oauth2.iss-without-configured-issuer
+  - id: external-oauth2-raw-profile
+    rule: >-
+      A generic OAuth 2.0 connector's profile raw members are the UserInfo
+      response's, or empty without a UserInfo endpoint: the token response,
+      which carries the access token, never reaches the profile.
+    scenarios:
+      - identity.external_oauth2.no-userinfo-endpoint
+  - id: external-github-profile
+    rule: >-
+      The GitHub connector refuses a callback whose iss is not
+      https://github.com before it redeems the code. It reads /user first
+      and refuses a user whose id is not a positive integer, given as a JSON
+      number or its canonical decimal text; only then does it read
+      /user/emails. The email is the primary entry, else the first verified
+      one, else the first listed, skipping entries without a non-empty
+      string email, and email_verified is that entry's verified flag being
+      true. When the email list is refused or is JSON but not a list, the
+      public profile email is used, unverified; a list that is not JSON is a
+      provider error.
+    scenarios:
+      - identity.external_github.signs-in
+      - identity.external_github.unverified-primary-email
+      - identity.external_github.first-verified-without-primary
+      - identity.external_github.only-unverified-emails
+      - identity.external_github.emails-unavailable
+      - identity.external_github.emails-not-a-list
+      - identity.external_github.emails-not-json
+      - identity.external_github.user-error
+      - identity.external_github.user-without-id
+      - identity.external_github.user-id-not-a-number
+      - identity.external_github.iss-from-github
+      - identity.external_github.iss-from-another-issuer
+  - id: external-discord-profile
+    rule: >-
+      The Discord connector's subject is the user's string id; a user
+      without one is a provider error. The name is global_name when it is a
+      non-empty string, else username; email_verified is verified being
+      true. The picture is the CDN avatar URL only when the id is decimal
+      digits and the avatar is a lowercase hex image hash, optionally
+      prefixed a_ (an animated gif); any other avatar gives no picture.
+      Discord sends no iss, so a callback carrying one is refused.
+    scenarios:
+      - identity.external_discord.signs-in
+      - identity.external_discord.username-and-animated-avatar
+      - identity.external_discord.avatar-not-a-hash
+      - identity.external_discord.user-without-id
+      - identity.external_discord.iss-refused
+  - id: external-google-azp
+    rule: >-
+      The Google connector is the OpenID Connect connector with issuer
+      https://accounts.google.com and id google. By default it refuses an ID
+      token whose azp names another client; with its azp policy set to
+      ignore (Google's cross-client identity) it accepts one whose aud is
+      this client.
+    scenarios:
+      - identity.external_google.signs-in
+      - identity.external_google.another-client-refused-by-default
+      - identity.external_google.cross-client-identity
+  - id: external-apple-sign-in
+    rule: >-
+      The Apple connector (id apple) sends the browser to
+      https://appleid.apple.com/auth/authorize with a nonce and no PKCE, and
+      asks for response_mode=form_post whenever it requests a scope. It
+      redeems the code at https://appleid.apple.com/auth/token with the
+      Services ID and an ES256 client-secret JWT (iss the team, sub the
+      Services ID, aud https://appleid.apple.com, kid the key id) in the form
+      body, and no Authorization header. The ID token must be RS256 with a
+      kid, signed by a key at https://appleid.apple.com/auth/keys, and an ID
+      token with another alg is refused before the keys are fetched; iss,
+      aud, exp and nonce are checked as for OpenID Connect, a nonce that is
+      not the attempt's being nonce_mismatch. A callback iss other than
+      https://appleid.apple.com is refused before the code is redeemed, and a
+      callback without iss is accepted. email_verified is true when the claim
+      is true or the string "true". An access token is not required.
+    scenarios:
+      - identity.external_apple.signs-in
+      - identity.external_apple.callback-iss-accepted
+      - identity.external_apple.callback-iss-other-refused
+      - identity.external_apple.email-verified-string
+      - identity.external_apple.email-unverified-string
+      - identity.external_apple.no-scopes-no-form-post
+      - identity.external_apple.access-token-optional
+      - identity.external_apple.missing-id-token-refused
+      - identity.external_apple.token-error-refused
+      - identity.external_apple.es256-id-token-refused
+      - identity.external_apple.other-issuer-refused
+      - identity.external_apple.other-audience-refused
+      - identity.external_apple.nonce-mismatch
+      - identity.external_apple.expired-id-token-refused

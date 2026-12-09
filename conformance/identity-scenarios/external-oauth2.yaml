@@ -1,0 +1,527 @@
+area: identity.external_oauth2
+# External sign-in through a generic OAuth 2.0 provider: fixed endpoints, no
+# discovery, no ID token. The harness maps the profile with the fixed mapping
+# HARNESS.md gives provider: oauth2. Every request goes to a fake upstream
+# that answers as https://idp.test.
+fragments:
+  provider-text: &provider-text "provider-text\u0007\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\nend"
+  oauth2-provider: &oauth2-provider
+    provider: oauth2
+    client_id: harness-client
+    client_secret: harness-client-secret
+    authorization_endpoint: https://idp.test/authorize
+    token_endpoint: https://idp.test/token
+    userinfo_endpoint: https://idp.test/userinfo
+    upstream_hosts: [idp.test]
+  oauth2: &oauth2 { external: *oauth2-provider }
+  oauth2-pkce: &oauth2-pkce { external: { <<: *oauth2-provider, uses_pkce: true } }
+  oauth2-iss: &oauth2-iss { external: { <<: *oauth2-provider, issuer: https://idp.test } }
+  oauth2-iss-required: &oauth2-iss-required { external: { <<: *oauth2-provider, issuer: https://idp.test, require_iss: true } }
+  start-answer: &start-answer
+    ok:
+      url:
+        origin: https://idp.test
+        path: /authorize
+        query:
+          response_type: code
+          client_id: harness-client
+          redirect_uri: https://app.test/callback
+          scope: { $space_set: profile email }
+          state: { $type: string }
+          nonce: { $absent: true }
+          code_challenge: { $absent: true }
+          code_challenge_method: { $absent: true }
+      transient: { $type: string }
+    events: []
+  start: &start
+    call: external.start
+    args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+    capture: { transient: ok.transient, state: ok.url.query.state }
+    expect: { <<: *start-answer, upstream: [] }
+  token: &token
+    "POST https://idp.test/token":
+      json: { access_token: upstream-access-token-1, token_type: Bearer, expires_in: 3600 }
+  profile: &profile
+    "GET https://idp.test/userinfo":
+      json: { id: 4242, email: alice@example.com, email_verified: true, name: Alice Example, picture: https://idp.test/alice.png }
+  token-request: &token-request
+    method: POST
+    url: https://idp.test/token
+    form:
+      grant_type: authorization_code
+      code: code-1
+      redirect_uri: https://app.test/callback
+      client_id: harness-client
+      client_secret: harness-client-secret
+      code_verifier: { $absent: true }
+  userinfo-request: &userinfo-request
+    method: GET
+    url: https://idp.test/userinfo
+    headers: { authorization: Bearer upstream-access-token-1 }
+  callback: &callback { code: code-1, state: "${state}" }
+scenarios:
+
+  - id: identity.external_oauth2.signs-in
+    title: A sign-in redeems the code with the client credentials in the body and maps the profile endpoint's answer
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
+          ok:
+            provider: oauth2
+            subject: "4242"
+            email: alice@example.com
+            email_verified: true
+            name: Alice Example
+            given_name: null
+            family_name: null
+            picture: https://idp.test/alice.png
+          events: []
+          upstream: [*token-request, *userinfo-request]
+
+  - id: identity.external_oauth2.email-unverified-unless-asserted
+    title: An email the provider does not positively assert as verified is unverified
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { id: provider-subject-1, email: alice@example.com } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: provider-subject-1, email: alice@example.com, email_verified: false }, events: [], upstream: [*token-request, *userinfo-request] }
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { id: provider-subject-1, email: alice@example.com, email_verified: false } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { email_verified: false }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.no-userinfo-endpoint
+    title: Without a profile endpoint the profile comes from the token response, and the access token is not in the answer
+    configure: { external: { <<: *oauth2-provider, userinfo_endpoint: null } }
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token": { json: { access_token: upstream-access-token-1, token_type: Bearer, id: provider-subject-7, email: bob@example.com } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: provider-subject-7, email: bob@example.com, email_verified: false }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oauth2.profile-without-subject
+    title: A profile without a subject is a provider error
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { email: alice@example.com } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.passes-scopes-and-prompt
+    title: Start sends the scopes and prompt it is given instead of the defaults
+    configure: *oauth2
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: [read, write], prompt: consent }
+        expect: { ok: { url: { query: { scope: read write, prompt: consent } } }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.scope-separator
+    title: The configured scope separator joins the scopes
+    configure: { external: { <<: *oauth2-provider, scope_separator: "," } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: [identify, email], prompt: null }
+        expect: { ok: { url: { query: { scope: "identify,email" } } }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.authorization-params-cannot-replace-protocol
+    title: Fixed authorization parameters are sent once each, but never replace the protocol's own parameters
+    configure:
+      external:
+        <<: *oauth2-provider
+        uses_pkce: true
+        authorization_endpoint: https://idp.test/authorize?audience=endpoint&state=fixed-state
+        authorization_params: { audience: api, state: fixed-state, client_id: other, redirect_uri: https://evil.test/callback, response_type: token, scope: admin }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect:
+          ok:
+            url:
+              query:
+                audience: api
+                state: { $not: fixed-state }
+                client_id: harness-client
+                redirect_uri: https://app.test/callback
+                response_type: code
+                scope: { $space_set: profile email }
+                code_challenge: { $type: string }
+                code_challenge_method: S256
+          events: []
+          upstream: []
+
+  - id: identity.external_oauth2.reserved-authorization-param-refused
+    title: A fixed authorization parameter that carries a credential or a binding the connector owns is refused before any request
+    configure: { external: { <<: *oauth2-provider, authorization_params: { code_challenge_method: plain } } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.reserved-param-in-endpoint-query-refused
+    title: An authorization endpoint whose query carries a reserved parameter is refused before any request
+    configure: { external: { <<: *oauth2-provider, authorization_endpoint: "https://idp.test/authorize?client_secret=leaked" } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.reserved-names-compared-exactly
+    title: Reserved parameter names are compared exactly as sent, so a differently-cased name is an ordinary fixed parameter
+    configure: { external: { <<: *oauth2-provider, authorization_params: { Client_Secret: kept, NONCE: kept } } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect:
+          ok:
+            url:
+              query:
+                Client_Secret: kept
+                NONCE: kept
+                client_secret: { $absent: true }
+                nonce: { $absent: true }
+          events: []
+          upstream: []
+
+  - id: identity.external_oauth2.pkce
+    title: With PKCE on, start sends an S256 challenge and the exchange sends its verifier
+    configure: *oauth2-pkce
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        capture: { transient: ok.transient, state: ok.url.query.state, challenge: ok.url.query.code_challenge }
+        expect: { ok: { url: { query: { code_challenge: { $type: string }, code_challenge_method: S256, nonce: { $absent: true } } } }, events: [], upstream: [] }
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
+          ok: { subject: "4242" }
+          events: []
+          upstream:
+            - { <<: *token-request, form: { grant_type: authorization_code, code: code-1, redirect_uri: https://app.test/callback, client_id: harness-client, client_secret: harness-client-secret, code_verifier: { $s256: "${challenge}" } } }
+            - *userinfo-request
+
+  - id: identity.external_oauth2.callback-with-other-state
+    title: A callback whose state is not the transient's is refused before any request
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: { code: code-1, state: not-the-state }, transient: "${transient}" }
+        expect: { error: { code: state_mismatch }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.callback-without-state
+    title: A callback without state is refused before any request
+    configure: *oauth2
+    steps:
+      - *start
+      - call: external.finish
+        args: { params: { code: code-1 }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.callback-without-code
+    title: A callback without a code is refused before any request
+    configure: *oauth2
+    steps:
+      - *start
+      - call: external.finish
+        args: { params: { state: "${state}" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.repeated-code
+    title: A callback that repeats code is refused before any request
+    configure: *oauth2
+    steps:
+      - *start
+      - call: external.finish
+        args: { params: { code: [code-1, code-2], state: "${state}" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.provider-error-callback
+    title: A callback carrying an error is a provider error, and its text reaches only the bounded error message
+    configure: *oauth2
+    steps:
+      - *start
+      - call: external.finish
+        args: { params: { error: access_denied, error_description: *provider-text, state: "${state}" }, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.iss-without-configured-issuer
+    title: Without a configured issuer, a callback that carries iss is refused before the code is redeemed
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", iss: https://evil.test }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.callback-from-another-issuer
+    title: With an issuer configured, a callback from another issuer is refused before the code is redeemed (RFC 9207)
+    configure: *oauth2-iss
+    steps:
+      - *start
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", iss: https://evil.test }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.iss-optional-unless-required
+    title: With an issuer configured but not required, a callback without iss is accepted
+    configure: *oauth2-iss
+    steps:
+      - *start
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: "4242" }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.callback-without-required-iss
+    title: With iss required, a callback without one is refused before the code is redeemed
+    configure: *oauth2-iss-required
+    steps:
+      - *start
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.http-endpoint-refused
+    title: A plain http token endpoint is refused before any request
+    configure: { external: { <<: *oauth2-provider, token_endpoint: http://idp.test/token } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.loopback-http-endpoints
+    title: Plain http is allowed for endpoints on the exact loopback hosts localhost, 127.0.0.1 and [::1]
+    configure:
+      external:
+        <<: *oauth2-provider
+        authorization_endpoint: http://localhost:8080/authorize
+        token_endpoint: http://127.0.0.1:8080/token
+        userinfo_endpoint: "http://[::1]:8080/userinfo"
+        issuer: http://localhost:8080
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect: { ok: { url: { origin: "http://localhost:8080", path: /authorize } }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.loopback-lookalike-refused
+    title: A host that only starts with a loopback name is not loopback, so plain http to it is refused
+    configure: { external: { <<: *oauth2-provider, userinfo_endpoint: http://localhost.idp.test/userinfo } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.loopback-alternate-form-refused
+    title: Loopback is matched on the host as written, so another spelling of 127.0.0.1 over plain http is refused
+    configure: { external: { <<: *oauth2-provider, token_endpoint: http://127.1/token } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.endpoint-with-credentials-refused
+    title: An endpoint with user information in its authority is refused before any request
+    configure: { external: { <<: *oauth2-provider, token_endpoint: "https://user:pass@idp.test/token" } }
+    steps:
+      - call: external.start
+        args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.transient-expires
+    title: A transient past the attempt lifetime is refused before any request
+    configure: *oauth2
+    steps:
+      - *start
+      - clock: { advance_ms: 600000 }
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: transient_expired }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.transient-for-another-provider
+    title: A transient started for another provider is refused before any request
+    configure: *oauth2
+    steps:
+      - *start
+      - call: external.alter_transient
+        args: { transient: "${transient}", set: { provider: other } }
+        capture: { altered: ok.transient }
+      - call: external.finish
+        args: { params: *callback, transient: "${altered}" }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.redirect-uri-from-transient
+    title: The code is redeemed with the transient's redirect URI, not one from the callback
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", redirect_uri: https://evil.test/callback }, transient: "${transient}" }
+        expect: { ok: { subject: "4242" }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.token-error
+    title: A token endpoint error is a provider error, and its text reaches only the bounded error message
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token": { status: 400, json: { error: *provider-text, error_description: *provider-text } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oauth2.token-not-json
+    title: A token response that is not JSON is a provider error
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token": { text: *provider-text, headers: { content-type: text/plain } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oauth2.token-without-access-token
+    title: A token response without an access token is a provider error
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token": { json: { token_type: Bearer } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oauth2.token-redirect-not-followed
+    title: A redirect from the token endpoint is not followed, so the code and secret go nowhere else
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token": { status: 307, headers: { location: https://idp.test/elsewhere } }
+          "POST https://idp.test/elsewhere": { json: { access_token: upstream-access-token-1, token_type: Bearer } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oauth2.userinfo-error
+    title: A profile endpoint error is a provider error, and its text reaches only the bounded error message
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { status: 401, json: { error: invalid_token, error_description: *provider-text } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.userinfo-not-json
+    title: A profile response that is not JSON is a provider error
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { text: *provider-text, headers: { content-type: text/plain } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.userinfo-redirect-not-followed
+    title: A redirect from the profile endpoint is not followed, so the access token goes nowhere else
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { status: 302, headers: { location: https://idp.test/elsewhere } }
+          "GET https://idp.test/elsewhere": { json: { id: 4242 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.token-response-over-limit
+    title: A token response larger than the provider response limit is a provider error
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token": { json: { access_token: upstream-access-token-1, token_type: Bearer, pad: { $repeat: [x, "${default.external_provider_response_bytes}"] } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oauth2.userinfo-over-limit
+    title: A profile response larger than the provider response limit is a provider error
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { id: 4242, pad: { $repeat: [x, "${default.external_provider_response_bytes}"] } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.loopback-http-callback
+    title: A callback URI may be plain http when its host is written exactly localhost, 127.0.0.1 or [::1]
+    configure: *oauth2
+    steps:
+      - call: external.start
+        args: { redirect_uri: "http://localhost:3000/callback", scopes: null, prompt: null }
+        expect: { ok: { url: { origin: https://idp.test, query: { redirect_uri: "http://localhost:3000/callback" } } }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "http://127.0.0.1:3000/callback", scopes: null, prompt: null }
+        expect: { ok: { url: { query: { redirect_uri: "http://127.0.0.1:3000/callback" } } }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "http://[::1]:3000/callback", scopes: null, prompt: null }
+        expect: { ok: { url: { query: { redirect_uri: "http://[::1]:3000/callback" } } }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.http-callback-refused
+    title: A plain http callback URI on any other host is refused before the sign-in starts
+    configure: *oauth2
+    steps:
+      - call: external.start
+        args: { redirect_uri: http://app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: http://localhost.app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: http://127.1/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.callback-with-fragment-refused
+    title: A callback URI with a fragment or user information is refused before the sign-in starts
+    configure: *oauth2
+    steps:
+      - call: external.start
+        args: { redirect_uri: "https://app.test/callback#done", scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "https://user@app.test/callback", scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }

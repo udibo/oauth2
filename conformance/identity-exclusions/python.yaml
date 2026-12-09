@@ -1,0 +1,56 @@
+# Rules the TypeScript, Rust and Go external sign-in connectors gained after
+# the Python connectors were written (udibo/oauth2#692 carries the work).
+- id: identity.external_oauth2.no-userinfo-endpoint
+  reason: Without a UserInfo endpoint the profile's raw is the token response, access token included.
+  fails_with: ok.raw.access_token carries a secret
+- id: identity.external_oauth2.reserved-authorization-param-refused
+  reason: authorization_params may set client_secret, code_verifier, access_token, code_challenge, code_challenge_method or nonce.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.reserved-param-in-endpoint-query-refused
+  reason: A reserved parameter in the authorization endpoint's query is kept.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.iss-without-configured-issuer
+  reason: A callback iss is ignored when no issuer is configured, and the code is redeemed.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.http-endpoint-refused
+  reason: Endpoints and issuer are not required to be https.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.loopback-lookalike-refused
+  reason: Endpoints and issuer are not required to be https.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.loopback-alternate-form-refused
+  reason: Endpoints and issuer are not required to be https.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.endpoint-with-credentials-refused
+  reason: An endpoint with user information is accepted.
+  fails_with: error expected, got ok
+- id: identity.external_discord.avatar-not-a-hash
+  reason: Any avatar string becomes a path segment of the picture URL.
+  fails_with: "ok.picture: expected null"
+- id: identity.external_discord.iss-refused
+  reason: A callback iss is ignored when no issuer is configured, and the code is redeemed.
+  fails_with: error expected, got ok
+- id: identity.external_github.user-error
+  reason: The user and email lists are fetched together, so the email list is requested even when the user request fails.
+  fails_with: "upstream: expected"
+- id: identity.external_github.user-without-id
+  reason: The user and email lists are fetched together, so the email list is requested even when the user has no id.
+  fails_with: "upstream: expected"
+- id: identity.external_github.user-id-not-a-number
+  reason: A user id that is not a positive integer becomes the subject.
+  fails_with: error expected, got ok
+- id: identity.external_github.user-redirect-not-followed
+  reason: The user and email lists are fetched together, so the email list is requested even when the user request fails.
+  fails_with: "upstream: expected"
+- id: identity.external_github.iss-from-another-issuer
+  reason: A callback iss is not checked against https://github.com.
+  fails_with: error expected, got ok
+- id: identity.external_github.user-over-limit
+  reason: The user and email lists are fetched together, so the email list is requested even when the user response is too large.
+  fails_with: "upstream: expected"
+- id: identity.external_oauth2.http-callback-refused
+  reason: The callback URI is not checked when a sign-in starts, so a plain http callback on a host other than an exact loopback name is accepted.
+  fails_with: error expected, got ok
+- id: identity.external_oauth2.callback-with-fragment-refused
+  reason: The callback URI is not checked when a sign-in starts, so one with a fragment or user information is accepted.
+  fails_with: error expected, got ok

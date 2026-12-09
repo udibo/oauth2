@@ -17,6 +17,7 @@ import { generateCodeChallenge } from "../../utils/pkce.ts";
 import {
   assertAuthorizationResponseIssuer,
   describeError,
+  isProviderUrl,
   PROVIDER_REQUEST_TIMEOUT_MS,
   readErrorBody,
   readProviderText,
@@ -172,6 +173,37 @@ export function oauth2Provider(
   const { issuer } = options;
   const issRequired =
     options.authorizationResponseIssParameterSupported === true;
+  for (const [name, value] of [
+    ["authorizationEndpoint", options.authorizationEndpoint],
+    ["tokenEndpoint", options.tokenEndpoint],
+    ["userInfoEndpoint", options.userInfoEndpoint],
+    ["issuer", issuer],
+  ] as const) {
+    if (value !== undefined && !isProviderUrl(value)) {
+      throw new ExternalAuthError(
+        id,
+        "configuration",
+        `${name} must be an https URL without user information or a ` +
+          `fragment, so the client secret and tokens never travel in ` +
+          `cleartext. Only localhost, 127.0.0.1 and [::1] may use http, for ` +
+          `development.`,
+      );
+    }
+  }
+  const endpointQuery = new URL(options.authorizationEndpoint).searchParams;
+  for (const name of RESERVED_AUTHORIZATION_PARAMS) {
+    if (
+      endpointQuery.has(name) ||
+      Object.hasOwn(options.authorizationParams ?? {}, name)
+    ) {
+      throw new ExternalAuthError(
+        id,
+        "configuration",
+        `authorization parameters must not set "${name}": it is a credential ` +
+          `or a binding the connector owns.`,
+      );
+    }
+  }
   if (issRequired && issuer === undefined) {
     throw new ExternalAuthError(
       id,
@@ -219,6 +251,7 @@ export function oauth2Provider(
     let res: Response;
     try {
       res = await fetchImpl(options.userInfoEndpoint!, {
+        redirect: "error",
         headers: {
           Authorization: `Bearer ${accessToken.expose()}`,
           Accept: "application/json",
@@ -302,6 +335,14 @@ export function oauth2Provider(
           issuer,
           required: issRequired,
         });
+      } else if (input.iss !== undefined) {
+        throw new ExternalAuthError(
+          id,
+          "invalid_callback",
+          `the callback carries an "iss" (RFC 9207) but no issuer is ` +
+            `configured to check it against — set the provider's issuer ` +
+            `identifier as "issuer".`,
+        );
       }
       const tokens = await exchangeCode(input);
       const profile = options.userInfoEndpoint
@@ -324,11 +365,20 @@ export function oauth2Provider(
         givenName: mapped.givenName,
         familyName: mapped.familyName,
         picture: mapped.picture,
-        raw: profile,
+        raw: options.userInfoEndpoint ? profile : {},
       };
     },
   };
 }
+
+const RESERVED_AUTHORIZATION_PARAMS = [
+  "client_secret",
+  "code_verifier",
+  "access_token",
+  "code_challenge",
+  "code_challenge_method",
+  "nonce",
+] as const;
 
 function oauth2TokenErrorHint(error: string | undefined): string {
   if (error === "invalid_client" || error === "unauthorized_client") {

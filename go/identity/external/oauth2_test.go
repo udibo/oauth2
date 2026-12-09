@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -96,5 +97,34 @@ func TestOAuth2ProviderExchange(t *testing.T) {
 	d, err := NewDiscordProvider(DiscordOptions{ClientID: "app", ClientSecret: oauth2.MustSecret("secret")})
 	if err != nil || d.Info().ID != "discord" || len(d.Info().DefaultScopes) != 2 {
 		t.Fatal("Discord defaults", err)
+	}
+}
+
+func TestOAuth2ProviderLoopbackEndpoints(t *testing.T) {
+	o := OAuth2Options{ID: "example", ClientID: "client", ClientSecret: oauth2.MustSecret("secret"), MapProfile: discordProfile,
+		AuthorizationEndpoint: "http://localhost:8080/authorize", TokenEndpoint: "http://127.0.0.1:8080/token", UserInfoEndpoint: "http://[::1]:8080/user", Issuer: "http://LOCALHOST:8080"}
+	if _, err := NewOAuth2Provider(o); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"http://localhost.idp.example/token", "http://127.1/token", "https://u:p@idp.example/token"} {
+		o.TokenEndpoint = token
+		var e *Error
+		if _, err := NewOAuth2Provider(o); !errors.As(err, &e) || e.Code != Configuration {
+			t.Errorf("accepted %q", token)
+		}
+	}
+}
+
+func TestDiscordPictureNeedsAnImageHash(t *testing.T) {
+	for avatar, want := range map[string]string{
+		"8342729096ea3675442027381ff50dfe":   "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.png",
+		"a_1269e74af4df7417b13759eae50c83dc": "https://cdn.discordapp.com/avatars/80351110224678912/a_1269e74af4df7417b13759eae50c83dc.gif",
+		"../../evil":                         "", "A1B2": "", "a_": "", "abc?x=1": "",
+	} {
+		fields := map[string]json.RawMessage{"id": json.RawMessage(`"80351110224678912"`), "avatar": json.RawMessage(strconv.Quote(avatar))}
+		p, err := discordProfile(t.Context(), fields, TokenResult{})
+		if err != nil || p.Picture != want {
+			t.Errorf("avatar %q: picture %q", avatar, p.Picture)
+		}
 	}
 }

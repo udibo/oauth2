@@ -1,0 +1,91 @@
+area: identity.external_google
+# External sign-in through the Google connector: the OpenID Connect
+# connector with issuer https://accounts.google.com, id google, and a choice
+# of azp policy for Google's cross-client identity. Every request goes to a
+# fake upstream that answers as accounts.google.com.
+fragments:
+  google-provider: &google-provider
+    provider: google
+    client_id: harness-client
+    client_secret: harness-client-secret
+    upstream_hosts: [accounts.google.com]
+  google: &google { external: *google-provider }
+  google-cross-client: &google-cross-client { external: { <<: *google-provider, azp: ignore } }
+  start: &start
+    call: external.start
+    args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+    capture: { transient: ok.transient, state: ok.url.query.state, nonce: ok.url.query.nonce }
+    expect:
+      ok:
+        url:
+          origin: https://accounts.google.com
+          path: /authorize
+          query:
+            client_id: harness-client
+            scope: { $space_set: openid email profile }
+            nonce: { $type: string }
+            code_challenge_method: S256
+        transient: { $type: string }
+      events: []
+      upstream:
+        - { method: GET, url: https://accounts.google.com/.well-known/oauth-authorization-server }
+        - { method: GET, url: https://accounts.google.com/.well-known/openid-configuration }
+  token-request: &token-request
+    method: POST
+    url: https://accounts.google.com/token
+    form: { grant_type: authorization_code, code: code-1, redirect_uri: https://app.test/callback }
+    headers: { authorization: Basic aGFybmVzcy1jbGllbnQ6aGFybmVzcy1jbGllbnQtc2VjcmV0 }
+  jwks-request: &jwks-request { method: GET, url: https://accounts.google.com/jwks }
+  claims: &claims
+    iss: https://accounts.google.com
+    sub: "110169484474386276334"
+    aud: harness-client
+    exp: "${now_s+300}"
+    iat: "${now_s}"
+    nonce: "${nonce}"
+    email: alice@example.com
+    email_verified: true
+    hd: example.com
+  finish: &finish
+    call: external.finish
+    args: { params: { code: code-1, state: "${state}", iss: "https://accounts.google.com" }, transient: "${transient}" }
+scenarios:
+
+  - id: identity.external_google.signs-in
+    title: A Google sign-in returns the ID token's identity under provider google, with hd kept in raw
+    configure: *google
+    steps:
+      - upstream_metadata: { accounts.google.com: { userinfo_endpoint: null } }
+      - *start
+      - upstream:
+          "POST https://accounts.google.com/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, expires_in: 3599, id_token: { $signed: { claims: *claims } } }
+      - <<: *finish
+        expect:
+          ok: { provider: google, subject: "110169484474386276334", email: alice@example.com, email_verified: true, raw: { hd: example.com } }
+          events: []
+          upstream: [*token-request, *jwks-request]
+
+  - id: identity.external_google.another-client-refused-by-default
+    title: By default an ID token whose azp names another client is refused
+    configure: *google
+    steps:
+      - upstream_metadata: { accounts.google.com: { userinfo_endpoint: null } }
+      - *start
+      - upstream:
+          "POST https://accounts.google.com/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, azp: other-client.apps.googleusercontent.com } } } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+
+  - id: identity.external_google.cross-client-identity
+    title: With the azp check off, an ID token for this client requested by another client of the project is accepted
+    configure: *google-cross-client
+    steps:
+      - upstream_metadata: { accounts.google.com: { userinfo_endpoint: null } }
+      - *start
+      - upstream:
+          "POST https://accounts.google.com/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, azp: other-client.apps.googleusercontent.com } } } }
+      - <<: *finish
+        expect: { ok: { provider: google, subject: "110169484474386276334" }, events: [], upstream: [*token-request, *jwks-request] }

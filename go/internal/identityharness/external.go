@@ -1,6 +1,7 @@
 package identityharness
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,18 @@ type externalConfig struct {
 	Scopes            []string          `json:"scopes"`
 	MaxTransientAgeMS *int64            `json:"max_transient_age_ms"`
 	Upstream          map[string]string `json:"upstream"`
+
+	AuthorizationEndpoint *string           `json:"authorization_endpoint"`
+	TokenEndpoint         *string           `json:"token_endpoint"`
+	UserInfoEndpoint      *string           `json:"userinfo_endpoint"`
+	RequireISS            bool              `json:"require_iss"`
+	UsesPKCE              bool              `json:"uses_pkce"`
+	ScopeSeparator        string            `json:"scope_separator"`
+	AuthorizationParams   map[string]string `json:"authorization_params"`
+	AZP                   *string           `json:"azp"`
+	TeamID                string            `json:"team_id"`
+	KeyID                 string            `json:"key_id"`
+	PrivateKey            string            `json:"private_key"`
 }
 
 // externalState holds the configured flow, or what the library refused while
@@ -100,6 +113,46 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 			return nil, errors.New("external.issuer goes with provider: oidc")
 		}
 		provider, err = external.NewOIDCProvider(external.OIDCOptions{Issuer: *c.Issuer, ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Clock: h.now, Transport: transport})
+	case "oauth2":
+		if c.AuthorizationEndpoint == nil || c.TokenEndpoint == nil {
+			return nil, errors.New("provider: oauth2 needs authorization_endpoint and token_endpoint")
+		}
+		if c.RequireISS && c.Issuer == nil {
+			return nil, errors.New("require_iss goes with issuer")
+		}
+		o := external.OAuth2Options{ID: "oauth2", DisplayName: "Example", AuthorizationEndpoint: *c.AuthorizationEndpoint, TokenEndpoint: *c.TokenEndpoint, ClientID: c.ClientID, ClientSecret: secret, DefaultScopes: []string{"profile", "email"}, ScopeSeparator: c.ScopeSeparator, UsesPKCE: c.UsesPKCE, AuthorizationParams: c.AuthorizationParams, RequireIssuer: c.RequireISS, MapProfile: harnessProfile, Transport: transport}
+		if c.Scopes != nil {
+			o.DefaultScopes = c.Scopes
+		}
+		if c.UserInfoEndpoint != nil {
+			o.UserInfoEndpoint = *c.UserInfoEndpoint
+		}
+		if c.Issuer != nil {
+			o.Issuer = *c.Issuer
+		}
+		provider, err = external.NewOAuth2Provider(o)
+	case "google":
+		o := external.GoogleOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Clock: h.now, Transport: transport}
+		if c.AZP != nil {
+			switch *c.AZP {
+			case "ignore":
+				o.AllowCrossClientIdentity = true
+			case "conditional":
+			default:
+				return nil, errors.New("external.azp " + *c.AZP + " is not served")
+			}
+		}
+		provider, err = external.NewGoogleProvider(o)
+	case "apple":
+		key, keyErr := oauth2.NewSecret(c.PrivateKey)
+		if keyErr != nil {
+			return nil, errors.New("provider: apple needs team_id, key_id and private_key")
+		}
+		provider, err = external.NewAppleProvider(external.AppleOptions{AppleClientSecretOptions: external.AppleClientSecretOptions{TeamID: c.TeamID, KeyID: c.KeyID, ClientID: c.ClientID, PrivateKey: key, Clock: h.now}, Scopes: c.Scopes, Transport: transport})
+	case "github":
+		provider, err = external.NewGitHubProvider(external.GitHubOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Transport: transport})
+	case "discord":
+		provider, err = external.NewDiscordProvider(external.DiscordOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Transport: transport})
 	default:
 		return nil, errors.New("external.provider " + c.Provider + " is not served")
 	}
@@ -287,4 +340,27 @@ func init() {
 	for name, op := range externalOps {
 		ops[name] = op
 	}
+}
+
+// harnessProfile is the fixed profile mapping conformance/HARNESS.md gives
+// provider: oauth2: id (a string, or an integer as its decimal text) is the
+// subject, and the string members and a boolean email_verified pass through.
+func harnessProfile(_ context.Context, raw map[string]json.RawMessage, _ external.TokenResult) (*external.Profile, error) {
+	text := func(name string) string {
+		var value string
+		_ = json.Unmarshal(raw[name], &value)
+		return value
+	}
+	subject := text("id")
+	if subject == "" {
+		var id json.Number
+		if decoder := json.NewDecoder(bytes.NewReader(raw["id"])); decoder.Decode(&id) == nil {
+			if n, err := id.Int64(); err == nil {
+				subject = strconv.FormatInt(n, 10)
+			}
+		}
+	}
+	var verified bool
+	_ = json.Unmarshal(raw["email_verified"], &verified)
+	return &external.Profile{Subject: subject, Email: text("email"), EmailVerified: verified, Name: text("name"), GivenName: text("given_name"), FamilyName: text("family_name"), Picture: text("picture")}, nil
 }

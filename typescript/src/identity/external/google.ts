@@ -6,6 +6,7 @@
 
 import type { SecretInput } from "../../models/secret.ts";
 import type { DiscoveryCache } from "../../client/discovery-cache.ts";
+import type { Clock } from "../../utils/clock.ts";
 import type { AzpPolicy } from "./_shared.ts";
 import { oidcProvider } from "./oidc.ts";
 import type { ExternalProvider } from "./provider.ts";
@@ -42,6 +43,11 @@ export interface GoogleProviderOptions {
    * is rebuilt per request. See {@link OidcProviderOptions.discoveryCache}.
    */
   discoveryCache?: DiscoveryCache;
+  /**
+   * Time source for the id_token's time claims and the discovery and JWKS
+   * caches. Defaults to the system clock; tests pass a manual clock.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -77,5 +83,6 @@ export function googleProvider(
     clockToleranceSeconds: options.clockToleranceSeconds,
     fetch: options.fetch,
     discoveryCache: options.discoveryCache,
+    clock: options.clock,
   });
 }

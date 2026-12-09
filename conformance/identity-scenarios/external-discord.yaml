@@ -1,0 +1,140 @@
+area: identity.external_discord
+# External sign-in through the Discord connector: fixed endpoints on
+# discord.com, client credentials in the token request body, and the profile
+# from /api/users/@me. Every request goes to a fake upstream that answers as
+# discord.com.
+fragments:
+  discord-provider: &discord-provider
+    provider: discord
+    client_id: harness-client
+    client_secret: harness-client-secret
+    upstream_hosts: [discord.com]
+  discord: &discord { external: *discord-provider }
+  start: &start
+    call: external.start
+    args: { redirect_uri: https://app.test/callback, scopes: null, prompt: null }
+    capture: { transient: ok.transient, state: ok.url.query.state }
+    expect:
+      ok:
+        url:
+          origin: https://discord.com
+          path: /oauth2/authorize
+          query:
+            response_type: code
+            client_id: harness-client
+            redirect_uri: https://app.test/callback
+            scope: { $space_set: identify email }
+            state: { $type: string }
+            nonce: { $absent: true }
+        transient: { $type: string }
+      events: []
+      upstream: []
+  token: &token
+    "POST https://discord.com/api/oauth2/token":
+      json: { access_token: upstream-access-token-1, token_type: Bearer, expires_in: 604800, scope: identify email }
+  user: &user
+    "GET https://discord.com/api/users/@me":
+      json: { id: "80351110224678912", username: nelly, global_name: Nelly, email: nelly@example.com, verified: true, avatar: 8342729096ea3675442027381ff50dfe }
+  token-request: &token-request
+    method: POST
+    url: https://discord.com/api/oauth2/token
+    form:
+      grant_type: authorization_code
+      code: code-1
+      redirect_uri: https://app.test/callback
+      client_id: harness-client
+      client_secret: harness-client-secret
+  user-request: &user-request
+    method: GET
+    url: https://discord.com/api/users/@me
+    headers: { authorization: Bearer upstream-access-token-1 }
+  finish: &finish
+    call: external.finish
+    args: { params: { code: code-1, state: "${state}" }, transient: "${transient}" }
+scenarios:
+
+  - id: identity.external_discord.signs-in
+    title: A sign-in redeems the code with the client credentials and maps the user, preferring the global display name
+    configure: *discord
+    steps:
+      - *start
+      - upstream: { <<: [*token, *user] }
+      - <<: *finish
+        expect:
+          ok:
+            provider: discord
+            subject: "80351110224678912"
+            email: nelly@example.com
+            email_verified: true
+            name: Nelly
+            given_name: null
+            family_name: null
+            picture: https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.png
+            raw: { username: nelly }
+          events: []
+          upstream: [*token-request, *user-request]
+
+  - id: identity.external_discord.username-and-animated-avatar
+    title: Without a global display name the username is the name, and an animated avatar is a gif
+    configure: *discord
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://discord.com/api/users/@me":
+            json: { id: "80351110224678912", username: nelly, global_name: null, email: nelly@example.com, verified: false, avatar: a_1269e74af4df7417b13759eae50c83dc }
+      - <<: *finish
+        expect:
+          ok:
+            name: nelly
+            email_verified: false
+            picture: https://cdn.discordapp.com/avatars/80351110224678912/a_1269e74af4df7417b13759eae50c83dc.gif
+          events: []
+          upstream: [*token-request, *user-request]
+
+  - id: identity.external_discord.avatar-not-a-hash
+    title: An avatar that is not a hex image hash gives no picture, so provider text never becomes a URL path
+    configure: *discord
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://discord.com/api/users/@me":
+            json: { id: "80351110224678912", username: nelly, avatar: "../../evil" }
+      - <<: *finish
+        expect:
+          ok: { subject: "80351110224678912", picture: null, email: null, email_verified: false }
+          events: []
+          upstream: [*token-request, *user-request]
+
+  - id: identity.external_discord.user-without-id
+    title: A user without a string id is a provider error
+    configure: *discord
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://discord.com/api/users/@me": { json: { id: 80351110224678912, username: nelly } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request] }
+
+  - id: identity.external_discord.iss-refused
+    title: Discord sends no iss, so a callback carrying one is refused before the code is redeemed
+    configure: *discord
+    steps:
+      - *start
+      - upstream: { <<: [*token, *user] }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", iss: "https://discord.com" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_discord.user-error
+    title: A refused user request is a provider error
+    configure: *discord
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://discord.com/api/users/@me": { status: 401, json: { message: "401: Unauthorized", code: 0 } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request] }

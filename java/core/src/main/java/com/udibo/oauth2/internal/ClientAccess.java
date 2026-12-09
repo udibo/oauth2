@@ -22,10 +22,13 @@ public final class ClientAccess {
      *
      * @param client the client
      * @param iss the response's {@code iss} values
+     * @param origin the origin the sign-in was moved to, whose issuer is accepted too, or {@code
+     *     null}
      * @return why the response is refused, or {@code null} when it may proceed
      * @throws InterruptedException when the thread is interrupted
      */
-    @Nullable String problem(DirectClient client, java.util.List<String> iss)
+    @Nullable String problem(
+        DirectClient client, java.util.List<String> iss, @Nullable String origin)
         throws InterruptedException;
   }
 
@@ -48,14 +51,16 @@ public final class ClientAccess {
    *
    * @param client the client
    * @param iss the response's {@code iss} values
+   * @param origin the origin the sign-in was moved to, or {@code null}
    * @return why the response is refused, or {@code null}
    * @throws com.udibo.oauth2.UpstreamOAuth2Exception when discovery fails
    * @throws InterruptedException when the thread is interrupted
    */
-  public static @Nullable String issuerProblem(DirectClient client, java.util.List<String> iss)
+  public static @Nullable String issuerProblem(
+      DirectClient client, java.util.List<String> iss, @Nullable String origin)
       throws InterruptedException {
     return Objects.requireNonNull(issuerCheck, "DirectClient is not initialized")
-        .problem(client, iss);
+        .problem(client, iss, origin);
   }
 
   /**
