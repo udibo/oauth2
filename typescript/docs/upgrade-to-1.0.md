@@ -40,6 +40,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.5 | [The BFF proxy refuses control characters and more hidden dot segments](#the-bff-proxy-refuses-control-characters-and-more-hidden-dot-segments) |
 | 0.114.5 | [A pinned `max_age=0` refuses an old `auth_time`](#a-pinned-max_age0-refuses-an-old-auth_time) |
 | 0.117.0 | [External sign-in verifies ID token signatures](#external-sign-in-verifies-id-token-signatures) |
+| 0.117.1 | [External sign-in: stricter ID token and JWKS handling](#external-sign-in-stricter-id-token-and-jwks-handling) |
 
 ## Error responses carry only the headers the spec allows
 
