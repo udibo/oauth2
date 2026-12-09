@@ -1,1 +1,42 @@
-[]
+[
+  {
+    "id": "client.id-token.signed",
+    "reason": "The Python DirectClient does not fetch the issuer's JWKS for an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.foreign-signature",
+    "reason": "The Python DirectClient does not verify the signature of an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.unsigned",
+    "reason": "The Python DirectClient does not verify the signature of an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.hmac-with-public-key",
+    "reason": "The Python DirectClient does not verify the signature of an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.wrong-audience",
+    "reason": "The Python DirectClient does not verify the signature of an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.wrong-issuer",
+    "reason": "The Python DirectClient does not verify the signature of an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.refresh-another-subject",
+    "reason": "The Python DirectClient does not check a refreshed ID token's iss and sub against the held one yet (OpenID Connect Core 1.0 \u00a712.2).",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  },
+  {
+    "id": "client.id-token.refresh-foreign-signature",
+    "reason": "The Python DirectClient does not verify the signature of an ID token in a token response yet.",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  }
+]

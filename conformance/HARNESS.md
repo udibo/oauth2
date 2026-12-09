@@ -220,6 +220,12 @@ the setting.
 The client harness MUST use the same injected clock contract (`/__conformance/clock`)
 so expiry handling is deterministic.
 
+The fake authorization server publishes its signing key at the `jwks_uri` its
+discovery document names, and scenarios sign the ID tokens it returns with
+that key or with a key it does not publish. The client verifies every ID
+token a token response carries, signature first, and a refreshed ID token
+must keep the held one's `iss` and `sub`.
+
 ## BFF harness control API
 
 The BFF harness serves the language's BFF routes at their defaults
