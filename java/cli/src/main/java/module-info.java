@@ -6,6 +6,8 @@
 @SuppressWarnings("module")
 module com.udibo.oauth2.cli {
   requires com.udibo.oauth2;
+  requires com.udibo.oauth2.testing;
+  requires jdk.httpserver;
   requires static org.jspecify;
 
   exports com.udibo.oauth2.cli;
