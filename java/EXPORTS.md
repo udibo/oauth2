@@ -398,18 +398,18 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `RevocableSessionService` | identity.RevocableSessionService (interface) | Available |
 | `SessionSummary` | identity.SessionSummary (record; times are Instants, userAgent and location nullable) | Available |
 | `supportsSessionListing` | identity.IdentitySessions.supportsListing(service) | Available |
-| `ConsumeSignInLinkOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `ConsumeSignInLinkResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `ConsumeSignInLinkOptions` | identity.ConsumeSignInLinkOptions (record; nonce is a Secret; NONE) | Available |
+| `ConsumeSignInLinkResult` | identity.ConsumeSignInLinkResult (sealed: Success, Expired, Invalid, OtherBrowser) | Available |
 | `IdentityRateLimiters` | identity.IdentityRateLimiters (record with builder(); NONE) | Available |
-| `IdentityService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `IdentityService` | identity.IdentityService<U> | Available |
+| `IdentityServiceOptions` | identity.IdentityService.builder(users) (tokens, passwords, legacyVerifiers, failedSignInFloor, sleeper, normalizeIdentifier, resolveUnknownIdentifier, sessions, delivery, baseUrl, the four link TTLs, otp(EmailOtpService), passwordPolicy, rateLimiter, rateLimiters, lockout, protectionMode, onEvent, clock) | Available |
 | `IdentityUser` | identity.IdentityUser (interface; id()) | Available |
 | `IdentityUserStore` | identity.IdentityUserStore<U> (interface; lookups answer Optional, getLegacyCredential an Optional<Secret>) | Available |
 | `ReplaceCredentialBinding` | identity.ReplaceCredentialBinding (record; legacyCredential is a Secret) | Available |
-| `UnlockAccountResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyEmailInput` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyEmailResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifySignInCodeResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `UnlockAccountResult` | identity.UnlockAccountResult (sealed: Success, Expired, Invalid) | Available |
+| `VerifyEmailInput` | the IdentityService.verifyEmail(token, sessionUserId) arguments | Available |
+| `VerifyEmailResult` | identity.VerifyEmailResult (sealed: Success, Expired, Invalid, SignInRequired, WrongAccount) | Available |
+| `VerifySignInCodeResult` | identity.VerifySignInCodeResult (sealed: Success, Invalid) | Available |
 | `EmailOtpService` | identity.EmailOtpService | Available |
 | `EmailOtpServiceOptions` | identity.EmailOtpService.builder(store) (digits, ttl, maxAttempts, rateLimiter, protectionMode, clock) | Available |
 | `MemoryOtpStore` | testing.MemoryOtpStore (udibo-oauth2-testing) | Available |

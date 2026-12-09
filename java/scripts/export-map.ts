@@ -469,6 +469,14 @@ const implemented: Record<string, string> = {
   IdentityUserStoreContractFixture: "testing.contract.IdentityUserStoreFixture<U>",
   IdentityUserStoreContractOptions: "testing.contract.IdentityUserStoreContract (newFixture(), legacyCredentials())",
   runIdentityUserStoreContractTests: "implement testing.contract.IdentityUserStoreContract in a JUnit test class",
+  ConsumeSignInLinkOptions: "identity.ConsumeSignInLinkOptions (record; nonce is a Secret; NONE)",
+  ConsumeSignInLinkResult: "identity.ConsumeSignInLinkResult (sealed: Success, Expired, Invalid, OtherBrowser)",
+  IdentityService: "identity.IdentityService<U>",
+  IdentityServiceOptions: "identity.IdentityService.builder(users) (tokens, passwords, legacyVerifiers, failedSignInFloor, sleeper, normalizeIdentifier, resolveUnknownIdentifier, sessions, delivery, baseUrl, the four link TTLs, otp(EmailOtpService), passwordPolicy, rateLimiter, rateLimiters, lockout, protectionMode, onEvent, clock)",
+  UnlockAccountResult: "identity.UnlockAccountResult (sealed: Success, Expired, Invalid)",
+  VerifyEmailInput: "the IdentityService.verifyEmail(token, sessionUserId) arguments",
+  VerifyEmailResult: "identity.VerifyEmailResult (sealed: Success, Expired, Invalid, SignInRequired, WrongAccount)",
+  VerifySignInCodeResult: "identity.VerifySignInCodeResult (sealed: Success, Invalid)",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
