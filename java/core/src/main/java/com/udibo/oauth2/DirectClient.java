@@ -209,7 +209,8 @@ public final class DirectClient {
     }
 
     /**
-     * A discovery cache shared with other clients. Defaults to a cache of this client's own.
+     * A discovery cache shared with other clients. Defaults to a cache of this client's own, on the
+     * client's clock.
      *
      * @param cache the cache
      * @return this builder
@@ -359,9 +360,10 @@ public final class DirectClient {
       for (String url : endpoints.values()) {
         checkEndpoint(url, allowLoopbackHttp);
       }
-      if (requestedCache != null) {
-        discoveryCache = requestedCache;
-      }
+      discoveryCache =
+          requestedCache != null
+              ? requestedCache
+              : MemoryDiscoveryCache.builder().clock(clock).build();
       if (requestedTransport != null) {
         transport = requestedTransport;
       } else if (allowPrivateNetwork) {

@@ -67,7 +67,17 @@ const DIRS = { client: "client-scenarios", cross: "cross-scenarios" } as const;
 function idPattern(suite: ClientSuite): RegExp {
   return new RegExp(`^${suite}(?:[.-][a-z0-9]+)+$`);
 }
-const COMMANDS = new Set(["configure", "authorize", "callback", "refresh", "revoke", "request", "reset"]);
+const COMMANDS = new Set([
+  "configure",
+  "authorize",
+  "callback",
+  "refresh",
+  "revoke",
+  "request",
+  "device_authorize",
+  "device_poll",
+  "reset",
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

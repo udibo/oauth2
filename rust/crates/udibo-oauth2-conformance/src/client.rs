@@ -16,9 +16,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use udibo_oauth2::client::dpop::DpopKey;
 use udibo_oauth2::client::{
-    DirectClient, DirectClientOptions, LoginOptions, MemoryAuthRequestStorage,
-    MemoryRefreshTokenStorage, MemoryTokenStorage, RefreshTokenStorage as _,
-    TokenEndpointAuthMethod, TokenStorage as _, VerifyIssuerOptions,
+    AuthorizationServerEndpoints, DirectClient, DirectClientOptions, LoginOptions,
+    MemoryAuthRequestStorage, MemoryRefreshTokenStorage, MemoryTokenStorage,
+    PollDeviceTokenOptions, RefreshTokenStorage as _, TokenEndpointAuthMethod, TokenStorage as _,
+    VerifyIssuerOptions,
 };
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::TokenType;
@@ -44,6 +45,16 @@ struct Configuration {
     dpop: bool,
     timeout_ms: Option<u64>,
     allow_private_network: Option<bool>,
+    endpoints: Option<FixedEndpoints>,
+}
+
+/// `endpoints` in `configure`: fixed endpoints in place of discovery.
+#[derive(Debug, Deserialize)]
+struct FixedEndpoints {
+    authorization: String,
+    token: String,
+    jwks: String,
+    device_authorization: Option<String>,
 }
 
 struct Session {
@@ -243,6 +254,37 @@ async fn run(harness: &Harness, command: &str, body: &Value) -> Result<Value, Fa
             session.client.refresh().await?;
             token_response(&session).await
         }
+        "device_authorize" => {
+            let scope = body.get("scope").and_then(Value::as_str);
+            let grant = session.client.start_device_authorization(scope).await?;
+            let mut result = Map::new();
+            result.insert(
+                "device_code".into(),
+                grant.device_code.expose_secret().into(),
+            );
+            result.insert("user_code".into(), grant.user_code.expose_secret().into());
+            result.insert("verification_uri".into(), grant.verification_uri.into());
+            result.insert("expires_in".into(), grant.expires_in.into());
+            if let Some(complete) = grant.verification_uri_complete {
+                result.insert("verification_uri_complete".into(), complete.into());
+            }
+            if let Some(interval) = grant.interval {
+                result.insert("interval".into(), interval.into());
+            }
+            Ok(Value::Object(result))
+        }
+        "device_poll" => {
+            let code = body
+                .get("device_code")
+                .and_then(Value::as_str)
+                .ok_or_else(|| Failure::Local("device_poll needs a device_code".to_owned()))?;
+            let mut options = PollDeviceTokenOptions::new(tokio::time::sleep);
+            if let Some(interval) = body.get("interval").and_then(Value::as_u64) {
+                options = options.with_interval(interval);
+            }
+            session.client.poll_device_token(code, &options).await?;
+            token_response(&session).await
+        }
         "revoke" => revoke(&session, body).await,
         "request" => resource_request(&session, body).await,
         other => Err(Failure::Local(format!("no client command {other}"))),
@@ -268,8 +310,23 @@ fn configure(configuration: Configuration, clock: HarnessClock) -> Result<Sessio
     };
     let tokens = Arc::new(MemoryTokenStorage::new());
     let refresh_tokens = Arc::new(MemoryRefreshTokenStorage::new());
-    let mut options = DirectClientOptions::new(configuration.client_id, Arc::new(transport))
-        .with_issuer(configuration.issuer)
+    let mut options = DirectClientOptions::new(configuration.client_id, Arc::new(transport));
+    options = match configuration.endpoints {
+        Some(fixed) => {
+            let mut endpoints = AuthorizationServerEndpoints::new()
+                .with_authorization(fixed.authorization)
+                .with_token(fixed.token)
+                .with_jwks(fixed.jwks);
+            if let Some(device) = fixed.device_authorization {
+                endpoints = endpoints.with_device_authorization(device);
+            }
+            options
+                .with_endpoints(endpoints)
+                .with_expected_issuer(configuration.issuer)
+        }
+        None => options.with_issuer(configuration.issuer),
+    };
+    options = options
         .with_allow_insecure_endpoints(true)
         .with_clock(Arc::new(clock.clone()))
         .with_token_storage(tokens.clone())

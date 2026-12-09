@@ -577,7 +577,7 @@ function issue(n: number): string {
 
 // Implemented, but conformance/identity-ops.yaml still marks the ops that
 // call them pending for Java until the identity harness serves them.
-const harnessPending: Record<string, number> = { ExternalAuthFlow: 747 };
+const harnessPending: Record<string, number> = {};
 
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];

@@ -60,7 +60,9 @@ pub fn safe_return_to<'a>(
     fallback: &'a str,
     options: &SafeReturnToOptions,
 ) -> &'a str {
-    let Some(value) = value.filter(|value| value.starts_with('/')) else {
+    let Some(value) = value.filter(|value| {
+        value.starts_with('/') && !value.starts_with("//") && !value.starts_with("/\\")
+    }) else {
         return fallback;
     };
     if value.encode_utf16().count() > options.max_length || has_control_character(value) {

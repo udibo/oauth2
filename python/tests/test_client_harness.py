@@ -15,6 +15,11 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from udibo.oauth2 import TemporarilyUnavailableError
 
+FIXED = {
+    "authorization": "https://as.example/authorize",
+    "token": "https://as.example/token",
+    "jwks": "https://as.example/jwks",
+}
 PATH = Path(__file__).parent.parent / "conformance" / "client_harness.py"
 
 
@@ -91,6 +96,10 @@ async def test_configure_refuses_what_it_cannot_honour() -> None:
             {**base, "timeout_ms": "5"},
             {**base, "dpop": "yes"},
             {**base, "allow_private_network": 0},
+            {**base, "endpoints": "https://as.example"},
+            {**base, "endpoints": {"authorization": "https://as.example/a"}},
+            {**base, "endpoints": {**FIXED, "device_authorization": 1}},
+            {**base, "endpoints": {**FIXED, "jwks": ""}},
         ):
             status, body = await call(client, "/__conformance/client/configure", bad)
             assert (status, body["error"]) == (400, "client_error"), bad
@@ -101,6 +110,10 @@ async def test_configure_refuses_what_it_cannot_honour() -> None:
         assert (status, body["error_description"]) == (400, "request needs a url")
         status, body = await call(client, "/__conformance/client/callback", {})
         assert (status, body["error_description"]) == (400, "callback needs a url")
+        status, body = await call(client, "/__conformance/client/device_poll", {})
+        assert (status, body["error_description"]) == (400, "device_poll needs a device_code")
+        fixed = {**base, "endpoints": {**FIXED, "device_authorization": "https://as.example/d"}}
+        assert (await call(client, "/__conformance/client/configure", fixed))[0] == 200
         response = await client.post("/__conformance/client/configure", data=b"{not json")
         assert response.status == 400
 

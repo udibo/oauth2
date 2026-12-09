@@ -16,6 +16,16 @@ describe("safeReturnTo", () => {
     expect(safeReturnTo("//evil.com")).toStrictEqual("/");
   });
 
+  it("rejects a protocol-relative URL naming the resolution host", () => {
+    for (const value of [
+      "//safe-return-to.invalid",
+      "//SAFE-RETURN-TO.INVALID/next",
+      "/\\safe-return-to.invalid",
+    ]) {
+      expect(safeReturnTo(value)).toStrictEqual("/");
+    }
+  });
+
   it("rejects backslash host tricks /\\host", () => {
     expect(safeReturnTo("/\\evil.com")).toStrictEqual("/");
   });
