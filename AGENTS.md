@@ -21,6 +21,8 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
   language; concept names match, cased per language. [`PORTING.md`](PORTING.md)
   holds the conventions every language follows; read it before designing a
   public API in any language.
+- Ask the owner through your tool's question prompt, with options and the
+  recommended one first, never only in prose, where a question is easy to miss.
 - Follow Conventional Commits and the PR template. Squash-merge your own PR
   once every CI job is green on its head and it has no conflicts; a merge that
   changes a file the TypeScript package publishes can release it through
