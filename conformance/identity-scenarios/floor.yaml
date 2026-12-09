@@ -38,6 +38,22 @@ scenarios:
           waited_ms: *held
           events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
 
+  - id: identity.floor.clock-jump-does-not-shorten
+    title: The floor is real elapsed time, so the injected clock jumping during a failing sign-in does not shorten it
+    configure:
+      failed_sign_in_floor_ms: 5000
+      faults:
+        users.find_by_identifier:
+          before:
+            - clock: { advance_ms: 10000 }
+    steps:
+      - call: sign_in
+        args: { identifier: nobody@b.co, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
+
   - id: identity.floor.locked-account
     title: A locked account refused with the right password is held to the floor
     configure: { failed_sign_in_floor_ms: 5000, lockout: { max_attempts: 2, lock_duration_ms: 60000 } }
