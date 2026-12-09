@@ -15,9 +15,10 @@ module com.udibo.oauth2 {
   exports com.udibo.oauth2.bff;
   exports com.udibo.oauth2.crypto;
   exports com.udibo.oauth2.http;
-  // The identity module reads JSON and imports JWKs (passkeys, external sign-in) with these, and
-  // the CLI reads and writes key set files.
+  // The identity module reads JSON and imports JWKs (passkeys, external sign-in) with these, the
+  // CLI reads and writes key set files, and the testing kit's fake tenant reads and writes JSON.
   exports com.udibo.oauth2.internal to
       com.udibo.oauth2.identity,
+      com.udibo.oauth2.testing,
       com.udibo.oauth2.cli;
 }
