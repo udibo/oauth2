@@ -29,6 +29,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import urlencode
 
+from _frameworks import Framework, WsgiApp, django_app, run_wsgi
 from aiohttp import web
 
 from udibo.oauth2 import (
@@ -72,6 +73,7 @@ from udibo.oauth2.server import (
     jwt_token_generator,
     opaque_token_generator,
 )
+from udibo.oauth2.sync import LoopRunner
 from udibo.oauth2.testing import (
     ManualClock,
     MemoryAuthorizationCodeService,
@@ -377,6 +379,7 @@ class Built:
     login: dict[str, Any]
     devices: MemoryDeviceAuthorizationService[Client, HarnessUser]
     users: MemoryUserService[HarnessUser]
+    wsgi: WsgiApp | None = None
 
     async def decide_device(self, decision: dict[str, Any]) -> str | None:
         """Approve or deny a pending device code; a problem string when it cannot."""
@@ -400,7 +403,9 @@ class Built:
         return None
 
 
-async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
+async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
+    seed: dict[str, Any], origin: str, framework: Framework = Framework.ASGI
+) -> Built:
     """Build a fresh server from a seed (``schema/seed.schema.json``)."""
     if not isinstance(seed.get("clients"), list):
         raise UnsupportedSeedError("clients must be a list")
@@ -679,7 +684,84 @@ async def build_from_seed(seed: dict[str, Any], origin: str) -> Built:  # noqa: 
             await oauth(scope, receive, send)
 
     built.app = app
+    if framework is Framework.DJANGO:
+        built.app = _django_app(server, resource_server, authenticate_user, handle_consent)
+    elif framework is Framework.FLASK:
+        built.wsgi = _flask_app(server, resource_server, authenticate_user, handle_consent)
     return built
+
+
+def _resource_answer(method: str, context: Any) -> tuple[int, dict[str, object]]:
+    if method not in {"GET", "HEAD"}:
+        return 405, {"error": "method_not_allowed"}
+    return 200, {
+        "sub": None if context.user is None else context.user.id,
+        "client_id": context.client.id,
+        "scope": None if context.scope is None else str(context.scope),
+    }
+
+
+def _django_app(
+    server: AuthorizationServer[Client, HarnessUser],
+    resource_server: ResourceServer[Client, HarnessUser],
+    authenticate_user: Any,
+    handle_consent: Any,
+) -> AsgiApp:
+    from django.http import HttpRequest, JsonResponse  # noqa: PLC0415
+    from django.urls import path  # noqa: PLC0415
+    from django.views.decorators.csrf import csrf_exempt  # noqa: PLC0415
+
+    from udibo.oauth2 import django as adapter  # noqa: PLC0415
+
+    async def resource(request: HttpRequest) -> JsonResponse:
+        status, body = _resource_answer(str(request.method), adapter.get_context(request))
+        return JsonResponse(body, status=status)
+
+    patterns = [
+        *adapter.authorization_server_urls(
+            server, authenticate_user=authenticate_user, handle_consent=handle_consent
+        ),
+        path("__resource", csrf_exempt(adapter.protect(resource_server)(resource))),
+    ]
+    return django_app(patterns)
+
+
+def _flask_app(
+    server: AuthorizationServer[Client, HarnessUser],
+    resource_server: ResourceServer[Client, HarnessUser],
+    authenticate_user: Any,
+    handle_consent: Any,
+) -> WsgiApp:
+    from flask import Flask, jsonify, request  # noqa: PLC0415
+    from flask import Response as FlaskResponse  # noqa: PLC0415
+
+    from udibo.oauth2 import flask as adapter  # noqa: PLC0415
+
+    runner = LoopRunner(asyncio.get_running_loop())
+    app = Flask("udibo_oauth2_conformance")
+    app.register_blueprint(
+        adapter.authorization_server_blueprint(
+            server,
+            authenticate_user=authenticate_user,
+            handle_consent=handle_consent,
+            runner=runner,
+        )
+    )
+
+    @adapter.protect(resource_server, runner=runner)
+    def resource() -> FlaskResponse:
+        status, body = _resource_answer(request.method, adapter.get_context())
+        answer = jsonify(body)
+        answer.status_code = status
+        return answer
+
+    app.add_url_rule(
+        "/__resource",
+        view_func=resource,
+        methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        provide_automatic_options=False,
+    )
+    return app.wsgi_app
 
 
 async def _resource_app(scope: AsgiScope, _receive: Receive, send: Send) -> None:
@@ -758,6 +840,9 @@ async def run_asgi(app: AsgiApp, request: web.Request) -> web.StreamResponse:
     async def receive() -> Message:
         nonlocal finished
         if finished:
+            # As a server does: the client stays connected until the
+            # response is sent (Django watches for an early disconnect).
+            await answered.wait()
             return {"type": "http.disconnect"}
         chunk = await request.content.readany()
         if not chunk:
@@ -780,10 +865,14 @@ async def run_asgi(app: AsgiApp, request: web.Request) -> web.StreamResponse:
         elif message["type"] == "http.response.body":
             body.extend(message.get("body", b""))
 
-    await app(scope, receive, send)
+    answered = asyncio.Event()
+    try:
+        await app(scope, receive, send)
+    finally:
+        answered.set()
     response = web.Response(status=status, body=bytes(body))
     for name, value in headers:
-        if name != "content-length":
+        if name.lower() != "content-length":
             response.headers.add(name, value)
     return response
 
@@ -800,7 +889,8 @@ def _control_error(status: int, message: str) -> web.Response:
 class ServerHarness:
     """The control API in front of the seeded server."""
 
-    def __init__(self) -> None:
+    def __init__(self, framework: Framework = Framework.ASGI) -> None:
+        self.framework = framework
         self.origin = ""
         self.current: Built | None = None
         self.app = web.Application(client_max_size=1024**3)
@@ -815,6 +905,8 @@ class ServerHarness:
             return await self._control(request, path)
         if self.current is None:
             return web.json_response({"error": "not_seeded"}, status=503)
+        if self.current.wsgi is not None:
+            return await run_wsgi(self.current.wsgi, request)
         return await run_asgi(self.current.app, request)
 
     async def _control(self, request: web.Request, path: str) -> web.StreamResponse:  # noqa: PLR0911
@@ -828,7 +920,9 @@ class ServerHarness:
             try:
                 if not isinstance(body, dict):
                     raise UnsupportedSeedError("the seed must be an object")  # noqa: TRY301
-                self.current = await build_from_seed(cast("dict[str, Any]", body), self.origin)
+                self.current = await build_from_seed(
+                    cast("dict[str, Any]", body), self.origin, self.framework
+                )
             except Exception as error:  # noqa: BLE001 - every bad seed answers 400
                 self.current = None
                 return _control_error(400, str(error) or type(error).__name__)
@@ -849,9 +943,9 @@ class ServerHarness:
         return _control_error(404, f"no control route {path}")
 
 
-async def serve(port: int, *, exit_with_stdin: bool) -> None:
+async def serve(port: int, *, exit_with_stdin: bool, framework: Framework = Framework.ASGI) -> None:
     """Serve the harness on ``127.0.0.1`` until a signal (or closed stdin) stops it."""
-    harness = ServerHarness()
+    harness = ServerHarness(framework)
     runner = web.AppRunner(harness.app, access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", port)
@@ -886,8 +980,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--exit-with-stdin", action="store_true")
+    parser.add_argument(
+        "--framework", choices=[item.value for item in Framework], default=Framework.ASGI.value
+    )
     arguments = parser.parse_args()
-    asyncio.run(serve(arguments.port, exit_with_stdin=arguments.exit_with_stdin))
+    asyncio.run(
+        serve(
+            arguments.port,
+            exit_with_stdin=arguments.exit_with_stdin,
+            framework=Framework(arguments.framework),
+        )
+    )
 
 
 if __name__ == "__main__":
