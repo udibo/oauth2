@@ -1198,7 +1198,8 @@ async def test_refuses_an_html_userinfo_response() -> None:
         ({"iss": "https://evil.example"}, "iss is not the issuer"),
         ({"aud": "other"}, "aud does not include"),
         ({"aud": ["other", "app"]}, None),
-        ({"exp": int(NOW.timestamp())}, "has expired"),
+        ({"exp": int(NOW.timestamp()) - 120}, "has expired"),
+        ({"exp": int(NOW.timestamp()) - 119}, None),
         ({"exp": None}, "has expired"),
     ],
 )

@@ -1,0 +1,351 @@
+"""The generic plain OAuth 2.0 connector: fixed endpoints and a profile mapper.
+
+For a provider that speaks OAuth 2.0 but publishes no OpenID Connect
+discovery document and issues no id_token, where :func:`oidc_provider` does
+not apply.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+
+from ada_url import URLSearchParams
+
+from udibo.oauth2.http import Request
+from udibo.oauth2.identity.external._shared import (
+    ClosingConnector,
+    OwnedTransport,
+    assert_authorization_response_issuer,
+    authorization_params,
+    error_body_suffix,
+    json_object,
+    parse_provider_json,
+    send_to_provider,
+    with_query,
+)
+from udibo.oauth2.identity.external._token_exchange import run_token_exchange
+from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
+from udibo.oauth2.identity.external.provider import (
+    ExternalAuthorizationUrlInput,
+    ExternalProfile,
+    ExternalProfileInput,
+    ExternalProvider,
+)
+from udibo.oauth2.secret import Secret
+from udibo.oauth2.transport import HttpTransport
+
+__all__ = ["OAuth2ProfileMapper", "OAuth2ProfileMapping", "OAuth2TokenResult", "oauth2_provider"]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OAuth2TokenResult:
+    """The token endpoint's answer, for a profile mapper.
+
+    Attributes:
+        access_token: The bearer access token.
+        raw: The token endpoint's whole JSON object, for provider fields.
+
+    """
+
+    access_token: Secret
+    raw: Mapping[str, object] = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OAuth2ProfileMapping:
+    """The normalized fields an :data:`OAuth2ProfileMapper` returns.
+
+    Attributes:
+        subject: The provider's stable id for the user; required, non-empty.
+        email_verified: ``True`` only when the provider positively asserted
+            the email is verified.
+        email: The user's email, when shared.
+        name: The display name, when shared.
+        given_name: The given name, when shared.
+        family_name: The family name, when shared.
+        picture: An avatar URL, when shared.
+
+    """
+
+    subject: str
+    email_verified: bool = False
+    email: str | None = None
+    name: str | None = None
+    given_name: str | None = None
+    family_name: str | None = None
+    picture: str | None = None
+
+
+OAuth2ProfileMapper = Callable[[Mapping[str, object], OAuth2TokenResult], OAuth2ProfileMapping]
+"""Map ``(profile, tokens)`` to the normalized fields.
+
+``profile`` is the UserInfo JSON object, or the token response when the
+connector has no UserInfo endpoint. Raise :class:`ExternalAuthError`
+``PROVIDER_ERROR`` when a required field is missing.
+"""
+
+
+def _token_error_hint(error: str | None) -> str:
+    if error in ("invalid_client", "unauthorized_client"):
+        return (
+            "The provider rejected the client credentials — check client_id and client_secret "
+            "against the app registration."
+        )
+    if error == "invalid_grant":
+        return (
+            "The provider rejected the code — it expired, was already used, or the redirect URI "
+            "does not match the registered one. Ask the user to start again."
+        )
+    if error == "invalid_scope":
+        return (
+            "The provider rejected the requested scopes — check the connector's scopes against "
+            "what the app registration allows."
+        )
+    return "The code may have expired or already been used — ask the user to start again."
+
+
+class _OAuth2Provider(ClosingConnector):
+    __slots__ = (
+        "_authorization_endpoint",
+        "_authorization_params",
+        "_client_id",
+        "_client_secret",
+        "_iss_required",
+        "_issuer",
+        "_map_profile",
+        "_scope_separator",
+        "_token_endpoint",
+        "_transport",
+        "_user_info_endpoint",
+        "default_scopes",
+        "display_name",
+        "id",
+        "uses_pkce",
+    )
+
+    @property
+    def uses_nonce(self) -> bool:
+        """Whether the flow sends a nonce."""
+        return False
+
+    def __init__(
+        self,
+        *,
+        id: str,  # noqa: A002 - the connector's public attribute
+        display_name: str,
+        authorization_endpoint: str,
+        token_endpoint: str,
+        user_info_endpoint: str | None,
+        client_id: str,
+        client_secret: str | Secret,
+        map_profile: OAuth2ProfileMapper,
+        default_scopes: Sequence[str],
+        scope_separator: str,
+        uses_pkce: bool,
+        authorization_params: Mapping[str, str],
+        issuer: str | None,
+        authorization_response_iss_parameter_supported: bool,
+        transport: HttpTransport | None,
+    ) -> None:
+        if authorization_response_iss_parameter_supported and issuer is None:
+            raise ExternalAuthError(
+                id,
+                ExternalAuthErrorCode.CONFIGURATION,
+                "authorization_response_iss_parameter_supported needs an issuer to compare the "
+                'callback\'s "iss" with — set the provider\'s issuer identifier as "issuer".',
+            )
+        self.id = id
+        self.display_name = display_name
+        self.default_scopes = tuple(default_scopes)
+        self.uses_pkce = uses_pkce is True
+        self._authorization_endpoint = authorization_endpoint
+        self._token_endpoint = token_endpoint
+        self._user_info_endpoint = user_info_endpoint
+        self._client_id = client_id
+        self._client_secret = (
+            client_secret if isinstance(client_secret, Secret) else Secret(client_secret)
+        )
+        self._map_profile = map_profile
+        self._scope_separator = scope_separator
+        self._authorization_params = dict(authorization_params)
+        self._issuer = issuer
+        self._iss_required = authorization_response_iss_parameter_supported is True
+        self._transport = OwnedTransport(transport)
+
+    async def build_authorization_url(self, request: ExternalAuthorizationUrlInput, /) -> str:
+        """Return the authorization endpoint with the fixed and per-attempt parameters."""
+        params = list(self._authorization_params.items())
+        params += authorization_params(
+            request,
+            client_id=self._client_id,
+            scope=self._scope_separator.join(request.scopes),
+        )
+        return with_query(self._authorization_endpoint, params)
+
+    async def _exchange(self, callback: ExternalProfileInput) -> OAuth2TokenResult:
+        body = URLSearchParams("")
+        body.set("grant_type", "authorization_code")
+        body.set("code", callback.code)
+        body.set("redirect_uri", callback.redirect_uri)
+        body.set("client_id", self._client_id)
+        body.set("client_secret", self._client_secret.expose())
+        if callback.code_verifier:
+            body.set("code_verifier", callback.code_verifier)
+        result = await run_token_exchange(
+            transport=self._transport.get(),
+            provider=self.id,
+            display_name=self.display_name,
+            endpoint=self._token_endpoint,
+            body=body,
+            required_field="access_token",
+            http_error_hint=(
+                "Check that client_id/client_secret and the redirect URI match the "
+                f"{self.display_name} app registration, then try again."
+            ),
+            token_error_hint=_token_error_hint,
+        )
+        return OAuth2TokenResult(access_token=Secret(result.value), raw=result.raw)
+
+    async def _user_info(self, endpoint: str, access_token: Secret) -> dict[str, object]:
+        source = f"the {self.display_name} profile endpoint"
+        response = await send_to_provider(
+            self._transport.get(),
+            Request(
+                method="GET",
+                url=endpoint,
+                headers=(
+                    ("authorization", f"Bearer {access_token.expose()}"),
+                    ("accept", "application/json"),
+                ),
+            ),
+            provider=self.id,
+            source=source,
+        )
+        if not response.ok:
+            raise ExternalAuthError(
+                self.id,
+                ExternalAuthErrorCode.PROVIDER_ERROR,
+                f"profile endpoint responded with HTTP {response.status}"
+                f"{error_body_suffix(response)}. The access token was issued but lacks profile "
+                "access — ensure the identity scope is requested.",
+            )
+        profile = json_object(parse_provider_json(response, provider=self.id, source=source))
+        if profile is None:
+            raise ExternalAuthError(
+                self.id,
+                ExternalAuthErrorCode.PROVIDER_ERROR,
+                f"{source} returned JSON that is not an object.",
+            )
+        return profile
+
+    async def fetch_profile(self, callback: ExternalProfileInput, /) -> ExternalProfile:
+        """Check ``iss`` when configured, redeem the code and map the profile."""
+        if self._issuer is not None:
+            assert_authorization_response_issuer(
+                provider=self.id,
+                iss=callback.iss,
+                issuer=self._issuer,
+                required=self._iss_required,
+            )
+        tokens = await self._exchange(callback)
+        profile = (
+            await self._user_info(self._user_info_endpoint, tokens.access_token)
+            if self._user_info_endpoint
+            else dict(tokens.raw)
+        )
+        mapped = self._map_profile(profile, tokens)
+        subject = mapped.subject
+        if not isinstance(subject, str) or not subject:  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ExternalAuthError(
+                self.id,
+                ExternalAuthErrorCode.PROVIDER_ERROR,
+                f"the {self.display_name} profile is missing a stable subject id.",
+            )
+        return ExternalProfile(
+            provider=self.id,
+            subject=subject,
+            email=mapped.email,
+            email_verified=mapped.email_verified is True,
+            name=mapped.name,
+            given_name=mapped.given_name,
+            family_name=mapped.family_name,
+            picture=mapped.picture,
+            raw=profile,
+        )
+
+
+def oauth2_provider(
+    *,
+    id: str,  # noqa: A002 - the TypeScript option name
+    display_name: str,
+    authorization_endpoint: str,
+    token_endpoint: str,
+    client_id: str,
+    client_secret: str | Secret,
+    map_profile: OAuth2ProfileMapper,
+    default_scopes: Sequence[str],
+    user_info_endpoint: str | None = None,
+    scopes: Sequence[str] | None = None,
+    scope_separator: str = " ",
+    uses_pkce: bool = False,
+    authorization_params: Mapping[str, str] | None = None,
+    issuer: str | None = None,
+    authorization_response_iss_parameter_supported: bool = False,
+    transport: HttpTransport | None = None,
+) -> ExternalProvider:
+    """Create a connector for a plain OAuth 2.0 provider from its endpoints and a profile mapper.
+
+    The exchange posts ``authorization_code`` to ``token_endpoint`` with the
+    client credentials in the body (``client_secret_post``). The profile is
+    read from ``user_info_endpoint`` with the bearer token when set, else
+    taken from the token response, and handed to ``map_profile``. With
+    ``issuer`` set, the callback's ``iss`` (RFC 9207) is checked before the
+    exchange. Close the connector with ``aclose()`` when ``transport`` is not
+    given.
+
+    Args:
+        id: The provider id in profiles and error messages.
+        display_name: The name for buttons and logs, such as ``"Discord"``.
+        authorization_endpoint: Where the browser is sent.
+        token_endpoint: Where the code is redeemed.
+        client_id: The client id registered with the provider.
+        client_secret: The matching secret, sent as ``client_secret``.
+        map_profile: Turns the raw profile into normalized fields.
+        default_scopes: The scopes requested when the caller passes none.
+        user_info_endpoint: The profile endpoint, read with the bearer token;
+            omit when the token response carries the profile.
+        scopes: Replaces ``default_scopes`` when given.
+        scope_separator: Joins scopes in the authorization URL.
+        uses_pkce: Whether to send an S256 PKCE challenge.
+        authorization_params: Fixed extra query parameters (an
+            ``audience``, a tenant hint). The protocol parameters are written
+            after them, so a key here cannot replace ``state`` or drop PKCE.
+        issuer: The provider's issuer identifier, for the RFC 9207 check.
+        authorization_response_iss_parameter_supported: Refuse a callback
+            without ``iss``; needs ``issuer``.
+        transport: Sends the connector's requests; a default one when ``None``.
+
+    Raises:
+        ExternalAuthError: ``CONFIGURATION`` when
+            ``authorization_response_iss_parameter_supported`` is set without
+            ``issuer``.
+
+    """
+    return _OAuth2Provider(
+        id=id,
+        display_name=display_name,
+        authorization_endpoint=authorization_endpoint,
+        token_endpoint=token_endpoint,
+        user_info_endpoint=user_info_endpoint,
+        client_id=client_id,
+        client_secret=client_secret,
+        map_profile=map_profile,
+        default_scopes=default_scopes if scopes is None else scopes,
+        scope_separator=scope_separator,
+        uses_pkce=uses_pkce,
+        authorization_params=authorization_params or {},
+        issuer=issuer,
+        authorization_response_iss_parameter_supported=authorization_response_iss_parameter_supported,
+        transport=transport,
+    )
