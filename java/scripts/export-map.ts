@@ -204,7 +204,7 @@ const implemented: Record<string, string> = {
   RedirectUriPatternViolation: "RedirectUris.PatternViolation (record)",
   IsPublicSuffix: "RedirectUris.IsPublicSuffix (functional interface; no I/O, so no throws Exception)",
   isPublicSuffix: "PublicSuffixList.isPublicSuffix (pass PublicSuffixList::isPublicSuffix as a RedirectUris.IsPublicSuffix)",
-  publicSuffixListInfo: "PublicSuffixList.info() (record)",
+  publicSuffixListInfo: "PublicSuffixList.info() (PublicSuffixList.ListInfo record)",
   runDpopReplayStoreContractTests: "udibo-oauth2-testing: implement testing.contract.DpopReplayStoreContract (JUnit test interface)",
   DpopReplayStoreContractOptions: "DpopReplayStoreContract.newStore() and clock()",
   BEARER_TOKEN: "ResourceServer.BEARER_TOKEN (Pattern)",

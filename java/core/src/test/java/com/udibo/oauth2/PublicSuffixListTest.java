@@ -52,7 +52,7 @@ class PublicSuffixListTest {
         expectedRules,
         body,
         "the Java copy drifted from the TypeScript snapshot: run node scripts/public-suffix.ts");
-    PublicSuffixList.Info info = PublicSuffixList.info();
+    PublicSuffixList.ListInfo info = PublicSuffixList.info();
     for (String field :
         new String[] {
           "source: \"" + info.source() + "\"",
@@ -66,7 +66,7 @@ class PublicSuffixListTest {
 
   @Test
   void recordsWhereTheSnapshotCameFrom() throws IOException {
-    PublicSuffixList.Info info = PublicSuffixList.info();
+    PublicSuffixList.ListInfo info = PublicSuffixList.info();
     assertEquals("https://publicsuffix.org/list/public_suffix_list.dat", info.source());
     assertTrue(info.retrieved().matches("\\d{4}-\\d{2}-\\d{2}"));
     assertTrue(info.sha256().matches("[0-9a-f]{64}"));
@@ -75,7 +75,7 @@ class PublicSuffixListTest {
     assertEquals(info.ruleCount(), rules.size());
     assertEquals(rules.size(), new HashSet<>(rules).size());
     assertEquals(List.of(), rules.stream().filter(r -> !RULE_SHAPE.matcher(r).matches()).toList());
-    assertThrows(NullPointerException.class, () -> new PublicSuffixList.Info(null, "", "", 0));
+    assertThrows(NullPointerException.class, () -> new PublicSuffixList.ListInfo(null, "", "", 0));
   }
 
   @Test

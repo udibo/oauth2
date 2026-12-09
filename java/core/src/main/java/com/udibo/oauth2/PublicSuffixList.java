@@ -41,22 +41,22 @@ public final class PublicSuffixList {
    * @param sha256 SHA-256 of the upstream file, hex encoded
    * @param ruleCount how many rules the snapshot holds
    */
-  public record Info(String source, String retrieved, String sha256, int ruleCount) {
+  public record ListInfo(String source, String retrieved, String sha256, int ruleCount) {
     /** Checks the fields. */
-    public Info {
+    public ListInfo {
       Objects.requireNonNull(source, "source");
       Objects.requireNonNull(retrieved, "retrieved");
       Objects.requireNonNull(sha256, "sha256");
     }
   }
 
-  private record Snapshot(Info info, Set<String> rules) {}
+  private record Loaded(ListInfo info, Set<String> rules) {}
 
   private static final class Holder {
-    static final Snapshot SNAPSHOT = load();
+    static final Loaded SNAPSHOT = load();
   }
 
-  private static Snapshot load() {
+  private static Loaded load() {
     InputStream in = PublicSuffixList.class.getResourceAsStream("public-suffix-list.txt");
     if (in == null) {
       throw new IllegalStateException("the bundled public-suffix-list.txt is missing");
@@ -79,8 +79,8 @@ public final class PublicSuffixList {
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
-    Info info =
-        new Info(
+    ListInfo info =
+        new ListInfo(
             Objects.requireNonNull(header.get("source"), "source"),
             Objects.requireNonNull(header.get("retrieved"), "retrieved"),
             Objects.requireNonNull(header.get("sha256"), "sha256"),
@@ -88,7 +88,7 @@ public final class PublicSuffixList {
     if (info.ruleCount() != rules.size()) {
       throw new IllegalStateException("the bundled public-suffix-list.txt is incomplete");
     }
-    return new Snapshot(info, Set.copyOf(rules));
+    return new Loaded(info, Set.copyOf(rules));
   }
 
   /**
@@ -96,7 +96,7 @@ public final class PublicSuffixList {
    *
    * @return the snapshot's source, date, hash and rule count
    */
-  public static Info info() {
+  public static ListInfo info() {
     return Holder.SNAPSHOT.info();
   }
 
