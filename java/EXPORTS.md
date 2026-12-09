@@ -114,9 +114,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthorizationServerConstructor` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthenticatedClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `authenticateRequestClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `ClientAuthenticationMethod` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthenticatedClient` | AuthenticatedClient (record) | Available |
+| `authenticateRequestClient` | ClientAuthentication.authenticateRequest(request, form, clientService) | Available |
+| `ClientAuthenticationMethod` | ClientAuthenticationMethod (record; NONE, CLIENT_SECRET_BASIC, CLIENT_SECRET_POST) | Available |
 | `acceptScope` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `bindingExtensions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `capAtFamilyExpiry` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
