@@ -257,13 +257,19 @@ discovered issuer and require it when discovery advertises
 `https://appleid.apple.com`; `oauth2Provider` compares it with `issuer` when you
 configure one. A refused callback is `invalid_callback`.
 
-**Validation depends on the connector.** Apple verifies the ID-token signature
-against its JWKS and validates the claims. Generic `oidcProvider` and Google
-validate issuer, audience, expiry, nonce, and applicable authorized-party
-claims, while relying on the direct HTTPS token exchange for token integrity;
-they do not verify the ID-token signature. Generic OIDC rejects insecure
-non-loopback endpoints and provider-fetch redirects. Never feed it an ID token
-received through another channel.
+**Every OIDC connector verifies the ID token.** Apple, Google and generic
+`oidcProvider` verify its signature against the provider's JWKS (ES256 or
+RS256; Apple RS256 only) and refuse an unsecured token or one they cannot
+verify. They then check issuer, audience, applicable authorized party, nonce,
+`at_hash` when present, and `exp`, `nbf` and `iat` with 120 seconds of clock
+tolerance (`clockToleranceSeconds`). Generic OIDC rejects insecure non-loopback
+endpoints and provider-fetch redirects.
+
+**UserInfo and the ID token.** When the provider has a UserInfo endpoint, its
+claims are merged over the ID token's, except the protocol claims. A UserInfo
+response for another `sub` refuses the sign-in. `email` and `emailVerified`
+always come from the same source: a UserInfo address wins, and is verified
+only if UserInfo itself says `email_verified: true`.
 
 Plain OAuth2 connectors obtain profiles through authenticated provider API
 requests. In either case, the provider must be trusted for the identities it

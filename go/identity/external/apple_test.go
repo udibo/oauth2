@@ -189,6 +189,8 @@ func TestAppleSignIn(t *testing.T) {
 	reject(ProviderError)
 	claims["azp"] = "web"
 	sign(second, "two")
-	later(5)
+	later(124)
+	accept()
+	later(1)
 	reject(ProviderError)
 }

@@ -158,9 +158,10 @@ impl ExternalAuthFlow {
 
     /// Finishes a sign-in from the callback: `callback` is the callback URL,
     /// a path with its query (`/cb?code=...`), or the query alone. Checks
-    /// the transient's provider and age, the state (timing-safely), a
-    /// provider error, the code and a repeated `iss`, then has the provider
-    /// redeem the code.
+    /// the transient's provider and age (expired once it reaches the
+    /// lifetime), that no `state`, `code`, `iss`, `error` or
+    /// `error_description` repeats, the state (timing-safely), a provider
+    /// error and the code, then has the provider redeem the code.
     ///
     /// # Errors
     ///
@@ -186,17 +187,38 @@ impl ExternalAuthFlow {
             ));
         }
         let age_ms = millis(self.clock.now()).saturating_sub(transient.created_at);
-        if u128::from(age_ms) > self.max_transient_age.as_millis() {
+        if u128::from(age_ms) >= self.max_transient_age.as_millis() {
             return Err(fail(
                 ExternalAuthErrorCode::TransientExpired,
                 format!(
-                    "sign-in attempt expired (older than {}ms). Ask the user to start signing in \
+                    "sign-in attempt expired ({}ms or older). Ask the user to start signing in \
                      again.",
                     self.max_transient_age.as_millis()
                 ),
             ));
         }
         let params = query_pairs(callback);
+        let repeated = REPEATABLE_NEVER
+            .iter()
+            .find(|name| params.iter().filter(|(key, _)| key == *name).count() > 1);
+        match repeated {
+            Some(&"iss") => {
+                return Err(fail(
+                    ExternalAuthErrorCode::InvalidCallback,
+                    format!("{DUPLICATE_ISS_PROBLEM}. Ask the user to start again."),
+                ));
+            }
+            Some(name) => {
+                return Err(fail(
+                    ExternalAuthErrorCode::InvalidCallback,
+                    format!(
+                        "callback repeats the \"{name}\" parameter, so it is not one provider's \
+                         answer. Ask the user to start again."
+                    ),
+                ));
+            }
+            None => {}
+        }
         let first = |name: &str| {
             params
                 .iter()
@@ -244,17 +266,6 @@ impl ExternalAuthFlow {
                 "callback is missing the \"code\" parameter.".to_owned(),
             ));
         };
-        let iss: Vec<&str> = params
-            .iter()
-            .filter(|(key, _)| key == "iss")
-            .map(|(_, value)| value.as_str())
-            .collect();
-        if iss.len() > 1 {
-            return Err(fail(
-                ExternalAuthErrorCode::InvalidCallback,
-                format!("{DUPLICATE_ISS_PROBLEM}. Ask the user to start again."),
-            ));
-        }
         self.provider
             .fetch_profile(ExternalProfileInput {
                 code,
@@ -264,11 +275,14 @@ impl ExternalAuthFlow {
                     .as_ref()
                     .map(SecretString::expose_secret),
                 nonce: transient.nonce.as_deref(),
-                iss: iss.first().copied(),
+                iss: first("iss"),
             })
             .await
     }
 }
+
+/// A callback carries each of these once; a repeat is a forged or mixed-up URL.
+const REPEATABLE_NEVER: [&str; 5] = ["state", "code", "iss", "error", "error_description"];
 
 fn query_pairs(callback: &str) -> Vec<(String, String)> {
     let query = match url::Url::parse(callback) {

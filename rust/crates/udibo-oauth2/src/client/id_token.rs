@@ -9,6 +9,10 @@ use crate::clock::is_jwt_expired;
 use crate::crypto::base64url_decode;
 use crate::error::{ErrorCode, OAuth2Error};
 
+/// The clock tolerance on an ID token's `exp` (`id_token_clock_tolerance`
+/// in `spec/defaults.yaml`).
+pub(crate) const ID_TOKEN_CLOCK_TOLERANCE: Duration = Duration::from_secs(120);
+
 /// What an ID token from the token endpoint is held to.
 pub(crate) struct IdTokenExpectations<'a> {
     /// Issuers `iss` may equal; empty when the client knows no issuer.
@@ -18,7 +22,8 @@ pub(crate) struct IdTokenExpectations<'a> {
 }
 
 /// Refuses an ID token whose payload does not decode, or whose `iss`, `aud`
-/// or `exp` fails OpenID Connect Core 1.0 §3.1.3.7 steps 2, 3 and 9. The
+/// or `exp` (with [`ID_TOKEN_CLOCK_TOLERANCE`]) fails OpenID Connect Core
+/// 1.0 §3.1.3.7 steps 2, 3 and 9. The
 /// signature is not checked: the token came straight from the token
 /// endpoint (step 6).
 pub(crate) fn check_id_token_claims(
@@ -56,7 +61,12 @@ fn id_token_problem(id_token: &Value, expected: &IdTokenExpectations<'_>) -> Opt
     if !audience_ok {
         return Some("whose aud does not include this client");
     }
-    if is_jwt_expired(expected.now, claims.get("exp"), Duration::ZERO, true) {
+    if is_jwt_expired(
+        expected.now,
+        claims.get("exp"),
+        ID_TOKEN_CLOCK_TOLERANCE,
+        true,
+    ) {
         return Some("that has expired");
     }
     None

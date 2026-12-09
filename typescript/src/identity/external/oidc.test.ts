@@ -5,6 +5,8 @@ import { MemoryDiscoveryCache } from "../../client/discovery-cache.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
 import { oidcProvider, type OidcProviderOptions } from "./oidc.ts";
+import { signTestIdToken, testJwks } from "./_test_id_token.ts";
+import { accessTokenHash } from "./_id-token-keys.ts";
 
 const clientId = "web-app";
 const clientSecret = "secret";
@@ -19,22 +21,22 @@ function discoveryStub(
     if (url.endsWith("/.well-known/oauth-authorization-server")) {
       return Promise.resolve(new Response("Not Found", { status: 404 }));
     }
+    if (url.endsWith("/jwks")) {
+      return testJwks().then((jwks) => Response.json(jwks));
+    }
     if (url.endsWith("/.well-known/openid-configuration")) {
       return Promise.resolve(
         Response.json({
           issuer,
           authorization_endpoint: `${issuer}/authorize`,
           token_endpoint: `${issuer}/token`,
+          jwks_uri: `${issuer}/jwks`,
           ...extraMetadata,
         }),
       );
     }
     return Promise.resolve(new Response("Not Found", { status: 404 }));
   };
-}
-
-function segment(value: unknown): string {
-  return encodeBase64Url(new TextEncoder().encode(JSON.stringify(value)));
 }
 
 function tokenStub(
@@ -44,11 +46,11 @@ function tokenStub(
 ) {
   const discovery = discoveryStub(issuer, extraMetadata);
   const context = { nonce: undefined as string | undefined, tokenCalls: 0 };
-  const fetchStub: typeof fetch = (input, init) => {
+  const fetchStub: typeof fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
-    if (url !== `${issuer}/token`) return discovery(input, init);
+    if (url !== `${issuer}/token`) return await discovery(input, init);
     context.tokenCalls++;
-    const payload = segment({
+    const idToken = await signTestIdToken({
       iss: issuer,
       aud: clientId,
       sub: "sso-1",
@@ -56,14 +58,12 @@ function tokenStub(
       nonce: context.nonce,
       ...claims,
     });
-    return Promise.resolve(
-      Response.json({
-        token_type: "Bearer",
-        access_token: "sso-access-token",
-        expires_in: 3600,
-        id_token: `${segment({ alg: "ES256", typ: "JWT" })}.${payload}.sig`,
-      }),
-    );
+    return Response.json({
+      token_type: "Bearer",
+      access_token: "sso-access-token",
+      expires_in: 3600,
+      id_token: idToken,
+    });
   };
   return { fetch: fetchStub, context };
 }
@@ -337,5 +337,178 @@ describe("oidcProvider", () => {
       expect(profile.subject).toStrictEqual("sso-1");
       expect(stub.context.tokenCalls).toStrictEqual(1);
     });
+  });
+});
+
+describe("oidcProvider id_token signature", () => {
+  const issuer = "https://sso.example";
+
+  function keyStub(options: {
+    idToken: (claims: Record<string, unknown>) => Promise<string>;
+    jwksStatus?: number;
+    accessToken?: string;
+  }) {
+    const discovery = discoveryStub(issuer, { jwks_uri: `${issuer}/jwks` });
+    const context = { nonce: undefined as string | undefined, jwksCalls: 0 };
+    const fetchStub: typeof fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url === `${issuer}/jwks`) {
+        context.jwksCalls++;
+        if (options.jwksStatus) {
+          return new Response("down", { status: options.jwksStatus });
+        }
+        return Response.json(await testJwks());
+      }
+      if (url !== `${issuer}/token`) return await discovery(input, init);
+      return Response.json({
+        token_type: "Bearer",
+        access_token: options.accessToken ?? "sso-access-token",
+        id_token: await options.idToken({
+          iss: issuer,
+          aud: clientId,
+          sub: "sso-1",
+          exp: Math.floor(Date.now() / 1000) + 3600,
+          iat: Math.floor(Date.now() / 1000),
+          nonce: context.nonce,
+        }),
+      });
+    };
+    return { fetch: fetchStub, context };
+  }
+
+  async function finish(
+    stub: ReturnType<typeof keyStub>,
+    flow?: ExternalAuthFlow,
+  ) {
+    flow ??= new ExternalAuthFlow({
+      provider: oidcProvider({
+        issuer,
+        clientId,
+        clientSecret,
+        fetch: stub.fetch,
+      }),
+    });
+    const { transient } = await flow.start({ redirectUri });
+    stub.context.nonce = transient.nonce;
+    return await flow.finish({
+      params: new URLSearchParams({ code: "sso-code", state: transient.state }),
+      transient,
+    });
+  }
+
+  function encodeSegment(value: unknown): string {
+    return encodeBase64Url(new TextEncoder().encode(JSON.stringify(value)));
+  }
+
+  it("refuses an unsecured (alg none) id_token without fetching keys", async () => {
+    const stub = keyStub({
+      idToken: (claims) =>
+        Promise.resolve(
+          `${encodeSegment({ alg: "none" })}.${encodeSegment(claims)}.`,
+        ),
+    });
+    const error = await rejection(() => finish(stub), ExternalAuthError);
+    expect(error.code).toStrictEqual("provider_error");
+    expect(stub.context.jwksCalls).toStrictEqual(0);
+  });
+
+  it("refuses an id_token whose signature does not verify", async () => {
+    const stub = keyStub({
+      idToken: async (claims) => {
+        const [header, payload] = (await signTestIdToken(claims)).split(".");
+        const forged = await signTestIdToken({ ...claims, sub: "other" });
+        return `${header}.${payload}.${forged.split(".")[2]}`;
+      },
+    });
+    const error = await rejection(() => finish(stub), ExternalAuthError);
+    expect(error.code).toStrictEqual("provider_error");
+  });
+
+  it("refetches the keys at most once per interval for an unknown kid", async () => {
+    const stub = keyStub({
+      idToken: (claims) => signTestIdToken(claims, { kid: "unknown" }),
+    });
+    const flow = new ExternalAuthFlow({
+      provider: oidcProvider({
+        issuer,
+        clientId,
+        clientSecret,
+        fetch: stub.fetch,
+      }),
+    });
+    await rejection(() => finish(stub, flow), ExternalAuthError);
+    await rejection(() => finish(stub, flow), ExternalAuthError);
+    expect(stub.context.jwksCalls).toStrictEqual(1);
+  });
+
+  it("fails closed when the keys cannot be fetched", async () => {
+    const stub = keyStub({ idToken: signTestIdToken, jwksStatus: 503 });
+    const error = await rejection(() => finish(stub), ExternalAuthError);
+    expect(error.code).toStrictEqual("provider_error");
+  });
+
+  it("checks at_hash against the access token when present", async () => {
+    const good = keyStub({
+      idToken: async (claims) =>
+        signTestIdToken({
+          ...claims,
+          at_hash: await accessTokenHash("sso-access-token"),
+        }),
+    });
+    expect((await finish(good)).subject).toStrictEqual("sso-1");
+    const bad = keyStub({
+      idToken: (claims) =>
+        signTestIdToken({ ...claims, at_hash: "AAAAAAAAAAAAAAAAAAAAAA" }),
+    });
+    const error = await rejection(() => finish(bad), ExternalAuthError);
+    expect(error.code).toStrictEqual("provider_error");
+  });
+
+  it("refuses iat and nbf further ahead than the clock tolerance", async () => {
+    for (const claim of ["iat", "nbf"]) {
+      const now = Math.floor(Date.now() / 1000);
+      const ok = keyStub({
+        idToken: (claims) => signTestIdToken({ ...claims, [claim]: now + 60 }),
+      });
+      expect((await finish(ok)).subject).toStrictEqual("sso-1");
+      const ahead = keyStub({
+        idToken: (claims) =>
+          signTestIdToken({ ...claims, [claim]: now + 3600 }),
+      });
+      const error = await rejection(() => finish(ahead), ExternalAuthError);
+      expect(error.code).toStrictEqual("provider_error");
+    }
+  });
+
+  it("applies a configured clock tolerance to exp", async () => {
+    const stub = keyStub({
+      idToken: (claims) =>
+        signTestIdToken({ ...claims, exp: Math.floor(Date.now() / 1000) - 5 }),
+    });
+    const strict = new ExternalAuthFlow({
+      provider: oidcProvider({
+        issuer,
+        clientId,
+        clientSecret,
+        fetch: stub.fetch,
+        clockToleranceSeconds: 0,
+      }),
+    });
+    const error = await rejection(
+      () => finish(stub, strict),
+      ExternalAuthError,
+    );
+    expect(error.code).toStrictEqual("provider_error");
+    expect((await finish(stub)).subject).toStrictEqual("sso-1");
+  });
+
+  it("refuses a negative or non-finite clock tolerance at construction", () => {
+    for (const clockToleranceSeconds of [-1, Number.NaN, Infinity]) {
+      expect(() =>
+        oidcProvider({ issuer, clientId, clockToleranceSeconds }),
+      ).toThrow(
+        expect.objectContaining({ code: "configuration" }) as unknown as Error,
+      );
+    }
   });
 });

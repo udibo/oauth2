@@ -3,6 +3,12 @@ import { ServerError } from "../errors.ts";
 import { base64urlDecode } from "../utils/crypto.ts";
 import { isJwtExpired } from "../utils/_expiry.ts";
 
+/**
+ * Clock tolerance, in seconds, for an ID token's `exp`
+ * (`id_token_clock_tolerance` in `spec/defaults.yaml`).
+ */
+export const ID_TOKEN_CLOCK_TOLERANCE_SECONDS = 120;
+
 /** What an ID token from the token endpoint is held to. */
 export interface IdTokenExpectations {
   /** Issuers the `iss` claim may equal; empty when no issuer is known. */
@@ -13,7 +19,8 @@ export interface IdTokenExpectations {
 
 /**
  * Throws unless the ID token's payload decodes and its `iss`, `aud` and
- * `exp` pass OpenID Connect Core 1.0 §3.1.3.7 steps 2, 3 and 9. The
+ * `exp` (with {@link ID_TOKEN_CLOCK_TOLERANCE_SECONDS} of tolerance) pass
+ * OpenID Connect Core 1.0 §3.1.3.7 steps 2, 3 and 9. The
  * signature is not checked: the token came over TLS straight from the token
  * endpoint (step 6).
  */
@@ -46,7 +53,9 @@ function idTokenProblem(
   if (!audiences.includes(clientId)) {
     return "whose aud does not include this client";
   }
-  if (isJwtExpired(claims.exp, nowMs)) return "that has expired";
+  if (isJwtExpired(claims.exp, nowMs, ID_TOKEN_CLOCK_TOLERANCE_SECONDS)) {
+    return "that has expired";
+  }
   return undefined;
 }
 

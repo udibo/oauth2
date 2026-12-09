@@ -26,6 +26,11 @@ export interface GoogleProviderOptions {
    */
   azp?: AzpPolicy;
   /**
+   * Clock tolerance, in seconds, for the id_token's `exp`, `nbf` and `iat`
+   * claims. Defaults to 120.
+   */
+  clockToleranceSeconds?: number;
+  /**
    * Fetch implementation for all provider traffic. Defaults to
    * `globalThis.fetch`. A wrapper must pass `init` through intact: its
    * `redirect` and `signal` carry the connector's redirect refusal and timeout.
@@ -69,6 +74,7 @@ export function googleProvider(
     clientSecret: options.clientSecret,
     scopes: options.scopes,
     azp: options.azp,
+    clockToleranceSeconds: options.clockToleranceSeconds,
     fetch: options.fetch,
     discoveryCache: options.discoveryCache,
   });

@@ -1,3 +1,4 @@
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bytes::Bytes;
@@ -506,7 +507,7 @@ fn rejects_an_id_token_without_three_segments() {
     let harness = harness(&signer);
     for token in ["a.b", "a.b.c.d"] {
         let error = refused(&harness, |_| token.to_owned());
-        assert!(error.message().contains("three segments"));
+        assert!(error.message().contains("malformed id_token"));
     }
 }
 
@@ -563,20 +564,28 @@ mod jwks {
     }
 
     #[test]
-    fn fetches_again_once_when_the_cached_jwks_lacks_the_kid() {
+    fn fetches_again_at_most_once_per_interval_when_the_cached_jwks_lacks_the_kid() {
         let old = Signer::new("old-key");
         let rotated = Signer::new("rotated-key");
         let harness = harness(&old);
         harness.signed_in(&old, json!({})).unwrap();
         *harness.holder.jwks_keys.lock().unwrap() = Some(vec![rotated.public_jwk()]);
+        let error = harness.signed_in(&rotated, json!({})).unwrap_err();
+        assert!(error.message().contains("no RS256 key with kid"));
+        assert_eq!(
+            harness.http.hits("/auth/keys"),
+            1,
+            "an unknown kid within 30 seconds of a fetch does not refetch"
+        );
+        harness.clock.advance(Duration::from_secs(30));
         harness.signed_in(&rotated, json!({})).unwrap();
         assert_eq!(harness.http.hits("/auth/keys"), 2);
         let error = harness.signed_in(&old, json!({})).unwrap_err();
-        assert!(error.message().contains("no key with kid"));
+        assert!(error.message().contains("no RS256 key with kid"));
         assert_eq!(
             harness.http.hits("/auth/keys"),
-            3,
-            "an unknown kid refetches once, not in a loop"
+            2,
+            "an unknown kid refetches once per interval, not in a loop"
         );
     }
 
@@ -638,7 +647,7 @@ mod jwks {
         jwk.insert("kid".into(), Value::from("apple-key-1"));
         *harness.holder.jwks_keys.lock().unwrap() = Some(vec![Value::Object(jwk)]);
         let error = harness.signed_in(&signer, json!({})).unwrap_err();
-        assert!(error.message().contains("could not be imported"));
+        assert!(error.message().contains("has no RS256 key"));
     }
 }
 

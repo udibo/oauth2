@@ -39,6 +39,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.4 | [Mail flows are throttled by default](#mail-flows-are-throttled-by-default) |
 | 0.114.5 | [The BFF proxy refuses control characters and more hidden dot segments](#the-bff-proxy-refuses-control-characters-and-more-hidden-dot-segments) |
 | 0.114.5 | [A pinned `max_age=0` refuses an old `auth_time`](#a-pinned-max_age0-refuses-an-old-auth_time) |
+| 0.117.0 | [External sign-in verifies ID token signatures](#external-sign-in-verifies-id-token-signatures) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -473,3 +474,39 @@ older one with `login_required`. Go and Rust match.
 **What to do:** nothing if your issuer honors `max_age`. If it does not, users
 now see `login_required` instead of a silent pass.
 
+## External sign-in verifies ID token signatures
+
+Released in 0.117.0.
+
+`oidcProvider` and `googleProvider` used to accept the ID token from the
+provider's token endpoint without checking its signature, relying on the HTTPS
+exchange alone. They now verify it against the provider's JWKS, the discovered
+`jwks_uri`, as `appleProvider` already did. Only ES256 and RS256 are accepted,
+an unsecured (`alg: "none"`) token is refused, and a JWKS that cannot be
+fetched refuses the sign-in with `provider_error`. A token signed by an
+unknown key refetches the JWKS at most once every 30 seconds.
+
+The same release tightens the other ID token and callback checks in every
+connector:
+
+- `exp`, `nbf` and `iat` share one clock tolerance of 120 seconds, set with
+  the new `clockToleranceSeconds` option. An `nbf` or `iat` further ahead than
+  that is refused. `at_hash`, when present, must match the access token.
+- A UserInfo response for another `sub` refuses the sign-in instead of being
+  ignored.
+- `email` and `email_verified` come from one source as a pair. When UserInfo
+  gives an address, it wins, and it is verified only if UserInfo itself says
+  `email_verified: true`. Before, a UserInfo address kept the ID token's flag.
+- A callback that repeats `state`, `code`, `iss`, `error` or
+  `error_description` is refused with `invalid_callback`.
+- A pending sign-in is expired once its age reaches `maxTransientAgeMs`, not
+  only once it passes it.
+
+Go and Rust match.
+
+**What to do:** nothing for a provider that publishes `jwks_uri` in its
+discovery document, as every OpenID Connect provider must. A provider whose
+discovery has no `jwks_uri` now fails with `configuration`. If you link
+accounts by email, a UserInfo address is now treated as unverified unless
+UserInfo says otherwise, so some sign-ins that used to auto-link fall back to
+your unverified-email path.

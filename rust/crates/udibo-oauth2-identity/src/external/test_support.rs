@@ -120,3 +120,28 @@ pub(crate) fn json(status: u16, value: &Value) -> Result<Response<Bytes>, HttpEr
 pub(crate) fn not_found() -> Result<Response<Bytes>, HttpError> {
     respond(404, Some("text/plain"), "unexpected")
 }
+
+/// The `kid` of [`test_jwks`]'s key.
+pub(crate) const TEST_KID: &str = "test-key";
+
+fn test_signing_key() -> &'static udibo_oauth2::authorization::signing_keys::SigningKey {
+    use udibo_oauth2::authorization::signing_keys::SigningKey;
+    use udibo_oauth2::models::SigningAlgorithm;
+    static KEY: std::sync::OnceLock<SigningKey> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| SigningKey::generate(SigningAlgorithm::Es256).unwrap())
+}
+
+/// A JWKS publishing the key [`sign_test_id_token`] signs with.
+pub(crate) fn test_jwks() -> Value {
+    let mut jwk = test_signing_key().public_jwk().clone();
+    jwk.insert("kid".into(), Value::from(TEST_KID));
+    serde_json::json!({ "keys": [Value::Object(jwk)] })
+}
+
+/// `claims` as an ES256 ID token signed by [`test_jwks`]'s key.
+pub(crate) fn sign_test_id_token(claims: &Value) -> String {
+    let mut header = serde_json::Map::new();
+    header.insert("alg".into(), Value::from("ES256"));
+    header.insert("kid".into(), Value::from(TEST_KID));
+    test_signing_key().sign_jwt(claims, &header).unwrap()
+}

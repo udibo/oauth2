@@ -16,8 +16,9 @@ use super::{ExternalAuthError, ExternalAuthErrorCode};
 /// The longest provider-chosen text an error message quotes, in characters.
 pub(crate) const PROVIDER_TEXT_MAX_CHARS: usize = 200;
 
-/// Clock-skew allowance for an ID token's `exp`.
-pub(crate) const ID_TOKEN_EXPIRY_LEEWAY: Duration = Duration::from_secs(120);
+/// The default clock tolerance for an ID token's `exp`, `nbf` and `iat`
+/// (`id_token_clock_tolerance` in `spec/defaults.yaml`).
+pub const DEFAULT_ID_TOKEN_CLOCK_TOLERANCE: Duration = Duration::from_secs(120);
 
 /// The deadline on each request a connector sends to a provider.
 pub const PROVIDER_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -146,8 +147,9 @@ pub(crate) struct IdTokenClaims<'a> {
 }
 
 /// OpenID Connect Core 3.1.3.7 claim checks, in order: `iss`, `aud`, `azp`,
-/// `exp` (required) and `nonce` (when one was sent). The caller has already
-/// established the token's provenance.
+/// `exp` (required), `iat` and `nbf` (when present, not further ahead than
+/// the leeway) and `nonce` (when one was sent). The caller has already
+/// verified the token's signature.
 pub(crate) fn assert_id_token_claims(input: &IdTokenClaims<'_>) -> Result<(), ExternalAuthError> {
     let fail = |message: String| {
         ExternalAuthError::new(
@@ -203,6 +205,30 @@ pub(crate) fn assert_id_token_claims(input: &IdTokenClaims<'_>) -> Result<(), Ex
              Core §3.1.3.7. Ask the user to start again.",
             quote_provider_value(exp)
         )));
+    }
+    let latest = input
+        .now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .saturating_add(input.leeway.as_secs());
+    for name in ["iat", "nbf"] {
+        let Some(value) = claims.get(name) else {
+            continue;
+        };
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "seconds since 1970 fit an f64 exactly"
+        )]
+        let ahead = value.as_f64().is_none_or(|time| time > latest as f64);
+        if ahead {
+            return Err(fail(format!(
+                "id_token \"{name}\" ({}) is not a time at or before now plus {}s of clock \
+                 tolerance — the provider's clock is wrong, or the token is not valid yet.",
+                quote_provider_value(Some(value)),
+                input.leeway.as_secs()
+            )));
+        }
     }
     if let Some(expected) = input.expected_nonce {
         let matches = claims

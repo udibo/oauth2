@@ -23,10 +23,13 @@ import {
   assertIdTokenClaims,
   type AzpPolicy,
   describeError,
+  idTokenClockTolerance,
   PROVIDER_REQUEST_TIMEOUT_MS,
   readProviderText,
   stripTrailingSlash,
 } from "./_shared.ts";
+import { timingSafeEqualString } from "../../utils/crypto.ts";
+import { accessTokenHash, providerKeySet } from "./_id-token-keys.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
@@ -67,6 +70,11 @@ export interface OidcProviderOptions {
    */
   azp?: AzpPolicy;
   /**
+   * Clock tolerance, in seconds, for the id_token's `exp`, `nbf` and `iat`
+   * claims. Defaults to 120.
+   */
+  clockToleranceSeconds?: number;
+  /**
    * Fetch implementation for all provider traffic. Defaults to
    * `globalThis.fetch`. A wrapper must pass `init` through intact: its
    * `redirect` and `signal` carry the connector's redirect refusal and timeout.
@@ -90,11 +98,16 @@ export interface OidcProviderOptions {
  * The exchange reuses the package's `DirectClient` (discovery caching with
  * both well-known paths, Basic client auth, RFC 6749 error mapping) with PKCE
  * always on. The profile is built from the id_token claims, merged with the
- * UserInfo response when the provider advertises a `userinfo_endpoint`;
- * UserInfo values override id_token claims of the same name (including
- * `email_verified`). A UserInfo response whose `sub` differs from the
- * id_token `sub` (OIDC Core §5.3.2) is discarded, and a UserInfo failure is
- * non-fatal — the profile then comes from the id_token claims alone.
+ * UserInfo response when the provider advertises a `userinfo_endpoint`.
+ * UserInfo values override id_token claims of the same name, except the
+ * id_token's protocol claims (`iss`, `sub`, `aud`, `nonce`, times). `email`
+ * and `email_verified` come from one source as a pair: when UserInfo gives an
+ * address, the profile uses it and it is verified only if UserInfo itself says
+ * `email_verified: true`; otherwise the id_token's pair stands. A UserInfo
+ * response whose `sub` differs from the id_token `sub` (OIDC Core §5.3.2)
+ * refuses the sign-in with `provider_error`; an unreachable or failing
+ * UserInfo endpoint is non-fatal, and the profile then comes from the
+ * id_token claims alone.
  *
  * **Authorization response issuer:** before the code is redeemed, a callback
  * `iss` (RFC 9207) that is not exactly the discovered issuer is refused, and
@@ -102,17 +115,20 @@ export interface OidcProviderOptions {
  * `authorization_response_iss_parameter_supported: true`. A provider that
  * does not advertise it may leave `iss` out.
  *
- * **id_token validation:** the `iss`, `aud`, `azp` (when the token has multiple
- * audiences or an `azp` claim, unless `azp: "ignore"` is configured), `exp`,
- * and `nonce` claims are checked per OpenID Connect Core §3.1.3.7. The
- * signature is deliberately **not** verified: the token arrives directly from
- * the token endpoint over TLS, where §3.1.3.7 permits relying on TLS server
- * validation instead of signature checks (rule 6). Only the claim checks
- * listed above are made — not `iat`, `acr`, or `auth_time`. Do not feed this
- * connector id_tokens obtained out-of-band.
+ * **id_token validation:** the signature is verified against the provider's
+ * published JWKS (the discovered `jwks_uri`, cached for an hour; an unknown
+ * `kid` refetches it at most once every 30 seconds). Only ES256 and RS256 are
+ * accepted, an unsecured (`alg: "none"`) token is refused, and a JWKS that
+ * cannot be fetched refuses the sign-in. Then `iss`, `aud`, `azp` (when the
+ * token has multiple audiences or an `azp` claim, unless `azp: "ignore"` is
+ * configured), `exp`, `nbf`, `iat` and `nonce` are checked per OpenID Connect
+ * Core §3.1.3.7, with {@link OidcProviderOptions.clockToleranceSeconds} of
+ * tolerance on the times, and `at_hash`, when present, must match the access
+ * token (§3.1.3.8). `acr` and `auth_time` are not checked.
  *
  * @throws {ExternalAuthError} `configuration` when `issuer` is not an absolute
- *   `https` URL (see {@link OidcProviderOptions.issuer}).
+ *   `https` URL (see {@link OidcProviderOptions.issuer}), or
+ *   `clockToleranceSeconds` is negative or not finite.
  *
  * @example
  * ```ts
@@ -129,6 +145,10 @@ export interface OidcProviderOptions {
 export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
   const id = options.id ?? "oidc";
   assertSecureIssuer(id, options.issuer);
+  const leewaySeconds = idTokenClockTolerance(
+    id,
+    options.clockToleranceSeconds,
+  );
   const displayName = options.displayName ?? "OpenID Connect";
   const defaultScopes = options.scopes ?? ["openid", "email", "profile"];
   const fetchImpl: typeof fetch = (input, init) => {
@@ -184,6 +204,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
       meta.authorization_endpoint,
       meta.token_endpoint,
       meta.userinfo_endpoint,
+      meta.jwks_uri,
     ]) {
       if (endpoint !== undefined) assertSecureIssuer(id, endpoint);
     }
@@ -218,11 +239,30 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
     }
   }
 
-  function decodeAndValidateIdToken(
+  const keySet = providerKeySet({
+    provider: id,
+    label: `issuer "${options.issuer}"`,
+    fetch: fetchImpl,
+    clock,
+    jwksUri: async () => {
+      const meta = await discover();
+      if (typeof meta.jwks_uri !== "string") {
+        throw new ExternalAuthError(
+          id,
+          "configuration",
+          `issuer "${options.issuer}" metadata does not advertise a ` +
+            `jwks_uri, so its id_token signatures cannot be verified.`,
+        );
+      }
+      return meta.jwks_uri;
+    },
+  });
+
+  async function decodeAndValidateIdToken(
     response: TokenResponse,
     meta: AuthorizationServerMetadata,
     expectedNonce: string | undefined,
-  ): Record<string, unknown> {
+  ): Promise<Record<string, unknown>> {
     const idToken = response.id_token;
     if (!idToken) {
       throw new ExternalAuthError(
@@ -234,18 +274,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
           `ExternalProvider directly).`,
       );
     }
-    let claims: Record<string, unknown>;
-    try {
-      claims = client.decodeIdToken(idToken);
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `token endpoint returned a malformed id_token ` +
-          `(${describeError(error)}).`,
-        { cause: error },
-      );
-    }
+    const { claims } = await keySet.verify(idToken);
     assertIdTokenClaims({
       provider: id,
       claims,
@@ -254,7 +283,26 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
       expectedNonce,
       azp: options.azp,
       now: clock.now(),
+      leewaySeconds,
     });
+    if (
+      claims.at_hash !== undefined &&
+      !(
+        typeof claims.at_hash === "string" &&
+        typeof response.access_token === "string" &&
+        timingSafeEqualString(
+          claims.at_hash,
+          await accessTokenHash(response.access_token),
+        )
+      )
+    ) {
+      throw new ExternalAuthError(
+        id,
+        "provider_error",
+        `id_token "at_hash" does not match the access token it came with ` +
+          `(OpenID Connect Core §3.1.3.8).`,
+      );
+    }
     return claims;
   }
 
@@ -264,6 +312,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
     idTokenSub: unknown,
   ): Promise<Record<string, unknown> | null> {
     if (!meta.userinfo_endpoint) return null;
+    let userInfo: Record<string, unknown>;
     try {
       const res = await fetchImpl(meta.userinfo_endpoint, {
         headers: {
@@ -280,11 +329,22 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
       }
       const info = JSON.parse(
         await readProviderText(res, id, "the UserInfo endpoint"),
-      ) as Record<string, unknown>;
-      return info.sub === idTokenSub ? info : null;
+      ) as unknown;
+      if (typeof info !== "object" || info === null || Array.isArray(info))
+        return null;
+      userInfo = info as Record<string, unknown>;
     } catch {
       return null;
     }
+    if (userInfo.sub !== idTokenSub) {
+      throw new ExternalAuthError(
+        id,
+        "provider_error",
+        `the UserInfo response's "sub" does not match the id_token's — the ` +
+          `provider described another user (OpenID Connect Core §5.3.2).`,
+      );
+    }
+    return userInfo;
   }
 
   return {
@@ -331,15 +391,64 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
         required: meta.authorization_response_iss_parameter_supported === true,
       });
       const response = await exchangeCode(input);
-      const claims = decodeAndValidateIdToken(response, meta, input.nonce);
+      const claims = await decodeAndValidateIdToken(
+        response,
+        meta,
+        input.nonce,
+      );
       const userInfo = await fetchUserInfoClaims(
         meta,
         response.access_token,
         claims.sub,
       );
-      return profileFromOidcClaims(id, { ...claims, ...userInfo });
+      return profileFromOidcClaims(id, mergeUserInfo(claims, userInfo));
     },
   };
+}
+
+// The id_token's verified protocol claims stay authoritative over UserInfo.
+const ID_TOKEN_CLAIMS = [
+  "iss",
+  "aud",
+  "azp",
+  "exp",
+  "iat",
+  "nbf",
+  "nonce",
+  "sub",
+  "at_hash",
+  "auth_time",
+  "acr",
+  "amr",
+  "sid",
+  "events",
+];
+
+/**
+ * Merges UserInfo claims over the id_token's. `email` and `email_verified`
+ * travel as a pair: when UserInfo gives an address, it is verified only if
+ * UserInfo itself says so; otherwise the id_token's pair stands.
+ */
+function mergeUserInfo(
+  claims: Record<string, unknown>,
+  userInfo: Record<string, unknown> | null,
+): Record<string, unknown> {
+  if (!userInfo) return claims;
+  const extra = Object.fromEntries(
+    Object.entries(userInfo).filter(
+      ([key]) =>
+        !ID_TOKEN_CLAIMS.includes(key) &&
+        key !== "email" &&
+        key !== "email_verified",
+    ),
+  );
+  const merged = { ...claims, ...extra };
+  if (typeof userInfo.email === "string") {
+    merged.email = userInfo.email;
+    if (userInfo.email_verified === undefined) delete merged.email_verified;
+    else merged.email_verified = userInfo.email_verified;
+  }
+  return merged;
 }
 
 function profileFromOidcClaims(

@@ -344,6 +344,7 @@ func TestSpecDefaults(t *testing.T) {
 	got["max_access_token_bytes"] = strconv.Itoa(oauth2.DefaultMaxAccessTokenBytes)
 	got["resource_server_clock_skew"] = seconds(resourceSkew(t))
 	got["jwks_token_reader_clock_skew"] = seconds(jwksSkew(t))
+	got["id_token_clock_tolerance"] = seconds(oauth2.DefaultIDTokenClockTolerance)
 	got["realm"] = resourceRealm(t)
 	_, header := metadata(t, s, "/.well-known/oauth-authorization-server")
 	got["discovery_cache_control"] = header.Get("Cache-Control")
