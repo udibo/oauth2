@@ -1,6 +1,7 @@
 """A backend-for-frontend: browser sign-in with the tokens kept on the server.
 
-This package holds the pieces the BFF is built from: the request's
+:class:`Bff` serves the sign-in, callback, logout, session and back-channel
+logout routes. This package also holds the pieces it is built from: the request's
 :class:`CookieJar`, the session stores (:class:`MemorySessionStore` and the
 stateless :class:`EncryptedCookieSessionStore`) and the storages a pending
 sign-in waits in between the login redirect and the callback.
@@ -12,7 +13,24 @@ from udibo.oauth2.bff.auth_request_store import (
     EncryptedCookieAuthRequestStorage,
     MemoryAuthRequestStorageFactory,
 )
+from udibo.oauth2.bff.bff import Bff, OnCallbackError, ResolveOrigin, ResolveUser
 from udibo.oauth2.bff.cookies import MAX_COOKIE_AGE, CookieJar, CookieOptions, SameSite
+from udibo.oauth2.bff.options import (
+    DEFAULT_BACKCHANNEL_MAX_BODY_BYTES,
+    DEFAULT_LOGIN_STATE_TTL,
+    DEFAULT_REFRESH_SKEW,
+    BackchannelLogoutOptions,
+    BackchannelLogoutSubject,
+    BffCallbackError,
+    BffCookieOptions,
+    BffCsrfOptions,
+    BffPaths,
+    RotatedCookieGrace,
+    SessionCookieTooLargeError,
+    SessionMode,
+    SessionRead,
+    VerifyLogoutToken,
+)
 from udibo.oauth2.bff.session_store import (
     DEFAULT_SESSION_MAX_AGE,
     BackchannelLogoutStore,
@@ -32,11 +50,21 @@ from udibo.oauth2.bff.session_store import (
 )
 
 __all__ = [
+    "DEFAULT_BACKCHANNEL_MAX_BODY_BYTES",
+    "DEFAULT_LOGIN_STATE_TTL",
     "DEFAULT_MAX_PENDING",
+    "DEFAULT_REFRESH_SKEW",
     "DEFAULT_SESSION_MAX_AGE",
     "MAX_COOKIE_AGE",
     "AuthRequestStorageFactory",
+    "BackchannelLogoutOptions",
     "BackchannelLogoutStore",
+    "BackchannelLogoutSubject",
+    "Bff",
+    "BffCallbackError",
+    "BffCookieOptions",
+    "BffCsrfOptions",
+    "BffPaths",
     "BoundedSessionStore",
     "CookieJar",
     "CookieOptions",
@@ -44,12 +72,20 @@ __all__ = [
     "EncryptedCookieSessionStore",
     "MemoryAuthRequestStorageFactory",
     "MemorySessionStore",
+    "OnCallbackError",
     "RefreshLease",
     "RefreshLockStore",
+    "ResolveOrigin",
+    "ResolveUser",
+    "RotatedCookieGrace",
     "SameSite",
+    "SessionCookieTooLargeError",
     "SessionData",
+    "SessionMode",
+    "SessionRead",
     "SessionStore",
     "StoredSessionData",
+    "VerifyLogoutToken",
     "restore_session_data",
     "session_store_max_age",
     "stored_session_data",
