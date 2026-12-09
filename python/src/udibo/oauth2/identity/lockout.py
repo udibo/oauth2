@@ -1,4 +1,4 @@
-"""Account lockout: the store failed sign-in attempts are counted in."""
+"""Account lockout: the service that locks accounts, and the store it counts attempts in."""
 
 from __future__ import annotations
 
@@ -10,8 +10,14 @@ from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 
 __all__ = [
     "DEFAULT_LOCKOUT_TTL",
+    "DEFAULT_LOCK_DURATION",
+    "DEFAULT_MAX_ATTEMPTS",
     "DEFAULT_MAX_LOCKOUT_RECORDS",
+    "AccountLockout",
+    "DefaultAccountLockout",
+    "LockoutFailureResult",
     "LockoutRecord",
+    "LockoutStatus",
     "LockoutStore",
     "MemoryLockoutStore",
 ]
@@ -22,7 +28,19 @@ DEFAULT_LOCKOUT_TTL: Final = timedelta(hours=24)
 DEFAULT_MAX_LOCKOUT_RECORDS: Final = 10_000
 """How many accounts :class:`MemoryLockoutStore` holds records for."""
 
+DEFAULT_MAX_ATTEMPTS: Final = 10
+"""How many counted attempts :class:`DefaultAccountLockout` allows before it locks."""
+
+DEFAULT_LOCK_DURATION: Final = timedelta(minutes=15)
+"""How long a :class:`DefaultAccountLockout` lock lasts."""
+
 _SWEEP_INTERVAL: Final = 1_000
+
+_MISSING_STORE: Final = (
+    "DefaultAccountLockout requires store. Pass a LockoutStore over storage every "
+    "instance shares, such as columns on your users table, or MemoryLockoutStore "
+    "for a single process, tests and local development."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,3 +258,163 @@ class MemoryLockoutStore:
     def _eviction_order(entry: _Entry, now: datetime) -> tuple[bool, datetime, int, datetime]:
         active = _lock_end(entry.record, now)
         return (active is not None, active or now, entry.record.failures, entry.touched_at)
+
+
+@dataclass(frozen=True, slots=True)
+class LockoutStatus:
+    """Whether an account is locked now.
+
+    Attributes:
+        locked: Whether a lock is in force.
+        failures: The counted attempts.
+        locked_until: The end of the lock in force, or ``None``.
+
+    """
+
+    locked: bool
+    failures: int
+    locked_until: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LockoutFailureResult:
+    """What counting one attempt left.
+
+    Attributes:
+        failures: The count after this attempt.
+        locked: Whether a lock is in force; a locked attempt must be refused
+            unless ``just_locked`` is set, when it is the last one admitted.
+        just_locked: Whether this attempt reached the threshold and locked
+            the account; exactly one attempt reports it per lock.
+        locked_until: The end of the lock in force, or ``None``.
+
+    """
+
+    failures: int
+    locked: bool
+    just_locked: bool
+    locked_until: datetime | None = None
+
+
+class AccountLockout(Protocol):
+    """Counts sign-in attempts per account and locks an account past a threshold."""
+
+    async def status(self, user_id: str, /) -> LockoutStatus:
+        """Return whether the account is locked now."""
+        ...
+
+    async def reserve_attempt(self, user_id: str, /) -> LockoutFailureResult:
+        """Count an attempt before its password is checked, in one step."""
+        ...
+
+    async def release_attempt(self, user_id: str, /) -> bool:
+        """Take back a reserved attempt that turned out not to be a failure.
+
+        Return ``True`` when the attempt was taken back.
+        """
+        ...
+
+    async def reset(self, user_id: str, /) -> None:
+        """Forget the account's attempts and lock, after a successful sign-in."""
+        ...
+
+
+class DefaultAccountLockout:
+    """Locks an account for ``lock_duration`` once it reaches ``max_attempts``.
+
+    Every count goes through the store in one step, so concurrent attempts
+    each get their own count and exactly ``max_attempts`` are admitted.
+    """
+
+    __slots__ = ("_clock", "_lock_duration", "_max_attempts", "_store")
+
+    def __init__(
+        self,
+        *,
+        store: LockoutStore,
+        max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+        lock_duration: timedelta = DEFAULT_LOCK_DURATION,
+        clock: Clock = SYSTEM_CLOCK,
+    ) -> None:
+        """Create a lockout.
+
+        Args:
+            store: Where attempts and locks are kept.
+            max_attempts: The count that locks the account.
+            lock_duration: How long a lock lasts.
+            clock: The clock attempts are timed by.
+
+        Raises:
+            TypeError: When ``store`` is ``None``.
+            ValueError: When ``max_attempts`` is below 1 or ``lock_duration``
+                is not positive.
+
+        """
+        if store is None:  # pyright: ignore[reportUnnecessaryComparison]
+            raise TypeError(_MISSING_STORE)
+        if (
+            isinstance(max_attempts, bool)
+            or not isinstance(max_attempts, int)  # pyright: ignore[reportUnnecessaryIsInstance]
+            or max_attempts < 1
+        ):
+            raise ValueError("max_attempts must be an int of at least 1")
+        if not isinstance(lock_duration, timedelta) or lock_duration <= timedelta(0):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ValueError("lock_duration must be a positive timedelta")
+        self._store = store
+        self._max_attempts = max_attempts
+        self._lock_duration = lock_duration
+        self._clock = clock
+
+    async def status(self, user_id: str, /) -> LockoutStatus:
+        """Return whether the account is locked now."""
+        now = self._clock.now()
+        record = await self._store.get(user_id, now)
+        if record is None:
+            return LockoutStatus(locked=False, failures=0)
+        until = _lock_end(record, now)
+        return LockoutStatus(locked=until is not None, failures=record.failures, locked_until=until)
+
+    async def record_failure(self, user_id: str, /) -> LockoutFailureResult:
+        """Count a failed attempt; the same count as :meth:`reserve_attempt`."""
+        return await self._count(user_id, self._clock.now())
+
+    async def reserve_attempt(self, user_id: str, /) -> LockoutFailureResult:
+        """Count an attempt before its password is checked, in one step."""
+        return await self._count(user_id, self._clock.now())
+
+    async def release_attempt(self, user_id: str, /) -> bool:
+        """Take back a reserved attempt, dropping a lock the rest no longer reach."""
+        await self._store.release(user_id, self._max_attempts, self._clock.now())
+        return True
+
+    async def reset(self, user_id: str, /) -> None:
+        """Forget the account's attempts and lock."""
+        await self._store.clear(user_id)
+
+    async def _count(
+        self, user_id: str, now: datetime, *, recounted: bool = False
+    ) -> LockoutFailureResult:
+        record = await self._store.increment(user_id, now)
+        failures = record.failures
+        active = _lock_end(record, now)
+        if active is not None:
+            return LockoutFailureResult(
+                failures=failures, locked=True, just_locked=False, locked_until=active
+            )
+        if failures < self._max_attempts:
+            return LockoutFailureResult(failures=failures, locked=False, just_locked=False)
+        locked_until = await self._store.lock(
+            user_id, LockoutRecord(failures, now + self._lock_duration), now
+        )
+        if locked_until is None:
+            # The record was cleared or recounted since the increment: count
+            # once more against what is there now, but never loop.
+            if not recounted:
+                return await self._count(user_id, now, recounted=True)
+            return LockoutFailureResult(failures=failures, locked=False, just_locked=False)
+        return LockoutFailureResult(
+            failures=failures,
+            locked=True,
+            just_locked=failures == self._max_attempts,
+            locked_until=locked_until,
+        )

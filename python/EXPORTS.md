@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 479 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 488 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -419,12 +419,12 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `RequestOtpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `VerifyOtpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `VerifyOtpResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `DefaultAccountLockout` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `AccountLockout` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `AccountLockoutOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `LockoutFailureResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `DefaultAccountLockout` | `udibo.oauth2.identity.DefaultAccountLockout` | Available |
+| `AccountLockout` | `udibo.oauth2.identity.AccountLockout` | Available |
+| `AccountLockoutOptions` | keyword arguments of `udibo.oauth2.identity.DefaultAccountLockout` | Available |
+| `LockoutFailureResult` | `udibo.oauth2.identity.LockoutFailureResult` | Available |
 | `LockoutRecord` | `udibo.oauth2.identity.LockoutRecord` | Available |
-| `LockoutStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `LockoutStatus` | `udibo.oauth2.identity.LockoutStatus` | Available |
 | `LockoutStore` | `udibo.oauth2.identity.LockoutStore` | Available |
 | `MemoryLockoutStore` | `udibo.oauth2.identity.MemoryLockoutStore` | Available |
 | `MemoryLockoutStoreOptions` | keyword arguments of `udibo.oauth2.identity.MemoryLockoutStore` | Available |
@@ -439,10 +439,10 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `identityErrorStatus` | `udibo.oauth2.identity.identity_error_status` | Available |
 | `isIdentityError` | Use isinstance(error, IdentityError). | Not ported |
 | `MemoryRateLimitStore` | `udibo.oauth2.identity.MemoryRateLimitStore` | Available |
-| `DefaultRateLimiter` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `RateLimiter` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `RateLimiterOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `RateLimitResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `DefaultRateLimiter` | `udibo.oauth2.identity.DefaultRateLimiter` | Available |
+| `RateLimiter` | `udibo.oauth2.identity.RateLimiter` | Available |
+| `RateLimiterOptions` | keyword arguments of `udibo.oauth2.identity.DefaultRateLimiter` | Available |
+| `RateLimitResult` | `udibo.oauth2.identity.RateLimitResult` | Available |
 | `RateLimitStore` | `udibo.oauth2.identity.RateLimitStore` | Available |
 | `CaptchaOutcome` | `udibo.oauth2.identity.CaptchaOutcome` | Available |
 | `CaptchaProvider` | `udibo.oauth2.identity.CaptchaProvider` | Available |
