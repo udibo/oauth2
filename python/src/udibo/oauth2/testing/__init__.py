@@ -21,10 +21,25 @@ from udibo.oauth2.testing._passkeys import (
     TestPasskeyAuthenticator,
     TestPasskeyCredential,
 )
+from udibo.oauth2.testing._server import (
+    MemoryAuthorizationServerClientSeed,
+    MemoryAuthorizationServerEndpoints,
+    MemoryAuthorizationServerGrants,
+    MemoryAuthorizationServerHarness,
+    MemoryAuthorizationServerServices,
+    MemoryAuthorizationServerUserSeed,
+    create_memory_authorization_server,
+)
 
 __all__ = [
     "ManualClock",
     "MemoryAuthorizationCodeService",
+    "MemoryAuthorizationServerClientSeed",
+    "MemoryAuthorizationServerEndpoints",
+    "MemoryAuthorizationServerGrants",
+    "MemoryAuthorizationServerHarness",
+    "MemoryAuthorizationServerServices",
+    "MemoryAuthorizationServerUserSeed",
     "MemoryClientService",
     "MemoryDeviceAuthorizationService",
     "MemoryTokenStore",
@@ -32,6 +47,7 @@ __all__ = [
     "TestPasskeyAttestation",
     "TestPasskeyAuthenticator",
     "TestPasskeyCredential",
+    "create_memory_authorization_server",
 ]
 
 

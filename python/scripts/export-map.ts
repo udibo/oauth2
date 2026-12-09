@@ -139,6 +139,8 @@ const implemented: Record<string, string> = {
   CreatedToken: "`udibo.oauth2.identity.CreatedToken`",
   createIdentifierResolver: "`udibo.oauth2.identity.create_identifier_resolver`",
   createSignInLinkBinding: "`udibo.oauth2.identity.create_sign_in_link_binding`",
+  createMemoryAuthorizationServer: "`udibo.oauth2.testing.create_memory_authorization_server`",
+  CreateMemoryAuthorizationServerOptions: "keyword arguments of `udibo.oauth2.testing.create_memory_authorization_server`",
   createTestSession: "`udibo.oauth2.bff.testing.create_test_session`",
   CreateTestSessionOptions: "keyword arguments of `udibo.oauth2.bff.testing.create_test_session`",
   CreateTokenOptions: "keyword arguments of `udibo.oauth2.identity.TokenFlowService.create`",
@@ -364,6 +366,10 @@ const implemented: Record<string, string> = {
   LogoutTokenSubject: "`udibo.oauth2.client.LogoutTokenSubject`",
   ManualClock: "`udibo.oauth2.testing.ManualClock`",
   matchRedirectUri: "`udibo.oauth2.server.match_redirect_uri`",
+  MemoryAuthorizationServerClientSeed: "`udibo.oauth2.testing.MemoryAuthorizationServerClientSeed`",
+  MemoryAuthorizationServerGrants: "`udibo.oauth2.testing.MemoryAuthorizationServerGrants`",
+  MemoryAuthorizationServerHarness: "`udibo.oauth2.testing.MemoryAuthorizationServerHarness`",
+  MemoryAuthorizationServerUserSeed: "`udibo.oauth2.testing.MemoryAuthorizationServerUserSeed`",
   MemoryAuthorizationCodeService: "`udibo.oauth2.testing.MemoryAuthorizationCodeService`",
   MemoryAuthorizationCodeServiceOptions: "keyword arguments of `udibo.oauth2.testing.MemoryAuthorizationCodeService`",
   MemoryAuthRequestStorage: "`udibo.oauth2.client.MemoryAuthRequestStorage`",
@@ -695,6 +701,8 @@ const notPorted: Record<string, string> = {
     "Each grant class takes its settings as keyword arguments and keeps them as attributes; no settings helper is needed.",
   UncheckedServices:
     "Python checks a grant's services when the server is built and on each request (TypeError naming what is missing), not in the type system.",
+  MemoryUserShape:
+    "udibo.oauth2.User already has an optional username, which MemoryUserService requires and indexes.",
   ServedBy:
     "Python checks a grant's services when the server is built and on each request (TypeError naming what is missing), not in the type system.",
 };
