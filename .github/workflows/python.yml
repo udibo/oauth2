@@ -45,7 +45,7 @@ jobs:
           fi
           changed="$(git diff --name-only "$BASE"...HEAD)"
           # A new or moved TypeScript export needs a row in the Python export map.
-          if grep -qE '^(python/|spec/|conformance/|typescript/src/|typescript/jsr\.json|typescript/scripts/(_exports|contract-coverage)\.ts|\.github/workflows/python)' <<< "$changed"; then
+          if grep -qE '^(python/|docs/|spec/|conformance/|typescript/src/|typescript/jsr\.json|typescript/scripts/(_exports|contract-coverage)\.ts|\.github/workflows/python)' <<< "$changed"; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
@@ -77,6 +77,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src tests conformance
       - run: uv run pyright
+      - name: Every Python docs block type-checks and every docs link resolves
+        run: uv run python scripts/doc_check.py
       - name: Every TypeScript export has a Python row
         run: node scripts/export-map.ts --check
       # A case may join conformance/contracts/untested/python.yaml only when it

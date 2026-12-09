@@ -1,0 +1,200 @@
+# Host an authorization server
+
+Run your own OAuth 2.0 and OpenID Connect authorization server inside your
+ASGI app, when you want to own sign-in, consent and user data and issue tokens
+to your own pages, your API and other clients.
+
+If you only need users to sign in, a hosted provider such as Udibo saves you
+running and patching this server; see [Sign users in](add-sign-in.md). The
+two paths share the BFF and resource server, so you can move between them.
+
+```sh
+pip install udibo-oauth2
+```
+
+## The pieces
+
+| Piece | What it does |
+| ----- | ------------ |
+| `Client`, `User` | Your client and user types; subclass the frozen dataclasses with your own fields |
+| Services (`ClientService`, `TokenStore`, `AuthorizationCodeService`, ...) | Persist clients, tokens and codes; you implement the Protocols over your database |
+| `TokenPolicy`, `TokenGenerator` | Decide scope and lifetimes, and mint token values; `default_token_policy()` and `opaque_token_generator()` fit most apps |
+| `AuthorizationServerServices` | Hands the server those services |
+| `AuthorizationServerGrants` | Which grant types the token endpoint accepts |
+| `authenticate_user` | Signs the user in for `/authorize`, with your sign-in pages |
+| `AuthorizationServer.asgi_app` | Serves every endpoint as one ASGI app |
+
+A grant that needs a service checks for it when the server is built: the
+authorization code grant needs an `authorization_code_service`, and the
+refresh token grant a token store that can rotate refresh tokens. A missing
+one raises at startup instead of failing a request.
+
+## Services over your stores
+
+Each service is a `typing.Protocol`, so any class with the right async
+methods fits. Development can start on the in-memory services from
+`udibo.oauth2.testing`; production replaces each with one over your database.
+
+Check each of your own services with the matching contract suite (see
+[Test your integration](testing.md)). The suites cover the races and edge
+cases a store must get right, such as a code redeemed twice at once.
+
+## Sign users in for `/authorize`
+
+The server does not render pages. When a browser reaches `/authorize`, it
+calls your `authenticate_user` coroutine with the request and what the
+request asks of the sign-in. Return an `AuthenticatedUser` for a signed-in
+user, a `Response` with your sign-in page or a redirect to it, or `None` to
+deny. Under ASGI, read your session from `request.extensions["asgi.scope"]`.
+Your sign-in page must check that `return_to` is a local path before it
+redirects there: `udibo.oauth2.url.safe_return_to` does that.
+
+`AuthorizeAuthenticationRequest` carries what the request asks, such as
+`prompt=login` and `max_age`. Set `reauthenticated` and
+`authentication_context` on `AuthenticatedUser` when the user signed in for
+this request; the server checks them before it issues a code. Set `actor` (an
+RFC 8693 `ActorClaim`) when someone acts as the user, such as a support
+person: the access token names it in `act` and no refresh token is issued.
+Refuse device approvals and credential changes in your own routes while
+someone acts as a user.
+
+`udibo.oauth2.identity` supplies the sign-in itself: see
+[Add login over your database](add-login.md), then [MFA](add-mfa.md),
+[passkeys](add-passkeys.md), [passwordless sign-in](passwordless.md),
+[external sign-in](social-sign-in.md) and
+[password migration](migrate-passwords.md).
+
+A consent step is a second coroutine, `handle_consent`. Leave it out for your
+own first-party clients; add it before third-party clients can ask for access.
+
+## Build and mount the server
+
+Turn on the grants you use and serve the app. `asgi_app` serves `/authorize`,
+`/token`, `/revoke`, `/introspect`, the metadata documents and, with signing
+keys, `/userinfo`, `/jwks` and `/end_session`.
+
+```python no_run
+from urllib.parse import quote
+
+from udibo.oauth2 import Client, User
+from udibo.oauth2.http import Request, Response
+from udibo.oauth2.server import (
+    AuthenticatedUser,
+    AuthorizationCodeGrant,
+    AuthorizationServer,
+    AuthorizationServerGrants,
+    AuthorizationServerServices,
+    AuthorizeAuthenticationRequest,
+    RefreshTokenGrant,
+    default_token_policy,
+    opaque_token_generator,
+)
+from udibo.oauth2.testing import (
+    MemoryAuthorizationCodeService,
+    MemoryClientService,
+    MemoryTokenStore,
+    MemoryUserService,
+)
+
+# In-memory services for development; replace each with your own.
+users = MemoryUserService[User]()
+clients = MemoryClientService[Client, User](user_service=users)
+codes = MemoryAuthorizationCodeService[Client, User](client_service=clients, user_service=users)
+tokens = MemoryTokenStore[Client, User](
+    client_service=clients, user_service=users, authorization_code_service=codes
+)
+
+
+async def signed_in_user(request: Request) -> User | None:
+    """Look up the user your sign-in page signed in, from your session cookie."""
+    del request
+    return None
+
+
+async def sign_in(
+    request: Request, authentication: AuthorizeAuthenticationRequest[Client], /
+) -> AuthenticatedUser[User] | Response | None:
+    del authentication
+    user = await signed_in_user(request)
+    if user is not None:
+        return AuthenticatedUser(user=user)
+    back = quote(request.url.removeprefix("https://auth.example.com"), safe="")
+    return Response(status=303, headers=(("location", f"/login?return_to={back}"),))
+
+
+server = AuthorizationServer[Client, User](
+    issuer="https://auth.example.com",
+    services=AuthorizationServerServices(
+        client_service=clients,
+        token_service=tokens,
+        token_policy=default_token_policy(),
+        token_generator=opaque_token_generator(),
+        authorization_code_service=codes,
+    ),
+    grants=AuthorizationServerGrants(
+        authorization_code=AuthorizationCodeGrant(),
+        refresh_token=RefreshTokenGrant(),
+    ),
+)
+app = server.asgi_app(authenticate_user=sign_in)  # e.g. `uvicorn main:app`
+```
+
+The app serves each endpoint at its default path, which is where the metadata
+documents say they are. To mount it under a prefix such as `/oauth2`, pass the
+matching `*_endpoint` URLs, and keep the metadata documents at the issuer's
+root. With Django use `authorization_server_urls(server, ...)`, and with Flask
+`authorization_server_blueprint(server, ...)`. The client credentials, device
+authorization (RFC 8628), password and token exchange (RFC 8693) grants turn
+on the same way.
+
+## Turn on OpenID Connect
+
+Give the server signing keys and it issues ID tokens, serves UserInfo and
+publishes its JWKS. Generate a key with the CLI, keep it in your secret
+manager, and load it at startup:
+
+```sh
+udibo-oauth2 oidc keygen > signing-key.json
+```
+
+```python no_run
+import json
+import os
+
+from udibo.oauth2.server import StaticSigningKeyProvider, import_signing_key_jwk
+
+key = import_signing_key_jwk(json.loads(os.environ["OIDC_SIGNING_KEY"]))
+signing_keys = StaticSigningKeyProvider([key])
+# AuthorizationServer(..., signing_keys=signing_keys, require_oidc=True)
+```
+
+`udibo-oauth2 oidc rotate` replaces the key and keeps the old one published
+until the tokens it signed expire. Its output is a `{"current": [...],
+"previous": [...]}` set: import each JWK and serve them with
+`RotatingSigningKeyProvider(current=[...], previous=[...])`.
+`user_claims` adds profile claims to ID tokens and UserInfo; keep it free of
+side effects, because the token endpoint calls it before the token is saved.
+To issue JWT access tokens (RFC 9068) instead of opaque ones, pass
+`jwt_token_generator(signing_keys=..., issuer=...)` as the services'
+`token_generator`.
+
+A grant of your own should call
+`await server.create_token_response(token, context, grant=self)` after it
+builds the token and before the store call that saves it. The server builds
+the ID token there, so a failure saves nothing.
+
+## Check your own tokens in-process
+
+`server.resource_server` is a `ResourceServer` over the same token store, so
+your API checks the tokens this server issues without introspection. Use it
+exactly as [Protect an API](protect-an-api.md) uses one, and pass it to
+`Bff(resource_server=...)` when your own pages sign in through a BFF.
+
+## Before you deploy
+
+- Replace every in-memory service with one over a shared database, and run
+  its contract suite in your tests.
+- Serve over HTTPS, and register exact redirect URIs for each client.
+- Keep PKCE required and confidential clients' secrets on servers.
+- Rotate signing keys on a schedule with `oidc rotate`.
+

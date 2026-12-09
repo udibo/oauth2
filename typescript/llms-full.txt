@@ -8933,7 +8933,7 @@ accepts; the package does not define a hosted-service management API.
 ## Local development
 
 Use a separate development registration, or the
-[local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/run-a-local-identity-provider.md)). Register the
+[local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/run-a-local-identity-provider.md); [Python](https://github.com/udibo/oauth2/blob/main/python/docs/guides/run-a-local-identity-provider.md)). Register the
 precise callback your browser will use, including the port.
 
 For a local HTTP app only, set the BFF's session cookie and its pending-login
@@ -8986,6 +8986,33 @@ fn local_bff(client: DirectClient, local_development_secret: &str) -> Result<Bff
     Ok(bff)
 }
 # fn main() {}
+```
+
+In Python:
+
+<!-- prelude
+from typing import cast
+from udibo.oauth2.client import DirectClient
+client = cast("DirectClient", None)
+local_development_secret = cast("str", None)
+-->
+```python no_run
+from udibo.oauth2.bff import (
+    Bff,
+    BffCookieOptions,
+    CookieOptions,
+    EncryptedCookieAuthRequestStorage,
+    MemorySessionStore,
+)
+
+bff = Bff(
+    client=client,
+    cookie=BffCookieOptions(secure=False),
+    session_store=MemorySessionStore(),
+    auth_request_storage=EncryptedCookieAuthRequestStorage(
+        secret=local_development_secret, cookie=CookieOptions(secure=False)
+    ),
+)
 ```
 
 Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
@@ -9301,10 +9328,27 @@ fn cookie_stores() -> Result<CookieStores, Box<dyn std::error::Error>> {
 # fn main() {}
 ```
 
+In Python:
+
+```python no_run
+import os
+
+from udibo.oauth2.bff import EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore
+
+key_context = os.environ["OAUTH_CLIENT_ID"]
+session_store = EncryptedCookieSessionStore(
+    secret=os.environ["SESSION_SECRET"], key_context=key_context
+)
+auth_request_storage = EncryptedCookieAuthRequestStorage(
+    secret=os.environ["AUTH_REQUEST_SECRET"], key_context=key_context
+)
+```
+
 An unset `keyContext` means no binding. In TypeScript, check the value before
 passing it: an `undefined` read from a missing environment variable is accepted
 silently. In Rust, `std::env::var` fails on a missing variable and `build()`
-refuses an empty key context.
+refuses an empty key context. In Python, `os.environ[...]` raises `KeyError` on
+a missing variable and the stores refuse an empty `key_context`.
 
 `keyContext` is bound into the key each store derives, so a store opens only
 cookies sealed under the same secret and the same context. Without it, nothing
@@ -11032,6 +11076,46 @@ impl IdentityUserStore for Users {
 #     }
 }
 # fn main() {}
+```
+
+In Python, where leaving an `async with` transaction block by an exception
+rolls it back:
+
+<!-- prelude
+class YourUserStore:
+    """Stands in for your store's other methods."""
+-->
+```python no_run
+from contextlib import AbstractAsyncContextManager
+from typing import Protocol
+
+from udibo.oauth2.identity import PasswordCredential
+
+
+class Transaction(Protocol):
+    """A transaction in your database client."""
+
+    async def update_credential(self, user_id: str, credential: PasswordCredential) -> None: ...
+    async def clear_imported_hash(self, user_id: str) -> None: ...
+    async def revoke_sessions(self, user_id: str) -> int: ...
+
+
+class Database(Protocol):
+    def transaction(self) -> AbstractAsyncContextManager[Transaction]: ...
+
+
+class Users(YourUserStore):
+    def __init__(self, db: Database) -> None:
+        super().__init__()
+        self.db = db
+
+    async def reset_credential(self, user_id: str, credential: PasswordCredential, /) -> int:
+        async with self.db.transaction() as tx:
+            await tx.update_credential(user_id, credential)
+            await tx.clear_imported_hash(user_id)
+            return await tx.revoke_sessions(user_id)
+
+    # The other methods, over the same database.
 ```
 
 Session state that lives outside that database, such as a cache of accepted
