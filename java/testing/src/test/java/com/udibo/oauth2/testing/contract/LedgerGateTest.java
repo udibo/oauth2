@@ -39,7 +39,6 @@ class LedgerGateTest {
           Map.entry("bff-session-cookie.json", 748),
           Map.entry("legacy-password-hashes.json", 745),
           Map.entry("passkey-authenticator-data.json", 746),
-          Map.entry("phc.json", 745),
           Map.entry("recovery-codes.json", 745),
           Map.entry("totp.json", 745));
 

@@ -340,6 +340,14 @@ const implemented: Record<string, string> = {
   PasswordPolicyResult: "identity.PasswordPolicy.Result (record; ok(), issues())",
   checkPasswordPolicy: "PasswordPolicy.check(Secret password)",
   assertPasswordPolicy: "PasswordPolicy.enforce(Secret password) (throws IdentityException weak_password)",
+  LegacyPasswordVerifier: "identity.LegacyPasswordVerifier (interface; canVerify(Secret phc), verify(Secret password, Secret phc))",
+  PasswordNotCheckedError: "identity.PasswordNotCheckedException",
+  findLegacyVerifier: "identity.LegacyPasswords.find(verifiers, phc)",
+  verifyLegacyPassword: "identity.LegacyPasswords.verify(verifiers, password, phc)",
+  PhcHash: "identity.PhcHash (salt() and hash() answer copies; toString redacts them)",
+  parsePhc: "identity.PhcHash.parse(phc) (Optional<PhcHash>)",
+  Pbkdf2VerifierOptions: "the Pbkdf2Verifier(String id) constructor",
+  pbkdf2Verifier: "new identity.Pbkdf2Verifier()",
 };
 
 // Exports that have no Java counterpart by design (plan udibo/oauth2#724, "What
