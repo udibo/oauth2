@@ -263,8 +263,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `isPublicSuffix` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `publicSuffixListInfo` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `isPublicSuffix` | PublicSuffixList.isPublicSuffix (pass PublicSuffixList::isPublicSuffix as a RedirectUris.IsPublicSuffix) | Available |
+| `publicSuffixListInfo` | PublicSuffixList.info() (record) | Available |
 
 ## `@udibo/oauth2/client`
 
