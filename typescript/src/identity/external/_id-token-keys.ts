@@ -8,6 +8,7 @@
 import type { Clock } from "../../utils/clock.ts";
 import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import { toArrayBuffer } from "../../utils/_buffer.ts";
+import { DEFAULT_MAX_KEY_SET_BYTES } from "../../utils/_body.ts";
 import { base64urlEncode } from "../../utils/crypto.ts";
 import {
   decodeCanonicalBase64Url,
@@ -163,6 +164,7 @@ export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
       res,
       provider,
       `${label}'s JWKS endpoint`,
+      DEFAULT_MAX_KEY_SET_BYTES,
     );
     let doc: unknown;
     try {

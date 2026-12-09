@@ -90,8 +90,8 @@ export const PROVIDER_REQUEST_TIMEOUT_MS = 10_000;
 export const MAX_PROVIDER_RESPONSE_BYTES: number = 64 * 1024;
 
 /**
- * Reads `res`'s body as text, stopping and cancelling it past
- * {@link MAX_PROVIDER_RESPONSE_BYTES}. `source` names the endpoint in the
+ * Reads `res`'s body as text, stopping and cancelling it past `maxBytes`
+ * ({@link MAX_PROVIDER_RESPONSE_BYTES} unless given). `source` names the endpoint in the
  * error message, e.g. `"the Acme profile endpoint"`.
  *
  * @throws {ExternalAuthError} `provider_error` when the body is larger than
@@ -101,10 +101,11 @@ export async function readProviderText(
   res: Response,
   provider: string,
   source: string,
+  maxBytes: number = MAX_PROVIDER_RESPONSE_BYTES,
 ): Promise<string> {
   let bytes: Uint8Array | null;
   try {
-    bytes = await readBoundedBody(res, MAX_PROVIDER_RESPONSE_BYTES);
+    bytes = await readBoundedBody(res, maxBytes);
   } catch (error) {
     throw new ExternalAuthError(
       provider,
@@ -117,7 +118,7 @@ export async function readProviderText(
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `${source} response exceeded ${MAX_PROVIDER_RESPONSE_BYTES} bytes — ` +
+      `${source} response exceeded ${maxBytes} bytes — ` +
         `refusing to parse a response this large.`,
     );
   }

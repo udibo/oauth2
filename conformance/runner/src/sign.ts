@@ -96,15 +96,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Replaces every `{ $signed: SignSpec }` inside `value` with the signed token, and every `{ $jwks: [KeyName...] }` with a JWKS of those public keys. */
+/**
+ * Replaces every `{ $signed: SignSpec }` inside `value` with the signed token,
+ * every `{ $jwks: [KeyName...] }` with a JWKS of those public keys (with
+ * `$pad: N`, plus a `pad` member of N bytes), and every
+ * `{ $repeat: [text, N] }` with `text` repeated N times.
+ */
 export async function signAll(value: unknown): Promise<unknown> {
   if (Array.isArray(value)) return await Promise.all(value.map(signAll));
   if (!isRecord(value)) return value;
   const keysOf = Object.keys(value);
   if (keysOf.length === 1 && keysOf[0] === "$signed") return await signToken(value.$signed as SignSpec);
-  if (keysOf.length === 1 && keysOf[0] === "$jwks") {
+  if (keysOf.includes("$jwks") && keysOf.every((key) => key === "$jwks" || key === "$pad")) {
     const all = await load();
-    return { keys: (value.$jwks as KeyName[]).map((name) => all[name].publicJwk) };
+    const keys = (value.$jwks as KeyName[]).map((name) => all[name].publicJwk);
+    return value.$pad === undefined ? { keys } : { keys, pad: "x".repeat(Number(value.$pad)) };
+  }
+  if (keysOf.length === 1 && keysOf[0] === "$repeat") {
+    const [text, count] = value.$repeat as [string, number | string];
+    return String(text).repeat(Number(count));
   }
   const entries = await Promise.all(
     Object.entries(value).map(async ([key, item]) => [key, await signAll(item)] as const),

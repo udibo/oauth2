@@ -12913,7 +12913,8 @@ Go:
   token whose `typ` header is present and is not `JWT` (for example
   `at+jwt` or `logout+jwt`).
 - A published RSA key shorter than 2048 bits verifies nothing, and a JWKS
-  with more than 128 keys is refused.
+  with more than 128 keys is refused. A JWKS may now be up to 256 KiB, the
+  same limit clients use, instead of 64 KiB.
 - Concurrent sign-ins share one JWKS fetch. After a failed fetch, sign-ins
   are refused without asking the provider again for 30 seconds. The JWKS
   request no longer follows redirects (the OpenID Connect connector already

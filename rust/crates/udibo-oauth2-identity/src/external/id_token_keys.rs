@@ -11,9 +11,11 @@ use udibo_oauth2::crypto::{
     HashAlgorithm, PublicKeyAlgorithm, VerifyingKey, base64url_decode_canonical, base64url_encode,
     digest,
 };
-use udibo_oauth2::transport::HttpClient;
+use udibo_oauth2::transport::{HttpClient, HttpLimits};
 
-use super::shared::{describe, get, quote_provider_value, read_failed};
+use super::shared::{
+    PROVIDER_REQUEST_TIMEOUT, describe, get_limited, quote_provider_value, read_failed,
+};
 use super::{ExternalAuthError, ExternalAuthErrorCode};
 
 /// How long a fetched JWKS is reused before it is fetched again.
@@ -23,6 +25,10 @@ pub(crate) const ID_TOKEN_JWKS_TTL: Duration = Duration::from_secs(60 * 60);
 /// `kid` the cached set lacks, so a stream of unknown kids cannot turn every
 /// sign-in into a fetch.
 pub(crate) const UNKNOWN_KID_REFETCH_INTERVAL: Duration = Duration::from_secs(30);
+
+/// The most JWKS bytes read from a provider (`max_key_set_bytes` in
+/// `spec/defaults.yaml`).
+pub(crate) const MAX_JWKS_BYTES: usize = 256 * 1024;
 
 /// The most keys a provider's JWKS may hold.
 pub(crate) const MAX_JWKS_KEYS: usize = 128;
@@ -149,10 +155,11 @@ impl ProviderKeySet {
 
     async fn download(&self, jwks_uri: &str) -> Result<Jwks, ExternalAuthError> {
         let source = format!("{}'s JWKS endpoint", self.label);
-        let response = get(
+        let response = get_limited(
             self.http.as_ref(),
             jwks_uri,
             &[("accept", "application/json")],
+            HttpLimits::new(PROVIDER_REQUEST_TIMEOUT, MAX_JWKS_BYTES),
         )
         .await
         .map_err(|error| read_failed(&self.provider, &source, error))?;

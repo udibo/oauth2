@@ -259,6 +259,16 @@ pub(crate) async fn get(
     url: &str,
     headers: &[(&str, &str)],
 ) -> Result<Response<Bytes>, HttpError> {
+    get_limited(http, url, headers, limits()).await
+}
+
+/// [`get`] with its own limits, for a JWKS read.
+pub(crate) async fn get_limited(
+    http: &dyn HttpClient,
+    url: &str,
+    headers: &[(&str, &str)],
+    limits: HttpLimits,
+) -> Result<Response<Bytes>, HttpError> {
     let mut builder = Request::builder().method(Method::GET).uri(url);
     for (name, value) in headers {
         builder = builder.header(
@@ -267,7 +277,7 @@ pub(crate) async fn get(
         );
     }
     let request = builder.body(Bytes::new()).map_err(HttpError::transport)?;
-    http.send(request, limits()).await
+    http.send(request, limits).await
 }
 
 /// `: <body>` for an error message, bounded, or empty for a blank body.
@@ -283,9 +293,8 @@ pub(crate) fn error_body_suffix(body: &[u8]) -> String {
 /// An [`HttpError`] reading `source`, as `provider_error`.
 pub(crate) fn read_failed(provider: &str, source: &str, error: HttpError) -> ExternalAuthError {
     let message = match &error {
-        HttpError::ResponseTooLarge { .. } => format!(
-            "{source} response exceeded {MAX_PROVIDER_RESPONSE_BYTES} bytes — refusing to parse a \
-             response this large."
+        HttpError::ResponseTooLarge { limit } => format!(
+            "{source} response exceeded {limit} bytes — refusing to parse a response this large."
         ),
         other => format!("could not reach {source} ({}). Try again.", describe(other)),
     };

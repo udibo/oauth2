@@ -16,6 +16,7 @@ import { oauth2Provider } from "./oauth2.ts";
 import { oidcProvider } from "./oidc.ts";
 
 const LIMIT = 64 * 1024;
+const KEY_SET_LIMIT = 256 * 1024;
 const redirectUri = "https://app.example/cb";
 const TOKEN_RESPONSE: Reply = {
   body: JSON.stringify({ access_token: "at", token_type: "Bearer" }),
@@ -187,7 +188,7 @@ describe("external provider response size limit", () => {
     expect(profile.email).toBe("id-token@example.com");
   });
 
-  it("refuses an Apple JWKS over 64 KiB", async () => {
+  it("refuses an Apple JWKS over 256 KiB", async () => {
     const pair = await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" },
       true,
@@ -207,7 +208,7 @@ describe("external provider response size limit", () => {
         transfer: "length",
       },
       "/auth/keys": {
-        body: jsonOfSize(LIMIT + 1, { keys: [] }),
+        body: jsonOfSize(KEY_SET_LIMIT + 1, { keys: [] }),
         transfer: "chunked",
       },
     });
@@ -222,7 +223,7 @@ describe("external provider response size limit", () => {
     await rejection(
       () => provider.fetchProfile({ code: "code", redirectUri }),
       ExternalAuthError,
-      `Apple's JWKS endpoint response exceeded ${LIMIT} bytes`,
+      `Apple's JWKS endpoint response exceeded ${KEY_SET_LIMIT} bytes`,
     );
   });
 });

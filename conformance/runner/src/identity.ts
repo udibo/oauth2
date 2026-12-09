@@ -274,14 +274,16 @@ export function scenarioOps(scenario: IdentityScenario): Set<string> {
   return found;
 }
 
-/** The identity defaults by name: `spec/identity.yaml`, plus `pbkdf2_iterations` from `spec/defaults.yaml`. */
+/** The identity defaults by name: `spec/identity.yaml`, plus `pbkdf2_iterations` and `max_key_set_bytes` from `spec/defaults.yaml`. */
 export function loadIdentityDefaults(root = SUITE_ROOT): Map<string, number> {
   const spec = join(root, "..", "spec");
   const identity = parse(readFileSync(join(spec, "identity.yaml"), "utf8")) as { defaults: { name: string; value: number }[] };
   const shared = parse(readFileSync(join(spec, "defaults.yaml"), "utf8")) as { defaults: { name: string; value: unknown }[] };
   const map = new Map(identity.defaults.map(({ name, value }) => [name, value]));
-  const iterations = shared.defaults.find(({ name }) => name === "pbkdf2_iterations");
-  if (typeof iterations?.value === "number") map.set("pbkdf2_iterations", iterations.value);
+  for (const name of ["pbkdf2_iterations", "max_key_set_bytes"]) {
+    const found = shared.defaults.find((item) => item.name === name);
+    if (typeof found?.value === "number") map.set(name, found.value);
+  }
   return map;
 }
 

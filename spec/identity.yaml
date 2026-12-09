@@ -58,6 +58,14 @@ defaults:
     value: 200
     unit: count
     description: Most characters of one provider-chosen value an external sign-in error message may quote, after control characters are flattened.
+  - name: external_provider_response_bytes
+    value: 65536
+    unit: bytes
+    description: Most bytes an external sign-in connector reads from a provider's token, UserInfo or profile response (a JWKS or discovery document may be max_key_set_bytes in spec/defaults.yaml).
+  - name: external_provider_timeout_ms
+    value: 10000
+    unit: milliseconds
+    description: Deadline on each request an external sign-in connector sends to a provider, covering the connection, headers and whole body.
 errors:
   - code: invalid_credentials
     status: 401

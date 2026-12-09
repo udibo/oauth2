@@ -88,7 +88,12 @@ fn assert_connector_limits(http: &FakeHttp) {
             "{}",
             sent.url
         );
-        assert_eq!(sent.limits.max_response_bytes, LIMIT, "{}", sent.url);
+        let expected = if sent.url.ends_with("/jwks") || sent.url.ends_with("/auth/keys") {
+            crate::external::id_token_keys::MAX_JWKS_BYTES
+        } else {
+            LIMIT
+        };
+        assert_eq!(sent.limits.max_response_bytes, expected, "{}", sent.url);
     }
 }
 
@@ -226,7 +231,7 @@ mod response_limit {
     }
 
     #[test]
-    fn refuses_an_apple_jwks_over_64_kib() {
+    fn refuses_an_apple_jwks_over_256_kib() {
         let http = FakeHttp::new(|sent: &Sent| match sent.path().as_str() {
             "/auth/token" => reply_json(
                 200,
@@ -241,7 +246,10 @@ mod response_limit {
             "/auth/keys" => respond(
                 200,
                 Some("application/json"),
-                json_of_size(LIMIT + 1, json!({ "keys": [] })),
+                json_of_size(
+                    crate::external::id_token_keys::MAX_JWKS_BYTES + 1,
+                    json!({ "keys": [] }),
+                ),
             ),
             _ => respond(404, None, ""),
         });
@@ -260,7 +268,8 @@ mod response_limit {
         let error = block_on(provider.fetch_profile(input())).unwrap_err();
         assert!(
             error.message().contains(&format!(
-                "Apple's JWKS endpoint response exceeded {LIMIT} bytes"
+                "Apple's JWKS endpoint response exceeded {} bytes",
+                crate::external::id_token_keys::MAX_JWKS_BYTES
             )),
             "{}",
             error.message()

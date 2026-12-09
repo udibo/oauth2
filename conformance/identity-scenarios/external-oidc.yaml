@@ -1329,6 +1329,59 @@ scenarios:
         args: { params: *callback, transient: "${altered}" }
         expect: { error: { code: state_mismatch }, events: [], upstream: [] }
 
+  - id: identity.external_oidc.token-response-over-limit
+    title: A token response larger than the provider response limit is a provider error
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token":
+            json:
+              access_token: upstream-access-token-1
+              token_type: Bearer
+              id_token: { $signed: { claims: *claims } }
+              pad: { $repeat: [x, "${default.external_provider_response_bytes}"] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oidc.userinfo-over-limit
+    title: A userinfo response larger than the provider response limit is ignored, and the profile comes from the ID token
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/userinfo": { json: { sub: subject-1, name: Too Large, pad: { $repeat: [x, "${default.external_provider_response_bytes}"] } } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1, email: alice@example.com, name: null }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.jwks-larger-than-a-provider-response
+    title: A JWKS larger than the provider response limit but within the key set limit is read
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/jwks": { json: { $jwks: [fake], $pad: "${default.external_provider_response_bytes}" } }
+          "GET https://idp.test/userinfo": { json: { sub: subject-1 } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: subject-1 }, events: [], upstream: [*token-request, *jwks-request, *userinfo-request] }
+
+  - id: identity.external_oidc.jwks-over-key-set-limit
+    title: A JWKS larger than the key set limit fails the sign-in closed
+    configure: *oidc
+    steps:
+      - *start
+      - upstream:
+          <<: *token
+          "GET https://idp.test/jwks": { json: { $jwks: [fake], $pad: "${default.max_key_set_bytes}" } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *jwks-request] }
+
   - id: identity.external_oidc.jwks-unavailable
     title: When the provider's keys cannot be fetched the sign-in fails closed
     configure: *oidc
