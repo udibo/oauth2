@@ -83,7 +83,7 @@ func (l AccountLockout) ReserveAttempt(ctx context.Context, user string) (Lockou
 		return LockoutStatus{}, err
 	}
 	now := l.Clock()
-	for range 2 {
+	for attempt := 0; ; attempt++ {
 		r, err := l.Store.Increment(ctx, user, now)
 		if err != nil {
 			return LockoutStatus{}, err
@@ -111,8 +111,11 @@ func (l AccountLockout) ReserveAttempt(ctx context.Context, user string) (Lockou
 			return LockoutStatus{LockoutRecord: r, Locked: true, JustLocked: r.Failures == l.MaxAttempts}, nil
 		}
 		// A successful authentication may have cleared the observed count.
+		// The recount's own refused lock admits the attempt unlocked.
+		if attempt == 1 {
+			return LockoutStatus{LockoutRecord: r}, nil
+		}
 	}
-	return LockoutStatus{}, errors.New("lockout reservation superseded twice")
 }
 
 // ReleaseAttempt returns a reserved attempt whose password check passed, so it
@@ -180,7 +183,8 @@ type MemoryLockoutStore struct {
 }
 
 // MemoryLockoutOptions configures NewMemoryLockoutStore. TTL and MaxEntries
-// bound memory use.
+// bound memory use. Zero selects 24 hours and 10000 records; the largest
+// time.Duration keeps idle records and math.MaxInt never evicts by count.
 type MemoryLockoutOptions struct {
 	Clock      func() time.Time
 	TTL        time.Duration

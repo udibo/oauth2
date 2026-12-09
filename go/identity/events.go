@@ -67,13 +67,28 @@ func (s *Service[P, U]) requireLimit(ctx context.Context, l *RateLimiter, key st
 	if !ok {
 		return err
 	}
-	event.Enforced = !s.o.LogOnly || limited.Cause != nil
+	if limited.Cause != nil {
+		return limiterFailure(limited, s.o.LogOnly)
+	}
+	event.Enforced = !s.o.LogOnly
 	event.RetryAfter = limited.RetryAfter
 	s.emit(ctx, event)
 	if !event.Enforced {
 		return nil
 	}
 	return err
+}
+
+// limiterFailure admits the attempt in log-only mode and keeps an
+// AccountError the store returned.
+func limiterFailure(limited *AccountError, logOnly bool) error {
+	if cause, ok := limited.Cause.(*AccountError); ok {
+		return cause
+	}
+	if logOnly {
+		return nil
+	}
+	return limited
 }
 
 func mailFlow(purpose string) string {

@@ -34,7 +34,8 @@ type ServiceOptions[P any, U oauth2.User] struct {
 	// limiter overrides it.
 	RateLimiter *RateLimiter
 	// LogOnly records configured throttling and lockout decisions while still
-	// requiring successful credential verification and healthy protection stores.
+	// requiring successful credential verification and a healthy lockout store.
+	// A failing rate-limit store admits the attempt without an event.
 	LogOnly             bool
 	SignInLimiter       *RateLimiter
 	NormalizeIdentifier func(string) string
@@ -230,7 +231,7 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 		return "", nil
 	}
 	if l := s.o.SignInLimiter; l != nil {
-		if err := l.Store.Reset(ctx, window); err != nil {
+		if err := l.Reset(ctx, window); err != nil {
 			return "", err
 		}
 	}
