@@ -461,23 +461,23 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `ExternalAuthError` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthErrorCode` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `isExternalAuthError` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthorizationUrlInput` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthTransient` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalProfile` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalProfileInput` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `restoreExternalAuthTransient` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `StoredExternalAuthTransient` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `storedExternalAuthTransient` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DEFAULT_MAX_TRANSIENT_AGE_MS` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthFinishInput` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthFlow` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthFlowOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthStartInput` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthStartResult` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
+| `ExternalAuthError` | identity.external.ExternalAuthException (checked; provider(), code()) | Available |
+| `ExternalAuthErrorCode` | identity.external.ExternalAuthErrorCode (enum; value() is the TypeScript string) | Available |
+| `isExternalAuthError` | instanceof identity.external.ExternalAuthException | Available |
+| `ExternalAuthorizationUrlInput` | identity.external.ExternalAuthorizationUrlInput (record; codeVerifier is a Secret) | Available |
+| `ExternalAuthTransient` | identity.external.ExternalAuthTransient (record; codeVerifier is a Secret) | Available |
+| `ExternalProfile` | identity.external.ExternalProfile (record; toString lists raw's names only) | Available |
+| `ExternalProfileInput` | identity.external.ExternalProfileInput (record; code and codeVerifier are Secrets) | Available |
+| `ExternalProvider` | identity.external.ExternalProvider (interface; methods throw Exception) | Available |
+| `restoreExternalAuthTransient` | identity.external.ExternalAuthTransient.fromJson(Secret) | Available |
+| `StoredExternalAuthTransient` | the JSON ExternalAuthTransient.toJson() writes (a Secret, since it holds the PKCE verifier) | Available |
+| `storedExternalAuthTransient` | identity.external.ExternalAuthTransient.toJson() | Available |
+| `DEFAULT_MAX_TRANSIENT_AGE_MS` | identity.external.ExternalAuthFlow.DEFAULT_MAX_TRANSIENT_AGE (Duration) | Available |
+| `ExternalAuthFinishInput` | the ExternalAuthFlow.finish(callback, transientState) arguments (callback is a URL, path and query, query, or form body) | Available |
+| `ExternalAuthFlow` | identity.external.ExternalAuthFlow (ExternalAuthFlow.builder(provider)...build()); identity harness ops pending | Pending [#747](https://github.com/udibo/oauth2/issues/747) |
+| `ExternalAuthFlowOptions` | identity.external.ExternalAuthFlow.Builder | Available |
+| `ExternalAuthStartInput` | the ExternalAuthFlow.start(redirectUri[, identity.external.ExternalAuthStart]) arguments | Available |
+| `ExternalAuthStartResult` | identity.external.ExternalAuthStartResult (record: url, transientState) | Available |
 | `oidcProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `OidcProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
 | `AzpPolicy` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |

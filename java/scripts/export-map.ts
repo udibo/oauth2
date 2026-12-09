@@ -441,6 +441,23 @@ const implemented: Record<string, string> = {
   PasskeyVerifyFailureReason: "identity.PasskeyVerifyFailureReason (enum; value() is the TypeScript string)",
   StartPasskeyAuthenticationOptions: "the PasskeyService.startAuthentication arguments (relyingParty[, userId])",
   StartPasskeyRegistrationOptions: "the PasskeyService.startRegistration arguments (relyingParty, user)",
+  ExternalAuthError: "identity.external.ExternalAuthException (checked; provider(), code())",
+  ExternalAuthErrorCode: "identity.external.ExternalAuthErrorCode (enum; value() is the TypeScript string)",
+  isExternalAuthError: "instanceof identity.external.ExternalAuthException",
+  ExternalAuthorizationUrlInput: "identity.external.ExternalAuthorizationUrlInput (record; codeVerifier is a Secret)",
+  ExternalAuthTransient: "identity.external.ExternalAuthTransient (record; codeVerifier is a Secret)",
+  ExternalProfile: "identity.external.ExternalProfile (record; toString lists raw's names only)",
+  ExternalProfileInput: "identity.external.ExternalProfileInput (record; code and codeVerifier are Secrets)",
+  ExternalProvider: "identity.external.ExternalProvider (interface; methods throw Exception)",
+  restoreExternalAuthTransient: "identity.external.ExternalAuthTransient.fromJson(Secret)",
+  StoredExternalAuthTransient: "the JSON ExternalAuthTransient.toJson() writes (a Secret, since it holds the PKCE verifier)",
+  storedExternalAuthTransient: "identity.external.ExternalAuthTransient.toJson()",
+  DEFAULT_MAX_TRANSIENT_AGE_MS: "identity.external.ExternalAuthFlow.DEFAULT_MAX_TRANSIENT_AGE (Duration)",
+  ExternalAuthFinishInput: "the ExternalAuthFlow.finish(callback, transientState) arguments (callback is a URL, path and query, query, or form body)",
+  ExternalAuthFlow: "identity.external.ExternalAuthFlow (ExternalAuthFlow.builder(provider)...build())",
+  ExternalAuthFlowOptions: "identity.external.ExternalAuthFlow.Builder",
+  ExternalAuthStartInput: "the ExternalAuthFlow.start(redirectUri[, identity.external.ExternalAuthStart]) arguments",
+  ExternalAuthStartResult: "identity.external.ExternalAuthStartResult (record: url, transientState)",
   IdentityEvent: "identity.IdentityEvent (sealed interface of records; type() is the TypeScript name, retryAfter a Duration)",
   PasskeyChallengeStoreContractOptions: "testing.contract.PasskeyChallengeStoreContract (newStore(), clock())",
   PasskeyStoreContractOptions: "testing.contract.PasskeyStoreContract (newStore(), userId(), otherUserId(), clock())",
@@ -535,8 +552,15 @@ function issue(n: number): string {
   return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
 }
 
+// Implemented, but conformance/identity-ops.yaml still marks the ops that
+// call them pending for Java until the identity harness serves them.
+const harnessPending: Record<string, number> = { ExternalAuthFlow: 747 };
+
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
+  if (Object.hasOwn(harnessPending, name)) {
+    return [`${implemented[name]!}; identity harness ops pending`, `Pending ${issue(harnessPending[name]!)}`];
+  }
   if (Object.hasOwn(implemented, name)) return [implemented[name]!, "Available"];
   if (Object.hasOwn(languageSpecific, name)) return [languageSpecific[name]!, "Language-specific"];
   if (file === "errors.ts" && name.endsWith("Error")) {
