@@ -19,6 +19,7 @@ _ROUTED: Final = (
     Endpoint.INTROSPECTION,
     Endpoint.DEVICE_AUTHORIZATION,
     Endpoint.JWKS,
+    Endpoint.USERINFO,
 )
 
 
@@ -34,15 +35,18 @@ class LocalAuthServerTransport:
     for the request, so a per-request issuer is followed:
 
     - ``POST`` to the token, revocation, introspection and device
-      authorization endpoints go to their ``handle_*_request`` methods;
-    - ``GET /.well-known/oauth-authorization-server`` goes to
-      :meth:`~AuthorizationServer.handle_metadata_request`.
+      authorization endpoints, ``GET /jwks`` and ``GET``/``POST`` to the
+      UserInfo endpoint go to their ``handle_*_request`` methods;
+    - ``GET`` of the two discovery documents goes to
+      :meth:`~AuthorizationServer.handle_metadata_request` and
+      :meth:`~AuthorizationServer.handle_oidc_metadata_request`.
 
     A request to an origin none of the resolved endpoints is on raises
     :class:`ValueError`, so a client pointed at the wrong host fails instead
-    of reaching the server. The authorization endpoint is not routed: it is a
-    browser navigation and needs an ``authenticate_user`` callback; drive
-    :meth:`~AuthorizationServer.handle_authorize_request` directly. Any other
+    of reaching the server. The authorization and end-session endpoints are
+    not routed: they are browser navigations; drive
+    :meth:`~AuthorizationServer.handle_authorize_request` and
+    :meth:`~AuthorizationServer.handle_end_session_request` directly. Any other
     path raises :class:`ValueError` rather than being forwarded.
 
     The response body is held to ``limits.max_response_bytes`` and the call
@@ -110,6 +114,7 @@ class LocalAuthServerTransport:
             Endpoint.INTROSPECTION: server.handle_introspection_request,
             Endpoint.DEVICE_AUTHORIZATION: server.handle_device_authorization_request,
             Endpoint.JWKS: server.handle_jwks_request,
+            Endpoint.USERINFO: server.handle_userinfo_request,
         }
         for key in _ROUTED:
             if method in ENDPOINTS[key].methods and path == path_of(key):
@@ -118,6 +123,12 @@ class LocalAuthServerTransport:
             return await server.handle_metadata_request(request)
         if method == "GET" and path == ENDPOINTS[Endpoint.OIDC_METADATA].path:
             return await server.handle_oidc_metadata_request(request)
+        if path == path_of(Endpoint.END_SESSION):
+            raise ValueError(
+                f"LocalAuthServerTransport cannot dispatch the end-session endpoint "
+                f"({method} {path}): RP-initiated logout is a browser navigation, not a "
+                "client call; drive server.handle_end_session_request(request) directly"
+            )
         if path == path_of(Endpoint.AUTHORIZATION):
             raise ValueError(
                 f"LocalAuthServerTransport cannot dispatch the authorization endpoint "

@@ -1,8 +1,6 @@
 """Ported from ``typescript/src/server/grants/token-exchange.test.ts``.
 
-The JWT access token generator's ``act`` claim test moves to the OIDC
-milestone (#702) with ``jwt_token_generator``; the signed subject token tests
-sign with the JOSE helpers directly.
+The signed subject token tests sign with the JOSE helpers directly.
 """
 
 from __future__ import annotations
@@ -33,6 +31,7 @@ from udibo.oauth2.secret import SECRET_PLACEHOLDER
 from udibo.oauth2.server import (
     ACCESS_TOKEN_TYPE,
     TOKEN_EXCHANGE_GRANT_TYPE,
+    AccessTokenExtensions,
     AuthorizationServer,
     AuthorizationServerContext,
     AuthorizationServerGrants,
@@ -40,16 +39,24 @@ from udibo.oauth2.server import (
     ResourceServer,
     ResourceServerContext,
     ResourceServerServices,
+    StaticSigningKeyProvider,
     TokenExchangeContext,
     TokenExchangeEvent,
     TokenExchangeGrant,
     TokenRequest,
     TokenTypeHint,
     default_token_policy,
+    jwt_token_generator,
     opaque_token_generator,
+    verify_jwt,
 )
 from udibo.oauth2.server._form import Form
-from udibo.oauth2.server.services import GrantScope, ResourcePolicyContext, ScopeDecision
+from udibo.oauth2.server.services import (
+    AccessTokenRequest,
+    GrantScope,
+    ResourcePolicyContext,
+    ScopeDecision,
+)
 from udibo.oauth2.testing import MemoryClientService, MemoryTokenStore, MemoryUserService
 
 from ._server_fixtures import (
@@ -57,6 +64,7 @@ from ._server_fixtures import (
     body_of,
     exchange_token,
     form_request,
+    returning,
     token_request,
 )
 
@@ -1047,3 +1055,27 @@ class TestReaders:
 
         assert (await authenticate(exchanged.access_token.expose())).actor == actor("agent")
         assert (await authenticate(subject_token)).actor is None
+
+
+async def test_signed_tokens_emit_act_as_a_protocol_claim_user_claims_cannot_override() -> None:
+    key = generate_signing_key()
+    generator = jwt_token_generator(
+        signing_keys=StaticSigningKeyProvider([key]),
+        issuer="https://issuer.example",
+        user_claims=returning({"act": {"sub": "forged"}}),
+    )
+    actor = ActorClaim(sub="agent", client_id="agent")
+    delegated = await generator.generate_access_token(
+        AccessTokenRequest(
+            client=Client(id="agent"), user=USER, extensions=AccessTokenExtensions(actor=actor)
+        )
+    )
+    plain = await generator.generate_access_token(
+        AccessTokenRequest(client=Client(id="app"), user=USER)
+    )
+    delegated_claims = verify_jwt(str(delegated), key.public_jwk)
+    plain_claims = verify_jwt(str(plain), key.public_jwk)
+    assert delegated_claims is not None
+    assert plain_claims is not None
+    assert delegated_claims["act"] == {"sub": "agent", "client_id": "agent"}
+    assert "act" not in plain_claims

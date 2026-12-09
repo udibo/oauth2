@@ -1,8 +1,6 @@
 """Ported from ``typescript/src/server/endpoint-error-format.test.ts``.
 
-The end-session, OIDC metadata, JWKS and UserInfo cases move to the OIDC
-milestone; the missing-credentials refusal runs through the resource server
-instead of UserInfo. The Hono runs arrive with the framework adapters.
+The Hono runs arrive with the framework adapters.
 """
 
 from __future__ import annotations
@@ -16,7 +14,12 @@ from typing import Any
 import pytest
 
 from udibo.oauth2 import Client, User
-from udibo.oauth2.errors import InsufficientScopeError, InvalidTokenError, OAuth2Error
+from udibo.oauth2.errors import (
+    InsufficientScopeError,
+    InvalidRequestError,
+    InvalidTokenError,
+    OAuth2Error,
+)
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.server import (
     AuthorizationCodeGrant,
@@ -24,6 +27,8 @@ from udibo.oauth2.server import (
     AuthorizationServerContext,
     AuthorizationServerGrants,
     ClientCredentialsGrant,
+    EndSessionResult,
+    SigningKey,
 )
 from udibo.oauth2.testing import MemoryDeviceAuthorizationService
 
@@ -34,6 +39,7 @@ from ._server_fixtures import (
     form_request,
     get_request,
     header,
+    returning,
 )
 
 ORIGIN = "https://auth.example.com"
@@ -58,10 +64,24 @@ HANDLERS: dict[str, Callable[[Server, Request], Awaitable[Response]]] = {
         request
     ),
     "/authorize": lambda server, request: server.handle_authorize_request(request, deny),
+    "/end_session": lambda server, request: server.handle_end_session_request(request),
     "/.well-known/oauth-authorization-server": lambda server, request: (
         server.handle_metadata_request(request)
     ),
+    "/.well-known/openid-configuration": lambda server, request: (
+        server.handle_oidc_metadata_request(request)
+    ),
+    "/jwks": lambda server, request: server.handle_jwks_request(request),
+    "/userinfo": lambda server, request: server.handle_userinfo_request(request),
 }
+
+
+class FailingSigningKeys:
+    async def get_signing_key(self, alg: object = None, /) -> SigningKey:
+        raise RuntimeError("key store unreachable")
+
+    async def get_public_jwks(self) -> dict[str, list[dict[str, str]]]:
+        raise RuntimeError("key store unreachable")
 
 
 @dataclass
@@ -89,6 +109,7 @@ async def create_server(**options: Any) -> Setup:
         )
 
     options.setdefault("resolve", resolve)
+    options.setdefault("end_session", returning(EndSessionResult()))
     server: Server = AuthorizationServer(
         clock=test.clock,
         grants=AuthorizationServerGrants(
@@ -177,11 +198,33 @@ ENDPOINT_ERRORS = [
         NO_STORE,
     ),
     EndpointError(
+        "end session with an oversized body",
+        lambda: form_request(f"{ORIGIN}/end_session", {"padding": "a" * 70_000}),
+        413,
+        "invalid_request",
+    ),
+    EndpointError(
         "metadata whose context cannot be resolved",
         lambda: get_request(f"{ORIGIN}/.well-known/oauth-authorization-server"),
         500,
         "server_error",
         options={"resolve": unresolvable},
+    ),
+    EndpointError(
+        "OIDC metadata with issuance off",
+        lambda: get_request(f"{ORIGIN}/.well-known/openid-configuration"),
+        404,
+        "not_found",
+    ),
+    EndpointError(
+        "JWKS with issuance off", lambda: get_request(f"{ORIGIN}/jwks"), 404, "not_found"
+    ),
+    EndpointError(
+        "JWKS whose key provider fails",
+        lambda: get_request(f"{ORIGIN}/jwks"),
+        500,
+        "server_error",
+        options={"signing_keys": FailingSigningKeys()},
     ),
 ]
 ERROR_PARAMS = [pytest.param(case, id=case.endpoint) for case in ENDPOINT_ERRORS]
@@ -231,6 +274,24 @@ class TestOAuthEndpointErrorFormat:
     async def test_refuses_a_realm_outside_printable_ascii_when_the_server_is_built(self) -> None:
         with pytest.raises(ValueError, match="realm"):
             await create_server(realm="Łódź Projects")
+
+    async def test_answers_a_userinfo_bearer_refusal_as_problem_details(self) -> None:
+        setup = await create_server(error_format="problem-details")
+        response = await setup.fetch(get_request(f"{ORIGIN}/userinfo"))
+        assert response.status == 401
+        assert header(response, "content-type") == "application/problem+json"
+        assert (header(response, "www-authenticate") or "").startswith("Bearer ")
+        assert body_of(response)["status"] == 401
+
+    async def test_answers_a_userinfo_bearer_refusal_in_the_rfc_format(self) -> None:
+        setup = await create_server(error_format="oauth2")
+        response = await setup.fetch(get_request(f"{ORIGIN}/userinfo"))
+        assert response.status == 401
+        assert header(response, "content-type") == "application/json;charset=UTF-8"
+        assert (header(response, "www-authenticate") or "").startswith("Bearer ")
+        body = body_of(response)
+        assert body["error"] == "access_denied"
+        assert "status" not in body
 
     @pytest.mark.parametrize(
         ("error_format", "content_type"),
@@ -310,10 +371,7 @@ class TestProtectedResourceRefusalBody:
         self,
     ) -> None:
         setup = await create_server(error_format="problem-details")
-        resource_server = setup.server.resource_server
-        with pytest.raises(OAuth2Error) as refusal:
-            await resource_server.authenticate(get_request(f"{ORIGIN}/api/resource"))
-        response = resource_server.handle_auth_error(refusal.value)
+        response = await setup.fetch(get_request(f"{ORIGIN}/userinfo"))
         assert header(response, "www-authenticate") == 'Bearer realm="Service"'
         assert sorted(body_of(response)) == ["detail", "error", "status", "title"]
 
@@ -343,3 +401,19 @@ class TestProtectedResourceRefusalBody:
         assert body["type"] == "https://auth.example.com/errors/expired"
         assert "error_uri" not in body
         assert "error_uri" not in refusal.extensions
+
+
+async def test_answers_a_typed_endpoint_error_with_error_uri_from_its_type() -> None:
+    def end_session(_context: object) -> None:
+        raise InvalidRequestError(
+            "logout_hint is malformed", type="https://auth.example.com/errors/logout-hint"
+        )
+
+    setup = await create_server(error_format="problem-details", end_session=end_session)
+    response = await setup.fetch(get_request(f"{ORIGIN}/end_session"))
+    assert response.status == 400
+    assert body_of(response) == {
+        "error": "invalid_request",
+        "error_description": "logout_hint is malformed",
+        "error_uri": "https://auth.example.com/errors/logout-hint",
+    }

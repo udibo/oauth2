@@ -1,7 +1,7 @@
 """The OAuth 2.0 authorization server: authorize, token, revocation, introspection, metadata.
 
-Ported from ``typescript/src/server/authorization-server.ts``. OpenID Connect
-(ID tokens, JWKS, UserInfo and end session) arrives with ``udibo/oauth2#702``.
+Ported from ``typescript/src/server/authorization-server.ts``, OpenID Connect
+(ID tokens, JWKS, UserInfo and RP-initiated end session) included.
 """
 
 from __future__ import annotations
@@ -18,9 +18,12 @@ from typing import Any, Final, Generic, Protocol, cast
 from ada_url import URLSearchParams
 from typing_extensions import TypeVar
 
+from udibo.oauth2 import _json
+from udibo.oauth2._crypto.encoding import decode_base64url
+from udibo.oauth2._crypto.jose import sign_jwt, verify_jwt
 from udibo.oauth2._url import URL, parse_url
 from udibo.oauth2.asgi import Receive, Send
-from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, is_past
+from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, epoch_seconds, is_past
 from udibo.oauth2.defaults import (
     DEFAULT_DISCOVERY_CACHE_CONTROL,
     DEFAULT_MAX_REQUEST_BODY_BYTES,
@@ -37,6 +40,7 @@ from udibo.oauth2.errors import (
     InvalidRequestError,
     InvalidScopeError,
     InvalidTargetError,
+    InvalidTokenError,
     LoginRequiredError,
     OAuth2Error,
     RequestNotSupportedError,
@@ -50,13 +54,14 @@ from udibo.oauth2.errors import (
     with_headers,
 )
 from udibo.oauth2.grant_types import BUILT_IN_GRANT_TYPES, GrantType, is_grant_type
-from udibo.oauth2.http import Request, Response
+from udibo.oauth2.http import HeadersInput, Request, Response, normalize_headers
 from udibo.oauth2.models import (
     ActorClaim,
     AuthenticationContext,
     AuthenticationRequest,
     AuthorizationServerMetadata,
     AuthorizeParameters,
+    Client,
     ClientT,
     DeviceAuthorization,
     DeviceAuthorizationResponse,
@@ -72,7 +77,7 @@ from udibo.oauth2.pkce import validate_code_challenge
 from udibo.oauth2.scope import Scope, ScopePredicate
 from udibo.oauth2.secret import is_secret_placeholder
 from udibo.oauth2.server._asgi_routes import AuthorizationServerApp
-from udibo.oauth2.server._claims import actor_json, check_clock_skew, copy_actor
+from udibo.oauth2.server._claims import actor_json, check_clock_skew, copy_actor, resolve
 from udibo.oauth2.server._endpoint import (
     NO_STORE,
     fixed_answer,
@@ -82,6 +87,12 @@ from udibo.oauth2.server._endpoint import (
 from udibo.oauth2.server._fetch import check_max_bytes
 from udibo.oauth2.server._form import Form
 from udibo.oauth2.server._resource_indicator import resource_indicator_of
+from udibo.oauth2.server._signing import client_signing_key, signing_algorithms_of
+from udibo.oauth2.server._token_budget import (
+    assert_token_within_budget,
+    check_token_budget,
+    format_bytes,
+)
 from udibo.oauth2.server.authentication_request import (
     DEFAULT_PROMPT_VALUES_SUPPORTED,
     AuthenticationOutcome,
@@ -120,6 +131,7 @@ from udibo.oauth2.server.resource_server import (
     ResourceServerServices,
 )
 from udibo.oauth2.server.services import ResourcePolicyContext, TokenStore, TokenTypeHint
+from udibo.oauth2.server.signing_keys import DEFAULT_MAX_ID_TOKEN_BYTES, SigningKeyProvider
 
 __all__ = [
     "AuthenticateUser",
@@ -130,7 +142,11 @@ __all__ = [
     "AuthorizeAuthenticationRequest",
     "ConsentDecision",
     "DeviceAuthorizationInitiator",
+    "EndSession",
+    "EndSessionContext",
+    "EndSessionResult",
     "HandleConsent",
+    "OidcUserClaims",
     "ResolvedEndpoints",
     "RotatedOutRevocationEvent",
 ]
@@ -340,6 +356,128 @@ class HandleConsent(Protocol[ClientT, _UserT_contra]):
         ...
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EndSessionContext(Generic[ClientT]):
+    """What :meth:`AuthorizationServer.handle_end_session_request` tells the app.
+
+    Attributes:
+        request: The end-session request.
+        client: The registered client named by ``client_id`` or the ID token
+            hint's audience; ``None`` when there is none or it is unknown.
+        subject: The ``sub`` of a valid ``id_token_hint`` this server
+            signed (expired hints count); ``None`` otherwise.
+        logout_hint: The ``logout_hint`` parameter, unverified.
+
+    """
+
+    request: Request
+    client: ClientT | None
+    subject: str | None
+    logout_hint: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EndSessionResult:
+    """What an :class:`EndSession` function may ask the server to do afterwards.
+
+    Attributes:
+        refused: Do not redirect to the ``post_logout_redirect_uri``, and
+            drop ``headers``; ``fallback`` still applies.
+        headers: Extra response headers, such as ``Set-Cookie`` clearing
+            the session: pairs or a mapping, kept as lowercase pairs.
+        fallback: Where to redirect when no registered
+            ``post_logout_redirect_uri`` applies; a 204 answers otherwise.
+            The server does not validate it, so it must come from the app's
+            configuration, never from request data.
+
+    Raises:
+        TypeError: When a header name or value is not a ``str``.
+        ValueError: When a header name or value is not valid HTTP.
+
+    """
+
+    refused: bool = False
+    headers: HeadersInput = ()
+    fallback: str | None = None
+
+    def __post_init__(self) -> None:
+        """Normalize the headers into lowercase pairs so the result stays immutable."""
+        object.__setattr__(self, "headers", normalize_headers(self.headers))
+
+
+class EndSession(Protocol[ClientT]):
+    """Ends the user's session for RP-initiated logout: plain or coroutine function."""
+
+    def __call__(
+        self, context: EndSessionContext[ClientT], /
+    ) -> EndSessionResult | None | Awaitable[EndSessionResult | None]:
+        """End the session ``context`` describes."""
+        ...
+
+
+class OidcUserClaims(Protocol[_UserT_contra]):
+    """Extra OpenID Connect claims for the ID token and UserInfo: plain or coroutine function.
+
+    ``sub`` always comes from the user.
+    """
+
+    def __call__(
+        self,
+        user: _UserT_contra,
+        scope: Scope | None,
+        authentication_context: AuthenticationContext | None,
+        /,
+    ) -> Mapping[str, object] | Awaitable[Mapping[str, object]]:
+        """The claims to release for ``user`` under ``scope``."""
+        ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _UserInfoContext(ResourceServerContext[ClientT, UserT]):
+    userinfo_url: str | None = None
+
+
+_T = TypeVar("_T")
+
+
+class _Once(Generic[_T]):
+    """Awaits a coroutine function at most once, on first use, and replays its outcome."""
+
+    __slots__ = ("_error", "_factory", "_ran", "_value")
+
+    def __init__(self, factory: Callable[[], Awaitable[_T]]) -> None:
+        self._factory = factory
+        self._ran = False
+        self._value: _T | None = None
+        self._error: Exception | None = None
+
+    async def __call__(self) -> _T:
+        if not self._ran:
+            self._ran = True
+            try:
+                self._value = await self._factory()
+            except Exception as error:  # noqa: BLE001 - replayed to every caller
+                self._error = error
+        if self._error is not None:
+            raise self._error
+        return cast("_T", self._value)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _EndSessionParameters:
+    client_id: str | None
+    subject: str | None
+    post_logout_redirect_uri: str | None
+    state: str | None
+    logout_hint: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _IdTokenHint:
+    subject: str | None
+    audiences: tuple[str, ...]
+
+
 @dataclass(slots=True)
 class _RedirectTarget:
     url: URL | None = None
@@ -407,6 +545,12 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         scopes_supported: Sequence[str] | None = None,
         claims_supported: Sequence[str] | None = None,
         discovery_cache_control: str = DEFAULT_DISCOVERY_CACHE_CONTROL,
+        signing_keys: SigningKeyProvider | None = None,
+        max_id_token_bytes: int | float = DEFAULT_MAX_ID_TOKEN_BYTES,
+        require_oidc: bool = False,
+        end_session: EndSession[ClientT] | None = None,
+        user_claims: OidcUserClaims[UserT] | None = None,
+        acr_values_supported: Sequence[str] | None = None,
         introspection_claims: Callable[
             [Token[ClientT, UserT]], Mapping[str, object] | Awaitable[Mapping[str, object]]
         ]
@@ -453,6 +597,19 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             scopes_supported: The scope vocabulary; any other scope is refused.
             claims_supported: Advertised in metadata.
             discovery_cache_control: The metadata response's ``Cache-Control``.
+            signing_keys: Turns OpenID Connect on: ``id_token`` issuance for
+                the ``openid`` scope, ``/jwks``, ``/userinfo`` and the
+                ``openid-configuration`` document.
+            max_id_token_bytes: The largest ID token issued (``math.inf``
+                turns the check off); a larger one is a ``ServerError``, or
+                left out of a refresh response and logged.
+            require_oidc: Refuse to construct without ``signing_keys``, so a
+                deployment missing its key fails at boot.
+            end_session: Ends the app's session for RP-initiated logout; the
+                end-session endpoint answers 404 without it.
+            user_claims: Extra claims for the ID token and UserInfo, such as
+                ``name`` or ``email``; release only what the scope allows.
+            acr_values_supported: Advertised in OpenID Connect metadata.
             introspection_claims: Extension members for an active token's
                 introspection response; registered members win.
             can_introspect_token: Whether an authenticated client may see a
@@ -474,7 +631,8 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         Raises:
             ValueError: For both or neither of ``services`` and ``resolve``,
                 static options beside ``resolve``, grants in the wrong slot or
-                sharing a grant type, or an option out of range.
+                sharing a grant type, ``require_oidc`` without
+                ``signing_keys``, or an option out of range.
             TypeError: For services that lack what a grant needs.
 
         """
@@ -523,6 +681,22 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         """The claims advertised in metadata, when the context gives none."""
         self.discovery_cache_control: Final = discovery_cache_control
         """The metadata response's ``Cache-Control``."""
+        self.signing_keys: Final = signing_keys
+        """The signing key provider; OpenID Connect is on when it is set."""
+        self._max_id_token_bytes = check_token_budget(max_id_token_bytes, "max_id_token_bytes")
+        _check_oidc_options(
+            signing_keys=signing_keys,
+            require_oidc=require_oidc,
+            end_session=end_session,
+            user_claims=user_claims,
+        )
+        self._end_session = end_session
+        self._user_claims = user_claims
+        self._acr_values_supported = (
+            None
+            if acr_values_supported is None
+            else check_supported_values("acr_values_supported", acr_values_supported)
+        )
         self._introspection_claims = introspection_claims
         self._can_introspect_token = can_introspect_token
         self._on_rotated_out_revocation = on_rotated_out_revocation
@@ -547,6 +721,17 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             throw_on_error=throw_on_error,
         )
         """Protects APIs with this server's tokens."""
+        self._userinfo_resource_server: ResourceServer[ClientT, UserT] = ResourceServer(
+            resolve=self._userinfo_context,
+            realm=realm,
+            clock_skew=clock_skew,
+            clock=clock,
+            max_token_body_bytes=max_token_body_bytes,
+            error_format=error_format,
+            dpop=dpop,
+            dpop_url=self._userinfo_dpop_url,
+            throw_on_error=throw_on_error,
+        )
 
     # Configuration --------------------------------------------------------
 
@@ -558,11 +743,12 @@ class AuthorizationServer(Generic[ClientT, UserT]):
     @throw_on_error.setter
     def throw_on_error(self, value: bool) -> None:
         self.resource_server.throw_on_error = value
+        self._userinfo_resource_server.throw_on_error = value
 
     @property
     def oidc_enabled(self) -> bool:
-        """Whether this server issues ID tokens; OpenID Connect arrives with #702."""
-        return False
+        """Whether OpenID Connect is on: ``signing_keys`` is set."""
+        return self.signing_keys is not None
 
     async def authorization_context(
         self, request: Request
@@ -588,6 +774,20 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             services=ResourceServerServices(token_service=context.services.token_service),
             origin=_origin_of(context.issuer),
         )
+
+    async def _userinfo_context(self, request: Request) -> _UserInfoContext[ClientT, UserT]:
+        context = await self.authorization_context(request)
+        return _UserInfoContext(
+            services=ResourceServerServices(token_service=context.services.token_service),
+            origin=_origin_of(context.issuer),
+            userinfo_url=self._resolved_endpoints(context).userinfo,
+        )
+
+    @staticmethod
+    def _userinfo_dpop_url(
+        _request: Request, context: ResourceServerContext[ClientT, UserT]
+    ) -> str | None:
+        return context.userinfo_url if isinstance(context, _UserInfoContext) else None
 
     @staticmethod
     def _resource_dpop_url(
@@ -694,12 +894,139 @@ class AuthorizationServer(Generic[ClientT, UserT]):
     ) -> Response:
         """Answer the token endpoint with ``token``, ``no-store``.
 
-        ``context`` is the request's context; OpenID Connect uses it to add the ID token.
+        With OpenID Connect on, a token for the ``openid`` scope with a user
+        carries an ``id_token`` unless ``grant`` issues none. On refresh, an
+        ID token over ``max_id_token_bytes`` is left out and logged.
+
+        Raises:
+            ServerError: When the ID token is over ``max_id_token_bytes``
+                (outside refresh), or no key signs the client's algorithm.
+
         """
+        return self._token_response(
+            token, grant, await self._response_id_token(token, context, grant)
+        )
+
+    def _token_response(
+        self,
+        token: Token[ClientT, UserT],
+        grant: Grant[ClientT, Any] | None,
+        id_token: str | None,
+    ) -> Response:
         body = dict(self.bearer_token(token))
         if grant is not None and grant.issued_token_type:
             body["issued_token_type"] = grant.issued_token_type
+        if id_token:
+            body["id_token"] = id_token
         return json_response(body, headers=NO_STORE)
+
+    async def _response_id_token(
+        self,
+        token: Token[ClientT, UserT],
+        context: AuthorizationServerContext[ClientT, UserT],
+        grant: Grant[ClientT, Any] | None,
+    ) -> str | None:
+        if grant is not None and not grant.issues_id_token:
+            return None
+        if grant is not None and grant.grant_type == GrantType.REFRESH_TOKEN:
+            return await self._refreshed_id_token(token, context)
+        return await self.mint_id_token(token, context)
+
+    # OpenID Connect -------------------------------------------------------
+
+    async def mint_id_token(
+        self,
+        token: Token[ClientT, UserT],
+        context: AuthorizationServerContext[ClientT, UserT],
+    ) -> str | None:
+        """Sign the ID token for ``token``, or ``None`` when it gets none.
+
+        A token gets one when OpenID Connect is on, it has a user and the
+        ``openid`` scope, and the context names an issuer.
+
+        Raises:
+            ServerError: When the ID token is over ``max_id_token_bytes``, no
+                key signs the client's algorithm, or ``user_claims`` returns
+                something other than a mapping.
+
+        """
+        signed = await self._sign_id_token(token, context)
+        if signed is None:
+            return None
+        id_token, alg = signed
+        assert_token_within_budget(
+            id_token,
+            self._max_id_token_bytes,
+            kind="ID token",
+            alg=alg,
+            client_id=token.client.id,
+            option="max_id_token_bytes",
+            advice="raise max_id_token_bytes for clients that keep ID tokens out of cookies",
+        )
+        return id_token
+
+    async def _refreshed_id_token(
+        self,
+        token: Token[ClientT, UserT],
+        context: AuthorizationServerContext[ClientT, UserT],
+    ) -> str | None:
+        signed = await self._sign_id_token(token, context)
+        if signed is None:
+            return None
+        id_token, alg = signed
+        if len(id_token) <= self._max_id_token_bytes:
+            return id_token
+        _LOGGER.error(
+            "left the %s ID token for client %s out of a refresh response: it is %d bytes, "
+            "over the %s-byte max_id_token_bytes budget",
+            alg,
+            token.client.id,
+            len(id_token),
+            format_bytes(self._max_id_token_bytes),
+        )
+        return None
+
+    async def _sign_id_token(
+        self,
+        token: Token[ClientT, UserT],
+        context: AuthorizationServerContext[ClientT, UserT],
+    ) -> tuple[str, str] | None:
+        signing_keys = self.signing_keys
+        if signing_keys is None or token.user is None or not context.issuer:
+            return None
+        if token.scope is None or "openid" not in token.scope:
+            return None
+        key = await client_signing_key(
+            signing_keys, token.client, token.client.id_token_signed_response_alg, kind="ID tokens"
+        )
+        now = epoch_seconds(self._clock.now())
+        claims: dict[str, object] = {
+            **await self._oidc_claims(token.user, token.scope, token.authentication_context),
+            "iss": context.issuer,
+            "aud": token.client.id,
+            "iat": now,
+            "exp": now + 3600,
+        }
+        _set_or_drop(claims, "nonce", token.nonce or None)
+        event = token.authentication_context
+        _set_or_drop(claims, "auth_time", None if event is None else event.auth_time)
+        _set_or_drop(claims, "acr", None if event is None else event.acr)
+        _set_or_drop(claims, "act", None if token.actor is None else actor_json(token.actor))
+        return sign_jwt(key, claims), key.alg
+
+    async def _oidc_claims(
+        self,
+        user: UserT,
+        scope: Scope | None,
+        authentication_context: AuthenticationContext | None,
+    ) -> dict[str, object]:
+        extra: dict[str, object] = {}
+        if self._user_claims is not None:
+            answer = await resolve(self._user_claims(user, scope, authentication_context))
+            if not isinstance(answer, Mapping):
+                raise ServerError("user_claims must return a mapping of claims")
+            extra = {str(name): value for name, value in answer.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        return {**extra, "sub": subject_of(user)}
 
     def _assert_scope_supported(
         self, scope: Scope | None, scopes_supported: tuple[str, ...] | None
@@ -812,11 +1139,28 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             grant = cast("Grant[ClientT, Any]", begun.grant)
             self._assert_scope_supported(parse_scope(body.get("scope")), context.scopes_supported)
             binding = await self._token_request_binding(request, client.client, context)
+            prepared: list[tuple[object, str | None]] = []
+
+            async def prepare_response(issued: Token[Any, Any]) -> None:
+                # Sign the ID token before the grant commits, so a failure
+                # (user_claims, the budget, a missing key) leaves nothing saved.
+                prepared.clear()
+                typed = cast("Token[ClientT, UserT]", issued)
+                id_token = await self._response_id_token(typed, context, grant)
+                prepared.append((_id_token_basis(typed), id_token))
+
             token = await grant.token(
-                TokenRequest(request=request, body=body), context.services, client, binding
+                TokenRequest(request=request, body=body, prepare_response=prepare_response),
+                context.services,
+                client,
+                binding,
             )
             await self._assert_bound(token, client.client, binding, context)
-            return await self.create_token_response(token, context, grant=grant)
+            if prepared and prepared[0][0] == _id_token_basis(token):
+                id_token = prepared[0][1]
+            else:
+                id_token = await self._response_id_token(token, context, grant)
+            return self._token_response(token, grant, id_token)
         except Exception as error:  # noqa: BLE001 - every failure is answered
             return self._endpoint_error(error, self._prepare_client_auth_error(request))
 
@@ -1420,7 +1764,30 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             metadata["claims_supported"] = list(claims)
         if self._dpop is not None:
             metadata["dpop_signing_alg_values_supported"] = list(DPOP_SIGNING_ALGORITHMS)
+        if self.signing_keys is not None:
+            self._add_oidc_metadata(metadata, self.signing_keys, endpoints, has_code_grant)
         return cast("AuthorizationServerMetadata", metadata)
+
+    def _add_oidc_metadata(
+        self,
+        metadata: dict[str, object],
+        signing_keys: SigningKeyProvider,
+        endpoints: ResolvedEndpoints,
+        has_code_grant: bool,
+    ) -> None:
+        for key, _, oidc in _ADVERTISED:
+            if not oidc or (key == Endpoint.END_SESSION and self._end_session is None):
+                continue
+            url = getattr(endpoints, _endpoint_field(key))
+            metadata_field = ENDPOINTS[key].metadata_field
+            if url and metadata_field:
+                metadata[metadata_field] = url
+        metadata["id_token_signing_alg_values_supported"] = list(
+            signing_algorithms_of(signing_keys)
+        )
+        metadata["subject_types_supported"] = ["public"]
+        if has_code_grant and self._acr_values_supported:
+            metadata["acr_values_supported"] = list(self._acr_values_supported)
 
     def _supported_challenge_methods(self) -> list[str]:
         grant = self.grants.authorization_code
@@ -1449,9 +1816,10 @@ class AuthorizationServer(Generic[ClientT, UserT]):
 
         ``GET``/``POST /authorize`` (with ``authenticate_user`` and
         ``handle_consent``), ``POST /token``, ``/revoke``, ``/introspect`` and
-        ``/device_authorization``, ``GET /jwks`` and the two discovery
-        documents. Paths are relative to the ASGI ``root_path``, so the app can
-        be mounted under a prefix; the advertised URLs match the mount only
+        ``/device_authorization``, ``GET /jwks``, ``GET``/``POST /userinfo``
+        and ``/end_session``, and the two discovery documents. Paths are
+        relative to the ASGI ``root_path``, so the app can be mounted under a
+        prefix; the advertised URLs match the mount only
         when the issuer (or each ``*_endpoint`` option) points there.
 
         A method an endpoint does not serve answers 405 with ``Allow``; a
@@ -1473,18 +1841,185 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         return AuthorizationServerApp(self, authenticate_user, handle_consent, self._max_body_bytes)
 
     async def handle_oidc_metadata_request(self, request: Request) -> Response:
-        """Answer ``/.well-known/openid-configuration``: 404 while OpenID Connect issuance is off.
+        """Answer ``/.well-known/openid-configuration``: 404 while OpenID Connect is off.
 
         A relying party then fails fast instead of reading a document missing
-        its required OpenID Connect members. Issuance arrives with #702.
+        its required OpenID Connect members.
         """
         if not self.oidc_enabled:
             return self._endpoint_error(_oidc_not_enabled())
-        return await self.handle_metadata_request(request)  # pragma: no cover - #702
+        return await self.handle_metadata_request(request)
 
     async def handle_jwks_request(self, request: Request) -> Response:
-        """Answer ``/jwks``: 404 while OpenID Connect issuance is off (#702)."""
-        return self._endpoint_error(_oidc_not_enabled())
+        """Answer ``GET /jwks`` with the public signing keys; 404 while OpenID Connect is off."""
+        if self.signing_keys is None:
+            return self._endpoint_error(_oidc_not_enabled())
+        try:
+            jwks = await self.signing_keys.get_public_jwks()
+            return json_response(jwks, headers=(("cache-control", "public, max-age=300"),))
+        except Exception as error:  # noqa: BLE001 - every failure is answered
+            return self._endpoint_error(error)
+
+    async def handle_userinfo_request(self, request: Request) -> Response:
+        """Answer ``GET``/``POST /userinfo`` (OpenID Connect Core section 5.3).
+
+        The access token must carry ``openid`` and a user; the claims are
+        ``sub``, ``user_claims`` and ``act``. Refusals carry a
+        ``WWW-Authenticate`` challenge as a resource server's do, and
+        DPoP-bound tokens need a proof naming the UserInfo URL.
+        """
+        try:
+            return json_response(await self._userinfo_claims(request), headers=NO_STORE)
+        except Exception as error:  # noqa: BLE001 - every failure is answered
+            return self._userinfo_resource_server.handle_auth_error(error)
+
+    async def _userinfo_claims(self, request: Request) -> dict[str, object]:
+        authenticated = await self._userinfo_resource_server.authenticate(request)
+        self._userinfo_resource_server.assert_scope(authenticated.scope, Scope("openid"))
+        if authenticated.user is None:
+            raise InvalidTokenError("access token has no resource owner")
+        claims = await self._oidc_claims(
+            authenticated.user, authenticated.scope, authenticated.token.authentication_context
+        )
+        actor = authenticated.token.actor
+        _set_or_drop(claims, "act", None if actor is None else actor_json(actor))
+        return claims
+
+    async def handle_end_session_request(self, request: Request) -> Response:
+        """Answer RP-initiated logout (OpenID Connect RP-Initiated Logout 1.0).
+
+        ``end_session`` ends the app's session and this method does the
+        protocol around it: it reads ``id_token_hint`` (a JWT this server
+        signed for this issuer; an expired one still names its subject),
+        ``client_id``, ``post_logout_redirect_uri``, ``state`` and
+        ``logout_hint`` from the query or a POSTed form, calls
+        ``end_session``, and redirects to the URI only when the client
+        registered it exactly, adding ``state``. Otherwise it redirects to
+        the result's ``fallback`` or answers 204. ``end_session`` is always
+        called, even when the hint or client is unknown. A ``client_id``
+        outside the hint's audience is ``invalid_request``, refused before
+        ``end_session`` runs. Without ``end_session`` this answers 404.
+        """
+        end_session = self._end_session
+        if end_session is None:
+            return Response(status=404)
+        try:
+            return await self._end_session_response(request, end_session)
+        except Exception as error:  # noqa: BLE001 - every failure is answered
+            return self._endpoint_error(error)
+
+    async def _end_session_response(
+        self, request: Request, end_session: EndSession[ClientT]
+    ) -> Response:
+        resolve_context = _Once(lambda: self.authorization_context(request))
+        params = await self._end_session_parameters(request, resolve_context)
+        client = await self._end_session_client(params, resolve_context)
+        answer = await resolve(
+            end_session(
+                EndSessionContext(
+                    request=request,
+                    client=client,
+                    subject=params.subject,
+                    logout_hint=params.logout_hint,
+                )
+            )
+        )
+        if answer is not None and not isinstance(answer, EndSessionResult):
+            raise ServerError("end_session must return an EndSessionResult or None")
+        result = answer or EndSessionResult()
+        headers = [
+            pair
+            for pair in (() if result.refused else normalize_headers(result.headers))
+            if pair[0] not in ("cache-control", "location")
+        ]
+        headers.append(("cache-control", "no-store"))
+        authorized = None if result.refused else _post_logout_redirect(client, params)
+        target = authorized or result.fallback
+        if not target:
+            return Response(status=204, headers=tuple(headers))
+        headers.append(("location", target))
+        return Response(status=302, headers=tuple(headers))
+
+    async def _end_session_parameters(
+        self,
+        request: Request,
+        resolve_context: Callable[[], Awaitable[AuthorizationServerContext[ClientT, UserT]]],
+    ) -> _EndSessionParameters:
+        if request.method == "POST":
+            params = Form.decode(self._read_body(request).decode("utf-8", "replace"))
+        else:
+            params = _query_of(request)
+        id_token_hint = params.get("id_token_hint")
+        hint = (
+            await self._read_id_token_hint(id_token_hint, resolve_context)
+            if id_token_hint
+            else None
+        )
+        client_id = params.get("client_id")
+        if client_id and hint is not None and hint.audiences and client_id not in hint.audiences:
+            raise InvalidRequestError("client_id does not match the audience of id_token_hint")
+        if client_id is None and hint is not None and hint.audiences:
+            client_id = hint.audiences[0]
+        return _EndSessionParameters(
+            client_id=client_id,
+            subject=None if hint is None else hint.subject,
+            post_logout_redirect_uri=params.get("post_logout_redirect_uri"),
+            state=params.get("state"),
+            logout_hint=params.get("logout_hint"),
+        )
+
+    async def _read_id_token_hint(
+        self,
+        id_token_hint: str,
+        resolve_context: Callable[[], Awaitable[AuthorizationServerContext[ClientT, UserT]]],
+    ) -> _IdTokenHint | None:
+        header = _jwt_header(id_token_hint)
+        if header is None or ("typ" in header and not _is_id_token_type(header["typ"])):
+            return None
+        public_jwk = await self._hint_verification_key(header.get("kid"))
+        if public_jwk is None:
+            return None
+        payload = verify_jwt(id_token_hint, public_jwk, ignore_expiration=True, clock=self._clock)
+        if payload is None:
+            return None
+        try:
+            issuer = (await resolve_context()).issuer
+        except Exception:  # noqa: BLE001 - an unresolvable issuer matches no hint
+            issuer = None
+        if not issuer or payload.get("iss") != issuer:
+            return None
+        aud = payload.get("aud")
+        if isinstance(aud, str):
+            audiences: tuple[str, ...] = (aud,)
+        elif isinstance(aud, list):
+            audiences = tuple(
+                value for value in cast("list[object]", aud) if isinstance(value, str)
+            )
+        else:
+            audiences = ()
+        sub = payload.get("sub")
+        return _IdTokenHint(subject=sub if isinstance(sub, str) else None, audiences=audiences)
+
+    async def _hint_verification_key(self, kid: object) -> Mapping[str, object] | None:
+        if self.signing_keys is None:
+            return None
+        if not isinstance(kid, str):
+            return (await self.signing_keys.get_signing_key()).public_jwk
+        jwks = await self.signing_keys.get_public_jwks()
+        return next((key for key in jwks.get("keys", ()) if key.get("kid") == kid), None)
+
+    @staticmethod
+    async def _end_session_client(
+        params: _EndSessionParameters,
+        resolve_context: Callable[[], Awaitable[AuthorizationServerContext[ClientT, UserT]]],
+    ) -> ClientT | None:
+        if not params.client_id:
+            return None
+        services = (await resolve_context()).services
+        try:
+            return await services.client_service.get(params.client_id)
+        except Exception:  # noqa: BLE001 - an unknown client is no client
+            return None
 
     # Device authorization endpoint ----------------------------------------
 
@@ -1528,6 +2063,75 @@ class AuthorizationServer(Generic[ClientT, UserT]):
 
 def _oidc_not_enabled() -> OAuth2Error:
     return OAuth2Error("OIDC issuance is not enabled", code="not_found")
+
+
+def _check_oidc_options(
+    *,
+    signing_keys: SigningKeyProvider | None,
+    require_oidc: bool,
+    end_session: object,
+    user_claims: object,
+) -> None:
+    if require_oidc and signing_keys is None:
+        raise ValueError(
+            "require_oidc is set but no signing_keys provider was configured, so OpenID "
+            "Connect issuance is off: this server would mint no id_token and answer 404 "
+            "from /.well-known/openid-configuration and /jwks. Load the signing "
+            "key (import_signing_key_jwk) and pass it as signing_keys, or unset "
+            "require_oidc if this server is plain OAuth 2.0"
+        )
+    if end_session is not None and not callable(end_session):
+        raise TypeError("end_session must be a function")
+    if user_claims is not None and not callable(user_claims):
+        raise TypeError("user_claims must be a function")
+
+
+def _set_or_drop(claims: dict[str, object], name: str, value: object) -> None:
+    if value is None:
+        claims.pop(name, None)
+    else:
+        claims[name] = value
+
+
+def _id_token_basis(token: Token[Any, Any]) -> object:
+    # Every token field the ID token reads: a prepared ID token is answered
+    # only for the token it was signed for.
+    user_id: object = getattr(token.user, "id", None)
+    return (
+        token.client.id,
+        user_id,
+        None if token.scope is None else tuple(sorted(token.scope)),
+        token.nonce,
+        token.authentication_context,
+        token.actor,
+    )
+
+
+def _jwt_header(jwt: str) -> dict[str, object] | None:
+    try:
+        header: object = _json.loads(
+            decode_base64url(jwt.split(".", maxsplit=1)[0]).decode("utf-8")
+        )
+    except Exception:  # noqa: BLE001 - an unreadable header is no header
+        return None
+    return cast("dict[str, object]", header) if isinstance(header, dict) else None
+
+
+def _is_id_token_type(typ: object) -> bool:
+    return isinstance(typ, str) and typ.lower() == "jwt"
+
+
+def _post_logout_redirect(client: Client | None, params: _EndSessionParameters) -> str | None:
+    requested = params.post_logout_redirect_uri
+    if not requested or client is None or requested not in client.post_logout_redirect_uris:
+        return None
+    if not params.state:
+        return requested
+    url = parse_url(requested)
+    if url is None:
+        return None
+    _set_query(url, "state", params.state)
+    return url.href
 
 
 def _set_query(url: URL, name: str, value: str) -> None:

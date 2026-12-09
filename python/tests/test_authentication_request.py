@@ -1,9 +1,6 @@
 """Ported from ``typescript/src/server/authentication-request.test.ts``.
 
-The ID token assertions (``auth_time`` and ``acr`` claims), the OpenID
-discovery document and ``acr_values_supported`` move to #702; the Hono
-adapter cases move with the adapters. The token endpoint metadata covers
-``prompt_values_supported`` here.
+The Hono adapter cases move with the adapters.
 """
 
 from __future__ import annotations
@@ -29,11 +26,24 @@ from udibo.oauth2.server import (
     AuthorizationServerGrants,
     AuthorizeAuthenticationRequest,
     ConsentDecision,
+    SigningKey,
+    StaticSigningKeyProvider,
+    generate_signing_key,
     satisfies_authentication_request,
+    verify_jwt,
 )
 from udibo.oauth2.testing import ManualClock
 
-from ._server_fixtures import TestServices, body_of, create_test_services, get_request, header
+from ._server_fixtures import (
+    TestServices,
+    basic_auth_header,
+    body_of,
+    create_test_services,
+    get_request,
+    header,
+    returning,
+    token_request,
+)
 
 ISSUER = "https://auth.example"
 CALLBACK = "https://app.example/callback"
@@ -43,9 +53,27 @@ START = datetime(2030, 1, 1, tzinfo=UTC)
 
 
 class Setup:
-    def __init__(self, test: TestServices, server: AuthorizationServer[Client, User]) -> None:
+    def __init__(
+        self, test: TestServices, server: AuthorizationServer[Client, User], key: SigningKey
+    ) -> None:
         self.test = test
         self.server = server
+        self.key = key
+
+    async def id_token_claims(self, response: Response) -> dict[str, object]:
+        code = redirect_params(response)["code"][0]
+        exchange = await self.server.handle_token_request(
+            token_request(
+                {"grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK},
+                basic_auth_header(CLIENT.id, "secret"),
+            )
+        )
+        assert exchange.status == 200
+        claims = verify_jwt(
+            body_of(exchange)["id_token"], self.key.public_jwk, clock=self.test.clock
+        )
+        assert claims is not None
+        return claims
 
     def now_seconds(self) -> int:
         return math.floor(self.test.clock.now().timestamp())
@@ -90,10 +118,12 @@ async def create_server(**options: Any) -> Setup:
             authorization_code=AuthorizationCodeGrant(require_pkce=False, clock=test.clock)
         ),
     )
+    key = generate_signing_key()
+    options.setdefault("signing_keys", StaticSigningKeyProvider([key]))
     server: AuthorizationServer[Client, User] = AuthorizationServer(
         resolve=resolve, clock=test.clock, **options
     )
-    return Setup(test, server)
+    return Setup(test, server, key)
 
 
 class Recorder:
@@ -370,13 +400,15 @@ class TestMaxAge:
         assert satisfies_authentication_request(request, at(1_700_000_060), now) is True
         assert satisfies_authentication_request(request, at(1_700_000_061), now) is False
 
-    async def test_issues_a_code_for_an_authentication_within_max_age(self) -> None:
+    async def test_issues_a_code_within_max_age_and_puts_its_auth_time_in_the_id_token(
+        self,
+    ) -> None:
         setup = await create_server()
+        auth_time = setup.now_seconds() - 120
         response = await setup.authorize(
-            {"max_age": "300"},
-            signed_in(AuthenticationContext(auth_time=setup.now_seconds() - 120)),
+            {"max_age": "300"}, signed_in(AuthenticationContext(auth_time=auth_time))
         )
-        assert "code" in redirect_params(response)
+        assert (await setup.id_token_claims(response))["auth_time"] == auth_time
 
     async def test_refuses_an_unknown_authentication_time_even_after_re_authentication(
         self,
@@ -521,30 +553,74 @@ class TestAcrValues:
         await setup.authorize({"acr_values": "urn:example:mfa urn:example:pwd"}, authenticate)
         assert authenticate.calls[0].acr_values == ("urn:example:mfa", "urn:example:pwd")
 
+    async def test_puts_the_acr_the_login_achieved_in_the_id_token_not_the_requested_one(
+        self,
+    ) -> None:
+        setup = await create_server(
+            user_claims=returning({"acr": "urn:example:mfa", "auth_time": 1})
+        )
+        auth_time = setup.now_seconds()
+        response = await setup.authorize(
+            {"acr_values": "urn:example:mfa"},
+            signed_in(AuthenticationContext(auth_time=auth_time, acr="urn:example:pwd")),
+        )
+        claims = await setup.id_token_claims(response)
+        assert claims["acr"] == "urn:example:pwd"
+        assert claims["auth_time"] == auth_time
+
+    async def test_leaves_acr_and_auth_time_out_when_the_login_reported_neither(self) -> None:
+        setup = await create_server(
+            user_claims=returning({"acr": "urn:example:mfa", "auth_time": 1})
+        )
+        response = await setup.authorize({"acr_values": "urn:example:mfa"}, signed_in())
+        claims = await setup.id_token_claims(response)
+        assert "acr" not in claims
+        assert "auth_time" not in claims
+
+
+OIDC_CONFIGURATION = "/.well-known/openid-configuration"
+
 
 class TestDiscovery:
-    async def metadata(self, setup: Setup) -> Any:
-        response = await setup.server.handle_metadata_request(
-            get_request(f"{ISSUER}/.well-known/oauth-authorization-server")
-        )
+    async def metadata(self, setup: Setup, path: str = OIDC_CONFIGURATION) -> Any:
+        request = get_request(f"{ISSUER}{path}")
+        if path == OIDC_CONFIGURATION:
+            response = await setup.server.handle_oidc_metadata_request(request)
+        else:
+            response = await setup.server.handle_metadata_request(request)
         assert response.status == 200
         return body_of(response)
 
-    async def test_advertises_the_enforced_prompt_values_and_no_acr_values(self) -> None:
-        document = await self.metadata(await create_server())
+    @pytest.mark.parametrize(
+        "path", [OIDC_CONFIGURATION, "/.well-known/oauth-authorization-server"]
+    )
+    async def test_advertises_the_enforced_prompt_values_and_no_acr_values(self, path: str) -> None:
+        document = await self.metadata(await create_server(), path)
         assert document["prompt_values_supported"] == ["none", "login", "consent"]
         assert "acr_values_supported" not in document
         assert document["authorization_response_iss_parameter_supported"] is True
 
-    async def test_advertises_configured_prompt_values(self) -> None:
-        setup = await create_server(prompt_values_supported=("none", "login", "consent", "create"))
+    async def test_advertises_configured_prompt_and_acr_values(self) -> None:
+        setup = await create_server(
+            prompt_values_supported=("none", "login", "consent", "create"),
+            acr_values_supported=("urn:example:pwd", "urn:example:mfa"),
+        )
         document = await self.metadata(setup)
         assert document["prompt_values_supported"] == ["none", "login", "consent", "create"]
+        assert document["acr_values_supported"] == ["urn:example:pwd", "urn:example:mfa"]
 
     async def test_advertises_no_prompt_values_without_an_authorization_endpoint(self) -> None:
-        setup = await create_server(grants=AuthorizationServerGrants())
+        setup = await create_server(
+            grants=AuthorizationServerGrants(), acr_values_supported=("urn:example:pwd",)
+        )
         document = await self.metadata(setup)
         assert "prompt_values_supported" not in document
+        assert "acr_values_supported" not in document
+
+    @pytest.mark.parametrize("entry", ["", "two words", "café"])
+    async def test_refuses_a_malformed_acr_value(self, entry: str) -> None:
+        with pytest.raises(TypeError):
+            await create_server(acr_values_supported=(entry,))
 
 
 NOW = datetime.fromtimestamp(1_700_000_000, UTC)

@@ -4,8 +4,8 @@ The service protocols an authorization server is built from are here, with
 redirect URI registration and matching, the resource server's token readers
 (JWT access tokens against a JWKS, introspection, or both), DPoP proof
 verification and the :class:`ResourceServer`, and the
-:class:`AuthorizationServer` with its grants. OpenID Connect (ID tokens,
-JWKS, UserInfo and end session) follows in a later release.
+:class:`AuthorizationServer` with its grants and OpenID Connect (signing
+keys, ID tokens, JWKS, UserInfo and RP-initiated end session).
 :mod:`udibo.oauth2.server.public_suffix` holds the
 bundled Public Suffix List, kept separate so a server that never accepts
 wildcard redirect URIs does not load it.
@@ -26,7 +26,11 @@ from udibo.oauth2.server.authorization_server import (
     AuthorizeAuthenticationRequest,
     ConsentDecision,
     DeviceAuthorizationInitiator,
+    EndSession,
+    EndSessionContext,
+    EndSessionResult,
     HandleConsent,
+    OidcUserClaims,
     ResolvedEndpoints,
     RotatedOutRevocationEvent,
 )
@@ -242,6 +246,9 @@ __all__ = [
     "DpopProof",
     "DpopProofTarget",
     "DpopReplayStore",
+    "EndSession",
+    "EndSessionContext",
+    "EndSessionResult",
     "Form",
     "GenerateTokenRequest",
     "Grant",
@@ -255,6 +262,7 @@ __all__ = [
     "JwtAccessTokenClaims",
     "LocalAuthServerTransport",
     "MemoryDpopReplayStore",
+    "OidcUserClaims",
     "PasswordGrant",
     "PresentedClientCredentials",
     "RedirectUriPatternRule",

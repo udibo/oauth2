@@ -10,7 +10,12 @@ import pytest
 from udibo.oauth2 import Client, User
 from udibo.oauth2.asgi import Message
 from udibo.oauth2.http import Request, Response
-from udibo.oauth2.server import AuthorizeAuthenticationRequest
+from udibo.oauth2.server import (
+    AuthorizeAuthenticationRequest,
+    EndSessionResult,
+    StaticSigningKeyProvider,
+    generate_signing_key,
+)
 
 from ._server_fixtures import basic_auth_header, create_test_server
 
@@ -159,6 +164,37 @@ async def test_oidc_endpoints_answer_not_found_until_enabled() -> None:
         exchange = await call(app, http_scope("GET", path))
         assert exchange.status == 404
         assert exchange.json()["error"] == "not_found"
+
+
+async def test_routes_jwks_userinfo_and_end_session_once_enabled() -> None:
+    key = generate_signing_key()
+    ended: list[object] = []
+
+    def end_session(context: object) -> EndSessionResult:
+        ended.append(context)
+        return EndSessionResult(fallback="/bye")
+
+    app = await app_with_client(
+        signing_keys=StaticSigningKeyProvider([key]), end_session=end_session
+    )
+    jwks = await call(app, http_scope("GET", "/jwks"))
+    assert jwks.status == 200
+    assert jwks.json() == {"keys": [dict(key.public_jwk)]}
+    configuration = await call(app, http_scope("GET", "/.well-known/openid-configuration"))
+    assert configuration.json()["end_session_endpoint"] == "https://auth.example.com/end_session"
+    userinfo = await call(app, http_scope("POST", "/userinfo"))
+    assert userinfo.status == 401
+    assert userinfo.headers["www-authenticate"].startswith("Bearer ")
+    logout = await call(app, http_scope("GET", "/end_session"))
+    assert logout.status == 302
+    assert logout.headers["location"] == "/bye"
+    assert len(ended) == 1
+    assert (await call(app, http_scope("PUT", "/userinfo"))).headers["allow"] == "GET, POST, HEAD"
+
+
+async def test_end_session_answers_404_without_the_callback() -> None:
+    app = await app_with_client()
+    assert (await call(app, http_scope("GET", "/end_session"))).status == 404
 
 
 async def test_a_body_past_the_limit_is_an_oauth2_413() -> None:
