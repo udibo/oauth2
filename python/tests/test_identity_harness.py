@@ -123,7 +123,7 @@ async def test_control_api() -> None:
             client, call, {"op": "sign_in", "args": {"identifier": "ada", "password": "wrong"}}
         )
         assert answer["ok"] == {"user_id": None}
-        assert answer["waited_ms"] == 250
+        assert 0 < answer["waited_ms"] <= 250  # the floor less the time the check took
         assert answer["events"][0]["type"] == "sign_in.failed"
         assert (await _post(client, call, {"op": "nope", "args": {}}))[0] == 404
         assert (await _post(client, call, {"op": "sign_in", "args": {"identifier": "ada"}}))[
