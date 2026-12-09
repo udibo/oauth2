@@ -161,6 +161,7 @@ async def request_from_asgi(
                 for name, value in scope.get("headers", ())
             ),
             body=body,
+            extensions={"asgi.scope": scope},
         )
     except ValueError as error:
         raise MalformedRequestError(str(error)) from error

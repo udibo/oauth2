@@ -353,6 +353,7 @@ def test_fails_a_code_exchange_that_leaves_the_barrier_unwired(pytester: pytest.
         """,
         [
             "test_refuses_a_second_exchange_while_the_first_is_held",
+            "test_leaves_no_live_token_when_a_replay_lands_during_the_exchange",
             "test_does_not_hold_another_codes_exchange",
             "test_rolls_the_claim_back_when_the_insert_fails",
         ],
@@ -379,7 +380,10 @@ def test_fails_a_code_exchange_whose_claim_survives_a_failed_insert(
             async def make_services(self, barriers):
                 return services(Broken, barriers)
         """,
-        ["test_rolls_the_claim_back_when_the_insert_fails"],
+        [
+            "test_leaves_no_live_token_when_a_replay_lands_during_the_exchange",
+            "test_rolls_the_claim_back_when_the_insert_fails",
+        ],
         _CODE_EXCHANGE_PRELUDE,
     )
 
@@ -404,7 +408,10 @@ def test_fails_a_code_exchange_that_reads_then_claims(pytester: pytest.Pytester)
             async def make_services(self, barriers):
                 return services(Broken, barriers)
         """,
-        ["test_concurrent_exchanges_give_one_token"],
+        [
+            "test_concurrent_exchanges_give_one_token",
+            "test_leaves_no_live_token_when_a_replay_lands_during_the_exchange",
+        ],
         _CODE_EXCHANGE_PRELUDE,
     )
 
@@ -493,6 +500,7 @@ def test_fails_a_rotation_that_commits_into_a_family_revoked_while_held(
             "test_family_revoked_during_a_rotation",
             "test_code_replayed_during_a_rotation",
             "test_users_tokens_revoked_during_a_rotation",
+            "test_answers_a_replay_during_a_held_rotation_without_revoking_the_family",
             "test_rolls_the_claim_back_when_the_insert_fails",
         ],
     )
@@ -717,6 +725,8 @@ def test_fails_a_code_exchange_that_drops_the_verifier(pytester: pytest.Pytester
         [
             "test_revokes_for_the_saved_verifier",
             "test_keeps_the_verifier_so_revoke_code_checks_it",
+            "test_revokes_the_exchanged_token_when_its_own_client_replays_the_code",
+            "test_leaves_no_live_token_when_a_replay_lands_during_the_exchange",
         ],
     )
 
@@ -761,7 +771,10 @@ def test_fails_a_rotation_that_checks_its_parent_without_a_family_lock(
             async def make_services(self, barriers):
                 return services(Unlocked, barriers)
         """,
-        ["test_refuses_a_second_rotation_while_the_first_is_held"],
+        [
+            "test_refuses_a_second_rotation_while_the_first_is_held",
+            "test_answers_a_replay_during_a_held_rotation_without_revoking_the_family",
+        ],
         _ROTATION_PRELUDE,
     )
 
@@ -786,6 +799,7 @@ def test_fails_a_rotation_that_leaves_the_barrier_unwired(pytester: pytest.Pytes
             "test_code_replayed_during_a_rotation",
             "test_users_tokens_revoked_during_a_rotation",
             "test_refuses_a_second_rotation_while_the_first_is_held",
+            "test_answers_a_replay_during_a_held_rotation_without_revoking_the_family",
             "test_does_not_hold_another_familys_rotation",
             "test_rolls_the_claim_back_when_the_insert_fails",
         ],

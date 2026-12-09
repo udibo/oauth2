@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Final, TypeAlias, cast
+from typing import Any, Final, TypeAlias, cast
 
 __all__ = ["Headers", "HeadersInput", "Request", "Response", "normalize_headers"]
 
@@ -85,6 +85,12 @@ class Request(_HeaderAccess):
     url: str
     headers: Headers = ()
     body: bytes = field(default=b"", repr=False)
+    extensions: Mapping[str, Any] = field(default_factory=dict[str, Any], repr=False, compare=False)
+    """What the server adapter passes along, unread by this package.
+
+    ``request_from_asgi`` sets ``"asgi.scope"`` to the ASGI scope, so callbacks
+    such as ``authenticate_user`` can read session or framework state.
+    """
 
     def __post_init__(self) -> None:
         """Check the method and normalize the headers and body.
