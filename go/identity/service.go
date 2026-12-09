@@ -206,10 +206,14 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 				ok, err = s.verifyCurrent(ctx, id, password)
 				if ok && s.o.Lockout != nil {
 					status, lockErr := s.o.Lockout.Status(ctx, id)
-					if lockErr == nil && status.Locked {
-						s.emit(ctx, IdentityEvent{Kind: "sign_in.locked", Identifier: identifier, UserID: id, Enforced: !s.o.LogOnly})
+					locked := lockErr == nil && status.Locked
+					if locked && s.o.LogOnly {
+						s.emit(ctx, IdentityEvent{Kind: "sign_in.locked", Identifier: identifier, UserID: id})
 					}
-					ok, err = !status.Locked || s.o.LogOnly, lockErr
+					if locked && !s.o.LogOnly {
+						failure = IdentityEvent{Kind: "sign_in.locked", Identifier: identifier, UserID: id, Enforced: true}
+					}
+					ok, err = !locked || s.o.LogOnly, lockErr
 				}
 			}
 		}
