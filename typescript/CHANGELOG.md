@@ -1,3 +1,9 @@
+## [0.116.1](https://github.com/udibo/oauth2/compare/0.116.0...0.116.1) (2026-12-09)
+
+### Bug Fixes
+
+* **identity:** an empty sign-in identifier names no account ([#892](https://github.com/udibo/oauth2/issues/892)) ([12c3ff6](https://github.com/udibo/oauth2/commit/12c3ff6961dc99f9aa8dd38cba5a93a72db88f17))
+
 ## [0.116.0](https://github.com/udibo/oauth2/compare/0.115.0...0.116.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
