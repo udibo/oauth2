@@ -89,6 +89,7 @@ public final class AuthorizationServer<
   private final Map<String, Grant<C, U, ? super S>> grants;
   private final Clock clock;
   private final String realm;
+  private final String rawRealm;
   private final @Nullable List<String> scopesSupported;
   private final @Nullable List<String> claimsSupported;
   private final String discoveryCacheControl;
@@ -112,6 +113,7 @@ public final class AuthorizationServer<
     this.grants = Collections.unmodifiableMap(byType);
     this.clock = b.clock;
     this.realm = b.realm.replace("\\", "\\\\").replace("\"", "\\\"");
+    this.rawRealm = b.realm;
     this.scopesSupported = b.scopesSupported;
     this.claimsSupported = b.claimsSupported;
     this.discoveryCacheControl = b.discoveryCacheControl;
@@ -1311,6 +1313,10 @@ public final class AuthorizationServer<
       if (jwks != null) {
         metadata.put("jwks_uri", jwks);
       }
+      String userinfo = endpoints.get(AuthorizationServerEndpoint.USERINFO);
+      if (userinfo != null) {
+        metadata.put("userinfo_endpoint", userinfo);
+      }
       metadata.put(
           "id_token_signing_alg_values_supported",
           keys.signingAlgorithms().stream().map(SigningAlgorithm::value).toList());
@@ -1387,6 +1393,68 @@ public final class AuthorizationServer<
           200,
           HttpHeaders.of("Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "public, max-age=300"),
           Json.write(Map.of("keys", keys.publicJwks())).getBytes(StandardCharsets.UTF_8));
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return errorResponse(OAuth2Exception.from(e), HttpHeaders.EMPTY);
+    }
+  }
+
+  /**
+   * Handles an OpenID Connect UserInfo request ({@code GET} or {@code POST /userinfo}): validates
+   * the bearer token, which must carry the {@code openid} scope and a user, and answers {@code sub}
+   * plus the configured {@link Builder#userClaims}, with {@code act} for a delegated token.
+   *
+   * <p>Failures follow RFC 6750 §3.1, which OpenID Connect Core §5.3.3 defers to: a missing,
+   * malformed or expired token is a 401 ({@code invalid_token}, left out of the challenge when no
+   * credential was presented), while a valid token without the {@code openid} scope is a 403 {@code
+   * insufficient_scope} whose challenge names {@code scope="openid"}.
+   *
+   * @param request the request
+   * @return the claims response, or the error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public HttpResponse handleUserInfoRequest(HttpRequest request) throws InterruptedException {
+    try {
+      AuthorizationServerContext<S> context = authorizationContext(request);
+      S services = context.services();
+      ResourceServer<C, U> resourceServer =
+          ResourceServer.<C, U>builder(token -> services.tokenService().getToken(token))
+              .realm(rawRealm)
+              .clock(clock)
+              .build();
+      Token<C, U> token = resourceServer.authenticate(request, Scope.of("openid"));
+      U user = token.user();
+      if (user == null) {
+        throw OAuth2Exception.builder(ErrorCode.Standard.INVALID_TOKEN)
+            .description("access token has no resource owner")
+            .header(
+                "WWW-Authenticate",
+                resourceServer.challenge(
+                    ErrorCode.Standard.INVALID_TOKEN, "access token has no resource owner", ""))
+            .build();
+      }
+      Map<String, @Nullable Object> claims = new LinkedHashMap<>();
+      UserClaims<C, U> extra = userClaims;
+      if (extra != null) {
+        extra
+            .claims(user, token.scope(), token.client(), token.authenticationContext())
+            .forEach((name, value) -> {
+              if (value != null) {
+                claims.put(name, value);
+              }
+            });
+      }
+      claims.put("sub", Client.subject(token.client(), user));
+      claims.remove("act");
+      ActorClaim actor = token.actor();
+      if (actor != null) {
+        claims.put("act", Claims.actorJson(actor));
+      }
+      return HttpResponse.of(
+          200,
+          HttpHeaders.of("Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "no-store"),
+          Json.write(claims).getBytes(StandardCharsets.UTF_8));
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {

@@ -296,7 +296,7 @@ class OidcIdTokenTest {
     assertEquals(List.of("ES256", "RS256"), metadata.get("id_token_signing_alg_values_supported"));
     assertEquals(List.of("public"), metadata.get("subject_types_supported"));
     assertFalse(metadata.containsKey("acr_values_supported"), "no authorization code grant");
-    assertFalse(metadata.containsKey("userinfo_endpoint"));
+    assertEquals(ISSUER + "/userinfo", metadata.get("userinfo_endpoint"));
     assertEquals(
         ISSUER + "/jwks", server.resolveEndpoints(get("/")).get(AuthorizationServerEndpoint.JWKS));
 
@@ -326,5 +326,85 @@ class OidcIdTokenTest {
     builder().requireOidc(false).build();
     assertThrows(
         IllegalArgumentException.class, () -> builder().acrValuesSupported(List.of("")).build());
+  }
+
+  private HttpRequest userinfo(@Nullable String token) {
+    HttpRequest.Builder b = HttpRequest.builder("GET", URI.create(ISSUER + "/userinfo"));
+    if (token != null) {
+      b.header("authorization", "Bearer " + token);
+    }
+    return b.build();
+  }
+
+  private String saved(@Nullable Person user, Scope scope, @Nullable ActorClaim actor) {
+    String value = java.util.UUID.randomUUID().toString();
+    store.save(
+        Token.<App, Person>builder(Secret.of(value), CLIENT)
+            .user(user)
+            .scope(scope)
+            .actor(actor)
+            .accessTokenExpiresAt(clock.instant().plus(Duration.ofHours(1)))
+            .build());
+    return value;
+  }
+
+  @Test
+  void answersUserInfoForAnOpenidToken() throws Exception {
+    AuthorizationServer<App, Person, Services> server =
+        builder()
+            .signingKeys(new StaticSigningKeyProvider(List.of(ES)))
+            .userClaims((user, scope, client, event) -> {
+              assertEquals(CLIENT, client);
+              return Map.of("name", "Alice", "sub", "forged", "act", "forged");
+            })
+            .build();
+    HttpResponse response =
+        server.handleUserInfoRequest(userinfo(saved(USER, Scope.of("openid", "profile"), null)));
+    assertEquals(200, response.status(), response.bodyText());
+    assertEquals("no-store", response.headers().first("cache-control").orElse(null));
+    assertEquals(Map.of("name", "Alice", "sub", "u1"), json(response));
+
+    String delegated = saved(USER, Scope.of("openid"), new ActorClaim("agent", "agent-app", null));
+    assertEquals(
+        Map.of("sub", "agent", "client_id", "agent-app"),
+        json(server.handleUserInfoRequest(userinfo(delegated))).get("act"));
+
+    HttpRequest form =
+        HttpRequest.builder("POST", URI.create(ISSUER + "/userinfo"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body("access_token=" + saved(USER, Scope.of("openid"), null))
+            .build();
+    assertEquals(200, server.handleUserInfoRequest(form).status());
+  }
+
+  @Test
+  void refusesUserInfoPerRfc6750() throws Exception {
+    AuthorizationServer<App, Person, Services> server = builder().build();
+    HttpResponse scopeless =
+        server.handleUserInfoRequest(userinfo(saved(USER, Scope.of("profile"), null)));
+    assertEquals(403, scopeless.status());
+    assertEquals("insufficient_scope", json(scopeless).get("error"));
+    assertTrue(
+        scopeless.headers().first("www-authenticate").orElse("").contains("scope=\"openid\""));
+
+    HttpResponse anonymous = server.handleUserInfoRequest(userinfo(null));
+    assertEquals(401, anonymous.status());
+    assertEquals(
+        "Bearer realm=\"Service\"", anonymous.headers().first("www-authenticate").orElse(null));
+
+    HttpResponse unknown = server.handleUserInfoRequest(userinfo("nope"));
+    assertEquals(401, unknown.status());
+    assertEquals("invalid_token", json(unknown).get("error"));
+
+    HttpResponse machine =
+        server.handleUserInfoRequest(userinfo(saved(null, Scope.of("openid"), null)));
+    assertEquals(401, machine.status());
+    assertEquals("invalid_token", json(machine).get("error"));
+    assertTrue(
+        machine.headers().first("www-authenticate").orElse("").contains("error=\"invalid_token\""));
+
+    String expiring = saved(USER, Scope.of("openid"), null);
+    clock.advance(Duration.ofHours(2));
+    assertEquals(401, server.handleUserInfoRequest(userinfo(expiring)).status());
   }
 }
