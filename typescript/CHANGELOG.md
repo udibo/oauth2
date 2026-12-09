@@ -1,3 +1,21 @@
+## [0.117.0](https://github.com/udibo/oauth2/compare/0.116.1...0.117.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** External sign-in connectors previously accepted ID tokens
+from the token endpoint without a signature check; they now verify them
+against the provider's JWKS, and a provider whose discovery document has no
+jwks_uri fails with configuration. A UserInfo address is now unverified
+unless UserInfo itself says email_verified: true, and a UserInfo response for
+another subject refuses the sign-in.
+
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Bug Fixes
+
+* **identity:** verify external ID token signatures and align claim checks ([#923](https://github.com/udibo/oauth2/issues/923)) ([e577237](https://github.com/udibo/oauth2/commit/e577237882df009c3cd6f881911ef815801cdc34))
+
 ## [0.116.1](https://github.com/udibo/oauth2/compare/0.116.0...0.116.1) (2026-12-09)
 
 ### Bug Fixes
