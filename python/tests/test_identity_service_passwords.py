@@ -63,12 +63,28 @@ class FakeHashVerifier:
 
 
 class TrackedStore(MemoryUserStore):
-    """Counts compare-and-set writes and the ones that won."""
+    """Counts compare-and-set writes and the ones that won.
 
-    def __init__(self) -> None:
+    With ``overlap``, a sign-in that reads the legacy credential waits until
+    that many have read it, so they all read before any replaces it.
+    """
+
+    def __init__(self, *, overlap: int = 0) -> None:
         super().__init__()
         self.replace_calls = 0
         self.replace_wins = 0
+        self._overlap = overlap
+        self._legacy_reads = 0
+        self._all_read = asyncio.Event()
+
+    async def get_legacy_credential(self, user_id: str, /) -> str | None:
+        legacy = await super().get_legacy_credential(user_id)
+        if self._overlap:
+            self._legacy_reads += 1
+            if self._legacy_reads >= self._overlap:
+                self._all_read.set()
+            await asyncio.wait_for(self._all_read.wait(), timeout=5)
+        return legacy
 
     async def replace_credential(
         self,
@@ -409,7 +425,7 @@ async def test_signs_in_without_password_upgraded_when_the_upgrade_persist_fails
 
 
 async def test_signs_in_both_overlapping_imported_sign_ins_and_upgrades_once() -> None:
-    store = TrackedStore()
+    store = TrackedStore(overlap=2)
     user_id = store.import_user("dev@b.co", "fakebcrypt$s3cret-pw")
     events: list[IdentityEvent] = []
     lockout = CountingLockout()
