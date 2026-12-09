@@ -75,6 +75,31 @@ public final class Jws {
    */
   public static Optional<Verified> verify(
       String token, Jwk.JwsKey key, Instant now, Duration skew) {
+    Optional<Verified> verified = verifySignature(token, key);
+    if (verified.isEmpty()) {
+      return verified;
+    }
+    Map<String, @Nullable Object> payload = verified.get().payload();
+    Object expValue = payload.get("exp");
+    Presence<Object> exp;
+    if (expValue != null) {
+      exp = Presence.of(expValue);
+    } else if (payload.containsKey("exp")) {
+      exp = Presence.ofNull();
+    } else {
+      exp = Presence.absent();
+    }
+    return Expiry.isJwtExpired(exp, false, now, skew) ? Optional.empty() : verified;
+  }
+
+  /**
+   * Verifies a compact JWS as {@link #verify} does, without looking at {@code exp}.
+   *
+   * @param token the compact JWS
+   * @param key a public key from {@link Jwk#importPublic(Map)}
+   * @return the header and payload, or empty when any check fails
+   */
+  public static Optional<Verified> verifySignature(String token, Jwk.JwsKey key) {
     String[] parts = token.split("\\.", -1);
     if (parts.length != 3 || !(key.key() instanceof PublicKey publicKey)) {
       return Optional.empty();
@@ -101,18 +126,6 @@ public final class Jws {
         return Optional.empty();
       }
       Map<String, @Nullable Object> payload = Json.parseObject(Base64Url.decodeStrict(parts[1]));
-      Object expValue = payload.get("exp");
-      Presence<Object> exp;
-      if (expValue != null) {
-        exp = Presence.of(expValue);
-      } else if (payload.containsKey("exp")) {
-        exp = Presence.ofNull();
-      } else {
-        exp = Presence.absent();
-      }
-      if (Expiry.isJwtExpired(exp, false, now, skew)) {
-        return Optional.empty();
-      }
       return Optional.of(new Verified(header, payload));
     } catch (IllegalArgumentException | GeneralSecurityException e) {
       return Optional.empty();

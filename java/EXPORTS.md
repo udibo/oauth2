@@ -144,26 +144,26 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `checkClientTokenSizes` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `CheckClientTokenSizesOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
 | `ClientTokenSizes` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `jwtTokenGenerator` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `JwtTokenGeneratorOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `jwtTokenGenerator` | JwtTokenGenerator.builder(SigningKeyProvider, String issuer) | Available |
+| `JwtTokenGeneratorOptions` | JwtTokenGenerator.Builder audience, lifetime (Duration), maxTokenBytes, noMaxTokenBytes, clock and userClaims (UserClaims) | Available |
+| `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | JwtTokenGenerator.DEFAULT_MAX_ACCESS_TOKEN_BYTES | Available |
 | `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `exportSigningKeyJwk` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GenerateSigningKeyOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `generateSigningKey` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `importSigningKeyJwk` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RotatingSigningKeyProvider` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RotatingSigningKeyProviderOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `SIGNING_ALGORITHMS` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `SigningAlgorithm` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `SigningKey` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `SigningKeyProvider` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `signJwt` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `StaticSigningKeyProvider` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `JwtAccessTokenClient` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `exportSigningKeyJwk` | SigningKey.exportJwk() (returns the private JWK JSON as a Secret) | Available |
+| `GenerateSigningKeyOptions` | SigningKey.generate(SigningAlgorithm) | Available |
+| `generateSigningKey` | SigningKey.generate(SigningAlgorithm) | Available |
+| `importSigningKeyJwk` | SigningKey.fromJwk(Secret) and fromJwk(Map) | Available |
+| `RotatingSigningKeyProvider` | RotatingSigningKeyProvider | Available |
+| `RotatingSigningKeyProviderOptions` | RotatingSigningKeyProvider(List current, List previous) | Available |
+| `SIGNING_ALGORITHMS` | SigningAlgorithm.values() | Available |
+| `SigningAlgorithm` | SigningAlgorithm (enum; value() is the JOSE name, fromValue parses it) | Available |
+| `SigningKey` | SigningKey (final class; toString names kid and alg only) | Available |
+| `SigningKeyProvider` | SigningKeyProvider (interface; signingKey(@Nullable SigningAlgorithm) and publicJwks() throw Exception) | Available |
+| `signJwt` | SigningKey.signJwt(Map payload, Map header) | Available |
+| `StaticSigningKeyProvider` | StaticSigningKeyProvider | Available |
+| `JwtAccessTokenClient` | Client.id(), accessTokenFormat() and accessTokenSignedResponseAlg() | Available |
 | `TokenSize` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `verifyJwt` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `VerifyJwtOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `verifyJwt` | SigningKey.verifyJwt(String, Map) and verifyJwt(String, Map, Clock, boolean ignoreExpiration) (Optional) | Available |
+| `VerifyJwtOptions` | SigningKey.verifyJwt(String, Map, Clock, boolean ignoreExpiration) | Available |
 | `RefreshTokenGrant` | RefreshTokenGrant | Available |
 | `RefreshTokenGrantOptions` | RefreshTokenGrant.Builder (clock, onTokenReuse, replayGrace as a Duration, resourceIndicators) | Available |
 | `RefreshTokenGrantServices` | RefreshTokenGrantServices (GrantServices with a RefreshTokenStore) | Available |
