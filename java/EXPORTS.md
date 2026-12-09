@@ -428,7 +428,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `LockoutStore` | identity.LockoutStore (interface; lock(userId, failures, lockedUntil, now) answers the end in force or null) | Available |
 | `MemoryLockoutStore` | testing.MemoryLockoutStore (udibo-oauth2-testing) | Available |
 | `MemoryLockoutStoreOptions` | the MemoryLockoutStore(Duration ttl, int maxEntries, Clock clock) constructor | Available |
-| `IdentityEvent` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `IdentityEvent` | identity.IdentityEvent (sealed interface of records; type() is the TypeScript name, retryAfter a Duration) | Available |
 | `IdentityEventHook` | identity.IdentityEventHook (interface; a throw is logged by class name) | Available |
 | `SignInCodeFailureReason` | identity.SignInCodeFailureReason (enum) | Available |
 | `SignInFailureReason` | identity.SignInFailureReason (enum) | Available |
@@ -551,34 +551,34 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
 | `DEFAULT_PASSKEY_ALGORITHMS` | identity.PasskeyAlgorithm.DEFAULTS | Available |
-| `FinishPasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `FinishPasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `FinishPasskeyAuthenticationOptions` | the PasskeyService.finishAuthentication arguments (relyingParty, ceremonyId, response[, identity.FinishPasskeyAuthentication record: userId, rateLimitKey]) | Available |
+| `FinishPasskeyRegistrationOptions` | the PasskeyService.finishRegistration arguments (relyingParty, ceremonyId, userId, response[, name]) | Available |
 | `MemoryPasskeyChallengeStore` | testing.MemoryPasskeyChallengeStore (udibo-oauth2-testing; optional java.time.Clock) | Available |
 | `MemoryPasskeyStore` | testing.MemoryPasskeyStore (udibo-oauth2-testing) | Available |
 | `Passkey` | identity.Passkey (final class; Passkey.builder(credentialId, userId, rpId, publicKey, createdAt), toBuilder()) | Available |
-| `PASSKEY_AMR` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `PASSKEY_AMR` | identity.PasskeyService.AMR | Available |
 | `PasskeyAddResult` | identity.PasskeyAddResult (enum) | Available |
 | `PasskeyAlgorithm` | identity.PasskeyAlgorithm (enum; value() is the COSE name, coseId(), fromCoseId(id)) | Available |
-| `PasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyAuthenticationResponse` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyCeremony` | identity.PasskeyCeremony (enum) | Available |
+| `PasskeyAuthenticationOptions` | identity.PasskeyAuthenticationOptions (record; toJson() is the W3C JSON form) | Available |
+| `PasskeyAuthenticationResponse` | identity.PasskeyAuthenticationResponse (record; fromJson(json); userHandle is sealed: ABSENT, NULL, Present) | Available |
+| `PasskeyCeremony` | identity.PasskeyCeremony<O> (record: ceremonyId, options) | Available |
 | `PasskeyChallenge` | identity.PasskeyChallenge (record) | Available |
 | `PasskeyChallengeStore` | identity.PasskeyChallengeStore (interface; take answers Optional) | Available |
-| `PasskeyRegistration` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRegistrationFailureReason` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRegistrationResponse` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRelyingParty` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyService` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyServiceOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `PasskeyRegistration` | identity.PasskeyRegistration (sealed: Registered, Failed) | Available |
+| `PasskeyRegistrationFailureReason` | identity.PasskeyRegistrationFailureReason (enum; value() is the TypeScript string) | Available |
+| `PasskeyRegistrationOptions` | identity.PasskeyRegistrationOptions (record; toJson() is the W3C JSON form) | Available |
+| `PasskeyRegistrationResponse` | identity.PasskeyRegistrationResponse (record; fromJson(json)) | Available |
+| `PasskeyRelyingParty` | identity.PasskeyRelyingParty (record; of(id, name, origins), withTopOrigins(list)) | Available |
+| `PasskeyService` | identity.PasskeyService (PasskeyService.builder(store, challenges)...build()) | Available |
+| `PasskeyServiceOptions` | identity.PasskeyService.Builder | Available |
 | `PasskeyStore` | identity.PasskeyStore (interface; findPasskey answers Optional) | Available |
 | `PasskeyUse` | identity.PasskeyUse (record) | Available |
-| `PasskeyUser` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyUserVerification` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyVerification` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyVerifyFailureReason` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `StartPasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `StartPasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `PasskeyUser` | identity.PasskeyUser (record; of(id, name)) | Available |
+| `PasskeyUserVerification` | identity.PasskeyUserVerification (enum) | Available |
+| `PasskeyVerification` | identity.PasskeyVerification (sealed: Verified, Failed) | Available |
+| `PasskeyVerifyFailureReason` | identity.PasskeyVerifyFailureReason (enum; value() is the TypeScript string) | Available |
+| `StartPasskeyAuthenticationOptions` | the PasskeyService.startAuthentication arguments (relyingParty[, userId]) | Available |
+| `StartPasskeyRegistrationOptions` | the PasskeyService.startRegistration arguments (relyingParty, user) | Available |
 
 ## `@udibo/oauth2/identity/migration`
 

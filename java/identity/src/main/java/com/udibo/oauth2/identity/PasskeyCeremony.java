@@ -1,24 +1,20 @@
 package com.udibo.oauth2.identity;
 
-/** Which ceremony issued a challenge; a challenge never crosses ceremonies. */
-public enum PasskeyCeremony {
-  /** A registration ceremony. */
-  REGISTRATION("registration"),
-  /** A sign-in ceremony. */
-  AUTHENTICATION("authentication");
+import java.util.Objects;
 
-  private final String value;
-
-  PasskeyCeremony(String value) {
-    this.value = value;
-  }
-
-  /**
-   * The wire name.
-   *
-   * @return {@code registration} or {@code authentication}
-   */
-  public String value() {
-    return value;
+/**
+ * A started ceremony: send {@link #options()} to the browser and keep {@link #ceremonyId()}.
+ *
+ * @param ceremonyId the key the challenge is stored under. Bind it to the browser that started the
+ *     ceremony (an HttpOnly cookie, a server session) and pass it back to the matching {@code
+ *     finish*} call
+ * @param options what the browser needs for {@code navigator.credentials}
+ * @param <O> the options type
+ */
+public record PasskeyCeremony<O>(String ceremonyId, O options) {
+  /** Checks the fields. */
+  public PasskeyCeremony {
+    Objects.requireNonNull(ceremonyId, "ceremonyId");
+    Objects.requireNonNull(options, "options");
   }
 }
