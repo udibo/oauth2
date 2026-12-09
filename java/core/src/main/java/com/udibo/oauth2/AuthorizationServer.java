@@ -940,6 +940,71 @@ public final class AuthorizationServer<
   }
 
   /**
+   * Handles a device authorization request ({@code POST /device_authorization}, RFC 8628 section
+   * 3.1): authenticates the client, starts a device authorization with the registered {@link
+   * DeviceAuthorizationGrant}, and answers its device code, user code, verification URI, lifetime
+   * and polling interval.
+   *
+   * <p>Without a device authorization grant registered under {@code
+   * urn:ietf:params:oauth:grant-type:device_code}, or without a {@code verificationUri} on the
+   * resolved context, the endpoint answers 500 {@code server_error}. A wrong method or content
+   * type, or a repeated {@code scope}, {@code client_id} or {@code client_secret}, is {@code
+   * invalid_request}, refused before the context is resolved; a client not registered for the
+   * device code grant is {@code unauthorized_client}; a scope outside the supported scopes is
+   * {@code invalid_scope}.
+   *
+   * @param request the request
+   * @return the device authorization response, or the error response
+   * @throws InterruptedException when the thread is interrupted
+   */
+  @SuppressWarnings("unchecked") // the device grant's services type was checked at registration
+  public HttpResponse handleDeviceAuthorizationRequest(HttpRequest request)
+      throws InterruptedException {
+    try {
+      ClientRequest<C, S> begun =
+          beginClientRequest(request, List.of("scope"), GrantType.Standard.DEVICE_CODE.value());
+      if (!(grants.get(GrantType.Standard.DEVICE_CODE.value())
+          instanceof DeviceAuthorizationGrant<?, ?> registered)) {
+        throw OAuth2Exception.of(
+            ErrorCode.Standard.SERVER_ERROR, "device authorization grant not configured");
+      }
+      DeviceAuthorizationGrant<C, U> grant = (DeviceAuthorizationGrant<C, U>) registered;
+      AuthorizationServerContext<S> context = begun.context();
+      Scope scope = Grants.parseScope(begun.body().first("scope"));
+      assertScopeSupported(scope, context);
+      String verificationUri = context.verificationUri();
+      if (verificationUri == null) {
+        throw OAuth2Exception.of(
+            ErrorCode.Standard.SERVER_ERROR,
+            "verificationUri must be configured for the device authorization endpoint (RFC 8628)");
+      }
+      DeviceAuthorizationGrantServices<C, U> services =
+          (DeviceAuthorizationGrantServices<C, U>) context.services();
+      DeviceAuthorization<C, U> authorization =
+          grant.initiateDeviceAuthorization(
+              begun.client().client(), services.deviceAuthorizationService(), scope);
+      Map<String, Object> response = new LinkedHashMap<>();
+      response.put("device_code", authorization.deviceCode().expose());
+      response.put("user_code", authorization.userCode().expose());
+      response.put("verification_uri", verificationUri);
+      response.put(
+          "expires_in",
+          Math.floorDiv(
+              authorization.expiresAt().toEpochMilli() - clock.instant().toEpochMilli(), 1000L));
+      response.put("interval", authorization.interval().toSeconds());
+      return HttpResponse.of(
+          200,
+          HttpHeaders.of(
+              "Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "no-store", "Pragma", "no-cache"),
+          Json.write(response).getBytes(StandardCharsets.UTF_8));
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return clientAuthErrorResponse(request, OAuth2Exception.from(e));
+    }
+  }
+
+  /**
    * A client-authenticated request's parts.
    *
    * @param context the request's context
@@ -950,6 +1015,12 @@ public final class AuthorizationServer<
       AuthorizationServerContext<S> context, Form body, AuthenticatedClient<C> client) {}
 
   private ClientRequest<C, S> beginClientRequest(HttpRequest request) throws Exception {
+    return beginClientRequest(request, List.of("token", "token_type_hint"), null);
+  }
+
+  private ClientRequest<C, S> beginClientRequest(
+      HttpRequest request, List<String> singletons, @Nullable String requiredGrantType)
+      throws Exception {
     if (!request.method().equals("POST")) {
       throw invalidRequest("method must be POST");
     }
@@ -958,11 +1029,17 @@ public final class AuthorizationServer<
     }
     assertBodySize(request);
     Form body = Form.parse(request.body());
-    assertSingletonParameters(
-        body, List.of("client_id", "client_secret", "token", "token_type_hint"));
+    assertSingletonParameters(body, List.of("client_id", "client_secret"));
+    assertSingletonParameters(body, singletons);
     AuthorizationServerContext<S> context = authorizationContext(request);
     AuthenticatedClient<C> client =
         ClientAuthentication.authenticateRequest(request, body, context.services().clientService());
+    if (requiredGrantType != null
+        && !client.client().grants().contains(GrantType.parse(requiredGrantType))) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.UNAUTHORIZED_CLIENT,
+          "client is not authorized to use the " + requiredGrantType + " grant type");
+    }
     return new ClientRequest<>(context, body, client);
   }
 
