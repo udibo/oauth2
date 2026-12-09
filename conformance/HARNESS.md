@@ -411,6 +411,11 @@ with `before` steps may not be armed across a `parallel` step. The TypeScript
 harness runs a `parallel` step as concurrent promises on one thread; Rust and
 Go use real threads, and later ports should too where the language has them.
 
+A scenario names a library default as `"${default.<name>}"`, which the
+runner replaces with the value in `spec/identity.yaml` (and
+`pbkdf2_iterations` from `spec/defaults.yaml`) when it loads the file, so a
+default changes in one place.
+
 The runner lints each scenario before running it: unknown scenario, step,
 `expect`, fault or `before` keys fail, as do a missing argument and an
 `error` code outside `error_codes`. Every single-call step of an op marked

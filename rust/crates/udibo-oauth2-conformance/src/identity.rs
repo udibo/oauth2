@@ -21,7 +21,7 @@
 //! `MfaService::disable`, `MfaService::enrollment_status`.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::pin::Pin;
@@ -708,7 +708,7 @@ impl Harness {
         let mut mfa = MfaService::new(Arc::new(MfaFaults {
             inner: Arc::clone(&mfa_store),
             harness: me.clone(),
-            confirming: Mutex::new(false),
+            confirming: Mutex::new(HashSet::new()),
         }))
         .with_clock(Arc::clone(&clock))
         .with_event_hook(Arc::new(Hook(me)));
@@ -1186,7 +1186,7 @@ impl RateLimitStore for RateStore {
 struct MfaFaults {
     inner: Arc<MemoryMfaStore>,
     harness: Weak<Harness>,
-    confirming: Mutex<bool>,
+    confirming: Mutex<HashSet<String>>,
 }
 
 #[async_trait]
@@ -1208,7 +1208,12 @@ impl MfaStore for MfaFaults {
     ) -> Result<bool, IdentityError> {
         enter(&self.harness, "mfa_store.confirm").await?;
         let activated = self.inner.activate_totp(user_id, secret, last_step).await?;
-        *lock(&self.confirming) = activated;
+        let mut confirming = lock(&self.confirming);
+        if activated {
+            confirming.insert(user_id.to_owned());
+        } else {
+            confirming.remove(user_id);
+        }
         Ok(activated)
     }
 
@@ -1230,7 +1235,7 @@ impl MfaStore for MfaFaults {
         user_id: &str,
         hashes: &[String],
     ) -> Result<(), IdentityError> {
-        let confirming = std::mem::take(&mut *lock(&self.confirming));
+        let confirming = lock(&self.confirming).remove(user_id);
         if hashes.is_empty() {
             enter(&self.harness, "mfa_store.disable").await?;
         } else if !confirming {

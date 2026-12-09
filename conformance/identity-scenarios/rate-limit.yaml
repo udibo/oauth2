@@ -29,10 +29,10 @@ scenarios:
     configure: { rate_limit: {} }
     steps:
       - <<: *check
-        repeat: 10
+        repeat: "${default.rate_limit}"
         expect: { ok: { allowed: true } }
       - <<: *check
-        expect: { ok: { allowed: false, retry_after_ms: 900000 } }
+        expect: { ok: { allowed: false, retry_after_ms: "${default.rate_window_ms}" } }
 
   - id: identity.rate_limit.fresh-window
     title: A window blocks until the instant it ends, and the next call starts a new one
@@ -109,7 +109,7 @@ scenarios:
         args: { key: "flood${i}", window_ms: 60000, at_ms: "${start}" }
         each: { i: { from: 0, to: 11999 } }
       - call: rate_store.size
-        expect: { ok: { size: { $at_most: 10000, $at_least: 1 } } }
+        expect: { ok: { size: { $at_most: "${default.rate_store_max_entries}", $at_least: 1 } } }
 
   - id: identity.rate_limit.store-forgets-lapsed
     title: A lapsed window does not keep its count

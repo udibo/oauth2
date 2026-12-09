@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
+import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems, withDefaults } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
@@ -89,6 +89,7 @@ describe("each harness calls the exports identity-ops.yaml lists", () => {
 describe("resolve", () => {
   it("computes clock offsets as numbers", () => {
     expect(resolve({ a: "${start+60000}", b: "u${i}", c: "${now}" }, { start: 10, now: 20, i: 3 })).toEqual({ a: 60010, b: "u3", c: 20 });
+    expect(resolve({ a: "${start+100-1}", b: "at ${now-5+2}" }, { start: 10, now: 20 })).toEqual({ a: 109, b: "at 17" });
   });
 });
 
@@ -253,6 +254,21 @@ describe("fault point coverage", () => {
     }
     expect(loadOps().fault_points.filter((point) => !used.has(point) && !LATER[point])).toEqual([]);
     expect(Object.keys(LATER).filter((point) => used.has(point))).toEqual([]);
+  });
+});
+
+describe("withDefaults", () => {
+  it("replaces a spec default and refuses an unknown one", () => {
+    const defaults = new Map([["lockout_duration_ms", 900000]]);
+    expect(withDefaults({ at: "${start+${default.lockout_duration_ms}}", n: ["${default.lockout_duration_ms}"] }, defaults, "f")).toEqual({
+      at: "${start+900000}",
+      n: [900000],
+    });
+    expect(() => withDefaults("${default.nope}", defaults, "f")).toThrow(/unknown default nope/);
+  });
+
+  it("knows the PBKDF2 iteration default from spec/defaults.yaml", () => {
+    expect(loadIdentityDefaults().get("pbkdf2_iterations")).toBe(600000);
   });
 });
 

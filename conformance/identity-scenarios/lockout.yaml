@@ -29,7 +29,12 @@ scenarios:
         repeat: 9
         expect: { ok: { locked: false } }
       - <<: *reserve
-        expect: { ok: { failures: 10, locked: true, just_locked: true, locked_until_ms: "${start+900000}" } }
+        expect:
+          ok:
+            failures: "${default.lockout_max_attempts}"
+            locked: true
+            just_locked: true
+            locked_until_ms: "${start+${default.lockout_duration_ms}}"
 
   - id: identity.lockout.expired-lock-reads-unlocked-and-counts-fresh
     title: A lock holds until the instant it ends, then reads as unlocked, and the next attempt starts a fresh count
@@ -235,10 +240,10 @@ scenarios:
       - call: lockout_store.increment
         args: { user: u1, at_ms: "${start}" }
       - call: lockout_store.get
-        args: { user: u1, at_ms: "${start+86399999}" }
+        args: { user: u1, at_ms: "${start+${default.lockout_store_ttl_ms}-1}" }
         expect: { ok: { failures: 1 } }
       - call: lockout_store.get
-        args: { user: u1, at_ms: "${start+86400000}" }
+        args: { user: u1, at_ms: "${start+${default.lockout_store_ttl_ms}}" }
         expect: { ok: null }
 
   - id: identity.lockout.store-unbounded-ttl
@@ -285,7 +290,7 @@ scenarios:
         args: { user: "u${i}", at_ms: "${start}" }
         each: { i: { from: 0, to: 10049 } }
       - call: lockout_store.size
-        expect: { ok: { size: { $at_most: 10000 } } }
+        expect: { ok: { size: { $at_most: "${default.lockout_store_max_entries}" } } }
       - call: lockout_store.get
         args: { user: u10049, at_ms: "${start}" }
         expect: { ok: { failures: 1 } }

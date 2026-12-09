@@ -131,15 +131,53 @@ export function loadOps(root = SUITE_ROOT): OpsFile {
   return parse(readFileSync(join(root, "identity-ops.yaml"), "utf8")) as OpsFile;
 }
 
-/** Loads every file under `identity-scenarios/`, with YAML merge keys on. */
+/** The identity defaults by name: `spec/identity.yaml`, plus `pbkdf2_iterations` from `spec/defaults.yaml`. */
+export function loadIdentityDefaults(root = SUITE_ROOT): Map<string, number> {
+  const spec = join(root, "..", "spec");
+  const identity = parse(readFileSync(join(spec, "identity.yaml"), "utf8")) as { defaults: { name: string; value: number }[] };
+  const shared = parse(readFileSync(join(spec, "defaults.yaml"), "utf8")) as { defaults: { name: string; value: unknown }[] };
+  const map = new Map(identity.defaults.map(({ name, value }) => [name, value]));
+  const iterations = shared.defaults.find(({ name }) => name === "pbkdf2_iterations");
+  if (typeof iterations?.value === "number") map.set("pbkdf2_iterations", iterations.value);
+  return map;
+}
+
+const DEFAULT_REF = /\$\{default\.([a-z0-9_]+)\}/g;
+const WHOLE_DEFAULT_REF = /^\$\{default\.([a-z0-9_]+)\}$/;
+
+/**
+ * Replaces `${default.<name>}` with the spec's value: a string that is only
+ * the reference becomes the number, and one inside a longer string becomes
+ * its digits. An unknown name throws.
+ */
+export function withDefaults(value: unknown, defaults: Map<string, number>, where: string): unknown {
+  const lookup = (name: string): number => {
+    const found = defaults.get(name);
+    if (found === undefined) throw new Error(`${where}: unknown default ${name}`);
+    return found;
+  };
+  if (typeof value === "string") {
+    const whole = WHOLE_DEFAULT_REF.exec(value);
+    if (whole) return lookup(whole[1]!);
+    return value.replace(DEFAULT_REF, (_, name: string) => String(lookup(name)));
+  }
+  if (Array.isArray(value)) return value.map((item) => withDefaults(item, defaults, where));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withDefaults(item, defaults, where)]));
+  }
+  return value;
+}
+
+/** Loads every file under `identity-scenarios/`, with spec defaults substituted and YAML merge keys on. */
 export function loadIdentityScenarioFiles(root = SUITE_ROOT): IdentityScenarioFile[] {
   const dir = join(root, "identity-scenarios");
+  const defaults = loadIdentityDefaults(root);
   return readdirSync(dir)
     .filter((name) => name.endsWith(".yaml"))
     .sort()
     .map((name) => {
       const path = join(dir, name);
-      const raw = parse(readFileSync(path, "utf8"), { merge: true, maxAliasCount: -1 }) as {
+      const raw = withDefaults(parse(readFileSync(path, "utf8"), { merge: true, maxAliasCount: -1 }), defaults, name) as {
         area: string;
         scenarios: IdentityScenario[];
       };
@@ -253,13 +291,13 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
   return problems;
 }
 
-const CLOCK_REF = /\$\{(start|now)([+-]\d+)?\}/g;
-const WHOLE_CLOCK_REF = /^\$\{(start|now)([+-]\d+)?\}$/;
+const CLOCK_REF = /\$\{(start|now)((?:[+-]\d+)*)\}/g;
+const WHOLE_CLOCK_REF = /^\$\{(start|now)((?:[+-]\d+)*)\}$/;
 
-/** Resolves `${start}`, `${now}` and `${start+N}` / `${now-N}` to milliseconds, then captures. */
+/** Resolves `${start}`, `${now}` and offsets such as `${start+N}`, `${now-N}` or `${start+N-M}` to milliseconds, then captures. */
 export function resolve(value: unknown, vars: Vars): unknown {
   const clockOf = (name: string, delta: string | undefined): number =>
-    Number(vars[name]) + (delta ? Number(delta) : 0);
+    (delta?.match(/[+-]\d+/g) ?? []).reduce((sum, term) => sum + Number(term), Number(vars[name]));
   const walk = (item: unknown): unknown => {
     if (typeof item === "string") {
       const whole = WHOLE_CLOCK_REF.exec(item);

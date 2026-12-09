@@ -1,5 +1,7 @@
-# Identity library rules: the error codes an identity service answers, and the
-# lockout, store and timing rules every implementation applies exactly. The
+# Identity library defaults, the error codes an identity service answers, and
+# the lockout, store and timing rules every implementation applies exactly.
+# Scenarios use a default as `${default.<name>}`, which the runner replaces
+# before parsing, so the spec and the scenarios cannot drift. The
 # identity conformance suite (conformance/identity-scenarios) replays them;
 # each rule names the scenarios that check it.
 #
@@ -7,6 +9,43 @@
 # duration: `required` means always, and it is positive; `never` means it
 # never carries one. A failure that is not one of these codes is answered as
 # `unexpected`, whose wire form carries no detail.
+defaults:
+  - name: failed_sign_in_floor_ms
+    value: 250
+    unit: milliseconds
+    description: Shortest time a refused sign-in or a mail or code request takes to answer.
+  - name: lockout_max_attempts
+    value: 10
+    unit: count
+    description: Consecutive failures that lock an account.
+  - name: lockout_duration_ms
+    value: 900000
+    unit: milliseconds
+    description: How long a lockout lasts (15 minutes).
+  - name: lockout_store_ttl_ms
+    value: 86400000
+    unit: milliseconds
+    description: How long the memory lockout store keeps an idle, unlocked record (24 hours).
+  - name: lockout_store_max_entries
+    value: 10000
+    unit: count
+    description: Most records the memory lockout store holds.
+  - name: rate_limit
+    value: 10
+    unit: count
+    description: Attempts the default rate limiter allows a key per window.
+  - name: rate_window_ms
+    value: 900000
+    unit: milliseconds
+    description: The default rate limiter's window (15 minutes).
+  - name: rate_store_max_entries
+    value: 10000
+    unit: count
+    description: Most windows the memory rate-limit store holds.
+  - name: recovery_code_count
+    value: 10
+    unit: count
+    description: Recovery codes issued when MFA enrollment is confirmed or codes are regenerated.
 errors:
   - code: invalid_credentials
     status: 401
@@ -74,6 +113,7 @@ rules:
       - identity.floor.swallowed-store-failure
       - identity.floor.success-not-held
       - identity.floor.zero-turns-it-off
+      - identity.floor.default
   - id: lockout-reserve
     rule: >-
       Reserving an attempt first counts one failure at the current time. If

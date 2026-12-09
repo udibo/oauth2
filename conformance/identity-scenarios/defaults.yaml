@@ -17,7 +17,7 @@ scenarios:
         expect:
           ok:
             has_credential: true
-            credential_params: { algorithm: pbkdf2-sha256, iterations: 600000 }
+            credential_params: { algorithm: pbkdf2-sha256, iterations: "${default.pbkdf2_iterations}" }
             legacy: false
             verified: false
 

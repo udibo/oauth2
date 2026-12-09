@@ -526,5 +526,5 @@ scenarios:
         expect:
           ok:
             confirmed: true
-            recovery_codes: { $length: 10, $distinct: true, $each: { $regex: "^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$" } }
+            recovery_codes: { $length: "${default.recovery_code_count}", $distinct: true, $each: { $regex: "^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$" } }
           events: [{ type: mfa.enrollment.confirmed, user_id: u1 }]

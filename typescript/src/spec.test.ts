@@ -249,7 +249,7 @@ describe("spec files", () => {
       "endpoints.yaml": ["endpoints"],
       "errors.yaml": ["errors", "responses"],
       "exchange.yaml": ["outcomes"],
-      "identity.yaml": ["errors", "rules"],
+      "identity.yaml": ["defaults", "errors", "rules"],
       "expiry.yaml": ["cases", "rules", "scope"],
       "scope.yaml": ["cases", "rules"],
       "metadata.yaml": ["conditions", "fields", "grant_type_order"],
