@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.9.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.9.2) (2026-12-09)
+
+### Bug fixes
+
+- sign-in code, address-lookup and credential-write failures answer like TypeScript and Rust (#906) (34ffd56a)
+
 ## [v0.9.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.9.1) (2026-12-09)
 
 ### Bug fixes
