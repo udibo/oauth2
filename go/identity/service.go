@@ -176,9 +176,14 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 			return "", err
 		}
 	}
-	user, found, err := s.o.Users.FindByIdentifier(ctx, identifier)
-	if err != nil {
-		return "", err
+	var user U
+	var found bool
+	var err error
+	// An empty identifier names no account, even one a store keeps under "".
+	if identifier != "" {
+		if user, found, err = s.o.Users.FindByIdentifier(ctx, identifier); err != nil {
+			return "", err
+		}
 	}
 	var id string
 	var ok bool
@@ -191,7 +196,7 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 		failure.UserID = id
 		failure.Reason = WrongPassword
 		ok, err = s.authenticate(ctx, id, password, &failure)
-	} else if resolve := s.o.ResolveUnknownIdentifier; resolve != nil {
+	} else if resolve := s.o.ResolveUnknownIdentifier; resolve != nil && identifier != "" {
 		resolved, got, resolveErr := resolve(ctx, identifier, password)
 		if errors.Is(resolveErr, ErrPasswordNotChecked) {
 			failure.Reason = PasswordNotChecked

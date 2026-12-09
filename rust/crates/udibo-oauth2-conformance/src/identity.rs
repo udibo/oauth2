@@ -992,6 +992,14 @@ impl UserRecords {
     }
 }
 
+/// True when a new login or email would reach `user` as a sign-in identifier.
+fn clashes(user: &HarnessUser, login: &str, email: &str) -> bool {
+    user.login == login
+        || [login, email]
+            .iter()
+            .any(|value| !value.is_empty() && (*value == user.login || *value == user.email))
+}
+
 /// The harness's in-memory user store. Every method passes through its
 /// `users.<method>` fault point first.
 struct Users {
@@ -1003,10 +1011,7 @@ impl Users {
     /// Adds a user with no password credential, around the fault points.
     fn seed(&self, login: String, email: String) -> Option<String> {
         let mut records = lock(&self.records);
-        if records
-            .find(|user| user.login == login || (!email.is_empty() && user.email == email))
-            .is_some()
-        {
+        if records.find(|user| clashes(user, &login, &email)).is_some() {
             return None;
         }
         records.next += 1;
@@ -1056,10 +1061,7 @@ impl IdentityUserStore for Users {
     ) -> Result<HarnessUser, IdentityError> {
         enter(&self.harness, "users.create").await?;
         let mut records = lock(&self.records);
-        let taken = records.find(|user| {
-            user.login == profile.login
-                || (!profile.email.is_empty() && user.email == profile.email)
-        });
+        let taken = records.find(|user| clashes(user, &profile.login, &profile.email));
         if taken.is_some() {
             return Err(IdentityError::new(IdentityErrorCode::IdentifierTaken));
         }

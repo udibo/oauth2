@@ -128,6 +128,17 @@ fn is_not_consulted_when_the_identifier_finds_an_account() {
 }
 
 #[test]
+fn an_empty_identifier_names_no_account_and_never_reaches_the_resolver() {
+    let resolver = FnResolver::refusing();
+    let made = make_resolver_service(Store::new(), resolver.clone(), |b| b);
+    run(made.store.create(email(""), hashed("right-password"))).unwrap();
+    for identifier in ["", " \t\n"] {
+        assert_eq!(sign_in(&made.service, identifier, "right-password"), None);
+    }
+    assert!(resolver.calls().is_empty());
+}
+
+#[test]
 fn is_consulted_after_the_throttle() {
     let resolver = FnResolver::refusing();
     let made = make_resolver_service(Store::new(), resolver.clone(), |b| {

@@ -439,6 +439,12 @@ class State {
  * through. `identity-harness.test.ts` runs the shared user-store contract on
  * it. Every method passes through its `users.<method>` fault point first.
  */
+/** True when a new login or email would reach `user` as a sign-in identifier. */
+const clashes = (user: HarnessUser, login: string, email: string): boolean =>
+  [login, email].some(
+    (value) => value !== "" && (value === user.login || value === user.email),
+  ) || user.login === login;
+
 export class HarnessUsers {
   readonly records: Map<string, UserRecord> = new Map();
   readonly sessions: Map<string, string> = new Map();
@@ -448,9 +454,8 @@ export class HarnessUsers {
 
   /** Adds a user with no password credential, around the fault points. */
   seed(login: string, email: string): string | undefined {
-    const taken = [...this.records.values()].some(
-      ({ user }) =>
-        user.login === login || (email !== "" && user.email === email),
+    const taken = [...this.records.values()].some(({ user }) =>
+      clashes(user, login, email),
     );
     if (taken) return undefined;
     const user = { id: `user-${++this.#nextUser}`, login, email };
@@ -484,12 +489,7 @@ export class HarnessUsers {
         await hit("users.create");
         const login = String(profile.login);
         const email = String(profile.email ?? "");
-        if (
-          find(
-            (user) =>
-              user.login === login || (email !== "" && user.email === email),
-          )
-        ) {
+        if (find((user) => clashes(user, login, email))) {
           throw new IdentityError("identifier_taken");
         }
         const user = { id: `user-${++this.#nextUser}`, login, email };

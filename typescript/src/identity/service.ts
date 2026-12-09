@@ -103,7 +103,13 @@ export interface IdentityUserStore<U extends IdentityUser> {
     profile: Record<string, unknown>,
     credential: PasswordCredential,
   ) => Promise<U>;
-  /** Find a user by a sign-in identifier (email/username/phone). */
+  /**
+   * Find a user by a sign-in identifier (email/username/phone). An identifier
+   * must reach at most one account: when one account's login may equal
+   * another's email, refuse that in `create` with `identifier_taken`, or the
+   * winner is whichever row the query returns first. The service never calls
+   * this with an empty identifier.
+   */
   findByIdentifier: (identifier: string) => Promise<U | undefined>;
   /**
    * Find a user by email (password-reset / sign-in-link requests).
@@ -904,7 +910,11 @@ export class IdentityService<U extends IdentityUser> {
         identifier,
       },
     );
-    const user = await this.#users.findByIdentifier(identifier);
+    // An empty identifier names no account, even one a store keeps under "".
+    const user =
+      identifier === ""
+        ? undefined
+        : await this.#users.findByIdentifier(identifier);
     if (!user) {
       return await this.#signInUnknownIdentifier(
         identifier,
@@ -973,7 +983,7 @@ export class IdentityService<U extends IdentityUser> {
     identifier: string,
     password: string,
   ): Promise<U | typeof NOT_CHECKED | null> {
-    if (!this.#resolveUnknownIdentifier) return null;
+    if (!this.#resolveUnknownIdentifier || identifier === "") return null;
     try {
       return (
         (await this.#resolveUnknownIdentifier({ identifier, password })) ?? null

@@ -88,11 +88,25 @@ func (s *users) peek(id string) (cred *identity.PasswordCredential, legacy, veri
 	return r.credential, r.legacy != nil, r.verified
 }
 
+// clashes reports whether a new login or email would reach u as a sign-in
+// identifier.
+func clashes(u user, login, email string) bool {
+	if u.Login == login {
+		return true
+	}
+	for _, v := range []string{login, email} {
+		if v != "" && (v == u.Login || v == u.Email) {
+			return true
+		}
+	}
+	return false
+}
+
 // seed adds a user with no password credential, around the fault points.
 func (s *users) seed(login, email string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, taken := s.find(func(u user) bool { return u.Login == login || (email != "" && u.Email == email) }); taken {
+	if _, taken := s.find(func(u user) bool { return clashes(u, login, email) }); taken {
 		return "", false
 	}
 	s.next++
@@ -114,7 +128,7 @@ func (s *users) Create(ctx context.Context, p profile, c identity.PasswordCreden
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, taken := s.find(func(u user) bool { return u.Login == p.Login || (p.Email != "" && u.Email == p.Email) }); taken {
+	if _, taken := s.find(func(u user) bool { return clashes(u, p.Login, p.Email) }); taken {
 		return user{}, &identity.AccountError{Code: "identifier_taken"}
 	}
 	s.next++
@@ -385,7 +399,7 @@ func identityEvent(e identity.IdentityEvent) map[string]any {
 		}
 	}
 	put("user_id", e.UserID, e.UserID == "")
-	put("identifier", e.Identifier, e.Identifier == "")
+	put("identifier", e.Identifier, e.Identifier == "" && !withIdentifier[e.Kind])
 	put("email", e.Email, e.Email == "")
 	put("reason", string(e.Reason), e.Reason == "")
 	put("flow", e.Flow, e.Flow == "")
@@ -400,6 +414,10 @@ func identityEvent(e identity.IdentityEvent) map[string]any {
 }
 
 var alwaysRetry = map[string]bool{"sign_in.rate_limited": true}
+
+// withIdentifier lists the events identity-ops.yaml gives a required
+// identifier, which an empty identifier must not drop.
+var withIdentifier = map[string]bool{"sign_in.succeeded": true, "sign_in.failed": true, "sign_in.rate_limited": true, "sign_in.locked": true, "lockout": true}
 
 var alwaysEnforced = map[string]bool{"sign_in.rate_limited": true, "sign_in.locked": true, "lockout": true}
 

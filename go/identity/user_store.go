@@ -9,6 +9,10 @@ import (
 // UserStore persists application-defined profiles, users and password hashes.
 // Lookups return found=false for an unknown key. EmailOf returns the current
 // stored address, or the empty string when the user has no address.
+// FindByIdentifier must reach at most one account for an identifier: when one
+// account's login may equal another's email, refuse that in Create with
+// identifier_taken, or the winner is whichever row the query returns first.
+// The service never calls it with an empty identifier.
 type UserStore[P any, U oauth2.User] interface {
 	Create(context.Context, P, PasswordCredential) (U, error)
 	FindByIdentifier(context.Context, string) (U, bool, error)

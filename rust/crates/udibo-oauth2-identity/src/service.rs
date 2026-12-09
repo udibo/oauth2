@@ -98,7 +98,12 @@ pub trait IdentityUserStore: Send + Sync {
         credential: PasswordCredential,
     ) -> Result<Self::User, IdentityError>;
 
-    /// Finds a user by a sign-in identifier (email, username or phone).
+    /// Finds a user by a sign-in identifier (email, username or phone). An
+    /// identifier must reach at most one account: when one account's login
+    /// may equal another's email, refuse that in
+    /// [`create`](Self::create) with `identifier_taken`, or the winner is
+    /// whichever row the query returns first. The service never calls this
+    /// with an empty identifier.
     ///
     /// # Errors
     ///
@@ -1096,7 +1101,13 @@ impl<S: IdentityUserStore> IdentityService<S> {
             },
         )
         .await?;
-        let Some(user) = self.users.find_by_identifier(&identifier).await? else {
+        // An empty identifier names no account, even one a store keeps under "".
+        let found = if identifier.is_empty() {
+            None
+        } else {
+            self.users.find_by_identifier(&identifier).await?
+        };
+        let Some(user) = found else {
             return self
                 .sign_in_unknown_identifier(&identifier, password, started)
                 .await;
@@ -1190,8 +1201,10 @@ impl<S: IdentityUserStore> IdentityService<S> {
         password: &str,
     ) -> Result<Option<S::User>, PasswordNotCheckedError> {
         match &self.unknown_identifier_resolver {
-            Some(resolver) => resolver.resolve(identifier, password).await,
-            None => Ok(None),
+            Some(resolver) if !identifier.is_empty() => {
+                resolver.resolve(identifier, password).await
+            }
+            _ => Ok(None),
         }
     }
 
