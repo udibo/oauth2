@@ -416,7 +416,7 @@ async def test_invalidates_the_minted_code_and_stays_uniform_when_delivery_raise
     assert captured
     assert await service.verify_sign_in_code(email="a@b.co", code=captured[0]) is None
     assert last_event(events, DeliveryFailedEvent) == DeliveryFailedEvent(
-        hook="send_sign_in_code", invalidated=True, error="mailer down"
+        hook="sendSignInCode", invalidated=True, error="mailer down"
     )
     assert last_event(events, SignInCodeRequestedEvent) == SignInCodeRequestedEvent(
         email="a@b.co", user_id=user.id
@@ -490,7 +490,7 @@ async def test_reports_invalidated_false_and_leaves_the_code_live_when_cleanup_f
     user = await service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})
     await service.request_sign_in_code("a@b.co")
     assert last_event(events, DeliveryFailedEvent) == DeliveryFailedEvent(
-        hook="send_sign_in_code", invalidated=False, error="mailer down"
+        hook="sendSignInCode", invalidated=False, error="mailer down"
     )
     assert await service.verify_sign_in_code(email="a@b.co", code=captured[0]) == (
         SignInCodeVerified(user.id)

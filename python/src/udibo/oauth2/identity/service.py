@@ -420,6 +420,12 @@ _URL_BUILDERS: Final[dict[_TokenHook, Callable[[str, Secret], str]]] = {
     "send_email_verification": build_verification_url,
     "send_sign_in_link": build_sign_in_url,
 }
+_HOOK_NAMES: Final[dict[_TokenHook, DeliveryHookName]] = {
+    "send_password_reset": "sendPasswordReset",
+    "send_account_unlock": "sendAccountUnlock",
+    "send_email_verification": "sendEmailVerification",
+    "send_sign_in_link": "sendSignInLink",
+}
 _DELIVERY_PURPOSES: Final[dict[_TokenHook, TokenPurpose]] = {
     "send_password_reset": TokenPurpose.PASSWORD_RESET,
     "send_account_unlock": TokenPurpose.ACCOUNT_UNLOCK,
@@ -1637,7 +1643,7 @@ class IdentityService(Generic[U]):
             if self._tokens is not None:
                 await self._tokens.consume(_DELIVERY_PURPOSES[hook], token)
 
-        await self._trap_delivery_failure(hook, lambda: sender(message), invalidate)
+        await self._trap_delivery_failure(_HOOK_NAMES[hook], lambda: sender(message), invalidate)
 
     async def _deliver_code(
         self, to: str, code: Secret, subject: str, expires_at: datetime, code_id: str
@@ -1653,7 +1659,7 @@ class IdentityService(Generic[U]):
             if self._otp is not None:
                 await self._otp.invalidate_code(code_id)
 
-        await self._trap_delivery_failure("send_sign_in_code", lambda: sender(message), invalidate)
+        await self._trap_delivery_failure("sendSignInCode", lambda: sender(message), invalidate)
 
     async def _trap_delivery_failure(
         self,

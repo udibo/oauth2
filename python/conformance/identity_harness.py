@@ -28,20 +28,32 @@ from aiohttp import web
 
 from udibo.oauth2.clock import epoch_milliseconds
 from udibo.oauth2.identity import (
+    AccountUnlocked,
+    CodeDeliveryMessage,
     DefaultAccountLockout,
     DefaultRateLimiter,
+    DeliveryHooks,
+    DeliveryMessage,
+    EmailVerified,
     IdentityError,
     IdentityEvent,
+    IdentityOtpOptions,
     IdentityRateLimiters,
     IdentityService,
     LockoutRecord,
     MemoryLockoutStore,
+    MemoryOtpStore,
     MemoryRateLimitStore,
+    MemoryTokenFlowStore,
+    OtpRecord,
     PasswordCredential,
     Pbkdf2PasswordHasher,
     ProtectionMode,
     RateLimitWindow,
     ReplaceCredentialBinding,
+    SignInLinkConsumed,
+    TokenFlowRecord,
+    TokenFlowService,
     identity_error_status,
 )
 from udibo.oauth2.identity.mfa import (
@@ -52,7 +64,7 @@ from udibo.oauth2.identity.mfa import (
     MfaTotpRecord,
     MfaVerified,
 )
-from udibo.oauth2.identity.migration import PasswordNotCheckedError
+from udibo.oauth2.identity.migration import PasswordNotCheckedError, Pbkdf2Verifier
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.testing import ManualClock
 
@@ -91,10 +103,15 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "log_only",
         "failed_sign_in_floor_ms",
         "resolver",
+        "legacy",
         "mfa",
+        "mail",
         "faults",
     ),
+    "mail": ("codes",),
+    "mail.codes": ("digits", "ttl_ms", "max_attempts"),
     "resolver": ("returns", "password", "login"),
+    "legacy": ("id",),
     "password": ("iterations",),
     "lockout": ("max_attempts", "lock_duration_ms", "store"),
     "lockout.store": ("ttl_ms", "max_entries"),
@@ -248,12 +265,15 @@ class HarnessUsers:
         found = next((record.user for record in self.records.values() if match(record.user)), None)
         return None if found is None else _copy(found)
 
-    def seed(self, login: str, email: str) -> str | None:
-        """Add an account with no password credential; ``None`` when the login or email is taken."""
+    def seed(self, login: str, email: str, legacy: str | None = None) -> str | None:
+        """Add an account with no password credential; ``None`` when the login or email is taken.
+
+        ``legacy`` is an imported hash stored as the account's legacy credential.
+        """
         if any(_clashes(record.user, login, email) for record in self.records.values()):
             return None
         user = HarnessUser(self._new_id(), login, email)
-        self.records[user.id] = UserRecord(user)
+        self.records[user.id] = UserRecord(user, legacy=legacy)
         return user.id
 
     def start_session(self, user_id: str) -> str:
@@ -457,6 +477,102 @@ class _MfaStore:
         return await self._inner.consume_recovery_hash(user_id, hash_)
 
 
+class _TokenStore:
+    def __init__(self, inner: MemoryTokenFlowStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+
+    async def save(self, record: TokenFlowRecord, /) -> None:
+        await self._hit("token_store.save")
+        await self._inner.save(record)
+
+    async def get(self, token_hash: str, /) -> TokenFlowRecord | None:
+        await self._hit("token_store.get")
+        return await self._inner.get(token_hash)
+
+    async def mark_consumed(self, token_hash: str, consumed_at: datetime, /) -> bool:
+        await self._hit("token_store.mark_consumed")
+        return await self._inner.mark_consumed(token_hash, consumed_at)
+
+    async def delete_by_subject(self, purpose: str, subject: str, /) -> None:
+        await self._hit("token_store.delete_by_subject")
+        await self._inner.delete_by_subject(purpose, subject)
+
+    async def replace_pending(self, record: TokenFlowRecord, /) -> None:
+        await self._hit("token_store.replace_pending")
+        await self._inner.replace_pending(record)
+
+
+class _OtpStore:
+    def __init__(self, inner: MemoryOtpStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+
+    async def create(self, record: OtpRecord, /) -> None:
+        await self._hit("otp_store.create")
+        await self._inner.create(record)
+
+    async def find_active(self, email: str, purpose: str, /) -> OtpRecord | None:
+        await self._hit("otp_store.find_active")
+        return await self._inner.find_active(email, purpose)
+
+    async def record_attempt(self, code_id: str, /) -> int:
+        await self._hit("otp_store.record_attempt")
+        return await self._inner.record_attempt(code_id)
+
+    async def consume(self, code_id: str, /) -> bool:
+        await self._hit("otp_store.consume")
+        return await self._inner.consume(code_id)
+
+    async def invalidate_by_id(self, code_id: str, /) -> None:
+        await self._hit("otp_store.invalidate_by_id")
+        await self._inner.invalidate_by_id(code_id)
+
+    async def invalidate(self, email: str, purpose: str, /) -> None:
+        await self._hit("otp_store.invalidate")
+        await self._inner.invalidate(email, purpose)
+
+
+def _delivery(harness: Harness) -> DeliveryHooks:
+    """Hooks that write what they receive to the outbox, after the ``delivery.send`` fault point."""
+
+    def link(kind: str) -> Callable[[DeliveryMessage], Awaitable[None]]:
+        async def send(message: DeliveryMessage) -> None:
+            await harness.hit("delivery.send")
+            entry: JsonObject = {
+                "kind": kind,
+                "to": message.to,
+                "user_id": message.subject,
+                "token": message.token.expose(),
+                "expires_at_ms": _ms(message.expires_at),
+            }
+            if kind == "sign_in_link":
+                entry["binding"] = message.binding
+            harness.deliver(entry)
+
+        return send
+
+    async def send_code(message: CodeDeliveryMessage) -> None:
+        await harness.hit("delivery.send")
+        harness.deliver(
+            {
+                "kind": "sign_in_code",
+                "to": message.to,
+                "user_id": message.subject,
+                "code": message.code.expose(),
+                "expires_at_ms": _ms(message.expires_at),
+            }
+        )
+
+    return DeliveryHooks(
+        send_password_reset=link("password_reset"),
+        send_email_verification=link("email_verification"),
+        send_account_unlock=link("account_unlock"),
+        send_sign_in_link=link("sign_in_link"),
+        send_sign_in_code=send_code,
+    )
+
+
 # State ---------------------------------------------------------------------------
 
 
@@ -516,6 +632,29 @@ class State:
             options["resolve_unknown_identifier"] = self._resolver(resolver, passwords)
         if lockout is not None:
             options["lockout"] = self.lockout
+        legacy = _section(config, "legacy")
+        if legacy is not None:
+            options["legacy_verifiers"] = [
+                Pbkdf2Verifier() if "id" not in legacy else Pbkdf2Verifier(id=_str(legacy["id"]))
+            ]
+        self.token_store = MemoryTokenFlowStore()
+        self.otp_store = MemoryOtpStore()
+        mail = _section(config, "mail")
+        if mail is not None:
+            options["tokens"] = TokenFlowService(
+                store=_TokenStore(self.token_store, hit), clock=clock
+            )
+            options["delivery"] = _delivery(harness)
+            codes = _section(mail, "codes")
+            if codes is not None:
+                options["otp"] = IdentityOtpOptions(
+                    store=_OtpStore(self.otp_store, hit),
+                    digits=None if codes.get("digits") is None else _int(codes["digits"]),
+                    ttl=None if codes.get("ttl_ms") is None else _duration(codes["ttl_ms"]),
+                    max_attempts=(
+                        None if codes.get("max_attempts") is None else _int(codes["max_attempts"])
+                    ),
+                )
         if config.get("log_only"):
             options["protection_mode"] = ProtectionMode.LOG_ONLY
         if "failed_sign_in_floor_ms" in config:
@@ -617,6 +756,7 @@ Op = Callable[[State, JsonObject], Awaitable[object]]
 OP_ARGS: Final[dict[str, tuple[str, ...]]] = {
     "users.get": ("id",),
     "users.seed": ("login", "email"),
+    "users.import": ("login", "email", "legacy"),
     "sign_up": ("login", "email", "password"),
     "sign_in": ("identifier", "password"),
     "reset_sign_in_throttle": ("identifier",),
@@ -638,6 +778,16 @@ OP_ARGS: Final[dict[str, tuple[str, ...]]] = {
     "mfa.regenerate_recovery_codes": ("user",),
     "mfa.disable": ("user",),
     "mfa.status": ("user",),
+    "request_password_reset": ("email",),
+    "reset_password": ("token", "password"),
+    "request_email_verification": ("user", "email"),
+    "verify_email": ("token", "session_user"),
+    "request_account_unlock": ("user", "email"),
+    "unlock_account": ("token",),
+    "request_sign_in_link": ("email", "binding"),
+    "consume_sign_in_link": ("token", "nonce", "require_binding"),
+    "request_sign_in_code": ("email",),
+    "verify_sign_in_code": ("email", "code"),
 }
 
 
@@ -687,6 +837,92 @@ async def _users_seed(state: State, args: JsonObject) -> object:
     if user_id is None:
         raise BadArgsError("users.seed: the login or email is taken")
     return {"user_id": user_id}
+
+
+async def _users_import(state: State, args: JsonObject) -> object:
+    user_id = state.users.seed(_str(args["login"]), _str(args["email"]), _str(args["legacy"]))
+    if user_id is None:
+        raise BadArgsError("users.import: the login or email is taken")
+    return {"user_id": user_id}
+
+
+def _nullable_str(value: object) -> str | None:
+    return None if value is None else _str(value)
+
+
+async def _request_password_reset(state: State, args: JsonObject) -> object:
+    await state.service.request_password_reset(_str(args["email"]))
+    return {}
+
+
+async def _reset_password(state: State, args: JsonObject) -> object:
+    user_id = await state.service.reset_password(
+        token=_str(args["token"]), password=_str(args["password"])
+    )
+    return {"user_id": user_id}
+
+
+async def _request_email_verification(state: State, args: JsonObject) -> object:
+    await state.service.request_email_verification(
+        user_id=_str(args["user"]), email=_str(args["email"])
+    )
+    return {}
+
+
+async def _verify_email(state: State, args: JsonObject) -> object:
+    result = await state.service.verify_email(
+        _str(args["token"]), session_user_id=_nullable_str(args["session_user"])
+    )
+    if isinstance(result, EmailVerified):
+        return {"status": "success", "user_id": result.user_id, "email": result.email}
+    return {"status": result.value}
+
+
+async def _request_account_unlock(state: State, args: JsonObject) -> object:
+    await state.service.request_account_unlock(
+        user_id=_str(args["user"]), email=_str(args["email"])
+    )
+    return {}
+
+
+async def _unlock_account(state: State, args: JsonObject) -> object:
+    result = await state.service.unlock_account(_str(args["token"]))
+    if isinstance(result, AccountUnlocked):
+        return {"status": "success", "user_id": result.user_id}
+    return {"status": result.value}
+
+
+async def _request_sign_in_link(state: State, args: JsonObject) -> object:
+    await state.service.request_sign_in_link(
+        _str(args["email"]), binding=_nullable_str(args["binding"])
+    )
+    return {}
+
+
+async def _consume_sign_in_link(state: State, args: JsonObject) -> object:
+    require_binding = args["require_binding"]
+    if not isinstance(require_binding, bool):
+        raise BadArgsError("require_binding must be a boolean")
+    result = await state.service.consume_sign_in_link(
+        _str(args["token"]), nonce=_nullable_str(args["nonce"]), require_binding=require_binding
+    )
+    if isinstance(result, SignInLinkConsumed):
+        return {"status": "success", "user_id": result.user_id, "email": result.email}
+    return {"status": result.value}
+
+
+async def _request_sign_in_code(state: State, args: JsonObject) -> object:
+    await state.service.request_sign_in_code(_str(args["email"]))
+    return {}
+
+
+async def _verify_sign_in_code(state: State, args: JsonObject) -> object:
+    result = await state.service.verify_sign_in_code(
+        email=_str(args["email"]), code=_str(args["code"])
+    )
+    if result is None:
+        return {"status": "invalid"}
+    return {"status": "success", "user_id": result.user_id}
 
 
 async def _sign_up(state: State, args: JsonObject) -> object:
@@ -833,6 +1069,17 @@ async def _mfa_status(state: State, args: JsonObject) -> object:
 OPS: Final[dict[str, Op]] = {
     "users.get": _users_get,
     "users.seed": _users_seed,
+    "users.import": _users_import,
+    "request_password_reset": _request_password_reset,
+    "reset_password": _reset_password,
+    "request_email_verification": _request_email_verification,
+    "verify_email": _verify_email,
+    "request_account_unlock": _request_account_unlock,
+    "unlock_account": _unlock_account,
+    "request_sign_in_link": _request_sign_in_link,
+    "consume_sign_in_link": _consume_sign_in_link,
+    "request_sign_in_code": _request_sign_in_code,
+    "verify_sign_in_code": _verify_sign_in_code,
     "sign_up": _sign_up,
     "sign_in": _sign_in,
     "reset_sign_in_throttle": _reset_sign_in_throttle,
@@ -876,6 +1123,22 @@ FAULT_POINTS: Final = (
     *(f"lockout_store.{method}" for method in ("get", "increment", "lock", "release", "clear")),
     "rate_store.increment",
     "rate_store.reset",
+    *(
+        f"token_store.{method}"
+        for method in ("save", "get", "mark_consumed", "delete_by_subject", "replace_pending")
+    ),
+    *(
+        f"otp_store.{method}"
+        for method in (
+            "create",
+            "find_active",
+            "record_attempt",
+            "consume",
+            "invalidate_by_id",
+            "invalidate",
+        )
+    ),
+    "delivery.send",
     *(
         f"mfa_store.{point}"
         for point in ("confirm", "rotate_recovery", "advance", "spend_recovery", "disable", "get")
@@ -947,6 +1210,7 @@ class Harness:
     fired: dict[str, int] = field(default_factory=dict[str, int])
     running: set[str] = field(default_factory=set[str])
     sink: list[JsonObject] | None = None
+    outbox: list[JsonObject] | None = None
     waited: timedelta | None = None
     befores: list[JsonObject] | None = None
     broken: str | None = None
@@ -967,6 +1231,11 @@ class Harness:
         """Record an event for the running call's answer."""
         if self.sink is not None:
             self.sink.append(event_json(event))
+
+    def deliver(self, entry: JsonObject) -> None:
+        """Record what a delivery hook received for the running call's answer."""
+        if self.outbox is not None:
+            self.outbox.append(entry)
 
     def move_clock(self, body: object) -> str | None:
         """Apply a clock body and return why it was refused, if it was."""
@@ -1024,9 +1293,11 @@ class Harness:
         answer: JsonObject = {}
         events: list[JsonObject] = []
         befores: list[JsonObject] = []
-        previous = (self.sink, self.befores, self.waited)
+        outbox: list[JsonObject] = []
+        previous = (self.sink, self.outbox, self.befores, self.waited)
         if record:
-            self.sink, self.befores, self.waited = events, befores, timedelta(0)
+            self.sink, self.outbox, self.befores = events, outbox, befores
+            self.waited = timedelta(0)
         waited = timedelta(0)
         assert self.state is not None
         try:
@@ -1038,9 +1309,10 @@ class Harness:
         finally:
             if record:
                 waited = self.waited or timedelta(0)
-                self.sink, self.befores, self.waited = previous
+                self.sink, self.outbox, self.befores, self.waited = previous
         if record:
             answer["events"] = events
+            answer["outbox"] = outbox
             answer["waited_ms"] = round(waited / _MS)
             if befores:
                 answer["before_answers"] = befores
