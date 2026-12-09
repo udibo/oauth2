@@ -925,15 +925,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runAuthRequestStorageContractTests` | udibo-oauth2-testing: implement testing.contract.AuthRequestStorageContract (JUnit test interface) | Available |
 | `DiscoveryCacheContractOptions` | DiscoveryCacheContract.newCache() and coalescesLoads() | Available |
 | `runDiscoveryCacheContractTests` | udibo-oauth2-testing: implement testing.contract.DiscoveryCacheContract (JUnit test interface) | Available |
-| `runTenantContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractClient` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractMachineClientOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractMachinePermission` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractProfile` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractSignInOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractTokens` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runTenantContractTests` | udibo-oauth2-testing: implement testing.contract.TenantContract (JUnit test interface) | Available |
+| `TenantContractClient` | testing.contract.TenantContractClient (record; secret is a Secret) | Available |
+| `TenantContractFixture` | testing.contract.TenantContractFixture (transport() required; deregistersPermissions() gates deregisterPermission) | Available |
+| `TenantContractMachineClientOptions` | testing.contract.TenantContractMachineClientOptions (record) | Available |
+| `TenantContractMachinePermission` | testing.contract.TenantContractMachinePermission (enum) | Available |
+| `TenantContractOptions` | testing.contract.TenantContract (tenantFixture(), one fixture per test; class @DisplayName names the suite) | Available |
+| `TenantContractProfile` | testing.contract.TenantContractProfile (record) | Available |
+| `TenantContractSignInOptions` | testing.contract.TenantContractSignInOptions (NEW_BROWSER, SAME_BROWSER) | Available |
+| `TenantContractTokens` | testing.contract.TenantContractTokens (record of Secrets) | Available |
 | `IdentityUserContractProfile` | testing.contract.IdentityUserContractProfile (record) | Available |
 | `IdentityUserStoreContractFixture` | testing.contract.IdentityUserStoreFixture<U> | Available |
 | `IdentityUserStoreContractOptions` | testing.contract.IdentityUserStoreContract (newFixture(), legacyCredentials()) | Available |
