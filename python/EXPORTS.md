@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 846 public TypeScript exports, grouped by import path: 672 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 846 public TypeScript exports, grouped by import path: 688 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -599,8 +599,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
 | `HonoResourceServerConstructor` | keyword arguments of `udibo.oauth2.server.ResourceServer` | Available |
-| `HonoResourceServer` | `udibo.oauth2.server.ResourceServer.asgi_middleware`, `udibo.oauth2.fastapi.protect` and `udibo.oauth2.django.protect` (with `require` beside each) | Available |
-| `HonoResourceServerVariables` | `udibo.oauth2.django.get_context`; under ASGI the scope key `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
+| `HonoResourceServer` | `udibo.oauth2.server.ResourceServer.asgi_middleware`, `udibo.oauth2.fastapi.protect`, `udibo.oauth2.django.protect` and `udibo.oauth2.flask.protect` (with `require` beside each) | Available |
+| `HonoResourceServerVariables` | `udibo.oauth2.django.get_context` and `udibo.oauth2.flask.get_context`; under ASGI the scope key `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
 | `OAUTH2_CONTEXT_KEY` | `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
 
 ## `@udibo/oauth2/hono/authorization-server`
@@ -620,7 +620,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | --- | --- | --- |
 | `BackchannelLogoutSubject` | `udibo.oauth2.bff.BackchannelLogoutSubject` | Available |
 | `BffCallbackError` | `udibo.oauth2.bff.BffCallbackError` | Available |
-| `HonoBff` | `udibo.oauth2.bff.Bff` (serve with `Bff.handle`, `Bff.asgi` or `udibo.oauth2.django.bff_urls`) | Available |
+| `HonoBff` | `udibo.oauth2.bff.Bff` (serve with `Bff.handle`, `Bff.asgi`, `udibo.oauth2.django.bff_urls` or `udibo.oauth2.flask.bff_blueprint`) | Available |
 | `HonoBffBackchannelOptions` | `udibo.oauth2.bff.BackchannelLogoutOptions` | Available |
 | `HonoBffCookieOptions` | `udibo.oauth2.bff.BffCookieOptions` | Available |
 | `HonoBffCsrfOptions` | `udibo.oauth2.bff.BffCsrfOptions` | Available |
@@ -686,28 +686,28 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `ExpressResourceServerConstructor` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressResourceServer` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressMiddleware` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressNextFunction` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressRequestLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressResponseLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `ExpressResourceServerConstructor` | keyword arguments of `udibo.oauth2.server.ResourceServer` | Available |
+| `ExpressResourceServer` | `udibo.oauth2.flask.protect` and `udibo.oauth2.flask.require` (WSGI); `udibo.oauth2.django.protect` under Django | Available |
+| `ExpressMiddleware` | `udibo.oauth2.flask.ViewDecorator` (Flask guards are view decorators) | Available |
+| `ExpressNextFunction` | not needed: a Flask guard calls the view it decorates | Available |
+| `ExpressRequestLike` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
+| `ExpressResponseLike` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
 | `OAUTH2_CONTEXT_KEY` | `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
 
 ## `@udibo/oauth2/express/authorization-server`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `ExpressAuthenticateUserFn` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressHandleConsentFn` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressRoutesOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressAuthorizeHandlerOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressAuthorizationServerConstructor` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressAuthorizationServer` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressMiddleware` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressNextFunction` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressRequestLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressResponseLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `ExpressAuthenticateUserFn` | `udibo.oauth2.server.AuthenticateUser` (the Flask request is under the `flask.request` key of `Request.extensions`) | Available |
+| `ExpressHandleConsentFn` | `udibo.oauth2.server.HandleConsent` | Available |
+| `ExpressRoutesOptions` | keyword arguments of `udibo.oauth2.flask.authorization_server_blueprint` | Available |
+| `ExpressAuthorizeHandlerOptions` | the `authenticate_user` and `handle_consent` keywords of `udibo.oauth2.flask.endpoint_view` | Available |
+| `ExpressAuthorizationServerConstructor` | keyword arguments of `udibo.oauth2.server.AuthorizationServer` | Available |
+| `ExpressAuthorizationServer` | `udibo.oauth2.server.AuthorizationServer` (serve with `udibo.oauth2.flask.authorization_server_blueprint` or `udibo.oauth2.flask.endpoint_view`) | Available |
+| `ExpressMiddleware` | `udibo.oauth2.flask.ViewDecorator` (Flask guards are view decorators) | Available |
+| `ExpressNextFunction` | not needed: a Flask guard calls the view it decorates | Available |
+| `ExpressRequestLike` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
+| `ExpressResponseLike` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
 
 ## `@udibo/oauth2/react`
 
