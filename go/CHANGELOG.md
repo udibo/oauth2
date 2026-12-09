@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.8.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.8.0) (2026-12-09)
+
+### Breaking changes
+
+- check that a revoke racing a rotation leaves the family revocable (#875) (f195a097)
+
 ## [v0.7.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.7.0) (2026-12-09)
 
 ### Features
