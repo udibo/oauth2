@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 488 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 500 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -369,16 +369,16 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `createIdentifierResolver` | `udibo.oauth2.identity.create_identifier_resolver` | Available |
 | `IdentifierKind` | `udibo.oauth2.text.IdentifierKind` | Available |
 | `IdentifierLookups` | keyword arguments of `udibo.oauth2.identity.create_identifier_resolver` | Available |
-| `CreatedToken` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `CreateTokenOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `CreatedToken` | `udibo.oauth2.identity.CreatedToken` | Available |
+| `CreateTokenOptions` | keyword arguments of `udibo.oauth2.identity.TokenFlowService.create` | Available |
 | `MemoryTokenFlowStore` | `udibo.oauth2.identity.MemoryTokenFlowStore` | Available |
-| `ResolvedToken` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `ResolvedToken` | `udibo.oauth2.identity.ResolvedToken` | Available |
 | `TokenFlowRecord` | `udibo.oauth2.identity.TokenFlowRecord` | Available |
-| `TokenFlowService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `TokenFlowServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `TokenFlowService` | `udibo.oauth2.identity.TokenFlowService` | Available |
+| `TokenFlowServiceOptions` | keyword arguments of `udibo.oauth2.identity.TokenFlowService` | Available |
 | `TokenFlowStore` | `udibo.oauth2.identity.TokenFlowStore` | Available |
 | `TokenPurpose` | `udibo.oauth2.identity.TokenPurpose` | Available |
-| `TokenStatus` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `TokenStatus` | `udibo.oauth2.identity.TokenStatus` | Available |
 | `buildResetUrl` | `udibo.oauth2.identity.build_reset_url` | Available |
 | `buildSignInUrl` | `udibo.oauth2.identity.build_sign_in_url` | Available |
 | `buildTokenUrl` | `udibo.oauth2.identity.build_token_url` | Available |
@@ -410,15 +410,15 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `VerifyEmailInput` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `VerifyEmailResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
 | `VerifySignInCodeResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `EmailOtpService` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `EmailOtpServiceOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `EmailOtpService` | `udibo.oauth2.identity.EmailOtpService` | Available |
+| `EmailOtpServiceOptions` | keyword arguments of `udibo.oauth2.identity.EmailOtpService` | Available |
 | `MemoryOtpStore` | `udibo.oauth2.identity.MemoryOtpStore` | Available |
 | `OtpRecord` | `udibo.oauth2.identity.OtpRecord` | Available |
 | `OtpStore` | `udibo.oauth2.identity.OtpStore` | Available |
-| `RequestedOtp` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `RequestOtpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `VerifyOtpOptions` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
-| `VerifyOtpResult` | Planned | [#703](https://github.com/udibo/oauth2/issues/703) |
+| `RequestedOtp` | `udibo.oauth2.identity.RequestedOtp` | Available |
+| `RequestOtpOptions` | keyword arguments of `udibo.oauth2.identity.EmailOtpService.request` | Available |
+| `VerifyOtpOptions` | keyword arguments of `udibo.oauth2.identity.EmailOtpService.verify` | Available |
+| `VerifyOtpResult` | `udibo.oauth2.identity.VerifyOtpResult` | Available |
 | `DefaultAccountLockout` | `udibo.oauth2.identity.DefaultAccountLockout` | Available |
 | `AccountLockout` | `udibo.oauth2.identity.AccountLockout` | Available |
 | `AccountLockoutOptions` | keyword arguments of `udibo.oauth2.identity.DefaultAccountLockout` | Available |
