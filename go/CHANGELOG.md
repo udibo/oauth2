@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.12.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.12.0) (2026-12-09)
+
+### Breaking changes
+
+- align the generic OAuth 2.0 connector across languages (#964) (9b42430e)
+
 ## [v0.11.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.11.0) (2026-12-09)
 
 ### Breaking changes
