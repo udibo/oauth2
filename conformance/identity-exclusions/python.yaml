@@ -33,3 +33,12 @@
 - id: identity.external_oidc.jwks-larger-than-a-provider-response
   reason: The JWKS is read under the 64 KiB provider response limit instead of the 256 KiB key set limit.
   fails_with: JWKS endpoint response exceeded 65536 bytes
+- id: identity.external_oidc.id-token-for-another-client
+  reason: The internal client refuses the ID token's aud before its signature is verified, so the JWKS is never fetched.
+  fails_with: "upstream: expected"
+- id: identity.external_oidc.id-token-from-another-issuer
+  reason: The internal client refuses the ID token's iss before its signature is verified, so the JWKS is never fetched.
+  fails_with: "upstream: expected"
+- id: identity.external_oidc.id-token-expired
+  reason: The internal client refuses the ID token's exp before its signature is verified, so the JWKS is never fetched.
+  fails_with: "upstream: expected"

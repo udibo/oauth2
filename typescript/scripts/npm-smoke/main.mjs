@@ -98,7 +98,9 @@ for (const options of [
     endpoints: {
       authorization: "https://issuer.example.com/authorize",
       token: "https://issuer.example.com/token",
+      jwks: "https://issuer.example.com/jwks",
     },
+    expectedIssuer: "https://issuer.example.com",
   });
   const bff = new HonoBff({
     client,
