@@ -148,8 +148,7 @@ func (s *Service[P, U]) RequestAccountUnlock(ctx context.Context, id, email stri
 	if ttl == 0 {
 		ttl = time.Hour
 	}
-	s.emit(ctx, IdentityEvent{Kind: "account_unlock.requested", UserID: id, Email: email})
-	return s.issueMail(ctx, PurposeAccountUnlock, email, id, "", ttl)
+	return s.issueMail(ctx, PurposeAccountUnlock, email, id, "", ttl, IdentityEvent{Kind: "account_unlock.requested", UserID: id, Email: email})
 }
 
 // UnlockAccount spends an unlock token and clears the user's lockout.

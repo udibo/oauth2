@@ -63,9 +63,9 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 	if err != nil {
 		var delivery *codeDeliveryError
 		if errors.As(err, &delivery) {
-			s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Flow: "signin_code", Invalidated: delivery.invalidated})
+			s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Hook: "sendSignInCode", Error: delivery.Error(), Invalidated: delivery.invalidated})
 		} else {
-			s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code"})
+			s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code", Error: err.Error()})
 		}
 	}
 	return ctx.Err()
