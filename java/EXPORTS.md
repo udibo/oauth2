@@ -550,7 +550,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `DEFAULT_PASSKEY_ALGORITHMS` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `DEFAULT_PASSKEY_ALGORITHMS` | identity.PasskeyAlgorithm.DEFAULTS | Available |
 | `FinishPasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `FinishPasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `MemoryPasskeyChallengeStore` | testing.MemoryPasskeyChallengeStore (udibo-oauth2-testing; optional java.time.Clock) | Available |
@@ -558,7 +558,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Passkey` | identity.Passkey (final class; Passkey.builder(credentialId, userId, rpId, publicKey, createdAt), toBuilder()) | Available |
 | `PASSKEY_AMR` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyAddResult` | identity.PasskeyAddResult (enum) | Available |
-| `PasskeyAlgorithm` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `PasskeyAlgorithm` | identity.PasskeyAlgorithm (enum; value() is the COSE name, coseId(), fromCoseId(id)) | Available |
 | `PasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyAuthenticationResponse` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
 | `PasskeyCeremony` | identity.PasskeyCeremony (enum) | Available |
