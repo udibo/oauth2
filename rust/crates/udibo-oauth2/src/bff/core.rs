@@ -369,7 +369,8 @@ impl BffBuilder {
     ///
     /// # Errors
     ///
-    /// A [`BffConfigError`] for a missing spawn, a DPoP client, a cookie no
+    /// A [`BffConfigError`] for a missing spawn, a DPoP client, a client
+    /// that cannot verify ID tokens, a cookie no
     /// browser accepts, paths outside the base, a session cookie shorter
     /// than the session, a zero or over-400-day duration, a store whose
     /// maximum age is zero, back-channel logout over a stateless store, or
@@ -378,6 +379,9 @@ impl BffBuilder {
         let spawn = self.spawn.ok_or(BffConfigError::MissingSpawn)?;
         if self.client.uses_dpop() {
             return Err(BffConfigError::DpopClient);
+        }
+        if !self.client.verifies_id_tokens() {
+            return Err(BffConfigError::UnverifiedIdTokens);
         }
         let paths = resolve_paths(self.paths, self.backchannel.is_some())?;
         let mut cookie =
@@ -1605,11 +1609,18 @@ fn refreshed_since(seen: &SessionData, current: &SessionData) -> bool {
         || current.tokens.access_token.expose_secret() != seen.tokens.access_token.expose_secret()
 }
 
-fn refresh_options(origin: Option<String>) -> RefreshExchangeOptions {
-    match origin {
-        Some(origin) => RefreshExchangeOptions::new().with_origin(origin),
-        None => RefreshExchangeOptions::new(),
+fn refresh_options(
+    origin: Option<String>,
+    id_token: Option<&crate::secret::SecretString>,
+) -> RefreshExchangeOptions {
+    let mut options = RefreshExchangeOptions::new();
+    if let Some(origin) = origin {
+        options = options.with_origin(origin);
     }
+    if let Some(id_token) = id_token {
+        options = options.with_id_token(id_token.clone());
+    }
+    options
 }
 
 async fn exchange_refresh(
@@ -1625,7 +1636,10 @@ async fn exchange_refresh(
     let attempt: Result<RefreshOutcome, OAuth2Error> = async {
         let result = inner
             .client
-            .exchange_refresh_token(refresh_token.expose_secret(), &refresh_options(origin))
+            .exchange_refresh_token(
+                refresh_token.expose_secret(),
+                &refresh_options(origin, data.tokens.id_token.as_ref()),
+            )
             .await?;
         let mut tokens = result.tokens;
         if tokens.id_token.is_none() {

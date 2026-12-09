@@ -232,8 +232,10 @@ impl App {
                     AuthorizationServerEndpoints::new()
                         .with_authorization(format!("{idp}/oauth2/authorize"))
                         .with_token(format!("{idp}/oauth2/token"))
-                        .with_revocation(format!("{idp}/oauth2/revoke")),
-                ),
+                        .with_revocation(format!("{idp}/oauth2/revoke"))
+                        .with_jwks(format!("{idp}/oauth2/jwks")),
+                )
+                .with_expected_issuer(idp.clone()),
         )?);
         let resource = Arc::new(
             ResourceServer::new(StaticResolver::new(ExternalContext {

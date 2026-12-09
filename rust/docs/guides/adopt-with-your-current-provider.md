@@ -51,10 +51,12 @@ the [BFF](add-sign-in.md) in front of it. That can come after phase A.
 
 Check these against the old code:
 
-- **The ID token is decoded, not verified.** `DirectClient` and the BFF read
-  the claims of the `id_token` from their own token request, over TLS, and
-  check its issuer, audience and expiry. Verify an ID token that reached you
-  any other way with a JWT library.
+- **The ID token is verified.** `DirectClient` and the BFF check the
+  signature of every `id_token` they receive against the provider's JWKS,
+  then its issuer, audience and expiry. With an issuer the JWKS comes from
+  discovery; with explicit endpoints, set `AuthorizationServerEndpoints::jwks`
+  and `with_expected_issuer`. Check a token that reached you any other way
+  with `DirectClient::verify_id_token`.
 - **Private networks are refused.** `ReqwestHttpClient` will not call a
   private address unless built with `allow_private_network(true)`, which a
   provider on your own network or `localhost` needs.

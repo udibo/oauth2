@@ -202,7 +202,11 @@ fn refuses_an_empty_id_token() {
         &started.transient,
     ))
     .unwrap_err();
-    assert!(error.message().contains("not a JWT"), "{}", error.message());
+    assert!(
+        error.message().contains("no id_token"),
+        "{}",
+        error.message()
+    );
 }
 
 #[test]

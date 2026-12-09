@@ -313,6 +313,12 @@ pub enum BffConfigError {
     /// The client sends DPoP proofs; the BFF sends its tokens as bearer
     /// tokens, the session cookie already constraining who can use them.
     DpopClient,
+    /// The client cannot verify ID tokens: the BFF signs users in with
+    /// them. Build it with an issuer, or with
+    /// [`AuthorizationServerEndpoints::jwks`](crate::client::AuthorizationServerEndpoints::jwks)
+    /// or [`with_id_token_keys`](crate::client::DirectClientOptions::with_id_token_keys)
+    /// and an expected issuer.
+    UnverifiedIdTokens,
     /// A cookie no browser would accept.
     Cookie(CookieConfigError),
     /// Paths outside a non-empty base path.
@@ -425,6 +431,11 @@ impl fmt::Display for BffConfigError {
                 "the BFF needs a client without DPoP: the browser never holds the BFF's \
                  tokens, so the session cookie already constrains who can use them, and \
                  the BFF sends its tokens as bearer tokens",
+            ),
+            Self::UnverifiedIdTokens => f.write_str(
+                "the BFF signs users in with ID tokens, which must be verified: build its \
+                 client with an issuer, or with endpoints.jwks or id_token_keys and \
+                 expected_issuer",
             ),
             Self::Cookie(error) => error.fmt(f),
             Self::StrayPaths { base_path, stray } => write!(

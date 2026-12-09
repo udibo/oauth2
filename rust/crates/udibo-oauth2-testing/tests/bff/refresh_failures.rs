@@ -62,8 +62,10 @@ fn unreachable_client() -> Arc<DirectClient> {
                 .with_client_secret(CLIENT_SECRET)
                 .with_redirect_uri(REDIRECT_URI)
                 .with_allow_insecure_endpoints(true)
+                .with_expected_issuer(crate::ISSUER)
                 .with_endpoints(
                     AuthorizationServerEndpoints::new()
+                        .with_jwks(crate::JWKS_URL)
                         .with_authorization(AUTHORIZE_URL)
                         .with_token(TOKEN_URL),
                 ),

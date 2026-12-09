@@ -345,8 +345,10 @@ fn accepts_every_name_the_client_accepts_and_refuses_every_other_but_scope() {
     ] {
         let client_refuses = DirectClient::new(
             DirectClientOptions::new("parity", fixture.http.clone())
+                .with_expected_issuer(crate::ISSUER)
                 .with_endpoints(
                     AuthorizationServerEndpoints::new()
+                        .with_jwks(crate::JWKS_URL)
                         .with_token("https://auth.example.com/token"),
                 )
                 .with_authorization_param(name, "x"),

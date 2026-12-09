@@ -10,7 +10,7 @@ use bytes::Bytes;
 use serde_json::{Map, Value};
 use udibo_oauth2::client::{
     AuthRequestRecord, AuthRequestStorage, DirectClient, DirectClientOptions, DiscoveryCache,
-    ExchangeOptions, MemoryAuthRequestStorage,
+    ExchangeOptions, IdTokenRejected, IdTokenRejectedKind, MemoryAuthRequestStorage,
 };
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::{random_token, timing_safe_equal_string};
@@ -264,10 +264,22 @@ impl OidcProvider {
         });
         let auth_requests =
             Arc::new(MemoryAuthRequestStorage::new().with_clock(Arc::clone(&clock)));
+        let clock_tolerance = options
+            .clock_tolerance
+            .unwrap_or(DEFAULT_ID_TOKEN_CLOCK_TOLERANCE);
+        let key_set = ProviderKeySet::new(
+            id.clone(),
+            format!("issuer \"{issuer}\""),
+            Arc::clone(&secure),
+            Arc::clone(&clock),
+        );
         let mut client_options = DirectClientOptions::new(client_id.clone(), Arc::clone(&secure))
             .with_issuer(issuer.clone())
             .with_auth_request_storage(auth_requests.clone())
-            .with_clock(Arc::clone(&clock));
+            .with_clock(Arc::clone(&clock))
+            .with_id_token_keys(key_set.shared())
+            .with_id_token_azp(options.azp)
+            .with_id_token_clock_tolerance(clock_tolerance);
         if let Some(secret) = options.client_secret {
             client_options = client_options.with_client_secret(secret);
         }
@@ -297,15 +309,8 @@ impl OidcProvider {
                 ]
             }),
             azp: options.azp,
-            clock_tolerance: options
-                .clock_tolerance
-                .unwrap_or(DEFAULT_ID_TOKEN_CLOCK_TOLERANCE),
-            key_set: ProviderKeySet::new(
-                id.clone(),
-                format!("issuer \"{issuer}\""),
-                Arc::clone(&secure),
-                Arc::clone(&clock),
-            ),
+            clock_tolerance,
+            key_set,
             id,
             issuer,
             client_id,
@@ -389,6 +394,19 @@ impl OidcProvider {
             .await;
         let _ = self.auth_requests.delete(&key).await;
         result.map(|exchanged| exchanged.raw).map_err(|error| {
+            if let Some(rejected) = std::error::Error::source(&error)
+                .and_then(|source| source.downcast_ref::<IdTokenRejected>())
+            {
+                if rejected.kind() == IdTokenRejectedKind::NoKeySource {
+                    return self.missing_jwks_uri().with_source(error);
+                }
+                return self
+                    .fail(
+                        ExternalAuthErrorCode::ProviderError,
+                        rejected.message().to_owned(),
+                    )
+                    .with_source(error);
+            }
             self.fail(
                 ExternalAuthErrorCode::ProviderError,
                 format!(
@@ -399,6 +417,17 @@ impl OidcProvider {
             )
             .with_source(error)
         })
+    }
+
+    fn missing_jwks_uri(&self) -> ExternalAuthError {
+        self.fail(
+            ExternalAuthErrorCode::Configuration,
+            format!(
+                "issuer \"{}\" metadata does not advertise a jwks_uri, so its id_token \
+                 signatures cannot be verified.",
+                self.issuer
+            ),
+        )
     }
 
     async fn validate_id_token(
@@ -423,14 +452,7 @@ impl OidcProvider {
             ));
         };
         let Some(jwks_uri) = metadata.jwks_uri.as_deref() else {
-            return Err(self.fail(
-                ExternalAuthErrorCode::Configuration,
-                format!(
-                    "issuer \"{}\" metadata does not advertise a jwks_uri, so its id_token \
-                     signatures cannot be verified.",
-                    self.issuer
-                ),
-            ));
+            return Err(self.missing_jwks_uri());
         };
         let claims = self.key_set.verify(jwks_uri, id_token).await?;
         assert_id_token_claims(&IdTokenClaims {
