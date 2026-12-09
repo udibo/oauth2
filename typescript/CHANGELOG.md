@@ -1,3 +1,10 @@
+## [0.114.10](https://github.com/udibo/oauth2/compare/0.114.9...0.114.10) (2026-12-09)
+
+### Bug Fixes
+
+* **jwks:** stop serving cached keys after 24 hours of failed refreshes ([#861](https://github.com/udibo/oauth2/issues/861)) ([56badc4](https://github.com/udibo/oauth2/commit/56badc458770c14fe92fcf69b2ff6a992a6ce062))
+* **identity:** verify passlib PBKDF2 hashes on import ([#852](https://github.com/udibo/oauth2/issues/852)) ([0fcd0f0](https://github.com/udibo/oauth2/commit/0fcd0f03c3e052b3ada3d59cf307e32122d0ef3b))
+
 ## [0.114.9](https://github.com/udibo/oauth2/compare/0.114.8...0.114.9) (2026-12-08)
 
 ### Bug Fixes
