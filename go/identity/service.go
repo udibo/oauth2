@@ -231,7 +231,7 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 		return "", nil
 	}
 	if l := s.o.SignInLimiter; l != nil {
-		if err := l.Store.Reset(ctx, window); err != nil {
+		if err := l.Reset(ctx, window); err != nil {
 			return "", err
 		}
 	}
