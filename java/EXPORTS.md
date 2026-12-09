@@ -133,11 +133,11 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `saveIssuedToken` | Grants.saveIssuedToken | Available |
 | `TokenRequest` | TokenRequest (record: HttpRequest, Form, PrepareResponse) | Available |
 | `TokenRequestBinding` | TokenRequestBinding (record; NONE) | Available |
-| `AuthorizationCodeGrant` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationCodeGrantOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `AuthorizationCodeGrantServices` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `CodeReuseEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `GenerateAuthorizationCodeOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationCodeGrant` | AuthorizationCodeGrant | Available |
+| `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant.Builder (allowRefreshToken, clock, challengeMethods, requirePkce, requireClientAuthentication, resourceIndicators, onCodeReuse) | Available |
+| `AuthorizationCodeGrantServices` | AuthorizationCodeGrantServices (GrantServices with an AuthorizationCodeTokenStore and an AuthorizationCodeService) | Available |
+| `CodeReuseEvent` | CodeReuseEvent (record) | Available |
+| `GenerateAuthorizationCodeOptions` | GenerateAuthorizationCodeRequest (record with a builder) | Available |
 | `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
 | `ClientCredentialsGrantOptions` | ClientCredentialsGrant.Builder (clock, resourceIndicators) | Available |
 | `ClientCredentialsGrantServices` | GrantServices | Available |
@@ -891,10 +891,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenRotationBarriers` | testing.contract.TokenRotationBarriers (afterClaim throws to force a failed insert) | Available |
 | `TokenRotationContractOptions` | TokenRotationContract.newStore(barriers), client(seq), user(seq), rotateAwaitsBarrier(), blockedAfter(), familyId(), clock(), openHandle(), closeHandle() and unpersistable() | Available |
 | `TokenRotationContractServices` | TokenRotationContract.newStore(barriers): the suite needs only the store | Available |
-| `CodeExchangeBarriers` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `CodeExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `CodeExchangeContractServices` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runCodeExchangeContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `CodeExchangeBarriers` | testing.contract.CodeExchangeBarriers (afterClaim throws to force a failed insert) | Available |
+| `CodeExchangeContractOptions` | CodeExchangeContract.newServices(barriers), client(seq), user(seq), exchangeAwaitsBarrier(), blockedAfter(), revokeCodeChecksVerifier(), supportedResource(), clock(), openHandle(), closeHandle() and unpersistable() | Available |
+| `CodeExchangeContractServices` | testing.contract.CodeExchangeContractServices (record) | Available |
+| `runCodeExchangeContractTests` | udibo-oauth2-testing: implement testing.contract.CodeExchangeContract (JUnit test interface) | Available |
 | `DeviceCodeExchangeBarriers` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DeviceCodeExchangeContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `DeviceCodeExchangeContractServices` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |

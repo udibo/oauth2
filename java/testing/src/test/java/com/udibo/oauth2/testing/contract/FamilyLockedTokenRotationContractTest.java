@@ -25,10 +25,10 @@ class FamilyLockedTokenRotationContractTest
 
   @Override
   public FamilyLockedTokenStore<App, Person> newStore(TokenRotationBarriers barriers) {
+    MemoryAuthorizationCodeService<App, Person> codes =
+        MemoryAuthorizationCodeService.create(clock, Duration.ofMinutes(10));
     return new FamilyLockedTokenStore<>(
-        MemoryTokenStore.create(
-            MemoryAuthorizationCodeService.create(clock, Duration.ofMinutes(10)), clock),
-        barriers);
+        MemoryTokenStore.create(codes, clock), codes, barriers, () -> {});
   }
 
   @Override

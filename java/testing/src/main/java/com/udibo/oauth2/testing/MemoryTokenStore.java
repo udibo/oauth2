@@ -247,8 +247,20 @@ public final class MemoryTokenStore<C extends Client, U extends User>
       String code, AuthorizationCode<C, U> authorizationCode, IssuedToken<C, U> token)
       throws Exception {
     synchronized (lock) {
-      Prepared<C, U> prepared =
+      // The claim and the saved token are keyed on the presented code, whatever the token says.
+      Secret presented = Secret.of(code);
+      IssuedToken<C, U> keyed =
           switch (token) {
+            case IssuedToken.Access<C, U> access ->
+                new IssuedToken.Access<>(access.token().toBuilder().code(presented).build());
+            case IssuedToken.WithRefresh<C, U> refresh ->
+                new IssuedToken.WithRefresh<>(
+                    refresh
+                        .refresh()
+                        .withToken(refresh.refresh().token().toBuilder().code(presented).build()));
+          };
+      Prepared<C, U> prepared =
+          switch (keyed) {
             case IssuedToken.Access<C, U> access -> prepareAccess(access.token(), null, null);
             case IssuedToken.WithRefresh<C, U> refresh -> prepareRefresh(refresh.refresh());
           };
@@ -256,7 +268,7 @@ public final class MemoryTokenStore<C extends Client, U extends User>
         return new CodeExchangeOutcome.Claimed<>();
       }
       commit(prepared);
-      return new CodeExchangeOutcome.Exchanged<>(token);
+      return new CodeExchangeOutcome.Exchanged<>(keyed);
     }
   }
 
@@ -286,6 +298,7 @@ public final class MemoryTokenStore<C extends Client, U extends User>
           endFamily(family);
         }
       }
+      byCode.remove(code);
       return true;
     }
   }
