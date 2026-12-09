@@ -327,6 +327,18 @@ rules:
       - identity.external_oauth2.loopback-lookalike-refused
       - identity.external_oauth2.loopback-alternate-form-refused
       - identity.external_oauth2.endpoint-with-credentials-refused
+  - id: external-callback-uri
+    rule: >-
+      Every external sign-in, whatever the connector, refuses to start
+      unless its callback URI follows the endpoint rule of
+      external-oauth2-endpoint-urls: an absolute https URL, or plain http
+      only on a host written exactly localhost, 127.0.0.1 or [::1], with no
+      user information, fragment or backslash. The refusal is a
+      configuration error raised before any request.
+    scenarios:
+      - identity.external_oauth2.loopback-http-callback
+      - identity.external_oauth2.http-callback-refused
+      - identity.external_oauth2.callback-with-fragment-refused
   - id: external-oauth2-authorization-params
     rule: >-
       A generic OAuth 2.0 connector's fixed authorization parameters, and

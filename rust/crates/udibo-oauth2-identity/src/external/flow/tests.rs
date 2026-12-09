@@ -524,3 +524,34 @@ fn names_the_issuer_and_the_well_known_url_when_discovery_fails() {
         error.message()
     );
 }
+
+#[test]
+fn accepts_https_and_plain_http_only_on_an_exact_loopback_callback_host() {
+    let harness = harness();
+    for uri in [
+        "https://app.example/callback",
+        "http://localhost:3000/callback",
+        "http://127.0.0.1:3000/callback",
+        "http://[::1]:3000/callback",
+    ] {
+        let started = block_on(harness.flow.start(uri, ExternalAuthStart::default())).unwrap();
+        assert_eq!(started.transient.redirect_uri, uri);
+    }
+}
+
+#[test]
+fn refuses_any_other_callback_uri_before_building_the_url() {
+    let harness = harness();
+    for uri in [
+        "http://app.example/callback",
+        "http://localhost.app.example/callback",
+        "http://127.1/callback",
+        "https://app.example/callback#done",
+        "https://user@app.example/callback",
+        "/callback",
+    ] {
+        let error = block_on(harness.flow.start(uri, ExternalAuthStart::default())).unwrap_err();
+        assert_eq!(error.code(), ExternalAuthErrorCode::Configuration, "{uri}");
+    }
+    assert!(harness.provider.urls.lock().unwrap().is_empty());
+}

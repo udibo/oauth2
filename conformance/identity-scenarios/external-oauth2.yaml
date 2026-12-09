@@ -486,3 +486,42 @@ scenarios:
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.loopback-http-callback
+    title: A callback URI may be plain http when its host is written exactly localhost, 127.0.0.1 or [::1]
+    configure: *oauth2
+    steps:
+      - call: external.start
+        args: { redirect_uri: "http://localhost:3000/callback", scopes: null, prompt: null }
+        expect: { ok: { url: { origin: https://idp.test, query: { redirect_uri: "http://localhost:3000/callback" } } }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "http://127.0.0.1:3000/callback", scopes: null, prompt: null }
+        expect: { ok: { url: { query: { redirect_uri: "http://127.0.0.1:3000/callback" } } }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "http://[::1]:3000/callback", scopes: null, prompt: null }
+        expect: { ok: { url: { query: { redirect_uri: "http://[::1]:3000/callback" } } }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.http-callback-refused
+    title: A plain http callback URI on any other host is refused before the sign-in starts
+    configure: *oauth2
+    steps:
+      - call: external.start
+        args: { redirect_uri: http://app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: http://localhost.app.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: http://127.1/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.callback-with-fragment-refused
+    title: A callback URI with a fragment or user information is refused before the sign-in starts
+    configure: *oauth2
+    steps:
+      - call: external.start
+        args: { redirect_uri: "https://app.test/callback#done", scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "https://user@app.test/callback", scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }

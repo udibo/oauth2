@@ -170,9 +170,9 @@ func httpsURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(raw, "#\\")
 }
 
-// providerURL reports whether raw may be a provider endpoint or issuer: an
-// https URL, or plain http only when the host is written exactly localhost,
-// 127.0.0.1 or [::1] (any letter case, any port).
+// providerURL reports whether raw may be a provider endpoint, issuer or
+// callback URI: an https URL, or plain http only when the host is written
+// exactly localhost, 127.0.0.1 or [::1] (any letter case, any port).
 func providerURL(raw string) bool {
 	if httpsURL(raw) {
 		return true
@@ -202,8 +202,8 @@ func (f *Flow) Start(ctx context.Context, o StartOptions) (*StartResult, error) 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !httpsURL(o.RedirectURI) {
-		return nil, &Error{f.info.ID, Configuration, "register an HTTPS callback URI"}
+	if !providerURL(o.RedirectURI) {
+		return nil, &Error{f.info.ID, Configuration, "register an HTTPS callback URI, or plain http on localhost, 127.0.0.1 or [::1]"}
 	}
 	scopes := o.Scopes
 	if scopes == nil {
@@ -245,7 +245,7 @@ func (f *Flow) Finish(ctx context.Context, q url.Values, tr Transient) (*Profile
 	if now.Before(created) || !now.Before(created.Add(f.options.MaxTransientAge)) {
 		return nil, &Error{id, TransientExpired, "sign-in attempt is outside its lifetime"}
 	}
-	if !httpsURL(tr.RedirectURI) || f.info.UsesPKCE && !oauth2.ValidVerifier(tr.CodeVerifier.Expose()) || f.info.UsesNonce && tr.Nonce == "" {
+	if !providerURL(tr.RedirectURI) || f.info.UsesPKCE && !oauth2.ValidVerifier(tr.CodeVerifier.Expose()) || f.info.UsesNonce && tr.Nonce == "" {
 		return nil, &Error{id, InvalidCallback, "sign-in attempt is missing its callback binding"}
 	}
 	for _, k := range []string{"state", "code", "iss", "error", "error_description"} {
