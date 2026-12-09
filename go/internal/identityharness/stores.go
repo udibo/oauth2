@@ -392,10 +392,10 @@ func mfaEvent(e identity.MFAEvent) map[string]any {
 	if e.Reason != "" {
 		out["reason"] = e.Reason
 	}
-	if e.Method == string(identity.FactorRecovery) {
+	if e.Method == string(identity.FactorRecovery) || e.RemainingRecoveryCodes != 0 {
 		out["remaining_recovery_codes"] = e.RemainingRecoveryCodes
 	}
-	if e.Type == "mfa.verify.rate_limited" {
+	if e.Type == "mfa.verify.rate_limited" || e.RetryAfter != 0 || e.Enforced {
 		out["retry_after_ms"] = e.RetryAfter.Milliseconds()
 		out["enforced"] = e.Enforced
 	}

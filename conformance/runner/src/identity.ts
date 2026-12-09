@@ -124,7 +124,15 @@ export function loadExclusions(language: string, root = SUITE_ROOT): Map<string,
     return new Map();
   }
   const list = (parse(text) as Exclusion[] | null) ?? [];
-  return new Map(list.map((entry) => [entry.id, entry]));
+  const map = new Map<string, Exclusion>();
+  for (const entry of list) {
+    if (typeof entry?.id !== "string" || typeof entry.reason !== "string" || entry.reason.trim() === "") {
+      throw new Error(`identity-exclusions/${language}.yaml: every entry needs an id and a reason: ${JSON.stringify(entry)}`);
+    }
+    if (map.has(entry.id)) throw new Error(`identity-exclusions/${language}.yaml: ${entry.id} is listed twice`);
+    map.set(entry.id, entry);
+  }
+  return map;
 }
 
 /** Flattens nested step lists from YAML aliases. */
@@ -164,6 +172,14 @@ export function lintScenario(scenario: IdentityScenario, ops: OpsFile): string[]
     }
   });
   const faultSets = [scenario.configure?.faults, ...flattenSteps(scenario.steps).map((step) => step.faults)];
+  for (const set of faultSets.filter(Boolean) as Record<string, { after?: number; times?: number }>[]) {
+    for (const [point, fault] of Object.entries(set)) {
+      // Semantic MFA points map onto different store writes per language, so hit counts differ.
+      if (point.startsWith("mfa_store.") && (fault.after !== undefined || fault.times !== undefined)) {
+        problems.push(`${scenario.id}: ${point} is a semantic point and takes no after or times`);
+      }
+    }
+  }
   const faults = Object.assign({}, ...faultSets.filter(Boolean)) as Record<string, { before?: IdentityStep[] }>;
   for (const [point, fault] of Object.entries(faults)) {
     if (!ops.fault_points.includes(point)) problems.push(`${scenario.id}: unknown fault point ${point}`);

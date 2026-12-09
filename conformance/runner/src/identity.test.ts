@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { flattenSteps, lintScenario, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
+import { flattenSteps, lintScenario, loadExclusions, loadIdentityScenarioFiles, loadOps, resolve, shapeProblems } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
@@ -129,5 +130,31 @@ describe("lintScenario on fault points", () => {
       ops,
     );
     expect(problems).toEqual(["x: unknown fault point otp_store.save"]);
+  });
+});
+
+describe("lintScenario on semantic MFA points", () => {
+  it("refuses after or times on an mfa_store point", () => {
+    const problems = lintScenario(
+      { id: "x", title: "x", steps: [{ faults: { "mfa_store.confirm": { plain: true, times: 1 } } }] } as never,
+      loadOps(),
+    );
+    expect(problems).toEqual(["x: mfa_store.confirm is a semantic point and takes no after or times"]);
+  });
+});
+
+describe("loadExclusions", () => {
+  const withFile = (text: string): string => {
+    const root = mkdtempSync(join(tmpdir(), "exclusions-"));
+    mkdirSync(join(root, "identity-exclusions"));
+    writeFileSync(join(root, "identity-exclusions", "x.yaml"), text);
+    return root;
+  };
+  it("refuses an entry without a reason and a duplicate id", () => {
+    expect(() => loadExclusions("x", withFile("- id: a\n"))).toThrow(/reason/);
+    expect(() => loadExclusions("x", withFile("- { id: a, reason: r }\n- { id: a, reason: r }\n"))).toThrow(/twice/);
+  });
+  it("reads a well-formed file", () => {
+    expect([...loadExclusions("x", withFile("- { id: a, reason: why }\n")).keys()]).toEqual(["a"]);
   });
 });

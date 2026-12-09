@@ -299,7 +299,10 @@ comes from the library's own code-to-status function (TypeScript
 `identityErrorStatus`, Rust `IdentityErrorCode::status`, Go
 `AccountError.HTTPStatus`). A failure that is not an identity error answers
 `{ "code": "unexpected" }` with nothing else, so a raw message never reaches
-the runner.
+the runner. Only the outermost error counts: an identity error wrapped in
+another error answers `unexpected`, so a library that wraps its own identity
+errors shows up as a difference. None of the libraries has a Problem Details
+serialiser for identity errors; if one is added, the answer moves to it.
 
 `conformance/identity-ops.yaml` is the operation list: each op's arguments,
 its exact result fields, and the public export it calls in each language.
