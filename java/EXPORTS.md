@@ -15,7 +15,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthenticationContext` | AuthenticationContext (record: authTime as an Instant, acr, amr) | Available |
 | `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
 | `ActorClaim` | ActorClaim (record: sub, clientId, act; at most ActorClaim.MAX_DEPTH deep) | Available |
-| `IntrospectionResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `IntrospectionResponse` | the ordered Map<String, Object> AuthorizationServer.handleIntrospectionRequest writes; IntrospectionTokenReader reads one | Available |
 | `RefreshToken` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
 | `Token` | Token<C extends Client, U extends User> (record with a builder) | Available |
 | `TokenConfirmation` | TokenConfirmation (record: jkt) | Available |
@@ -101,7 +101,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthorizationServerServices` | the S type parameter of AuthorizationServer<C, U, S extends GrantServices<C, U>> | Available |
 | `AuthorizationServerContext` | AuthorizationServerContext<S> (record with builder; endpoint overrides keyed by AuthorizationServerEndpoint) | Available |
 | `AuthorizationServerOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RotatedOutRevocationEvent` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `RotatedOutRevocationEvent` | RotatedOutRevocationEvent<C, U> (record), delivered to AuthorizationServer.Builder.onRotatedOutRevocation | Available |
 | `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<C> (record: authentication, client, requestedScope, redirectUri) | Available |
 | `AuthenticateUserFn` | UserAuthenticator<C, U> (answers a sealed UserAuthentication: SignedIn, Denied or Reply) | Available |
 | `HandleConsentFn` | ConsentHandler<C, U> (answers a sealed ConsentDecision: Approved, Declined or Reply) | Available |
