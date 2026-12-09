@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.13.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.13.0) (2026-12-09)
+
+### Breaking changes
+
+- fixed-host provider scenarios and one callback URI rule across languages (#969) (b5616501)
+
 ## [v0.12.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.12.0) (2026-12-09)
 
 ### Breaking changes
