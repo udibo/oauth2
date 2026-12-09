@@ -94,13 +94,18 @@ PasskeyVerifyFailureReason: TypeAlias = Literal[
 """Why a passkey assertion was refused."""
 
 DeliveryHookName: TypeAlias = Literal[
-    "send_email_verification",
-    "send_password_reset",
-    "send_account_unlock",
-    "send_sign_in_link",
-    "send_sign_in_code",
+    "sendEmailVerification",
+    "sendPasswordReset",
+    "sendAccountUnlock",
+    "sendSignInLink",
+    "sendSignInCode",
 ]
-"""The :class:`~udibo.oauth2.identity.delivery.DeliveryHooks` member that failed."""
+"""The delivery hook that failed, by the name every language's events share.
+
+``sendPasswordReset`` is :attr:`~udibo.oauth2.identity.delivery.DeliveryHooks.send_password_reset`,
+and so on: events carry the TypeScript hook name, as Rust and Go do, so logs
+and dashboards read the same whichever language emitted them.
+"""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

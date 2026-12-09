@@ -328,7 +328,7 @@ async def test_reports_invalidated_false_and_leaves_the_token_live_when_cleanup_
     await service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})
     await service.request_password_reset("a@b.co")
     assert last_event(events, DeliveryFailedEvent) == DeliveryFailedEvent(
-        hook="send_password_reset", invalidated=False, error="mailer down"
+        hook="sendPasswordReset", invalidated=False, error="mailer down"
     )
     assert await service.reset_password(token=captured[0], password="newpassword1") is not None, (
         "invalidated=False means exactly this: an undelivered token stays live"
