@@ -478,17 +478,17 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExternalAuthFlowOptions` | identity.external.ExternalAuthFlow.Builder | Available |
 | `ExternalAuthStartInput` | the ExternalAuthFlow.start(redirectUri[, identity.external.ExternalAuthStart]) arguments | Available |
 | `ExternalAuthStartResult` | identity.external.ExternalAuthStartResult (record: url, transientState) | Available |
-| `oidcProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OidcProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `AzpPolicy` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
+| `oidcProvider` | identity.external.OidcProvider (OidcProvider.builder(issuer, clientId)...build() throws ExternalAuthException) | Available |
+| `OidcProviderOptions` | identity.external.OidcProvider.Builder (clockTolerance(Duration) replaces clockToleranceSeconds; transport(HttpTransport) replaces fetch) | Available |
+| `AzpPolicy` | identity.external.AzpPolicy (enum CONDITIONAL, IGNORE; value() is the TypeScript string) | Available |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | MemoryDiscoveryCache.DEFAULT_MAX_ENTRIES | Available |
 | `DEFAULT_DISCOVERY_TTL_MS` | MemoryDiscoveryCache.DEFAULT_TTL (Duration) | Available |
 | `DiscoveryCache` | DiscoveryCache (interface; resolve(issuer, Loader) throws Exception) | Available |
 | `DiscoveryCacheEntry` | DiscoveryEntry (record; metadata is the JSON text, Instant.MAX never expires) | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
 | `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache.Builder | Available |
-| `googleProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `GoogleProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
+| `googleProvider` | identity.external.OidcProvider.google(clientId, clientSecret)...build() | Available |
+| `GoogleProviderOptions` | the OidcProvider.Builder that OidcProvider.google answers | Available |
 | `githubProvider` | identity.external.GithubProvider (GithubProvider.builder(clientId, clientSecret)...build()) | Available |
 | `GithubProviderOptions` | identity.external.GithubProvider.Builder (scopes, transport) | Available |
 | `OAuth2ProfileMapper` | identity.external.OAuth2ProfileMapper (functional interface) | Available |

@@ -70,6 +70,12 @@ public final class DirectClient {
   private final DiscoveryCache discoveryCache;
   private final HttpTransport transport;
   private final boolean allowLoopbackHttp;
+  private final boolean idTokenVerifiedByCaller;
+
+  static {
+    com.udibo.oauth2.internal.ClientAccess.install(b -> b.idTokenVerifiedByCaller = true);
+  }
+
   private final Duration requestTimeout;
   private final boolean requireResponseIssuer;
   private final Sleeper sleeper;
@@ -94,6 +100,7 @@ public final class DirectClient {
     this.discoveryCache = b.discoveryCache;
     this.transport = b.transport;
     this.allowLoopbackHttp = b.allowLoopbackHttp;
+    this.idTokenVerifiedByCaller = b.idTokenVerifiedByCaller;
     this.requestTimeout = b.requestTimeout;
     this.requireResponseIssuer = b.requireResponseIssuer;
     this.sleeper = b.sleeper;
@@ -126,6 +133,7 @@ public final class DirectClient {
     private HttpTransport transport = SocketHttpTransport.create();
     private boolean allowLoopbackHttp;
     private boolean allowPrivateNetwork;
+    private boolean idTokenVerifiedByCaller;
     private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
     private boolean requireResponseIssuer = true;
     private Sleeper sleeper = Thread::sleep;
@@ -1569,7 +1577,8 @@ public final class DirectClient {
     }
     Secret idToken = null;
     if (fields.containsKey("id_token")) {
-      if (!(fields.get("id_token") instanceof String raw) || !validIssuedIdToken(raw)) {
+      if (!(fields.get("id_token") instanceof String raw)
+          || !(idTokenVerifiedByCaller || validIssuedIdToken(raw))) {
         throw serverError("the token response carries an invalid ID token", null);
       }
       idToken = secret(raw);
