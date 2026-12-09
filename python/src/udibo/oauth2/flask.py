@@ -81,6 +81,8 @@ from udibo.oauth2.bff.proxy import BffProxy
 from udibo.oauth2.endpoints import ENDPOINTS, Endpoint
 from udibo.oauth2.errors import InvalidRequestError
 from udibo.oauth2.http import Request, Response
+from udibo.oauth2.identity._route_answers import TOO_LARGE as _IDENTITY_TOO_LARGE
+from udibo.oauth2.identity.routes import IdentityRoutes
 from udibo.oauth2.models import ClientT, UserT
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.server._asgi_routes import (
@@ -110,6 +112,7 @@ __all__ = [
     "endpoint_view",
     "from_flask_request",
     "get_context",
+    "identity_blueprint",
     "protect",
     "require",
     "to_flask_response",
@@ -219,11 +222,12 @@ def _serve(
     runner: LoopRunner | None,
     *,
     oauth_refusals: bool,
+    too_large: Response = _TOO_LARGE,
 ) -> FlaskResponse:
     try:
         converted = from_flask_request(max_body_bytes=limit)
     except RequestBodyTooLargeError:
-        return to_flask_response(body_refusal(limit) if oauth_refusals else _TOO_LARGE)
+        return to_flask_response(body_refusal(limit) if oauth_refusals else too_large)
     except MalformedRequestError as error:
         return to_flask_response(malformed_refusal(str(error)) if oauth_refusals else _BAD_REQUEST)
     result = cast("Response | None", _runner(runner).run(answer(converted)))
@@ -606,3 +610,51 @@ def bff_proxy(
     routed = _routed(view, "udibo_oauth2_bff_proxy")
     routed.methods = list(PROXIED_METHODS)  # type: ignore[attr-defined]
     return routed
+
+
+# Identity routes ------------------------------------------------------------------
+
+
+def identity_blueprint(
+    routes: IdentityRoutes[Any],
+    /,
+    *,
+    runner: LoopRunner | None = None,
+    name: str = "udibo_oauth2_identity",
+) -> Blueprint:
+    """A blueprint serving the mounted :class:`~udibo.oauth2.identity.routes.IdentityRoutes`.
+
+    Register it without a ``url_prefix``: give the routes their ``prefix``
+    instead, since they match the whole path the client sent. A body past
+    ``routes.max_body_bytes`` is answered ``413`` ``{"error":
+    "invalid_request"}``; a method a route does not take is answered ``404``,
+    after the same-origin guard for an unsafe one. ``on_authenticated`` and
+    ``session_user_id`` run on the core's loop and find the Flask request
+    under ``Request.extensions["flask.request"]``.
+
+    Raises:
+        TypeError: When ``runner`` is not a :class:`~udibo.oauth2.sync.LoopRunner`.
+
+    """
+    _check_runner(runner)
+    limit = routes.max_body_bytes
+
+    def view() -> FlaskResponse:
+        return _serve(
+            limit,
+            routes.handle,
+            runner,
+            oauth_refusals=False,
+            too_large=_IDENTITY_TOO_LARGE,
+        )
+
+    blueprint = Blueprint(name, __name__)
+    for index, route in enumerate(routes.mounted_paths):
+        blueprint.add_url_rule(
+            route,
+            endpoint=f"route_{index}",
+            view_func=view,
+            methods=list(_ALL_METHODS),
+            provide_automatic_options=False,
+        )
+    return blueprint

@@ -81,6 +81,8 @@ from udibo.oauth2.bff.proxy import BffProxy
 from udibo.oauth2.endpoints import Endpoint
 from udibo.oauth2.errors import InvalidRequestError
 from udibo.oauth2.http import Request, Response
+from udibo.oauth2.identity._route_answers import TOO_LARGE as _IDENTITY_TOO_LARGE
+from udibo.oauth2.identity.routes import IdentityRoutes
 from udibo.oauth2.models import ClientT, UserT
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.server._asgi_routes import (
@@ -108,6 +110,7 @@ __all__ = [
     "endpoint_view",
     "from_django_request",
     "get_context",
+    "identity_urls",
     "protect",
     "require",
     "to_django_response",
@@ -686,3 +689,42 @@ def bff_proxy(
         return to_django_response(await _on_loop(request, proxy_answer(proxy, converted), runner))
 
     return csrf_exempt(view)
+
+
+# Identity routes ------------------------------------------------------------------
+
+
+def identity_urls(
+    routes: IdentityRoutes[Any], /, *, runner: LoopRunner | None = None
+) -> list[URLPattern]:
+    """URL patterns for the mounted :class:`~udibo.oauth2.identity.routes.IdentityRoutes`.
+
+    Include them at the root: give the routes their ``prefix`` instead, since
+    they match the whole path the client sent. The views are exempt from
+    Django's CSRF middleware, because the routes run their own same-origin
+    guard. A body past ``routes.max_body_bytes`` is answered ``413``
+    ``{"error": "invalid_request"}``; a method a route does not take is
+    answered ``404``, after the same-origin guard for an unsafe one.
+    ``on_authenticated`` and ``session_user_id`` run on the core's loop and
+    find the Django request under ``Request.extensions["django.request"]``;
+    use Django's async APIs there.
+
+    Raises:
+        TypeError: When ``runner`` is not a :class:`~udibo.oauth2.sync.LoopRunner`.
+
+    """
+    _check_runner(runner)
+    limit = routes.max_body_bytes
+
+    async def view(request: HttpRequest) -> HttpResponse:
+        try:
+            converted = from_django_request(request, max_body_bytes=limit)
+        except RequestBodyTooLargeError:
+            return to_django_response(_IDENTITY_TOO_LARGE)
+        except MalformedRequestError:
+            return to_django_response(_BAD_REQUEST)
+        answer = await _on_loop(request, routes.handle(converted), runner)
+        return to_django_response(_NOT_FOUND if answer is None else answer)
+
+    routed = csrf_exempt(view)
+    return [path(route.removeprefix("/"), routed) for route in routes.mounted_paths]
