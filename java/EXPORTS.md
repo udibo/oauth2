@@ -279,9 +279,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `SessionState` | SessionState (record; sessionExpiresIn is a Duration) | Available |
 | `SIGNED_OUT` | SessionState.SIGNED_OUT | Available |
 | `UserInfoClaims` | Map<String, Object> (verified ID token claims or DirectClient.userInfo) | Available |
-| `BffClient` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffClientOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffEndpoints` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `BffClient` | Browser UI | TypeScript |
+| `BffClientOptions` | Browser UI | TypeScript |
+| `BffEndpoints` | Browser UI | TypeScript |
 | `AuthorizationCallbackResult` | CodeExchange, from DirectClient.callback | Available |
 | `AuthorizationRedirect` | the String URL DirectClient.authorize returns; state stays in AuthRequestStorage | Available |
 | `AuthorizedRequest` | an http.HttpRequest passed to DirectClient.authorizeResourceRequest or sendResource | Available |
@@ -618,24 +618,24 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `BackchannelLogoutSubject` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffCallbackError` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBff` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffBackchannelOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffCookieOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffCsrfOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffPaths` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffResourceServer` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionCookieTooLargeError` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `BackchannelLogoutSubject` | bff.LogoutCriteria (what bff.LogoutTokenVerifier answers) | Available |
+| `BffCallbackError` | bff.BffCallbackError (record; bff.OnCallbackError answers it) | Available |
+| `HonoBff` | bff.Bff (framework-neutral handle* methods over oauth2.http; the Servlet adapter is pending) | Available |
+| `HonoBffBackchannelOptions` | bff.BackchannelLogout (verifier: bff.LogoutTokenVerifier, maxBodyBytes) | Available |
+| `HonoBffCookieOptions` | bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge) | Available |
+| `HonoBffCsrfOptions` | bff.CsrfOptions (DEFAULTS, DISABLED) | Available |
+| `HonoBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage)) | Available |
+| `HonoBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
+| `HonoBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond) | Available |
+| `SessionCookieTooLargeError` | bff.SessionCookieTooLargeException | Available |
 | `AuthRequestCookieOptions` | bff.CookieOptions (record: name, path, secure, sameSite, domain) | Available |
 | `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
 | `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage (builder(secret)...build()) | Available |
 | `encryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage.builder(secret) | Available |
 | `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock) | Available |
 | `MemoryAuthRequestStorageFactory` | bff.AuthRequestStorageFactory.memory() | Available |
-| `DEFAULT_PROXY_FORWARD_HEADERS` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffProxyOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | bff.BffProxy.DEFAULT_FORWARD_HEADERS | Available |
+| `HonoBffProxyOptions` | bff.ProxyOptions (stripPrefix, forwardHeaders, retryOn401, transport, timeout, maxResponseBytes); Bff.proxy(target, options) answers a bff.BffProxy | Available |
 | `BackchannelLogoutStore` | bff.BackchannelLogoutStore (a SessionStore subinterface: destroyByLogout(LogoutCriteria)) | Available |
 | `BoundedSessionStore` | bff.BoundedSessionStore (a SessionStore subinterface: maxAge() Duration) | Available |
 | `DEFAULT_SESSION_MAX_AGE_MS` | bff.SessionStore.DEFAULT_SESSION_MAX_AGE (Duration) | Available |
@@ -657,12 +657,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `CreateTestSessionOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `createTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `CreateAuthenticatedTestSessionOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `createAuthenticatedTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `forceTokenExpiry` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `readTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `CreateTestSessionOptions` | testing.TestSession (tokens, refreshToken, user, createdAt, updatedAt) with with* methods; DEFAULTS | Available |
+| `createTestSession` | udibo-oauth2-testing: testing.BffTesting.createTestSession(bff, TestSession) answers the Cookie header value | Available |
+| `CreateAuthenticatedTestSessionOptions` | testing.AuthenticatedTestSession (client, user, scope, accessTokenLifetime, claims); the token store is its own argument | Available |
+| `createAuthenticatedTestSession` | testing.BffTesting.createAuthenticatedTestSession(bff, tokenStore, AuthenticatedTestSession) | Available |
+| `forceTokenExpiry` | testing.BffTesting.forceTokenExpiry(bff, cookieHeader[, expiredAt]) | Available |
+| `readTestSession` | testing.BffTesting.readTestSession(bff, cookieHeader) answers @Nullable SessionData | Available |
 | `SessionStoreContractOptions` | SessionStoreContract.newStore(), destroyClearsRead() and newBoundedStore(maxAge); a lease is always passed, so there is no refreshLockNeverExpires | Available |
 | `runSessionStoreContractTests` | udibo-oauth2-testing: implement testing.contract.SessionStoreContract (JUnit test interface) | Available |
 

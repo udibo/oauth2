@@ -240,6 +240,16 @@ public final class EncryptedCookieSessionStore implements BoundedSessionStore {
   public void destroy(String cookieValue) {}
 
   /**
+   * Answers {@code true}: the cookie is the whole session.
+   *
+   * @return {@code true}
+   */
+  @Override
+  public boolean keepsSessionInCookie() {
+    return true;
+  }
+
+  /**
    * A summary without key material.
    *
    * @return the summary

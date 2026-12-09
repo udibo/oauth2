@@ -66,6 +66,18 @@ const implemented: Record<string, string> = {
   encryptedCookieAuthRequestStorage: "bff.EncryptedCookieAuthRequestStorage.builder(secret)",
   EncryptedCookieAuthRequestStorageOptions: "bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock)",
   AuthRequestCookieOptions: "bff.CookieOptions (record: name, path, secure, sameSite, domain)",
+  HonoBff: "bff.Bff (framework-neutral handle* methods over oauth2.http; the Servlet adapter is pending)",
+  HonoBffOptions: "bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage))",
+  HonoBffCookieOptions: "bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge)",
+  HonoBffCsrfOptions: "bff.CsrfOptions (DEFAULTS, DISABLED)",
+  HonoBffPaths: "bff.BffPaths (DEFAULTS and with* methods)",
+  HonoBffBackchannelOptions: "bff.BackchannelLogout (verifier: bff.LogoutTokenVerifier, maxBodyBytes)",
+  BackchannelLogoutSubject: "bff.LogoutCriteria (what bff.LogoutTokenVerifier answers)",
+  BffCallbackError: "bff.BffCallbackError (record; bff.OnCallbackError answers it)",
+  SessionCookieTooLargeError: "bff.SessionCookieTooLargeException",
+  DEFAULT_PROXY_FORWARD_HEADERS: "bff.BffProxy.DEFAULT_FORWARD_HEADERS",
+  HonoBffResourceServer: "Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond)",
+  HonoBffProxyOptions: "bff.ProxyOptions (stripPrefix, forwardHeaders, retryOn401, transport, timeout, maxResponseBytes); Bff.proxy(target, options) answers a bff.BffProxy",
   SessionData: "bff.SessionData (record; the refresh token lives in tokens(), a ClientToken)",
   SessionStore: "bff.SessionStore",
   BoundedSessionStore: "bff.BoundedSessionStore (a SessionStore subinterface: maxAge() Duration)",
@@ -79,6 +91,12 @@ const implemented: Record<string, string> = {
   MemorySessionStoreOptions: "bff.MemorySessionStore.Builder (refreshLease, refreshLockWait, clock)",
   EncryptedCookieSessionStore: "bff.EncryptedCookieSessionStore (builder(secret)...build())",
   EncryptedCookieSessionStoreOptions: "bff.EncryptedCookieSessionStore.Builder (previousSecret, keyContext, maxAge, clock)",
+  createTestSession: "udibo-oauth2-testing: testing.BffTesting.createTestSession(bff, TestSession) answers the Cookie header value",
+  CreateTestSessionOptions: "testing.TestSession (tokens, refreshToken, user, createdAt, updatedAt) with with* methods; DEFAULTS",
+  createAuthenticatedTestSession: "testing.BffTesting.createAuthenticatedTestSession(bff, tokenStore, AuthenticatedTestSession)",
+  CreateAuthenticatedTestSessionOptions: "testing.AuthenticatedTestSession (client, user, scope, accessTokenLifetime, claims); the token store is its own argument",
+  forceTokenExpiry: "testing.BffTesting.forceTokenExpiry(bff, cookieHeader[, expiredAt])",
+  readTestSession: "testing.BffTesting.readTestSession(bff, cookieHeader) answers @Nullable SessionData",
   runSessionStoreContractTests: "udibo-oauth2-testing: implement testing.contract.SessionStoreContract (JUnit test interface)",
   SessionStoreContractOptions: "SessionStoreContract.newStore(), destroyClearsRead() and newBoundedStore(maxAge); a lease is always passed, so there is no refreshLockNeverExpires",
   MemoryDiscoveryCache: "MemoryDiscoveryCache",
@@ -642,6 +660,8 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
   if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
   if (specifier.includes("/identity")) return ["Pending", issue(745)];
+  // The browser-side BFF client talks to a BFF from a web page; Java runs the BFF itself.
+  if (["BffClient", "BffClientOptions", "BffEndpoints"].includes(name)) return ["Browser UI", "TypeScript"];
   if (/^Bff/.test(name) || name === "VerifyIssuerOptions") return ["Pending", issue(748)];
   if (/^(AuthorizationServer|AuthorizationCode)/.test(name)) return ["Pending", issue(742)];
   if (specifier.includes("/client")) return ["Pending", issue(738)];

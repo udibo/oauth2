@@ -73,7 +73,8 @@ public final class DirectClient {
   private final boolean idTokenVerifiedByCaller;
 
   static {
-    com.udibo.oauth2.internal.ClientAccess.install(b -> b.idTokenVerifiedByCaller = true);
+    com.udibo.oauth2.internal.ClientAccess.install(
+        b -> b.idTokenVerifiedByCaller = true, (client, iss) -> client.issuerProblem(iss));
   }
 
   private final Duration requestTimeout;
@@ -389,6 +390,41 @@ public final class DirectClient {
    */
   public String clientId() {
     return clientId;
+  }
+
+  /**
+   * Whether the client binds its tokens to a DPoP key.
+   *
+   * @return whether a DPoP key is configured
+   */
+  public boolean usesDpop() {
+    return dpopKey != null;
+  }
+
+  /**
+   * The authorization endpoint known without a request: the configured one, else the one the last
+   * discovery found.
+   *
+   * @return the endpoint, or {@code null} when neither is known yet
+   */
+  public @Nullable String authorizationEndpoint() {
+    String configured = endpoints.get("authorization_endpoint");
+    if (configured != null) {
+      return configured;
+    }
+    DiscoveryEntry entry = discovered;
+    if (entry == null) {
+      return null;
+    }
+    try {
+      return Json.parseObject(entry.metadata().getBytes(StandardCharsets.UTF_8))
+                  .get("authorization_endpoint")
+              instanceof String found
+          ? found
+          : null;
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   /**
@@ -964,10 +1000,9 @@ public final class DirectClient {
     if (!Pkce.isValidCodeVerifier(record.codeVerifier().expose())) {
       throw invalidCallback("the stored authorization request is not valid");
     }
-    List<String> iss = query.getOrDefault("iss", List.of());
-    if ((!iss.isEmpty() || responseIssuerRequired())
-        && (iss.size() != 1 || !iss.get(0).equals(issuer))) {
-      throw invalidCallback("the callback's iss does not name the issuer");
+    String issuerProblem = issuerProblem(query.getOrDefault("iss", List.of()));
+    if (issuerProblem != null) {
+      throw invalidCallback(issuerProblem);
     }
     String error = single(query, "error");
     if (error != null) {
@@ -1050,6 +1085,14 @@ public final class DirectClient {
 
   private static final java.util.Set<String> RESPONSE_PARAMS =
       java.util.Set.of("code", "state", "iss", "error", "error_description", "error_uri");
+
+  private @Nullable String issuerProblem(List<String> iss) throws InterruptedException {
+    if ((!iss.isEmpty() || responseIssuerRequired())
+        && (iss.size() != 1 || !iss.get(0).equals(issuer))) {
+      return "the callback's iss does not name the issuer";
+    }
+    return null;
+  }
 
   private boolean responseIssuerRequired() throws InterruptedException {
     if (endpoints.containsKey("authorization_endpoint")) {
