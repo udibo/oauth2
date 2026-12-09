@@ -9015,6 +9015,31 @@ bff = Bff(
 )
 ```
 
+In Java:
+
+```java
+import com.udibo.oauth2.DirectClient;
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.bff.Bff;
+import com.udibo.oauth2.bff.BffCookieOptions;
+import com.udibo.oauth2.bff.CookieOptions;
+import com.udibo.oauth2.bff.EncryptedCookieAuthRequestStorage;
+import com.udibo.oauth2.bff.MemorySessionStore;
+
+final class LocalBff {
+  static Bff localBff(DirectClient client, Secret localDevelopmentSecret) {
+    CookieOptions insecure = CookieOptions.DEFAULTS.withSecure(false);
+    EncryptedCookieAuthRequestStorage pending =
+        EncryptedCookieAuthRequestStorage.builder(localDevelopmentSecret).cookie(insecure).build();
+    return Bff.builder(client, MemorySessionStore.create(), pending)
+        .cookie(BffCookieOptions.DEFAULTS.withCookie(insecure))
+        .build();
+  }
+
+  private LocalBff() {}
+}
+```
+
 Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
 deliberately leaves state, PKCE, and CSRF protection enabled.
 
@@ -9344,11 +9369,46 @@ auth_request_storage = EncryptedCookieAuthRequestStorage(
 )
 ```
 
+In Java:
+
+```java
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.bff.EncryptedCookieAuthRequestStorage;
+import com.udibo.oauth2.bff.EncryptedCookieSessionStore;
+
+final class CookieStores {
+  final EncryptedCookieSessionStore sessionStore;
+  final EncryptedCookieAuthRequestStorage authRequestStorage;
+
+  CookieStores() {
+    String keyContext = required("OAUTH_CLIENT_ID");
+    sessionStore =
+        EncryptedCookieSessionStore.builder(Secret.of(required("SESSION_SECRET")))
+            .keyContext(keyContext)
+            .build();
+    authRequestStorage =
+        EncryptedCookieAuthRequestStorage.builder(Secret.of(required("AUTH_REQUEST_SECRET")))
+            .keyContext(keyContext)
+            .build();
+  }
+
+  private static String required(String name) {
+    String value = System.getenv(name);
+    if (value == null) {
+      throw new IllegalStateException(name + " is not set.");
+    }
+    return value;
+  }
+}
+```
+
 An unset `keyContext` means no binding. In TypeScript, check the value before
 passing it: an `undefined` read from a missing environment variable is accepted
 silently. In Rust, `std::env::var` fails on a missing variable and `build()`
 refuses an empty key context. In Python, `os.environ[...]` raises `KeyError` on
-a missing variable and the stores refuse an empty `key_context`.
+a missing variable and the stores refuse an empty `key_context`. In Java,
+`System.getenv` answers `null` for a missing variable, so check it as above;
+`build()` refuses an empty key context.
 
 `keyContext` is bound into the key each store derives, so a store opens only
 cookies sealed under the same secret and the same context. Without it, nothing
@@ -11116,6 +11176,53 @@ class Users(YourUserStore):
             return await tx.revoke_sessions(user_id)
 
     # The other methods, over the same database.
+```
+
+In Java, where a transaction closed without `commit()` rolls back:
+
+```java
+import com.udibo.oauth2.identity.IdentityUser;
+import com.udibo.oauth2.identity.IdentityUserStore;
+import com.udibo.oauth2.identity.PasswordCredential;
+
+/** A transaction in your database client; closing it without commit() rolls it back. */
+interface Transaction extends AutoCloseable {
+  void updateCredential(String userId, PasswordCredential credential) throws Exception;
+
+  void clearImportedHash(String userId) throws Exception;
+
+  int revokeSessions(String userId) throws Exception;
+
+  void commit() throws Exception;
+
+  /** Rolls back unless commit() ran. */
+  @Override
+  void close();
+}
+
+interface Database {
+  Transaction begin() throws Exception;
+}
+
+/** The other methods stay abstract here; implement them over the same database. */
+abstract class Users<U extends IdentityUser> implements IdentityUserStore<U> {
+  private final Database db;
+
+  Users(Database db) {
+    this.db = db;
+  }
+
+  @Override
+  public int resetCredential(String userId, PasswordCredential credential) throws Exception {
+    try (Transaction tx = db.begin()) {
+      tx.updateCredential(userId, credential);
+      tx.clearImportedHash(userId);
+      int revoked = tx.revokeSessions(userId);
+      tx.commit();
+      return revoked;
+    }
+  }
+}
 ```
 
 Session state that lives outside that database, such as a cache of accepted
