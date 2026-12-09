@@ -2,7 +2,9 @@ package com.udibo.oauth2.servlet;
 
 import com.udibo.oauth2.ErrorCode;
 import com.udibo.oauth2.OAuth2Exception;
+import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpRequest;
+import com.udibo.oauth2.http.HttpResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -64,6 +66,48 @@ public final class ServletExchange {
       }
     }
     return b.build();
+  }
+
+  /**
+   * The request with its body, as the authorization server's endpoints read it: method, full URL,
+   * headers, and the body read up to one byte past {@code maxBodyBytes}, so a larger one keeps a
+   * length the endpoint refuses without the rest being buffered.
+   *
+   * @param request the servlet request
+   * @param maxBodyBytes the endpoint's body limit
+   * @return the request
+   * @throws OAuth2Exception {@code invalid_request} when the request URL is malformed
+   * @throws IOException when reading the body fails
+   */
+  public static HttpRequest request(HttpServletRequest request, int maxBodyBytes)
+      throws IOException {
+    HttpRequest head = request(request, false, 0);
+    byte[] body = request.getInputStream().readNBytes(maxBodyBytes + 1);
+    return body.length == 0 ? head : head.toBuilder().body(body).build();
+  }
+
+  /**
+   * Writes an endpoint's response: its status, its headers, and its body unless {@code head}.
+   *
+   * @param answer the endpoint's response
+   * @param response a response that has not been committed
+   * @param head whether the request was {@code HEAD}, which gets no body
+   * @throws IOException when writing fails
+   */
+  public static void write(HttpResponse answer, HttpServletResponse response, boolean head)
+      throws IOException {
+    response.setStatus(answer.status());
+    for (HttpHeaders.Field field : answer.headers().fields()) {
+      response.addHeader(field.name(), field.value());
+    }
+    byte[] body = answer.body();
+    if (head || body.length == 0) {
+      return;
+    }
+    response.setContentLength(body.length);
+    OutputStream stream = response.getOutputStream();
+    stream.write(body);
+    stream.flush();
   }
 
   private static @Nullable String accessTokenBody(HttpServletRequest request, int maxFormBytes) {

@@ -5,6 +5,7 @@ dependencies {
     // The container provides the Servlet API; applications compile against it already.
     compileOnlyApi(libs.servlet.api)
     testImplementation(libs.servlet.api)
+    testImplementation(project(":testing"))
 }
 
 tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {

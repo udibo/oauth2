@@ -606,12 +606,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `HonoAuthenticateUserFn` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `HonoHandleConsentFn` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `HonoRoutesOptions` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `HonoAuthorizeHandlerOptions` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `HonoAuthorizationServerConstructor` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `HonoAuthorizationServer` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
+| `HonoAuthenticateUserFn` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `HonoHandleConsentFn` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `HonoRoutesOptions` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `HonoAuthorizeHandlerOptions` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `HonoAuthorizationServerConstructor` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `HonoAuthorizationServer` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
 
 ## `@udibo/oauth2/hono/bff`
 
@@ -697,16 +697,16 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `ExpressAuthenticateUserFn` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressHandleConsentFn` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressRoutesOptions` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressAuthorizeHandlerOptions` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressAuthorizationServerConstructor` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressAuthorizationServer` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressMiddleware` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressNextFunction` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressRequestLike` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressResponseLike` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
+| `ExpressAuthenticateUserFn` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressHandleConsentFn` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressRoutesOptions` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressAuthorizeHandlerOptions` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressAuthorizationServerConstructor` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressAuthorizationServer` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressMiddleware` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressNextFunction` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressRequestLike` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressResponseLike` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
 
 ## `@udibo/oauth2/react`
 

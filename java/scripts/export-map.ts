@@ -354,6 +354,10 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
     // Java has no Hono or Express; the servlet filter is the framework adapter.
     return ["servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request", "Language-specific"];
   }
+  if (specifier.includes("/authorization-server")) {
+    // Java has no Hono or Express; the servlet serves every endpoint at its default path.
+    return ["servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks", "Language-specific"];
+  }
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Pending", issue(744)];
   if (specifier.includes("/testing/contract")) return ["Pending", issue(737)];
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
