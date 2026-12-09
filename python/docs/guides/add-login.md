@@ -426,9 +426,7 @@ identity = IdentityService(
     users=users,
     # Refuse passwords seen in breaches. Only five characters of the
     # password's SHA-1 leave the process.
-    password_policy=PasswordPolicy(
-        min_length=12, validators=(breached_password_validator(),)
-    ),
+    password_policy=PasswordPolicy(min_length=12, validators=(breached_password_validator(),)),
     # At most ten attempts per key per fifteen minutes, for sign-in and as the
     # default for every other flow.
     rate_limiter=DefaultRateLimiter(

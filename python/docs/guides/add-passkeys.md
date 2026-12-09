@@ -101,9 +101,7 @@ async def main() -> None:
     relying_party = PasskeyRelyingParty(
         id="example.com", name="Example", origins=("https://example.com",)
     )
-    passkeys = PasskeyService(
-        store=MemoryPasskeyStore(), challenges=MemoryPasskeyChallengeStore()
-    )
+    passkeys = PasskeyService(store=MemoryPasskeyStore(), challenges=MemoryPasskeyChallengeStore())
     browser = TestPasskeyAuthenticator(origin="https://example.com")
 
     # Registration, for a user who is signed in. The user id becomes the
@@ -212,9 +210,7 @@ from udibo.oauth2.identity.passkeys import PasskeyVerified
 
 async def second_factor(user_id: str) -> bool:
     """`user_id` comes from the pending sign-in, after the password checked out."""
-    started = await passkeys.start_authentication(
-        relying_party=relying_party, user_id=user_id
-    )
+    started = await passkeys.start_authentication(relying_party=relying_party, user_id=user_id)
     response = await ask_the_browser(started.options)
     verified = await passkeys.finish_authentication(
         relying_party=relying_party,

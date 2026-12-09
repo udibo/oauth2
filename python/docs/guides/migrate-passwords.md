@@ -181,9 +181,7 @@ async def main() -> None:
         "ada@example.com",
         "pbkdf2_sha256$100000$saltysaltZ12$EQSwFOiYCoPexswCmQxKexbKLdLHxTCke89Wx+gNvTs=",
     )
-    identity = IdentityService(
-        users=users, legacy_verifiers=(Pbkdf2Verifier(), ScryptVerifier())
-    )
+    identity = IdentityService(users=users, legacy_verifiers=(Pbkdf2Verifier(), ScryptVerifier()))
 
     user = await identity.sign_in(
         identifier="ada@example.com", password="correct horse battery staple"

@@ -87,9 +87,7 @@ async def main() -> None:
     mfa = MfaService(store=MemoryMfaStore())
 
     # Request 1: the enrollment screen.
-    start = await mfa.start_enrollment(
-        "user-1", issuer="Example", account_name="ada@example.com"
-    )
+    start = await mfa.start_enrollment("user-1", issuer="Example", account_name="ada@example.com")
     qr_code_text = start.otpauth_uri.expose()
     assert qr_code_text.startswith("otpauth://totp/Example:")
 

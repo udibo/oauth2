@@ -42,12 +42,12 @@ from udibo.oauth2.identity import (
 )
 
 
-async def send_link(message: DeliveryMessage) -> None:
-    ...  # Mail `message.url` to `message.to`.
+async def send_link(message: DeliveryMessage) -> None: ...  # Mail `message.url` to `message.to`.
 
 
-async def send_code(message: CodeDeliveryMessage) -> None:
-    ...  # Mail `message.code.expose()` to `message.to`.
+async def send_code(
+    message: CodeDeliveryMessage,
+) -> None: ...  # Mail `message.code.expose()` to `message.to`.
 
 
 identity = IdentityService(
@@ -103,9 +103,7 @@ async def ask_for_link(email: str) -> str:
 
 async def open_link(token: str, nonce_cookie: str | None) -> str | None:
     """The link's page: the user to start a session for, or None."""
-    consumed = await identity.consume_sign_in_link(
-        token, nonce=nonce_cookie, require_binding=True
-    )
+    consumed = await identity.consume_sign_in_link(token, nonce=nonce_cookie, require_binding=True)
     return consumed.user_id if isinstance(consumed, SignInLinkConsumed) else None
 
 
