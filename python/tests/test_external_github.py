@@ -216,14 +216,96 @@ async def test_falls_back_to_the_public_email_when_emails_is_malformed(emails: o
     assert profile.email_verified is False
 
 
-@pytest.mark.parametrize(("value", "subject"), [(7, "7"), ("abc", "abc")])
+@pytest.mark.parametrize(
+    ("value", "subject"),
+    [
+        (7, "7"),
+        ("583231", "583231"),
+        (2.0, "2"),
+        (2**53 - 1, str(2**53 - 1)),
+        ("18446744073709551615", "18446744073709551615"),
+    ],
+)
 async def test_takes_a_numeric_or_text_user_id(value: object, subject: str) -> None:
     assert (await sign_in(GithubStub(user={**OCTOCAT, "id": value}))).subject == subject
 
 
-@pytest.mark.parametrize("value", [None, True, "", 1.5, [1]])
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        True,
+        "",
+        1.5,
+        [1],
+        "abc",
+        "octocat",
+        0,
+        -1,
+        "0583231",
+        "-1",
+        " 1",
+        "1\n",
+        "\uff11",
+        2**53,
+        "18446744073709551616",
+        "123456789012345678901",
+    ],
+)
 async def test_refuses_a_user_without_a_usable_id(value: object) -> None:
     await refused(GithubStub(user={**OCTOCAT, "id": value}))
+
+
+async def test_does_not_request_the_email_list_when_the_user_cannot_be_read() -> None:
+    stub = GithubStub(user=None)
+    stub.transport.routes[USER_URL] = lambda _r: text_response("no", 401)
+    await refused(stub)
+    assert [request.url for request in stub.transport.requests] == [TOKEN_URL, USER_URL]
+
+
+async def test_does_not_request_the_email_list_for_an_invalid_user_id() -> None:
+    stub = GithubStub(user={**OCTOCAT, "id": 0})
+    await refused(stub)
+    assert stub.transport.count(EMAILS_URL) == 0
+
+
+async def test_reads_the_user_before_the_email_list() -> None:
+    stub = GithubStub()
+    await sign_in(stub)
+    assert [request.url for request in stub.transport.requests] == [
+        TOKEN_URL,
+        USER_URL,
+        EMAILS_URL,
+    ]
+
+
+async def finish_with_iss(stub: GithubStub, iss: str) -> ExternalProfile:
+    flow = ExternalAuthFlow(
+        provider=github_provider(
+            client_id=CLIENT_ID, client_secret=CLIENT_SECRET, transport=stub.transport
+        )
+    )
+    started = await flow.start(redirect_uri=REDIRECT_URI)
+    params = URLSearchParams("")
+    params.append("code", "gh-code")
+    params.append("state", started.transient.state)
+    params.append("iss", iss)
+    return await flow.finish(params=params, transient=started.transient)
+
+
+@pytest.mark.parametrize("iss", ["https://evil.example", "https://github.com/", ""])
+async def test_refuses_a_callback_iss_other_than_github_before_redeeming_the_code(
+    iss: str,
+) -> None:
+    stub = GithubStub()
+    with pytest.raises(ExternalAuthError) as caught:
+        await finish_with_iss(stub, iss)
+    assert caught.value.code is ExternalAuthErrorCode.INVALID_CALLBACK
+    assert stub.transport.requests == []
+
+
+async def test_accepts_githubs_own_callback_iss() -> None:
+    assert (await finish_with_iss(GithubStub(), "https://github.com")).subject == "583231"
 
 
 async def test_refuses_a_user_body_that_is_not_an_object() -> None:

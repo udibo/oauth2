@@ -29,6 +29,7 @@ from udibo.oauth2.identity.external._shared import (
     bearer_get,
     describe_error,
     id_token_clock_tolerance,
+    is_provider_url,
     json_object,
     parse_provider_json,
     send_to_provider,
@@ -49,7 +50,6 @@ from udibo.oauth2.transport import HttpLimits, HttpTransport, RequestRefusedErro
 
 __all__ = ["oidc_provider"]
 
-_LOOPBACK: Final = frozenset({"localhost", "127.0.0.1", "[::1]"})
 _CONFIGURATION: Final = ExternalAuthErrorCode.CONFIGURATION
 
 
@@ -59,13 +59,14 @@ def _assert_secure(provider: str, url_text: str) -> None:
         raise ExternalAuthError(
             provider, _CONFIGURATION, f'issuer "{url_text}" is not a valid absolute URL.'
         )
-    if url.protocol != "https:" and not (url.protocol == "http:" and url.hostname in _LOOPBACK):
+    if not is_provider_url(url_text):
         raise ExternalAuthError(
             provider,
             _CONFIGURATION,
-            f'issuer "{url_text}" must use https — this connector trusts the id_token because '
-            "it arrives directly from the token endpoint over TLS, so a non-TLS issuer removes "
-            "that guarantee. Only localhost may use http, for development.",
+            f'issuer "{url_text}" must use https, without user information or a fragment — '
+            "this connector trusts the id_token because it arrives directly from the token "
+            "endpoint over TLS, so a non-TLS issuer removes that guarantee. Only localhost, "
+            "127.0.0.1 and [::1] may use http, for development.",
         )
 
 

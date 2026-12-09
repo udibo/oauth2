@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, cast
@@ -12,6 +12,7 @@ from ada_url import URLSearchParams
 from udibo.oauth2.identity.external._shared import (
     ClosingConnector,
     OwnedTransport,
+    assert_authorization_response_issuer,
     bearer_get,
     json_object,
     parse_provider_json,
@@ -32,6 +33,7 @@ from udibo.oauth2.transport import HttpTransport
 
 __all__ = ["github_provider"]
 
+_ISSUER: Final = "https://github.com"
 _AUTHORIZE_URL: Final = "https://github.com/login/oauth/authorize"
 _TOKEN_URL: Final = "https://github.com/login/oauth/access_token"
 _USER_URL: Final = "https://api.github.com/user"
@@ -60,15 +62,29 @@ def _emails(raw: object) -> list[_Email] | None:
     return entries
 
 
+_MAX_SAFE_INTEGER: Final = 2**53 - 1
+_MAX_USER_ID: Final = 2**64 - 1
+_USER_ID: Final = re.compile(r"[1-9][0-9]{0,19}")
+
+
 def _subject(value: object) -> str | None:
-    """GitHub's numeric user id as text, as JavaScript's ``String`` writes it."""
+    """GitHub's user id as decimal text, or ``None`` when it is not a positive integer.
+
+    A JSON number counts only when JavaScript holds it exactly (a safe
+    integer); decimal text counts up to ``2**64 - 1``, without leading zeros.
+    """
+    text: str | None = None
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
-        return str(value)
-    if isinstance(value, str) and value:
-        return value
-    return None
+        text = str(value) if abs(value) <= _MAX_SAFE_INTEGER else None
+    elif isinstance(value, float):
+        text = str(int(value)) if value.is_integer() and abs(value) <= _MAX_SAFE_INTEGER else None
+    elif isinstance(value, str):
+        text = value
+    if text is None or _USER_ID.fullmatch(text) is None or int(text) > _MAX_USER_ID:
+        return None
+    return text
 
 
 def _token_error_hint(error: str | None) -> str:
@@ -177,20 +193,30 @@ class _GithubProvider(ClosingConnector):
         return parse_provider_json(response, provider=self.id, source=url)
 
     async def fetch_profile(self, callback: ExternalProfileInput, /) -> ExternalProfile:
-        """Redeem the code and build the profile from ``/user`` and ``/user/emails``."""
-        access_token = await self._exchange(callback)
-        user_raw, emails_raw = await asyncio.gather(
-            self._get(_USER_URL, access_token), self._get(_EMAILS_URL, access_token)
+        """Check ``iss``, redeem the code and build the profile from ``/user`` and ``/user/emails``.
+
+        ``/user/emails`` is read only once ``/user`` gave a valid id.
+        """
+        assert_authorization_response_issuer(
+            provider=self.id, iss=callback.iss, issuer=_ISSUER, required=False
         )
-        user = json_object(user_raw)
-        subject = None if user is None else _subject(user.get("id"))
-        if user is None or subject is None:
+        access_token = await self._exchange(callback)
+        user = json_object(await self._get(_USER_URL, access_token))
+        if user is None or user.get("id") is None:
             raise ExternalAuthError(
                 self.id,
                 ExternalAuthErrorCode.PROVIDER_ERROR,
                 f"could not load the user profile from {_USER_URL}. The access token was issued "
                 'but lacks profile access — ensure the "read:user" scope is requested.',
             )
+        subject = _subject(user["id"])
+        if subject is None:
+            raise ExternalAuthError(
+                self.id,
+                ExternalAuthErrorCode.PROVIDER_ERROR,
+                "the GitHub profile's id is not a positive integer.",
+            )
+        emails_raw = await self._get(_EMAILS_URL, access_token)
         emails = _emails(emails_raw)
         chosen = (
             None
