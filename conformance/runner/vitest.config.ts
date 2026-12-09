@@ -38,6 +38,15 @@ export default defineConfig({
       },
       {
         test: {
+          name: "identity",
+          include: ["src/identity.conformance.ts"],
+          testTimeout: 120_000,
+          fileParallelism: false,
+          sequence: { concurrent: false },
+        },
+      },
+      {
+        test: {
           name: "cross",
           include: ["src/cross.conformance.ts"],
           testTimeout: 30_000,

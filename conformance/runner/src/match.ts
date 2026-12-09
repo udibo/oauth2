@@ -134,6 +134,20 @@ function matchOperator(
         ? []
         : [`${path}: expected the space-separated set ${show(argument)}, got ${show(actual)}`];
     }
+    case "$length":
+      return (Array.isArray(actual) || typeof actual === "string") && actual.length === argument
+        ? []
+        : [`${path}: expected length ${String(argument)}, got ${show(actual)}`];
+    case "$at_most":
+      return typeof actual === "number" && actual <= Number(argument)
+        ? []
+        : [`${path}: expected at most ${String(argument)}, got ${show(actual)}`];
+    case "$at_least":
+      return typeof actual === "number" && actual >= Number(argument)
+        ? []
+        : [`${path}: expected at least ${String(argument)}, got ${show(actual)}`];
+    case "$all":
+      return (argument as unknown[]).flatMap((item) => match(actual, item, path));
     default:
       return [`${path}: unknown matcher ${operator}`];
   }
@@ -145,7 +159,8 @@ function matchOperator(
  * names and ignores others; a list matches element by element with the same
  * length; a mapping whose keys all start with `$` is a matcher
  * (`$type`, `$regex`, `$absent`, `$present`, `$one_of`, `$includes`, `$not`,
- * `$jwt`, `$space_set`, `$s256`: a PKCE verifier whose S256 challenge is the argument).
+ * `$jwt`, `$space_set`, `$s256`: a PKCE verifier whose S256 challenge is the argument,
+ * `$length`, `$at_most`, `$at_least`, `$all`: every listed expectation).
  */
 export function match(actual: unknown, expected: unknown, path = "$"): string[] {
   if (isMatcher(expected)) {

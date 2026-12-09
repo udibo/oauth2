@@ -1,0 +1,849 @@
+/**
+ * The TypeScript identity harness for the language-neutral conformance suite,
+ * behind the identity control API `conformance/HARNESS.md` defines. Run it with
+ * `node conformance/identity-harness.ts`; it prints `Listening on <url>`.
+ *
+ * The adapter only renames and serialises: every op calls the public export
+ * `conformance/identity-ops.yaml` names, with no defaults, retries or error
+ * conversion beyond answering a non-identity error as `unexpected`.
+ *
+ * @module
+ */
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import type { AddressInfo } from "node:net";
+
+import {
+  DefaultAccountLockout,
+  DefaultRateLimiter,
+  IdentityError,
+  type IdentityEvent,
+  identityErrorStatus,
+  IdentityService,
+  type IdentityServiceOptions,
+  type IdentityUserStore,
+  type LockoutRecord,
+  type LockoutStore,
+  MemoryLockoutStore,
+  MemoryRateLimitStore,
+  type PasswordCredential,
+  PasswordIdentityService,
+  type RateLimitStore,
+} from "../src/identity/mod.ts";
+import {
+  MemoryMfaStore,
+  MfaService,
+  type MfaServiceOptions,
+  type MfaStore,
+} from "../src/identity/mfa/mod.ts";
+import { ManualClock } from "../src/testing/clock.ts";
+
+const START_MS = 1_000_000_000_000;
+const UNBOUNDED = "unbounded";
+
+interface Step {
+  call?: string;
+  args?: Record<string, unknown>;
+  clock?: ClockBody;
+}
+
+interface ClockBody {
+  set_ms?: number;
+  advance_ms?: number;
+}
+
+interface Fault {
+  plain?: boolean;
+  error?: string;
+  refuse?: boolean;
+  after?: number;
+  times?: number;
+  before?: Step[];
+}
+
+interface Limit {
+  limit?: number;
+  window_ms?: number | typeof UNBOUNDED;
+}
+
+interface Configuration {
+  password?: { iterations?: number } | null;
+  lockout?: {
+    max_attempts?: number;
+    lock_duration_ms?: number | typeof UNBOUNDED;
+    store?: {
+      ttl_ms?: number | typeof UNBOUNDED;
+      max_entries?: number | typeof UNBOUNDED;
+    };
+  };
+  rate_limit?: Limit;
+  rate_limits?: { default?: Limit; sign_in?: Limit };
+  log_only?: boolean;
+  failed_sign_in_floor_ms?: number;
+  mfa?: {
+    recovery_code_count?: number;
+    totp?: { algorithm?: string; digits?: number; period_ms?: number };
+    rate_limit?: Limit;
+    log_only?: boolean;
+  };
+  faults?: Record<string, Fault>;
+}
+
+const CONFIG_KEYS: Record<string, readonly string[]> = {
+  "": [
+    "password",
+    "lockout",
+    "rate_limit",
+    "rate_limits",
+    "log_only",
+    "failed_sign_in_floor_ms",
+    "mfa",
+    "faults",
+  ],
+  password: ["iterations"],
+  lockout: ["max_attempts", "lock_duration_ms", "store"],
+  "lockout.store": ["ttl_ms", "max_entries"],
+  rate_limit: ["limit", "window_ms"],
+  rate_limits: ["default", "sign_in"],
+  "rate_limits.default": ["limit", "window_ms"],
+  "rate_limits.sign_in": ["limit", "window_ms"],
+  mfa: ["recovery_code_count", "totp", "rate_limit", "log_only"],
+  "mfa.totp": ["algorithm", "digits", "period_ms"],
+  "mfa.rate_limit": ["limit", "window_ms"],
+};
+
+function unknownKey(
+  value: Record<string, unknown>,
+  path = "",
+): string | undefined {
+  const allowed = CONFIG_KEYS[path];
+  if (!allowed) return undefined;
+  for (const [key, inner] of Object.entries(value)) {
+    if (!allowed.includes(key)) return `${path ? `${path}.` : ""}${key}`;
+    if (inner && typeof inner === "object" && !Array.isArray(inner)) {
+      const deeper = unknownKey(
+        inner as Record<string, unknown>,
+        path ? `${path}.${key}` : key,
+      );
+      if (deeper) return deeper;
+    }
+  }
+  return undefined;
+}
+
+const toMs = (
+  value: number | typeof UNBOUNDED | undefined,
+): number | undefined => (value === UNBOUNDED ? Infinity : value);
+
+interface Answer {
+  ok?: unknown;
+  error?: Record<string, unknown>;
+  events?: Record<string, unknown>[];
+  before_answers?: Answer[];
+  now_ms?: number;
+}
+
+type HarnessUser = { id: string; login: string; email: string };
+
+interface UserRecord {
+  user: HarnessUser;
+  credential?: PasswordCredential;
+  legacy: string | null;
+  verified: boolean;
+}
+
+const snake = (key: string): string =>
+  key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`);
+
+/** Serialises an event with canonical field names: camelCase to snake_case, `*Ms` times as `*_ms`. */
+function eventJson(event: IdentityEvent): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(event)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [
+        key === "lockedUntil" ? "locked_until_ms" : snake(key),
+        value,
+      ]),
+  );
+}
+
+function errorJson(error: unknown): Record<string, unknown> {
+  if (!(error instanceof IdentityError)) return { code: "unexpected" };
+  return {
+    code: error.code,
+    status: identityErrorStatus(error.code),
+    ...(error.retryAfterMs !== undefined && error.retryAfterMs > 0
+      ? { retry_after_ms: error.retryAfterMs }
+      : {}),
+  };
+}
+
+/** One configured harness: services over fault-injecting stores. */
+class State {
+  readonly users = new Map<string, UserRecord>();
+  nextUser = 0;
+  readonly locks: MemoryLockoutStore;
+  readonly lockout: DefaultAccountLockout;
+  readonly rates = new MemoryRateLimitStore();
+  readonly limiter: DefaultRateLimiter;
+  readonly service: IdentityService<HarnessUser>;
+  readonly mfaStore = new MemoryMfaStore();
+  readonly mfa: MfaService;
+
+  readonly harness: Harness;
+
+  constructor(harness: Harness, config: Configuration) {
+    this.harness = harness;
+    const clock = harness.clock;
+    const lockStore = config.lockout?.store;
+    this.locks = new MemoryLockoutStore({
+      clock,
+      ...(lockStore?.ttl_ms !== undefined
+        ? { ttlMs: toMs(lockStore.ttl_ms) }
+        : {}),
+      ...(lockStore?.max_entries !== undefined
+        ? { maxEntries: toMs(lockStore.max_entries) }
+        : {}),
+    });
+    this.lockout = new DefaultAccountLockout({
+      store: this.#lockStore(),
+      clock,
+      ...(config.lockout?.max_attempts !== undefined
+        ? { maxAttempts: config.lockout.max_attempts }
+        : {}),
+      ...(config.lockout?.lock_duration_ms !== undefined
+        ? { lockDurationMs: toMs(config.lockout.lock_duration_ms) }
+        : {}),
+    });
+    const rateStore = this.#rateStore();
+    const limiter = (
+      limit: Limit | undefined,
+    ): DefaultRateLimiter | undefined =>
+      limit === undefined
+        ? undefined
+        : new DefaultRateLimiter({
+            store: rateStore,
+            clock,
+            ...(limit.limit !== undefined ? { limit: limit.limit } : {}),
+            ...(limit.window_ms !== undefined
+              ? { windowMs: toMs(limit.window_ms) }
+              : {}),
+          });
+    this.limiter = limiter(config.rate_limit ?? {})!;
+    const options: IdentityServiceOptions<HarnessUser> = {
+      users: this.#userStore(),
+      clock,
+      onEvent: (event) => harness.emit(eventJson(event)),
+      ...(config.password
+        ? {
+            passwords: new PasswordIdentityService({
+              iterations: config.password.iterations,
+            }),
+          }
+        : {}),
+      ...(config.lockout ? { lockout: this.lockout } : {}),
+      ...(config.log_only ? { protectionMode: "log-only" as const } : {}),
+      ...(config.failed_sign_in_floor_ms !== undefined
+        ? { failedSignInFloorMs: config.failed_sign_in_floor_ms }
+        : {}),
+      ...(config.rate_limits?.default
+        ? { rateLimiter: limiter(config.rate_limits.default) }
+        : {}),
+      ...(config.rate_limits?.sign_in
+        ? { rateLimiters: { signIn: limiter(config.rate_limits.sign_in) } }
+        : {}),
+    };
+    this.service = new IdentityService(options);
+    const mfa = config.mfa;
+    const mfaOptions: MfaServiceOptions = {
+      store: this.#mfaStore(),
+      clock,
+      onEvent: (event) => harness.emit(eventJson(event)),
+      ...(mfa?.recovery_code_count !== undefined
+        ? { recoveryCodeCount: mfa.recovery_code_count }
+        : {}),
+      ...(mfa?.log_only ? { protectionMode: "log-only" as const } : {}),
+      ...(mfa?.rate_limit ? { rateLimiter: limiter(mfa.rate_limit) } : {}),
+      ...(mfa?.totp
+        ? {
+            totp: {
+              ...(mfa.totp.algorithm
+                ? { algorithm: mfa.totp.algorithm as never }
+                : {}),
+              ...(mfa.totp.digits !== undefined
+                ? { digits: mfa.totp.digits }
+                : {}),
+              ...(mfa.totp.period_ms !== undefined
+                ? { periodSeconds: mfa.totp.period_ms / 1000 }
+                : {}),
+            },
+          }
+        : {}),
+    };
+    this.mfa = new MfaService(mfaOptions);
+  }
+
+  #lockStore(): LockoutStore {
+    const inner = this.locks;
+    const hit = this.harness.hit.bind(this.harness);
+    return {
+      get: async (user, now) => (
+        await hit("lockout_store.get"),
+        inner.get(user, now)
+      ),
+      increment: async (user, now) => (
+        await hit("lockout_store.increment"),
+        inner.increment(user, now)
+      ),
+      set: (user, record) => inner.set(user, record),
+      lock: async (user, record, now) =>
+        (await hit("lockout_store.lock"))
+          ? undefined
+          : inner.lock(user, record, now),
+      release: async (user, max, now) => (
+        await hit("lockout_store.release"),
+        inner.release(user, max, now)
+      ),
+      clear: async (user) => (
+        await hit("lockout_store.clear"),
+        inner.clear(user)
+      ),
+    };
+  }
+
+  #rateStore(): RateLimitStore {
+    const inner = this.rates;
+    const hit = this.harness.hit.bind(this.harness);
+    return {
+      increment: async (key, windowMs, now) => (
+        await hit("rate_store.increment"),
+        inner.increment(key, windowMs, now)
+      ),
+      reset: async (key) => (await hit("rate_store.reset"), inner.reset(key)),
+    };
+  }
+
+  /** Maps the store's writes onto the semantic fault points: confirm, rotate_recovery, advance, spend_recovery, disable, get. */
+  #mfaStore(): MfaStore {
+    const inner = this.mfaStore;
+    const hit = this.harness.hit.bind(this.harness);
+    let confirming = false;
+    return {
+      getTotp: async (user) => (
+        await hit("mfa_store.get"),
+        inner.getTotp(user)
+      ),
+      setPendingTotp: (user, secret) => inner.setPendingTotp(user, secret),
+      activateTotp: async (user, secret, step) => {
+        await hit("mfa_store.confirm");
+        confirming = await inner.activateTotp(user, secret, step);
+        return confirming;
+      },
+      clearTotp: (user) => inner.clearTotp(user),
+      advanceLastStep: async (user, step) => (
+        await hit("mfa_store.advance"),
+        inner.advanceLastStep(user, step)
+      ),
+      getRecoveryHashes: (user) => inner.getRecoveryHashes(user),
+      setRecoveryHashes: async (user, hashes) => {
+        const afterConfirm = confirming;
+        confirming = false;
+        if (hashes.length === 0) await hit("mfa_store.disable");
+        else if (!afterConfirm) await hit("mfa_store.rotate_recovery");
+        return inner.setRecoveryHashes(user, hashes);
+      },
+      consumeRecoveryHash: async (user, hash) => (
+        await hit("mfa_store.spend_recovery"),
+        inner.consumeRecoveryHash(user, hash)
+      ),
+    };
+  }
+
+  #userStore(): IdentityUserStore<HarnessUser> {
+    const users = this.users;
+    const hit = this.harness.hit.bind(this.harness);
+    const find = (
+      match: (user: HarnessUser) => boolean,
+    ): HarnessUser | undefined =>
+      [...users.values()].find((record) => match(record.user))?.user;
+    return {
+      create: async (profile, credential) => {
+        await hit("users.create");
+        const login = String(profile.login);
+        const email = String(profile.email ?? "");
+        if (
+          find(
+            (user) =>
+              user.login === login || (email !== "" && user.email === email),
+          )
+        ) {
+          throw new IdentityError("identifier_taken");
+        }
+        const user = { id: `user-${++this.nextUser}`, login, email };
+        users.set(user.id, { user, credential, legacy: null, verified: false });
+        return user;
+      },
+      findByIdentifier: async (id) => (
+        await hit("users.find_by_identifier"),
+        find(
+          (user) =>
+            user.login === id || (user.email !== "" && user.email === id),
+        )
+      ),
+      findByEmail: async (email) => (
+        await hit("users.find_by_email"),
+        find((user) => user.email !== "" && user.email === email)
+      ),
+      emailOf: async (user) => (
+        await hit("users.email_of"),
+        users.get(user.id)?.user.email
+      ),
+      getCredential: async (id) => (
+        await hit("users.get_credential"),
+        users.get(id)?.credential
+      ),
+      setCredential: async (id, credential) => {
+        await hit("users.set_credential");
+        const record = users.get(id);
+        if (record) record.credential = credential;
+      },
+      resetCredential: async (id, credential) => {
+        await hit("users.reset_credential");
+        const record = users.get(id);
+        if (record) Object.assign(record, { credential, legacy: null });
+        return 0;
+      },
+      replaceCredential: async (id, expected, credential, binding) => {
+        await hit("users.replace_credential");
+        const record = users.get(id);
+        if (
+          !record ||
+          JSON.stringify(record.credential) !== JSON.stringify(expected)
+        )
+          return false;
+        if (binding?.legacyCredential !== undefined) {
+          if (record.legacy !== binding.legacyCredential) return false;
+          record.legacy = null;
+        }
+        record.credential = credential;
+        return true;
+      },
+      markEmailVerified: async (id, email) => {
+        await hit("users.mark_email_verified");
+        const record = users.get(id);
+        if (record && (email === undefined || email === record.user.email))
+          record.verified = true;
+      },
+      getLegacyCredential: async (id) => (
+        await hit("users.get_legacy_credential"),
+        users.get(id)?.legacy ?? null
+      ),
+      clearLegacyCredential: async (id) => {
+        await hit("users.clear_legacy_credential");
+        const record = users.get(id);
+        if (record) record.legacy = null;
+      },
+    };
+  }
+}
+
+const lockout = (status: {
+  failures: number;
+  locked: boolean;
+  lockedUntil?: number;
+}) => ({
+  failures: status.failures,
+  locked: status.locked,
+  locked_until_ms: status.lockedUntil ?? null,
+});
+
+const record = (value: LockoutRecord) => ({
+  failures: value.failures,
+  locked_until_ms: value.lockedUntil ?? null,
+});
+
+type Op = (state: State, args: Record<string, unknown>) => Promise<unknown>;
+
+const s = (value: unknown): string => String(value);
+
+const OPS: Record<string, Op> = {
+  "users.get": async (state, { id }) => {
+    const record = state.users.get(s(id));
+    const credential = record?.credential;
+    return {
+      has_credential: credential !== undefined,
+      credential_params: credential?.params
+        ? {
+            algorithm: credential.params.algorithm,
+            iterations: credential.params.iterations,
+          }
+        : null,
+      legacy: record?.legacy !== null && record?.legacy !== undefined,
+      verified: record?.verified ?? false,
+    };
+  },
+  sign_up: async (state, { login, email, password }) => {
+    const user = await state.service.signUp({
+      password: s(password),
+      profile: { login, email },
+    });
+    return { user_id: user.id };
+  },
+  sign_in: async (state, { identifier, password }) => {
+    const user = await state.service.signIn({
+      identifier: s(identifier),
+      password: s(password),
+    });
+    return { user_id: user?.id ?? null };
+  },
+  reset_sign_in_throttle: async (state, { identifier }) => (
+    await state.service.resetSignInThrottle(s(identifier)),
+    {}
+  ),
+  "lockout.reserve": async (state, { user }) => {
+    const result = await state.lockout.reserveAttempt(s(user));
+    return { ...lockout(result), just_locked: result.justLocked };
+  },
+  "lockout.release": async (state, { user }) => (
+    await state.lockout.releaseAttempt(s(user)),
+    {}
+  ),
+  "lockout.reset": async (state, { user }) => (
+    await state.lockout.reset(s(user)),
+    {}
+  ),
+  "lockout.status": async (state, { user }) =>
+    lockout(await state.lockout.status(s(user))),
+  "lockout_store.increment": async (state, { user, at_ms }) =>
+    record(await state.locks.increment(s(user), Number(at_ms))),
+  "lockout_store.get": async (state, { user, at_ms }) => {
+    const value = await state.locks.get(s(user), Number(at_ms));
+    return value ? record(value) : null;
+  },
+  "lockout_store.size": async (state) => ({ size: state.locks.size }),
+  "rate.check": async (state, { key }) => {
+    const result = await state.limiter.check(s(key));
+    return {
+      allowed: result.allowed,
+      remaining: result.remaining,
+      reset_at_ms: result.resetAt,
+      retry_after_ms: result.retryAfterMs,
+    };
+  },
+  "rate.reset": async (state, { key }) => (
+    await state.limiter.reset(s(key)),
+    {}
+  ),
+  "rate_store.increment": async (state, { key, window_ms, at_ms }) => {
+    const bucket = await state.rates.increment(
+      s(key),
+      Number(window_ms),
+      Number(at_ms),
+    );
+    return { count: bucket.count, reset_at_ms: bucket.resetAt };
+  },
+  "rate_store.size": async (state) => ({ size: state.rates.size }),
+  "mfa_store.activate": async (state, { user, secret, step }) => {
+    await state.mfaStore.setPendingTotp(s(user), s(secret));
+    return {
+      activated: await state.mfaStore.activateTotp(
+        s(user),
+        s(secret),
+        Number(step),
+      ),
+    };
+  },
+  "mfa.start_enrollment": async (state, { user, issuer, account_name }) => {
+    const start = await state.mfa.startEnrollment(s(user), {
+      issuer: s(issuer),
+      accountName: s(account_name),
+    });
+    return {
+      secret: start.base32.expose(),
+      provisioning_uri: start.otpauthUri.expose(),
+    };
+  },
+  "mfa.confirm_enrollment": async (state, { user, code }) => {
+    const result = await state.mfa.confirmEnrollment(s(user), s(code));
+    return {
+      confirmed: result.confirmed,
+      recovery_codes: result.confirmed
+        ? result.recoveryCodes.map((secret) => secret.expose())
+        : [],
+    };
+  },
+  "mfa.verify": async (state, { user, code, method }) => {
+    const result = await state.mfa.verify(
+      s(user),
+      s(code),
+      method == null ? undefined : { method: method as "totp" | "recovery" },
+    );
+    return {
+      valid: result.valid,
+      reason: result.valid ? null : result.reason,
+      method: result.valid ? result.method : null,
+      remaining_recovery_codes:
+        result.valid && result.method === "recovery"
+          ? result.remainingRecoveryCodes
+          : null,
+    };
+  },
+  "mfa.regenerate_recovery_codes": async (state, { user }) => ({
+    recovery_codes: (await state.mfa.regenerateRecoveryCodes(s(user))).map(
+      (secret) => secret.expose(),
+    ),
+  }),
+  "mfa.disable": async (state, { user }) => (
+    await state.mfa.disable(s(user)),
+    {}
+  ),
+  "mfa.status": async (state, { user }) => ({
+    status: await state.mfa.enrollmentStatus(s(user)),
+  }),
+};
+
+/** The harness: one state per configure, a clock, armed faults and an event sink. */
+class Harness {
+  readonly clock = new ManualClock(START_MS);
+  state?: State;
+  faults: Record<string, Fault> = {};
+  hits = new Map<string, number>();
+  running = new Set<string>();
+  sink?: Record<string, unknown>[];
+  befores?: Answer[];
+
+  emit(event: Record<string, unknown>): void {
+    this.sink?.push(event);
+  }
+
+  moveClock(body: ClockBody): string | undefined {
+    const keys = Object.keys(body ?? {});
+    if (keys.length === 1 && Number.isInteger(body.set_ms)) {
+      this.clock.set(body.set_ms!);
+      return undefined;
+    }
+    if (
+      keys.length === 1 &&
+      Number.isInteger(body.advance_ms) &&
+      body.advance_ms! > 0
+    ) {
+      this.clock.advance(body.advance_ms!);
+      return undefined;
+    }
+    return "the body is { set_ms } or { advance_ms } in epoch milliseconds";
+  }
+
+  /** Applies the fault armed at `point`; resolves true when a lock must be refused. */
+  async hit(point: string): Promise<boolean> {
+    const fault = this.faults[point];
+    if (!fault || this.running.has(point)) return false;
+    const n = this.hits.get(point) ?? 0;
+    this.hits.set(point, n + 1);
+    const after = fault.after ?? 0;
+    if (n < after || (fault.times !== undefined && n >= after + fault.times))
+      return false;
+    if (fault.before?.length) {
+      this.running.add(point);
+      const outer = this.befores;
+      try {
+        for (const step of fault.before) {
+          if (step.clock) {
+            this.moveClock(step.clock);
+            continue;
+          }
+          if (step.call && OPS[step.call]) {
+            const answer = await this.invoke(step.call, step.args ?? {}, true);
+            outer?.push(answer);
+          }
+        }
+      } finally {
+        this.running.delete(point);
+        this.befores = outer;
+      }
+    }
+    if (fault.plain) throw new Error(`harness fault at ${point}`);
+    if (fault.error) throw new IdentityError(fault.error as never);
+    return fault.refuse === true;
+  }
+
+  async invoke(
+    op: string,
+    args: Record<string, unknown>,
+    record: boolean,
+  ): Promise<Answer> {
+    const answer: Answer = {};
+    const events: Record<string, unknown>[] = [];
+    const befores: Answer[] = [];
+    const previous = { sink: this.sink, befores: this.befores };
+    if (record) {
+      this.sink = events;
+      this.befores = befores;
+    }
+    try {
+      answer.ok = await OPS[op]!(this.state!, args);
+    } catch (error) {
+      answer.error = errorJson(error);
+    } finally {
+      if (record) {
+        this.sink = previous.sink;
+        this.befores = previous.befores;
+      }
+    }
+    if (record) {
+      answer.events = events;
+      if (befores.length) answer.before_answers = befores;
+    }
+    answer.now_ms = this.clock.now();
+    return answer;
+  }
+
+  async handle(
+    method: string,
+    path: string,
+    body: unknown,
+  ): Promise<[number, unknown]> {
+    if (method === "GET" && path === "/__conformance/info") {
+      return [
+        200,
+        { language: "typescript", role: "identity", ops: Object.keys(OPS) },
+      ];
+    }
+    if (method !== "POST") return [404, { error: "not_found" }];
+    switch (path) {
+      case "/__conformance/identity/reset":
+        this.state = undefined;
+        this.clock.set(START_MS);
+        this.faults = {};
+        this.hits.clear();
+        return [204, undefined];
+      case "/__conformance/clock": {
+        const refused = this.moveClock(body as ClockBody);
+        return refused
+          ? [400, { error: "invalid_request", error_description: refused }]
+          : [200, { now_ms: this.clock.now() }];
+      }
+      case "/__conformance/identity/configure": {
+        const config = (body ?? {}) as Configuration;
+        const unknown = unknownKey(config as Record<string, unknown>);
+        if (unknown)
+          return [
+            400,
+            {
+              error: "invalid_request",
+              error_description: `unknown field ${unknown}`,
+            },
+          ];
+        try {
+          this.state = new State(this, config);
+        } catch (error) {
+          return [
+            400,
+            { error: "invalid_request", error_description: String(error) },
+          ];
+        }
+        this.faults = config.faults ?? {};
+        this.hits.clear();
+        return [204, undefined];
+      }
+      case "/__conformance/identity/faults":
+        this.faults = (body ?? {}) as Record<string, Fault>;
+        this.hits.clear();
+        return [204, undefined];
+      case "/__conformance/identity/call":
+      case "/__conformance/identity/batch":
+      case "/__conformance/identity/parallel": {
+        if (!this.state) return [503, { error: "not_seeded" }];
+        const single = path.endsWith("/call");
+        const calls = single
+          ? [body as { op: string; args?: Record<string, unknown> }]
+          : (
+              body as {
+                calls: { op: string; args?: Record<string, unknown> }[];
+              }
+            ).calls;
+        const unknownOp = calls.find((call) => !OPS[call.op]);
+        if (unknownOp) return [404, { error: "unknown_op", op: unknownOp.op }];
+        if (path.endsWith("/parallel")) {
+          const answers = await Promise.all(
+            calls.map((call) => this.invoke(call.op, call.args ?? {}, false)),
+          );
+          return [200, { answers }];
+        }
+        const answers: Answer[] = [];
+        for (const call of calls)
+          answers.push(await this.invoke(call.op, call.args ?? {}, true));
+        return [200, single ? answers[0] : { answers }];
+      }
+      default:
+        return [404, { error: "not_found" }];
+    }
+  }
+}
+
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  const text = Buffer.concat(chunks).toString("utf8");
+  return text ? JSON.parse(text) : undefined;
+}
+
+/** Starts the harness on loopback and resolves its origin. */
+export async function startIdentityHarness(
+  port = 0,
+): Promise<{ url: string; close: () => Promise<void> }> {
+  const harness = new Harness();
+  const server = createServer(
+    (request: IncomingMessage, response: ServerResponse) => {
+      void (async () => {
+        let status = 500;
+        let payload: unknown = { error: "server_error" };
+        try {
+          const body = await readJson(request);
+          [status, payload] = await harness.handle(
+            request.method ?? "GET",
+            new URL(request.url ?? "/", "http://x").pathname,
+            body,
+          );
+        } catch (error) {
+          status = 400;
+          payload = {
+            error: "invalid_request",
+            error_description: String(error),
+          };
+        }
+        response.writeHead(
+          status,
+          payload === undefined ? {} : { "content-type": "application/json" },
+        );
+        response.end(
+          payload === undefined ? undefined : JSON.stringify(payload),
+        );
+      })();
+    },
+  );
+  await new Promise<void>((resolve) =>
+    server.listen(port, "127.0.0.1", resolve),
+  );
+  const { port: bound } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${bound}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+if (import.meta.main) {
+  const portFlag = process.argv.indexOf("--port");
+  const { url } = await startIdentityHarness(
+    portFlag > 0 ? Number(process.argv[portFlag + 1]) : 0,
+  );
+  console.log(`Listening on ${url}`);
+  if (process.argv.includes("--exit-with-stdin")) {
+    process.stdin.on("end", () => process.exit(0));
+    process.stdin.resume();
+  }
+  for (const signal of ["SIGTERM", "SIGINT"] as const)
+    process.on(signal, () => process.exit(0));
+}
