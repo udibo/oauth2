@@ -10,12 +10,17 @@ such as the Kelvin sign.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Sequence
-from typing import Final
+from typing import Any, Final
 
 from udibo.oauth2._url import parse_url
-from udibo.oauth2.errors import InvalidTargetError
+from udibo.oauth2.errors import InvalidGrantError, InvalidTargetError, ServerError
+from udibo.oauth2.models import RefreshToken, Token
+from udibo.oauth2.server.services import TokenStore, TokenTypeHint
+
+_LOGGER: Final = logging.getLogger("udibo.oauth2.server")
 
 _PATH: Final = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[A-Fa-f0-9]{2})*")
 _QUERY: Final = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[A-Fa-f0-9]{2})*")
@@ -90,3 +95,45 @@ def resource_indicator_of(values: Sequence[object]) -> str | None:
     if len(values) != 1 or not isinstance(resource, str) or not is_resource_indicator(resource):
         raise InvalidTargetError("invalid resource")
     return resource
+
+
+async def assert_stored_resource(
+    token_service: TokenStore[Any, Any], saved: Token[Any, Any], resource: str | None
+) -> None:
+    """Check the store kept ``resource`` on ``saved`` and its read-back, or revoke it.
+
+    Raises:
+        InvalidGrantError: When the token is already gone.
+        ServerError: When the store changed or dropped the resource.
+
+    """
+    stored = await _stored_resource(token_service, saved, resource)
+    if stored == "kept":
+        return
+    try:
+        await token_service.revoke(saved.access_token.expose(), TokenTypeHint.ACCESS_TOKEN)
+    except Exception:
+        _LOGGER.exception("could not revoke a token refused at its resource read-back")
+    if stored == "gone":
+        raise InvalidGrantError("grant was revoked")
+    raise ServerError("token storage did not preserve resource")
+
+
+async def _stored_resource(  # noqa: PLR0911
+    token_service: TokenStore[Any, Any], saved: Token[Any, Any], resource: str | None
+) -> str:
+    if saved.resource != resource:
+        return "changed"
+    if resource is None:
+        return "kept"
+    access = await token_service.get_token(saved.access_token.expose())
+    if access is None:
+        return "gone"
+    if access.resource != resource:
+        return "changed"
+    if not isinstance(saved, RefreshToken):
+        return "kept"
+    refresh = await token_service.get_refresh_token(saved.refresh_token.expose())
+    if refresh is None:
+        return "gone"
+    return "kept" if refresh.resource == resource else "changed"

@@ -1,1 +1,227 @@
-[]
+[
+  {
+    "id": "authorization-code.pkce.happy-path",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "code-actor.tokens.act-everywhere",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "code-actor.tokens.no-act-without-actor",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "code-actor.actor.nested",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "discovery.oidc-metadata.signing-and-claims",
+    "reason": "OpenID Connect discovery arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "discovery.jwks.public-keys-only",
+    "reason": "JWKS publishing arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "id-token-failures.code.claims-fail-before-save",
+    "reason": "ID tokens arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "id-token-failures.refresh.claims-fail-before-rotation",
+    "reason": "ID tokens arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "id-token-failures.device.claims-fail-before-save",
+    "reason": "ID tokens arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "id-token-failures.code.claims-refused-as-itself",
+    "reason": "ID tokens arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.claims-and-type",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.user-subject",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.rs256-per-client",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.tampered-rejected",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.id-token.claims-and-signature",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.id-token.no-nonce-without-request",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.id-token.rs256-per-client",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.id-token.acr-and-amr-from-login",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.max-age.recent-authentication",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.authorize.post",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.userinfo.scoped-claims",
+    "reason": "UserInfo arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.userinfo.post",
+    "reason": "UserInfo arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.userinfo.no-token",
+    "reason": "UserInfo arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.id-token.scoped-user-claims",
+    "reason": "the scenario checks the ID token, which arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.userinfo.without-openid",
+    "reason": "UserInfo arrives with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.logout.registered-redirect",
+    "reason": "RP-initiated logout needs ID tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "oidc.logout.client-id-mismatch",
+    "reason": "RP-initiated logout needs ID tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "resource-indicators.client-credentials.audience",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "resource-indicators.client-credentials.unknown-resource",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "resource-indicators.client-credentials.relative-uri",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "resource-indicators.client-credentials.fragment",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "resource-indicators.authorization-code.bound",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "resource-indicators.authorization-code.token-mismatch",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "resource-indicators.authorization-code.unknown-resource",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "resource-indicators.refresh.other-resource-refused",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.delegation.client-as-actor",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.delegation.actor-token",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.delegation.nested-act",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.scope.narrowed",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.scope.widening-rejected",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.subject.machine-token-refused",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.subject.unknown-token",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.subject.unsupported-type",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.revocation.follows-subject",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  },
+  {
+    "id": "token-exchange.target.audience-without-policy",
+    "reason": "the scenario's client takes RFC 9068 JWT access tokens, which arrive with OpenID Connect",
+    "issue": "https://github.com/udibo/oauth2/issues/702"
+  }
+]

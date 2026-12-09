@@ -91,3 +91,20 @@ def expiry_of(exp: float) -> datetime | None:
         return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(milliseconds=math.trunc(exp * 1000))
     except (OverflowError, ValueError):
         return None
+
+
+def copy_actor(actor: object) -> ActorClaim | None:
+    """A validated copy of an ``ActorClaim`` chain, or ``None`` when it is malformed."""
+    return _copy_actor(actor, 1)
+
+
+def _copy_actor(actor: object, depth: int) -> ActorClaim | None:
+    if depth > _MAX_ACTOR_DEPTH or not isinstance(actor, ActorClaim):
+        return None
+    sub, client_id = actor.sub, actor.client_id
+    if not isinstance(sub, str) or not sub or not isinstance(client_id, str) or not client_id:  # pyright: ignore[reportUnnecessaryIsInstance]
+        return None
+    if actor.act is None:
+        return ActorClaim(sub=sub, client_id=client_id)
+    inner = _copy_actor(actor.act, depth + 1)
+    return None if inner is None else ActorClaim(sub=sub, client_id=client_id, act=inner)

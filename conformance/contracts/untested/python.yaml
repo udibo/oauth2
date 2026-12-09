@@ -1,9 +1,6 @@
 # Contract cases Python lists but has not tagged yet, by the work that ports them.
 # The Python gate (pytest --contract-coverage) also requires every tagged case to pass.
 ids:
-  # code-exchange
-  - code-exchange/revokes-exchanged-token-codes-own
-  - code-exchange/leaves-no-live-token-code
   # identity-user-store
   - identity-user-store/returns-undefined-unknown-lookup-keys
   - identity-user-store/creates-distinct-users-resolves-each
@@ -49,9 +46,6 @@ ids:
   - session-store/withrefreshlocks-lease-never-restores-destroyed
   - session-store/reports-max-age-was-built
   - session-store/stops-reading-session-older-than
-  # token-rotation
-  - token-rotation/answers-refresh-loses-claim-concurrent
-  - token-rotation/answers-replay-arrives-rotation-held
 
 # Cases for stores that skip a check. Python's kit runs each as a skip for a
 # store that keeps the check, which is covered while its counterparts pass.
