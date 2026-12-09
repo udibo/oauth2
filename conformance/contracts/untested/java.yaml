@@ -2,34 +2,6 @@
 # The Java gate (ContractCoverageTest in java/testing) fails when an id is neither tagged
 # nor listed here, when a tag names no listed id, and when a listed id is tagged.
 ids:
-  # device-authorization-service: udibo/oauth2#743
-  - device-authorization-service/generatedevicecode-generateusercode-produce-unique-strings
-  - device-authorization-service/save-lookup-device-code
-  - device-authorization-service/save-lookup-user-code
-  - device-authorization-service/getbydevicecode-getbyusercode-return-undefined-unknown
-  - device-authorization-service/getbydevicecode-getbyusercode-find-nothing-by-placeholder
-  - device-authorization-service/approve-marks-authorization-approving-user
-  - device-authorization-service/deny-marks-authorization-denied
-  - device-authorization-service/updatelastpolled-records-poll-time
-  - device-authorization-service/revoke-answers-true-only-call
-  - device-authorization-service/revoke-device-code-clears-both
-  - device-authorization-service/revoke-user-code-clears-both
-  - device-authorization-service/revoke-answers-true-once-across
-  - device-authorization-service/revoke-answers-true-exactly-n
-  - device-authorization-service/revoke-user-code-consumes-device-code
-  - device-authorization-service/approve-by-user-code
-  - device-authorization-service/approve-by-device-code
-  - device-authorization-service/deny-by-user-code
-  - device-authorization-service/approve-refuses-authorization-was-already
-  - device-authorization-service/deny-refuses-authorization-was-already
-  - device-authorization-service/approve-refuses-authorization-user-already
-  - device-authorization-service/approve-refuses-denied-authorization-which
-  - device-authorization-service/deny-refuses-approved-authorization-which
-  - device-authorization-service/approve-refuses-expired-authorization
-  - device-authorization-service/deny-refuses-expired-authorization
-  - device-authorization-service/approve-takes-effect-exactly-n
-  - device-authorization-service/approve-racing-claim-never-restores
-  - device-authorization-service/updatelastpolled-by-device-code
   # device-code-exchange: udibo/oauth2#743
   - device-code-exchange/claims-authorization-both-codes-saves
   - device-code-exchange/refuses-authorization-was-already-claimed
