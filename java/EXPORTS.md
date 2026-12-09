@@ -400,12 +400,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `supportsSessionListing` | identity.IdentitySessions.supportsListing(service) | Available |
 | `ConsumeSignInLinkOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `ConsumeSignInLinkResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityRateLimiters` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `IdentityRateLimiters` | identity.IdentityRateLimiters (record with builder(); NONE) | Available |
 | `IdentityService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `IdentityServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityUser` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityUserStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `ReplaceCredentialBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `IdentityUser` | identity.IdentityUser (interface; id()) | Available |
+| `IdentityUserStore` | identity.IdentityUserStore<U> (interface; lookups answer Optional, getLegacyCredential an Optional<Secret>) | Available |
+| `ReplaceCredentialBinding` | identity.ReplaceCredentialBinding (record; legacyCredential is a Secret) | Available |
 | `UnlockAccountResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `VerifyEmailInput` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `VerifyEmailResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
@@ -430,8 +430,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryLockoutStoreOptions` | the MemoryLockoutStore(Duration ttl, int maxEntries, Clock clock) constructor | Available |
 | `IdentityEvent` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
 | `IdentityEventHook` | identity.IdentityEventHook (interface; a throw is logged by class name) | Available |
-| `SignInCodeFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `SignInFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `SignInCodeFailureReason` | identity.SignInCodeFailureReason (enum) | Available |
+| `SignInFailureReason` | identity.SignInFailureReason (enum) | Available |
 | `IdentityError` | identity.IdentityException (checked; code(), status(), retryAfter()) | Available |
 | `IdentityErrorCode` | identity.IdentityErrorCode (enum; value() is the wire form) | Available |
 | `IdentityErrorOptions` | the IdentityException constructor arguments (retryAfter is a Duration, cause a Throwable) | Available |
@@ -933,10 +933,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TenantContractProfile` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TenantContractSignInOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
 | `TenantContractTokens` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `IdentityUserContractProfile` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `IdentityUserStoreContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `IdentityUserStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runIdentityUserStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `IdentityUserContractProfile` | testing.contract.IdentityUserContractProfile (record) | Available |
+| `IdentityUserStoreContractFixture` | testing.contract.IdentityUserStoreFixture<U> | Available |
+| `IdentityUserStoreContractOptions` | testing.contract.IdentityUserStoreContract (newFixture(), legacyCredentials()) | Available |
+| `runIdentityUserStoreContractTests` | implement testing.contract.IdentityUserStoreContract in a JUnit test class | Available |
 | `IdentitySessionContractState` | testing.contract.SessionServiceFixture.State (enum) | Available |
 | `ListableSessionServiceContractFixture` | testing.contract.SessionServiceFixture<S extends ListableSessionService> | Available |
 | `ListableSessionServiceContractOptions` | testing.contract.ListableSessionServiceContract (newFixture(), clock()) | Available |
