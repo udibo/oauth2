@@ -6,7 +6,8 @@ terminal::
     udibo-oauth2 oidc keygen
     udibo-oauth2 oidc rotate --keys keys.json --out keys.json --token-lifetime 3600
 
-Only ``oidc rotate --out`` writes to disk. The command is installed with the
+``udibo-oauth2 idp dev`` runs a local identity provider for development and
+CI. Only ``oidc rotate --out`` writes to disk. The command is installed with the
 package; ``python -m udibo.oauth2.cli`` runs it too.
 """
 
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from typing import Final
 
-from udibo.oauth2.cli import _keygen, _rotate
+from udibo.oauth2.cli import _idp, _keygen, _rotate
 from udibo.oauth2.cli._arguments import say, shown_argument, write_output
 
 __all__ = ["main", "run_cli"]
@@ -54,6 +55,11 @@ _COMMANDS: Final[dict[str, _Command]] = {
         ),
         help=_rotate.help_text,
         run=_sync(_rotate.run),
+    ),
+    "idp dev": _Command(
+        summary="Run a local identity provider for development and CI.",
+        help=_idp.help_text,
+        run=_idp.run,
     ),
 }
 
@@ -140,4 +146,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: The arguments after the program name; ``sys.argv[1:]`` when ``None``.
 
     """
-    return asyncio.run(run_cli(sys.argv[1:] if argv is None else list(argv)))
+    try:
+        return asyncio.run(run_cli(sys.argv[1:] if argv is None else list(argv)))
+    except KeyboardInterrupt:
+        # Ctrl-C before idp dev installs its handlers, or on Windows: no traceback.
+        return 130
