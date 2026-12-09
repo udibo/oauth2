@@ -1,6 +1,7 @@
 package com.udibo.oauth2.bff;
 
 import com.udibo.oauth2.AuthorizeOptions;
+import com.udibo.oauth2.Client;
 import com.udibo.oauth2.ClientToken;
 import com.udibo.oauth2.CodeExchange;
 import com.udibo.oauth2.DirectClient;
@@ -8,12 +9,15 @@ import com.udibo.oauth2.ErrorCode;
 import com.udibo.oauth2.InvalidIdTokenException;
 import com.udibo.oauth2.LoginContinuationOptions;
 import com.udibo.oauth2.OAuth2Exception;
+import com.udibo.oauth2.ResourceServer;
 import com.udibo.oauth2.ReturnTo;
 import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.SessionState;
+import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.UpstreamOAuth2Exception;
+import com.udibo.oauth2.User;
 import com.udibo.oauth2.crypto.Crypto;
 import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpRequest;
@@ -1699,6 +1703,88 @@ public final class Bff {
     } catch (Exception e) {
       return UNAVAILABLE_REFRESH;
     }
+  }
+
+  /**
+   * Authenticates a request to a route the BFF's own server answers, such as a server-rendered page
+   * or an API the BFF hosts: the session's access token (refreshed when due) or the request's own
+   * bearer token goes through {@code resource}. A request with a session cookie must carry the CSRF
+   * header; one with neither a session nor a token is authenticated without a credential, so the
+   * resource server answers its own {@code 401}.
+   *
+   * @param resource the resource server that verifies the token
+   * @param request the request
+   * @param requiredScope the scope this route needs, or {@code null} for the server's own
+   * @param <C> the application's client type
+   * @param <U> the application's user type
+   * @return the verified token with the cookies to set, or the response to answer with
+   * @throws OAuth2Exception when the session store fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public <C extends Client, U extends User> Protected<C, U> protect(
+      ResourceServer<C, U> resource, HttpRequest request, @Nullable Scope requiredScope)
+      throws InterruptedException {
+    CookieJar jar = CookieJar.fromHeaders(request.headers());
+    HttpHeaders headers;
+    if (hasBearer(request)) {
+      headers = request.headers();
+    } else {
+      if (csrfRefuses(jar, request)) {
+        return new Protected.Respond<>(finish(jar, csrfReject()));
+      }
+      Refreshed resolved;
+      try {
+        resolved = resolveSessionEntry(jar);
+      } catch (SessionCookieTooLargeException e) {
+        return new Protected.Respond<>(
+            finish(jar, errorJson(500, "server_error", "the session is too large for its cookie")));
+      }
+      if (resolved.kind() == Kind.UNAVAILABLE) {
+        return new Protected.Respond<>(
+            finish(
+                jar,
+                errorJson(
+                    502, "temporarily_unavailable", "token refresh temporarily unavailable")));
+      }
+      SessionEntry entry = resolved.entry();
+      if (entry != null) {
+        headers =
+            request.headers().toBuilder()
+                .set("authorization", "Bearer " + entry.data().tokens().accessToken().expose())
+                .build();
+      } else {
+        HttpHeaders.Builder host = HttpHeaders.builder();
+        request.headers().first("host").ifPresent(value -> host.set("host", value));
+        headers = host.build();
+      }
+    }
+    HttpRequest bodyless =
+        HttpRequest.builder(request.method(), request.uri()).headers(headers).build();
+    try {
+      Token<C, U> token =
+          requiredScope == null
+              ? resource.authenticate(bodyless)
+              : resource.authenticate(bodyless, requiredScope);
+      return new Protected.Authenticated<>(token, jar.setCookieHeaders());
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      return new Protected.Respond<>(finish(jar, errorResponse(OAuth2Exception.from(e))));
+    }
+  }
+
+  private static HttpResponse errorResponse(OAuth2Exception error) {
+    HttpHeaders.Builder headers = HttpHeaders.builder();
+    error
+        .headers()
+        .map()
+        .forEach((name, values) -> {
+          if (!name.equalsIgnoreCase("content-type")) {
+            values.forEach(value -> headers.add(name, value));
+          }
+        });
+    headers.set("content-type", OAuth2Exception.OAUTH2_MEDIA_TYPE);
+    return HttpResponse.of(error.status(), headers.build(), error.toOAuth2JsonBytes());
   }
 
   private static boolean hasBearer(HttpRequest request) {

@@ -1070,4 +1070,66 @@ class BffTest {
             401, HttpHeaders.of("www-authenticate", "Bearer error=\"insufficient_scope\"")));
     assertFalse(BffProxy.isInvalidTokenChallenge(401, HttpHeaders.EMPTY));
   }
+
+  record App(String id) implements com.udibo.oauth2.Client {}
+
+  record Member(String id) implements com.udibo.oauth2.User {}
+
+  @Test
+  void protectAuthenticatesTheSessionOrTheRequestsOwnToken() throws Exception {
+    server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
+    Bff bff = builder().build();
+    Browser browser = new Browser();
+    signIn(bff, browser, null);
+    Map<String, com.udibo.oauth2.Token<App, Member>> tokens = new LinkedHashMap<>();
+    for (String access : List.of("at-1", "mine")) {
+      tokens.put(
+          access,
+          com.udibo.oauth2.Token.<App, Member>builder(Secret.of(access), new App("app"))
+              .user(new Member("u1"))
+              .scope(com.udibo.oauth2.Scope.of("read"))
+              .accessTokenExpiresAt(clock.instant().plusSeconds(600))
+              .build());
+    }
+    com.udibo.oauth2.ResourceServer<App, Member> resource =
+        com.udibo.oauth2.ResourceServer.<App, Member>builder(tokens::get).clock(clock).build();
+
+    Protected<App, Member> session =
+        bff.protect(resource, browser.request("GET", "/page", "x-csrf", "1"), null);
+    assertEquals(
+        "at-1",
+        assertInstanceOf(Protected.Authenticated.class, session).token().accessToken().expose());
+    Protected<App, Member> own =
+        bff.protect(
+            resource,
+            new Browser().request("GET", "/page", "authorization", "Bearer mine"),
+            com.udibo.oauth2.Scope.of("read"));
+    assertInstanceOf(Protected.Authenticated.class, own);
+    Protected<App, Member> scoped =
+        bff.protect(
+            resource,
+            browser.request("GET", "/page", "x-csrf", "1"),
+            com.udibo.oauth2.Scope.of("admin"));
+    assertEquals(403, assertInstanceOf(Protected.Respond.class, scoped).response().status());
+    Protected<App, Member> anonymous =
+        bff.protect(resource, new Browser().request("GET", "/page", "host", "app.example"), null);
+    HttpResponse refusal = assertInstanceOf(Protected.Respond.class, anonymous).response();
+    assertEquals(401, refusal.status());
+    assertTrue(refusal.headers().first("www-authenticate").isPresent());
+    assertEquals(
+        403,
+        assertInstanceOf(
+                Protected.Respond.class, bff.protect(resource, browser.request("GET", "/"), null))
+            .response()
+            .status());
+    clock.advance(Duration.ofHours(1));
+    server.token(503, "{}");
+    assertEquals(
+        502,
+        assertInstanceOf(
+                Protected.Respond.class,
+                bff.protect(resource, browser.request("GET", "/", "x-csrf", "1"), null))
+            .response()
+            .status());
+  }
 }

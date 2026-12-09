@@ -76,6 +76,7 @@ const implemented: Record<string, string> = {
   BffCallbackError: "bff.BffCallbackError (record; bff.OnCallbackError answers it)",
   SessionCookieTooLargeError: "bff.SessionCookieTooLargeException",
   DEFAULT_PROXY_FORWARD_HEADERS: "bff.BffProxy.DEFAULT_FORWARD_HEADERS",
+  HonoBffResourceServer: "Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond)",
   HonoBffProxyOptions: "bff.ProxyOptions (stripPrefix, forwardHeaders, retryOn401, transport, timeout, maxResponseBytes); Bff.proxy(target, options) answers a bff.BffProxy",
   SessionData: "bff.SessionData (record; the refresh token lives in tokens(), a ClientToken)",
   SessionStore: "bff.SessionStore",

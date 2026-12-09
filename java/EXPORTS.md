@@ -626,7 +626,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `HonoBffCsrfOptions` | bff.CsrfOptions (DEFAULTS, DISABLED) | Available |
 | `HonoBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage)) | Available |
 | `HonoBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
-| `HonoBffResourceServer` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `HonoBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond) | Available |
 | `SessionCookieTooLargeError` | bff.SessionCookieTooLargeException | Available |
 | `AuthRequestCookieOptions` | bff.CookieOptions (record: name, path, secure, sameSite, domain) | Available |
 | `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
