@@ -129,6 +129,34 @@ async def test_uses_an_animated_avatars_gif_extension() -> None:
     assert ".gif" in profile.picture
 
 
+@pytest.mark.parametrize("avatar", ["../../evil", "A1B2", "a_", "abc?x=1", "", "abc\n", "a" * 65])
+async def test_gives_no_picture_for_an_avatar_that_is_not_a_hex_image_hash(avatar: str) -> None:
+    assert (await sign_in(DiscordStub(user={**DISCORD_USER, "avatar": avatar}))).picture is None
+
+
+async def test_gives_no_picture_for_a_user_id_that_is_not_digits() -> None:
+    profile = await sign_in(DiscordStub(user={**DISCORD_USER, "id": "../80351110224678912"}))
+    assert profile.subject == "../80351110224678912"
+    assert profile.picture is None
+
+
+async def test_refuses_a_callback_iss_before_redeeming_the_code() -> None:
+    stub = DiscordStub()
+    flow = ExternalAuthFlow(
+        provider=discord_provider(
+            client_id=CLIENT_ID, client_secret=CLIENT_SECRET, transport=stub.transport
+        )
+    )
+    started = await flow.start(redirect_uri=REDIRECT_URI)
+    with pytest.raises(ExternalAuthError) as caught:
+        await flow.finish(
+            params=f"code=c&state={started.transient.state}&iss=https%3A%2F%2Fdiscord.com",
+            transient=started.transient,
+        )
+    assert caught.value.code is ExternalAuthErrorCode.INVALID_CALLBACK
+    assert stub.transport.requests == []
+
+
 async def test_leaves_the_picture_out_without_an_avatar() -> None:
     assert (await sign_in(DiscordStub(user={**DISCORD_USER, "avatar": None}))).picture is None
 

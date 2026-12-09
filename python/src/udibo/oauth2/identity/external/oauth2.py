@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Final
 
 from ada_url import URLSearchParams
 
+from udibo.oauth2._url import parse_url
 from udibo.oauth2.identity.external._shared import (
     ClosingConnector,
     OwnedTransport,
@@ -19,6 +21,7 @@ from udibo.oauth2.identity.external._shared import (
     authorization_params,
     bearer_get,
     error_body_suffix,
+    is_provider_url,
     json_object,
     parse_provider_json,
     send_to_provider,
@@ -86,6 +89,44 @@ connector has no UserInfo endpoint. Raise :class:`ExternalAuthError`
 """
 
 
+_RESERVED_AUTHORIZATION_PARAMS: Final = (
+    "client_secret",
+    "code_verifier",
+    "access_token",
+    "code_challenge",
+    "code_challenge_method",
+    "nonce",
+)
+
+
+def _check_configuration(
+    provider: str,
+    *,
+    endpoints: Sequence[tuple[str, str | None]],
+    authorization_endpoint: str,
+    authorization_params: Mapping[str, str],
+) -> None:
+    for name, value in endpoints:
+        if value is not None and not is_provider_url(value):
+            raise ExternalAuthError(
+                provider,
+                ExternalAuthErrorCode.CONFIGURATION,
+                f"{name} must be an https URL without user information or a fragment, so the "
+                "client secret and tokens never travel in cleartext. Only localhost, 127.0.0.1 "
+                "and [::1] may use http, for development.",
+            )
+    url = parse_url(authorization_endpoint)
+    endpoint_query = URLSearchParams(url.search if url is not None else "")
+    for name in _RESERVED_AUTHORIZATION_PARAMS:
+        if endpoint_query.has(name) or name in authorization_params:
+            raise ExternalAuthError(
+                provider,
+                ExternalAuthErrorCode.CONFIGURATION,
+                f'authorization parameters must not set "{name}": it is a credential or a '
+                "binding the connector owns.",
+            )
+
+
 def _token_error_hint(error: str | None) -> str:
     if error in ("invalid_client", "unauthorized_client"):
         return (
@@ -148,6 +189,17 @@ class _OAuth2Provider(ClosingConnector):
         authorization_response_iss_parameter_supported: bool,
         transport: HttpTransport | None,
     ) -> None:
+        _check_configuration(
+            id,
+            endpoints=(
+                ("authorization_endpoint", authorization_endpoint),
+                ("token_endpoint", token_endpoint),
+                ("user_info_endpoint", user_info_endpoint),
+                ("issuer", issuer),
+            ),
+            authorization_endpoint=authorization_endpoint,
+            authorization_params=authorization_params,
+        )
         if authorization_response_iss_parameter_supported and issuer is None:
             raise ExternalAuthError(
                 id,
@@ -247,6 +299,13 @@ class _OAuth2Provider(ClosingConnector):
                 issuer=self._issuer,
                 required=self._iss_required,
             )
+        elif callback.iss is not None:
+            raise ExternalAuthError(
+                self.id,
+                ExternalAuthErrorCode.INVALID_CALLBACK,
+                'the callback carries an "iss" (RFC 9207) but no issuer is configured to check '
+                'it against — set the provider\'s issuer identifier as "issuer".',
+            )
         tokens = await self._exchange(callback)
         profile = (
             await self._user_info(self._user_info_endpoint, tokens.access_token)
@@ -270,7 +329,9 @@ class _OAuth2Provider(ClosingConnector):
             given_name=mapped.given_name,
             family_name=mapped.family_name,
             picture=mapped.picture,
-            raw=profile,
+            # Without a UserInfo endpoint the profile is the token
+            # response, which holds the access token: keep it off raw.
+            raw=profile if self._user_info_endpoint else {},
         )
 
 
@@ -300,7 +361,9 @@ def oauth2_provider(
     read from ``user_info_endpoint`` with the bearer token when set, else
     taken from the token response, and handed to ``map_profile``. With
     ``issuer`` set, the callback's ``iss`` (RFC 9207) is checked before the
-    exchange. Close the connector with ``aclose()`` when ``transport`` is not
+    exchange; without it, a callback carrying ``iss`` is refused. Without
+    ``user_info_endpoint`` the profile's ``raw`` is empty, so the token
+    response never reaches it. Close the connector with ``aclose()`` when ``transport`` is not
     given.
 
     Args:
@@ -326,7 +389,13 @@ def oauth2_provider(
         transport: Sends the connector's requests; a default one when ``None``.
 
     Raises:
-        ExternalAuthError: ``CONFIGURATION`` when
+        ExternalAuthError: ``CONFIGURATION`` when an endpoint or ``issuer``
+            is not an https URL (plain http only on ``localhost``,
+            ``127.0.0.1`` or ``[::1]``) or carries user information or a
+            fragment, when ``authorization_params`` or the authorization
+            endpoint's query sets ``client_secret``, ``code_verifier``,
+            ``access_token``, ``code_challenge``, ``code_challenge_method``
+            or ``nonce``, or when
             ``authorization_response_iss_parameter_supported`` is set without
             ``issuer``.
 

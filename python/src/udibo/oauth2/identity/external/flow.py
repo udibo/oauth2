@@ -19,6 +19,7 @@ from udibo.oauth2.client._checks import DUPLICATE_ISS_PROBLEM
 from udibo.oauth2.client._http import sanitize_provider_text
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.crypto import timing_safe_equal_string
+from udibo.oauth2.identity.external._shared import is_provider_url
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external.provider import (
     ExternalAuthorizationUrlInput,
@@ -138,13 +139,23 @@ class ExternalAuthFlow:
             prompt: The OIDC ``prompt``, such as ``"select_account"``.
 
         Raises:
-            ExternalAuthError: ``CONFIGURATION`` when the provider cannot
+            ExternalAuthError: ``CONFIGURATION`` when ``redirect_uri`` is
+                not https (plain http only on a host written exactly
+                ``localhost``, ``127.0.0.1`` or ``[::1]``) or carries user
+                information or a fragment, or when the provider cannot
                 resolve its endpoints (failed OIDC discovery).
             TypeError: When ``scopes`` is a single string.
 
         """
         if isinstance(scopes, str):
             raise TypeError("scopes must be a sequence of scope strings, not one string")
+        if not is_provider_url(redirect_uri):
+            raise ExternalAuthError(
+                self.provider.id,
+                ExternalAuthErrorCode.CONFIGURATION,
+                "the callback URI must be https, or plain http on localhost, 127.0.0.1 or [::1], "
+                "with no user information or fragment.",
+            )
         state = generate_state()
         code_verifier = generate_code_verifier() if self.provider.uses_pkce else None
         nonce = generate_state() if self.provider.uses_nonce else None

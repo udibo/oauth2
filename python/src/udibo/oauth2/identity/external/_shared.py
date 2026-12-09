@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import enum
+import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from types import TracebackType
@@ -97,6 +98,35 @@ def describe_error(error: BaseException) -> str:
 def quote_provider_value(value: object) -> str:
     """Render a value a provider chose for a message: text as is, anything else as JSON."""
     return quote_value(value)
+
+
+_LOOPBACK_PREFIX: Final = re.compile(
+    r"http://(localhost|127\.0\.0\.1|\[::1\])([:/?]|\Z)", re.IGNORECASE
+)
+_LOOPBACK_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "[::1]"})
+
+
+def is_provider_url(value: str) -> bool:
+    """Whether ``value`` may be a provider endpoint, issuer or callback URI.
+
+    An absolute ``https`` URL, or plain ``http`` only when the host is
+    written exactly ``localhost``, ``127.0.0.1`` or ``[::1]`` (any letter
+    case, any port), for development. A URL with user information, a
+    fragment or a backslash is refused, so every language reads the same
+    host from it.
+    """
+    if "#" in value or "\\" in value:
+        return False
+    url = parse_url(value)
+    if url is None or url.username or url.password or not url.hostname:
+        return False
+    if url.protocol == "https:":
+        return True
+    return (
+        url.protocol == "http:"
+        and _LOOPBACK_PREFIX.match(value) is not None
+        and url.hostname in _LOOPBACK_HOSTS
+    )
 
 
 def strip_trailing_slash(value: str) -> str:

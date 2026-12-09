@@ -62,8 +62,6 @@ async def test_keeps_the_protocol_params_over_same_named_authorization_params() 
         uses_pkce=True,
         authorization_params={
             "state": "attacker-state",
-            "code_challenge": "attacker-challenge",
-            "code_challenge_method": "plain",
             "redirect_uri": "https://attacker.example/callback",
             "client_id": "attacker-client",
             "response_type": "token",
@@ -92,6 +90,91 @@ async def test_keeps_the_protocol_params_over_same_named_authorization_params() 
     assert query.get("scope") == "profile"
     assert query.get("audience") == "https://api.acme.example"
     assert len(query.get_all("state")) == 1
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "client_secret",
+        "code_verifier",
+        "access_token",
+        "code_challenge",
+        "code_challenge_method",
+        "nonce",
+    ],
+)
+def test_refuses_a_reserved_authorization_param_at_construction(name: str) -> None:
+    with pytest.raises(ExternalAuthError) as caught:
+        acme_provider(authorization_params={name: "value"})
+    assert caught.value.code is ExternalAuthErrorCode.CONFIGURATION
+    assert f'"{name}"' in str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["client_secret", "nonce", "code_challenge"])
+def test_refuses_a_reserved_param_in_the_authorization_endpoints_query(name: str) -> None:
+    with pytest.raises(ExternalAuthError) as caught:
+        acme_provider(authorization_endpoint=f"{ISSUER}/oauth/authorize?x=1&{name}=leaked")
+    assert caught.value.code is ExternalAuthErrorCode.CONFIGURATION
+    assert "leaked" not in str(caught.value)
+
+
+async def test_compares_reserved_names_exactly() -> None:
+    provider = acme_provider(authorization_params={"Client_Secret": "kept", "NONCE": "kept"})
+    url = URL(
+        await provider.build_authorization_url(
+            ExternalAuthorizationUrlInput(redirect_uri=REDIRECT_URI, scopes=("profile",), state="s")
+        )
+    )
+    query = URLSearchParams(url.search)
+    assert query.get("Client_Secret") == "kept"
+    assert query.get("NONCE") == "kept"
+    assert not query.has("client_secret")
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("authorization_endpoint", "http://acme.example/oauth/authorize"),
+        ("token_endpoint", "http://acme.example/oauth/token"),
+        ("user_info_endpoint", "http://acme.example/userinfo"),
+        ("issuer", "http://acme.example"),
+        ("token_endpoint", "http://localhost.acme.example/token"),
+        ("token_endpoint", "http://127.1/token"),
+        ("token_endpoint", "http://[0:0:0:0:0:0:0:1]/token"),
+        ("token_endpoint", "https://user:pass@acme.example/token"),
+        ("token_endpoint", "https://acme.example/token#fragment"),
+        ("token_endpoint", "https://acme.example\\token"),
+        ("token_endpoint", "/token"),
+    ],
+)
+def test_refuses_an_insecure_endpoint_at_construction(name: str, value: str) -> None:
+    with pytest.raises(ExternalAuthError) as caught:
+        acme_provider(**{name: value})
+    assert caught.value.code is ExternalAuthErrorCode.CONFIGURATION
+    assert name in str(caught.value)
+
+
+def test_allows_plain_http_on_the_exact_loopback_hosts() -> None:
+    acme_provider(
+        authorization_endpoint="http://localhost:8080/authorize",
+        token_endpoint="http://127.0.0.1:8080/token",
+        user_info_endpoint="http://[::1]:8080/userinfo",
+        issuer="http://LOCALHOST:8080",
+    )
+
+
+async def test_raw_is_empty_without_a_user_info_endpoint() -> None:
+    transport = RouteTransport(
+        routes={
+            TOKEN_URL: lambda _r: json_response({"access_token": "acme-token", "user_id": "acme-1"})
+        }
+    )
+    provider = acme_provider(map_profile=by_user_id, transport=transport)
+    profile = await provider.fetch_profile(
+        ExternalProfileInput(code="c", redirect_uri=REDIRECT_URI)
+    )
+    assert profile.subject == "acme-1"
+    assert profile.raw == {}
 
 
 async def test_joins_scopes_with_the_configured_separator() -> None:
@@ -214,8 +297,21 @@ class TestAuthorizationResponseIssuer:
         assert "missing `iss`" in str(caught.value)
         assert harness.token_calls == 0
 
-    async def test_keeps_ignoring_iss_when_no_issuer_is_configured(self) -> None:
-        assert (await IssuerHarness().finish("https://anything.example")).subject == "acme-1"
+    async def test_refuses_an_iss_when_no_issuer_is_configured_without_echoing_it(self) -> None:
+        harness = IssuerHarness()
+        with pytest.raises(ExternalAuthError) as caught:
+            await harness.finish("https://anything.example")
+        assert caught.value.code is ExternalAuthErrorCode.INVALID_CALLBACK
+        assert "anything.example" not in str(caught.value)
+        assert '"issuer"' in str(caught.value)
+        assert harness.token_calls == 0
+
+    async def test_refuses_an_empty_iss_when_no_issuer_is_configured(self) -> None:
+        harness = IssuerHarness()
+        with pytest.raises(ExternalAuthError) as caught:
+            await harness.finish("")
+        assert caught.value.code is ExternalAuthErrorCode.INVALID_CALLBACK
+        assert harness.token_calls == 0
 
     def test_rejects_iss_parameter_supported_without_an_issuer(self) -> None:
         with pytest.raises(ExternalAuthError) as caught:

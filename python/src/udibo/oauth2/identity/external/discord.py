@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Final
 
@@ -19,11 +20,18 @@ __all__ = ["discord_provider"]
 _AUTHORIZE_URL: Final = "https://discord.com/oauth2/authorize"
 _TOKEN_URL: Final = "https://discord.com/api/oauth2/token"
 _USER_URL: Final = "https://discord.com/api/users/@me"
+_USER_ID: Final = re.compile(r"[0-9]+")
+_AVATAR_HASH: Final = re.compile(r"(a_)?[0-9a-f]{1,64}")
 
 
 def _avatar_url(user: Mapping[str, object]) -> str | None:
     user_id, avatar = user.get("id"), user.get("avatar")
-    if isinstance(user_id, str) and isinstance(avatar, str) and avatar:
+    if (
+        isinstance(user_id, str)
+        and _USER_ID.fullmatch(user_id)
+        and isinstance(avatar, str)
+        and _AVATAR_HASH.fullmatch(avatar)
+    ):
         extension = "gif" if avatar.startswith("a_") else "png"
         return f"https://cdn.discordapp.com/avatars/{user_id}/{avatar}.{extension}"
     return None

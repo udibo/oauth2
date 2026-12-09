@@ -569,3 +569,41 @@ class TestHandingIssToAProvider:
         error = await finish_error(flow, params, started.transient)
         assert error.code is ExternalAuthErrorCode.TRANSIENT_EXPIRED
         assert len(provider.inputs) == 1
+
+
+class TestCallbackUri:
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "https://app.example/callback",
+            "http://localhost:3000/callback",
+            "http://LocalHost:3000/callback",
+            "http://127.0.0.1:3000/callback",
+            "http://[::1]:3000/callback",
+        ],
+    )
+    async def test_accepts_https_and_plain_http_on_the_exact_loopback_hosts(self, uri: str) -> None:
+        started = await ExternalAuthFlow(provider=RecordingProvider()).start(redirect_uri=uri)
+        assert started.transient.redirect_uri == uri
+
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "http://app.example/callback",
+            "http://localhost.app.example/callback",
+            "http://127.1/callback",
+            "http://0x7f000001/callback",
+            "http://localhost:3000@app.example/callback",
+            "https://app.example/callback#done",
+            "https://user@app.example/callback",
+            "https://app.example\\callback",
+            "/callback",
+            "",
+        ],
+    )
+    async def test_refuses_any_other_callback_uri_before_building_the_url(self, uri: str) -> None:
+        provider = RecordingProvider()
+        with pytest.raises(ExternalAuthError) as caught:
+            await ExternalAuthFlow(provider=provider).start(redirect_uri=uri)
+        assert caught.value.code is ExternalAuthErrorCode.CONFIGURATION
+        assert provider.requests == []
