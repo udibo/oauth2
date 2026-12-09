@@ -845,20 +845,20 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryAuthorizationServerGrants` | MemoryAuthorizationServer.Builder authorizationCode, clientCredentials, refreshToken, password and deviceCode | Available |
 | `MemoryAuthorizationServerHarness` | MemoryAuthorizationServer (server(), services(), transport(), authorize, addUser, addClient) | Available |
 | `MemoryAuthorizationServerUserSeed` | MemoryAuthorizationServer.Builder.user(user, password) | Available |
-| `createFakeTenant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantClient` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantGrant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantLinkedAccount` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantMachinePermission` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantMembership` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantOrganization` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantOrganizationRole` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantSignIn` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantSubject` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantTokenRequest` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantUser` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `createFakeTenant` | udibo-oauth2-testing: testing.FakeTenant.builder(issuer).build() | Available |
+| `FakeTenant` | testing.FakeTenant (handle(HttpRequest), transport(), issuer(), seeding methods; issueAccessToken returns Secret) | Available |
+| `FakeTenantClient` | testing.FakeTenantClient (implements Client; builder(id)), with Type FIRST_PARTY/THIRD_PARTY | Available |
+| `FakeTenantGrant` | testing.FakeTenantGrant record (resourceType, resourceId, subject, permissions, role) | Available |
+| `FakeTenantLinkedAccount` | testing.FakeTenantLinkedAccount record | Available |
+| `FakeTenantMachinePermission` | testing.FakeTenantMachinePermission enum (RESOURCE_GRANTS_READ) | Available |
+| `FakeTenantMembership` | testing.FakeTenantMembership record (roles, permissions) | Available |
+| `FakeTenantOptions` | FakeTenant.Builder (issuer, clock) | Available |
+| `FakeTenantOrganization` | testing.FakeTenantOrganization record | Available |
+| `FakeTenantOrganizationRole` | testing.FakeTenantOrganizationRole record (withName, withId, withPermissions) | Available |
+| `FakeTenantSignIn` | testing.FakeTenantSignIn record | Available |
+| `FakeTenantSubject` | testing.FakeTenantSubject record (Type USER/ORGANIZATION; user(id), organization(id)) | Available |
+| `FakeTenantTokenRequest` | testing.FakeTenantTokenRequest record | Available |
+| `FakeTenantUser` | testing.FakeTenantUser (implements User; builder(id, username)) | Available |
 | `TestPasskeyAlgorithm` | identity.PasskeyAlgorithm (RS256 too) | Available |
 | `TestPasskeyAuthenticateOptions` | TestPasskeyAuthenticator.AuthenticateOptions.defaults() and its setters | Available |
 | `TestPasskeyAuthenticator` | udibo-oauth2-testing: testing.TestPasskeyAuthenticator | Available |
