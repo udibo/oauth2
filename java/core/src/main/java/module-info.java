@@ -14,4 +14,7 @@ module com.udibo.oauth2 {
   exports com.udibo.oauth2;
   exports com.udibo.oauth2.crypto;
   exports com.udibo.oauth2.http;
+  // The identity module reads JSON and imports JWKs (passkeys, external sign-in) with these.
+  exports com.udibo.oauth2.internal to
+      com.udibo.oauth2.identity;
 }
