@@ -74,7 +74,9 @@ public final class DirectClient {
 
   static {
     com.udibo.oauth2.internal.ClientAccess.install(
-        b -> b.idTokenVerifiedByCaller = true, (client, iss) -> client.issuerProblem(iss));
+        b -> b.idTokenVerifiedByCaller = true,
+        (client, iss, origin) ->
+            client.issuerProblem(iss, origin == null ? null : client.checkedOrigin(origin)));
   }
 
   private final Duration requestTimeout;
@@ -1175,10 +1177,6 @@ public final class DirectClient {
 
   private static final java.util.Set<String> RESPONSE_PARAMS =
       java.util.Set.of("code", "state", "iss", "error", "error_description", "error_uri");
-
-  private @Nullable String issuerProblem(List<String> iss) throws InterruptedException {
-    return issuerProblem(iss, null);
-  }
 
   private @Nullable String issuerProblem(List<String> iss, @Nullable String origin)
       throws InterruptedException {

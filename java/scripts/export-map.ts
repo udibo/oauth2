@@ -67,7 +67,7 @@ const implemented: Record<string, string> = {
   EncryptedCookieAuthRequestStorageOptions: "bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock)",
   AuthRequestCookieOptions: "bff.CookieOptions (record: name, path, secure, sameSite, domain)",
   HonoBff: "bff.Bff (framework-neutral handle* methods over oauth2.http; the Servlet adapter is pending)",
-  HonoBffOptions: "bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage))",
+  HonoBffOptions: "bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage); Bff.builder(client, sessionStore, authRequestStorage) derives the redirect URI; resolveOrigin takes a bff.ResolveOrigin)",
   HonoBffCookieOptions: "bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge)",
   HonoBffCsrfOptions: "bff.CsrfOptions (DEFAULTS, DISABLED)",
   HonoBffPaths: "bff.BffPaths (DEFAULTS and with* methods)",

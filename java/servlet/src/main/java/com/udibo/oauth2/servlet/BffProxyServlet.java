@@ -35,6 +35,7 @@ public final class BffProxyServlet extends HttpServlet {
   /** The proxy; a servlet is never serialized with its application. */
   private final transient BffProxy proxy;
 
+  /** The largest request body forwarded. */
   private final int maxRequestBytes;
 
   /**

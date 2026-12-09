@@ -624,7 +624,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `HonoBffBackchannelOptions` | bff.BackchannelLogout (verifier: bff.LogoutTokenVerifier, maxBodyBytes) | Available |
 | `HonoBffCookieOptions` | bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge) | Available |
 | `HonoBffCsrfOptions` | bff.CsrfOptions (DEFAULTS, DISABLED) | Available |
-| `HonoBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage)) | Available |
+| `HonoBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage); Bff.builder(client, sessionStore, authRequestStorage) derives the redirect URI; resolveOrigin takes a bff.ResolveOrigin) | Available |
 | `HonoBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
 | `HonoBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond) | Available |
 | `SessionCookieTooLargeError` | bff.SessionCookieTooLargeException | Available |
