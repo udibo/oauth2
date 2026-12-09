@@ -8,6 +8,9 @@
 # `args` and `result` list the canonical snake_case fields. Times are epoch
 # milliseconds (`*_ms`); an absent optional time is `null`. A result of `{}`
 # means the call returns nothing an app can observe beyond success.
+#
+# `exact_events: true` marks a service-level op: every single-call step of it
+# must list its events as an array, so an extra or duplicated event fails.
 version: 1
 ops:
   users.get:
@@ -19,6 +22,7 @@ ops:
       rust: [IdentityUserStore::get_credential]
       go: [UserStore.GetCredential]
   sign_up:
+    exact_events: true
     summary: Create an account with a password.
     args: [login, email, password]
     result: [user_id]
@@ -27,6 +31,7 @@ ops:
       rust: [IdentityService::sign_up]
       go: [Service.SignUp]
   sign_in:
+    exact_events: true
     summary: Check an identifier and password.
     args: [identifier, password]
     result: [user_id]
@@ -140,6 +145,7 @@ ops:
       rust: [MemoryMfaStore::set_pending_totp, MemoryMfaStore::activate_totp]
       go: [MemoryMFAStore.SetPendingTOTP, MemoryMFAStore.ActivateTOTP]
   mfa.start_enrollment:
+    exact_events: true
     summary: Start TOTP enrollment; the secret stays pending until confirmed.
     args: [user, issuer, account_name]
     result: [secret, provisioning_uri]
@@ -148,6 +154,7 @@ ops:
       rust: [MfaService::start_enrollment]
       go: [MFAService.StartEnrollment]
   mfa.confirm_enrollment:
+    exact_events: true
     summary: Confirm the pending secret with a code and issue recovery codes.
     args: [user, code]
     result: [confirmed, recovery_codes]
@@ -156,6 +163,7 @@ ops:
       rust: [MfaService::confirm_enrollment]
       go: [MFAService.ConfirmEnrollment]
   mfa.verify:
+    exact_events: true
     summary: Check a TOTP or recovery code; method is null, totp or recovery.
     args: [user, code, method]
     result: [valid, reason, method, remaining_recovery_codes]
@@ -164,6 +172,7 @@ ops:
       rust: [MfaService::verify]
       go: [MFAService.Verify]
   mfa.regenerate_recovery_codes:
+    exact_events: true
     summary: Replace every recovery code.
     args: [user]
     result: [recovery_codes]
@@ -172,6 +181,7 @@ ops:
       rust: [MfaService::regenerate_recovery_codes]
       go: [MFAService.RegenerateRecoveryCodes]
   mfa.disable:
+    exact_events: true
     summary: Remove TOTP and recovery codes.
     args: [user]
     result: []
@@ -219,6 +229,23 @@ fault_points:
   - mfa_store.spend_recovery
   - mfa_store.disable
   - mfa_store.get
+
+# The identity error codes a library may answer, besides `unexpected`. An
+# `error:` fault must use one of these: a harness answers 400 to any other
+# code, and `info` lists these.
+error_codes:
+  - invalid_credentials
+  - invalid_token
+  - rate_limited
+  - weak_password
+  - identifier_taken
+  - email_not_verified
+  - mfa_not_enrolled
+  - mfa_already_enrolled
+  - passkey_limit_reached
+  - passkey_not_registered
+  - captcha_failed
+  - forbidden_origin
 
 events:
   sign_up: { fields: [user_id] }

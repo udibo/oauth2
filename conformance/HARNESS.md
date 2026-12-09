@@ -285,11 +285,11 @@ with a JSON body:
 | `/__conformance/identity/reset` | none | `204`; drops every service, store, event and fault, and sets the clock back to `1000000000000` ms |
 | `/__conformance/identity/faults` | `{ "<point>": <fault>, ... }` | `204`; replaces the armed faults and their hit counts mid-scenario. `400` as for `configure` |
 | `GET /__conformance/identity/faults` | none | `{ "fired": { "<point>": <n>, ... } }`: how many times each armed fault applied since it was armed |
-| `/__conformance/identity/call` | `{ "op", "args" }` | `200` with one answer (below); `404 unknown_op` for an op the harness does not serve |
+| `/__conformance/identity/call` | `{ "op", "args" }` | `200` with one answer (below); `404 unknown_op` for an op the harness does not serve; `400 invalid_request` for a missing, extra or mistyped argument; `500 harness_failure` when the harness itself cannot answer |
 | `/__conformance/identity/batch` | `{ "calls": [ { "op", "args" }, ... ] }` | `200` `{ "answers": [...] }`, the calls run one after another in order |
 | `/__conformance/identity/parallel` | `{ "calls": [...] }` | `200` `{ "answers": [...] }` in request order; every call starts before any is awaited, and answers carry no `events` |
 | `/__conformance/clock` | `{ "set_ms" }` or `{ "advance_ms" }` | `200` `{ "now_ms" }`. Identity clocks count milliseconds, because lockout and TOTP need sub-second steps; a body without the `_ms` suffix is `400` |
-| `GET /__conformance/info` | none | `{ "language": "<name>", "role": "identity", "ops": [...], "fault_points": [...] }` |
+| `GET /__conformance/info` | none | `{ "language": "<name>", "role": "identity", "ops": [...], "op_args": { "<op>": [...] }, "fault_points": [...], "error_codes": [...] }` |
 
 An answer is `{ "ok": <result> }` or `{ "error": { "code", "status",
 "retry_after_ms"? } }`, plus `events` (the identity and MFA events the call
@@ -303,6 +303,22 @@ the runner. Only the outermost error counts: an identity error wrapped in
 another error answers `unexpected`, so a library that wraps its own identity
 errors shows up as a difference. None of the libraries has a Problem Details
 serialiser for identity errors; if one is added, the answer moves to it.
+Rust has no non-identity error at this boundary (a `plain` fault is
+`IdentityError::unexpected`), so the wrapped-error rule is only observable in
+TypeScript and Go.
+
+`retry_after_ms` is whatever the library set, zero and negative values
+included, so the runner's check that it is positive can fail. Go has no
+absent duration, so a Go zero is absent, the same rule the ops file uses for
+optional event fields.
+
+**A scenario mistake is never an answer.** Every argument the ops file lists
+is required and no other is allowed; a missing, extra or mistyped argument,
+or an unknown `mfa.verify` method, is `400`, on a `before` call too. The
+harness checks argument names when a fault is armed, and types when the call
+runs. A case the harness cannot serialise (a new result variant, an event
+that does not serialise, a `before` clock step that fails) is `500`. Neither
+can be satisfied by expecting `error: { code: unexpected }`.
 
 `conformance/identity-ops.yaml` is the operation list: each op's arguments,
 its exact result fields, and the public export it calls in each language.
@@ -377,16 +393,30 @@ outer `events` hold only the outer call's events. A `before` clock change
 persists.
 
 `configure` and `faults` answer `400` for a point the harness does not wrap,
-an unknown fault field, a `before` call to an op it does not serve, or a
+an unknown fault field, an `error` code not under `error_codes` in the ops
+file, a `before` call to an op it does not serve or with the wrong arguments,
+or a
 `before` clock step that is not exactly one of `set_ms` or a positive
 `advance_ms`, so an armed fault can never be a silent no-op. Each entry in
 `before_answers` names its `op`, and the runner checks its fields against
 that op. Before faults are replaced and at the end of every scenario, the
 runner reads `GET /__conformance/identity/faults` and fails the scenario if
-an armed fault never applied, unless the fault says `optional: true`.
+an armed fault never applied, unless the fault says `optional: true`. A step
+whose `before` call answered an error fails unless the step's
+`before_answers` expectation names it.
 
-Scenarios on `parallel` may only use matchers over the whole set of answers
-(`sorted`, `count_where`), never a position.
+Scenarios on `parallel` must have an `expect`, and may only use matchers over
+the whole set of answers (`sorted`, `count_where`), never a position. A fault
+with `before` steps may not be armed across a `parallel` step. The TypeScript
+harness runs a `parallel` step as concurrent promises on one thread; Rust and
+Go use real threads, and later ports should too where the language has them.
+
+The runner lints each scenario before running it: unknown scenario, step,
+`expect`, fault or `before` keys fail, as do a missing argument and an
+`error` code outside `error_codes`. Every single-call step of an op marked
+`exact_events` (sign-up, sign-in and the MFA service ops) lists its events as
+an array, so an extra or duplicated event fails; batched (`repeat`, `each`)
+and `parallel` steps are exempt.
 
 A scenario a language cannot run goes in
 `conformance/identity-exclusions/<language>.yaml` as `{ id, reason }`; the

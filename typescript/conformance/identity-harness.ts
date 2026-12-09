@@ -178,7 +178,7 @@ function errorJson(error: unknown): Record<string, unknown> {
   return {
     code: error.code,
     status: identityErrorStatus(error.code),
-    ...(error.retryAfterMs !== undefined && error.retryAfterMs > 0
+    ...(error.retryAfterMs !== undefined
       ? { retry_after_ms: error.retryAfterMs }
       : {}),
   };
@@ -525,7 +525,81 @@ const record = (value: LockoutRecord) => ({
 
 type Op = (state: State, args: Record<string, unknown>) => Promise<unknown>;
 
-const s = (value: unknown): string => String(value);
+/** A scenario sent arguments an op does not take: the harness answers 400. */
+class BadArgs extends Error {}
+
+const s = (value: unknown): string => {
+  if (typeof value !== "string")
+    throw new BadArgs(`expected a string, got ${JSON.stringify(value)}`);
+  return value;
+};
+const n = (value: unknown): number => {
+  if (!Number.isInteger(value))
+    throw new BadArgs(`expected an integer, got ${JSON.stringify(value)}`);
+  return value as number;
+};
+const method = (
+  value: unknown,
+): { method: "totp" | "recovery" } | undefined => {
+  if (value === null) return undefined;
+  if (value === "totp" || value === "recovery") return { method: value };
+  throw new BadArgs(
+    `expected null, "totp" or "recovery", got ${JSON.stringify(value)}`,
+  );
+};
+
+/** Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info` lists them. */
+const OP_ARGS: Record<string, string[]> = {
+  "users.get": ["id"],
+  sign_up: ["login", "email", "password"],
+  sign_in: ["identifier", "password"],
+  reset_sign_in_throttle: ["identifier"],
+  "lockout.reserve": ["user"],
+  "lockout.release": ["user"],
+  "lockout.reset": ["user"],
+  "lockout.status": ["user"],
+  "lockout_store.increment": ["user", "at_ms"],
+  "lockout_store.get": ["user", "at_ms"],
+  "lockout_store.size": [],
+  "rate.check": ["key"],
+  "rate.reset": ["key"],
+  "rate_store.increment": ["key", "window_ms", "at_ms"],
+  "rate_store.size": [],
+  "mfa_store.activate": ["user", "secret", "step"],
+  "mfa.start_enrollment": ["user", "issuer", "account_name"],
+  "mfa.confirm_enrollment": ["user", "code"],
+  "mfa.verify": ["user", "code", "method"],
+  "mfa.regenerate_recovery_codes": ["user"],
+  "mfa.disable": ["user"],
+  "mfa.status": ["user"],
+};
+
+/** Names a missing or extra argument, so a scenario mistake is a 400, never an answer. */
+function argProblem(op: string, args: unknown): string | undefined {
+  if (typeof args !== "object" || args === null || Array.isArray(args))
+    return `${op}: args must be an object`;
+  const wanted = OP_ARGS[op] ?? [];
+  const extra = Object.keys(args).find((key) => !wanted.includes(key));
+  if (extra) return `${op} takes no argument ${extra}`;
+  const missing = wanted.find((key) => !Object.hasOwn(args, key));
+  return missing ? `${op} needs argument ${missing}` : undefined;
+}
+
+/** The identity error codes an `error:` fault may name (`identity-ops.yaml`, `error_codes`). */
+const ERROR_CODES: string[] = [
+  "invalid_credentials",
+  "invalid_token",
+  "rate_limited",
+  "weak_password",
+  "identifier_taken",
+  "email_not_verified",
+  "mfa_not_enrolled",
+  "mfa_already_enrolled",
+  "passkey_limit_reached",
+  "passkey_not_registered",
+  "captcha_failed",
+  "forbidden_origin",
+];
 
 const OPS: Record<string, Op> = {
   "users.get": async (state, { id }) => {
@@ -546,7 +620,7 @@ const OPS: Record<string, Op> = {
   sign_up: async (state, { login, email, password }) => {
     const user = await state.service.signUp({
       password: s(password),
-      profile: { login, email },
+      profile: { login: s(login), email: s(email) },
     });
     return { user_id: user.id };
   },
@@ -576,9 +650,9 @@ const OPS: Record<string, Op> = {
   "lockout.status": async (state, { user }) =>
     lockout(await state.lockout.status(s(user))),
   "lockout_store.increment": async (state, { user, at_ms }) =>
-    record(await state.locks.increment(s(user), Number(at_ms))),
+    record(await state.locks.increment(s(user), n(at_ms))),
   "lockout_store.get": async (state, { user, at_ms }) => {
-    const value = await state.locks.get(s(user), Number(at_ms));
+    const value = await state.locks.get(s(user), n(at_ms));
     return value ? record(value) : null;
   },
   "lockout_store.size": async (state) => ({ size: state.locks.size }),
@@ -596,22 +670,14 @@ const OPS: Record<string, Op> = {
     {}
   ),
   "rate_store.increment": async (state, { key, window_ms, at_ms }) => {
-    const bucket = await state.rates.increment(
-      s(key),
-      Number(window_ms),
-      Number(at_ms),
-    );
+    const bucket = await state.rates.increment(s(key), n(window_ms), n(at_ms));
     return { count: bucket.count, reset_at_ms: bucket.resetAt };
   },
   "rate_store.size": async (state) => ({ size: state.rates.size }),
   "mfa_store.activate": async (state, { user, secret, step }) => {
     await state.mfaStore.setPendingTotp(s(user), s(secret));
     return {
-      activated: await state.mfaStore.activateTotp(
-        s(user),
-        s(secret),
-        Number(step),
-      ),
+      activated: await state.mfaStore.activateTotp(s(user), s(secret), n(step)),
     };
   },
   "mfa.start_enrollment": async (state, { user, issuer, account_name }) => {
@@ -633,12 +699,8 @@ const OPS: Record<string, Op> = {
         : [],
     };
   },
-  "mfa.verify": async (state, { user, code, method }) => {
-    const result = await state.mfa.verify(
-      s(user),
-      s(code),
-      method == null ? undefined : { method: method as "totp" | "recovery" },
-    );
+  "mfa.verify": async (state, { user, code, method: kind }) => {
+    const result = await state.mfa.verify(s(user), s(code), method(kind));
     return {
       valid: result.valid,
       reason: result.valid ? null : result.reason,
@@ -720,6 +782,9 @@ function faultProblem(faults: unknown): string | undefined {
       return `fault ${point} must be an object`;
     const unknown = Object.keys(fault).find((key) => !FAULT_KEYS.includes(key));
     if (unknown) return `fault ${point} has unknown field ${unknown}`;
+    const code = (fault as Fault).error;
+    if (code !== undefined && !ERROR_CODES.includes(code))
+      return `fault ${point}: ${code} is not an identity error code`;
     for (const step of (fault as Fault).before ?? []) {
       const kinds = Object.keys(step).filter((key) => key !== "args");
       if (
@@ -730,6 +795,10 @@ function faultProblem(faults: unknown): string | undefined {
       }
       if (step.call !== undefined && !OPS[step.call]) {
         return `fault ${point}: the harness does not serve before op ${step.call}`;
+      }
+      if (step.call !== undefined) {
+        const bad = argProblem(step.call, step.args ?? {});
+        if (bad) return `fault ${point}: ${bad}`;
       }
       if (step.clock !== undefined) {
         const keys = Object.keys(step.clock);
@@ -757,6 +826,8 @@ class Harness {
   sink?: Record<string, unknown>[];
   waited?: number;
   befores?: Answer[];
+  /** Set when the harness itself failed mid-call; the call answers 500. */
+  broken?: string;
 
   setFaults(faults: Record<string, Fault>): void {
     this.faults = faults;
@@ -806,7 +877,9 @@ class Harness {
       try {
         for (const step of fault.before) {
           if (step.clock) {
-            this.moveClock(step.clock);
+            const refused = this.moveClock(step.clock);
+            if (refused)
+              this.broken = `before clock step at ${point}: ${refused}`;
             continue;
           }
           const answer = await this.invoke(step.call!, step.args ?? {}, true);
@@ -844,6 +917,7 @@ class Harness {
     try {
       answer.ok = await OPS[op]!(this.state!, args);
     } catch (error) {
+      if (error instanceof BadArgs) throw error;
       answer.error = errorJson(error);
     } finally {
       if (record) {
@@ -874,7 +948,9 @@ class Harness {
           language: "typescript",
           role: "identity",
           ops: Object.keys(OPS),
+          op_args: OP_ARGS,
           fault_points: FAULT_POINTS,
+          error_codes: ERROR_CODES,
         },
       ];
     }
@@ -946,16 +1022,37 @@ class Harness {
             ).calls;
         const unknownOp = calls.find((call) => !OPS[call.op]);
         if (unknownOp) return [404, { error: "unknown_op", op: unknownOp.op }];
-        if (path.endsWith("/parallel")) {
-          const answers = await Promise.all(
-            calls.map((call) => this.invoke(call.op, call.args ?? {}, false)),
-          );
-          return [200, { answers }];
+        for (const call of calls) {
+          const bad = argProblem(call.op, call.args ?? {});
+          if (bad)
+            return [400, { error: "invalid_request", error_description: bad }];
         }
-        const answers: Answer[] = [];
-        for (const call of calls)
-          answers.push(await this.invoke(call.op, call.args ?? {}, true));
-        return [200, single ? answers[0] : { answers }];
+        this.broken = undefined;
+        try {
+          let answers: Answer[];
+          if (path.endsWith("/parallel")) {
+            answers = await Promise.all(
+              calls.map((call) => this.invoke(call.op, call.args ?? {}, false)),
+            );
+          } else {
+            answers = [];
+            for (const call of calls)
+              answers.push(await this.invoke(call.op, call.args ?? {}, true));
+          }
+          if (this.broken)
+            return [
+              500,
+              { error: "harness_failure", error_description: this.broken },
+            ];
+          return [200, single ? answers[0] : { answers }];
+        } catch (error) {
+          if (error instanceof BadArgs)
+            return [
+              400,
+              { error: "invalid_request", error_description: error.message },
+            ];
+          throw error;
+        }
       }
       default:
         return [404, { error: "not_found" }];

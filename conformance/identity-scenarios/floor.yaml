@@ -10,6 +10,8 @@ sign-up: &sign-up
   call: sign_up
   args: { login: a@b.co, email: a@b.co, password: correct horse battery }
   capture: { id: ok.user_id }
+  expect:
+    events: [{ type: sign_up, user_id: "${id}" }]
 held: &held { $at_least: 4000, $at_most: 5000 }
 
 scenarios:
@@ -20,7 +22,10 @@ scenarios:
       - *sign-up
       - call: sign_in
         args: { identifier: a@b.co, password: wrong password }
-        expect: { ok: { user_id: null }, waited_ms: *held }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
 
   - id: identity.floor.unknown-identifier
     title: An unknown identifier is held to the same floor
@@ -28,7 +33,10 @@ scenarios:
     steps:
       - call: sign_in
         args: { identifier: nobody@b.co, password: wrong password }
-        expect: { ok: { user_id: null }, waited_ms: *held }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
 
   - id: identity.floor.locked-account
     title: A locked account refused with the right password is held to the floor
@@ -44,7 +52,7 @@ scenarios:
         expect:
           ok: { user_id: null }
           waited_ms: *held
-          events: { $includes: { type: sign_in.locked, enforced: true } }
+          events: [{ type: sign_in.locked, user_id: "${id}", identifier: a@b.co, enforced: true }]
 
   - id: identity.floor.log-only-limited-refusal
     title: A sign-in the log-only limiter lets through and then refuses is still held to the floor
@@ -67,7 +75,10 @@ scenarios:
       - *sign-up
       - call: sign_in
         args: { identifier: a@b.co, password: wrong password }
-        expect: { ok: { user_id: null }, waited_ms: *held }
+        expect:
+          ok: { user_id: null }
+          waited_ms: *held
+          events: [{ type: sign_in.failed, identifier: a@b.co, reason: wrong_password, user_id: "${id}" }]
 
   - id: identity.floor.success-not-held
     title: A successful sign-in is never held
@@ -76,7 +87,10 @@ scenarios:
       - *sign-up
       - call: sign_in
         args: { identifier: a@b.co, password: correct horse battery }
-        expect: { ok: { user_id: "${id}" }, waited_ms: 0 }
+        expect:
+          ok: { user_id: "${id}" }
+          waited_ms: 0
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: a@b.co }]
 
   - id: identity.floor.zero-turns-it-off
     title: A floor of zero holds nothing
@@ -84,4 +98,7 @@ scenarios:
     steps:
       - call: sign_in
         args: { identifier: nobody@b.co, password: wrong password }
-        expect: { ok: { user_id: null }, waited_ms: 0 }
+        expect:
+          ok: { user_id: null }
+          waited_ms: 0
+          events: [{ type: sign_in.failed, identifier: nobody@b.co, reason: unknown_identifier }]
