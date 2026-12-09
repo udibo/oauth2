@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Final, Literal
 from udibo.oauth2 import _json
 from udibo.oauth2._crypto.encoding import decode_base64url
 from udibo.oauth2.clock import is_jwt_expired
+from udibo.oauth2.defaults import DEFAULT_ID_TOKEN_CLOCK_TOLERANCE
 from udibo.oauth2.errors import InvalidRequestError, OAuth2Error, ServerError
 from udibo.oauth2.presence import ABSENT
 from udibo.oauth2.transport import is_public_address
@@ -90,6 +91,9 @@ def assert_id_token_claims(
 ) -> None:
     """Refuse an ``id_token`` from the token endpoint whose claims do not fit this client.
 
+    ``exp`` gets :data:`~udibo.oauth2.defaults.DEFAULT_ID_TOKEN_CLOCK_TOLERANCE`
+    of leeway (``id_token_clock_tolerance`` in ``spec/defaults.yaml``).
+
     The signature is not verified: the token came straight from the token
     endpoint over TLS (OpenID Connect Core 1.0 section 3.1.3.7, item 6).
     """
@@ -115,7 +119,8 @@ def _id_token_problem(
     audiences: list[object] = aud if isinstance(aud, list) else [aud]  # pyright: ignore[reportUnknownVariableType]
     if not any(isinstance(entry, str) and entry == client_id for entry in audiences):
         return "whose aud does not include this client"
-    if is_jwt_expired(claims.get("exp", ABSENT), now):
+    tolerance = DEFAULT_ID_TOKEN_CLOCK_TOLERANCE.total_seconds()
+    if is_jwt_expired(claims.get("exp", ABSENT), now, skew_seconds=tolerance):
         return "that has expired"
     return None
 

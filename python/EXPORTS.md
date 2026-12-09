@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 580 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 619 available in Python, 15 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -461,52 +461,52 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `ExternalAuthError` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthErrorCode` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `isExternalAuthError` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthorizationUrlInput` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthTransient` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalProfile` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalProfileInput` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `restoreExternalAuthTransient` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `StoredExternalAuthTransient` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `storedExternalAuthTransient` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `DEFAULT_MAX_TRANSIENT_AGE_MS` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthFinishInput` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthFlow` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthFlowOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthStartInput` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthStartResult` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `oidcProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OidcProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `AzpPolicy` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `ExternalAuthError` | `udibo.oauth2.identity.external.ExternalAuthError` | Available |
+| `ExternalAuthErrorCode` | `udibo.oauth2.identity.external.ExternalAuthErrorCode` | Available |
+| `isExternalAuthError` | Use isinstance(error, ExternalAuthError). | Not ported |
+| `ExternalAuthorizationUrlInput` | `udibo.oauth2.identity.external.ExternalAuthorizationUrlInput` | Available |
+| `ExternalAuthTransient` | `udibo.oauth2.identity.external.ExternalAuthTransient` (`created_at` is a datetime) | Available |
+| `ExternalProfile` | `udibo.oauth2.identity.external.ExternalProfile` | Available |
+| `ExternalProfileInput` | `udibo.oauth2.identity.external.ExternalProfileInput` | Available |
+| `ExternalProvider` | `udibo.oauth2.identity.external.ExternalProvider` | Available |
+| `restoreExternalAuthTransient` | `udibo.oauth2.identity.external.restore_external_auth_transient` | Available |
+| `StoredExternalAuthTransient` | `udibo.oauth2.identity.external.StoredExternalAuthTransient` | Available |
+| `storedExternalAuthTransient` | `udibo.oauth2.identity.external.stored_external_auth_transient` | Available |
+| `DEFAULT_MAX_TRANSIENT_AGE_MS` | `udibo.oauth2.identity.external.DEFAULT_MAX_TRANSIENT_AGE` (a `timedelta`) | Available |
+| `ExternalAuthFinishInput` | keyword arguments of `udibo.oauth2.identity.external.ExternalAuthFlow.finish` | Available |
+| `ExternalAuthFlow` | `udibo.oauth2.identity.external.ExternalAuthFlow` | Available |
+| `ExternalAuthFlowOptions` | keyword arguments of `udibo.oauth2.identity.external.ExternalAuthFlow` | Available |
+| `ExternalAuthStartInput` | keyword arguments of `udibo.oauth2.identity.external.ExternalAuthFlow.start` | Available |
+| `ExternalAuthStartResult` | `udibo.oauth2.identity.external.ExternalAuthStartResult` | Available |
+| `oidcProvider` | `udibo.oauth2.identity.external.oidc_provider` | Available |
+| `OidcProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.oidc_provider` | Available |
+| `AzpPolicy` | `udibo.oauth2.identity.external.AzpPolicy` | Available |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `udibo.oauth2.client.DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Available |
 | `DEFAULT_DISCOVERY_TTL_MS` | `udibo.oauth2.client.DEFAULT_DISCOVERY_TTL` (a `timedelta`) | Available |
 | `DiscoveryCache` | `udibo.oauth2.client.DiscoveryCache` | Available |
 | `DiscoveryCacheEntry` | `udibo.oauth2.client.DiscoveryCacheEntry` | Available |
 | `MemoryDiscoveryCache` | `udibo.oauth2.client.MemoryDiscoveryCache` | Available |
 | `MemoryDiscoveryCacheOptions` | keyword arguments of `udibo.oauth2.client.MemoryDiscoveryCache` | Available |
-| `googleProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `GoogleProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `githubProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `GithubProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OAuth2ProfileMapper` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OAuth2ProfileMapping` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `oauth2Provider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OAuth2ProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OAuth2TokenResult` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `discordProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `DiscordProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `appleProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `AppleProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `APPLE_AUDIENCE` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `AppleClientSecretFactory` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `AppleClientSecretOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `createAppleClientSecretFactory` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `generateAppleClientSecret` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `googleProvider` | `udibo.oauth2.identity.external.google_provider` | Available |
+| `GoogleProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.google_provider` | Available |
+| `githubProvider` | `udibo.oauth2.identity.external.github_provider` | Available |
+| `GithubProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.github_provider` | Available |
+| `OAuth2ProfileMapper` | `udibo.oauth2.identity.external.OAuth2ProfileMapper` | Available |
+| `OAuth2ProfileMapping` | `udibo.oauth2.identity.external.OAuth2ProfileMapping` | Available |
+| `oauth2Provider` | `udibo.oauth2.identity.external.oauth2_provider` | Available |
+| `OAuth2ProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.oauth2_provider` | Available |
+| `OAuth2TokenResult` | `udibo.oauth2.identity.external.OAuth2TokenResult` | Available |
+| `discordProvider` | `udibo.oauth2.identity.external.discord_provider` | Available |
+| `DiscordProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.discord_provider` | Available |
+| `appleProvider` | `udibo.oauth2.identity.external.apple_provider` | Available |
+| `AppleProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.apple_provider` | Available |
+| `APPLE_AUDIENCE` | `udibo.oauth2.identity.external.APPLE_AUDIENCE` | Available |
+| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | `udibo.oauth2.identity.external.APPLE_CLIENT_SECRET_MAX_TTL` (a `timedelta`) | Available |
+| `AppleClientSecretFactory` | `udibo.oauth2.identity.external.AppleClientSecretFactory` | Available |
+| `AppleClientSecretOptions` | keyword arguments of `udibo.oauth2.identity.external.generate_apple_client_secret` | Available |
+| `createAppleClientSecretFactory` | `udibo.oauth2.identity.external.create_apple_client_secret_factory` | Available |
+| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | `udibo.oauth2.identity.external.DEFAULT_APPLE_CLIENT_SECRET_TTL` (a `timedelta`) | Available |
+| `generateAppleClientSecret` | `udibo.oauth2.identity.external.generate_apple_client_secret` (synchronous) | Available |
 
 ## `@udibo/oauth2/identity/mfa`
 
