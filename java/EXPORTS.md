@@ -636,22 +636,22 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryAuthRequestStorageFactory` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `HonoBffProxyOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BackchannelLogoutStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BoundedSessionStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `DEFAULT_SESSION_MAX_AGE_MS` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `EncryptedCookieSessionStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `EncryptedCookieSessionStoreOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `MemorySessionStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `MemorySessionStoreOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `RefreshLease` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `RefreshLockStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `restoreSessionData` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionData` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `sessionStoreMaxAgeMs` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `StoredSessionData` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `storedSessionData` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `supportsBackchannelLogout` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `BackchannelLogoutStore` | bff.BackchannelLogoutStore (a SessionStore subinterface: destroyByLogout(LogoutCriteria)) | Available |
+| `BoundedSessionStore` | bff.BoundedSessionStore (a SessionStore subinterface: maxAge() Duration) | Available |
+| `DEFAULT_SESSION_MAX_AGE_MS` | bff.SessionStore.DEFAULT_SESSION_MAX_AGE (Duration) | Available |
+| `EncryptedCookieSessionStore` | bff.EncryptedCookieSessionStore (builder(secret)...build()) | Available |
+| `EncryptedCookieSessionStoreOptions` | bff.EncryptedCookieSessionStore.Builder (previousSecret, keyContext, maxAge, clock) | Available |
+| `MemorySessionStore` | bff.MemorySessionStore (create() or builder()) | Available |
+| `MemorySessionStoreOptions` | bff.MemorySessionStore.Builder (refreshLease, refreshLockWait, clock) | Available |
+| `RefreshLease` | bff.RefreshLease | Available |
+| `RefreshLockStore` | bff.RefreshLockStore (a SessionStore subinterface: withRefreshLock(cookieValue, LockedRefresh)) | Available |
+| `restoreSessionData` | The application's deserializer builds a SessionData | Language-specific |
+| `SessionData` | bff.SessionData (record; the refresh token lives in tokens(), a ClientToken) | Available |
+| `SessionStore` | bff.SessionStore | Available |
+| `sessionStoreMaxAgeMs` | bff.SessionStore.maxAgeOf(store) (Optional<Duration>) | Available |
+| `StoredSessionData` | A SessionStore persists SessionData with the application's own serializer; core has no object mapper | Language-specific |
+| `storedSessionData` | The application's serializer reads the SessionData record (Secret.expose for each credential) | Language-specific |
+| `supportsBackchannelLogout` | bff.SessionStore.supportsBackchannelLogout(store) | Available |
 
 ## `@udibo/oauth2/hono/bff/testing`
 
@@ -663,8 +663,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `createAuthenticatedTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `forceTokenExpiry` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
 | `readTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionStoreContractOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `runSessionStoreContractTests` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `SessionStoreContractOptions` | SessionStoreContract.newStore(), destroyClearsRead() and newBoundedStore(maxAge); a lease is always passed, so there is no refreshLockNeverExpires | Available |
+| `runSessionStoreContractTests` | udibo-oauth2-testing: implement testing.contract.SessionStoreContract (JUnit test interface) | Available |
 
 ## `@udibo/oauth2/hono/identity`
 

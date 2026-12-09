@@ -12,6 +12,7 @@ module com.udibo.oauth2 {
   requires tools.jackson.core;
 
   exports com.udibo.oauth2;
+  exports com.udibo.oauth2.bff;
   exports com.udibo.oauth2.crypto;
   exports com.udibo.oauth2.http;
   // The identity module reads JSON and imports JWKs (passkeys, external sign-in) with these.

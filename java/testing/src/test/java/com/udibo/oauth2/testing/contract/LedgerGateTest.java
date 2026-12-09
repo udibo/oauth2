@@ -35,8 +35,7 @@ class LedgerGateTest {
       Map.ofEntries(
           Map.entry("bff-auth-request-cookie.json", 748),
           Map.entry("bff-cookie-header.json", 748),
-          Map.entry("bff-proxy-url.json", 748),
-          Map.entry("bff-session-cookie.json", 748));
+          Map.entry("bff-proxy-url.json", 748));
 
   private static Path repository() {
     return Path.of(System.getProperty("udibo.repository.dir", "../.."));
