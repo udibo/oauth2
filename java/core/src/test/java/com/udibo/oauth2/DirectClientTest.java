@@ -152,6 +152,43 @@ class DirectClientTest {
   }
 
   @Test
+  void ownDiscoveryCacheExpiresOnTheClientClock() throws Exception {
+    Stub stub = discovery();
+    Instant[] now = {Instant.parse("2026-01-01T00:00:00Z")};
+    Clock clock =
+        new Clock() {
+          @Override
+          public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+          }
+
+          @Override
+          public Clock withZone(java.time.ZoneId zone) {
+            return this;
+          }
+
+          @Override
+          public Instant instant() {
+            return now[0];
+          }
+        };
+    DirectClient client =
+        DirectClient.builder("app")
+            .issuer(ISSUER)
+            .clientSecret(Secret.of("s3cret value"))
+            .clock(clock)
+            .transport(stub)
+            .build();
+    client.discover();
+    now[0] = now[0].plus(MemoryDiscoveryCache.DEFAULT_TTL).minusMillis(1);
+    client.discover();
+    assertEquals(1, stub.sent.size());
+    now[0] = now[0].plusMillis(1);
+    client.discover();
+    assertEquals(2, stub.sent.size());
+  }
+
+  @Test
   void fallsBackToOpenIdConfiguration() throws Exception {
     Stub stub = new Stub().route(ISSUER + "/.well-known/openid-configuration", 200, METADATA);
     assertEquals(ISSUER, confidential(stub).discover().get("issuer"));
