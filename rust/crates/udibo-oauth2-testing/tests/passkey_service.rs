@@ -31,8 +31,7 @@ use udibo_oauth2_identity::passkeys::{
     DEFAULT_PASSKEY_ALGORITHMS, FinishPasskeyAuthentication, MemoryPasskeyChallengeStore,
     MemoryPasskeyStore, PASSKEY_AMR, Passkey, PasskeyAddResult, PasskeyAlgorithm,
     PasskeyAuthenticationOptions, PasskeyConfigError, PasskeyRegistration, PasskeyRelyingParty,
-    PasskeyService, PasskeyStore, PasskeyUse, PasskeyUser, PasskeyVerification,
-    PublicKeyCredentialParameters, UserHandle, UserVerification,
+    PasskeyService, PasskeyStore, PasskeyUse, PasskeyUser, PasskeyVerification, UserVerification,
 };
 use udibo_oauth2_identity::rate_limit::{
     DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter,
@@ -46,10 +45,6 @@ const ORIGIN: &str = "https://login.example.com";
 
 fn rp() -> PasskeyRelyingParty {
     PasskeyRelyingParty::new("login.example.com", "Example", [ORIGIN]).expect("relying party")
-}
-
-fn other_rp(origin: &str) -> PasskeyRelyingParty {
-    PasskeyRelyingParty::new("other.example.com", "Other", [origin]).expect("relying party")
 }
 
 fn parent_rp() -> PasskeyRelyingParty {
@@ -359,74 +354,6 @@ impl PasskeyStore for SlowReads {
 mod registration {
     use super::*;
 
-    #[test]
-    fn asks_for_a_discoverable_credential_without_attestation_and_stores_it() {
-        let setup = setup();
-        block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_registration(&rp(), &ada())
-                .await
-                .unwrap();
-            let options = &ceremony.options;
-            assert_eq!(options.attestation, "none");
-            assert_eq!(options.rp.id, "login.example.com");
-            assert_eq!(options.rp.name, "Example");
-            assert_eq!(options.authenticator_selection.resident_key, "required");
-            assert_eq!(
-                options.authenticator_selection.user_verification,
-                "preferred"
-            );
-            assert_eq!(
-                options
-                    .pub_key_cred_params
-                    .iter()
-                    .map(|param| param.alg)
-                    .collect::<Vec<_>>(),
-                [-8, -7, -257]
-            );
-            assert_eq!(options.user.name, "ada@example.com");
-            assert_eq!(options.user.display_name, "Ada");
-
-            let response = authenticator()
-                .register(options, TestPasskeyRegisterOptions::default())
-                .unwrap();
-            let result = setup
-                .passkeys
-                .finish_registration(&rp(), &ceremony.ceremony_id, ADA, &response, None)
-                .await
-                .unwrap();
-            let PasskeyRegistration::Registered {
-                passkey,
-                user_verified,
-            } = result
-            else {
-                panic!("registered: {result:?}");
-            };
-            assert!(user_verified);
-            assert_eq!(passkey.user_id, ADA);
-            assert_eq!(passkey.rp_id, "login.example.com");
-            assert_eq!(passkey.sign_count, 0);
-            assert!(passkey.multi_device);
-            assert!(passkey.backed_up);
-            assert_eq!(passkey.name, "Passkey");
-            assert_eq!(passkey.last_used_at, None);
-            assert_eq!(
-                setup
-                    .store
-                    .find_passkey(&passkey.credential_id)
-                    .await
-                    .unwrap(),
-                Some(*passkey.clone())
-            );
-            assert!(setup.events().contains(&IdentityEvent::PasskeyRegistered {
-                user_id: ADA.to_owned(),
-                credential_id: passkey.credential_id.clone(),
-                multi_device: true,
-            }));
-        });
-    }
-
     fn register_with_attestation(format: &str, statement: TestCbor) -> PasskeyRegistration {
         let setup = setup();
         block_on(async {
@@ -450,30 +377,6 @@ mod registration {
                 .await
                 .unwrap()
         })
-    }
-
-    #[test]
-    fn ignores_an_attestation_statement_the_authenticator_volunteers() {
-        let result = register_with_attestation(
-            "packed",
-            TestCbor::Map(vec![
-                (TestCbor::Text("alg".into()), TestCbor::Int(-7)),
-                (TestCbor::Text("sig".into()), TestCbor::Bytes(vec![1, 2, 3])),
-            ]),
-        );
-        assert!(matches!(result, PasskeyRegistration::Registered { .. }));
-    }
-
-    #[test]
-    fn ignores_an_attestation_statement_in_a_format_it_does_not_know() {
-        let result = register_with_attestation(
-            "made-up",
-            TestCbor::Map(vec![(
-                TestCbor::Text("x".into()),
-                TestCbor::Text("y".into()),
-            )]),
-        );
-        assert!(matches!(result, PasskeyRegistration::Registered { .. }));
     }
 
     #[test]
@@ -525,29 +428,6 @@ mod registration {
     }
 
     #[test]
-    fn excludes_the_users_existing_passkeys_under_the_same_relying_party() {
-        let setup = setup();
-        let first = register(&setup.passkeys, &authenticator());
-        let other_origin = "https://other.example.com";
-        register_as(
-            &setup.passkeys,
-            &TestPasskeyAuthenticator::new(other_origin),
-            &ada(),
-            &other_rp(other_origin),
-        );
-        let ceremony = block_on(setup.passkeys.start_registration(&rp(), &ada())).unwrap();
-        assert_eq!(
-            ceremony
-                .options
-                .exclude_credentials
-                .iter()
-                .map(|credential| credential.id.as_str())
-                .collect::<Vec<_>>(),
-            [first.credential_id.as_str()]
-        );
-    }
-
-    #[test]
     fn spends_the_challenge_so_a_ceremony_cannot_be_finished_twice() {
         let setup = setup();
         block_on(async {
@@ -572,66 +452,6 @@ mod registration {
                     .await
                     .unwrap(),
                 not_registered(PasskeyRegistrationFailureReason::ExpiredChallenge)
-            );
-        });
-    }
-
-    #[test]
-    fn refuses_a_ceremony_finished_for_a_different_user() {
-        let setup = setup();
-        block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_registration(&rp(), &ada())
-                .await
-                .unwrap();
-            let response = authenticator()
-                .register(&ceremony.options, Default::default())
-                .unwrap();
-            assert_eq!(
-                setup
-                    .passkeys
-                    .finish_registration(&rp(), &ceremony.ceremony_id, BOB, &response, None)
-                    .await
-                    .unwrap(),
-                not_registered(PasskeyRegistrationFailureReason::Invalid)
-            );
-        });
-        assert!(
-            setup
-                .events()
-                .contains(&IdentityEvent::PasskeyRegistrationFailed {
-                    user_id: BOB.to_owned(),
-                    reason: PasskeyRegistrationFailureReason::Invalid,
-                })
-        );
-    }
-
-    #[test]
-    fn refuses_a_response_created_on_another_origin() {
-        let setup = setup();
-        block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_registration(&rp(), &ada())
-                .await
-                .unwrap();
-            let response = authenticator()
-                .register(
-                    &ceremony.options,
-                    TestPasskeyRegisterOptions {
-                        origin: Some("https://login.examp1e.com".into()),
-                        ..Default::default()
-                    },
-                )
-                .unwrap();
-            assert_eq!(
-                setup
-                    .passkeys
-                    .finish_registration(&rp(), &ceremony.ceremony_id, ADA, &response, None)
-                    .await
-                    .unwrap(),
-                not_registered(PasskeyRegistrationFailureReason::Invalid)
             );
         });
     }
@@ -686,34 +506,6 @@ mod registration {
                     .await
                     .unwrap(),
                 not_registered(PasskeyRegistrationFailureReason::LimitReached)
-            );
-        });
-    }
-
-    #[test]
-    fn refuses_an_authentication_ceremonys_challenge() {
-        let setup = setup();
-        block_on(async {
-            let registration = setup
-                .passkeys
-                .start_registration(&rp(), &ada())
-                .await
-                .unwrap();
-            let authentication = setup
-                .passkeys
-                .start_authentication(&rp(), None)
-                .await
-                .unwrap();
-            let response = authenticator()
-                .register(&registration.options, Default::default())
-                .unwrap();
-            assert_eq!(
-                setup
-                    .passkeys
-                    .finish_registration(&rp(), &authentication.ceremony_id, ADA, &response, None)
-                    .await
-                    .unwrap(),
-                not_registered(PasskeyRegistrationFailureReason::Invalid)
             );
         });
     }
@@ -918,87 +710,6 @@ mod authentication {
     use super::*;
 
     #[test]
-    fn signs_in_without_an_identifier_and_reports_user_verification() {
-        let setup = setup();
-        let authenticator = authenticator();
-        let passkey = register(&setup.passkeys, &authenticator);
-        let ceremony = block_on(setup.passkeys.start_authentication(&rp(), None)).unwrap();
-        assert_eq!(ceremony.options.allow_credentials, None);
-        assert_eq!(ceremony.options.user_verification, "preferred");
-        assert_eq!(ceremony.options.rp_id, "login.example.com");
-
-        let PasskeyVerification::Verified {
-            user_id,
-            passkey: used,
-            user_verified,
-        } = sign_in(&setup.passkeys, &authenticator)
-        else {
-            panic!("verified");
-        };
-        assert_eq!(user_id, ADA);
-        assert!(user_verified);
-        assert_eq!(used.credential_id, passkey.credential_id);
-        assert!(used.last_used_at.is_some());
-        assert!(
-            setup
-                .events()
-                .contains(&IdentityEvent::PasskeyVerifySucceeded {
-                    user_id: ADA.to_owned(),
-                    credential_id: passkey.credential_id.clone(),
-                    user_verified: true,
-                })
-        );
-    }
-
-    #[test]
-    fn reports_a_passkey_used_without_user_verification() {
-        let setup = setup();
-        let authenticator = authenticator();
-        register(&setup.passkeys, &authenticator);
-        let result = sign_in_with(
-            &setup.passkeys,
-            &authenticator,
-            TestPasskeyAuthenticateOptions {
-                user_verified: Some(false),
-                ..Default::default()
-            },
-            None,
-        )
-        .unwrap();
-        assert!(matches!(
-            result,
-            PasskeyVerification::Verified {
-                user_verified: false,
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn refuses_an_assertion_made_for_a_lookalike_origin() {
-        let setup = setup();
-        let authenticator = authenticator();
-        let passkey = register(&setup.passkeys, &authenticator);
-        let result = sign_in_with(
-            &setup.passkeys,
-            &authenticator,
-            with_origin("https://login.examp1e.com"),
-            None,
-        )
-        .unwrap();
-        assert_eq!(result, refused(PasskeyVerifyFailureReason::Invalid));
-        assert!(
-            setup
-                .events()
-                .contains(&IdentityEvent::PasskeyVerifyFailed {
-                    reason: PasskeyVerifyFailureReason::Invalid,
-                    credential_id: Some(passkey.credential_id.clone()),
-                    user_id: Some(ADA.to_owned()),
-                })
-        );
-    }
-
-    #[test]
     fn refuses_a_passkey_registered_under_another_relying_party() {
         let setup = setup();
         let other = parent_rp();
@@ -1038,60 +749,6 @@ mod authentication {
         });
     }
 
-    #[test]
-    fn refuses_an_unknown_credential() {
-        let setup = setup();
-        let stranger = authenticator();
-        let ceremony = block_on(setup.passkeys.start_registration(&rp(), &ada())).unwrap();
-        stranger
-            .register(&ceremony.options, Default::default())
-            .unwrap();
-        assert_eq!(
-            sign_in(&setup.passkeys, &stranger),
-            refused(PasskeyVerifyFailureReason::UnknownPasskey)
-        );
-    }
-
-    #[test]
-    fn spends_the_challenge_so_an_assertion_cannot_be_replayed() {
-        let setup = setup();
-        let authenticator = authenticator();
-        register(&setup.passkeys, &authenticator);
-        block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_authentication(&rp(), None)
-                .await
-                .unwrap();
-            let response = authenticator
-                .authenticate(&ceremony.options, Default::default())
-                .unwrap();
-            let relying_party = rp();
-            let finish = || {
-                setup.passkeys.finish_authentication(
-                    &relying_party,
-                    &ceremony.ceremony_id,
-                    &response,
-                    Default::default(),
-                )
-            };
-            assert!(verified(&finish().await.unwrap()));
-            assert_eq!(
-                finish().await.unwrap(),
-                refused(PasskeyVerifyFailureReason::ExpiredChallenge)
-            );
-        });
-    }
-
-    #[test]
-    fn refuses_an_assertion_whose_signature_does_not_verify() {
-        flip_signature_byte(
-            DEFAULT_PASSKEY_ALGORITHMS,
-            TestPasskeyAlgorithm::Es256,
-            true,
-        );
-    }
-
     struct ResetFails {
         inner: Arc<DefaultRateLimiter>,
         resets: AtomicUsize,
@@ -1127,78 +784,6 @@ mod authentication {
         .unwrap();
         assert!(verified(&result));
         assert_eq!(limiter.resets.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn refuses_an_assertion_signed_over_a_different_challenge() {
-        let setup = setup();
-        let authenticator = authenticator();
-        register(&setup.passkeys, &authenticator);
-        block_on(async {
-            let first = setup
-                .passkeys
-                .start_authentication(&rp(), None)
-                .await
-                .unwrap();
-            let second = setup
-                .passkeys
-                .start_authentication(&rp(), None)
-                .await
-                .unwrap();
-            let response = authenticator
-                .authenticate(&first.options, Default::default())
-                .unwrap();
-            assert_eq!(
-                setup
-                    .passkeys
-                    .finish_authentication(
-                        &rp(),
-                        &second.ceremony_id,
-                        &response,
-                        Default::default()
-                    )
-                    .await
-                    .unwrap(),
-                refused(PasskeyVerifyFailureReason::Invalid)
-            );
-        });
-    }
-
-    #[test]
-    fn refuses_a_registration_ceremonys_challenge_for_sign_in() {
-        let setup = setup();
-        let authenticator = authenticator();
-        register(&setup.passkeys, &authenticator);
-        block_on(async {
-            let registration = setup
-                .passkeys
-                .start_registration(&rp(), &ada())
-                .await
-                .unwrap();
-            let response = authenticator
-                .authenticate(
-                    &PasskeyAuthenticationOptions {
-                        challenge: registration.options.challenge.clone(),
-                        rp_id: rp().id().to_owned(),
-                        ..Default::default()
-                    },
-                    Default::default(),
-                )
-                .unwrap();
-            assert_eq!(
-                setup
-                    .passkeys
-                    .finish_authentication(
-                        &rp(),
-                        &registration.ceremony_id,
-                        &response,
-                        Default::default()
-                    )
-                    .await
-                    .unwrap(),
-                refused(PasskeyVerifyFailureReason::Invalid)
-            );
-        });
     }
 
     #[test]
@@ -1635,37 +1220,6 @@ mod authentication {
         assert_eq!(error.code(), IdentityErrorCode::PasskeyNotRegistered);
     }
 
-    #[test]
-    fn refuses_a_user_handle_that_does_not_match_the_passkeys_account() {
-        let setup = setup();
-        let authenticator = authenticator();
-        register(&setup.passkeys, &authenticator);
-        block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_authentication(&rp(), None)
-                .await
-                .unwrap();
-            let mut response = authenticator
-                .authenticate(&ceremony.options, Default::default())
-                .unwrap();
-            response.response.user_handle = UserHandle::Present("dXNlci1ib2I".to_owned());
-            assert_eq!(
-                setup
-                    .passkeys
-                    .finish_authentication(
-                        &rp(),
-                        &ceremony.ceremony_id,
-                        &response,
-                        Default::default()
-                    )
-                    .await
-                    .unwrap(),
-                refused(PasskeyVerifyFailureReason::Invalid)
-            );
-        });
-    }
-
     fn synced(value: bool) -> TestPasskeyAuthenticateOptions {
         TestPasskeyAuthenticateOptions {
             synced: Some(value),
@@ -1710,28 +1264,6 @@ mod authentication {
             sign_count: Some(count),
             ..Default::default()
         }
-    }
-
-    #[test]
-    fn accepts_an_increasing_counter_and_refuses_one_that_goes_backwards() {
-        let setup = setup();
-        let key = counting_key();
-        register(&setup.passkeys, &key);
-        let PasskeyVerification::Verified { passkey, .. } = sign_in(&setup.passkeys, &key) else {
-            panic!("verified");
-        };
-        assert_eq!(passkey.sign_count, 2);
-        assert_eq!(
-            sign_in_with(&setup.passkeys, &key, sign_count(2), None).unwrap(),
-            refused(PasskeyVerifyFailureReason::SignCount)
-        );
-        assert!(matches!(
-            setup.last_event(),
-            Some(IdentityEvent::PasskeyVerifyFailed {
-                reason: PasskeyVerifyFailureReason::SignCount,
-                ..
-            })
-        ));
     }
 
     #[test]
@@ -1850,28 +1382,6 @@ mod algorithms {
     use super::*;
 
     #[test]
-    fn offers_eddsa_es256_and_rs256_by_default() {
-        let setup = setup();
-        let ceremony = block_on(setup.passkeys.start_registration(&rp(), &ada())).unwrap();
-        let param = |alg| PublicKeyCredentialParameters {
-            alg,
-            kind: "public-key".to_owned(),
-        };
-        assert_eq!(
-            ceremony.options.pub_key_cred_params,
-            [param(-8), param(-7), param(-257)]
-        );
-        assert_eq!(
-            DEFAULT_PASSKEY_ALGORITHMS,
-            [
-                PasskeyAlgorithm::EdDsa,
-                PasskeyAlgorithm::Es256,
-                PasskeyAlgorithm::Rs256
-            ]
-        );
-    }
-
-    #[test]
     fn offers_the_configured_algorithms_in_preference_order() {
         let setup = setup_with(|service| {
             service
@@ -1978,44 +1488,6 @@ mod algorithms {
             &[PasskeyAlgorithm::Rs256],
             TestPasskeyAlgorithm::Rs256,
             true,
-        );
-    }
-
-    #[test]
-    fn refuses_a_new_passkey_made_with_an_algorithm_it_did_not_offer() {
-        let setup =
-            setup_with(|service| service.with_algorithms(&[PasskeyAlgorithm::EdDsa]).unwrap());
-        block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_registration(&rp(), &ada())
-                .await
-                .unwrap();
-            let response = authenticator()
-                .register(
-                    &ceremony.options,
-                    TestPasskeyRegisterOptions {
-                        algorithm: Some(TestPasskeyAlgorithm::Es256),
-                        ..Default::default()
-                    },
-                )
-                .unwrap();
-            assert_eq!(
-                setup
-                    .passkeys
-                    .finish_registration(&rp(), &ceremony.ceremony_id, ADA, &response, None)
-                    .await
-                    .unwrap(),
-                not_registered(PasskeyRegistrationFailureReason::Invalid)
-            );
-        });
-        assert!(
-            setup
-                .events()
-                .contains(&IdentityEvent::PasskeyRegistrationFailed {
-                    user_id: ADA.to_owned(),
-                    reason: PasskeyRegistrationFailureReason::Invalid,
-                })
         );
     }
 

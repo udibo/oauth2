@@ -217,3 +217,55 @@ Kept: the full lifecycle and re-enrollment tests (the old TOTP secret after disa
 | TestMFAKeepsTheOldRecoveryCodesWhenRegeneratingFails | `identity.mfa.regenerate-failure-keeps-codes` |
 | TestMFAEnrollmentCanBeRetriedAfterAFailedConfirmationWrite | `identity.mfa.store-write-failure-on-confirm-allows-retry` |
 
+## Passkeys
+
+Kept: registration challenge reuse and expiry, the limit after the browser step, malformed attestation objects, name truncation, security keys, second-factor lists and bound ceremonies, caller-key throttling, a backup-eligibility change, concurrent counting keys, ML-DSA runtime probes, construction errors, origin configuration and the amr value. Go's passkey tests combine several rules each and also serve as spec probes, so they all stay.
+
+### TypeScript: `typescript/src/identity/passkeys/service.test.ts`
+
+| Deleted test | Scenario |
+| --- | --- |
+| asks for a discoverable credential without attestation and stores it | `identity.passkeys.registration-options`, `identity.passkeys.register-and-sign-in` |
+| ignores an attestation statement the authenticator volunteers | `identity.passkeys.volunteered-attestation-is-ignored` |
+| ignores an attestation statement in a format it does not know | `identity.passkeys.volunteered-attestation-is-ignored` |
+| excludes the user's existing passkeys under the same relying party | `identity.passkeys.excludes-existing-passkeys` |
+| refuses a ceremony finished for a different user | `identity.passkeys.registration-challenge-is-bound-to-its-user` |
+| refuses a response created on another origin | `identity.passkeys.registration-client-data-is-checked` |
+| refuses an authentication ceremony's challenge | `identity.passkeys.ceremonies-do-not-cross` |
+| signs in without an identifier and reports user verification | `identity.passkeys.register-and-sign-in` |
+| reports a passkey used without user verification | `identity.passkeys.user-verification-preferred-reports-it` |
+| refuses an assertion made for a lookalike origin | `identity.passkeys.origin-must-match-exactly` |
+| refuses an unknown credential | `identity.passkeys.unknown-credential` |
+| spends the challenge so an assertion cannot be replayed | `identity.passkeys.challenge-is-single-use` |
+| refuses an assertion whose signature does not verify | `identity.passkeys.signature-and-key-are-checked` |
+| refuses an assertion signed over a different challenge | `identity.passkeys.sign-in-client-data-is-checked` |
+| refuses a registration ceremony's challenge for sign-in | `identity.passkeys.ceremonies-do-not-cross` |
+| refuses a user handle that does not match the passkey's account | `identity.passkeys.user-handle-must-name-the-owner` |
+| accepts an increasing counter and refuses one that goes backwards | `identity.passkeys.sign-count` |
+| offers EdDSA, ES256 and RS256 by default | `identity.passkeys.registration-options` |
+| refuses a new passkey made with an algorithm it did not offer | `identity.passkeys.algorithms` |
+
+### Rust: `rust/crates/udibo-oauth2-testing/tests/passkey_service.rs`
+
+| Deleted test | Scenario |
+| --- | --- |
+| asks_for_a_discoverable_credential_without_attestation_and_stores_it | `identity.passkeys.registration-options`, `identity.passkeys.register-and-sign-in` |
+| ignores_an_attestation_statement_the_authenticator_volunteers | `identity.passkeys.volunteered-attestation-is-ignored` |
+| ignores_an_attestation_statement_in_a_format_it_does_not_know | `identity.passkeys.volunteered-attestation-is-ignored` |
+| excludes_the_users_existing_passkeys_under_the_same_relying_party | `identity.passkeys.excludes-existing-passkeys` |
+| refuses_a_ceremony_finished_for_a_different_user | `identity.passkeys.registration-challenge-is-bound-to-its-user` |
+| refuses_a_response_created_on_another_origin | `identity.passkeys.registration-client-data-is-checked` |
+| refuses_an_authentication_ceremonys_challenge | `identity.passkeys.ceremonies-do-not-cross` |
+| signs_in_without_an_identifier_and_reports_user_verification | `identity.passkeys.register-and-sign-in` |
+| reports_a_passkey_used_without_user_verification | `identity.passkeys.user-verification-preferred-reports-it` |
+| refuses_an_assertion_made_for_a_lookalike_origin | `identity.passkeys.origin-must-match-exactly` |
+| refuses_an_unknown_credential | `identity.passkeys.unknown-credential` |
+| spends_the_challenge_so_an_assertion_cannot_be_replayed | `identity.passkeys.challenge-is-single-use` |
+| refuses_an_assertion_whose_signature_does_not_verify | `identity.passkeys.signature-and-key-are-checked` |
+| refuses_an_assertion_signed_over_a_different_challenge | `identity.passkeys.sign-in-client-data-is-checked` |
+| refuses_a_registration_ceremonys_challenge_for_sign_in | `identity.passkeys.ceremonies-do-not-cross` |
+| refuses_a_user_handle_that_does_not_match_the_passkeys_account | `identity.passkeys.user-handle-must-name-the-owner` |
+| accepts_an_increasing_counter_and_refuses_one_that_goes_backwards | `identity.passkeys.sign-count` |
+| offers_eddsa_es256_and_rs256_by_default | `identity.passkeys.registration-options` |
+| refuses_a_new_passkey_made_with_an_algorithm_it_did_not_offer | `identity.passkeys.algorithms` |
+
