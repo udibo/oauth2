@@ -28,6 +28,7 @@ from udibo.oauth2 import (
 from udibo.oauth2._crypto import jose
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.server import (
+    DEFAULT_JWKS_MAX_STALE,
     CombinedTokenReader,
     IntrospectionTokenReader,
     JwksTokenReader,
@@ -663,6 +664,74 @@ async def test_keeps_serving_cached_keys_when_a_refresh_fails() -> None:
     clock.advance(timedelta(minutes=11))
     assert await r.get_token(sign(ES_A, claims())) is not None
     assert transport.count(JWKS_URI) == 2
+
+
+async def test_drops_cached_keys_once_refreshes_have_failed_for_max_stale() -> None:
+    clock = ManualClock(NOW)
+    up = [True]
+    transport = FakeTransport()
+    transport.routes[JWKS_URI] = lambda _: (
+        keys_response(ES_A.public_jwk) if up[0] else Response(status=503)
+    )
+    r = reader(transport, clock)
+    late = claims(exp=int(NOW.timestamp()) + 200_000)
+    assert await r.get_token(sign(ES_A, late)) is not None
+    up[0] = False
+    clock.advance(DEFAULT_JWKS_MAX_STALE)
+    assert await r.get_token(sign(ES_A, late)) is not None
+    clock.advance(timedelta(seconds=1))
+    with pytest.raises(TemporarilyUnavailableError):
+        await r.get_token(sign(ES_A, late))
+    up[0] = True
+    clock.advance(timedelta(seconds=31))
+    assert await r.get_token(sign(ES_A, late)) is not None
+
+
+async def test_refuses_keys_that_pass_max_stale_during_a_failed_refresh() -> None:
+    clock = ManualClock(NOW)
+    up = [True]
+
+    def jwks(_: object) -> Response:
+        if up[0]:
+            return keys_response(ES_A.public_jwk)
+        clock.advance(timedelta(seconds=5))
+        return Response(status=503)
+
+    transport = FakeTransport()
+    transport.routes[JWKS_URI] = jwks
+    r = reader(transport, clock)
+    late = claims(exp=int(NOW.timestamp()) + 200_000)
+    assert await r.get_token(sign(ES_A, late)) is not None
+    up[0] = False
+    clock.advance(DEFAULT_JWKS_MAX_STALE - timedelta(seconds=1))
+    with pytest.raises(TemporarilyUnavailableError):
+        await r.get_token(sign(ES_A, late))
+
+
+async def test_keeps_serving_cached_keys_with_an_unbounded_max_stale() -> None:
+    clock = ManualClock(NOW)
+    up = [True]
+    transport = FakeTransport()
+    transport.routes[JWKS_URI] = lambda _: (
+        keys_response(ES_A.public_jwk) if up[0] else Response(status=503)
+    )
+    r = reader(transport, clock, max_stale=timedelta.max)
+    late = claims(exp=int(NOW.timestamp()) + 3_000_000)
+    assert await r.get_token(sign(ES_A, late)) is not None
+    up[0] = False
+    clock.advance(timedelta(days=30))
+    assert await r.get_token(sign(ES_A, late)) is not None
+
+
+def test_refuses_a_negative_max_stale() -> None:
+    with pytest.raises(ValueError, match="max_stale must not be negative"):
+        reader(FakeTransport(), max_stale=timedelta(seconds=-1))
+
+
+def test_refuses_a_max_stale_shorter_than_the_minimum_fetch_interval() -> None:
+    with pytest.raises(ValueError, match="max_stale must be at least min_fetch_interval"):
+        reader(FakeTransport(), max_stale=timedelta(seconds=29))
+    reader(FakeTransport(), max_stale=timedelta(seconds=30))
 
 
 async def test_does_not_retry_a_failed_fetch_within_the_minimum_interval() -> None:

@@ -738,6 +738,85 @@ describe("JwksTokenReader", () => {
       expect(token?.client.id).toBe("my-client");
       expect(calls.length).toBe(2);
     });
+    it("drops cached keys once refreshes have failed for maxStaleMs", async () => {
+      const key = await createKey("key-a");
+      const state: { keys: PublishedJwk[]; fail?: () => Response } = {
+        keys: [key.jwk],
+      };
+      const { fetch } = jwksFetch(state);
+      let now = Date.now();
+      const reader = createReader(fetch, {
+        clock: { now: () => now },
+        minFetchIntervalMs: NEVER_THROTTLED,
+      });
+      const tokenAt = (ms: number): Promise<string> =>
+        signToken(
+          key,
+          claimsFor({
+            iat: Math.floor(ms / 1000),
+            exp: Math.floor(ms / 1000) + 3600,
+          }),
+        );
+      await reader.getToken(await tokenAt(now));
+      state.fail = () => new Response("boom", { status: 503 });
+
+      now += 86_400_000;
+      expect((await reader.getToken(await tokenAt(now)))?.client.id).toBe(
+        "my-client",
+      );
+
+      now += 1;
+      await rejection(
+        async () => reader.getToken(await tokenAt(now)),
+        TemporarilyUnavailableError,
+      );
+
+      state.fail = undefined;
+      expect((await reader.getToken(await tokenAt(now)))?.client.id).toBe(
+        "my-client",
+      );
+    });
+
+    it("keeps serving cached keys while refreshes fail when maxStaleMs is Infinity", async () => {
+      const key = await createKey("key-a");
+      const state: { keys: PublishedJwk[]; fail?: () => Response } = {
+        keys: [key.jwk],
+      };
+      const { fetch } = jwksFetch(state);
+      let now = Date.now();
+      const reader = createReader(fetch, {
+        clock: { now: () => now },
+        maxStaleMs: Infinity,
+        minFetchIntervalMs: NEVER_THROTTLED,
+      });
+      await reader.getToken(await signToken(key, claimsFor()));
+      state.fail = () => new Response("boom", { status: 503 });
+
+      now += 30 * 86_400_000;
+      const seconds = Math.floor(now / 1000);
+      const token = await reader.getToken(
+        await signToken(key, claimsFor({ iat: seconds, exp: seconds + 3600 })),
+      );
+
+      expect(token?.client.id).toBe("my-client");
+    });
+
+    for (const maxStaleMs of [-1, Number.NaN, 29_999]) {
+      it(`rejects maxStaleMs ${maxStaleMs} at construction`, () => {
+        const { fetch } = jwksFetch({ keys: [] });
+        expect(() => createReader(fetch, { maxStaleMs })).toThrow(
+          new RangeError(
+            "`maxStaleMs` must be zero or more and at least `minFetchIntervalMs`",
+          ),
+        );
+      });
+    }
+
+    it("accepts a maxStaleMs equal to minFetchIntervalMs", () => {
+      const { fetch } = jwksFetch({ keys: [] });
+      createReader(fetch, { maxStaleMs: 30_000 });
+      createReader(fetch, { maxStaleMs: 0, minFetchIntervalMs: 0 });
+    });
   });
 
   describe("rejected tokens", () => {
