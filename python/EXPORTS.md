@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 656 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 845 public TypeScript exports, grouped by import path: 658 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -633,8 +633,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `encryptedCookieAuthRequestStorage` | Construct EncryptedCookieAuthRequestStorage(...) directly. | Not ported |
 | `EncryptedCookieAuthRequestStorageOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
 | `MemoryAuthRequestStorageFactory` | `udibo.oauth2.bff.MemoryAuthRequestStorageFactory` | Available |
-| `DEFAULT_PROXY_FORWARD_HEADERS` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffProxyOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo.oauth2.bff.DEFAULT_PROXY_FORWARD_HEADERS` (a tuple) | Available |
+| `HonoBffProxyOptions` | keyword arguments of `udibo.oauth2.bff.Bff.proxy`, which answers a `BffProxy` | Available |
 | `BackchannelLogoutStore` | `udibo.oauth2.bff.BackchannelLogoutStore` | Available |
 | `BoundedSessionStore` | `udibo.oauth2.bff.BoundedSessionStore` | Available |
 | `DEFAULT_SESSION_MAX_AGE_MS` | `udibo.oauth2.bff.DEFAULT_SESSION_MAX_AGE` (a `timedelta`) | Available |
