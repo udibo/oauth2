@@ -1622,7 +1622,7 @@ fn fetch_retries_after_refreshing_an_invalid_token() {
     let client = signed_in(&setup, 3600);
     setup.http.reply(
         API,
-        api_response(401, Some(r#"Bearer error = "INVALID_TOKEN""#), None),
+        api_response(401, Some(r#"bearer ERROR = "invalid_token""#), None),
     );
     setup.http.json(TOKEN, 200, token("access-1", None));
     setup.http.reply(API, api_response(200, None, None));
