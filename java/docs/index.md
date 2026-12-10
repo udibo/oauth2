@@ -2,11 +2,11 @@
 
 Guides for the Java artifacts. Every Java code block in them compiles in CI
 (`./gradlew :docs:test` from `java/`), so they stay in step with the code.
-The guides land one by one under
-[#751](https://github.com/udibo/oauth2/issues/751); until a guide is here,
-the [Rust guide](../../rust/docs/index.md) of the same name describes the same
-behavior, and [`EXPORTS.md`](../EXPORTS.md) names the Java type for each
-concept.
+[`EXPORTS.md`](../EXPORTS.md) names the Java type for each concept the
+TypeScript and Rust guides use.
+
+New here? The [quick start](quickstart.md) runs sign-in, a BFF and a
+protected API on your machine in a few minutes.
 
 | You want to                                         | Read                                                              |
 | --------------------------------------------------- | ----------------------------------------------------------------- |
