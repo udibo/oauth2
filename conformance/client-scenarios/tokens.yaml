@@ -107,3 +107,25 @@ scenarios:
         expect:
           count: 2
           request: { headers: { authorization: "Bearer at-2" } }
+  - id: client.tokens.no-refresh-on-quoted-invalid-token
+    title: invalid_token inside a quoted description is not an error code, so the client does not refresh
+    steps:
+      - fake:
+          "POST /token":
+            - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
+          "GET /resource":
+            - { status: 401, headers: { www-authenticate: 'Bearer error="insufficient_scope", error_description="not invalid_token, error=invalid_token"' } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid offline_access }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+      - client: request
+        with: { method: GET, url: "${issuer}/resource" }
+        expect: { status: 200, json: { status: 401 } }
+      - received: GET /resource
+        expect:
+          count: 1
+          request: { headers: { authorization: "Bearer at-1" } }
