@@ -398,6 +398,21 @@ class OwnAuthAppTest {
   }
 
   @Nested
+  class MachineClients {
+    @Test
+    void noMachineClientGetsAdmin() throws Exception {
+      Res narrowed =
+          tokenEndpoint("/oauth2/token", "grant_type", "client_credentials", "scope", "read admin");
+      assertEquals(200, narrowed.status());
+      assertEquals("read", jsonString(narrowed.body(), "scope"));
+      Res refused =
+          tokenEndpoint("/oauth2/token", "grant_type", "client_credentials", "scope", "admin");
+      assertEquals(400, refused.status());
+      assertEquals("invalid_scope", jsonString(refused.body(), "error"));
+    }
+  }
+
+  @Nested
   class Pages {
     @Test
     void theHomePageListsTheSeededUsersAndLinksToCreateAccount() throws Exception {
