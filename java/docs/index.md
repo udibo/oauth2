@@ -8,6 +8,10 @@ the [Rust guide](../../rust/docs/index.md) of the same name describes the same
 behavior, and [`EXPORTS.md`](../EXPORTS.md) names the Java type for each
 concept.
 
+| You want to                                         | Read                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| Accept access tokens in an API                      | [Protect an API](guides/protect-an-api.md)                        |
+
 Before you deploy, read the guides every language shares:
 
 | Task                                              | Guide                                                                  |
