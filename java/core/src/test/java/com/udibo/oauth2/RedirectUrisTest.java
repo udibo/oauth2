@@ -97,10 +97,10 @@ class RedirectUrisTest {
   void matchesLoopbackLiteralsOnEveryPartButThePort() {
     assertEquals(
         "http://127.0.0.1/cb",
-        RedirectUris.match(List.of("http://127.0.0.1/cb"), "http://127.1:4000/cb", null));
+        RedirectUris.match(List.of("http://127.0.0.1/cb"), "http://127.0.0.1:4000/cb", null));
     assertEquals(
         "http://[::1]/cb",
-        RedirectUris.match(List.of("http://[::1]/cb"), "http://[0:0:0:0:0:0:0:1]:4000/cb", null));
+        RedirectUris.match(List.of("http://[::1]/cb"), "http://[::1]:65535/cb", null));
     assertEquals(
         "http://127.0.0.1/cb?a=1#f",
         RedirectUris.match(
@@ -115,11 +115,19 @@ class RedirectUrisTest {
           "http://127.0.0.2:1/cb",
           "http://127.0.0.1:1/other",
           "not a url",
-          "http://127.0.0.1:1/cb*"
+          "http://127.0.0.1:1/cb*",
+          "http://127.1:4000/cb",
+          "http://@127.0.0.1:4000/cb",
+          "http://127.0.0.1:080/cb",
+          "http://127.0.0.1:0/cb",
+          "http://127.0.0.1:/cb",
+          "http://127.0.0.1:65536/cb"
         }) {
       assertNull(RedirectUris.match(List.of("http://127.0.0.1/cb"), other, null), other);
     }
     assertNull(RedirectUris.match(List.of("http://[::2]/cb"), "http://[::2]:1/cb", null));
+    assertNull(
+        RedirectUris.match(List.of("http://[::1]/cb"), "http://[0:0:0:0:0:0:0:1]:4000/cb", null));
     assertNull(RedirectUris.match(List.of("::"), "http://127.0.0.1:1/cb", null));
     assertNull(RedirectUris.match(List.of("http://[1::2::3]/cb"), "http://[::1]:1/cb", null));
   }

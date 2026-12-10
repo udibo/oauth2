@@ -56,7 +56,9 @@ class FuzzSeedsTest {
     Method run =
         Class.forName(SeedCorpus.TARGETS.get("redirect_uri"))
             .getMethod("fuzzerTestOneInput", byte[].class);
-    // An empty userinfo matches the loopback registration, as in TypeScript.
-    run.invoke(null, (Object) "http://@127.0.0.1:080/callback".getBytes(StandardCharsets.UTF_8));
+    // Loopback spellings that once matched (oauth2 issue 1062); every port now refuses them.
+    for (String input : List.of("http://@127.0.0.1:080/callback", "http://@127.1.:0/callback")) {
+      run.invoke(null, (Object) input.getBytes(StandardCharsets.UTF_8));
+    }
   }
 }
