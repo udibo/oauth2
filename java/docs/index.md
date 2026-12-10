@@ -17,6 +17,7 @@ concept.
 | Add a second factor                                 | [Add MFA](guides/add-mfa.md)                                      |
 | Sign in with passkeys                               | [Add passkeys](guides/add-passkeys.md)                            |
 | Sign in with an emailed link or code                | [Passwordless sign-in](guides/passwordless.md)                    |
+| Sign in with Google, Apple, GitHub or any OpenID provider | [External sign-in](guides/social-sign-in.md) |
 | Test any of the above                               | [Test your integration](guides/testing.md)                        |
 
 Before you deploy, read the guides every language shares:
