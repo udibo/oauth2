@@ -36,11 +36,7 @@ import org.jspecify.annotations.Nullable;
  * authenticator would. Keys are P-256 (ES256) unless the builder says otherwise, and the
  * attestation format is {@code none}.
  *
- * <pre>{@code
- * TestPasskeyAuthenticator authenticator =
- *     TestPasskeyAuthenticator.builder("https://login.example.com").build();
- * PasskeyRegistrationResponse response = authenticator.register(ceremony.options());
- * }</pre>
+ * {@snippet class="com.udibo.oauth2.testing.snippets.TestingSnippets" region="passkey"}
  *
  * <p>The port of TypeScript's {@code TestPasskeyAuthenticator}. It also creates RS256 passkeys,
  * which Java's {@link PasskeyAlgorithm} lists; ML-DSA needs JDK 24 or later.

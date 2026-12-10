@@ -23,9 +23,7 @@ import org.jspecify.annotations.Nullable;
  * distinction to bound a wildcard redirect URI, since everything a wildcard covers must belong to
  * one registrant. Wire it where you build the authorization server:
  *
- * <pre>{@code
- * RedirectUris.match(registered, redirectUri, PublicSuffixList::isPublicSuffix);
- * }</pre>
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="public-suffix"}
  *
  * <p>The snapshot covers the ICANN and private sections, and is the same one the TypeScript port
  * bundles. It loads from the module's resources the first time it is used.

@@ -21,14 +21,7 @@ import org.jspecify.annotations.Nullable;
  * readers that consult the store. A resource server that verifies the JWT offline does not see a
  * revocation and accepts the token until its {@code exp}.
  *
- * {@snippet :
- * SigningKeyProvider keys =
- *     new StaticSigningKeyProvider(List.of(SigningKey.generate(SigningAlgorithm.ES256)));
- * TokenGenerator<MyClient, MyUser> generator =
- *     JwtTokenGenerator.<MyClient, MyUser>builder(keys, "https://auth.example.com")
- *         .audience("https://api.example.com")
- *         .build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.KeySnippets" region="jwt"}
  *
  * @param <C> the application's client type
  * @param <U> the application's user type

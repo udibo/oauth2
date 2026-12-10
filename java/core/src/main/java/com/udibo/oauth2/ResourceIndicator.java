@@ -12,9 +12,7 @@ import com.udibo.oauth2.internal.Hosts;
  * return or zone identifier, or an RFC 3986 IPvFuture literal. Repeated {@code resource} parameters
  * and matching against the server's resource policy are the authorization server's job.
  *
- * {@snippet :
- * String resource = ResourceIndicator.parse("https://api.example.com/inventory");
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="resource"}
  */
 public final class ResourceIndicator {
   private ResourceIndicator() {}

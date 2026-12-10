@@ -9,13 +9,7 @@ import com.udibo.oauth2.Secret;
  * <p>Verification reads the work factor off the credential, so credentials minted under an older
  * default keep verifying; {@link #needsRehash} says when one is due for an upgrade.
  *
- * <pre>{@code
- * PasswordIdentityService passwords = new PasswordIdentityService();
- * PasswordCredential credential = passwords.hash(password);
- * if (passwords.verify(password, credential) && passwords.needsRehash(credential)) {
- *   store.setCredential(userId, passwords.hash(password));
- * }
- * }</pre>
+ * {@snippet class="com.udibo.oauth2.identity.snippets.IdentitySnippets" region="passwords"}
  */
 public final class PasswordIdentityService implements PasswordHasher {
   private final int iterations;

@@ -11,11 +11,8 @@ import java.util.Optional;
  * configured for the kind or no user matched; treat both as invalid credentials without saying
  * which.
  *
- * <pre>{@code
- * IdentifierResolver<User> resolver =
- *     IdentifierResolver.<User>builder().email(users::byEmail).username(users::byUsername).build();
- * Optional<User> user = resolver.resolve(form.get("identifier"));
- * }</pre>
+ * {@snippet
+ *  class="com.udibo.oauth2.identity.snippets.IdentitySnippets" region="identifier-resolver"}
  *
  * @param <U> the application's user type
  */

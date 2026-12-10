@@ -34,12 +34,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Apple sends the user's name only on the first authorization, in the form body's {@code user}
  * field, never in the {@code id_token}: capturing it is the callback route's job.
  *
- * <pre>{@code
- * ExternalProvider apple =
- *     AppleProvider.builder(
- *             AppleClientSecretOptions.builder(teamId, keyId, "com.example.web", p8).build())
- *         .build();
- * }</pre>
+ * {@snippet class="com.udibo.oauth2.identity.snippets.IdentitySnippets" region="apple"}
  */
 public final class AppleProvider implements ExternalProvider {
   private static final String APPLE_ID = "apple";

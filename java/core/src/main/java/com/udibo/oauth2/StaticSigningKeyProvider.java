@@ -8,13 +8,7 @@ import org.jspecify.annotations.Nullable;
  * A {@link SigningKeyProvider} over fixed keys: one key, or one per algorithm with the first as the
  * default.
  *
- * {@snippet :
- * SigningKeyProvider provider =
- *     new StaticSigningKeyProvider(
- *         List.of(
- *             SigningKey.generate(SigningAlgorithm.ES256),
- *             SigningKey.generate(SigningAlgorithm.RS256)));
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.KeySnippets" region="static"}
  */
 public final class StaticSigningKeyProvider implements SigningKeyProvider {
   private final CurrentSigningKeys current;

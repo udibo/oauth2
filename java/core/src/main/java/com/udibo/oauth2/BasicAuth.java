@@ -17,11 +17,7 @@ import org.jspecify.annotations.Nullable;
  * invalid percent sequence exactly as received. The secret is a {@link Secret}, and a presented
  * secret of {@value Secret#PLACEHOLDER} is refused.
  *
- * {@snippet :
- * String header = BasicAuth.encode("my client", Secret.of("p+ss word"));
- * BasicAuth credentials = BasicAuth.parse(header);
- * String clientId = credentials.name(); // "my client"
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="basic-auth"}
  *
  * @param name the client id
  * @param pass the client secret

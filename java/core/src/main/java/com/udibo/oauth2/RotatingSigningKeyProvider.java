@@ -16,11 +16,7 @@ import org.jspecify.annotations.Nullable;
  * for at least the longest token lifetime. Keys are published current first and de-duplicated by
  * {@code kid}. With no previous keys it behaves exactly as {@link StaticSigningKeyProvider}.
  *
- * {@snippet :
- * SigningKey next = SigningKey.generate(SigningAlgorithm.ES256);
- * SigningKey old = SigningKey.generate(SigningAlgorithm.ES256);
- * SigningKeyProvider provider = new RotatingSigningKeyProvider(List.of(next), List.of(old));
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.KeySnippets" region="rotating"}
  */
 public final class RotatingSigningKeyProvider implements SigningKeyProvider {
   private final CurrentSigningKeys current;

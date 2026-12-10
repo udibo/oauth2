@@ -10,9 +10,7 @@ import org.jspecify.annotations.Nullable;
  * for an access token. The token's user is whatever {@link ClientService#getUser} resolves for the
  * client, often none, and it is never issued a refresh token.
  *
- * {@snippet :
- * ClientCredentialsGrant<App, Person> grant = ClientCredentialsGrant.<App, Person>builder().build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="client-credentials"}
  *
  * @param <C> the application's client type
  * @param <U> the application's user type

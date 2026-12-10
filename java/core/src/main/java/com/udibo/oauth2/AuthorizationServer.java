@@ -32,15 +32,7 @@ import org.jspecify.annotations.Nullable;
  * server and its grants use; a grant's services type is checked against the server's when the grant
  * is registered, so a server cannot be built with a grant its services do not serve.
  *
- * {@snippet :
- * AuthorizationServer<App, Person, MyServices> server =
- *     AuthorizationServer.<App, Person, MyServices>builder(
- *             AuthorizationServerContext.builder(services).issuer("https://auth.example.com").build())
- *         .grant(ClientCredentialsGrant.builder().build())
- *         .grant(RefreshTokenGrant.builder().build())
- *         .build();
- * HttpResponse response = server.handleTokenRequest(request);
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.AuthorizationServerSnippets" region="build"}
  *
  * <p>Endpoints answer every failure as an RFC 6749 error response and never throw one, except that
  * an {@link InterruptedException} propagates as cancellation.

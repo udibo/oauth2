@@ -12,10 +12,7 @@ import org.jspecify.annotations.Nullable;
  * presented token out of its family; presenting a rotated-out member again, by its own client and
  * outside the replay grace, revokes the whole family and reports a {@link TokenReuseEvent}.
  *
- * {@snippet :
- * RefreshTokenGrant<App, Person> grant =
- *     RefreshTokenGrant.<App, Person>builder().replayGrace(Duration.ofSeconds(10)).build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="refresh"}
  *
  * @param <C> the application's client type
  * @param <U> the application's user type

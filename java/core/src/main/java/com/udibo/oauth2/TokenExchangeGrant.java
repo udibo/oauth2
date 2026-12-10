@@ -37,10 +37,7 @@ import org.jspecify.annotations.Nullable;
  * does not return is verified with {@link Builder#signingKeys}, and refused with {@code
  * server_error} without them.
  *
- * {@snippet :
- * TokenExchangeGrant<App, Person> grant =
- *     TokenExchangeGrant.<App, Person>builder().maxActorDepth(3).build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="token-exchange"}
  *
  * @param <C> the application's client type
  * @param <U> the application's user type

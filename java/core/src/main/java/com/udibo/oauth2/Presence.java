@@ -11,15 +11,7 @@ import java.util.function.Function;
  * <p>A store or wire format keeps the three states apart: it returns {@code null} as {@link Null}
  * and never drops it to {@link Absent}.
  *
- * {@snippet :
- * Presence<Long> maxAge = Presence.of(300L);
- * String check =
- *     switch (maxAge) {
- *       case Presence.Absent<Long> absent -> "not recorded";
- *       case Presence.Null<Long> none -> "not requested";
- *       case Presence.Value<Long> value -> "at most " + value.value() + " seconds";
- *     };
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="presence"}
  *
  * @param <T> the type of the value
  */

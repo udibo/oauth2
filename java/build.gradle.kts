@@ -131,7 +131,15 @@ subprojects {
         options.errorprone.check("NullAway", CheckSeverity.OFF)
     }
 
+    // Javadoc code samples live in src/snippets/java as whole classes: the test compile checks
+    // them, and javadoc pulls each region in with {@snippet class=... region=...}.
+    val snippets = file("src/snippets/java")
+    extensions.configure<SourceSetContainer> { named("test") { java.srcDir(snippets) } }
+
     tasks.withType<Javadoc>().configureEach {
+        if (snippets.isDirectory) {
+            (options as StandardJavadocDocletOptions).addStringOption("-snippet-path", snippets.path)
+        }
         // A project starts with only module-info.java until its first class lands, and
         // javadoc refuses a module with nothing to document.
         onlyIf("the project has classes") {

@@ -27,17 +27,7 @@ import org.jspecify.annotations.Nullable;
  * endpoint or the token response, mapped by the application. The client authenticates with {@code
  * client_secret} in the form.
  *
- * <pre>{@code
- * ExternalProvider gitlab =
- *     OAuth2Provider.builder("gitlab", "GitLab")
- *         .authorizationEndpoint("https://gitlab.com/oauth/authorize")
- *         .tokenEndpoint("https://gitlab.com/oauth/token")
- *         .userInfoEndpoint("https://gitlab.com/api/v4/user")
- *         .client(clientId, clientSecret)
- *         .scopes(List.of("read_user"))
- *         .mapProfile((profile, tokens) -> OAuth2ProfileMapping.of(String.valueOf(profile.get("id"))))
- *         .build();
- * }</pre>
+ * {@snippet class="com.udibo.oauth2.identity.snippets.IdentitySnippets" region="oauth2-provider"}
  */
 public final class OAuth2Provider implements ExternalProvider {
   private static final String DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";

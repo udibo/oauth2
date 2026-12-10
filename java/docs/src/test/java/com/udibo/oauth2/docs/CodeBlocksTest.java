@@ -61,6 +61,45 @@ class CodeBlocksTest {
     return tests.stream();
   }
 
+  /**
+   * Javadoc code samples are external snippets ({@code {@snippet class=... region=...}}) whose
+   * classes the test compile checks, so an inline Java sample would go unchecked. The CLI's shell
+   * transcript is not Java and stays inline.
+   */
+  @TestFactory
+  Stream<DynamicTest> javadocSamplesAreCompiledSnippets() throws IOException {
+    Path java = repository().resolve("java");
+    List<Path> sources = new ArrayList<>();
+    try (Stream<Path> projects = Files.list(java)) {
+      for (Path main :
+          projects.map(p -> p.resolve("src/main/java")).filter(Files::isDirectory).toList()) {
+        try (Stream<Path> walk = Files.walk(main)) {
+          walk.filter(p -> p.toString().endsWith(".java")).sorted().forEach(sources::add);
+        }
+      }
+    }
+    assertTrue(!sources.isEmpty(), "found no Java sources; is udibo.repository.dir right?");
+    List<DynamicTest> tests = new ArrayList<>();
+    for (Path source : sources) {
+      if (source.endsWith(Path.of("cli/Cli.java"))) {
+        continue;
+      }
+      tests.add(
+          DynamicTest.dynamicTest(
+              java.relativize(source).toString(),
+              () -> {
+                String text = Files.readString(source, StandardCharsets.UTF_8);
+                if (text.contains("{@snippet :") || text.contains("<pre>{@code")) {
+                  fail(
+                      source
+                          + " has an inline Java sample: move it to the project's"
+                          + " src/snippets/java and reference it with {@snippet class=... region=...}");
+                }
+              }));
+    }
+    return tests.stream();
+  }
+
   static Path repository() {
     return Path.of(System.getProperty("udibo.repository.dir", "../.."))
         .toAbsolutePath()
