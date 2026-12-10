@@ -68,7 +68,7 @@ interface IdentityUserStore<User extends IdentityUser> {
 
 `getLegacyCredential` and `clearLegacyCredential` hold hashes imported from
 another provider. A store that never imports them returns `null` and does
-nothing — see [migrate-from-another-provider.md](migrate-from-another-provider.md).
+nothing — see [migrate-passwords.md](migrate-passwords.md).
 
 Each method's contract, including what it must do for enumeration safety:
 
@@ -114,7 +114,7 @@ Each method's contract, including what it must do for enumeration safety:
   the stored hash, salt and params with `expected`; `undefined` means no native
   credential may exist. Return `false` without writing if anything changed. A
   store that keeps imported hashes also compares `binding.legacyCredential`
-  ([migrating users](migrate-from-another-provider.md#wiring-it-up)).
+  ([migrating users](migrate-passwords.md#wiring-it-up)).
 - **`markEmailVerified(userId, email?)`** — flip your verified flag, for the
   address the verification link was minted for. Predicate the update on both
   the id **and** the address (see
@@ -689,7 +689,7 @@ concurrent attempts past the threshold cannot move the lock past the
 wrote nothing because the count no longer stands.
 Implement `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
-([a verifier that cannot check](migrate-from-another-provider.md#when-a-verifier-cannot-check-the-password)).
+([a verifier that cannot check](migrate-passwords.md#when-a-verifier-cannot-check-the-password)).
 
 ```ts
 import {
@@ -873,7 +873,7 @@ email-sending routes, keep the response uniform so the challenge does not become
 an account-existence oracle.
 
 See the
-[extension reference](../trigger-points.md#identity--udibooauth2identity) for
+[extension reference](../extension-points.md#identity--udibooauth2identity) for
 the seam's failure behavior and the
 [`CaptchaProvider` source example](https://github.com/udibo/oauth2/blob/main/typescript/src/identity/captcha.ts)
 for an adapter shape.

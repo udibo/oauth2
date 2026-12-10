@@ -293,8 +293,8 @@ this behaviour for every language (`spec/identity.yaml`,
   indicators on the device authorization and password grants. A bound refresh
   token presented to a refresh grant without `resourceIndicators` is refused
   before rotation. See
-  [resource-bound machine tokens](../typescript/docs/guides/become-an-oauth-provider.md#restrict-machine-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
-  and [resource-bound user tokens](../typescript/docs/guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  [resource-bound machine tokens](../typescript/docs/guides/host-an-authorization-server.md#restrict-machine-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  and [resource-bound user tokens](../typescript/docs/guides/host-an-authorization-server.md#bind-user-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   for policy, store and audience requirements.
 
 - **DPoP (RFC 9449) proofs are ES256 only.** With the `dpop` option the token endpoint binds tokens to a valid
@@ -308,7 +308,7 @@ this behaviour for every language (`spec/identity.yaml`,
   `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
   is not supported. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
-  [bind tokens to a client key](../typescript/docs/guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  [bind tokens to a client key](../typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   and [accept DPoP-bound tokens](../typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](../rust/docs/guides/protect-an-api.md)).
 
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
@@ -329,7 +329,7 @@ this behaviour for every language (`spec/identity.yaml`,
   absolute URI, as the other grants' resource indicators do; logical audience
   names are unsupported. A token reader refuses a token whose `act` claim is
   malformed or nests more than eight actors. See
-  [exchange tokens for a downstream API](../typescript/docs/guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
+  [exchange tokens for a downstream API](../typescript/docs/guides/host-an-authorization-server.md#exchange-tokens-for-a-downstream-api) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
 
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
   `state` as RECOMMENDED; this server rejects authorize requests without it
@@ -578,14 +578,14 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   the access-token, UserInfo and introspection claims stay opt-in through the
   claims hooks. The package does not infer assurance or methods. Omit unknown
   evidence; legacy and userless tokens do not gain it automatically. See
-  [Preserve the authentication event](../typescript/docs/guides/become-an-oauth-provider.md#preserve-the-authentication-event) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  [Preserve the authentication event](../typescript/docs/guides/host-an-authorization-server.md#preserve-the-authentication-event) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   for store, hook, and BFF integration.
 - The server enforces `prompt=none`, `prompt=login`, `prompt=consent` and
   `max_age`, but it cannot show a login page: `authenticateUser` performs the
   re-authentication and reports it with `reauthenticated: true`. Other `prompt`
   values, such as `select_account`, are refused unless listed in
   `promptValuesSupported`, and then the application alone honors them. See
-  [Honor `prompt`, `max_age` and `acr_values`](../typescript/docs/guides/become-an-oauth-provider.md#honor-prompt-max_age-and-acr_values) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
+  [Honor `prompt`, `max_age` and `acr_values`](../typescript/docs/guides/host-an-authorization-server.md#honor-prompt-max_age-and-acr_values) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
 - As a relying party, `HonoBff` checks the ID token's `auth_time` only for a
   `max_age` pinned in `extraParams`, with 60 seconds of clock-skew allowance.
   It does not check a token response without an ID token, unless
@@ -844,7 +844,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   and any instance. That needs a token service whose `rotate` stamps
   `rotatedAt` and whose `getRevokedRefreshToken` and `revokeFamily` find the
   family, as `MemoryTokenStore` does; see
-  [revocation](../typescript/docs/guides/become-an-oauth-provider.md#revocation-and-introspection) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
+  [revocation](../typescript/docs/guides/host-an-authorization-server.md#revocation-and-introspection) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
   Another authorization server may revoke only the token it was given, and
   then the successor stays live until it expires.
 - **With `EncryptedCookieSessionStore`, a refresh's own response can put a

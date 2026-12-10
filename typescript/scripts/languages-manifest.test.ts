@@ -1,0 +1,90 @@
+import { existsSync, readFileSync } from "node:fs";
+
+import { describe, expect, it } from "vitest";
+
+interface Language {
+  slug: string;
+  name: string;
+  status: string;
+  directory: string;
+  fences: string[];
+  releaseTag: string | null;
+  install: string | null;
+  package: string | null;
+  apiReference: string | null;
+}
+
+interface Manifest {
+  guides: string[];
+  languages: Language[];
+}
+
+const root = new URL("../../", import.meta.url);
+const manifest = JSON.parse(
+  readFileSync(new URL("docs/languages.json", root), "utf8"),
+) as Manifest;
+const exists = (path: string): boolean => existsSync(new URL(path, root));
+
+describe("docs/languages.json", () => {
+  it("gives every language a unique lowercase slug and its own fence names", () => {
+    const slugs = manifest.languages.map(({ slug }) => slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const slug of slugs) expect(slug).toMatch(/^[a-z]+$/);
+    const fences = manifest.languages.flatMap(({ fences }) => fences);
+    expect(new Set(fences).size).toBe(fences.length);
+  });
+
+  it("uses only the statuses the documentation site understands", () => {
+    for (const { status } of manifest.languages) {
+      expect(["parity", "preview", "unreleased"]).toContain(status);
+    }
+  });
+
+  it("points every language at a directory with a README and docs", () => {
+    for (const { directory } of manifest.languages) {
+      expect(exists(`${directory}/README.md`), directory).toBe(true);
+      expect(exists(`${directory}/docs/`), directory).toBe(true);
+    }
+  });
+
+  it("gives every released language a release tag, install line and package", () => {
+    for (const language of manifest.languages) {
+      if (language.status === "unreleased") continue;
+      expect(language.releaseTag, language.slug).toBeTruthy();
+      expect(() => new RegExp(language.releaseTag!)).not.toThrow();
+      expect(language.install, language.slug).toBeTruthy();
+      expect(language.package, language.slug).toMatch(/^https:\/\//);
+      expect(language.apiReference, language.slug).toMatch(/^https:\/\//);
+    }
+  });
+
+  it("lists only shared guides that a language at parity has", () => {
+    const atParity = manifest.languages.filter(
+      ({ status }) => status === "parity",
+    );
+    for (const guide of manifest.guides) {
+      const holders = atParity.filter(({ directory }) =>
+        exists(`${directory}/docs/${guide}.md`),
+      );
+      expect(holders.length, guide).toBeGreaterThan(0);
+    }
+  });
+
+  it("names each guide the same way in every language that has it", () => {
+    const shared = new Set(manifest.guides);
+    const renamed: Record<string, string> = {
+      "become-an-oauth-provider": "guides/host-an-authorization-server",
+      "trigger-points": "extension-points",
+      "migrate-from-another-provider": "guides/migrate-passwords",
+    };
+    for (const { directory } of manifest.languages) {
+      for (const [old, current] of Object.entries(renamed)) {
+        expect(shared.has(current)).toBe(true);
+        expect(exists(`${directory}/docs/${old}.md`), directory).toBe(false);
+        expect(exists(`${directory}/docs/guides/${old}.md`), directory).toBe(
+          false,
+        );
+      }
+    }
+  });
+});

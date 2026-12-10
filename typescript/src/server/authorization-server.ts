@@ -699,7 +699,7 @@ export interface AuthorizationServerOptions<
    * sign-out racing the client's own refresh presents the same token, so this
    * is not by itself evidence of theft.
    *
-   * Trigger point `rotated-out-revocation` (see `docs/trigger-points.md`).
+   * Trigger point `rotated-out-revocation` (see `docs/extension-points.md`).
    * Fire-and-forget: it is awaited, but a throw is caught and logged, never
    * rethrown, so a failing hook cannot change the `200` the endpoint answers.
    */

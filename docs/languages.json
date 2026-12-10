@@ -1,0 +1,78 @@
+{
+  "$comment": "Every language port of @udibo/oauth2. The documentation site reads this file to list ports, build per-language URLs and pick code tabs. A port adds itself here; see AGENTS.md.",
+  "guides": [
+    "quickstart",
+    "guides/use-udibo",
+    "guides/protect-an-api",
+    "guides/add-sign-in",
+    "guides/host-an-authorization-server",
+    "guides/add-login",
+    "guides/add-mfa",
+    "guides/add-passkeys",
+    "guides/passwordless",
+    "guides/social-sign-in",
+    "guides/adopt-with-your-current-provider",
+    "guides/migrate-passwords",
+    "guides/run-a-local-identity-provider",
+    "guides/testing",
+    "extension-points",
+    "stability"
+  ],
+  "languages": [
+    {
+      "slug": "typescript",
+      "name": "TypeScript",
+      "status": "parity",
+      "directory": "typescript",
+      "fences": ["ts", "tsx", "typescript"],
+      "releaseTag": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "install": "npm install @udibo/oauth2",
+      "package": "https://www.npmjs.com/package/@udibo/oauth2",
+      "apiReference": "https://jsr.io/@udibo/oauth2/doc"
+    },
+    {
+      "slug": "rust",
+      "name": "Rust",
+      "status": "parity",
+      "directory": "rust",
+      "fences": ["rust"],
+      "releaseTag": "^udibo-oauth2-v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "install": "cargo add udibo-oauth2",
+      "package": "https://crates.io/crates/udibo-oauth2",
+      "apiReference": "https://docs.rs/udibo-oauth2"
+    },
+    {
+      "slug": "go",
+      "name": "Go",
+      "status": "parity",
+      "directory": "go",
+      "fences": ["go"],
+      "releaseTag": "^go/v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "install": "go get github.com/udibo/oauth2/go@latest",
+      "package": "https://pkg.go.dev/github.com/udibo/oauth2/go",
+      "apiReference": "https://pkg.go.dev/github.com/udibo/oauth2/go"
+    },
+    {
+      "slug": "python",
+      "name": "Python",
+      "status": "unreleased",
+      "directory": "python",
+      "fences": ["python", "py"],
+      "releaseTag": "^python/v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "install": "pip install udibo-oauth2",
+      "package": "https://pypi.org/project/udibo-oauth2/",
+      "apiReference": null
+    },
+    {
+      "slug": "java",
+      "name": "Java",
+      "status": "unreleased",
+      "directory": "java",
+      "fences": ["java"],
+      "releaseTag": null,
+      "install": null,
+      "package": null,
+      "apiReference": null
+    }
+  ]
+}

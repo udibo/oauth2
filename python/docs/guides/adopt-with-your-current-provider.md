@@ -14,7 +14,7 @@ Doing phase A first keeps each change small enough to verify and to undo. If
 sign-in breaks against a hosted provider, the cause is the new code, because
 nothing at the provider moved. Phase B, such as moving to Udibo or to your own
 server, is described in
-[Move to another authorization server](../../../typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server);
+[Move to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server);
 it changes configuration, not code.
 
 ## Before you change code

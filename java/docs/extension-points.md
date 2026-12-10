@@ -6,7 +6,7 @@ grouped by role, and says whether each one can stop a flow.
 
 The behavior behind each row is shared with the TypeScript package and checked
 by the shared [conformance suite](../../conformance/). The TypeScript
-[extension reference](../../typescript/docs/trigger-points.md) gives the exact
+[extension reference](../../typescript/docs/extension-points.md) gives the exact
 call points and what each failure answers.
 
 ## How errors work

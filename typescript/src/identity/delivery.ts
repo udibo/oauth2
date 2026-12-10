@@ -71,7 +71,7 @@ export type CodeDeliveryHook = (
  * App-supplied delivery transports. Omit a hook and that message is never sent
  * (the flow still mints and stores the token or code).
  *
- * Trigger point `delivery` (see `docs/trigger-points.md`). The package calls a
+ * Trigger point `delivery` (see `docs/extension-points.md`). The package calls a
  * hook after minting the credential; a **throw** (e.g. a mailer outage) is
  * trapped for every hook here: `IdentityService` invalidates the just-minted
  * token or code — best effort, so a failed send does not leave a live,

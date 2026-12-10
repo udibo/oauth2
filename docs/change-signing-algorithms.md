@@ -129,7 +129,7 @@ publishes both public keys, and discovery lists both algorithms in
 
 Set the client's `idTokenSignedResponseAlg`, `accessTokenSignedResponseAlg`, or
 both, to `"ML-DSA-44"` (see
-[Choose each client's access token algorithm and format](../typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
+[Choose each client's access token algorithm and format](../typescript/docs/guides/host-an-authorization-server.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
 Tokens issued after the change use ML-DSA; tokens issued before keep verifying
 against the ES256 key, which is still published.
 
@@ -213,7 +213,7 @@ switch a client to opaque tokens:
   client's tokens to a resource with a `ResourcePolicy` and have
   each API check the introspected `aud`. Without one of these, a token meant
   for one API is accepted by another (see
-  [Choose each client's access token algorithm and format](../typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
+  [Choose each client's access token algorithm and format](../typescript/docs/guides/host-an-authorization-server.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
 - **Claims.** Introspection returns only protocol fields such as `sub`,
   `scope` and `client_id` by default. If your APIs read claims that the
   generator's `userClaims` puts in JWTs, such as roles, return the same claims

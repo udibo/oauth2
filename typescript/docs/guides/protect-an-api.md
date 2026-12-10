@@ -128,7 +128,7 @@ check.
 
 When the authorization server issues **signed JWT access tokens** (RFC 9068
 `at+jwt`, enabled server-side via `jwtTokenGenerator` — see
-[Become an OAuth Provider](./become-an-oauth-provider.md)), your API can
+[Become an OAuth Provider](./host-an-authorization-server.md)), your API can
 validate tokens offline: fetch the public keys from the server's JWKS endpoint
 once, then verify signatures locally with no per-request network call.
 
@@ -951,7 +951,7 @@ runs both topologies side by side: in-process `/api/*` and proxied
 
 ## Where to go next
 
-- [Become an OAuth Provider](./become-an-oauth-provider.md) — stand up the
+- [Become an OAuth Provider](./host-an-authorization-server.md) — stand up the
   authorization server these tokens come from.
 - [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the honest list, including the
   introspection field subset and the signing algorithms.
