@@ -1,3 +1,9 @@
+## [0.121.3](https://github.com/udibo/oauth2/compare/0.121.2...0.121.3) (2026-12-10)
+
+### Bug Fixes
+
+* **client:** refuse an empty expected issuer ([#1048](https://github.com/udibo/oauth2/issues/1048)) ([8e78237](https://github.com/udibo/oauth2/commit/8e782379b709b08e23de128cb28c3681cf84fbed)), closes [#692](https://github.com/udibo/oauth2/issues/692)
+
 ## [0.121.2](https://github.com/udibo/oauth2/compare/0.121.1...0.121.2) (2026-12-10)
 
 ### Bug Fixes
