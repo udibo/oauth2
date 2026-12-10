@@ -1040,10 +1040,12 @@ impl Bff {
         }
         let mut user = None;
         let mut sid = None;
+        let mut sub = None;
         if let Some(token) = &id_token
             && let Ok(claims) = inner.client.decode_id_token(token)
         {
             sid = claims.get("sid").and_then(Value::as_str).map(str::to_owned);
+            sub = claims.get("sub").and_then(Value::as_str).map(str::to_owned);
             user = Some(claims);
         }
         if let Some(resolve) = &inner.resolve_user {
@@ -1057,6 +1059,7 @@ impl Bff {
         data.refresh_token = exchanged.refresh_token.clone();
         data.user = user;
         data.sid = sid;
+        data.sub = sub;
         let inbound = jar
             .get(&inner.cookie_name)
             .filter(|value| !value.is_empty());
@@ -1312,6 +1315,16 @@ impl Bff {
                 &json!({ "error": "not_supported" }),
             )));
         };
+        if let Some(replay) = &options.replay_store {
+            match logout_token_replay_key(&logout_token) {
+                Some((key, expires_at)) => {
+                    if !replay.spend(&key, expires_at).await? {
+                        return Ok(bad("logout_token already used"));
+                    }
+                }
+                None => return Ok(bad("invalid logout_token")),
+            }
+        }
         store
             .destroy_by_logout(&LogoutCriteria {
                 sub: subject.sub,
@@ -1651,6 +1664,7 @@ async fn exchange_refresh(
         refreshed.refresh_token = result.refresh_token.or_else(|| Some(refresh_token.clone()));
         refreshed.user = data.user.clone();
         refreshed.sid = data.sid.clone();
+        refreshed.sub = data.sub.clone();
         refreshed.updated_at = inner.clock.now();
         let next = match &lease {
             Some(lease) => lease.update(refreshed.clone()).await?,
@@ -2290,4 +2304,20 @@ fn temporarily_unavailable() -> Response {
 #[allow(dead_code, reason = "kept for the session probe body")]
 fn object(map: Map<String, Value>) -> Value {
     Value::Object(map)
+}
+
+/// The replay key (`logout-token:<jti>`) and expiry (`exp`) of a verified
+/// logout token, or `None` when it has no non-empty `jti` or finite `exp`.
+fn logout_token_replay_key(token: &str) -> Option<(String, std::time::SystemTime)> {
+    let payload = token.split('.').nth(1)?;
+    let bytes = crate::crypto::base64url_decode(payload).ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let jti = claims.get("jti")?.as_str().filter(|jti| !jti.is_empty())?;
+    let exp = claims.get("exp")?.as_f64().filter(|exp| exp.is_finite())?;
+    let expires_at = if exp <= 0.0 {
+        std::time::UNIX_EPOCH
+    } else {
+        std::time::UNIX_EPOCH.checked_add(std::time::Duration::try_from_secs_f64(exp).ok()?)?
+    };
+    Some((format!("logout-token:{jti}"), expires_at))
 }

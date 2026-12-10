@@ -1208,6 +1208,9 @@
     "adapters/hono/bff/session-store.ts#sessionStoreMaxAgeMs": {
       "skip": "`SessionStore::max_age()`."
     },
+    "adapters/hono/bff/session-store.ts#matchesLogout": {
+      "name": "LogoutCriteria::matches"
+    },
     "adapters/hono/bff/session-store.ts#supportsBackchannelLogout": {
       "skip": "`SessionStore::backchannel_logout()` answers the capability or `None`."
     },

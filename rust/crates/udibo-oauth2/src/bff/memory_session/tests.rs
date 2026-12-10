@@ -405,6 +405,37 @@ fn destroys_sessions_by_sid_or_by_subject() {
     );
 }
 
+#[test]
+fn destroys_sessions_by_the_op_subject_not_the_resolved_user() {
+    let store = MemorySessionStore::new();
+    let with = |user: &str, sub: Option<&str>, sid: Option<&str>| {
+        let mut data = session("refresh");
+        data.user = json!({ "sub": user }).as_object().cloned();
+        data.sub = sub.map(str::to_owned);
+        data.sid = sid.map(str::to_owned);
+        block_on(store.create(data)).unwrap()
+    };
+    let resolved = with("app-7", Some("op-1"), None);
+    let other = with("op-1", Some("op-2"), None);
+    let no_sid = with("app-8", Some("op-3"), None);
+    let other_sid = with("app-9", Some("op-3"), Some("S2"));
+    let legacy = with("op-4", None, None);
+    let logout = store.backchannel_logout().unwrap();
+    let by_sub = LogoutCriteria::new(Some("op-1".into()), None);
+    assert_eq!(block_on(logout.destroy_by_logout(&by_sub)).unwrap(), 1);
+    assert_eq!(block_on(store.read(&resolved)).unwrap(), None);
+    assert!(block_on(store.read(&other)).unwrap().is_some());
+    let sid_and_sub = LogoutCriteria::new(Some("op-3".into()), Some("S1".into()));
+    assert_eq!(block_on(logout.destroy_by_logout(&sid_and_sub)).unwrap(), 1);
+    assert_eq!(block_on(store.read(&no_sid)).unwrap(), None);
+    assert!(block_on(store.read(&other_sid)).unwrap().is_some());
+    let sid_only = LogoutCriteria::new(None, Some("S1".into()));
+    assert_eq!(block_on(logout.destroy_by_logout(&sid_only)).unwrap(), 0);
+    let legacy_sub = LogoutCriteria::new(Some("op-4".into()), None);
+    assert_eq!(block_on(logout.destroy_by_logout(&legacy_sub)).unwrap(), 1);
+    assert_eq!(block_on(store.read(&legacy)).unwrap(), None);
+}
+
 struct Skips;
 
 #[async_trait]

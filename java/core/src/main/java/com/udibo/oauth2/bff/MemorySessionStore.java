@@ -287,26 +287,15 @@ public final class MemorySessionStore implements RefreshLockStore, BackchannelLo
     };
   }
 
-  /**
-   * Destroys the sessions a validated logout token targets: those with its {@code sid} when given,
-   * otherwise every session whose user claims carry its {@code sub}.
-   */
+  /** Destroys the sessions a validated logout token targets ({@link LogoutCriteria#matches}). */
   @Override
   public long destroyByLogout(LogoutCriteria criteria) {
-    String sub = criteria.sub();
-    String sid = criteria.sid();
     long destroyed = 0;
     lock.lock();
     try {
       Iterator<SessionData> it = sessions.values().iterator();
       while (it.hasNext()) {
-        SessionData data = it.next();
-        Map<String, @Nullable Object> user = data.user();
-        boolean match =
-            sid != null
-                ? sid.equals(data.sid())
-                : sub != null && user != null && sub.equals(user.get("sub"));
-        if (match) {
+        if (criteria.matches(it.next())) {
           it.remove();
           destroyed++;
         }

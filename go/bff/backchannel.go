@@ -2,11 +2,16 @@ package bff
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 
 	"github.com/udibo/oauth2/go"
 )
@@ -18,10 +23,27 @@ type LogoutBinding struct {
 	oauth2.LogoutSubject
 }
 
-// BackchannelLogoutStore atomically ends every matching live session. A SID
-// limits the match to that SID even when a subject is also present.
+// BackchannelLogoutStore atomically ends every matching live session (see
+// [LogoutBinding.Matches]). A SID limits the match to that SID even when a
+// subject is also present, except for sessions that recorded no SID, which
+// match on the subject.
 type BackchannelLogoutStore interface {
 	DestroyByLogout(context.Context, LogoutBinding) error
+}
+
+// Matches reports whether a back-channel logout target names a session's
+// binding: the same issuer and client, and either the same SID or, when the
+// target has no SID or the session recorded none, the same subject. The
+// subject is the OP's verified sub, never the user ResolveUser returned. A
+// [BackchannelLogoutStore] that filters in its own query applies the same rule.
+func (target LogoutBinding) Matches(binding LogoutBinding) bool {
+	if binding.Issuer != target.Issuer || binding.ClientID != target.ClientID {
+		return false
+	}
+	if target.SID != "" && binding.SID == target.SID {
+		return true
+	}
+	return target.Subject != "" && binding.Subject == target.Subject && (target.SID == "" || binding.SID == "")
 }
 
 // BackchannelLogoutOptions enables the server-to-server logout receiver.
@@ -31,6 +53,14 @@ type BackchannelLogoutOptions struct {
 	// VerifyLogoutToken defaults to the direct client's issuer-key verifier.
 	VerifyLogoutToken func(context.Context, string) (oauth2.LogoutSubject, error)
 	// MaxBodyBytes defaults to 64 KiB.
+	// Replay, when set, refuses a logout token whose jti was already used
+	// (OpenID Connect Back-Channel Logout 1.0 section 2.6): after the token
+	// verifies, the receiver spends "logout-token:<jti>" until the token's exp
+	// and answers 400 for a key already spent, or for a verified token without
+	// a string jti or a numeric exp. A MemoryDPoPReplayStore works for one
+	// instance; share a store across instances. Without it a replayed token
+	// is accepted again, which only repeats a sign-out.
+	Replay       oauth2.DPoPReplayStore
 	MaxBodyBytes int64
 }
 
@@ -57,11 +87,43 @@ func (h *Handler) backchannel(w http.ResponseWriter, r *http.Request) error {
 	if err != nil || subject == (oauth2.LogoutSubject{}) {
 		return errRequest
 	}
+	if o.Replay != nil {
+		fresh, err := spendLogoutToken(r.Context(), o.Replay, tokens[0])
+		if err != nil {
+			return err
+		}
+		if !fresh {
+			return errRequest
+		}
+	}
 	if err = o.Store.DestroyByLogout(r.Context(), h.logoutBinding(subject)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusOK)
 	return nil
+}
+
+// spendLogoutToken spends a verified logout token's jti until its exp. It
+// answers false for a jti already spent and for a token without a string jti
+// or a numeric exp.
+func spendLogoutToken(ctx context.Context, replay oauth2.DPoPReplayStore, token string) (bool, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return false, nil
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return false, nil
+	}
+	var claims struct {
+		JTI *string  `json:"jti"`
+		Exp *float64 `json:"exp"`
+	}
+	if json.Unmarshal(payload, &claims) != nil || claims.JTI == nil || *claims.JTI == "" || claims.Exp == nil || math.IsInf(*claims.Exp, 0) || math.IsNaN(*claims.Exp) {
+		return false, nil
+	}
+	sec, frac := math.Modf(*claims.Exp)
+	return replay.Spend(ctx, "logout-token:"+*claims.JTI, time.Unix(int64(sec), int64(frac*1e9)))
 }
 
 // DestroyByLogout deletes every session bound to the issuer, client and subject
@@ -77,10 +139,7 @@ func (s *MemorySessionStore) DestroyByLogout(ctx context.Context, target LogoutB
 	}
 	for key, row := range s.rows {
 		binding := row.logout
-		if binding.Issuer != target.Issuer || binding.ClientID != target.ClientID {
-			continue
-		}
-		if target.SID != "" && binding.SID == target.SID || target.SID == "" && binding.Subject == target.Subject {
+		if target.Matches(binding) {
 			delete(s.rows, key)
 		}
 	}

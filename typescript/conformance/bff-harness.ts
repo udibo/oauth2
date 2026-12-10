@@ -22,6 +22,7 @@ import {
   MemorySessionStore,
 } from "../src/adapters/hono/bff/session-store.ts";
 import { DirectClient } from "../src/client/direct-client.ts";
+import { MemoryDpopReplayStore } from "../src/server/dpop.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 import { DEFAULT_CLOCK_SECONDS, moveClock } from "./clock.ts";
 
@@ -40,7 +41,8 @@ export interface BffConfiguration {
   csrf?: { enabled?: boolean };
   session_store?: "memory" | "cookie";
   rp_initiated_logout?: boolean;
-  backchannel_logout?: { max_body_bytes?: number };
+  backchannel_logout?: { max_body_bytes?: number; replay?: boolean };
+  resolve_user?: { sub?: string };
 }
 
 const KEYS: Record<string, readonly string[]> = {
@@ -59,10 +61,12 @@ const KEYS: Record<string, readonly string[]> = {
     "session_store",
     "rp_initiated_logout",
     "backchannel_logout",
+    "resolve_user",
   ],
   cookie: ["same_site", "secure"],
   csrf: ["enabled"],
-  backchannel_logout: ["max_body_bytes"],
+  backchannel_logout: ["max_body_bytes", "replay"],
+  resolve_user: ["sub"],
 };
 
 const COOKIE_SECRET = "conformance-bff-cookie-secret-0123456789abcdef";
@@ -106,6 +110,13 @@ function build(
     throw new TypeError(
       `session_store ${String(sessionStore)} is not memory or cookie`,
     );
+  }
+  const resolvedSub = body.resolve_user?.sub;
+  if (
+    body.resolve_user !== undefined &&
+    (typeof resolvedSub !== "string" || resolvedSub === "")
+  ) {
+    throw new TypeError("resolve_user.sub must be a non-empty string");
   }
   const client = new DirectClient({
     issuer: body.issuer,
@@ -154,11 +165,17 @@ function build(
     ...(body.csrf?.enabled !== undefined
       ? { csrf: { enabled: body.csrf.enabled } }
       : {}),
+    ...(resolvedSub !== undefined
+      ? { resolveUser: () => ({ sub: resolvedSub }) }
+      : {}),
     ...(body.backchannel_logout
       ? {
           backchannelLogout: {
             ...(body.backchannel_logout.max_body_bytes !== undefined
               ? { maxBodyBytes: body.backchannel_logout.max_body_bytes }
+              : {}),
+            ...(body.backchannel_logout.replay === true
+              ? { replayStore: new MemoryDpopReplayStore({ clock }) }
               : {}),
           },
         }

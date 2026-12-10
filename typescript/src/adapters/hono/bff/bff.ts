@@ -86,6 +86,7 @@ import { Scope } from "../../../models/scope.ts";
 import { defaultFetch } from "../../../utils/_default-fetch.ts";
 import { inboundRequestWithHeaders } from "../../../utils/_inbound-request.ts";
 import { timingSafeMatchIndex } from "../../../utils/_timing-safe.ts";
+import type { DpopReplayStore } from "../../../server/dpop.ts";
 import { sha256Hash } from "../../../server/utils/hash.ts";
 import { decodeBase64Url, encodeBase64Url } from "../../../utils/_encoding.ts";
 import type { HonoAuthorizationServer } from "../authorization-server.ts";
@@ -370,6 +371,16 @@ export interface HonoBffBackchannelOptions {
    * @default 65536
    */
   maxBodyBytes?: number;
+  /**
+   * Refuses a `logout_token` whose `jti` was already used (OpenID Connect
+   * Back-Channel Logout 1.0 §2.6). After the token verifies, the receiver
+   * spends `logout-token:<jti>` until the token's `exp`; a key already spent
+   * is refused with `400 invalid_request`, and so is a verified token without
+   * a string `jti` or a numeric `exp`. `MemoryDpopReplayStore` from
+   * `@udibo/oauth2/server` works for one instance; share a store across instances. Without it a
+   * replayed token is accepted again, which only repeats a sign-out.
+   */
+  replayStore?: DpopReplayStore;
 }
 
 /**
@@ -2050,6 +2061,7 @@ export class HonoBff {
 
         let user: UserInfoClaims | null = null;
         let sid: string | undefined;
+        let sub: string | undefined;
         const idToken = (raw as { id_token?: string }).id_token;
         const { maxAge, scopeForwarded } =
           exchanged.maxAge === undefined
@@ -2080,6 +2092,7 @@ export class HonoBff {
             user = claims;
             const claimSid = (claims as { sid?: unknown }).sid;
             if (typeof claimSid === "string") sid = claimSid;
+            if (typeof claims.sub === "string") sub = claims.sub;
           } catch {
             user = null;
           }
@@ -2094,6 +2107,7 @@ export class HonoBff {
           refreshToken,
           user,
           sid,
+          sub,
           createdAt: now,
           updatedAt: now,
         };
@@ -2407,9 +2421,35 @@ export class HonoBff {
       if (!supportsBackchannelLogout(this.#store)) {
         return c.json({ error: "not_supported" }, 400);
       }
+      if (opts.replayStore && !(await this.#spendLogoutToken(logoutToken))) {
+        return c.json(
+          {
+            error: "invalid_request",
+            error_description: "logout_token already used",
+          },
+          400,
+        );
+      }
       await this.#store.destroyByLogout({ sub: subject.sub, sid: subject.sid });
       return c.body(null, 200);
     };
+  }
+
+  /** Spends a verified logout_token's `jti` until its `exp`. */
+  async #spendLogoutToken(logoutToken: string): Promise<boolean> {
+    let claims: Record<string, unknown>;
+    try {
+      claims = this.#client.decodeIdToken(logoutToken);
+    } catch {
+      return false;
+    }
+    const { jti, exp } = claims;
+    if (typeof jti !== "string" || jti === "") return false;
+    if (typeof exp !== "number" || !Number.isFinite(exp)) return false;
+    return await this.#options.backchannelLogout!.replayStore!.spend(
+      `logout-token:${jti}`,
+      new Date(exp * 1000),
+    );
   }
 
   async #readBackchannelForm(
@@ -2618,6 +2658,7 @@ export class HonoBff {
         refreshToken: result.refreshToken ?? refreshToken,
         user: data.user,
         sid: data.sid,
+        sub: data.sub,
         createdAt: data.createdAt,
         updatedAt: this.#clock.now(),
       };

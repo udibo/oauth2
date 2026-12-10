@@ -7,6 +7,7 @@ use futures_util::future::BoxFuture;
 
 use super::cookies::{CookieConfigError, CookieOptions, SameSite};
 use crate::client::{TokenBundle, UserInfoClaims};
+use crate::dpop::DpopReplayStore;
 use crate::error::ServiceError;
 
 /// Runs a future to completion on the application's runtime, detached from
@@ -165,8 +166,9 @@ pub trait LogoutTokenVerifier: Send + Sync {
 ///
 /// [`BackchannelLogout::default`] verifies each `logout_token` with the
 /// BFF's client ([`DirectClient::verify_logout_token`](crate::client::DirectClient::verify_logout_token)),
-/// which does not detect replay; supply a verifier with
-/// [`BackchannelLogout::new`] to also refuse a repeated `jti`.
+/// which does not detect replay. Set [`BackchannelLogout::replay_store`]
+/// to refuse a `jti` already spent, or supply a verifier with
+/// [`BackchannelLogout::new`] that does.
 #[derive(Clone)]
 pub struct BackchannelLogout {
     /// Verifies each `logout_token`; `None` uses the BFF's client.
@@ -174,6 +176,11 @@ pub struct BackchannelLogout {
     /// The largest body read; 64 KiB by default. A larger one is refused
     /// with `400 invalid_request` before the verifier runs.
     pub max_body_bytes: usize,
+    /// Spends each verified token's `jti` (as `logout-token:<jti>`, until its
+    /// `exp`) so a replayed token is refused with `400 invalid_request`. A
+    /// token without a `jti` or `exp` is refused while it is set. Share one
+    /// store across instances behind a load balancer.
+    pub replay_store: Option<Arc<dyn DpopReplayStore>>,
 }
 
 impl BackchannelLogout {
@@ -183,6 +190,7 @@ impl BackchannelLogout {
         Self {
             verifier: Some(verifier),
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            replay_store: None,
         }
     }
 }
@@ -194,6 +202,7 @@ impl Default for BackchannelLogout {
         Self {
             verifier: None,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            replay_store: None,
         }
     }
 }
@@ -202,6 +211,7 @@ impl fmt::Debug for BackchannelLogout {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("BackchannelLogout")
             .field("max_body_bytes", &self.max_body_bytes)
+            .field("replay_store", &self.replay_store.is_some())
             .finish_non_exhaustive()
     }
 }

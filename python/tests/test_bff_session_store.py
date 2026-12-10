@@ -522,6 +522,23 @@ class TestMemorySessionStore:
         assert await store.destroy_by_logout() == 0
         assert await store.read(anonymous) is not None
 
+    async def test_destroys_sessions_by_the_op_subject_not_the_resolved_user(self) -> None:
+        store = MemorySessionStore()
+        resolved = await store.create(make_session_data(sub="op-1", user={"sub": "app-7"}))
+        other = await store.create(make_session_data(sub="op-2", user={"sub": "op-1"}))
+        no_sid = await store.create(make_session_data(sub="op-3", user={"sub": "app-8"}))
+        other_sid = await store.create(make_session_data(sub="op-3", sid="S2", user=None))
+        legacy = await store.create(make_session_data(user={"sub": "op-4"}))
+        assert await store.destroy_by_logout(sub="op-1") == 1
+        assert await store.read(resolved) is None
+        assert await store.read(other) is not None
+        assert await store.destroy_by_logout(sub="op-3", sid="S1") == 1
+        assert await store.read(no_sid) is None
+        assert await store.read(other_sid) is not None
+        assert await store.destroy_by_logout(sid="S1") == 0
+        assert await store.destroy_by_logout(sub="op-4") == 1
+        assert await store.read(legacy) is None
+
     def test_advertises_its_capabilities(self) -> None:
         memory = MemorySessionStore()
         cookie = EncryptedCookieSessionStore(secret=random_secret())

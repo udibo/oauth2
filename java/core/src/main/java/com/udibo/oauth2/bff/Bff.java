@@ -5,6 +5,7 @@ import com.udibo.oauth2.Client;
 import com.udibo.oauth2.ClientToken;
 import com.udibo.oauth2.CodeExchange;
 import com.udibo.oauth2.DirectClient;
+import com.udibo.oauth2.DpopReplayStore;
 import com.udibo.oauth2.ErrorCode;
 import com.udibo.oauth2.IdTokenAudiencePolicy;
 import com.udibo.oauth2.InvalidIdTokenException;
@@ -1147,12 +1148,13 @@ public final class Bff {
     }
     Map<String, @Nullable Object> user = claims;
     String sid = claims != null && claims.get("sid") instanceof String s ? s : null;
+    String sub = claims != null && claims.get("sub") instanceof String s ? s : null;
     try {
       if (resolveUser != null) {
         user = resolveUser.resolveUser(exchanged.token(), claims);
       }
       Instant now = clock.instant();
-      SessionData data = new SessionData(exchanged.token(), user, sid, now, now);
+      SessionData data = new SessionData(exchanged.token(), user, sid, sub, now, now);
       String inbound = nonEmpty(jar.get(cookieName));
       String existing = sessionMode == SessionMode.SHARED ? inbound : null;
       if (existing == null) {
@@ -1407,6 +1409,13 @@ public final class Bff {
     if (subject == null || (subject.sub() == null && subject.sid() == null)) {
       return badBackchannel("invalid logout_token");
     }
+    DpopReplayStore replayStore = options.replayStore();
+    if (replayStore != null) {
+      String refused = spendLogoutToken(replayStore, logoutToken);
+      if (refused != null) {
+        return badBackchannel(refused);
+      }
+    }
     try {
       logoutStore.destroyByLogout(subject);
     } catch (InterruptedException e) {
@@ -1415,6 +1424,40 @@ public final class Bff {
       throw OAuth2Exception.from(e);
     }
     return HttpResponse.of(200, HttpHeaders.of("cache-control", "no-store"), new byte[0]);
+  }
+
+  /** Spends the token's {@code jti}; why it is refused, or {@code null} when it was fresh. */
+  private static @Nullable String spendLogoutToken(DpopReplayStore replayStore, String token)
+      throws InterruptedException {
+    String[] parts = token.split("\\.", -1);
+    @Nullable Map<String, @Nullable Object> claims;
+    try {
+      claims = parts.length == 3 ? Json.parseObject(Crypto.base64urlDecode(parts[1])) : null;
+    } catch (RuntimeException e) {
+      claims = null;
+    }
+    if (claims != null
+        && claims.get("jti") instanceof String jti
+        && !jti.isEmpty()
+        && claims.get("exp") instanceof Number exp) {
+      double seconds = exp.doubleValue();
+      if (Double.isFinite(seconds)
+          && seconds > Instant.MIN.getEpochSecond()
+          && seconds < Instant.MAX.getEpochSecond()) {
+        long whole = (long) Math.floor(seconds);
+        Instant expiresAt = Instant.ofEpochSecond(whole, (long) ((seconds - whole) * 1e9));
+        try {
+          return replayStore.spend("logout-token:" + jti, expiresAt)
+              ? null
+              : "logout_token already used";
+        } catch (InterruptedException e) {
+          throw e;
+        } catch (Exception e) {
+          throw OAuth2Exception.from(e);
+        }
+      }
+    }
+    return "invalid logout_token";
   }
 
   private static HttpResponse badBackchannel(String description) {
@@ -1669,7 +1712,8 @@ public final class Bff {
         checkRefreshedIdToken(result, heldIdToken, origin);
       }
       SessionData refreshed =
-          new SessionData(result, data.user(), data.sid(), data.createdAt(), clock.instant());
+          new SessionData(
+              result, data.user(), data.sid(), data.sub(), data.createdAt(), clock.instant());
       String next = lease != null ? lease.update(refreshed) : store.update(cookieValue, refreshed);
       return Refreshed.active(new SessionEntry(next, refreshed));
     } catch (InterruptedException e) {

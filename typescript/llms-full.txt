@@ -3508,21 +3508,24 @@ than owning its login, the provider can end sessions from its side via OIDC
 Back-Channel Logout. Set `backchannelLogout: {}` and the BFF verifies each
 `logout_token` with its client, against the issuer keys it already uses for ID
 tokens: signature, issuer, audience, timestamps, the event claim, a `jti` and no
-`nonce`. It does not refuse a replayed `jti`; to do that, supply
-`backchannelLogout.verifyLogoutToken`, call `client.verifyLogoutToken` inside
-it, and record each `jti`. The BFF verifies the token before it calls
+`nonce`. To refuse a replayed `jti`, set `backchannelLogout.replayStore` to a
+`DpopReplayStore` (`MemoryDpopReplayStore` for one process, a shared store
+behind a load balancer): the BFF spends each token's `jti` until its `exp` and
+answers a repeat with `400 invalid_request`. The BFF verifies the token before it calls
 `destroyByLogout({ sub, sid })` on your `SessionStore` — a capability
 stateful stores opt into by implementing it. `MemorySessionStore` does;
 `EncryptedCookieSessionStore` cannot, because a stateless store has no sessions
 to enumerate, and the route stays unavailable.
 
 The caveat worth knowing: matching prefers the id_token's `sid` claim and falls
-back to `sub` only when the logout token carries no `sid`. So your session
-record must **carry `sid` forward across token refreshes** — the BFF's own
-refresh path preserves it, and a custom store that drops the field on update
-will silently stop matching. The failure mode is quiet and open: no error, and
-the sessions that survive a logout the provider believes succeeded are exactly
-the long-lived ones. A DB-backed store should index both `sid` and `sub`.
+back to `sub` only when the logout token or the session carries no `sid`. The
+`sub` compared is the ID token's own, recorded on the session apart from the
+user `resolveUser` returns, so an app that maps provider users to its own ids
+still matches. Your session record must **carry `sid` and `sub` forward across
+token refreshes** — the BFF's own refresh path preserves them, and a custom
+store that drops either field on update will silently stop matching. The
+failure mode is quiet and open: no error, and the sessions that survive a
+logout the provider believes succeeded are exactly the long-lived ones. A DB-backed store should index both `sid` and `sub`.
 
 ## Delivery hooks: emailing the links
 

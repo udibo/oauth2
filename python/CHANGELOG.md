@@ -4,6 +4,17 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Back-channel logout matches the ID token's `sub`, now kept as
+  `SessionData.sub`, instead of the user `resolve_user` returned, and a
+  logout token with a `sid` also ends the sessions of its `sub` that recorded
+  no `sid` (#1018). New `udibo.oauth2.bff.matches_logout` holds the rule for
+  custom stores.
+- `BackchannelLogoutOptions(replay_store=...)` spends each logout token's
+  `jti` until its `exp` and refuses a replayed token with
+  `400 invalid_request` (#1019).
+
 ## 0.1.0 (2026-12-10)
 
 First release: the Python port of `@udibo/oauth2`, at parity with the
