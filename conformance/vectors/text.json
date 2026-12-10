@@ -130,6 +130,21 @@
       "output": "σα@b.co"
     },
     {
+      "name": "final sigma after a case-ignorable apostrophe",
+      "input": "Ο'Σ@b.co",
+      "output": "ο'ς@b.co"
+    },
+    {
+      "name": "sigma before a case-ignorable apostrophe and a letter",
+      "input": "ΟΣ'Α@b.co",
+      "output": "οσ'α@b.co"
+    },
+    {
+      "name": "final sigma at the end of the text",
+      "input": "ΟΣ",
+      "output": "ος"
+    },
+    {
       "name": "Kelvin sign",
       "input": "K@b.co",
       "output": "k@b.co"
