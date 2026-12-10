@@ -5,13 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf dist
 uv build --no-sources
-# Until udibo-http-error is on PyPI, install the revision pyproject.toml pins.
-http_error="$(python3 -I -c 'import tomllib; s = tomllib.load(open("pyproject.toml", "rb"))["tool"]["uv"]["sources"]["udibo-http-error"]; print(f"udibo-http-error @ git+{s["git"]}@{s["rev"]}#subdirectory={s["subdirectory"]}")')"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 for artifact in dist/*.whl dist/*.tar.gz; do
   uv venv --quiet "$work/venv"
-  uv pip install --quiet --python "$work/venv" "$http_error"
   uv pip install --quiet --python "$work/venv" "$artifact"
   (
     cd "$work"
