@@ -198,3 +198,44 @@ func TestResourceServerRefusesAResolvedContextWithoutAReader(t *testing.T) {
 		t.Fatal(tok, err)
 	}
 }
+
+func TestResourceServerBoundTokensAsBearer(t *testing.T) {
+	clock := func() time.Time { return time.Unix(200, 0) }
+	reader := routeReader(func(_ context.Context, key string) (*oauth2.Token, error) {
+		tok := &oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: oauth2.GrantSubject{Client: registeredClient("client")}}}
+		if key == "bound" {
+			tok.Confirmation = &oauth2.Confirmation{Thumbprint: "key"}
+		}
+		return tok, nil
+	})
+	for _, tc := range []struct {
+		name   string
+		accept bool
+		replay bool
+		token  string
+		ok     bool
+	}{
+		{"bound refused by default", false, false, "bound", false},
+		{"unbound accepted", false, false, "plain", true},
+		{"bound accepted with the opt-out", true, false, "bound", true},
+		{"bound refused with DPoP even with the opt-out", true, true, "bound", false},
+	} {
+		o := oauth2.ResourceServerOptions{Clock: clock, Services: &oauth2.ResourceContext{Tokens: reader, Origin: "https://api.example"}, AcceptBoundTokensAsBearer: tc.accept}
+		if tc.replay {
+			o.Replay = oauth2.NewMemoryDPoPReplayStore(clock)
+		}
+		server, err := oauth2.NewResourceServer(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("Authorization", "Bearer "+tc.token)
+		tok, err := server.Authenticate(t.Context(), r)
+		if tc.ok != (err == nil) {
+			t.Errorf("%s: %v %v", tc.name, tok, err)
+		}
+		if !tc.ok && err != nil && oauth2.ProtocolError(err).Code() != "invalid_token" {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+}

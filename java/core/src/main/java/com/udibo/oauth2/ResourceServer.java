@@ -59,6 +59,7 @@ public final class ResourceServer<C extends Client, U extends User> {
   private final Duration clockSkew;
   private final Clock clock;
   private final int maxTokenBodyBytes;
+  private final boolean acceptBoundTokensAsBearer;
 
   private ResourceServer(Builder<C, U> b) {
     this.reader = b.reader;
@@ -71,6 +72,7 @@ public final class ResourceServer<C extends Client, U extends User> {
     this.clockSkew = b.clockSkew;
     this.clock = b.clock;
     this.maxTokenBodyBytes = b.maxTokenBodyBytes;
+    this.acceptBoundTokensAsBearer = b.acceptBoundTokensAsBearer && b.dpop == null;
   }
 
   /**
@@ -135,7 +137,7 @@ public final class ResourceServer<C extends Client, U extends User> {
     }
     Token<C, U> token = reader.getToken(credential);
     if (token == null
-        || bound != (token.confirmation() != null)
+        || (bound != (token.confirmation() != null) && (bound || !acceptBoundTokensAsBearer))
         || Expiry.isStoredExpired(token.accessTokenExpiresAt(), clock.instant(), clockSkew)) {
       throw refusal(ErrorCode.Standard.INVALID_TOKEN, required);
     }
@@ -442,6 +444,7 @@ public final class ResourceServer<C extends Client, U extends User> {
     private Duration clockSkew = Duration.ZERO;
     private Clock clock = Clock.systemUTC();
     private int maxTokenBodyBytes = DEFAULT_MAX_TOKEN_BODY_BYTES;
+    private boolean acceptBoundTokensAsBearer;
 
     private Builder(TokenReader<C, U> reader) {
       this.reader = reader;
@@ -464,13 +467,29 @@ public final class ResourceServer<C extends Client, U extends User> {
     /**
      * Accepts DPoP-bound tokens under the {@code DPoP} scheme, each with a proof this verifier
      * accepts. Challenges then name both schemes. Without it the {@code DPoP} scheme is not read,
-     * and a bound token is refused rather than accepted as a bearer token.
+     * and a bound token is refused rather than accepted as a bearer token unless {@link
+     * #acceptBoundTokensAsBearer} is set.
      *
      * @param verifier the verifier
      * @return this builder
      */
     public Builder<C, U> dpop(DpopVerifier verifier) {
       this.dpop = verifier;
+      return this;
+    }
+
+    /**
+     * Accepts a DPoP-bound token (one with a {@link Token#confirmation()}, the {@code cnf.jkt}
+     * claim) presented as {@code Bearer} when {@link #dpop} is not set. Off by default: a bound
+     * token is meant to be used only with a proof of its key (RFC 9449 section 7.1), so a stolen
+     * one must not work as a plain bearer token. Ignored with {@link #dpop}, which always refuses
+     * it.
+     *
+     * @param accept whether to accept bound tokens as bearer tokens
+     * @return this builder
+     */
+    public Builder<C, U> acceptBoundTokensAsBearer(boolean accept) {
+      this.acceptBoundTokensAsBearer = accept;
       return this;
     }
 

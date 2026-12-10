@@ -4479,6 +4479,10 @@ Each request carries `Authorization: DPoP <token>` and a `DPoP` proof signed by
 the token's key, naming the request method, the origin plus the request path,
 and the hash of the token. A bound token sent as `Bearer` is refused, and so is
 an unbound token sent as `DPoP`; unbound tokens still work as bearer tokens.
+A resource server without the `dpop` option refuses a bound token sent as
+`Bearer` too, so a stolen bound token never works as a plain bearer token;
+`acceptBoundTokensAsBearer: true` turns that off for an API that cannot check
+proofs yet.
 Refusals carry both a `Bearer` and a `DPoP` challenge. The origin comes from
 your configuration, never from the request's `Host`. Both token readers and the
 token service path read the binding: `JwksTokenReader` from the `cnf` claim and
@@ -11594,7 +11598,8 @@ this behaviour for every language (`spec/identity.yaml`,
   from that key, and refuses clients registered with `dpopBoundAccessTokens`
   any token without a proof. A resource server with the `dpop` option accepts
   bound tokens only under the `DPoP` scheme with a matching proof; without
-  the option, a bound token is accepted as a bearer token. `DirectClient`
+  the option, a bound token sent as a bearer token is refused unless the
+  resource server opts in to accepting it. `DirectClient`
   with the `dpop` option keeps a generated key in memory only, so a public
   client that persists its refresh token must persist the key too, and
   `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter

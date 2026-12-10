@@ -233,6 +233,7 @@ class ResourceServer(Generic[ClientT, UserT]):
     """
 
     __slots__ = (
+        "_accept_bound_tokens_as_bearer",
         "_clock",
         "_clock_skew",
         "_dpop",
@@ -266,6 +267,7 @@ class ResourceServer(Generic[ClientT, UserT]):
         dpop_url: Callable[[Request, ResourceServerContext[ClientT, UserT]], str | None]
         | None = None,
         throw_on_error: bool = False,
+        accept_bound_tokens_as_bearer: bool = False,
     ) -> None:
         """Create a resource server.
 
@@ -289,12 +291,19 @@ class ResourceServer(Generic[ClientT, UserT]):
                 by default the origin plus the request's path.
             throw_on_error: Raise the refusal from :meth:`handle_error`
                 instead of answering it.
+            accept_bound_tokens_as_bearer: Accept a DPoP-bound token (one
+                with a ``confirmation``, the ``cnf.jkt`` claim) presented as
+                ``Bearer`` when ``dpop`` is not set. Off by default: a bound
+                token is meant to be used only with a proof of its key (RFC
+                9449 section 7.1), so a stolen one must not work as a plain
+                bearer token. Ignored with ``dpop``, which always refuses it.
 
         Raises:
             ValueError: For both or neither of ``services`` and ``resolve``,
                 ``origin`` beside ``resolve``, a realm that is not printable
                 ASCII, or an option out of range.
-            TypeError: For a ``resolve`` or ``scope_satisfies`` that is not callable.
+            TypeError: For a ``resolve`` or ``scope_satisfies`` that is not
+                callable, or an ``accept_bound_tokens_as_bearer`` that is not a bool.
 
         """
         if scope_satisfies is not None and not callable(scope_satisfies):
@@ -311,6 +320,9 @@ class ResourceServer(Generic[ClientT, UserT]):
         """Whether :meth:`handle_error` raises the refusal instead of answering it."""
         self._resolve = self._resolver_of(services, origin, resolve)
         self._dpop = dpop
+        if not isinstance(accept_bound_tokens_as_bearer, bool):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise TypeError("accept_bound_tokens_as_bearer must be a bool")
+        self._accept_bound_tokens_as_bearer = accept_bound_tokens_as_bearer
         self._dpop_url = dpop_url or self._request_dpop_url
         self._clock = clock
 
@@ -539,11 +551,13 @@ class ResourceServer(Generic[ClientT, UserT]):
         context: ResourceServerContext[ClientT, UserT],
     ) -> None:
         dpop = self._dpop
-        if dpop is None:
-            return
         if presented.scheme == "Bearer":
-            if token.confirmation is not None:
+            if token.confirmation is not None and (
+                dpop is not None or not self._accept_bound_tokens_as_bearer
+            ):
                 raise InvalidTokenError("DPoP-bound token presented as bearer")
+            return
+        if dpop is None:
             return
         if token.confirmation is None:
             raise InvalidTokenError("token is not DPoP-bound")
