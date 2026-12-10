@@ -1,3 +1,13 @@
+## [0.123.0](https://github.com/udibo/oauth2/compare/0.122.0...0.123.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a ResourceServer without dpop refuses a Bearer token that carries cnf.jkt; set acceptBoundTokensAsBearer to keep the old behavior.
+
+### Bug Fixes
+
+* **server:** refuse DPoP-bound tokens presented as Bearer by default ([#1075](https://github.com/udibo/oauth2/issues/1075)) ([4811c4a](https://github.com/udibo/oauth2/commit/4811c4a282f5364500d237eca9dca949d8fbe6da)), closes [#1020](https://github.com/udibo/oauth2/issues/1020)
+
 ## [0.122.0](https://github.com/udibo/oauth2/compare/0.121.4...0.122.0) (2026-12-10)
 
 ### Features
