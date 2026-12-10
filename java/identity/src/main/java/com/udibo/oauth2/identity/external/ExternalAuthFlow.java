@@ -59,8 +59,10 @@ public final class ExternalAuthFlow {
    *
    * @param redirectUri the callback URL registered with the provider
    * @return the URL to redirect to and the state to keep
-   * @throws ExternalAuthException the provider's error building the URL, such as {@code
-   *     configuration} when OIDC discovery fails
+   * @throws ExternalAuthException {@code configuration} when the callback URI is not {@code https}
+   *     (plain {@code http} only on a host written exactly {@code localhost}, {@code 127.0.0.1} or
+   *     {@code [::1]}) or has user information or a fragment; or the provider's error building the
+   *     URL, such as {@code configuration} when OIDC discovery fails
    * @throws InterruptedException when the thread is interrupted
    * @throws Exception any other failure of the provider
    */
@@ -83,6 +85,13 @@ public final class ExternalAuthFlow {
       throws Exception {
     Objects.requireNonNull(redirectUri, "redirectUri");
     Objects.requireNonNull(options, "options");
+    if (!ExternalShared.isProviderUrl(redirectUri)) {
+      throw new ExternalAuthException(
+          provider.id(),
+          ExternalAuthErrorCode.CONFIGURATION,
+          "the callback URI must be https, or plain http on localhost, 127.0.0.1 or [::1], with no"
+              + " user information or fragment.");
+    }
     String state = Pkce.generateState();
     Secret codeVerifier = provider.usesPkce() ? Pkce.generateCodeVerifier() : null;
     String nonce = provider.usesNonce() ? Pkce.generateState() : null;

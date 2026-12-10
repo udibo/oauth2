@@ -141,6 +141,26 @@ class ExternalAuthFlowTest {
   }
 
   @Test
+  void refusesACallbackUriThatIsNotHttpsOrLoopbackHttp() throws Exception {
+    for (String uri :
+        List.of(
+            "http://app.example/cb",
+            "https://app.example/cb#done",
+            "https://user@app.example/cb",
+            "http://localhost.evil.example/cb",
+            "http://127.1/cb",
+            "not a url")) {
+      ExternalAuthException error =
+          assertThrows(ExternalAuthException.class, () -> flow().start(uri), uri);
+      assertEquals(ExternalAuthErrorCode.CONFIGURATION, error.code());
+    }
+    for (String uri :
+        List.of("http://localhost:3000/cb", "http://127.0.0.1/cb", "http://[::1]:8080/cb")) {
+      assertTrue(flow().start(uri).url().contains("state="), uri);
+    }
+  }
+
+  @Test
   void drawsAFreshStateEachAttempt() throws Exception {
     assertNotEquals(
         flow().start(REDIRECT_URI).transientState().state(),

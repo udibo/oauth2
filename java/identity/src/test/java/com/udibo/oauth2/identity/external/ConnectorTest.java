@@ -1,5 +1,6 @@
 package com.udibo.oauth2.identity.external;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -83,7 +84,7 @@ class ConnectorTest {
 
   private static OAuth2Provider.Builder generic(FakeTransport transport) {
     return OAuth2Provider.builder("acme", "Acme")
-        .authorizationEndpoint("https://acme.example/authorize?tenant=t1#frag")
+        .authorizationEndpoint("https://acme.example/authorize?tenant=t1")
         .tokenEndpoint("https://acme.example/token")
         .userInfoEndpoint("https://acme.example/me")
         .client("client-1", SECRET)
@@ -150,7 +151,7 @@ class ConnectorTest {
             + "&client_id=client-1&redirect_uri=https%3A%2F%2Fapp.example%2Fcb&scope=read%2Cwrite"
             + "&code_challenge="
             + Pkce.codeChallenge(verifier)
-            + "&code_challenge_method=S256&prompt=consent#frag",
+            + "&code_challenge_method=S256&prompt=consent",
         url);
     String plain =
         provider.buildAuthorizationUrl(
@@ -163,17 +164,35 @@ class ConnectorTest {
   }
 
   @Test
-  void oauth2RefusesAnInvalidAuthorizationEndpoint() {
-    OAuth2Provider provider =
-        generic(new FakeTransport()).authorizationEndpoint("not a url").build();
-    ExternalAuthException error =
-        assertThrows(
-            ExternalAuthException.class,
-            () ->
-                provider.buildAuthorizationUrl(
-                    new ExternalAuthorizationUrlInput(
-                        REDIRECT_URI, "st", null, null, List.of(), null)));
-    assertEquals(ExternalAuthErrorCode.CONFIGURATION, error.code());
+  void oauth2RefusesUnsafeEndpointsAndReservedParamsAtBuild() {
+    List<java.util.function.UnaryOperator<OAuth2Provider.Builder>> unsafe =
+        List.of(
+            b -> b.authorizationEndpoint("not a url"),
+            b -> b.tokenEndpoint("http://idp.example/token"),
+            b -> b.tokenEndpoint("https://user:pass@idp.example/token"),
+            b -> b.userInfoEndpoint("https://idp.example/me#x"),
+            b -> b.tokenEndpoint("http://localhost.evil.example/token"),
+            b -> b.tokenEndpoint("http://127.1/token"),
+            b -> b.issuer("http://idp.example", false),
+            b -> b.authorizationParam("client_secret", "x"),
+            b -> b.authorizationParam("code_challenge_method", "plain"),
+            b -> b.authorizationEndpoint("https://idp.example/authorize?nonce=n"));
+    for (java.util.function.UnaryOperator<OAuth2Provider.Builder> change : unsafe) {
+      ExternalAuthException error =
+          assertThrows(
+              ExternalAuthException.class,
+              () -> change.apply(generic(new FakeTransport())).build());
+      assertEquals(ExternalAuthErrorCode.CONFIGURATION, error.code());
+    }
+    List<java.util.function.UnaryOperator<OAuth2Provider.Builder>> safe =
+        List.of(
+            b -> b.tokenEndpoint("http://localhost:8080/token"),
+            b -> b.tokenEndpoint("http://127.0.0.1/token"),
+            b -> b.tokenEndpoint("HTTP://[::1]/token"),
+            b -> b.authorizationParam("audience", "api"));
+    for (java.util.function.UnaryOperator<OAuth2Provider.Builder> change : safe) {
+      assertDoesNotThrow(() -> change.apply(generic(new FakeTransport())).build());
+    }
   }
 
   @Test
@@ -408,13 +427,6 @@ class ConnectorTest {
                 new FakeTransport()
                     .fail(new HttpTransportException(HttpTransportException.Kind.TIMEOUT, "slow")))
             .contains("could not reach the Acme token endpoint (slow). Try again."));
-    ExternalAuthException badUrl =
-        providerError(() ->
-            generic(new FakeTransport())
-                .tokenEndpoint("not a url")
-                .build()
-                .fetchProfile(input(null)));
-    assertTrue(badUrl.getMessage().contains("token endpoint \"not a url\" is not a valid URL"));
   }
 
   @Test
@@ -425,9 +437,9 @@ class ConnectorTest {
             .json(
                 200,
                 "{\"id\":\"42\",\"username\":\"ada\",\"global_name\":\"Ada L\","
-                    + "\"email\":\"ada@d.example\",\"verified\":true,\"avatar\":\"a_hash\"}")
+                    + "\"email\":\"ada@d.example\",\"verified\":true,\"avatar\":\"a_0f1e\"}")
             .json(200, "{\"access_token\":\"at\"}")
-            .json(200, "{\"id\":\"43\",\"username\":\"bob\",\"global_name\":\"\",\"avatar\":\"h\"}")
+            .json(200, "{\"id\":\"43\",\"username\":\"bob\",\"global_name\":\"\",\"avatar\":\"e\"}")
             .json(200, "{\"access_token\":\"at\"}")
             .json(200, "{\"id\":\"44\",\"username\":\"cy\",\"avatar\":\"\"}");
     OAuth2Provider discord = OAuth2Provider.discord("d-1", SECRET).transport(transport).build();
@@ -443,12 +455,12 @@ class ConnectorTest {
     assertEquals("42", ada.subject());
     assertEquals("Ada L", ada.name());
     assertTrue(ada.emailVerified());
-    assertEquals("https://cdn.discordapp.com/avatars/42/a_hash.gif", ada.picture());
+    assertEquals("https://cdn.discordapp.com/avatars/42/a_0f1e.gif", ada.picture());
     assertEquals("https://discord.com/api/users/@me", transport.requests.get(1).uri().toString());
     ExternalProfile bob = discord.fetchProfile(input(null));
     assertEquals("bob", bob.name());
     assertFalse(bob.emailVerified());
-    assertEquals("https://cdn.discordapp.com/avatars/43/h.png", bob.picture());
+    assertEquals("https://cdn.discordapp.com/avatars/43/e.png", bob.picture());
     ExternalProfile cy = discord.fetchProfile(input(null));
     assertEquals("cy", cy.name());
     assertNull(cy.picture());
@@ -520,10 +532,10 @@ class ConnectorTest {
 
     transport
         .json(200, "{\"access_token\":\"at\"}")
-        .json(200, "{\"id\":\"s-8\"}")
+        .json(200, "{\"id\":\"8\"}")
         .json(200, "[{\"email\":\"a@x\"},{\"email\":\"v@x\",\"verified\":true}]");
     ExternalProfile verified = github(transport).fetchProfile(input(null));
-    assertEquals("s-8", verified.subject());
+    assertEquals("8", verified.subject());
     assertEquals("v@x", verified.email());
     assertTrue(verified.emailVerified());
 
@@ -538,6 +550,66 @@ class ConnectorTest {
     assertEquals("pub@x", fallback.email());
     assertFalse(fallback.emailVerified());
     assertFalse(fallback.raw().containsKey("emails"));
+  }
+
+  @Test
+  void aCallbackIssWithoutAConfiguredIssuerIsRefusedBeforeRedeeming() throws Exception {
+    ExternalProfileInput withIss =
+        new ExternalProfileInput(
+            Secret.of("the-code"), REDIRECT_URI, null, null, "https://acme.example");
+    FakeTransport acme = new FakeTransport();
+    ExternalAuthException error =
+        assertThrows(
+            ExternalAuthException.class, () -> generic(acme).build().fetchProfile(withIss));
+    assertEquals(ExternalAuthErrorCode.INVALID_CALLBACK, error.code());
+    assertEquals(0, acme.requests.size());
+    FakeTransport gh = new FakeTransport();
+    ExternalProfileInput other =
+        new ExternalProfileInput(
+            Secret.of("the-code"), REDIRECT_URI, null, null, "https://evil.example");
+    error = assertThrows(ExternalAuthException.class, () -> github(gh).fetchProfile(other));
+    assertEquals(ExternalAuthErrorCode.INVALID_CALLBACK, error.code());
+    assertEquals(0, gh.requests.size());
+  }
+
+  @Test
+  void withoutAProfileEndpointTheRawProfileIsEmpty() throws Exception {
+    FakeTransport transport =
+        new FakeTransport().json(200, "{\"access_token\":\"at\",\"sub\":\"u1\"}");
+    ExternalProfile profile =
+        OAuth2Provider.builder("acme", "Acme")
+            .authorizationEndpoint("https://acme.example/authorize")
+            .tokenEndpoint("https://acme.example/token")
+            .client("client-1", SECRET)
+            .mapProfile((raw, tokens) -> OAuth2ProfileMapping.of(String.valueOf(raw.get("sub"))))
+            .transport(transport)
+            .build()
+            .fetchProfile(input(null));
+    assertEquals("u1", profile.subject(), "the profile is read from the token response");
+    assertEquals(Map.of(), profile.raw(), "the access token is not in the answer");
+  }
+
+  @Test
+  void githubRefusesAnIdThatIsNotAPositiveInteger() {
+    for (String id :
+        List.of(
+            "\"s-8\"",
+            "0",
+            "-1",
+            "1.5",
+            "\"01\"",
+            "9007199254740993",
+            "\"18446744073709551616\"")) {
+      FakeTransport transport =
+          new FakeTransport()
+              .json(200, "{\"access_token\":\"at\"}")
+              .json(200, "{\"id\":" + id + "}");
+      assertEquals(
+          "[github] the GitHub profile's id is not a positive integer.",
+          providerError(() -> github(transport).fetchProfile(input(null))).getMessage(),
+          id);
+      assertEquals(2, transport.requests.size(), "the emails are not read");
+    }
   }
 
   @Test
