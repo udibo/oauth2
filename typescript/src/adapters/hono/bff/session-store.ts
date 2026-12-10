@@ -57,9 +57,17 @@ export interface SessionData {
   /**
    * The OP session id (`sid` claim from the id_token), when present. Used to
    * target a single session during OIDC Back-Channel Logout; matching falls
-   * back to the subject (`user.sub`) when the logout_token carries no `sid`.
+   * back to the subject ({@link sub}) when the logout_token carries no `sid`
+   * or the session recorded none.
    */
   sid?: string;
+  /**
+   * The OP subject (`sub` claim from the id_token), kept apart from
+   * {@link user}, which `HonoBffOptions.resolveUser` may replace with the
+   * application's own id. OIDC Back-Channel Logout matches on it. A session
+   * stored before this field existed falls back to `user.sub`.
+   */
+  sub?: string;
   /** When the session was created (epoch ms). */
   createdAt: number;
   /** When the session was last updated (epoch ms). */
@@ -76,12 +84,34 @@ export interface SessionData {
  */
 export interface BackchannelLogoutStore {
   /**
-   * Destroy every session matching a validated logout_token. When `sid` is
-   * given, only the session(s) with that OP session id are destroyed; otherwise
-   * all sessions for `sub` are destroyed. Returns the number destroyed. Back a
-   * persistent implementation with an index on `sid`/`sub`.
+   * Destroy every session matching a validated logout_token; see
+   * {@link matchesLogout}. When `sid` is given, the session(s) with that OP
+   * session id are destroyed, and so are the sessions of `sub` that recorded
+   * no `sid`; otherwise all sessions for `sub` are destroyed. `sub` is the
+   * OP subject ({@link SessionData.sub}), not the application user that
+   * `resolveUser` returned. Returns the number destroyed. Back a persistent
+   * implementation with an index on `sid`/`sub`.
    */
   destroyByLogout(criteria: { sub?: string; sid?: string }): Promise<number>;
+}
+
+/**
+ * Whether a validated logout_token's `sub` and `sid` name a session: its OP
+ * session id equals `sid`, or, when the token has no `sid` or the session
+ * recorded none, its OP subject equals `sub`. The OP subject is
+ * {@link SessionData.sub}, falling back to `user.sub` for a session stored
+ * before that field existed. A {@link BackchannelLogoutStore} that filters in
+ * its own query applies the same rule.
+ */
+export function matchesLogout(
+  data: SessionData,
+  criteria: { sub?: string; sid?: string },
+): boolean {
+  const { sub, sid } = criteria;
+  if (sid !== undefined && data.sid === sid) return true;
+  if (sub === undefined) return false;
+  if (sid !== undefined && data.sid !== undefined) return false;
+  return (data.sub ?? data.user?.sub) === sub;
 }
 
 /** Whether a store implements the {@link BackchannelLogoutStore} capability. */
@@ -469,19 +499,13 @@ export class MemorySessionStore
   }
 
   /**
-   * Destroys the sessions a validated logout_token targets: the specific `sid`
-   * when given, otherwise every session for `sub`. Returns the number
-   * destroyed.
+   * Destroys the sessions a validated logout_token targets
+   * ({@link matchesLogout}). Returns the number destroyed.
    */
   destroyByLogout(criteria: { sub?: string; sid?: string }): Promise<number> {
-    const { sub, sid } = criteria;
     let destroyed = 0;
     for (const [id, data] of this.#sessions) {
-      const match =
-        sid !== undefined
-          ? data.sid === sid
-          : sub !== undefined && data.user?.sub === sub;
-      if (match) {
+      if (matchesLogout(data, criteria)) {
         this.#sessions.delete(id);
         destroyed++;
       }

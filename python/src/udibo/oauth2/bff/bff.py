@@ -18,6 +18,7 @@ from typing import Any, Final, Literal, TypeAlias, cast, overload
 from ada_url import URL, URLSearchParams
 
 from udibo.oauth2 import _json
+from udibo.oauth2._crypto.encoding import decode_base64url
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.asgi import ASGIApp, AsgiApp, AsgiMiddleware
 from udibo.oauth2.bff._cookie_names import (
@@ -89,6 +90,7 @@ from udibo.oauth2.presence import ABSENT
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.secret import Secret, same_secret
 from udibo.oauth2.server._form import Form
+from udibo.oauth2.server.dpop import DpopReplayStore
 from udibo.oauth2.server.resource_server import ResourceServer
 from udibo.oauth2.text import utf16_length
 from udibo.oauth2.transport import AiohttpTransport, HttpLimits, HttpTransport, TransportError
@@ -305,6 +307,45 @@ _TEMPORARILY_UNAVAILABLE: Final = _token_error(
 )
 
 
+def _logout_token_replay_key(token: str) -> tuple[str, datetime] | None:
+    """``logout-token:<jti>`` and ``exp`` of a verified logout token, or ``None``."""
+    parts = token.split(".")
+    try:
+        claims = (
+            _json.loads(decode_base64url(parts[1]).decode("utf-8")) if len(parts) == 3 else None
+        )
+    except (ValueError, UnicodeDecodeError):
+        claims = None
+    if not isinstance(claims, dict):
+        return None
+    members = cast("dict[str, object]", claims)
+    jti = members.get("jti")
+    exp = members.get("exp")
+    if (
+        not isinstance(jti, str)
+        or not jti
+        or isinstance(exp, bool)
+        or not isinstance(exp, int | float)
+        or not math.isfinite(exp)
+    ):
+        return None
+    try:
+        expires_at = _EPOCH + timedelta(seconds=exp)
+    except OverflowError:
+        return None
+    return f"logout-token:{jti}", expires_at
+
+
+async def _spend_logout_token(replay_store: DpopReplayStore, token: str) -> str | None:
+    """Spend the token's ``jti``; why it is refused, or ``None`` when it was not spent before."""
+    spent = _logout_token_replay_key(token)
+    if spent is None:
+        return "invalid logout_token"
+    if await replay_store.spend(*spent) is not True:
+        return "logout_token already used"
+    return None
+
+
 def _check_backchannel(
     options: BackchannelLogoutOptions | None, session_store: SessionStore
 ) -> BackchannelLogoutOptions | None:
@@ -315,6 +356,9 @@ def _check_backchannel(
         raise ValueError(
             f"backchannel_logout.max_body_bytes must be a positive integer, got {max_body!r}"
         )
+    replay_store = options.replay_store
+    if replay_store is not None and not callable(getattr(replay_store, "spend", None)):
+        raise TypeError("backchannel_logout.replay_store must be a DpopReplayStore")
     if not supports_backchannel_logout(session_store):
         raise ValueError(
             "backchannel_logout requires a SessionStore that implements "
@@ -1510,6 +1554,7 @@ class Bff:
                 refresh_token=result.refresh_token or refresh_token,
                 user=data.user,
                 sid=data.sid,
+                sub=data.sub,
                 created_at=data.created_at,
                 updated_at=self._clock.now(),
             )
@@ -1856,6 +1901,7 @@ class Bff:
                 claims = self._client.decode_id_token(id_token)
         self._check_auth_time(exchanged, id_token is not None, claims)
         sid_claim = claims.get("sid") if claims is not None else None
+        sub_claim = claims.get("sub") if claims is not None else None
         user = claims
         if self._resolve_user is not None:
             resolved = self._resolve_user(exchanged.tokens, user)
@@ -1866,6 +1912,7 @@ class Bff:
             refresh_token=exchanged.refresh_token,
             user=user,
             sid=sid_claim if isinstance(sid_claim, str) else None,
+            sub=sub_claim if isinstance(sub_claim, str) else None,
             created_at=now,
             updated_at=now,
         )
@@ -2023,6 +2070,14 @@ class Bff:
         store = self._store
         if not supports_backchannel_logout(store):
             response = _refused("not_supported", "the session store cannot end sessions by logout")
+            return replace(response, headers=response.headers + no_store)
+        refused = (
+            None
+            if options.replay_store is None
+            else await _spend_logout_token(options.replay_store, logout_token)
+        )
+        if refused is not None:
+            response = _refused("invalid_request", refused)
             return replace(response, headers=response.headers + no_store)
         await store.destroy_by_logout(sub=subject.sub, sid=subject.sid)
         return Response(status=200, headers=no_store)

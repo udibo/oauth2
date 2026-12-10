@@ -9,6 +9,11 @@
       "name": "ecdsa",
       "version": "0.17.1",
       "reason": "Replaces yanked 0.17.0 (P-521 prehash fix); approved by Kyle 2026-12-09"
+    },
+    {
+      "name": "p521",
+      "version": "0.14.1",
+      "reason": "Replaces yanked 0.14.0 (P-521 prehash fix); approved by Kyle 2026-12-09"
     }
   ]
 }

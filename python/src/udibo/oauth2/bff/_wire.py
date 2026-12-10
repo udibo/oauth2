@@ -137,6 +137,8 @@ def session_to_json(data: SessionData) -> dict[str, object]:
         session["user"] = data.user
     if data.sid is not None:
         session["sid"] = data.sid
+    if data.sub is not None:
+        session["sub"] = data.sub
     session["createdAt"] = epoch_ms(data.created_at)
     session["updatedAt"] = epoch_ms(data.updated_at)
     return session
@@ -166,6 +168,7 @@ def session_from_json(value: object) -> SessionData | None:
             refresh_token=None if refresh_token is None else _secret(refresh_token),
             user=user,
             sid=_optional_text(session, "sid"),
+            sub=_optional_text(session, "sub"),
             created_at=from_epoch_ms(session.get("createdAt")),
             updated_at=from_epoch_ms(session.get("updatedAt")),
         )

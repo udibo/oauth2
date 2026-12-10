@@ -313,6 +313,7 @@ const implemented: Record<string, string> = {
   EncryptedCookieSessionStore: "bff.EncryptedCookieOptions and bff.CookieKeys",
   EncryptedCookieAuthRequestStorage: "bff.EncryptedCookieOptions and bff.CookieKeys",
   BackchannelLogoutSubject: "LogoutSubject", LogoutTokenSubject: "LogoutSubject", HonoBffBackchannelOptions: "bff.BackchannelLogoutOptions",
+  matchesLogout: "bff.LogoutBinding.Matches",
   BackchannelLogoutStore: "bff.BackchannelLogoutStore", supportsBackchannelLogout: "bff.BackchannelLogoutOptions.Store (required interface)",
   runSessionStoreContractTests:"contracttest.BFFSessions",
   runRevocableSessionServiceContractTests:"contracttest.RevocableSessions",runListableSessionServiceContractTests:"contracttest.ListableSessions",IdentitySessionContractState:"contracttest.SessionState",

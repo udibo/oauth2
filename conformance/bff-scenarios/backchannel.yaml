@@ -104,6 +104,88 @@ scenarios:
       - *signed-out
       - *second-signed-out
 
+  - id: bff.backchannel.op-subject-not-resolved-user
+    title: A logout_token with only a sub ends the sessions of that OP subject even when the user resolver replaced the session's user
+    configure: { backchannel_logout: {}, resolve_user: { sub: app-user-7 } }
+    steps:
+      - *sign-in
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: true, user: { sub: app-user-7 } } }
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - *signed-out
+
+  - id: bff.backchannel.resolved-user-is-not-the-op-subject
+    title: A logout_token naming the id the user resolver returned, not the OP subject, ends no session
+    configure: { backchannel_logout: {}, resolve_user: { sub: app-user-7 } }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: app-user-7, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: true } }
+
+  - id: bff.backchannel.session-without-sid-matches-sub
+    title: A logout_token with a sid and a sub ends a session whose ID token carried no sid by its subject
+    configure: { backchannel_logout: {} }
+    steps:
+      - fake:
+          "POST /token":
+            json:
+              access_token: at-1
+              token_type: Bearer
+              expires_in: 3600
+              refresh_token: rt-1
+              id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+      - browser: GET /auth/login
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+      - follow: true
+      - *signed-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, sid: op-session-9, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - *signed-out
+
+  - id: bff.backchannel.replayed-jti-refused
+    title: With a replay store, a second logout_token with a spent jti is refused with 400 and ends no session
+    configure: { backchannel_logout: { replay: true } }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - *signed-out
+      - *sign-in
+      - *signed-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: *refused
+      - *signed-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-2, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - *signed-out
+
   - id: bff.backchannel.other-subject-untouched
     title: A logout_token for another subject ends no session
     configure: { backchannel_logout: {} }

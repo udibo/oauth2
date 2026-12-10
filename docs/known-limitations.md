@@ -617,6 +617,14 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 - Uniform response bodies do not by themselves make request timing uniform.
   Account lookup, persistence, and email delivery can still expose differences.
   Throttle requests and avoid synchronously waiting for network mail delivery.
+- Sign-in for an unknown identifier verifies against a dummy hash at the
+  current PBKDF2 cost (600,000 iterations). An account whose stored credential
+  still uses an older, cheaper cost (such as 100,000 iterations) answers
+  measurably faster, so response time can tell an attacker which accounts exist
+  and still hold legacy hashes. The gap closes as accounts sign in and their
+  hashes are upgraded to the current cost (with atomic `replaceCredential`).
+  Rehash or reset legacy credentials in bulk if that window matters, and keep
+  sign-in rate limited.
 
 - The built-in fixed-window rate limiter is deliberately feature-frozen; it is a
   floor, not a product. Two seams sit under it and they do different jobs:

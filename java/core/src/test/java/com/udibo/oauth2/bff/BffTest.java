@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.DpopKey;
 import com.udibo.oauth2.Fixtures;
+import com.udibo.oauth2.MemoryDpopReplayStore;
 import com.udibo.oauth2.OAuth2Exception;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.SessionState;
@@ -684,6 +685,56 @@ class BffTest {
     assertNull(store.read(cookie));
     assertEquals(64, bff.backchannelMaxBodyBytes().orElseThrow());
     assertTrue(bff.hasBackchannelLogout());
+  }
+
+  private static String unsignedLogoutToken(String claims) {
+    java.util.Base64.Encoder encoder = java.util.Base64.getUrlEncoder().withoutPadding();
+    return encoder.encodeToString("{\"alg\":\"RS256\"}".getBytes(StandardCharsets.UTF_8))
+        + "."
+        + encoder.encodeToString(claims.getBytes(StandardCharsets.UTF_8))
+        + ".sig";
+  }
+
+  @Test
+  void aReplayStoreRefusesASpentJti() throws Exception {
+    server.token(200, tokenResponse("at-1", null, idToken("user-1", c -> {})));
+    Bff bff =
+        builder()
+            .backchannelLogout(
+                BackchannelLogout.of(token -> new LogoutCriteria("user-1", null))
+                    .withReplayStore(MemoryDpopReplayStore.builder().build()))
+            .build();
+    Browser browser = new Browser();
+    signIn(bff, browser, null);
+    String form = "application/x-www-form-urlencoded";
+    long exp = Instant.now().getEpochSecond() + 120;
+    String token = unsignedLogoutToken("{\"jti\":\"j-1\",\"exp\":" + exp + "}");
+    String cookie = browser.cookies.get("__Host-oauth2_session");
+    assertEquals(200, bff.handleBackchannel(post("logout_token=" + token, form)).status());
+    assertNull(store.read(cookie));
+    HttpResponse replayed = bff.handleBackchannel(post("logout_token=" + token, form));
+    assertEquals(400, replayed.status());
+    assertEquals("invalid_request", body(replayed).get("error"));
+    assertEquals("logout_token already used", body(replayed).get("error_description"));
+    for (String claims :
+        List.of(
+            "{\"exp\":4000000000}",
+            "{\"jti\":\"\",\"exp\":4000000000}",
+            "{\"jti\":7,\"exp\":4000000000}",
+            "{\"jti\":\"j-2\"}",
+            "{\"jti\":\"j-2\",\"exp\":\"soon\"}",
+            "{\"jti\":\"j-2\",\"exp\":1e300}")) {
+      assertEquals(
+          "invalid logout_token",
+          body(bff.handleBackchannel(post("logout_token=" + unsignedLogoutToken(claims), form)))
+              .get("error_description"),
+          claims);
+    }
+    assertEquals(
+        "invalid logout_token",
+        body(bff.handleBackchannel(post("logout_token=tok", form))).get("error_description"));
+    String fresh = unsignedLogoutToken("{\"jti\":\"j-2\",\"exp\":" + exp + "}");
+    assertEquals(200, bff.handleBackchannel(post("logout_token=" + fresh, form)).status());
   }
 
   private static HttpRequest post(String body, String contentType) {

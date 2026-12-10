@@ -8,8 +8,9 @@ package com.udibo.oauth2.bff;
  */
 public interface BackchannelLogoutStore extends SessionStore {
   /**
-   * Destroys the sessions with {@code criteria.sid()} when it is given, otherwise every session of
-   * {@code criteria.sub()}. Back a persistent store with an index on both.
+   * Destroys the sessions {@link LogoutCriteria#matches} names. {@code criteria.sub()} is the OP
+   * subject ({@link SessionData#sub()}), not the user the BFF's user resolver returned. Back a
+   * persistent store with an index on both.
    *
    * @param criteria what the logout token names
    * @return how many sessions were destroyed

@@ -1,3 +1,9 @@
+## [0.122.0](https://github.com/udibo/oauth2/compare/0.121.4...0.122.0) (2026-12-10)
+
+### Features
+
+* **bff:** match back-channel logout on the OP subject and refuse replayed logout tokens ([#1074](https://github.com/udibo/oauth2/issues/1074)) ([c83049f](https://github.com/udibo/oauth2/commit/c83049f785ee6f4577e2b5c928ab1fd8fc6d6e8c)), closes [#1018](https://github.com/udibo/oauth2/issues/1018) [#1019](https://github.com/udibo/oauth2/issues/1019)
+
 ## [0.121.4](https://github.com/udibo/oauth2/compare/0.121.3...0.121.4) (2026-12-10)
 
 ### Bug Fixes

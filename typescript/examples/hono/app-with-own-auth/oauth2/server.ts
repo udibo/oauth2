@@ -437,12 +437,16 @@ const defaultPolicy = defaultTokenPolicy<{
   client: DemoClient;
   user: DemoUser;
 }>();
+/** The most a client-credentials token may carry. */
+const MACHINE_MAX_SCOPE = "read write";
 const tokenPolicy: TokenPolicy<{ client: DemoClient; user: DemoUser }> = {
   ...defaultPolicy,
   acceptedScope(client, user, scope) {
-    if (!user || !scope)
-      return defaultPolicy.acceptedScope(client, user, scope);
-    const granted = scope.intersection(new Scope(user.maxScope));
+    if (!scope) return defaultPolicy.acceptedScope(client, user, scope);
+    // A machine client acting for itself never gets `admin`.
+    const granted = scope.intersection(
+      new Scope(user ? user.maxScope : MACHINE_MAX_SCOPE),
+    );
     if (granted.toString() === "") return Promise.resolve({ kind: "reject" });
     return Promise.resolve(
       granted.toString() === scope.toString()

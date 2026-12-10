@@ -275,7 +275,11 @@ JSON body:
   clock, an `events` object holding
   `http://schemas.openid.net/event/backchannel-logout`, and no `nonce`. It
   returns the token's `sub` and `sid` strings, and refuses anything else.
-  Replay (`jti`) is left to applications; the scenarios do not test it.
+  `replay: true` gives the receiver an in-memory replay store on the
+  harness clock, so a second token with a spent `jti` is refused.
+- `resolve_user`: an object whose `sub` (a non-empty string) the BFF's user
+  resolver answers as the whole user, `{ "sub": <sub> }`, for every sign-in,
+  as an application that keys sessions by its own user id does.
 
 A field the body leaves out MUST stay at the library's default, so scenarios
 run on what an app gets without configuring it; the harness MUST NOT pick its

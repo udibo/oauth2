@@ -11,6 +11,7 @@ Either way the logout token is never verified.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from datetime import timedelta
@@ -21,6 +22,7 @@ from ada_url import URLSearchParams
 
 from tests._fake_auth_server import signed_jwt
 from udibo.oauth2 import Secret
+from udibo.oauth2._crypto.encoding import encode_base64url
 from udibo.oauth2.asgi import Message, Scope
 from udibo.oauth2.bff import (
     BackchannelLogoutOptions,
@@ -36,6 +38,7 @@ from udibo.oauth2.bff import (
 from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient
 from udibo.oauth2.client.storage import TokenBundle
 from udibo.oauth2.http import Request, Response
+from udibo.oauth2.server.dpop import MemoryDpopReplayStore
 
 from ._bff import (
     AUTHORIZE_URL,
@@ -283,6 +286,11 @@ class TestRpInitiatedLogout:
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 
 
+def _unsigned_logout_token(claims: dict[str, object]) -> str:
+    header_part = encode_base64url(b'{"alg":"RS256"}')
+    return f"{header_part}.{encode_base64url(json.dumps(claims).encode())}.sig"
+
+
 def form(fields: dict[str, str]) -> bytes:
     params = URLSearchParams("")
     for name, value in fields.items():
@@ -343,6 +351,97 @@ class TestBackChannelLogout:
         assert response.status == 200
         assert await store.read(target) is None
         assert await store.read(kept) is not None
+
+    async def test_refuses_a_spent_jti_with_a_replay_store(self, fixture: Fixture) -> None:
+        store = MemorySessionStore(clock=fixture.clock)
+        bff = fixture.make_bff(
+            session_store=store,
+            default_return_to="/",
+            backchannel_logout=BackchannelLogoutOptions(
+                verify_logout_token=_user_1,
+                replay_store=MemoryDpopReplayStore(clock=fixture.clock),
+            ),
+        )
+        exp = int(fixture.clock.now().timestamp()) + 120
+        token = _unsigned_logout_token({"jti": "j-1", "exp": exp})
+        first = await store_session(store, fixture.clock, user={"sub": "user-1"})
+        assert (await self.post(bff, {"logout_token": token})).status == 200
+        assert await store.read(first) is None
+
+        second = await store_session(store, fixture.clock, user={"sub": "user-1"})
+        response = await self.post(bff, {"logout_token": token})
+        assert response.status == 400
+        assert body_json(response) == {
+            "error": "invalid_request",
+            "error_description": "logout_token already used",
+        }
+        assert header(response, "cache-control") == "no-store"
+        assert await store.read(second) is not None
+
+        other = _unsigned_logout_token({"jti": "j-2", "exp": exp})
+        assert (await self.post(bff, {"logout_token": other})).status == 200
+        assert await store.read(second) is None
+
+    @pytest.mark.parametrize(
+        "claims",
+        [
+            {"exp": 4_000_000_000},
+            {"jti": "", "exp": 4_000_000_000},
+            {"jti": 7, "exp": 4_000_000_000},
+            {"jti": "j-1"},
+            {"jti": "j-1", "exp": "soon"},
+            {"jti": "j-1", "exp": True},
+            {"jti": "j-1", "exp": 1e300},
+        ],
+    )
+    async def test_refuses_a_token_without_jti_or_exp_with_a_replay_store(
+        self, fixture: Fixture, claims: dict[str, object]
+    ) -> None:
+        store = MemorySessionStore(clock=fixture.clock)
+        bff = fixture.make_bff(
+            session_store=store,
+            default_return_to="/",
+            backchannel_logout=BackchannelLogoutOptions(
+                verify_logout_token=_user_1,
+                replay_store=MemoryDpopReplayStore(clock=fixture.clock),
+            ),
+        )
+        kept = await store_session(store, fixture.clock, user={"sub": "user-1"})
+        token = _unsigned_logout_token(claims)
+        response = await self.post(bff, {"logout_token": token})
+        assert response.status == 400
+        assert body_json(response)["error_description"] == "invalid logout_token"
+        assert await store.read(kept) is not None
+
+    async def test_refuses_a_malformed_token_with_a_replay_store(self, fixture: Fixture) -> None:
+        store = MemorySessionStore(clock=fixture.clock)
+        bff = fixture.make_bff(
+            session_store=store,
+            default_return_to="/",
+            backchannel_logout=BackchannelLogoutOptions(
+                verify_logout_token=_user_1,
+                replay_store=MemoryDpopReplayStore(clock=fixture.clock),
+            ),
+        )
+        for token in ("tok", "a.!!.c", "a.bm90IGpzb24.c", "a.WzFd.c"):
+            response = await self.post(bff, {"logout_token": token})
+            assert response.status == 400, token
+
+    async def test_accepts_a_replayed_token_without_a_replay_store(self, fixture: Fixture) -> None:
+        bff, _ = self.make_bc_bff(fixture, _user_1)
+        token = _unsigned_logout_token({"jti": "j-1", "exp": 4_000_000_000})
+        for _ in range(2):
+            assert (await self.post(bff, {"logout_token": token})).status == 200
+
+    def test_refuses_a_replay_store_without_spend(self, fixture: Fixture) -> None:
+        with pytest.raises(TypeError, match="replay_store"):
+            fixture.make_bff(
+                session_store=MemorySessionStore(clock=fixture.clock),
+                backchannel_logout=BackchannelLogoutOptions(
+                    verify_logout_token=_user_1,
+                    replay_store=object(),  # type: ignore[arg-type]
+                ),
+            )
 
     async def test_rejects_a_missing_logout_token(self, fixture: Fixture) -> None:
         bff, _ = self.make_bc_bff(fixture, _sub_x)

@@ -84,6 +84,7 @@ const implemented: Record<string, string> = {
   BackchannelLogoutStore: "bff.BackchannelLogoutStore (a SessionStore subinterface: destroyByLogout(LogoutCriteria))",
   RefreshLockStore: "bff.RefreshLockStore (a SessionStore subinterface: withRefreshLock(cookieValue, LockedRefresh))",
   RefreshLease: "bff.RefreshLease",
+  matchesLogout: "bff.LogoutCriteria.matches(SessionData)",
   supportsBackchannelLogout: "bff.SessionStore.supportsBackchannelLogout(store)",
   sessionStoreMaxAgeMs: "bff.SessionStore.maxAgeOf(store) (Optional<Duration>)",
   DEFAULT_SESSION_MAX_AGE_MS: "bff.SessionStore.DEFAULT_SESSION_MAX_AGE (Duration)",

@@ -100,8 +100,13 @@ class SessionData:
             exposing tokens to the browser: the ID token's claims at callback
             time, as the BFF's ``resolve_user`` replaces them when set.
         sid: The OP session id (the ID token's ``sid``), when present.
-            Back-channel logout targets a session by it, falling back to
-            ``user["sub"]`` when the logout token carries no ``sid``.
+            Back-channel logout targets a session by it, falling back to the
+            OP subject when the logout token carries no ``sid`` or the
+            session recorded none.
+        sub: The OP subject (the ID token's ``sub``), kept apart from
+            ``user``, which ``resolve_user`` may replace with the
+            application's own id. Back-channel logout matches on it; a session
+            stored before it existed falls back to ``user["sub"]``.
 
     """
 
@@ -111,6 +116,7 @@ class SessionData:
     refresh_token: Secret | None = None
     user: UserInfoClaims | None = field(default=None, hash=False)
     sid: str | None = None
+    sub: str | None = None
 
     def __post_init__(self) -> None:
         """Refuse times without a UTC offset.
@@ -168,10 +174,33 @@ class BackchannelLogoutStore(Protocol):
     async def destroy_by_logout(self, *, sub: str | None = None, sid: str | None = None) -> int:
         """Destroy every session a validated logout token targets and return how many.
 
-        With ``sid``, only the sessions with that OP session id; otherwise
-        every session for ``sub``. Back a persistent store with an index on both.
+        The sessions :func:`matches_logout` names: with ``sid``, the sessions
+        with that OP session id and the sessions of ``sub`` that recorded no
+        ``sid``; otherwise every session for ``sub``. ``sub`` is the OP
+        subject (:attr:`SessionData.sub`), not the user ``resolve_user``
+        returned. Back a persistent store with an index on both.
         """
         ...
+
+
+def matches_logout(data: SessionData, /, *, sub: str | None = None, sid: str | None = None) -> bool:
+    """Whether a validated logout token's ``sub`` and ``sid`` name a session.
+
+    Its OP session id equals ``sid``, or, when there is no ``sid`` or the
+    session recorded none, its OP subject equals ``sub``. The OP subject is
+    :attr:`SessionData.sub`, falling back to ``user["sub"]`` for a session
+    stored before that field existed. A :class:`BackchannelLogoutStore` that
+    filters in its own query applies the same rule.
+    """
+    if sid is not None and data.sid == sid:
+        return True
+    if sub is None or (sid is not None and data.sid is not None):
+        return False
+    subject = data.sub
+    if subject is None and data.user is not None:
+        user_sub = data.user.get("sub")
+        subject = user_sub if isinstance(user_sub, str) else None
+    return subject == sub
 
 
 def supports_backchannel_logout(store: object, /) -> TypeGuard[BackchannelLogoutStore]:
@@ -452,17 +481,12 @@ class MemorySessionStore:
     async def destroy_by_logout(self, *, sub: str | None = None, sid: str | None = None) -> int:
         """Destroy the sessions a validated logout token targets and return how many.
 
-        With ``sid``, the sessions with that OP session id; otherwise every
-        session for ``sub``.
+        See :func:`matches_logout`.
         """
         doomed = [
             session_id
             for session_id, data in self._sessions.items()
-            if (
-                data.sid == sid
-                if sid is not None
-                else sub is not None and data.user is not None and data.user.get("sub") == sub
-            )
+            if matches_logout(data, sub=sub, sid=sid)
         ]
         for session_id in doomed:
             del self._sessions[session_id]
@@ -484,6 +508,7 @@ class StoredSessionData(TypedDict):
     refresh_token: NotRequired[str]
     user: NotRequired[UserInfoClaims]
     sid: NotRequired[str]
+    sub: NotRequired[str]
 
 
 def stored_session_data(data: SessionData) -> StoredSessionData:
@@ -499,6 +524,8 @@ def stored_session_data(data: SessionData) -> StoredSessionData:
         stored["user"] = data.user
     if data.sid is not None:
         stored["sid"] = data.sid
+    if data.sub is not None:
+        stored["sub"] = data.sub
     return stored
 
 
@@ -549,6 +576,7 @@ def restore_session_data(stored: StoredSessionData) -> SessionData:
             refresh_token=None if refresh_token is None else Secret(refresh_token),
             user=cast("dict[str, Any] | None", user),
             sid=_stored_text(data, "sid"),
+            sub=_stored_text(data, "sub"),
         )
     except TypeError as error:
         raise ValueError(f"stored session holds a placeholder: {error}") from None

@@ -17,6 +17,7 @@ import { FakeTime } from "../../../_test_fake-time.ts";
 import { Hono } from "hono";
 
 import { AuthorizationCodeGrant } from "../../../server/grants/authorization-code.ts";
+import { MemoryDpopReplayStore } from "../../../server/dpop.ts";
 import {
   RefreshTokenGrant,
   type TokenReuseEvent,
@@ -2256,6 +2257,93 @@ describe("HonoBff", () => {
       expect((await store.read(kept)) !== null).toStrictEqual(true);
     });
 
+    it("matches the OP subject, not the user resolveUser returned", async () => {
+      const { bff, store } = makeBcBff(() => ({ sub: "op-1" }));
+      const app = makeApp(bff);
+      const target = await seed(store, { user: { sub: "app-7" }, sub: "op-1" });
+      const kept = await seed(store, { user: { sub: "op-1" }, sub: "op-2" });
+
+      const res = await post(app, { logout_token: "tok" });
+      expect(res.status).toBe(200);
+      await res.body?.cancel();
+      expect(await store.read(target)).toBe(null);
+      expect((await store.read(kept)) !== null).toStrictEqual(true);
+    });
+
+    it("ends a session that recorded no sid by the logout_token's sub", async () => {
+      const { bff, store } = makeBcBff(() => ({ sub: "op-1", sid: "S1" }));
+      const app = makeApp(bff);
+      const target = await seed(store, { sub: "op-1" });
+      const otherSid = await seed(store, { sub: "op-1", sid: "S2" });
+
+      const res = await post(app, { logout_token: "tok" });
+      expect(res.status).toBe(200);
+      await res.body?.cancel();
+      expect(await store.read(target)).toBe(null);
+      expect((await store.read(otherSid)) !== null).toStrictEqual(true);
+    });
+
+    it("refuses a replayed logout_token when a replay store is set", async () => {
+      const store = new MemorySessionStore();
+      const replayStore = new MemoryDpopReplayStore();
+      const spend = vi.spyOn(replayStore, "spend");
+      const app = makeApp(
+        new HonoBff({
+          ...memoryStores(),
+          client: fixture.oauthClient,
+          cookie: { secure: false },
+          defaultReturnTo: "/",
+          csrf: { enabled: false },
+          sessionStore: store,
+          backchannelLogout: {
+            verifyLogoutToken: () => ({ sub: "op-1" }),
+            replayStore,
+          },
+        }),
+      );
+      const exp = Math.floor(Date.now() / 1000) + 120;
+      const token = signTestIdToken({ jti: "j-1", exp, sub: "op-1" });
+      const first = await seed(store, { sub: "op-1" });
+
+      const res = await post(app, { logout_token: token });
+      expect(res.status).toBe(200);
+      await res.body?.cancel();
+      expect(await store.read(first)).toBe(null);
+      expect(spend).toHaveBeenCalledWith(
+        "logout-token:j-1",
+        new Date(exp * 1000),
+      );
+
+      const second = await seed(store, { sub: "op-1" });
+      const replayed = await post(app, { logout_token: token });
+      expect(replayed.status).toBe(400);
+      expect(replayed.headers.get("cache-control")).toBe("no-store");
+      expect(await replayed.json()).toStrictEqual({
+        error: "invalid_request",
+        error_description: "logout_token already used",
+      });
+      expect((await store.read(second)) !== null).toStrictEqual(true);
+
+      const unsigned = (claims: Record<string, unknown>) =>
+        `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+      for (const logoutToken of [
+        signTestIdToken({ sub: "op-1", exp }),
+        signTestIdToken({ sub: "op-1", jti: "", exp }),
+        unsigned({ jti: "j-2" }),
+        unsigned({ jti: "j-2", exp: "soon" }),
+        unsigned({ jti: "j-2", exp: 1e300 }),
+        "tok",
+      ]) {
+        const refused = await post(app, { logout_token: logoutToken });
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toStrictEqual({
+          error: "invalid_request",
+          error_description: "invalid logout_token",
+        });
+      }
+      expect((await store.read(second)) !== null).toStrictEqual(true);
+    });
+
     it("rejects a missing logout_token (400)", async () => {
       const { bff } = makeBcBff(() => ({ sub: "x" }));
       const res = await post(makeApp(bff), {});
@@ -3527,6 +3615,20 @@ describe("HonoBff", () => {
       expect(body.error_description).toContain(description);
       expect(cookieValue(res, "oauth2_session")).toBe(undefined);
     }
+
+    it("records the ID token's sub and sid apart from the resolved user", async () => {
+      const store = new MemorySessionStore();
+      const res = await finishSignIn(
+        idTokenBff(idTokenWith({ sid: "op-session-1" }), {
+          sessionStore: store,
+          resolveUser: () => ({ sub: "app-7" }),
+        }),
+      );
+      const data = await store.read(cookieValue(res, "oauth2_session")!);
+      expect(data?.user).toStrictEqual({ sub: "app-7" });
+      expect(data?.sub).toBe(testUser.id);
+      expect(data?.sid).toBe("op-session-1");
+    });
 
     it("opens a session when auth_time is within max_age", async () => {
       const res = await finishSignIn(

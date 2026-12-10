@@ -259,14 +259,19 @@ rules:
       With OIDC Back-Channel Logout configured, POST to the backchannel path
       reads logout_token from an application/x-www-form-urlencoded body and
       passes it to the application's verifier. A verified token with a sid
-      ends only the sessions whose ID token carried that sid; one with only
-      a sub ends every session of that subject. Success is 200 with
+      ends the sessions whose ID token carried that sid, and the sessions of
+      its sub whose ID token carried no sid; one with only a sub ends every
+      session of that subject. The subject is the ID token's sub recorded at
+      sign-in, never the user a user resolver returned. Success is 200 with
       Cache-Control no-store.
     checked_by:
       - bff.backchannel.sid-ends-session
       - bff.backchannel.sid-before-sub
       - bff.backchannel.sub-ends-every-session
       - bff.backchannel.other-subject-untouched
+      - bff.backchannel.op-subject-not-resolved-user
+      - bff.backchannel.resolved-user-is-not-the-op-subject
+      - bff.backchannel.session-without-sid-matches-sub
       - bff.backchannel.body-under-cap
   - id: backchannel-refusals
     rule: >-
@@ -275,8 +280,11 @@ rules:
       configured cap (checked before the verifier runs), when the body is not
       a form or has no logout_token, when the verifier refuses the token, or
       when the verified token names neither sub nor sid (OIDC Back-Channel
-      Logout 1.0 §2.8).
+      Logout 1.0 §2.8). With a replay store configured, it also refuses a
+      token whose jti it already spent, or one without a jti or a numeric
+      exp (§2.6).
     checked_by:
+      - bff.backchannel.replayed-jti-refused
       - bff.backchannel.body-cap
       - bff.backchannel.form-only
       - bff.backchannel.missing-token

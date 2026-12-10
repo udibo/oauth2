@@ -218,6 +218,8 @@ The authorization server asks you who is signed in through `AuthorizationCodeGra
 
 ## Slow down guessing
 
+None of these is on by default: without `SignInLimiter` (or `RateLimiter`) and `Lockout`, the service puts no limit on password guesses. Configure both before sign-in is reachable from the internet.
+
 - `SignInLimiter` (or `RateLimiter` for every flow) counts attempts per identifier: ten per fifteen minutes by default. Use a `RateLimitStore` that every instance shares when you run more than one.
 - `Lockout` takes an `identity.AccountLockout` over a `LockoutStore`. It locks an account after ten failures by default, and `RequestAccountUnlock` mails the owner a link to unlock it early.
 - `LogOnly` records throttling and lockout decisions without enforcing them, so you can tune limits against real traffic first.

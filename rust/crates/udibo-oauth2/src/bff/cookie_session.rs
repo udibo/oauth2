@@ -311,6 +311,9 @@ pub(crate) fn session_to_json(data: &SessionData) -> Value {
     if let Some(sid) = &data.sid {
         session.insert("sid".into(), sid.as_str().into());
     }
+    if let Some(sub) = &data.sub {
+        session.insert("sub".into(), sub.as_str().into());
+    }
     session.insert("createdAt".into(), epoch_ms(data.created_at));
     session.insert("updatedAt".into(), epoch_ms(data.updated_at));
     Value::Object(session)
@@ -348,6 +351,7 @@ pub(crate) fn session_from_json(value: &Value) -> Option<SessionData> {
         Some(_) => return None,
     };
     data.sid = optional_string(session, "sid")?;
+    data.sub = optional_string(session, "sub")?;
     Some(data)
 }
 

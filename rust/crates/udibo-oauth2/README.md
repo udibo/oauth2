@@ -9,7 +9,7 @@ Each role is a feature, so an app compiles only what it uses:
 | `resource` | `ResourceServer`, JWKS and introspection token readers, DPoP checks |
 | `authorization` | `AuthorizationServer`, grants, signing keys, ID tokens |
 | `client` | `DirectClient`, token storage, discovery, the permission check client |
-| `bff` | `Bff`: server-held sessions over the client |
+| `bff` | `Bff`: server-held sessions over the client; turns on `resource` |
 | `reqwest` | `ReqwestHttpClient`, an HTTP client over reqwest and rustls |
 | `public-suffix` | Public Suffix List checks for wildcard redirect registration |
 
