@@ -87,11 +87,7 @@ import org.jspecify.annotations.Nullable;
  * authenticates, and there is no consent step. Serve {@link #handle} on the origin passed as the
  * issuer, or hand {@link #transport()} to the client under test.
  *
- * <pre>{@code
- * FakeTenant tenant = FakeTenant.builder("https://tenant.test").build();
- * tenant.addUser(FakeTenantUser.builder("user-1", "ada").build());
- * tenant.signInAs("user-1");
- * }</pre>
+ * {@snippet class="com.udibo.oauth2.testing.snippets.TestingSnippets" region="fake-tenant"}
  *
  * <p>The port of TypeScript's {@code createFakeTenant}. Requests are answered one at a time, so a
  * test may call it from several threads.

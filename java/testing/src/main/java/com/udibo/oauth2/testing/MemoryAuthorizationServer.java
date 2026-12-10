@@ -42,20 +42,8 @@ import org.jspecify.annotations.Nullable;
  * same code production runs, dispatched in-process: hand {@link #transport()} to a {@code
  * DirectClient} built for this server's issuer, and drive the browser leg with {@link #authorize}.
  *
- * <pre>{@code
- * MemoryAuthorizationServer<App, Person> oauth =
- *     MemoryAuthorizationServer.<App, Person>builder()
- *         .issuer("https://as.test")
- *         .client(new App("m2m", Set.of(GrantType.Standard.CLIENT_CREDENTIALS)), Secret.of("s"), null)
- *         .build();
- * DirectClient client =
- *     DirectClient.builder("m2m")
- *         .issuer("https://as.test")
- *         .clientSecret(Secret.of("s"))
- *         .transport(oauth.transport())
- *         .build();
- * ClientToken token = client.clientCredentialsToken(null);
- * }</pre>
+ * {@snippet
+ *  class="com.udibo.oauth2.testing.snippets.TestingSnippets" region="memory-authorization-server"}
  *
  * <p>The port of TypeScript's {@code createMemoryAuthorizationServer}. Endpoints default to {@code
  * <issuer>/oauth2/token}, {@code /oauth2/authorize}, {@code /oauth2/revoke}, {@code

@@ -8,10 +8,7 @@ import java.util.Objects;
 /**
  * The Apple developer key material a Sign in with Apple client secret is signed with.
  *
- * <pre>{@code
- * AppleClientSecretOptions keys =
- *     AppleClientSecretOptions.builder(teamId, keyId, "com.example.web", Secret.of(p8Pem)).build();
- * }</pre>
+ * {@snippet class="com.udibo.oauth2.identity.snippets.IdentitySnippets" region="apple-keys"}
  */
 public final class AppleClientSecretOptions {
   private final String teamId;

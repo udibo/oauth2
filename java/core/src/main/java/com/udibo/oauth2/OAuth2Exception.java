@@ -19,11 +19,7 @@ import org.jspecify.annotations.Nullable;
  * public {@code error_description} only when the error is exposed, which by default it is below
  * 500, so a {@code server_error} never shows its message.
  *
- * {@snippet :
- * throw OAuth2Exception.builder(ErrorCode.Standard.INVALID_GRANT)
- *     .description("The authorization code has expired.")
- *     .build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="oauth2-exception"}
  *
  * <p>Code the application writes (stores, hooks, policies) throws any exception; the library
  * converts it at the endpoint boundary with {@link #from(Throwable)}, which looks only at the

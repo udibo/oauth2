@@ -11,14 +11,7 @@ import org.jspecify.annotations.Nullable;
  * check when a client is created or its settings change, so a choice such as ML-DSA-65 ID tokens is
  * refused at configuration time instead of failing every sign-in.
  *
- * {@snippet :
- * ClientTokenSizes sizes =
- *     ClientTokenSizes.check(
- *         client,
- *         ClientTokenSizes.Options.builder(signingKeys, "https://auth.example.com")
- *             .idTokenClaims(Map.of("name", "Ada Lovelace", "email", "ada@example.com"))
- *             .build());
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ClientTokenSizesSnippets" region="check"}
  *
  * @param idToken the client's ID token, or {@code null} when the check skipped it
  * @param accessToken the client's JWT access token, or {@code null} when it gets opaque tokens

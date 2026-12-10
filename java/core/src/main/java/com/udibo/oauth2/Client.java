@@ -15,15 +15,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Client ids and user ids are a token's {@code sub}, so the application allocates them from
  * disjoint namespaces; {@link #subject(Client, User)} refuses a user id equal to its client's id.
  *
- * {@snippet :
- * record App(String id, Set<GrantType> grants, List<String> redirectUris) implements Client {}
- *
- * Client client =
- *     new App(
- *         "app",
- *         Set.of(GrantType.Standard.AUTHORIZATION_CODE, GrantType.Standard.REFRESH_TOKEN),
- *         List.of("https://app.example.com/callback"));
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="client"}
  */
 public interface Client {
   /**

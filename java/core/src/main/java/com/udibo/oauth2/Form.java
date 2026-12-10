@@ -14,10 +14,7 @@ import org.jspecify.annotations.Nullable;
  * pairs in order, decoded as {@code spec/text.yaml}'s {@code formDecode} rule says. The token
  * endpoint parses a request's body once, and grants read their parameters from it.
  *
- * {@snippet :
- * Form body = Form.parse("grant_type=client_credentials&scope=read");
- * String grantType = body.first("grant_type"); // "client_credentials"
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="form"}
  */
 public final class Form {
   /** A body with no parameters. */

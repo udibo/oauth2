@@ -43,14 +43,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Sealed cookies open in every port: the sealed JSON is {@code {issuedAt, data}} with camelCase
  * members and epoch-millisecond times ({@code conformance/vectors/bff-session-cookie.json}).
  *
- * {@snippet :
- * SessionStore store =
- *     EncryptedCookieSessionStore.builder(Secret.of(System.getenv("SESSION_SECRET")))
- *         .previousSecret(Secret.of(System.getenv("SESSION_SECRET_OLD")))
- *         .keyContext("https://app.example")
- *         .maxAge(Duration.ofDays(7))
- *         .build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.SessionStoreSnippets" region="encrypted-cookie"}
  */
 public final class EncryptedCookieSessionStore implements BoundedSessionStore {
   private final List<SealKey> keys;

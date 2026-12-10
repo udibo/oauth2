@@ -13,9 +13,7 @@ import org.jspecify.annotations.Nullable;
  * device polls the token endpoint with the device code until the request is approved, denied or
  * expired. It issues refresh tokens by default.
  *
- * {@snippet :
- * DeviceAuthorizationGrant<App, Person> grant = DeviceAuthorizationGrant.<App, Person>builder().build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="device"}
  *
  * @param <C> the application's client type
  * @param <U> the application's user type

@@ -14,10 +14,7 @@ import javax.crypto.spec.SecretKeySpec;
  * <p>Use a different label for each purpose, so a value sealed for one cannot be opened as another.
  * {@link #toString()} never shows key material.
  *
- * {@snippet :
- * SealKey key = SealKey.derive(Secret.of(System.getenv("SESSION_SECRET")), "myapp:session:v1");
- * String sealed = Seal.seal(key, "hello".getBytes(StandardCharsets.UTF_8));
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.CryptoSnippets" region="seal-key"}
  */
 public final class SealKey {
   private final SecretKeySpec key;
