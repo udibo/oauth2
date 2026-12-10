@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.15.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.2) (2026-12-10)
+
+### Bug fixes
+
+- ignore resource at /authorize without resource indicators (#1014) (b02da3ef)
+
 ## [v0.15.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.1) (2026-12-09)
 
 ### Bug fixes
