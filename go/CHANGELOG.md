@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.15.8](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.8) (2026-12-10)
+
+### Bug fixes
+
+- never match a redirect host with an invalid punycode label (#1057) (f2e8d535)
+
+## [v0.15.7](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.7) (2026-12-10)
+
+### Bug fixes
+
+- keep proxied Locations same-origin and responses private (#1052) (40b9ee2a)
+
 ## [v0.15.6](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.6) (2026-12-10)
 
 ### Bug fixes

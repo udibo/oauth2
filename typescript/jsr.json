@@ -1,6 +1,6 @@
 {
   "name": "@udibo/oauth2",
-  "version": "0.121.3",
+  "version": "0.121.4",
   "exports": {
     "./server": "./src/server/mod.ts",
     "./server/authorization": "./src/server/authorization-server.ts",

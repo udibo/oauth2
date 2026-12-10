@@ -8,7 +8,9 @@ repositories {
 }
 
 dependencies {
-    implementation("com.udibo:udibo-oauth2:" + providers.gradleProperty("oauth2Version").getOrElse("0.1.0-SNAPSHOT"))
+    // The BOM sets the version, as an application would use it.
+    implementation(platform("com.udibo:udibo-oauth2-bom:" + providers.gradleProperty("oauth2Version").getOrElse("0.1.0-SNAPSHOT")))
+    implementation("com.udibo:udibo-oauth2")
 }
 
 tasks.withType<JavaCompile>().configureEach { options.release = 21 }

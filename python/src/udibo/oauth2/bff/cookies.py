@@ -139,7 +139,7 @@ class CookieJar:
             if cookie_name != name or _RELAXED_NAME.fullmatch(cookie_name) is None:
                 continue
             value = _trim(pair[equals + 1 :])
-            if value.startswith('"') and value.endswith('"'):
+            if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
                 value = value[1:-1]
             if _VALUE.fullmatch(value) is not None:
                 return _percent_decode(value)

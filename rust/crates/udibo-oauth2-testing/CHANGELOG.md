@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.2.0...udibo-oauth2-testing-v0.2.1) - 2026-12-10
+
+### Fixed
+
+- *(bff)* keep proxied Locations same-origin and responses private ([#1052](https://github.com/udibo/oauth2/pull/1052))
+
 ## [0.2.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.1.1...udibo-oauth2-testing-v0.2.0) - 2026-12-10
 
 ### Added

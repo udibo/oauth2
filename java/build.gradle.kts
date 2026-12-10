@@ -22,9 +22,67 @@ val published =
         "cli" to "udibo-oauth2-cli",
     )
 
+// The BOM: a java-platform that pins every published artifact to one version.
+val bom = "bom" to "udibo-oauth2-bom"
+
+// Publishes a project as `artifact` with the POM Central requires (name, description, URL,
+// license, developers, SCM) to the local staging repository, signed when a release workflow
+// supplies a key. `component` is "java" for a library and "javaPlatform" for the BOM.
+fun Project.udiboPublishing(artifact: String, component: String) {
+    apply(plugin = "maven-publish")
+    apply(plugin = "signing")
+    val publishing = extensions.getByType<PublishingExtension>()
+    publishing.publications.create<MavenPublication>("maven") {
+        artifactId = artifact
+        from(components[component])
+        pom {
+            this.name = artifact
+            description = provider { project.description }
+            url = "https://github.com/udibo/oauth2"
+            licenses {
+                license {
+                    this.name = "MIT"
+                    url = "https://github.com/udibo/oauth2/blob/main/LICENSE"
+                }
+            }
+            developers {
+                developer {
+                    id = "udibo"
+                    this.name = "Udibo"
+                    url = "https://udibo.com"
+                }
+            }
+            scm {
+                url = "https://github.com/udibo/oauth2"
+                connection = "scm:git:https://github.com/udibo/oauth2.git"
+                developerConnection = "scm:git:ssh://git@github.com/udibo/oauth2.git"
+            }
+            issueManagement {
+                system = "GitHub"
+                url = "https://github.com/udibo/oauth2/issues"
+            }
+        }
+    }
+    // A local Maven layout shared by every artifact: the clean-consumer build reads it, and the
+    // java-release workflow zips it for the Central Publisher Portal.
+    publishing.repositories.maven {
+        this.name = "staging"
+        url = uri(rootProject.layout.buildDirectory.dir("staging-deploy"))
+    }
+    // Signing runs only when a release workflow supplies a key; local and CI builds are unsigned.
+    val key = providers.environmentVariable("JAVA_SIGNING_KEY").orNull
+    if (key != null) {
+        extensions.configure<SigningExtension> {
+            useInMemoryPgpKeys(key, providers.environmentVariable("JAVA_SIGNING_PASSWORD").orNull)
+            sign(publishing.publications["maven"])
+        }
+    }
+}
+
 allprojects {
     group = "com.udibo"
-    version = "0.1.0-SNAPSHOT"
+    // A release build passes -PreleaseVersion=x.y.z (the java-release workflow reads it from the tag).
+    version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0-SNAPSHOT")
     repositories { mavenCentral() }
     dependencyLocking { lockAllConfigurations() }
 }
@@ -39,7 +97,14 @@ spotless {
     }
 }
 
+project(":bom") {
+    apply(plugin = "java-platform")
+    udiboPublishing(bom.second, "javaPlatform")
+    dependencyLocking { lockAllConfigurations() }
+}
+
 subprojects {
+    if (name == bom.first) return@subprojects
     apply(plugin = "java-library")
     apply(plugin = "jacoco")
     apply(plugin = "net.ltgt.errorprone")
@@ -48,59 +113,12 @@ subprojects {
     fun lib(name: String) = libs.findLibrary(name).get()
 
     published[name]?.let { artifact ->
-        apply(plugin = "maven-publish")
-        apply(plugin = "signing")
         extensions.configure<BasePluginExtension> { archivesName = artifact }
         extensions.configure<JavaPluginExtension> {
             withSourcesJar()
             withJavadocJar()
         }
-        val publishing = extensions.getByType<PublishingExtension>()
-        publishing.publications.create<MavenPublication>("maven") {
-            artifactId = artifact
-            from(components["java"])
-            pom {
-                this.name = artifact
-                description = provider { project.description }
-                url = "https://github.com/udibo/oauth2"
-                licenses {
-                    license {
-                        this.name = "MIT"
-                        url = "https://github.com/udibo/oauth2/blob/main/LICENSE"
-                    }
-                }
-                developers {
-                    developer {
-                        id = "udibo"
-                        this.name = "Udibo"
-                        url = "https://udibo.com"
-                    }
-                }
-                scm {
-                    url = "https://github.com/udibo/oauth2"
-                    connection = "scm:git:https://github.com/udibo/oauth2.git"
-                    developerConnection = "scm:git:ssh://git@github.com/udibo/oauth2.git"
-                }
-                issueManagement {
-                    system = "GitHub"
-                    url = "https://github.com/udibo/oauth2/issues"
-                }
-            }
-        }
-        // A local Maven layout shared by every artifact: the clean-consumer build reads it, and
-        // a release workflow would zip it for the Central Publisher Portal. Nothing uploads.
-        publishing.repositories.maven {
-            this.name = "staging"
-            url = uri(rootProject.layout.buildDirectory.dir("staging-deploy"))
-        }
-        // Signing runs only when a release workflow supplies a key; local and CI builds are unsigned.
-        val key = providers.environmentVariable("JAVA_SIGNING_KEY").orNull
-        if (key != null) {
-            extensions.configure<SigningExtension> {
-                useInMemoryPgpKeys(key, providers.environmentVariable("JAVA_SIGNING_PASSWORD").orNull)
-                sign(publishing.publications["maven"])
-            }
-        }
+        udiboPublishing(artifact, "java")
     }
 
     dependencies {
