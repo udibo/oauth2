@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.4.0...udibo-oauth2-v0.5.0) - 2026-12-10
+
+### Fixed
+
+- *(server)* [**breaking**] a loopback redirect URI matches only as written ([#1064](https://github.com/udibo/oauth2/pull/1064))
+
 ## [0.4.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.3.0...udibo-oauth2-v0.4.0) - 2026-12-10
 
 ### Fixed
