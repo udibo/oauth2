@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.15.6](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.6) (2026-12-10)
+
+### Bug fixes
+
+- ignore resource on grants that do not read it (#1051) (0ee7bc4a)
+
 ## [v0.15.5](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.5) (2026-12-10)
 
 ### Bug fixes
