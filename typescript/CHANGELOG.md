@@ -1,3 +1,14 @@
+## [0.121.4](https://github.com/udibo/oauth2/compare/0.121.3...0.121.4) (2026-12-10)
+
+### Bug Fixes
+
+* **client:** an expires_in of 0 means the token has expired ([#1053](https://github.com/udibo/oauth2/issues/1053)) ([dfedb70](https://github.com/udibo/oauth2/commit/dfedb70e569788be427c2983c558356e8f4baf20))
+* **bff:** keep proxied Locations same-origin and responses private ([#1052](https://github.com/udibo/oauth2/issues/1052)) ([40b9ee2](https://github.com/udibo/oauth2/commit/40b9ee2aff1c0c5bcc6bb560b8ffcc1fcb74e180)), closes [#1025](https://github.com/udibo/oauth2/issues/1025) [#1025](https://github.com/udibo/oauth2/issues/1025)
+* **server:** never match a redirect host with an invalid punycode label ([#1057](https://github.com/udibo/oauth2/issues/1057)) ([f2e8d53](https://github.com/udibo/oauth2/commit/f2e8d535d9c046c4831257b6e37e058757143a58)), closes [#1029](https://github.com/udibo/oauth2/issues/1029) [#1029](https://github.com/udibo/oauth2/issues/1029)
+* **identity:** refuse an unknown protectionMode and out-of-range limits ([#1050](https://github.com/udibo/oauth2/issues/1050)) ([d9921ba](https://github.com/udibo/oauth2/commit/d9921ba6c64e7d845931d055028beacbeb037d97)), closes [#692](https://github.com/udibo/oauth2/issues/692)
+* **client:** refuse token responses with misshapen members ([#1047](https://github.com/udibo/oauth2/issues/1047)) ([8fa9e69](https://github.com/udibo/oauth2/commit/8fa9e691326f2999dabfffc1ff339b88f2abb9db)), closes [#1034](https://github.com/udibo/oauth2/issues/1034) [#1034](https://github.com/udibo/oauth2/issues/1034)
+* **bff:** treat a lone quote as a malformed cookie value ([#1065](https://github.com/udibo/oauth2/issues/1065)) ([8d832d0](https://github.com/udibo/oauth2/commit/8d832d0d0f751234408d85c1fd430e4546c9953c)), closes [#1030](https://github.com/udibo/oauth2/issues/1030) [#1052](https://github.com/udibo/oauth2/issues/1052) [#1030](https://github.com/udibo/oauth2/issues/1030)
+
 ## [0.121.3](https://github.com/udibo/oauth2/compare/0.121.2...0.121.3) (2026-12-10)
 
 ### Bug Fixes
