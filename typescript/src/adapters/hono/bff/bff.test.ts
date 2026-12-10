@@ -2326,16 +2326,14 @@ describe("HonoBff", () => {
 
       const unsigned = (claims: Record<string, unknown>) =>
         `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
-      for (
-        const logoutToken of [
-          signTestIdToken({ sub: "op-1", exp }),
-          signTestIdToken({ sub: "op-1", jti: "", exp }),
-          unsigned({ jti: "j-2" }),
-          unsigned({ jti: "j-2", exp: "soon" }),
-          unsigned({ jti: "j-2", exp: 1e300 }),
-          "tok",
-        ]
-      ) {
+      for (const logoutToken of [
+        signTestIdToken({ sub: "op-1", exp }),
+        signTestIdToken({ sub: "op-1", jti: "", exp }),
+        unsigned({ jti: "j-2" }),
+        unsigned({ jti: "j-2", exp: "soon" }),
+        unsigned({ jti: "j-2", exp: 1e300 }),
+        "tok",
+      ]) {
         const refused = await post(app, { logout_token: logoutToken });
         expect(refused.status).toBe(400);
         expect(await refused.json()).toStrictEqual({

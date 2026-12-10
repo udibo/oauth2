@@ -2452,12 +2452,14 @@ export class HonoBff {
     const { jti, exp } = claims;
     const expiresAt = typeof exp === "number" ? new Date(exp * 1000) : null;
     if (
-      typeof jti !== "string" || jti === "" || !expiresAt ||
+      typeof jti !== "string" ||
+      jti === "" ||
+      !expiresAt ||
       Number.isNaN(expiresAt.getTime())
     ) {
       return "invalid logout_token";
     }
-    return await replayStore.spend(`logout-token:${jti}`, expiresAt)
+    return (await replayStore.spend(`logout-token:${jti}`, expiresAt))
       ? undefined
       : "logout_token already used";
   }
