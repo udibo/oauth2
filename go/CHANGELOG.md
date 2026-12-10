@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.18.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.0) (2026-12-10)
+
+### Breaking changes
+
+- a loopback redirect URI matches only as written (#1064) (805b4b0e)
+
 ## [v0.17.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.17.0) (2026-12-10)
 
 ### Breaking changes
