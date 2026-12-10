@@ -20,6 +20,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -819,7 +820,8 @@ public final class DirectClient {
             .algorithms(idTokenAlgorithms)
             .types(List.of("jwt"))
             .acceptUntyped(true)
-            .clockSkew(Duration.ZERO)
+            // verifyIdToken checks exp again with no skew; a token response gets the tolerance.
+            .clockSkew(ID_TOKEN_CLOCK_TOLERANCE)
             .clock(clock)
             .fetchTimeout(requestTimeout)
             .transport(transport)
@@ -1172,7 +1174,7 @@ public final class DirectClient {
     form.put("code", code);
     form.put("redirect_uri", redirectUri);
     form.put("code_verifier", verifier.expose());
-    return issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES), origin);
+    return issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES), origin, null);
   }
 
   private static final java.util.Set<String> RESPONSE_PARAMS =
@@ -1367,36 +1369,83 @@ public final class DirectClient {
   }
 
   /**
-   * Checks an ID token from the token endpoint (OpenID Connect Core 1.0 section 3.1.3.7, the checks
-   * that need no signature, since TLS to the configured endpoint authenticates it): a compact JWS
-   * whose {@code iss} is the issuer, whose {@code aud} names this client and whose {@code exp} has
-   * not passed. Signature verification, needed before the claims identify a user, lands with the
-   * JWT access token reader.
+   * {@code id_token_clock_tolerance} in spec/defaults.yaml: leeway on a token response's ID token.
    */
-  private boolean validIssuedIdToken(String raw, @Nullable String origin) {
-    String[] parts = raw.split("\\.", -1);
-    if (issuer == null || parts.length != 3 || raw.indexOf('\r') >= 0 || raw.indexOf('\n') >= 0) {
+  static final Duration ID_TOKEN_CLOCK_TOLERANCE = Duration.ofMinutes(2);
+
+  /**
+   * Verifies an ID token from the token endpoint as TypeScript's client does (OpenID Connect Core
+   * 1.0 section 3.1.3.7): signed by one of the issuer's keys ({@code jwks_uri}, configured or
+   * discovered) with an allowed algorithm; {@code iss} the issuer (or the issuer at {@code
+   * origin}); this client among the audiences, with {@code azp} naming it when there are several
+   * audiences or an {@code azp}; {@code exp} not passed and {@code iat} and {@code nbf} not ahead,
+   * each within {@link #ID_TOKEN_CLOCK_TOLERANCE}; and on a refresh the {@code iss} and {@code sub}
+   * of {@code original} (section 12.2). The nonce is the callback's to check, against its own
+   * record.
+   */
+  private boolean verifiedIssuedIdToken(
+      String raw, @Nullable String origin, @Nullable Secret original) throws InterruptedException {
+    if (issuer == null) {
       return false;
     }
     Map<String, @Nullable Object> claims;
     try {
-      claims = Json.parseObject(com.udibo.oauth2.internal.Base64Url.decodeStrict(parts[1]));
-    } catch (IllegalArgumentException e) {
+      claims = idKeyReader().verifyJwt(raw);
+    } catch (UpstreamOAuth2Exception e) {
+      throw e;
+    } catch (OAuth2Exception e) {
+      throw new UpstreamOAuth2Exception(e.code(), e.description(), null, e);
+    }
+    if (claims == null
+        || !(claims.get("iss") instanceof String iss && acceptedIssuer(iss, origin))) {
       return false;
     }
     Object aud = claims.get("aud");
-    boolean audience =
-        aud instanceof String one
-            ? one.equals(clientId)
-            : aud instanceof List<?> many && many.contains(clientId);
-    Presence<Object> exp =
-        claims.containsKey("exp")
-            ? (claims.get("exp") == null ? Presence.ofNull() : Presence.of(claims.get("exp")))
-            : Presence.absent();
-    return claims.get("iss") instanceof String iss
-        && acceptedIssuer(iss, origin)
-        && audience
-        && !Expiry.isJwtExpired(exp, true, clock.instant(), Duration.ZERO);
+    int audiences;
+    if (aud instanceof String one) {
+      if (!one.equals(clientId)) {
+        return false;
+      }
+      audiences = 1;
+    } else if (aud instanceof List<?> many && many.contains(clientId)) {
+      audiences = many.size();
+    } else {
+      return false;
+    }
+    if ((audiences > 1 || claims.containsKey("azp")) && !clientId.equals(claims.get("azp"))) {
+      return false;
+    }
+    // The key check passes a token with no exp; an ID token must carry one.
+    if (!(claims.get("exp") instanceof Number) || !claims.containsKey("iat")) {
+      return false;
+    }
+    long latest = clock.instant().getEpochSecond() + ID_TOKEN_CLOCK_TOLERANCE.toSeconds();
+    for (String name : List.of("iat", "nbf")) {
+      if (claims.containsKey(name)
+          && !(claims.get(name) instanceof Number time && time.doubleValue() <= latest)) {
+        return false;
+      }
+    }
+    if (original != null) {
+      Map<String, @Nullable Object> held = unverifiedClaims(original.expose());
+      return held != null
+          && Objects.equals(held.get("iss"), claims.get("iss"))
+          && Objects.equals(held.get("sub"), claims.get("sub"));
+    }
+    return true;
+  }
+
+  /** The payload of a compact JWS this client already accepted, or {@code null}. */
+  private static @Nullable Map<String, @Nullable Object> unverifiedClaims(String compact) {
+    String[] parts = compact.split("\\.", -1);
+    if (parts.length != 3) {
+      return null;
+    }
+    try {
+      return Json.parseObject(com.udibo.oauth2.internal.Base64Url.decodeStrict(parts[1]));
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   /** Default cap on a protected resource's response body, 1 MiB. */
@@ -1623,6 +1672,31 @@ public final class DirectClient {
   public ClientToken refresh(
       Secret refreshToken, @Nullable Scope scope, VerifyIssuerOptions options)
       throws InterruptedException {
+    return refresh(refreshToken, scope, options, null);
+  }
+
+  /**
+   * Refreshes as {@link #refresh(Secret, Scope, VerifyIssuerOptions)} does, checking a returned ID
+   * token against the session's: it must keep {@code idToken}'s {@code iss} and {@code sub} (OpenID
+   * Connect Core 1.0 section 12.2), or the refresh is refused.
+   *
+   * @param refreshToken the refresh token
+   * @param scope a narrower scope to request, or {@code null}
+   * @param options the origin the session signed in at
+   * @param idToken the session's current ID token, or {@code null} when it holds none
+   * @return the new tokens; the old refresh token is kept when the response has none
+   * @throws IllegalArgumentException when the refresh token is empty or the origin is not a safe
+   *     origin
+   * @throws UpstreamOAuth2Exception when the exchange fails or the new ID token names another
+   *     issuer or subject
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public ClientToken refresh(
+      Secret refreshToken,
+      @Nullable Scope scope,
+      VerifyIssuerOptions options,
+      @Nullable Secret idToken)
+      throws InterruptedException {
     String origin = options.origin() == null ? null : checkedOrigin(options.origin());
     if (refreshToken.isEmpty()) {
       throw new IllegalArgumentException("a refresh token is required");
@@ -1634,7 +1708,10 @@ public final class DirectClient {
       form.put("scope", scope.toString());
     }
     ClientToken token =
-        issuedToken(request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES), origin);
+        issuedToken(
+            request(endpoint("token_endpoint"), form, MAX_RESPONSE_BYTES),
+            origin,
+            idToken == null || idToken.isEmpty() ? null : idToken);
     if (token.refreshToken() != null) {
       return token;
     }
@@ -1800,11 +1877,19 @@ public final class DirectClient {
   }
 
   /** Validates a successful token response (RFC 6749 section 5.1). */
-  ClientToken issuedToken(Map<String, @Nullable Object> fields) {
-    return issuedToken(fields, null);
+  ClientToken issuedToken(Map<String, @Nullable Object> fields) throws InterruptedException {
+    return issuedToken(fields, null, null);
   }
 
-  private ClientToken issuedToken(Map<String, @Nullable Object> fields, @Nullable String origin) {
+  /**
+   * Validates a successful token response (RFC 6749 section 5.1). An ID token in it must verify
+   * against the issuer's keys and pass the OpenID Connect Core 1.0 section 3.1.3.7 claim checks; on
+   * a refresh, {@code original} is the session's ID token, whose {@code iss} and {@code sub} the
+   * new one must keep (section 12.2).
+   */
+  private ClientToken issuedToken(
+      Map<String, @Nullable Object> fields, @Nullable String origin, @Nullable Secret original)
+      throws InterruptedException {
     if (fields.containsKey("error")) {
       throw serverError("the token response reports an error alongside success", null);
     }
@@ -1819,7 +1904,7 @@ public final class DirectClient {
     Secret idToken = null;
     if (fields.containsKey("id_token")) {
       if (!(fields.get("id_token") instanceof String raw)
-          || !(idTokenVerifiedByCaller || validIssuedIdToken(raw, origin))) {
+          || !(idTokenVerifiedByCaller || verifiedIssuedIdToken(raw, origin, original))) {
         throw serverError("the token response carries an invalid ID token", null);
       }
       idToken = secret(raw);

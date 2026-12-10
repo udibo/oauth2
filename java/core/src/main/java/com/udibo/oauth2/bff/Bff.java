@@ -1653,8 +1653,9 @@ public final class Bff {
       return UNAVAILABLE_REFRESH;
     }
     try {
-      ClientToken result = client.refresh(refreshToken, null, new VerifyIssuerOptions(origin));
       Secret heldIdToken = data.tokens().idToken();
+      ClientToken result =
+          client.refresh(refreshToken, null, new VerifyIssuerOptions(origin), heldIdToken);
       if (result.idToken() == null) {
         result =
             new ClientToken(
