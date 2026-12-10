@@ -567,9 +567,9 @@ describe("matchRedirectUri", () => {
 describe("xn-- labels", () => {
   it("refuses a pattern whose host has an invalid punycode label", () => {
     expect(check("https://xn--*.myorg.example.com/cb")?.rule).toBe("syntax");
-    expect(check("https://*.xn--zz.example.com/cb")?.message).toContain(
-      "not valid punycode",
-    );
+    // Node 22's URL refuses the host itself; Node 24's parses it, and the
+    // matcher's own check refuses it.
+    expect(check("https://*.xn--zz.example.com/cb")?.rule).toBe("syntax");
   });
 
   it("never matches a requested host with an invalid punycode label", () => {

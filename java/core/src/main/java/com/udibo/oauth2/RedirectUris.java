@@ -212,6 +212,10 @@ public final class RedirectUris {
         if (" #%/:<>?@[\\]^|".indexOf(decoded.charAt(i)) >= 0 || decoded.charAt(i) < 0x21) {
           return null;
         }
+      }      for (String label : decoded.split("\\.", -1)) {
+        if (!validAceLabel(label)) {
+          return null;
+        }
       }
     }
     return switch (Hosts.parse(decoded)) {
@@ -220,6 +224,29 @@ public final class RedirectUris {
       case Hosts.Name name -> decoded.endsWith(".") ? name.name() + "." : name.name();
       case Hosts.Invalid invalid -> null;
     };
+  }
+
+  /**
+   * A label that starts with {@code xn--} must be valid punycode, as the WHATWG parser requires;
+   * other labels pass. Some runtimes skip that check, so every language makes it here.
+   */
+  private static boolean validAceLabel(String label) {
+    if (!label.regionMatches(true, 0, "xn--", 0, 4)) {
+      return true;
+    }
+    String unicode = IDN.toUnicode(label, IDN.ALLOW_UNASSIGNED);
+    // IDN.toUnicode answers its input unchanged when the label does not decode.
+    if (unicode.equals(label) || unicode.isEmpty()) {
+      return false;
+    }
+    if (unicode.chars().allMatch(c -> c < 0x80)) {
+      return true;
+    }
+    try {
+      return IDN.toASCII(unicode, IDN.ALLOW_UNASSIGNED).equalsIgnoreCase(label);
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
   }
 
   private static String literal(InetAddress address) {
