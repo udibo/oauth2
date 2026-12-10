@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.15.5](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.5) (2026-12-10)
+
+### Bug fixes
+
+- ignore dpop_jkt at the token endpoint (#1041) (8d5222e2)
+
 ## [v0.15.4](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.4) (2026-12-10)
 
 ### Bug fixes
