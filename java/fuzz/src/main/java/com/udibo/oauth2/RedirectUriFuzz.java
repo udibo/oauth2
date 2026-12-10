@@ -29,11 +29,16 @@ public final class RedirectUriFuzz {
       Fuzz.check(entry.equals(REGISTERED.get(1)), "a pattern matched without a suffix list");
       URI url = URI.create(candidate);
       Fuzz.check("http".equalsIgnoreCase(url.getScheme()), "matched scheme: " + candidate);
-      // The host as a WHATWG parser reads it: percent-decoded, so 127.0%2e1 and 127.0.0.01 are
-      // both 127.0.0.1, as in TypeScript.
+      // The host as a WHATWG parser reads it: after any userinfo (an empty one, as in
+      // http://@127.0.0.1/, matches as TypeScript's does) and percent-decoded, so 127.0%2e1 and
+      // 127.0.0.01 are both 127.0.0.1, as in TypeScript.
+      String authority = url.getRawAuthority();
       String host =
           java.net.URLDecoder.decode(
-              url.getRawAuthority().replaceFirst(":[0-9]*$", "").replace("+", "%2B"),
+              authority
+                  .substring(authority.lastIndexOf('@') + 1)
+                  .replaceFirst(":[0-9]*$", "")
+                  .replace("+", "%2B"),
               StandardCharsets.UTF_8);
       Fuzz.check(
           Hosts.parse(host) instanceof Hosts.Literal literal
