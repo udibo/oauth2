@@ -2324,12 +2324,24 @@ describe("HonoBff", () => {
       });
       expect((await store.read(second)) !== null).toStrictEqual(true);
 
-      for (const claims of [{ exp }, { jti: "j-2" }, { jti: "", exp }]) {
-        const refused = await post(app, {
-          logout_token: signTestIdToken({ sub: "op-1", ...claims }),
-        });
+      const unsigned = (claims: Record<string, unknown>) =>
+        `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+      for (
+        const logoutToken of [
+          signTestIdToken({ sub: "op-1", exp }),
+          signTestIdToken({ sub: "op-1", jti: "", exp }),
+          unsigned({ jti: "j-2" }),
+          unsigned({ jti: "j-2", exp: "soon" }),
+          unsigned({ jti: "j-2", exp: 1e300 }),
+          "tok",
+        ]
+      ) {
+        const refused = await post(app, { logout_token: logoutToken });
         expect(refused.status).toBe(400);
-        await refused.body?.cancel();
+        expect(await refused.json()).toStrictEqual({
+          error: "invalid_request",
+          error_description: "invalid logout_token",
+        });
       }
       expect((await store.read(second)) !== null).toStrictEqual(true);
     });

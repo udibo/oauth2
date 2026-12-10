@@ -2421,12 +2421,12 @@ export class HonoBff {
       if (!supportsBackchannelLogout(this.#store)) {
         return c.json({ error: "not_supported" }, 400);
       }
-      if (opts.replayStore && !(await this.#spendLogoutToken(logoutToken))) {
+      const refused = opts.replayStore
+        ? await this.#spendLogoutToken(logoutToken, opts.replayStore)
+        : undefined;
+      if (refused) {
         return c.json(
-          {
-            error: "invalid_request",
-            error_description: "logout_token already used",
-          },
+          { error: "invalid_request", error_description: refused },
           400,
         );
       }
@@ -2435,21 +2435,31 @@ export class HonoBff {
     };
   }
 
-  /** Spends a verified logout_token's `jti` until its `exp`. */
-  async #spendLogoutToken(logoutToken: string): Promise<boolean> {
+  /**
+   * Spends a verified logout_token's `jti` until its `exp`: why it is
+   * refused, or `undefined` when it was not spent before.
+   */
+  async #spendLogoutToken(
+    logoutToken: string,
+    replayStore: DpopReplayStore,
+  ): Promise<string | undefined> {
     let claims: Record<string, unknown>;
     try {
       claims = this.#client.decodeIdToken(logoutToken);
     } catch {
-      return false;
+      return "invalid logout_token";
     }
     const { jti, exp } = claims;
-    if (typeof jti !== "string" || jti === "") return false;
-    if (typeof exp !== "number" || !Number.isFinite(exp)) return false;
-    return await this.#options.backchannelLogout!.replayStore!.spend(
-      `logout-token:${jti}`,
-      new Date(exp * 1000),
-    );
+    const expiresAt = typeof exp === "number" ? new Date(exp * 1000) : null;
+    if (
+      typeof jti !== "string" || jti === "" || !expiresAt ||
+      Number.isNaN(expiresAt.getTime())
+    ) {
+      return "invalid logout_token";
+    }
+    return await replayStore.spend(`logout-token:${jti}`, expiresAt)
+      ? undefined
+      : "logout_token already used";
   }
 
   async #readBackchannelForm(

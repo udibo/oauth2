@@ -105,7 +105,7 @@ func (h *Handler) backchannel(w http.ResponseWriter, r *http.Request) error {
 
 // spendLogoutToken spends a verified logout token's jti until its exp. It
 // answers false for a jti already spent and for a token without a string jti
-// or a numeric exp.
+// or a numeric exp within ±2^53 seconds.
 func spendLogoutToken(ctx context.Context, replay oauth2.DPoPReplayStore, token string) (bool, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
@@ -119,7 +119,7 @@ func spendLogoutToken(ctx context.Context, replay oauth2.DPoPReplayStore, token 
 		JTI *string  `json:"jti"`
 		Exp *float64 `json:"exp"`
 	}
-	if json.Unmarshal(payload, &claims) != nil || claims.JTI == nil || *claims.JTI == "" || claims.Exp == nil || math.IsInf(*claims.Exp, 0) || math.IsNaN(*claims.Exp) {
+	if json.Unmarshal(payload, &claims) != nil || claims.JTI == nil || *claims.JTI == "" || claims.Exp == nil || math.IsNaN(*claims.Exp) || math.Abs(*claims.Exp) > 1<<53 {
 		return false, nil
 	}
 	sec, frac := math.Modf(*claims.Exp)

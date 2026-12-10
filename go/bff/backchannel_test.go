@@ -251,7 +251,7 @@ func TestBackchannelRefusesASpentJTIWithAReplayStore(t *testing.T) {
 	if got := post(token); got != 200 {
 		t.Fatal("first use", got)
 	}
-	for name, tok := range map[string]string{"replayed": token, "no jti": jwt(`{"exp":100}`), "empty jti": jwt(`{"jti":"","exp":100}`), "no exp": jwt(`{"jti":"j-2"}`), "not a JWT": "abc"} {
+	for name, tok := range map[string]string{"replayed": token, "no jti": jwt(`{"exp":100}`), "empty jti": jwt(`{"jti":"","exp":100}`), "no exp": jwt(`{"jti":"j-2"}`), "string exp": jwt(`{"jti":"j-2","exp":"soon"}`), "huge exp": jwt(`{"jti":"j-2","exp":1e300}`), "not a JWT": "abc", "bad payload": "a.!!.c", "not JSON": "a.bm90.c"} {
 		if got := post(tok); got != 400 {
 			t.Error(name, got)
 		}
