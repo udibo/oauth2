@@ -115,6 +115,31 @@ bff = Bff(
 )
 ```
 
+In Java:
+
+```java
+import com.udibo.oauth2.DirectClient;
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.bff.Bff;
+import com.udibo.oauth2.bff.BffCookieOptions;
+import com.udibo.oauth2.bff.CookieOptions;
+import com.udibo.oauth2.bff.EncryptedCookieAuthRequestStorage;
+import com.udibo.oauth2.bff.MemorySessionStore;
+
+final class LocalBff {
+  static Bff localBff(DirectClient client, Secret localDevelopmentSecret) {
+    CookieOptions insecure = CookieOptions.DEFAULTS.withSecure(false);
+    EncryptedCookieAuthRequestStorage pending =
+        EncryptedCookieAuthRequestStorage.builder(localDevelopmentSecret).cookie(insecure).build();
+    return Bff.builder(client, MemorySessionStore.create(), pending)
+        .cookie(BffCookieOptions.DEFAULTS.withCookie(insecure))
+        .build();
+  }
+
+  private LocalBff() {}
+}
+```
+
 Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
 deliberately leaves state, PKCE, and CSRF protection enabled.
 

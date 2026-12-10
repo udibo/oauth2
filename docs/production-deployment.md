@@ -276,11 +276,46 @@ auth_request_storage = EncryptedCookieAuthRequestStorage(
 )
 ```
 
+In Java:
+
+```java
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.bff.EncryptedCookieAuthRequestStorage;
+import com.udibo.oauth2.bff.EncryptedCookieSessionStore;
+
+final class CookieStores {
+  final EncryptedCookieSessionStore sessionStore;
+  final EncryptedCookieAuthRequestStorage authRequestStorage;
+
+  CookieStores() {
+    String keyContext = required("OAUTH_CLIENT_ID");
+    sessionStore =
+        EncryptedCookieSessionStore.builder(Secret.of(required("SESSION_SECRET")))
+            .keyContext(keyContext)
+            .build();
+    authRequestStorage =
+        EncryptedCookieAuthRequestStorage.builder(Secret.of(required("AUTH_REQUEST_SECRET")))
+            .keyContext(keyContext)
+            .build();
+  }
+
+  private static String required(String name) {
+    String value = System.getenv(name);
+    if (value == null) {
+      throw new IllegalStateException(name + " is not set.");
+    }
+    return value;
+  }
+}
+```
+
 An unset `keyContext` means no binding. In TypeScript, check the value before
 passing it: an `undefined` read from a missing environment variable is accepted
 silently. In Rust, `std::env::var` fails on a missing variable and `build()`
 refuses an empty key context. In Python, `os.environ[...]` raises `KeyError` on
-a missing variable and the stores refuse an empty `key_context`.
+a missing variable and the stores refuse an empty `key_context`. In Java,
+`System.getenv` answers `null` for a missing variable, so check it as above;
+`build()` refuses an empty key context.
 
 `keyContext` is bound into the key each store derives, so a store opens only
 cookies sealed under the same secret and the same context. Without it, nothing

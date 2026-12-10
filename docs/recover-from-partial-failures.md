@@ -222,6 +222,53 @@ class Users(YourUserStore):
     # The other methods, over the same database.
 ```
 
+In Java, where a transaction closed without `commit()` rolls back:
+
+```java
+import com.udibo.oauth2.identity.IdentityUser;
+import com.udibo.oauth2.identity.IdentityUserStore;
+import com.udibo.oauth2.identity.PasswordCredential;
+
+/** A transaction in your database client; closing it without commit() rolls it back. */
+interface Transaction extends AutoCloseable {
+  void updateCredential(String userId, PasswordCredential credential) throws Exception;
+
+  void clearImportedHash(String userId) throws Exception;
+
+  int revokeSessions(String userId) throws Exception;
+
+  void commit() throws Exception;
+
+  /** Rolls back unless commit() ran. */
+  @Override
+  void close();
+}
+
+interface Database {
+  Transaction begin() throws Exception;
+}
+
+/** The other methods stay abstract here; implement them over the same database. */
+abstract class Users<U extends IdentityUser> implements IdentityUserStore<U> {
+  private final Database db;
+
+  Users(Database db) {
+    this.db = db;
+  }
+
+  @Override
+  public int resetCredential(String userId, PasswordCredential credential) throws Exception {
+    try (Transaction tx = db.begin()) {
+      tx.updateCredential(userId, credential);
+      tx.clearImportedHash(userId);
+      int revoked = tx.revokeSessions(userId);
+      tx.commit();
+      return revoked;
+    }
+  }
+}
+```
+
 Session state that lives outside that database, such as a cache of accepted
 session ids, is outside the transaction. If you also configure a `sessions`
 service, `resetPassword` calls its `revokeAllByUser` after the transaction
