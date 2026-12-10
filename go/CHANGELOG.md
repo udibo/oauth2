@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.15.7](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.7) (2026-12-10)
+
+### Bug fixes
+
+- keep proxied Locations same-origin and responses private (#1052) (40b9ee2a)
+
 ## [v0.15.6](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.6) (2026-12-10)
 
 ### Bug fixes
