@@ -58,3 +58,30 @@ func TestProvidersRefuseIncompleteRequests(t *testing.T) {
 		t.Error("Apple cancelled profile")
 	}
 }
+
+type namelessProvider struct{ Provider }
+
+func (namelessProvider) Info() ProviderInfo { return ProviderInfo{} }
+
+func TestNewFlowAndAppleKeyRefusals(t *testing.T) {
+	clock := func() time.Time { return time.Unix(1_800_000_000, 0) }
+	for name, o := range map[string]Options{
+		"no provider":         {Clock: clock},
+		"no clock":            {Provider: namelessProvider{}},
+		"negative transient":  {Provider: namelessProvider{}, Clock: clock, MaxTransientAge: -time.Second},
+		"provider without ID": {Provider: namelessProvider{}, Clock: clock},
+	} {
+		if f, err := NewFlow(o); err == nil || f != nil {
+			t.Error(name)
+		}
+	}
+	for name, key := range map[string]string{
+		"wrong PEM type": "-----BEGIN EC PRIVATE KEY-----\nAAAA\n-----END EC PRIVATE KEY-----",
+		"trailing data":  "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\nextra",
+		"unreadable PEM": "-----BEGIN PRIVATE KEY-----\n!!!",
+	} {
+		if _, err := NewAppleClientSecretFactory(AppleClientSecretOptions{Clock: clock, ClientID: "web", TeamID: "TEAM123456", KeyID: "KEY1234567", PrivateKey: oauth2.MustSecret(key)}); err == nil {
+			t.Error(name)
+		}
+	}
+}
