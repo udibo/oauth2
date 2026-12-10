@@ -49,4 +49,14 @@ class FuzzSeedsTest {
       }
     }
   }
+
+  /** Inputs the fuzzer found, replayed so a fix stays fixed. */
+  @Test
+  void pastFindingsStayFixed() throws Exception {
+    Method run =
+        Class.forName(SeedCorpus.TARGETS.get("redirect_uri"))
+            .getMethod("fuzzerTestOneInput", byte[].class);
+    // An empty userinfo matches the loopback registration, as in TypeScript.
+    run.invoke(null, (Object) "http://@127.0.0.1:080/callback".getBytes(StandardCharsets.UTF_8));
+  }
 }
