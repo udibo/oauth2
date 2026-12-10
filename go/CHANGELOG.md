@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.15.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.3) (2026-12-10)
+
+### Bug fixes
+
+- evict the oldest pending sign-in from the encrypted login cookie (#1032) (cfe2951a)
+
 ## [v0.15.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.2) (2026-12-10)
 
 ### Bug fixes
