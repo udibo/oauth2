@@ -193,6 +193,9 @@ rules:
       X-Forwarded-For, TE and any header named in Connection), never passes
       the upstream's Set-Cookie to the browser, maps an upstream Location
       back under the prefix, and refuses a path whose encoded slashes hide a dot segment.
+      An upstream redirect is passed back unfollowed, its Location mapped the
+      same way. The response varies on Cookie: the upstream's Vary fields are
+      kept and Cookie is added unless they already name it or are "*".
       Without a session it answers 401 and calls nothing.
     checked_by:
       - bff.proxy.forwards-bearer
@@ -203,6 +206,9 @@ rules:
       - bff.hardening.proxy-drops-hop-and-forwarding-headers
       - bff.hardening.proxy-response-headers
       - bff.hardening.proxy-encoded-traversal
+      - bff.proxy.upstream-redirect-passes-through
+      - bff.proxy.upstream-vary-gains-cookie
+      - bff.proxy.upstream-vary-cookie-kept
   - id: session-max-age
     rule: >-
       The session cookie's Max-Age is 14 days (1209600 seconds), and a

@@ -678,8 +678,8 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if res == nil || res.StatusCode >= 300 && res.StatusCode < 400 && res.StatusCode != 304 {
-		return errors.New("upstream redirect")
+	if res == nil {
+		return errors.New("missing upstream response")
 	}
 	copyProxyHeaders(w.Header(), res.Header, url, h.proxyBase, prefix)
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
