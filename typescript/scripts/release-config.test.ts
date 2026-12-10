@@ -363,7 +363,7 @@ describe("every workflow", () => {
   const dir = join(root, "..", ".github", "workflows");
   const files = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
 
-  it("runs no job but the TypeScript, Go, Rust and Python release jobs in an environment", () => {
+  it("runs no job but the TypeScript, Go, Java, Rust and Python release jobs in an environment", () => {
     const environments: string[] = [];
     for (const file of files) {
       const { jobs } = parse(readFileSync(join(dir, file), "utf8")) as Workflow;
@@ -375,6 +375,7 @@ describe("every workflow", () => {
     expect(environments.sort()).toEqual([
       "ci-cd.yml: release → release",
       "go.yml: release → release",
+      "java-release.yml: release → maven-central",
       "python-release.yml: publish → pypi",
       "rust-release.yml: release → crates-io",
       "rust-release.yml: version → release",
