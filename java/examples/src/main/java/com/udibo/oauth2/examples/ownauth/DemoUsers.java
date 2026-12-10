@@ -18,45 +18,22 @@ import org.jspecify.annotations.Nullable;
 /**
  * The application's user store for the identity flows: the users, their password credentials, the
  * email index and the verified flags. A completed password reset ends every session the user had,
- * through {@link #onReset}.
+ * through {@link AppSessions}.
  *
  * <p>One demo shortcut a real store should not copy: the email index enforces no uniqueness, so
  * signing up with an address already indexed points later resets at the newest account. A real
  * store writes one row and constrains the address.
  */
 public final class DemoUsers implements IdentityUserStore<DemoUser> {
-  /** Ends a user's sessions after a reset. */
-  @FunctionalInterface
-  public interface ResetHook {
-    /**
-     * Ends {@code userId}'s sessions.
-     *
-     * @param userId the user
-     * @return how many sessions ended
-     * @throws Exception when a store fails
-     */
-    int revokeAllByUser(String userId) throws Exception;
-  }
-
   private final ReentrantLock lock = new ReentrantLock();
   private final Map<String, DemoUser> byId = new HashMap<>();
   private final Map<String, DemoUser> byUsername = new HashMap<>();
   private final Map<String, DemoUser> byEmail = new HashMap<>();
   private final Map<String, PasswordCredential> credentials = new HashMap<>();
   private final Set<String> verified = new HashSet<>();
-  private volatile ResetHook onReset = userId -> 0;
 
   /** An empty store. */
   public DemoUsers() {}
-
-  /**
-   * Sets what ends a user's sessions after a password reset.
-   *
-   * @param hook the hook
-   */
-  public void onReset(ResetHook hook) {
-    this.onReset = hook;
-  }
 
   /**
    * Adds a seeded user whose email is already verified.
@@ -195,9 +172,10 @@ public final class DemoUsers implements IdentityUserStore<DemoUser> {
   }
 
   @Override
-  public int resetCredential(String userId, PasswordCredential credential) throws Exception {
+  public int resetCredential(String userId, PasswordCredential credential) {
+    // The identity service ends the user's sessions through AppSessions after this.
     setCredential(userId, credential);
-    return onReset.revokeAllByUser(userId);
+    return 0;
   }
 
   @Override

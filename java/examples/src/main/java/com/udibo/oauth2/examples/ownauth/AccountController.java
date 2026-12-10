@@ -128,6 +128,15 @@ class AccountController {
       return Web.page(
           HttpStatus.INTERNAL_SERVER_ERROR, createAccountPage(back, "Sign-up is unavailable."));
     }
+    String userEmail = user.email();
+    if (userEmail != null) {
+      try {
+        identity.requestEmailVerification(user.id(), userEmail);
+      } catch (Exception e) {
+        return Web.page(
+            HttpStatus.INTERNAL_SERVER_ERROR, createAccountPage(back, "Sign-up is unavailable."));
+      }
+    }
     return Web.redirect(bff.loginContinuation(back), sessions.start(user.id(), back));
   }
 

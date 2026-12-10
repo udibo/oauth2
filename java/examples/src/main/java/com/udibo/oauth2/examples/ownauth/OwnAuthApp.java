@@ -20,14 +20,18 @@ import com.udibo.oauth2.bff.Bff;
 import com.udibo.oauth2.bff.BffCookieOptions;
 import com.udibo.oauth2.bff.CookieOptions;
 import com.udibo.oauth2.bff.MemorySessionStore;
+import com.udibo.oauth2.identity.DeliveryHooks;
 import com.udibo.oauth2.identity.IdentityService;
 import com.udibo.oauth2.identity.PasswordIdentityService;
 import com.udibo.oauth2.identity.PasswordPolicy;
+import com.udibo.oauth2.identity.TokenFlowService;
+import com.udibo.oauth2.identity.TokenPurpose;
 import com.udibo.oauth2.servlet.BffProtectFilter;
 import com.udibo.oauth2.servlet.BffServlet;
 import com.udibo.oauth2.testing.MemoryAuthorizationCodeService;
 import com.udibo.oauth2.testing.MemoryClientService;
 import com.udibo.oauth2.testing.MemoryDeviceAuthorizationService;
+import com.udibo.oauth2.testing.MemoryTokenFlowStore;
 import com.udibo.oauth2.testing.MemoryTokenStore;
 import com.udibo.oauth2.testing.MemoryUserService;
 import java.time.Clock;
@@ -242,8 +246,47 @@ public class OwnAuthApp {
   }
 
   @Bean
-  IdentityService<DemoUser> identityService(DemoUsers users, Clock clock) {
+  Mailbox mailbox() {
+    return new Mailbox();
+  }
+
+  /** Single-use reset and verification tokens, hashed at rest. */
+  @Bean
+  TokenFlowService flowTokens(Clock clock) {
+    return new TokenFlowService(new MemoryTokenFlowStore(), clock);
+  }
+
+  @Bean
+  AppSessions appSessions(
+      IdpSessions idp,
+      SessionBoundCodes codes,
+      SessionBoundDevices devices,
+      MemoryTokenStore<DemoClient, DemoUser> tokens,
+      MemorySessionStore bffSessions) {
+    return new AppSessions(idp, codes, devices, tokens, bffSessions);
+  }
+
+  /**
+   * Sign-in, sign-up, password reset and email verification. A completed reset ends every session
+   * the user had through {@link AppSessions}; links go to the console through {@link Mailbox}.
+   */
+  @Bean
+  IdentityService<DemoUser> identityService(
+      OwnAuthConfig config,
+      DemoUsers users,
+      TokenFlowService flowTokens,
+      AppSessions sessions,
+      Mailbox mailbox,
+      Clock clock) {
     return IdentityService.builder(users)
+        .tokens(flowTokens)
+        .sessions(sessions)
+        .delivery(
+            DeliveryHooks.builder()
+                .sendPasswordReset(mailbox.hook(TokenPurpose.PASSWORD_RESET))
+                .sendEmailVerification(mailbox.hook(TokenPurpose.EMAIL_VERIFICATION))
+                .build())
+        .baseUrl(config.publicUrl())
         .passwordPolicy(PasswordPolicy.builder().minLength(8).build())
         .clock(clock)
         .build();
