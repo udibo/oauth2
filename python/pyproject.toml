@@ -32,7 +32,6 @@ classifiers = [
   "Typing :: Typed",
 ]
 
-# Extras (cli) are added as each one lands.
 [project.optional-dependencies]
 fastapi = ["fastapi>=0.115"]
 identity = ["argon2-cffi>=25.1"]
