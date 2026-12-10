@@ -9,6 +9,7 @@
  * @module
  */
 
+import { enforces } from "../_options.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import {
   generateAuthenticationOptions,
@@ -540,7 +541,8 @@ export class PasskeyService {
    * @throws {TypeError} when `maxPasskeysPerUser` or `challengeTtlMs` is not a
    * positive integer, `algorithms` is empty, repeats an algorithm, or names
    * one this service does not support, or `userVerification` is neither
-   * `"preferred"` nor `"required"`, so a miswired deploy fails at startup.
+   * `"preferred"` nor `"required"`, or `protectionMode` is neither
+   * `"enforce"` nor `"log-only"`, so a miswired deploy fails at startup.
    */
   constructor(options: PasskeyServiceOptions) {
     const max = options.maxPasskeysPerUser ?? DEFAULT_MAX_PASSKEYS;
@@ -568,7 +570,7 @@ export class PasskeyService {
       (algorithm) => COSE_ALGORITHM_IDS[algorithm],
     );
     this.#rateLimiter = options.rateLimiter;
-    this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
+    this.#enforce = enforces(options.protectionMode, "PasskeyService");
     this.#onEvent = options.onEvent;
   }
 

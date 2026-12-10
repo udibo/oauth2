@@ -11,6 +11,7 @@
  * @module
  */
 
+import { positiveInteger, positiveMs } from "./_options.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { IdentityError } from "./errors.ts";
 import type { IdentityEvent, RateLimitedEventInit } from "./events.ts";
@@ -144,12 +145,20 @@ export class DefaultRateLimiter implements RateLimiter {
   /**
    * Fixes the `limit`/`windowMs` and the backing store.
    *
-   * @throws {TypeError} When {@linkcode RateLimiterOptions.store} is missing.
+   * @throws {TypeError} When {@linkcode RateLimiterOptions.store} is missing,
+   * `limit` is not a positive integer, or `windowMs` is not a positive number
+   * of milliseconds.
    */
   constructor(options: RateLimiterOptions) {
     if (!options?.store) throw new TypeError(MISSING_RATE_LIMIT_STORE);
-    this.#limit = options.limit ?? DEFAULT_LIMIT;
-    this.#windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
+    this.#limit = positiveInteger(
+      "DefaultRateLimiter limit",
+      options.limit ?? DEFAULT_LIMIT,
+    );
+    this.#windowMs = positiveMs(
+      "DefaultRateLimiter windowMs",
+      options.windowMs ?? DEFAULT_WINDOW_MS,
+    );
     this.#store = options.store;
     this.#clock = options.clock ?? systemClock;
   }
