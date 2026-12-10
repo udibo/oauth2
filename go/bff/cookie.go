@@ -2,9 +2,14 @@
 package bff
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
+	"io"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -261,33 +266,104 @@ func (k *CookieKeys) SealPending(p map[string]Pending) (string, error) {
 	return k.sealPending(pendingCookie, p)
 }
 func (k *CookieKeys) sealPending(name string, p map[string]Pending) (string, error) {
-	stored := make(map[string]oauth2.StoredAuthRequestRecord, len(p))
-	for state, v := range p {
-		stored[state] = v.Stored()
+	return k.sealPendingOrdered(name, newestFirst(p), p)
+}
+
+// Rows are written newest first, so a reader that keeps the object's member
+// order can evict the oldest of rows created in the same millisecond.
+func (k *CookieKeys) sealPendingOrdered(name string, order []string, p map[string]Pending) (string, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, state := range order {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		key, err := json.Marshal(state)
+		if err != nil {
+			return "", err
+		}
+		row, err := json.Marshal(p[state].Stored())
+		if err != nil {
+			return "", err
+		}
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(row)
 	}
-	return sealCookie(k.requests[0], name, stored)
+	b.WriteByte('}')
+	value := k.requests[0].Seal(b.Bytes())
+	if err := checkCookieSize(name, value); err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+func newestFirst(p map[string]Pending) []string {
+	order := slices.Collect(maps.Keys(p))
+	slices.SortFunc(order, func(a, b string) int {
+		if c := cmp.Compare(p[b].CreatedAt, p[a].CreatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	})
+	return order
 }
 
 // OpenPending decrypts the login-state cookie.
 func (k *CookieKeys) OpenPending(value string) (map[string]Pending, error) {
-	var stored map[string]oauth2.StoredAuthRequestRecord
-	if openCookie(k.requests, value, &stored) != nil || stored == nil {
-		return nil, ErrCookie
+	_, p, err := k.openPendingOrdered(value)
+	return p, err
+}
+
+func (k *CookieKeys) openPendingOrdered(value string) ([]string, map[string]Pending, error) {
+	if value == "" || len(value) > 4096 {
+		return nil, nil, ErrCookie
 	}
-	p := make(map[string]Pending, len(stored))
-	for state, v := range stored {
-		row, err := v.Restore()
+	for _, key := range k.requests {
+		if data, err := key.Open(value); err == nil {
+			return k.readPending(data)
+		}
+	}
+	return nil, nil, ErrCookie
+}
+
+func (k *CookieKeys) readPending(data []byte) ([]string, map[string]Pending, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, nil, ErrCookie
+	}
+	var order []string
+	p := map[string]Pending{}
+	now := k.clock()
+	for dec.More() {
+		t, err := dec.Token()
+		state, ok := t.(string)
+		if err != nil || !ok {
+			return nil, nil, ErrCookie
+		}
+		var stored oauth2.StoredAuthRequestRecord
+		if dec.Decode(&stored) != nil {
+			return nil, nil, ErrCookie
+		}
+		if _, seen := p[state]; seen {
+			delete(p, state)
+			order = slices.DeleteFunc(order, func(s string) bool { return s == state })
+		}
+		row, err := stored.Restore()
 		if err != nil {
-			return nil, ErrCookie
+			return nil, nil, ErrCookie
+		}
+		if state == "" || row.CodeVerifier.IsEmpty() || now.Before(time.UnixMilli(row.CreatedAt)) || !now.Before(row.Expiry()) {
+			continue
 		}
 		p[state] = row
+		order = append(order, state)
 	}
-	now := k.clock()
-	for state, v := range p {
-		created := time.UnixMilli(v.CreatedAt)
-		if state == "" || v.CodeVerifier.IsEmpty() || now.Before(created) || !now.Before(v.Expiry()) {
-			delete(p, state)
-		}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
+		return nil, nil, ErrCookie
 	}
-	return p, nil
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, nil, ErrCookie
+	}
+	return order, p, nil
 }

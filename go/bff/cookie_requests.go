@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"slices"
 
 	"github.com/udibo/oauth2/go"
 )
@@ -15,22 +16,26 @@ const sealedBrowserBinding = "sealed pending record"
 type cookieRequests struct {
 	EncryptedCookieOptions
 	rows map[string]Pending
+	// order lists the rows newest first, as the cookie carries them.
+	order []string
 }
 
 func (s *cookieRequests) Set(ctx context.Context, key string, v oauth2.AuthRequestRecord) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, exists := s.rows[key]; !exists && len(s.rows) >= 3 {
-		var oldest string
-		for candidate, row := range s.rows {
-			if oldest == "" || row.CreatedAt < s.rows[oldest].CreatedAt || row.CreatedAt == s.rows[oldest].CreatedAt && candidate < oldest {
+	s.forget(key)
+	if len(s.order) >= 3 {
+		oldest := s.order[len(s.order)-1]
+		for _, candidate := range slices.Backward(s.order) {
+			if s.rows[candidate].CreatedAt < s.rows[oldest].CreatedAt {
 				oldest = candidate
 			}
 		}
-		delete(s.rows, oldest)
+		s.forget(oldest)
 	}
 	s.rows[key] = v
+	s.order = slices.Insert(s.order, 0, key)
 	return nil
 }
 func (s *cookieRequests) Get(ctx context.Context, key string) (*oauth2.AuthRequestRecord, error) {
@@ -49,7 +54,7 @@ func (s *cookieRequests) Take(ctx context.Context, key string) (*oauth2.AuthRequ
 		return nil, err
 	}
 	err = s.Uses.Use(ctx, sha256.Sum256([]byte("pending:"+key)), v.Expiry(), func() bool { return true })
-	delete(s.rows, key)
+	s.forget(key)
 	if errors.Is(err, ErrSession) {
 		return nil, nil
 	}
@@ -57,6 +62,13 @@ func (s *cookieRequests) Take(ctx context.Context, key string) (*oauth2.AuthRequ
 		return nil, err
 	}
 	return v, nil
+}
+func (s *cookieRequests) forget(key string) {
+	delete(s.rows, key)
+	s.order = slices.DeleteFunc(s.order, func(k string) bool { return k == key })
+}
+func (s *cookieRequests) sealed(name string) (string, error) {
+	return s.Keys.sealPendingOrdered(name, s.order, s.rows)
 }
 func (s *cookieRequests) Delete(ctx context.Context, key string) error {
 	_, err := s.Take(ctx, key)
