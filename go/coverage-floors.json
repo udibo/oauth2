@@ -1,14 +1,14 @@
 {
-  "total": 91.8,
+  "total": 92.0,
   "packages": {
     ".": 93.8,
     "bff": 91.5,
     "contracttest": 86.6,
     "identity": 93.5,
-    "identity/external": 90.3,
-    "identity/passkey": 92.3,
+    "identity/external": 90.9,
+    "identity/passkey": 94.8,
     "oauthcrypto": 92.8,
     "oauthtest": 95.6,
-    "oauthtest/tenant": 92.5
+    "oauthtest/tenant": 93.8
   }
 }
