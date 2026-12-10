@@ -108,12 +108,12 @@ def test_check_redirect_uri_pattern_accepts_and_needs_a_list() -> None:
         # Hosts compare after WHATWG normalization: case and IDNA.
         ("https://APP-*.MyOrg.Example.com/cb", "https://app-1.myorg.example.com/cb", "same"),
         ("https://*.bücher.example/cb", "https://a.xn--bcher-kva.example/cb", "same"),
-        # Loopback literals still compare everything except the port.
+        # Loopback literals compare as written; only the port may differ.
         ("http://127.0.0.1/cb", "http://127.0.0.1:1/cb?x", None),
         ("http://127.0.0.1/cb", "https://127.0.0.1:1/cb", None),
         ("http://127.0.0.1/cb", "http://u@127.0.0.1:1/cb", None),
         ("http://127.0.0.1/cb", "http://127.0.0.2:1/cb", None),
-        ("http://[::1]/cb", "http://[0:0::1]:9/cb", "same"),
+        ("http://[::1]/cb", "http://[0:0::1]:9/cb", None),
         ("not a url", "http://127.0.0.1:1/cb", None),
     ],
 )

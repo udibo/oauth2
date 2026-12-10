@@ -170,15 +170,57 @@ def _same_except_host(a: URL, b: URL) -> bool:
 
 
 def _matches_loopback(registration: str, redirect_uri: str) -> bool:
+    # RFC 8252 section 7.3 compares the text as sent: only the port may
+    # differ, and it must be a canonical decimal port from 1 to 65535.
     if is_redirect_uri_pattern(registration):
         return False
-    registered_url = parse_url(registration)
-    url = parse_url(redirect_uri)
-    if registered_url is None or url is None:
+    registered = _split_redirect(registration)
+    requested = _split_redirect(redirect_uri)
+    if registered is None or requested is None:
         return False
-    if registered_url.hostname not in _LOOPBACK_HOSTNAMES:
+    if registered[0] != requested[0] or registered[2] != requested[2]:
         return False
-    return registered_url.hostname == url.hostname and _same_except_host(registered_url, url)
+    registered_host = _split_authority(registered[1])
+    requested_host = _split_authority(requested[1])
+    if registered_host is None or requested_host is None:
+        return False
+    host, port = requested_host
+    return (
+        registered_host[0] in _LOOPBACK_HOSTNAMES
+        and host == registered_host[0]
+        and (not port or _canonical_port(port[1:]))
+    )
+
+
+def _split_redirect(raw: str) -> tuple[str, str, str] | None:
+    scheme, separator, after = raw.partition("://")
+    if not separator or scheme not in {"http", "https"}:
+        return None
+    end = next((i for i, c in enumerate(after) if c in "/?#"), len(after))
+    return scheme, after[:end], after[end:]
+
+
+def _split_authority(authority: str) -> tuple[str, str] | None:
+    host, port = authority, ""
+    if authority.startswith("["):
+        end = authority.find("]")
+        if end < 0:
+            return None
+        host, port = authority[: end + 1], authority[end + 1 :]
+    elif ":" in authority:
+        colon = authority.index(":")
+        host, port = authority[:colon], authority[colon:]
+    return (host, port) if not port or port.startswith(":") else None
+
+
+def _canonical_port(port: str) -> bool:
+    return (
+        port.isascii()
+        and port.isdigit()
+        and not port.startswith("0")
+        and len(port) <= 5
+        and 0 < int(port) <= 65535
+    )
 
 
 def _matches_pattern(  # noqa: PLR0911 - mirrors the TypeScript steps
