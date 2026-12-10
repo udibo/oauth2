@@ -14,6 +14,11 @@ dependencies {
 }
 
 tasks.named<Test>("test") {
+    val compileClasspath = sourceSets["test"].compileClasspath
+    inputs.files(compileClasspath)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Ddocs.classpath=" + compileClasspath.asPath)
+    })
     inputs.files(fileTree("..") {
         include("README.md", "docs/**/*.md")
         exclude("**/build/**")
