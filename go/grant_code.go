@@ -384,9 +384,11 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if !validSubset(prompt, []string{"none", "login", "consent"}) || slices.Contains(prompt, "none") && len(prompt) != 1 {
 		return authorizationResult{}, oauthFailure("invalid_request")
 	}
-	requestedResource, err := ResourceIndicator(q)
-	if err != nil {
-		return authorizationResult{}, err
+	var requestedResource string
+	if grantResourcePolicy(s.options.AuthorizationCode.ResourcePolicy, s.options.Services.ResourcePolicy) != nil {
+		if requestedResource, err = ResourceIndicator(q); err != nil {
+			return authorizationResult{}, err
+		}
 	}
 	authPrompt := AuthorizationPrompt{Parameters: q, RedirectURI: redirect, Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
 	if raw := q.Get("max_age"); raw != "" {

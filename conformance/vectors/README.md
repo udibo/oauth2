@@ -9,7 +9,7 @@ no loader.
 | --- | --- |
 | `pkce.json` | PKCE `S256` challenges, including RFC 7636 appendix B, and code verifier validation. |
 | `jwk-thumbprint.json` | RFC 7638 thumbprints for RSA, EC and OKP keys, including the RFC's own examples. |
-| `jws.json` | Compact JWS: deterministic RS256 signing, and ES256 and RS256 verification, including alg `none`, a mismatched alg, a wrong key, tampering, expiry, wrong issuer or audience, `nbf` and `typ`. |
+| `jws.json` | Compact JWS: deterministic RS256 signing, and ES256 and RS256 verification, including alg `none`, a mismatched alg, a wrong key, tampering, expiry, wrong issuer or audience, `nbf`, `typ`, missing RFC 9068 claims and ID-token-only claims. |
 | `pbkdf2.json` | PBKDF2-HMAC-SHA-256 password hashes at 100000 and 600000 iterations. |
 | `phc.json` | PHC string parsing. |
 | `legacy-password-hashes.json` | bcrypt, argon2 and scrypt hashes an account import may carry, for languages that ship those verifiers. |

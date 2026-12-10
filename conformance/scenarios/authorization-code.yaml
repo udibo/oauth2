@@ -243,6 +243,15 @@ scenarios:
           status: { $one_of: [302, 400] }
           headers: { location: { $not: { $regex: "[?&]code=" } } }
 
+  - id: authorization-code.resource.ignored-without-resource-indicators
+    title: Without resource indicators, resource is an ignored extension parameter at the authorization endpoint, even when malformed
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, resource: "/relative#fragment", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302, location: { query: { code: { $type: string }, state: s } } }
+
   - id: authorization-code.token.redirect-uri-mismatch-rejected
     title: Exchanging a code with a different redirect_uri answers invalid_grant
     steps:
