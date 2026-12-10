@@ -53,7 +53,8 @@ import { type Clock, systemClock } from "../../../utils/clock.ts";
 import type { OAuth2Types } from "../../../models/types.ts";
 import { Hono } from "hono";
 import type { Context, Handler, MiddlewareHandler } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { deleteCookie, setCookie } from "hono/cookie";
+import { readCookie } from "./_cookie.ts";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
 import {
   assertMaxBodyBytes,
@@ -1667,7 +1668,7 @@ export class HonoBff {
   }
 
   #hasSessionCookie(c: Context): boolean {
-    return getCookie(c, this.#cookieName) !== undefined;
+    return readCookie(c, this.#cookieName) !== undefined;
   }
 
   #cookieOptions() {
@@ -1709,7 +1710,7 @@ export class HonoBff {
   }
 
   #loginState(c: Context): LoginState {
-    const value = getCookie(c, this.#loginStateCookieName);
+    const value = readCookie(c, this.#loginStateCookieName);
     const state: LoginState = { hashes: [] };
     if (!value) return state;
     for (const part of value.split(LOGIN_STATE_SEPARATOR)) {
@@ -2096,7 +2097,7 @@ export class HonoBff {
           createdAt: now,
           updatedAt: now,
         };
-        const inbound = getCookie(c, this.#cookieName);
+        const inbound = readCookie(c, this.#cookieName);
         const existing = this.#sessionMode === "shared" ? inbound : undefined;
         if (!existing) {
           const replaced = new Set([
@@ -2188,7 +2189,7 @@ export class HonoBff {
   logoutHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
-      const cookieValue = getCookie(c, this.#cookieName);
+      const cookieValue = readCookie(c, this.#cookieName);
       if (cookieValue && this.#csrf) {
         const ok =
           c.req.method === "GET"
@@ -2256,7 +2257,7 @@ export class HonoBff {
   sessionHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
-      const cookieValue = getCookie(c, this.#cookieName);
+      const cookieValue = readCookie(c, this.#cookieName);
       if (!cookieValue) {
         return c.json({ isAuthenticated: false, user: null });
       }
@@ -2311,7 +2312,7 @@ export class HonoBff {
    * ```
    */
   async readSession(c: Context): Promise<SessionState> {
-    const cookieValue = getCookie(c, this.#cookieName);
+    const cookieValue = readCookie(c, this.#cookieName);
     const data = cookieValue
       ? await this.#readLiveSession(c, cookieValue)
       : null;
@@ -2426,7 +2427,7 @@ export class HonoBff {
   }
 
   async #resolveSessionEntry(c: Context): Promise<SessionResolution> {
-    const cookieValue = getCookie(c, this.#cookieName);
+    const cookieValue = readCookie(c, this.#cookieName);
     if (!cookieValue) return { status: "anonymous" };
     const data = await this.#readLiveSession(c, cookieValue);
     if (!data) return { status: "anonymous" };
@@ -2546,7 +2547,7 @@ export class HonoBff {
   ): Promise<Pick<AuthRequestRecord, "replacesSession">> {
     if (this.#sessionMode !== "own") return {};
     if (this.#store instanceof EncryptedCookieSessionStore) return {};
-    const inbound = getCookie(c, this.#cookieName);
+    const inbound = readCookie(c, this.#cookieName);
     if (!inbound || inbound.length > MAX_RECORDED_SESSION_ID_LENGTH) return {};
     try {
       return (await this.#store.read(inbound))

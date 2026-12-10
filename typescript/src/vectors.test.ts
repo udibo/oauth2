@@ -32,7 +32,7 @@ import {
 } from "./identity/mfa/recovery-codes.ts";
 import { parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import { Hono } from "hono";
-import { getCookie } from "hono/cookie";
+import { readCookie } from "./adapters/hono/bff/_cookie.ts";
 
 import { EncryptedCookieAuthRequestStorage } from "./adapters/hono/bff/auth-request-store.ts";
 import { resolveProxyUrl } from "./adapters/hono/bff/proxy.ts";
@@ -392,7 +392,7 @@ describe("bff-cookie-header.json", () => {
   }>("bff-cookie-header.json");
   const app = new Hono();
   app.get("/", (c) =>
-    c.json({ value: getCookie(c, c.req.query("name")!) ?? null }),
+    c.json({ value: readCookie(c, c.req.query("name")!) ?? null }),
   );
 
   for (const c of file.cases) {

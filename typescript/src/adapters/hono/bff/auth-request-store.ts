@@ -30,7 +30,8 @@
 
 import { type Clock, systemClock } from "../../../utils/clock.ts";
 import type { Context } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { deleteCookie, setCookie } from "hono/cookie";
+import { readCookie } from "./_cookie.ts";
 
 import {
   type AuthRequestRecord,
@@ -297,7 +298,7 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
   }
 
   async #read(c: Context): Promise<PendingRequests> {
-    const cookieValue = getCookie(c, this.#name);
+    const cookieValue = readCookie(c, this.#name);
     if (!cookieValue) return {};
     const pending = await unsealJson<unknown>(await this.#key(), cookieValue);
     if (!isObject(pending)) return {};
