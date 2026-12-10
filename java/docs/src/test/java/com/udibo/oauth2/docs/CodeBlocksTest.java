@@ -137,7 +137,8 @@ class CodeBlocksTest {
               "-Xlint:all",
               "-Werror",
               "-classpath",
-              System.getProperty("java.class.path"),
+              // The compile classpath: JUnit's annotations need apiguardian, a compile-only jar.
+              System.getProperty("docs.classpath", System.getProperty("java.class.path")),
               "-d",
               out.resolve("classes").toString());
       Boolean ok = javac.getTask(diagnostics, files, null, options, null, units).call();

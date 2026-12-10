@@ -1,6 +1,7 @@
 # Each language's CI uploads its report under its own flag and enforces its
 # own floors (typescript/vitest.config.ts, rust/coverage-floors.json,
-# go/coverage-floors.json); Codecov only reports, so its statuses never block.
+# go/coverage-floors.json, python/coverage-floors.json); Codecov only
+# reports, so its statuses never block.
 coverage:
   status:
     project:
@@ -22,6 +23,9 @@ flags:
   go:
     paths: [go/]
     carryforward: true
+  python:
+    paths: [python/]
+    carryforward: true
 
 # Vitest writes paths relative to typescript/; Go writes import paths.
 fixes:
@@ -42,3 +46,7 @@ component_management:
     - { component_id: go-oauthtest, name: go oauthtest, paths: [go/oauthtest/] }
     - { component_id: go-contracttest, name: go contracttest, paths: [go/contracttest/] }
     - { component_id: go-oauthcrypto, name: go oauthcrypto, paths: [go/oauthcrypto/] }
+    - { component_id: python-oauth2, name: python udibo.oauth2, paths: ["python/src/udibo/oauth2/*.py", python/src/udibo/oauth2/_crypto/, python/src/udibo/oauth2/server/, python/src/udibo/oauth2/client/, python/src/udibo/oauth2/cli/] }
+    - { component_id: python-bff, name: python bff, paths: [python/src/udibo/oauth2/bff/] }
+    - { component_id: python-identity, name: python identity, paths: [python/src/udibo/oauth2/identity/] }
+    - { component_id: python-testing, name: python testing, paths: [python/src/udibo/oauth2/testing/] }

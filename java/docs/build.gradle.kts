@@ -7,10 +7,18 @@ dependencies {
     testImplementation(project(":identity"))
     testImplementation(project(":servlet"))
     testImplementation(project(":testing"))
+    testImplementation(project(":spring-boot-starter"))
+    testImplementation(platform(libs.spring.boot.dependencies))
+    testImplementation(libs.spring.boot.starter.webmvc)
     testImplementation(libs.servlet.api)
 }
 
 tasks.named<Test>("test") {
+    val compileClasspath = sourceSets["test"].compileClasspath
+    inputs.files(compileClasspath)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Ddocs.classpath=" + compileClasspath.asPath)
+    })
     inputs.files(fileTree("..") {
         include("README.md", "docs/**/*.md")
         exclude("**/build/**")

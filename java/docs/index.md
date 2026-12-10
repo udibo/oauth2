@@ -8,6 +8,15 @@ the [Rust guide](../../rust/docs/index.md) of the same name describes the same
 behavior, and [`EXPORTS.md`](../EXPORTS.md) names the Java type for each
 concept.
 
+| You want to                                         | Read                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| Accept access tokens in an API                      | [Protect an API](guides/protect-an-api.md)                        |
+| Sign users in to a browser app, tokens on the server | [Sign users in with a backend-for-frontend](guides/add-sign-in.md) |
+| Issue tokens from your own app                      | [Host an authorization server](guides/host-an-authorization-server.md) |
+| Let users sign up and sign in with a password       | [Add login over your database](guides/add-login.md)               |
+| Add a second factor                                 | [Add MFA](guides/add-mfa.md)                                      |
+| Test any of the above                               | [Test your integration](guides/testing.md)                        |
+
 Before you deploy, read the guides every language shares:
 
 | Task                                              | Guide                                                                  |
