@@ -174,8 +174,30 @@ def error_from_response(response: Response, what: str) -> OAuth2Error:
 
 
 def assert_token_response(body: dict[str, object], what: str) -> None:
-    """Refuse a success body that reports an error or carries no ``access_token``."""
+    """Refuse a success body that reports an error or is not a token response.
+
+    It must carry a non-empty ``access_token``, and its members must have the
+    shapes of RFC 6749 section 5.1: ``scope`` a string, ``refresh_token`` a
+    non-empty string and ``expires_in`` a non-negative integer when present.
+    The caller verifies any ``id_token``.
+    """
     assert_field(body, "access_token", what)
+    refresh = body.get("refresh_token")
+    expires_in = body.get("expires_in")
+    for field, invalid in (
+        (
+            "refresh_token",
+            "refresh_token" in body and (not isinstance(refresh, str) or not refresh),
+        ),
+        ("scope", "scope" in body and not isinstance(body["scope"], str)),
+        (
+            "expires_in",
+            "expires_in" in body
+            and (isinstance(expires_in, bool) or not isinstance(expires_in, int) or expires_in < 0),
+        ),
+    ):
+        if invalid:
+            raise upstream(ServerError(f'the {what} returned an invalid "{field}"'))
 
 
 def assert_field(body: dict[str, object], field: str, what: str) -> None:

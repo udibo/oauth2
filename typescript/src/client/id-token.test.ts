@@ -256,6 +256,7 @@ describe("ID tokens from the token endpoint (OIDC Core §3.1.3.7)", () => {
   it.each([
     ["not a JWT", "not-a-jwt"],
     ["a number", 42],
+    ["empty", ""],
     [
       "a JSON array payload",
       `${segment({ alg: "ES256" })}.${segment([1])}.c2ln`,

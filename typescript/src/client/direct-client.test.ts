@@ -2400,8 +2400,45 @@ function seededRefreshStore(): MemoryRefreshTokenStorage {
 }
 
 describe("DirectClient response hardening", () => {
-  it("keeps no expiry for an expires_in that is not a positive number of seconds", async () => {
-    const issued = async (expiresIn: unknown) => {
+  it("refuses an expires_in that is not a non-negative integer (RFC 6749 §5.1)", async () => {
+    for (const expiresIn of [
+      "soon",
+      "",
+      -60,
+      3600.5,
+      true,
+      [],
+      {},
+      null,
+      1e306,
+      "3600",
+      "1e3",
+      "Infinity",
+    ]) {
+      const client = new DirectClient({
+        clientId: "spa",
+        clientSecret: CLIENT_SECRET,
+        endpoints: { token: TOKEN_URL },
+        fetch: respondingWith(() =>
+          jsonResponse({
+            access_token: "at-1",
+            token_type: "Bearer",
+            expires_in: expiresIn,
+          }),
+        ).fetch,
+      });
+      const error = await rejection(
+        () => client.getClientCredentialsToken(),
+        ServerError,
+      );
+      expect(error.message, JSON.stringify(expiresIn)).toContain(
+        '"expires_in"',
+      );
+    }
+  });
+
+  it("keeps no expiry for an expires_in of 0 and counts whole seconds otherwise", async () => {
+    const issued = async (expiresIn: number) => {
       const client = new DirectClient({
         clientId: "spa",
         clientSecret: CLIENT_SECRET,
@@ -2416,36 +2453,39 @@ describe("DirectClient response hardening", () => {
       });
       return (await client.getClientCredentialsToken()).accessTokenExpiresAt;
     };
-
-    for (const expiresIn of [
-      "soon",
-      "",
-      -60,
-      0,
-      true,
-      [],
-      {},
-      null,
-      1e306,
-      "1e308",
-      "3600.",
-      ".5",
-      "1e3",
-      " 3600",
-      "0x10",
-      "+60",
-      "-60",
-      "Infinity",
-    ]) {
-      expect(await issued(expiresIn), JSON.stringify(expiresIn)).toBe(
-        undefined,
-      );
-    }
+    expect(await issued(0)).toBe(undefined);
     const before = Date.now();
-    for (const expiresIn of [3600, "3600"]) {
-      const expiresAt = await issued(expiresIn);
-      expect(expiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
-      expect(expiresAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
+    const expiresAt = await issued(3600);
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
+  });
+
+  it("refuses a non-string scope and an empty or non-string refresh_token", async () => {
+    for (const extra of [
+      { scope: ["read"] },
+      { scope: null },
+      { refresh_token: "" },
+      { refresh_token: 7 },
+    ]) {
+      const client = new DirectClient({
+        clientId: "spa",
+        clientSecret: CLIENT_SECRET,
+        endpoints: { token: TOKEN_URL },
+        fetch: respondingWith(() =>
+          jsonResponse({
+            access_token: "at-1",
+            token_type: "Bearer",
+            ...extra,
+          }),
+        ).fetch,
+      });
+      const error = await rejection(
+        () => client.getClientCredentialsToken(),
+        ServerError,
+      );
+      expect(error.message, JSON.stringify(extra)).toContain(
+        `"${Object.keys(extra)[0]}"`,
+      );
     }
   });
 
