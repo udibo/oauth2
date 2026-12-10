@@ -540,9 +540,6 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		if s.scopes.Present() && !s.scopes.Contains(requested) {
 			return nil, oauthFailure("invalid_scope")
 		}
-		if form.Has("resource") && typ != "client_credentials" && typ != "authorization_code" && typ != "refresh_token" && typ != TokenExchangeGrantType {
-			return nil, oauthFailure("invalid_request")
-		}
 		proofs := r.Header.Values("DPoP")
 		req := GrantRequest{Request: r, Form: form, parsedScope: &requested}
 		if len(proofs) > 0 && s.options.Replay != nil {

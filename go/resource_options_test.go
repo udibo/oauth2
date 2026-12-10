@@ -141,3 +141,60 @@ func TestResourceAuthenticateWithPublicTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceServerRefusesIncompleteOptions(t *testing.T) {
+	clock := func() time.Time { return time.Unix(200, 0) }
+	reader := routeReader(func(context.Context, string) (*oauth2.Token, error) { return nil, nil })
+	services := &oauth2.ResourceContext{Tokens: reader}
+	resolve := func(context.Context, *http.Request) (oauth2.ResourceContext, error) { return *services, nil }
+	for name, o := range map[string]oauth2.ResourceServerOptions{
+		"neither services nor resolve": {Clock: clock},
+		"both services and resolve":    {Clock: clock, Services: services, Resolve: resolve},
+		"no clock":                     {Services: services},
+		"negative skew":                {Clock: clock, Services: services, ClockSkew: -time.Second},
+		"negative body limit":          {Clock: clock, Services: services, MaxTokenBodyBytes: -1},
+		"unknown error format":         {Clock: clock, Services: services, ErrorFormat: oauth2.ErrorFormat(7)},
+		"services without a reader":    {Clock: clock, Services: &oauth2.ResourceContext{}},
+		"services with a bad origin":   {Clock: clock, Services: &oauth2.ResourceContext{Tokens: reader, Origin: "not a URL"}, Replay: oauth2.NewMemoryDPoPReplayStore(clock)},
+	} {
+		if server, err := oauth2.NewResourceServer(o); err == nil {
+			t.Error(name, server)
+		}
+	}
+	if _, err := oauth2.NewResourceHandler(oauth2.ResourceServerOptions{Clock: clock, Services: services}, nil); err == nil {
+		t.Error("accepted a nil handler")
+	}
+	server, err := oauth2.NewResourceServer(oauth2.ResourceServerOptions{Clock: clock, Services: services})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.Authenticate(t.Context(), nil); err == nil {
+		t.Error("authenticated a nil request")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := server.Authenticate(ctx, httptest.NewRequest("GET", "/", nil)); !errors.Is(err, context.Canceled) {
+		t.Error(err)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("Protect accepted a nil handler")
+		}
+	}()
+	server.Protect(nil)
+}
+
+func TestResourceServerRefusesAResolvedContextWithoutAReader(t *testing.T) {
+	clock := func() time.Time { return time.Unix(200, 0) }
+	server, err := oauth2.NewResourceServer(oauth2.ResourceServerOptions{Clock: clock, Resolve: func(context.Context, *http.Request) (oauth2.ResourceContext, error) {
+		return oauth2.ResourceContext{}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("Authorization", "Bearer abc")
+	if tok, err := server.Authenticate(t.Context(), r); err == nil || tok != nil || oauth2.ProtocolError(err).Code() != "server_error" {
+		t.Fatal(tok, err)
+	}
+}

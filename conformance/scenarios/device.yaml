@@ -29,6 +29,18 @@ scenarios:
           form: { client_id: tv-app, scope: read, resource: "/relative#fragment", authorization_details: "[]" }
         expect: { status: 200, json: { device_code: { $type: string } } }
 
+  - id: device.poll.resource-ignored-without-resource-indicators
+    title: Without resource indicators, resource is an ignored extension parameter on a device token request
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read }
+        capture: { device_code: json.device_code }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}", resource: "/relative#fragment" }
+        expect: { status: 400, json: { error: authorization_pending } }
+
   - id: device.poll.missing-device-code
     title: A device token request without device_code is invalid_request
     steps:

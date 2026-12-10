@@ -166,6 +166,9 @@ func TestAuthorizeRefusesInconsistentApplicationAnswers(t *testing.T) {
 		"user named like a client": {approve: func(p oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
 			return oauth2.AuthorizationApproval{User: applicationUser{id: "web"}, Scope: p.Scope}, nil
 		}},
+		"user named like another client": {approve: func(p oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+			return oauth2.AuthorizationApproval{User: applicationUser{id: "service"}, Scope: p.Scope}, nil
+		}},
 		"approval widens scope": {approve: func(oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
 			return oauth2.AuthorizationApproval{User: user, Scope: readWrite}, nil
 		}},
