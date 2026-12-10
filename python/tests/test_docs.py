@@ -7,6 +7,7 @@ Python side of the documentation gate.
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 import tomllib
@@ -62,10 +63,9 @@ def test_the_skill_targets_the_package_version() -> None:
     skill = _SKILL.read_text(encoding="utf-8")
     assert f'  version: "{version}"\n' in skill
     assert f'  targets: "udibo-oauth2=={version}"\n' in skill
-    pins = skill.split("udibo-oauth2[")[1:]
-    assert pins
-    for pin in pins:
-        assert pin.split('"', 1)[0].endswith(f"=={version}"), f"stale pin: {pin[:40]}"
+    pins = re.findall(r"udibo-oauth2(?:\[[a-z,]+\])?==([0-9][^\s\"']*)", skill)
+    assert len(pins) >= 2  # the targets line and the install command
+    assert set(pins) == {version}, f"stale pins: {pins}"
 
 
 def test_every_repository_link_in_the_skill_exists() -> None:

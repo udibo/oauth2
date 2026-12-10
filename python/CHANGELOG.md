@@ -15,7 +15,7 @@ TypeScript, Rust and Go packages (tracking issue #692).
 - Client: discovery, authorization code with PKCE, client credentials,
   refresh, DPoP, ID token verification, RP-initiated and back-channel logout.
 - Authorization server: authorization code, refresh rotation, client
-  credentials, token exchange, OIDC (ID tokens, UserInfo, end session),
+  credentials, device authorization, password (opt-in), token exchange, OIDC (ID tokens, UserInfo, end session),
   revocation, introspection, DPoP and signing-key rotation.
 - Backend for frontend (`udibo.oauth2.bff`) and `BffClient`.
 - Identity: password sign-in, email links, OTP and TOTP, passkeys, social

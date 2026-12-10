@@ -22,7 +22,6 @@ bash scripts/check-consumer.sh
 
 - `coverage-floors.json` holds a floor per package; raise a floor when coverage rises, never lower one to pass.
 - `skills/udibo-oauth2-python/SKILL.md` is the agent skill. Its `version`, `targets` and install pin move with `pyproject.toml`'s version (`tests/test_docs.py` checks them and its links).
-
 - `exclude-newer = "3 days"` is the release-age rule every language follows. Never lower it.
 - Every file in `../conformance/vectors/` and `../spec/` is replayed by a test or listed as pending in `VECTORS.md`; remove a file from the pending list in the same change that replays it.
 - `../spec/`, `../conformance/` and the root `PORTING.md` belong to every language: a change there is its own pull request and keeps TypeScript, Rust and Go passing.

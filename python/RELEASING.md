@@ -10,7 +10,8 @@ workflows stay off until the repository variable `PYTHON_RELEASE_ENABLED` is
 
 ## Readiness
 
-These hold on `main` today and are checked again in the release workflow:
+These hold on `main` today and are checked by Python CI on every change. The
+release workflow runs the tests again and the clean-consumer install:
 
 - [x] Conformance: server 151/151, client 41/41, BFF 87/87, identity 345/345
       and cross 5/5. They pass on ASGI, and the server and BFF also pass
@@ -55,15 +56,19 @@ These hold on `main` today and are checked again in the release workflow:
 2. **Switch oauth2 to the published package.** In a PR, remove
    `[tool.uv.sources]` from `python/pyproject.toml` and run `uv lock`. The
    lock only resolves once the release is more than 3 days old, because of
-   `exclude-newer = "3 days"`. Never lower that setting. Also remove the
-   git-revision fallback from `scripts/check-consumer.sh`. Merge once CI is
-   green.
+   `exclude-newer = "3 days"`. Never lower that setting. In the same PR,
+   delete the lines of `scripts/check-consumer.sh` that read
+   `[tool.uv.sources]` and install `$http_error` (the script fails once the
+   source is gone), and the `grep -v '^udibo-http-error @ git'` filter in the
+   `python.yml` audit step. Merge once CI is green.
 3. **udibo-oauth2.** Set `PYTHON_RELEASE_ENABLED` to `true` in `udibo/oauth2`,
-   confirm the version in `python/pyproject.toml` and `python/CHANGELOG.md`,
-   and tag `main` with `python/v0.1.0`. Check
+   confirm the version in `python/pyproject.toml`, replace `(unreleased)` in
+   `python/CHANGELOG.md` with the release date, and tag `main` with
+   `python/v0.1.0`. Check
    https://pypi.org/project/udibo-oauth2/.
-4. In a fresh environment, run `pip install "udibo-oauth2[fastapi]"` and the
-   quickstart.
+4. In a fresh virtual environment, run `pip install "udibo-oauth2[fastapi]"`,
+   start `udibo-oauth2 idp dev`, and fetch its
+   `/.well-known/openid-configuration` through a `DirectClient`.
 
 Later releases bump the version in `pyproject.toml` and in the agent skill
 (`skills/udibo-oauth2-python/SKILL.md`), and add a dated `CHANGELOG.md`

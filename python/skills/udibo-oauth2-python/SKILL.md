@@ -67,10 +67,11 @@ needs (`fastapi`, `django`, `flask`, `identity`, `testing`):
 uv add "udibo-oauth2[fastapi]==0.1.0"
 ```
 
-- `udibo.oauth2`: models (`Client`, `User`, `Scope`), errors, `Secret`, the
-  ASGI adapter and the `Request` and `Response` values.
+- `udibo.oauth2`: models (`Client`, `User`, `Scope`), errors and `Secret`.
+  `udibo.oauth2.http` holds the `Request` and `Response` values and
+  `udibo.oauth2.asgi` the ASGI adapter.
 - `udibo.oauth2.server`: resource server and token readers, authorization
-  server and grants, memory stores.
+  server and grants, and the service and store protocols.
 - `udibo.oauth2.client`: `DirectClient` for discovery, code exchange,
   refresh and ID token verification.
 - `udibo.oauth2.bff`: browser sign-in, sessions, `protect` for local routes
@@ -79,7 +80,8 @@ uv add "udibo-oauth2[fastapi]==0.1.0"
   limits and lockout over your database, with passkeys and Google, Apple,
   GitHub and other OpenID providers.
 - `udibo.oauth2.fastapi`, `.django`, `.flask`: framework adapters.
-- `udibo.oauth2.testing`: an in-memory issuer, `ManualClock` and fixtures;
+- `udibo.oauth2.testing`: memory services and stores, an in-memory issuer,
+  `ManualClock` and fixtures;
   `udibo.oauth2.testing.contract` holds the store contract suites.
 - Everything that touches I/O is `async`. Store and hook protocols are
   `async def`; wrap a blocking database driver in `asyncio.to_thread`.
@@ -96,8 +98,10 @@ uv run udibo-oauth2 idp dev --config idp.json
 ```
 
 Seed it with a synthetic user and use `http://127.0.0.1:<port>` as the
-issuer: the client allows plain HTTP only on a literal loopback address, so
-`localhost` is refused. Match its port and exact callback to the app's
+issuer: the client allows plain HTTP only for a loopback host. Token readers
+and other outbound calls refuse loopback and private addresses unless given
+`transport=AiohttpTransport(allow_private_network=True)`, so pass it only in
+development. Match its port and exact callback to the app's
 configuration. Open the app's protected page in a signed-out browser, sign in
 through the provider, and check that the callback returns to the protected
 page. Sign out and verify the application session was cleared. Stop the
@@ -105,12 +109,13 @@ provider when finished: its in-memory state and printed credentials are for
 development and CI only.
 [Run a local identity provider](https://github.com/udibo/oauth2/blob/main/python/docs/guides/run-a-local-identity-provider.md)
 
-For a deployed issuer, implement the client and user services and the token
-and authorization-code stores for the application's database. Keep code
+For a deployed issuer, implement the client and user services, the token
+store (a `RefreshTokenStore` for refresh rotation) and the authorization-code
+service for the application's database. Keep code
 exchange and refresh rotation atomic. Build an `AuthorizationServer` with the
 authorization-code grant over the app's own sign-in pages (with consent for
 third-party clients) and the refresh grant the app needs, then mount
-`server.asgi_app(authenticate_user=...)`. Cap each user's scope in the token
+`server.asgi_app(authenticate_user=..., handle_consent=...)`. Cap each user's scope in the token
 policy, not only in a page. Configure the issuer and registered redirects
 from deployment settings. Subclass the `*Contract` suites from
 `udibo.oauth2.testing.contract` for each store, and exercise sign-in, refresh
@@ -126,12 +131,13 @@ shows the whole shape in one process.
 ## Sign users in and protect an API
 
 For a browser app with a Python backend, build a `Bff` over a `DirectClient`
-that verifies ID tokens, and mount `bff.asgi(app)` in front of the site.
-Wrap the app's own API with `bff.protect(api, scope=...)`. Keep OAuth tokens and
-client secrets on the server; the browser holds only the session cookie and
-sends the `X-CSRF` header. Memory session and pending-sign-in stores serve
-one process; a multi-worker or multi-instance deployment needs shared stores
-checked with their contract suites. Verify that a signed-out request cannot
+that verifies ID tokens and the API's `ResourceServer` (`resource_server=`),
+and mount `bff.asgi(app)` in front of the site. Wrap the app's own API with
+`bff.protect(api, scope=...)`. Keep client secrets on the server; the browser
+holds only the session cookie, sealed when tokens live in it, and sends the
+`X-CSRF` header. The encrypted-cookie session and pending-sign-in stores need
+no shared storage; memory stores serve one process, and other shared stores
+are checked with their contract suites. Verify that a signed-out request cannot
 read the protected page and that existing application sessions still work.
 [Sign users in with a BFF](https://github.com/udibo/oauth2/blob/main/python/docs/guides/add-sign-in.md),
 [example](https://github.com/udibo/oauth2/blob/main/python/examples/app-with-external-auth/README.md)
