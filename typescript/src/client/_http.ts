@@ -314,8 +314,10 @@ export async function errorFromResponse(
  *
  * @param body The parsed token-endpoint response.
  * @param what The endpoint's name, for error messages.
- * @throws {OAuth2Error} when the body reports an error or carries no non-empty
- * string `access_token`.
+ * @throws {OAuth2Error} when the body reports an error, carries no non-empty
+ * string `access_token`, has a `scope` that is not a string, an empty or
+ * non-string `refresh_token` or `id_token`, or an `expires_in` that is not a
+ * non-negative integer (RFC 6749 §5.1).
  */
 export function assertTokenResponse(
   body: Record<string, unknown>,
@@ -329,6 +331,36 @@ export function assertTokenResponse(
       new ServerError(
         `the ${what} returned a success response with no "access_token"`,
       ),
+    );
+  }
+  if (
+    "id_token" in body &&
+    (typeof body.id_token !== "string" || body.id_token.length === 0)
+  ) {
+    throw markUpstream(
+      new ServerError(`the ${what} returned an id_token that did not verify`),
+    );
+  }
+  for (const field of ["refresh_token", "scope"]) {
+    const value = body[field];
+    if (
+      field in body &&
+      (typeof value !== "string" || (field !== "scope" && value.length === 0))
+    ) {
+      throw markUpstream(
+        new ServerError(`the ${what} returned an invalid "${field}"`),
+      );
+    }
+  }
+  const expiresIn = body.expires_in;
+  if (
+    "expires_in" in body &&
+    (typeof expiresIn !== "number" ||
+      !Number.isSafeInteger(expiresIn) ||
+      expiresIn < 0)
+  ) {
+    throw markUpstream(
+      new ServerError(`the ${what} returned an invalid "expires_in"`),
     );
   }
 }

@@ -1623,17 +1623,18 @@ def _token_response(raw_expires_in: str) -> Response:
     return Response(status=200, headers=(("content-type", "application/json"),), body=body.encode())
 
 
-@pytest.mark.parametrize(
-    ("raw", "seconds"),
-    [("3600", 3600), ('"3600"', 3600), ("1.5", 1.5), ('"1.5"', 1.5)],
-)
-async def test_expires_in_number_or_decimal_string_sets_the_expiry(
-    raw: str, seconds: float
-) -> None:
+async def test_an_integer_expires_in_sets_the_expiry() -> None:
     server = FakeAuthServer()
-    server.override("/token", _token_response(raw))
+    server.override("/token", _token_response("3600"))
     result = await make_client(server).exchange_refresh_token("r")
-    assert result.tokens.access_token_expires_at == NOW + timedelta(seconds=seconds)
+    assert result.tokens.access_token_expires_at == NOW + timedelta(seconds=3600)
+
+
+async def test_keeps_no_expiry_for_an_expires_in_of_zero() -> None:
+    server = FakeAuthServer()
+    server.override("/token", _token_response("0"))
+    result = await make_client(server).exchange_refresh_token("r")
+    assert result.tokens.access_token_expires_at is None
 
 
 @pytest.mark.parametrize(
@@ -1642,31 +1643,24 @@ async def test_expires_in_number_or_decimal_string_sets_the_expiry(
         '"soon"',
         '""',
         "-60",
-        "0",
+        "1.5",
         "0.0",
         '"0"',
+        '"3600"',
         "true",
         "[]",
         "{}",
         "null",
         "1e306",
-        '"1e308"',
-        '"3600."',
-        '".5"',
         '"1e3"',
-        '" 3600"',
-        '"3600 "',
-        '"0x10"',
-        '"+60"',
-        '"-60"',
         '"\\u0663"',
     ],
 )
-async def test_keeps_no_expiry_for_a_bad_expires_in(raw: str) -> None:
+async def test_refuses_an_expires_in_that_is_not_a_non_negative_integer(raw: str) -> None:
     server = FakeAuthServer()
     server.override("/token", _token_response(raw))
-    result = await make_client(server).exchange_refresh_token("r")
-    assert result.tokens.access_token_expires_at is None
+    with pytest.raises(ServerError, match="expires_in"):
+        await make_client(server).exchange_refresh_token("r")
 
 
 async def test_refuses_a_non_finite_expires_in() -> None:

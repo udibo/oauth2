@@ -2178,27 +2178,13 @@ def _response_to_bundle(response: Mapping[str, object], now: datetime) -> TokenB
 
 
 _URL_LIKE: Final = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://|/")
-_DECIMAL_SECONDS: Final = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
 
 def _expires_at(expires_in: object, now: datetime) -> datetime | None:
-    """When a token expires, or ``None`` unless ``expires_in`` is a positive number of seconds.
-
-    A JSON number or a decimal string counts, as in TypeScript; anything else,
-    zero, a negative value or a deadline past what a ``datetime`` holds leaves
-    the expiry unknown.
-    """
-    if isinstance(expires_in, bool):
-        return None
-    if isinstance(expires_in, (int, float)) or (
-        isinstance(expires_in, str) and _DECIMAL_SECONDS.fullmatch(expires_in)
-    ):
-        seconds = float(expires_in)
-    else:
-        return None
-    if not (seconds > 0 and math.isfinite(seconds * 1000)):
+    """When a token expires; ``None`` for no ``expires_in``, zero, or an overflow."""
+    if not isinstance(expires_in, int) or isinstance(expires_in, bool) or expires_in <= 0:
         return None
     try:
-        return now + timedelta(seconds=seconds)
+        return now + timedelta(seconds=expires_in)
     except OverflowError:
         return None

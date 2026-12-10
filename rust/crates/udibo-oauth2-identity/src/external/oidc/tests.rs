@@ -203,7 +203,7 @@ fn refuses_an_empty_id_token() {
     ))
     .unwrap_err();
     assert!(
-        error.message().contains("no id_token"),
+        error.message().contains("alg is not allowed"),
         "{}",
         error.message()
     );

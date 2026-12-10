@@ -2074,11 +2074,12 @@ fn an_id_token_that_is_not_a_signed_jwt_is_refused() {
 }
 
 #[test]
-fn an_empty_id_token_is_treated_as_absent() {
+fn an_empty_id_token_is_refused() {
     let setup = Setup::new();
     let client = setup.endpoints();
-    let exchanged = exchanging_raw(&setup, &client, "").unwrap();
-    assert!(exchanged.tokens.id_token.is_none());
+    let error = exchanging_raw(&setup, &client, "").unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Server);
+    assert_eq!(error.description(), Some(ID_TOKEN_REFUSED));
 }
 
 #[test]
@@ -2340,7 +2341,7 @@ fn a_stored_session_refresh_holds_the_new_id_token_to_the_stored_one() {
 }
 
 #[test]
-fn keeps_no_expiry_for_an_expires_in_that_is_not_a_positive_number_of_seconds() {
+fn keeps_no_expiry_for_an_expires_in_of_zero() {
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
     let expires_at = |expires_in: Value| {
         let response =
@@ -2350,32 +2351,37 @@ fn keeps_no_expiry_for_an_expires_in_that_is_not_a_positive_number_of_seconds() 
         };
         response_to_bundle(&map, now).access_token_expires_at
     };
-    for expires_in in [
-        json!("soon"),
-        json!(""),
-        json!(-60),
-        json!(0),
-        json!(true),
-        json!([]),
-        json!({}),
-        Value::Null,
-        json!("1e308"),
-        json!("3600."),
-        json!(".5"),
-        json!("1e3"),
-        json!(" 3600"),
-        json!("0x10"),
-        json!("+60"),
-        json!("-60"),
-        json!("Infinity"),
+    assert_eq!(expires_at(json!(0)), None);
+    assert_eq!(
+        expires_at(json!(3600)),
+        Some(now + Duration::from_secs(3600))
+    );
+}
+
+#[test]
+fn token_responses_with_misshapen_members_are_refused() {
+    for (field, value) in [
+        ("expires_in", json!("soon")),
+        ("expires_in", json!("3600")),
+        ("expires_in", json!(-60)),
+        ("expires_in", json!(3600.5)),
+        ("expires_in", json!(true)),
+        ("expires_in", Value::Null),
+        ("expires_in", json!([])),
+        ("scope", json!(["read"])),
+        ("scope", Value::Null),
+        ("refresh_token", json!("")),
+        ("refresh_token", json!(7)),
     ] {
-        assert_eq!(expires_at(expires_in.clone()), None, "{expires_in}");
-    }
-    for expires_in in [json!(3600), json!("3600")] {
-        assert_eq!(
-            expires_at(expires_in.clone()),
-            Some(now + Duration::from_secs(3600)),
-            "{expires_in}"
+        let mut body = Map::new();
+        body.insert("access_token".into(), json!("at-1"));
+        body.insert("token_type".into(), json!("Bearer"));
+        body.insert(field.into(), value.clone());
+        let error = assert_token_response(&body, "token endpoint").unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Server, "{field} {value}");
+        assert!(
+            error.description().is_some_and(|text| text.contains(field)),
+            "{field} {value}: {error:?}"
         );
     }
 }
