@@ -86,7 +86,7 @@ authorization = ["resource", "dep:async-trait", "dep:tracing"]
 # The client for confidential and public applications.
 client = ["dep:async-trait", "dep:futures-util"]
 # Backend-for-frontend sessions built on the client.
-bff = ["client", "dep:futures-channel", "dep:tracing"]
+bff = ["client", "resource", "dep:futures-channel", "dep:tracing"]
 # The public suffix list, for redirect URI and origin checks.
 public-suffix = []
 # `transport::ReqwestHttpClient`, an `HttpClient` over reqwest with rustls, for the

@@ -49,6 +49,7 @@ export {
   DEFAULT_SESSION_MAX_AGE_MS,
   EncryptedCookieSessionStore,
   type EncryptedCookieSessionStoreOptions,
+  matchesLogout,
   MemorySessionStore,
   type MemorySessionStoreOptions,
   type RefreshLease,

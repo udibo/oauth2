@@ -21,6 +21,9 @@ import org.jspecify.annotations.Nullable;
  *     claims at sign-in, or what the BFF's user resolver answered; {@code null} when none are kept
  * @param sid the OP session id (the ID token's {@code sid}), which back-channel logout targets, or
  *     {@code null}
+ * @param sub the OP subject (the ID token's {@code sub}), kept apart from {@code user}, which the
+ *     BFF's user resolver may replace with the application's own id; back-channel logout matches on
+ *     it, and a session stored before it existed falls back to {@code user.sub}; or {@code null}
  * @param createdAt when the session was created; it carries the session's absolute age
  * @param updatedAt when the session was last written
  */
@@ -28,10 +31,41 @@ public record SessionData(
     ClientToken tokens,
     @Nullable Map<String, @Nullable Object> user,
     @Nullable String sid,
+    @Nullable String sub,
     Instant createdAt,
     Instant updatedAt) {
   /**
    * Checks the parts and copies {@code user} into an unmodifiable map.
+   *
+   * @param tokens the current tokens
+   * @param user the cached user claims, or {@code null}
+   * @param sid the OP session id, or {@code null}
+   * @param sub the OP subject, or {@code null}
+   * @param createdAt when the session was created
+   * @param updatedAt when the session was last written
+   */
+  public SessionData(
+      ClientToken tokens,
+      @Nullable Map<String, @Nullable Object> user,
+      @Nullable String sid,
+      @Nullable String sub,
+      Instant createdAt,
+      Instant updatedAt) {
+    this.tokens = Objects.requireNonNull(tokens, "tokens");
+    Map<String, @Nullable Object> claims = null;
+    if (user != null) {
+      Map<String, @Nullable Object> copy = new LinkedHashMap<>(user);
+      claims = Collections.unmodifiableMap(copy);
+    }
+    this.user = claims;
+    this.sid = sid;
+    this.sub = sub;
+    this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
+    this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt");
+  }
+
+  /**
+   * A session with no OP subject.
    *
    * @param tokens the current tokens
    * @param user the cached user claims, or {@code null}
@@ -45,16 +79,7 @@ public record SessionData(
       @Nullable String sid,
       Instant createdAt,
       Instant updatedAt) {
-    this.tokens = Objects.requireNonNull(tokens, "tokens");
-    Map<String, @Nullable Object> claims = null;
-    if (user != null) {
-      Map<String, @Nullable Object> copy = new LinkedHashMap<>(user);
-      claims = Collections.unmodifiableMap(copy);
-    }
-    this.user = claims;
-    this.sid = sid;
-    this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
-    this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt");
+    this(tokens, user, sid, null, createdAt, updatedAt);
   }
 
   /**
@@ -66,7 +91,7 @@ public record SessionData(
    * @return the session
    */
   public static SessionData of(ClientToken tokens, Instant now) {
-    return new SessionData(tokens, null, null, now, now);
+    return new SessionData(tokens, null, null, null, now, now);
   }
 
   /**
@@ -85,7 +110,7 @@ public record SessionData(
    * @return the changed copy
    */
   public SessionData withTokens(ClientToken tokens) {
-    return new SessionData(tokens, user, sid, createdAt, updatedAt);
+    return new SessionData(tokens, user, sid, sub, createdAt, updatedAt);
   }
 
   /**
@@ -95,7 +120,7 @@ public record SessionData(
    * @return the changed copy
    */
   public SessionData withUser(@Nullable Map<String, @Nullable Object> user) {
-    return new SessionData(tokens, user, sid, createdAt, updatedAt);
+    return new SessionData(tokens, user, sid, sub, createdAt, updatedAt);
   }
 
   /**
@@ -105,7 +130,17 @@ public record SessionData(
    * @return the changed copy
    */
   public SessionData withSid(@Nullable String sid) {
-    return new SessionData(tokens, user, sid, createdAt, updatedAt);
+    return new SessionData(tokens, user, sid, sub, createdAt, updatedAt);
+  }
+
+  /**
+   * This session with another OP subject.
+   *
+   * @param sub the OP subject, or {@code null}
+   * @return the changed copy
+   */
+  public SessionData withSub(@Nullable String sub) {
+    return new SessionData(tokens, user, sid, sub, createdAt, updatedAt);
   }
 
   /**
@@ -115,7 +150,7 @@ public record SessionData(
    * @return the changed copy
    */
   public SessionData withCreatedAt(Instant createdAt) {
-    return new SessionData(tokens, user, sid, createdAt, updatedAt);
+    return new SessionData(tokens, user, sid, sub, createdAt, updatedAt);
   }
 
   /**
@@ -125,6 +160,6 @@ public record SessionData(
    * @return the changed copy
    */
   public SessionData withUpdatedAt(Instant updatedAt) {
-    return new SessionData(tokens, user, sid, createdAt, updatedAt);
+    return new SessionData(tokens, user, sid, sub, createdAt, updatedAt);
   }
 }

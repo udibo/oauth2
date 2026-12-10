@@ -38,8 +38,9 @@ from udibo.oauth2.bff import (
     MemorySessionStore,
     SameSite,
 )
-from udibo.oauth2.client import DirectClient
+from udibo.oauth2.client import DirectClient, TokenBundle, UserInfoClaims
 from udibo.oauth2.http import Request, Response
+from udibo.oauth2.server.dpop import MemoryDpopReplayStore
 from udibo.oauth2.sync import LoopRunner
 from udibo.oauth2.testing import ManualClock
 from udibo.oauth2.transport import AiohttpTransport, HttpLimits
@@ -64,11 +65,13 @@ _KEYS: Final[dict[str, frozenset[str]]] = {
             "session_store",
             "rp_initiated_logout",
             "backchannel_logout",
+            "resolve_user",
         }
     ),
     "cookie": frozenset({"same_site", "secure"}),
     "csrf": frozenset({"enabled"}),
-    "backchannel_logout": frozenset({"max_body_bytes"}),
+    "backchannel_logout": frozenset({"max_body_bytes", "replay"}),
+    "resolve_user": frozenset({"sub"}),
 }
 _COOKIE_SECRET: Final = "conformance-bff-cookie-secret-0123456789abcdef"
 _NOT_FOUND: Final = Response(status=404)
@@ -260,11 +263,24 @@ def build(
         **_stores(session_store, origin, clock),
         **_settings(body),
     }
+    resolve = body.get("resolve_user")
+    if resolve is not None:
+        resolved_sub = _optional(resolve, "sub", str)
+        if not resolved_sub:
+            raise InvalidConfigurationError("resolve_user.sub must be a non-empty string")
+        resolved: UserInfoClaims = {"sub": resolved_sub}
+
+        def resolve_user(_tokens: TokenBundle, _claims: UserInfoClaims | None) -> UserInfoClaims:
+            return dict(resolved)
+
+        options["resolve_user"] = resolve_user
     backchannel = body.get("backchannel_logout")
     if backchannel is not None:
         settings: dict[str, Any] = {}
         if (cap := _optional(backchannel, "max_body_bytes", int)) is not None:
             settings["max_body_bytes"] = cap
+        if _optional(backchannel, "replay", bool) is True:
+            settings["replay_store"] = MemoryDpopReplayStore(clock=clock)
         options["backchannel_logout"] = BackchannelLogoutOptions(**settings)
     try:
         bff = Bff(**options)

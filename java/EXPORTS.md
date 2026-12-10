@@ -1,6 +1,6 @@
 # TypeScript to Java export map
 
-This inventory covers 846 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
+This inventory covers 847 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
 
 Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -641,6 +641,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DEFAULT_SESSION_MAX_AGE_MS` | bff.SessionStore.DEFAULT_SESSION_MAX_AGE (Duration) | Available |
 | `EncryptedCookieSessionStore` | bff.EncryptedCookieSessionStore (builder(secret)...build()) | Available |
 | `EncryptedCookieSessionStoreOptions` | bff.EncryptedCookieSessionStore.Builder (previousSecret, keyContext, maxAge, clock) | Available |
+| `matchesLogout` | bff.LogoutCriteria.matches(SessionData) | Available |
 | `MemorySessionStore` | bff.MemorySessionStore (create() or builder()) | Available |
 | `MemorySessionStoreOptions` | bff.MemorySessionStore.Builder (refreshLease, refreshLockWait, clock) | Available |
 | `RefreshLease` | bff.RefreshLease | Available |

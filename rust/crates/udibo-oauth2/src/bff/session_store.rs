@@ -30,6 +30,11 @@ pub struct SessionData {
     /// The OP session id (the ID token's `sid`), which back-channel logout
     /// targets.
     pub sid: Option<String>,
+    /// The OP subject (the ID token's `sub`), kept apart from `user`, which
+    /// the BFF's user resolver may replace with the application's own id.
+    /// Back-channel logout matches on it; a session stored before it existed
+    /// falls back to `user.sub`.
+    pub sub: Option<String>,
     /// When the session was created; it carries the session's absolute age.
     pub created_at: SystemTime,
     /// When the session was last written.
@@ -44,6 +49,7 @@ impl SessionData {
             refresh_token: None,
             user: None,
             sid: None,
+            sub: None,
             created_at: now,
             updated_at: now,
         }
@@ -116,9 +122,10 @@ pub trait SessionStore: Send + Sync {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LogoutCriteria {
-    /// The subject: every session of `sub` when `sid` is absent.
+    /// The OP subject: every session of `sub` when `sid` is absent, and the
+    /// sessions of `sub` that recorded no `sid` when it is present.
     pub sub: Option<String>,
-    /// The OP session id: only sessions with this `sid` when present.
+    /// The OP session id: the sessions with this `sid` when present.
     pub sid: Option<String>,
 }
 
@@ -127,14 +134,38 @@ impl LogoutCriteria {
     pub fn new(sub: Option<String>, sid: Option<String>) -> Self {
         Self { sub, sid }
     }
+
+    /// Whether these criteria name `data`: its OP session id equals `sid`,
+    /// or, when there is no `sid` or the session recorded none, its OP
+    /// subject equals `sub`. The OP subject is [`SessionData::sub`], falling
+    /// back to `user.sub` for a session stored before that field existed. A
+    /// [`BackchannelLogoutStore`] that filters in its own query applies the
+    /// same rule.
+    pub fn matches(&self, data: &SessionData) -> bool {
+        if self.sid.is_some() && data.sid == self.sid {
+            return true;
+        }
+        let Some(sub) = &self.sub else {
+            return false;
+        };
+        if self.sid.is_some() && data.sid.is_some() {
+            return false;
+        }
+        let subject = data.sub.as_deref().or_else(|| {
+            data.user
+                .as_ref()
+                .and_then(|user| user.get("sub"))
+                .and_then(|value| value.as_str())
+        });
+        subject == Some(sub.as_str())
+    }
 }
 
 /// Ends sessions for an OIDC back-channel logout.
 #[async_trait]
 pub trait BackchannelLogoutStore: Send + Sync {
-    /// Destroys the sessions with `criteria.sid` when given, else every
-    /// session of `criteria.sub`, and answers how many it destroyed. Index
-    /// `sid` and the user's `sub`.
+    /// Destroys the sessions [`LogoutCriteria::matches`] names and answers
+    /// how many it destroyed. Index `sid` and the OP `sub`.
     ///
     /// # Errors
     ///

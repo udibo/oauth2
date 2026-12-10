@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 846 public TypeScript exports, grouped by import path: 726 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 847 public TypeScript exports, grouped by import path: 727 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -641,6 +641,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `DEFAULT_SESSION_MAX_AGE_MS` | `udibo.oauth2.bff.DEFAULT_SESSION_MAX_AGE` (a `timedelta`) | Available |
 | `EncryptedCookieSessionStore` | `udibo.oauth2.bff.EncryptedCookieSessionStore` | Available |
 | `EncryptedCookieSessionStoreOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieSessionStore` | Available |
+| `matchesLogout` | `udibo.oauth2.bff.matches_logout` | Available |
 | `MemorySessionStore` | `udibo.oauth2.bff.MemorySessionStore` | Available |
 | `MemorySessionStoreOptions` | keyword arguments of `udibo.oauth2.bff.MemorySessionStore` | Available |
 | `RefreshLease` | `udibo.oauth2.bff.RefreshLease` | Available |

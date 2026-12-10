@@ -18,9 +18,14 @@ use tower::ServiceExt as _;
 use udibo_oauth2::bff::{
     AuthRequestStorageFactory, BackchannelLogout, Bff, BffCookieOptions, CsrfOptions,
     EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore,
-    MemoryAuthRequestStorageFactory, MemorySessionStore, ProxyOptions, SameSite, SessionStore,
+    MemoryAuthRequestStorageFactory, MemorySessionStore, ProxyOptions, ResolveUser, SameSite,
+    SessionStore,
 };
-use udibo_oauth2::client::{DirectClient, DirectClientOptions, MemoryAuthRequestStorage};
+use udibo_oauth2::client::{
+    DirectClient, DirectClientOptions, MemoryAuthRequestStorage, TokenBundle, UserInfoClaims,
+};
+use udibo_oauth2::dpop::MemoryDpopReplayStore;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 use udibo_oauth2_axum::bff::{BffRoutes, ReqwestProxyClient, tokio_spawn};
 
@@ -47,12 +52,37 @@ struct Configuration {
     session_store: Option<String>,
     rp_initiated_logout: Option<bool>,
     backchannel_logout: Option<BackchannelConfiguration>,
+    resolve_user: Option<ResolveUserConfiguration>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResolveUserConfiguration {
+    sub: String,
+}
+
+/// Answers `{ "sub": <configured> }` for every sign-in, as an application
+/// that keys sessions by its own user id does.
+struct FixedUser(String);
+
+#[async_trait]
+impl ResolveUser for FixedUser {
+    async fn resolve_user(
+        &self,
+        _tokens: &TokenBundle,
+        _id_token_claims: Option<UserInfoClaims>,
+    ) -> Result<Option<UserInfoClaims>, ServiceError> {
+        let mut user = UserInfoClaims::new();
+        user.insert("sub".to_owned(), Value::String(self.0.clone()));
+        Ok(Some(user))
+    }
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BackchannelConfiguration {
     max_body_bytes: Option<usize>,
+    replay: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -303,10 +333,21 @@ fn build(
         .spawn(tokio_spawn())
         .clock(Arc::new(clock.clone()))
         .cookie(cookie);
+    if let Some(resolve) = configuration.resolve_user {
+        if resolve.sub.is_empty() {
+            return Err("resolve_user.sub must not be empty".to_owned());
+        }
+        builder = builder.resolve_user(Arc::new(FixedUser(resolve.sub)));
+    }
     if let Some(backchannel) = configuration.backchannel_logout {
         let mut logout = BackchannelLogout::default();
         if let Some(max_body_bytes) = backchannel.max_body_bytes {
             logout.max_body_bytes = max_body_bytes;
+        }
+        if backchannel.replay == Some(true) {
+            logout.replay_store = Some(Arc::new(
+                MemoryDpopReplayStore::new().with_clock(clock.clone()),
+            ));
         }
         builder = builder.backchannel_logout(logout);
     }

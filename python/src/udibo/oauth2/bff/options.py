@@ -12,6 +12,7 @@ from udibo.oauth2.bff.cookies import CookieOptions
 from udibo.oauth2.client.base import SessionState
 from udibo.oauth2.client.direct_client import LogoutTokenSubject
 from udibo.oauth2.http import Response
+from udibo.oauth2.server.dpop import DpopReplayStore
 from udibo.oauth2.server.resource_server import AuthenticatedContext
 
 __all__ = [
@@ -120,14 +121,21 @@ class BackchannelLogoutOptions:
             signs out, or ``None`` to refuse it. By default the BFF's client
             verifies it with the keys it verifies ID tokens with
             (:meth:`~udibo.oauth2.client.DirectClient.verify_logout_token`).
-            A replacement, for example one that also refuses a replayed
-            ``jti``, must check the signature and every claim rule itself.
+            A replacement must check the signature and every claim rule
+            itself.
         max_body_bytes: The largest request body read.
+        replay_store: Spends each verified token's ``jti`` (as
+            ``logout-token:<jti>``, until its ``exp``), so a replayed token
+            is refused with ``400 invalid_request``. While it is set, a token
+            without a ``jti`` or ``exp`` is refused. ``None`` (the default)
+            does not detect replay. Share one store across instances behind
+            a load balancer.
 
     """
 
     verify_logout_token: VerifyLogoutToken | None = None
     max_body_bytes: int = DEFAULT_BACKCHANNEL_MAX_BODY_BYTES
+    replay_store: DpopReplayStore | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

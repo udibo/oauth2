@@ -611,6 +611,7 @@ const implemented: Record<string, string> = {
   storedSessionData: "`udibo.oauth2.bff.stored_session_data`",
   StoredTokenBundle: "`udibo.oauth2.client.StoredTokenBundle`",
   storedTokenBundle: "`udibo.oauth2.client.stored_token_bundle`",
+  matchesLogout: "`udibo.oauth2.bff.matches_logout`",
   supportsBackchannelLogout: "`udibo.oauth2.bff.supports_backchannel_logout`",
   supportsSessionListing: "`udibo.oauth2.identity.supports_session_listing`",
   systemClock: "`udibo.oauth2.SYSTEM_CLOCK`",

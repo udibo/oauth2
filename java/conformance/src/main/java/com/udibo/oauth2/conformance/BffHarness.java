@@ -2,6 +2,7 @@ package com.udibo.oauth2.conformance;
 
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.MemoryAuthRequestStorage;
+import com.udibo.oauth2.MemoryDpopReplayStore;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.bff.AuthRequestStorageFactory;
 import com.udibo.oauth2.bff.BackchannelLogout;
@@ -77,7 +78,8 @@ public final class BffHarness {
           "csrf",
           "session_store",
           "rp_initiated_logout",
-          "backchannel_logout");
+          "backchannel_logout",
+          "resolve_user");
 
   /** A configured BFF and the servlets that serve it. */
   private record Built(
@@ -336,8 +338,16 @@ public final class BffHarness {
     if (body.get("refresh_skew_seconds") != null) {
       bff.refreshSkew(Duration.ofSeconds(number(body, "refresh_skew_seconds")));
     }
+    Map<String, @Nullable Object> resolve = object(body, "resolve_user", Set.of("sub"));
+    if (resolve != null) {
+      String resolvedSub = text(resolve, "sub");
+      if (resolvedSub == null || resolvedSub.isEmpty()) {
+        throw new Refused("resolve_user.sub must be a non-empty string");
+      }
+      bff.resolveUser((tokens, claims) -> Map.<String, @Nullable Object>of("sub", resolvedSub));
+    }
     Map<String, @Nullable Object> backchannel =
-        object(body, "backchannel_logout", Set.of("max_body_bytes"));
+        object(body, "backchannel_logout", Set.of("max_body_bytes", "replay"));
     if (backchannel != null) {
       LogoutTokenVerifier verifier =
           new HarnessLogoutTokenVerifier(direct, transport, issuer, clientId, now);
@@ -345,6 +355,9 @@ public final class BffHarness {
       if (backchannel.get("max_body_bytes") != null) {
         logout =
             new BackchannelLogout(verifier, Math.toIntExact(number(backchannel, "max_body_bytes")));
+      }
+      if (backchannel.get("replay") != null && bool(backchannel, "replay")) {
+        logout = logout.withReplayStore(MemoryDpopReplayStore.builder().clock(now).build());
       }
       bff.backchannelLogout(logout);
     }

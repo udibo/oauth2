@@ -12,6 +12,7 @@ import {
 import {
   DEFAULT_SESSION_MAX_AGE_MS,
   EncryptedCookieSessionStore,
+  matchesLogout,
   MemorySessionStore,
   type RefreshLease,
   type SessionData,
@@ -579,5 +580,46 @@ describe("MemorySessionStore refresh lease", () => {
 
     await holder;
     expect(await waiter).toBe(releasedAt);
+  });
+});
+
+describe("matchesLogout", () => {
+  const session = (data: Partial<SessionData>) => makeSessionData(data);
+
+  it("matches a session by sid", () => {
+    expect(matchesLogout(session({ sid: "S1" }), { sid: "S1" })).toBe(true);
+    expect(matchesLogout(session({ sid: "S2" }), { sid: "S1" })).toBe(false);
+  });
+
+  it("does not fall back to sub when the session recorded another sid", () => {
+    expect(
+      matchesLogout(session({ sid: "S2", sub: "op-1" }), {
+        sid: "S1",
+        sub: "op-1",
+      }),
+    ).toBe(false);
+  });
+
+  it("falls back to sub when the session recorded no sid", () => {
+    expect(
+      matchesLogout(session({ sub: "op-1" }), { sid: "S1", sub: "op-1" }),
+    ).toBe(true);
+    expect(matchesLogout(session({ sub: "op-1" }), { sid: "S1" })).toBe(false);
+  });
+
+  it("matches the OP subject before the resolved user", () => {
+    const resolved = session({ sub: "op-1", user: { sub: "app-7" } });
+    expect(matchesLogout(resolved, { sub: "op-1" })).toBe(true);
+    expect(matchesLogout(resolved, { sub: "app-7" })).toBe(false);
+  });
+
+  it("falls back to user.sub for a session stored without sub", () => {
+    expect(
+      matchesLogout(session({ user: { sub: "op-1" } }), { sub: "op-1" }),
+    ).toBe(true);
+  });
+
+  it("matches nothing without sub or sid", () => {
+    expect(matchesLogout(session({ sub: "op-1", sid: "S1" }), {})).toBe(false);
   });
 });

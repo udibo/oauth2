@@ -325,6 +325,27 @@ class SessionStoresTest {
   }
 
   @Test
+  void memoryStoreDestroysByTheOpSubjectNotTheResolvedUser() {
+    MemorySessionStore store = MemorySessionStore.create();
+    String resolved =
+        store.create(session("r").withSid(null).withSub("op-1").withUser(Map.of("sub", "app-7")));
+    String other =
+        store.create(session("r").withSid(null).withSub("op-2").withUser(Map.of("sub", "op-1")));
+    String noSid = store.create(session("r").withSid(null).withSub("op-3").withUser(null));
+    String otherSid = store.create(session("r").withSid("S2").withSub("op-3").withUser(null));
+    String legacy = store.create(session("r").withSid(null).withUser(Map.of("sub", "op-4")));
+    assertEquals(1, store.destroyByLogout(new LogoutCriteria("op-1", null)));
+    assertNull(store.read(resolved));
+    assertNotNull(store.read(other));
+    assertEquals(1, store.destroyByLogout(new LogoutCriteria("op-3", "S1")));
+    assertNull(store.read(noSid));
+    assertNotNull(store.read(otherSid));
+    assertEquals(0, store.destroyByLogout(new LogoutCriteria(null, "S1")));
+    assertEquals(1, store.destroyByLogout(new LogoutCriteria("op-4", null)));
+    assertNull(store.read(legacy));
+  }
+
+  @Test
   void memoryStoreDestroysByLogout() {
     MemorySessionStore store = MemorySessionStore.create();
     String a = store.create(session("r").withSid("sid-a"));

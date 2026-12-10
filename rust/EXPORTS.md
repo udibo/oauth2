@@ -641,6 +641,7 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `DEFAULT_SESSION_MAX_AGE_MS` | `udibo_oauth2::bff::DEFAULT_SESSION_MAX_AGE` | bff | A `Duration`. |
 | `EncryptedCookieSessionStore` | `udibo_oauth2::bff::EncryptedCookieSessionStore` | bff |  |
 | `EncryptedCookieSessionStoreOptions` | `udibo_oauth2::bff::EncryptedCookieSessionStoreBuilder` | bff | `EncryptedCookieSessionStore::builder(secret)`; `previous_secret` adds rotation entries and `build()` answers a `CookieStoreConfigError` instead of throwing. |
+| `matchesLogout` | `udibo_oauth2::bff::LogoutCriteria::matches` | bff |  |
 | `MemorySessionStore` | `udibo_oauth2::bff::MemorySessionStore` | bff |  |
 | `MemorySessionStoreOptions` |  |  | Not ported: `MemorySessionStore::with_clock`, `with_refresh_lease(lease, sleep)` and `with_refresh_lock_wait(wait, sleep)`; the caller supplies the `Sleep`, since the crate picks no runtime. |
 | `RefreshLease` | `udibo_oauth2::bff::RefreshLease` | bff |  |

@@ -50,6 +50,10 @@ final class SessionJson {
     if (sid != null) {
       session.put("sid", sid);
     }
+    String sub = data.sub();
+    if (sub != null) {
+      session.put("sub", sub);
+    }
     session.put("createdAt", millis(data.createdAt()));
     session.put("updatedAt", millis(data.updatedAt()));
     return session;
@@ -90,7 +94,11 @@ final class SessionJson {
     Object idToken = t.get("idToken");
     Object refreshToken = session.get("refreshToken");
     Object sid = session.get("sid");
-    if (!optionalString(idToken) || !optionalString(refreshToken) || !optionalString(sid)) {
+    Object sub = session.get("sub");
+    if (!optionalString(idToken)
+        || !optionalString(refreshToken)
+        || !optionalString(sid)
+        || !optionalString(sub)) {
       return null;
     }
     Object rawUser = session.get("user");
@@ -119,7 +127,7 @@ final class SessionJson {
             idToken == null ? null : Secret.of((String) idToken),
             scope,
             expiresAt);
-    return new SessionData(tokens, user, (String) sid, createdAt, updatedAt);
+    return new SessionData(tokens, user, (String) sid, (String) sub, createdAt, updatedAt);
   }
 
   private static boolean optionalString(@Nullable Object value) {
