@@ -653,6 +653,10 @@ store as a `password_policy.check_unavailable` event instead of a `console.warn`
 
 ## Rate limiting and lockout
 
+Neither is on by default: an `IdentityService` without `rateLimiter` (or
+`rateLimiters.signIn`) and `lockout` puts no limit on password guesses.
+Configure both before sign-in is reachable from the internet.
+
 Two distinct protections, both consulted by `signIn`:
 
 - **`DefaultRateLimiter`** throttles attempts per fixed window, keyed by identifier.

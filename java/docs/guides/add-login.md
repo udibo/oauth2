@@ -397,7 +397,10 @@ user signed in for this request, so the server can honor `prompt=login` and
 
 ## Slow down guessing
 
-Four layers protect sign-in, and each plugs into the builder.
+Four layers protect sign-in, and each plugs into the builder. None is on by
+default: a service built without `rateLimiter(...)` (or `rateLimiters(...)`
+with `signIn`) and `lockout(...)` puts no limit on password guesses. Configure
+both before sign-in is reachable from the internet.
 
 ```java
 import com.udibo.oauth2.identity.BreachedPasswordValidator;
