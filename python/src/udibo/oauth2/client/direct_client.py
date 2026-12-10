@@ -2181,8 +2181,8 @@ _URL_LIKE: Final = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://|/")
 
 
 def _expires_at(expires_in: object, now: datetime) -> datetime | None:
-    """When a token expires; ``None`` for no ``expires_in``, zero, or an overflow."""
-    if not isinstance(expires_in, int) or isinstance(expires_in, bool) or expires_in <= 0:
+    """When a token expires; ``None`` for no ``expires_in`` or an overflow. Zero is now."""
+    if not isinstance(expires_in, int) or isinstance(expires_in, bool) or expires_in < 0:
         return None
     try:
         return now + timedelta(seconds=expires_in)

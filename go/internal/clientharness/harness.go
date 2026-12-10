@@ -212,7 +212,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = map[string]string{"error": code, "error_description": "client operation failed"}
 	} else if strings.HasSuffix(r.URL.Path, "/callback") || strings.HasSuffix(r.URL.Path, "/refresh") {
 		token := h.session.Token()
-		result = map[string]string{"access_token": token.AccessToken.Expose(), "refresh_token": token.RefreshToken.Expose(), "token_type": token.TokenType}
+		held := map[string]any{"access_token": token.AccessToken.Expose(), "refresh_token": token.RefreshToken.Expose(), "token_type": token.TokenType}
+		if token.ExpiresAt != nil {
+			held["expires_at"] = token.ExpiresAt.Unix()
+		}
+		result = held
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }

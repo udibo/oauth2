@@ -3259,7 +3259,6 @@ fn response_to_bundle(response: &Map<String, Value>, now: SystemTime) -> TokenBu
     bundle.access_token_expires_at = response
         .get("expires_in")
         .and_then(Value::as_u64)
-        .filter(|seconds| *seconds > 0)
         .and_then(|seconds| now.checked_add(Duration::from_secs(seconds)));
     bundle.scope = string_field(response, "scope");
     bundle.id_token = string_field(response, "id_token").map(SecretString::from);

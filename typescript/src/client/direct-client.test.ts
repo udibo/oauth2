@@ -2437,7 +2437,7 @@ describe("DirectClient response hardening", () => {
     }
   });
 
-  it("keeps no expiry for an expires_in of 0 and counts whole seconds otherwise", async () => {
+  it("treats an expires_in of 0 as already expired and counts whole seconds otherwise", async () => {
     const issued = async (expiresIn: number) => {
       const client = new DirectClient({
         clientId: "spa",
@@ -2453,8 +2453,10 @@ describe("DirectClient response hardening", () => {
       });
       return (await client.getClientCredentialsToken()).accessTokenExpiresAt;
     };
-    expect(await issued(0)).toBe(undefined);
     const before = Date.now();
+    const expired = await issued(0);
+    expect(expired).toBeGreaterThanOrEqual(before);
+    expect(expired).toBeLessThanOrEqual(Date.now());
     const expiresAt = await issued(3600);
     expect(expiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
     expect(expiresAt).toBeLessThanOrEqual(Date.now() + 3_600_000);

@@ -2341,7 +2341,7 @@ fn a_stored_session_refresh_holds_the_new_id_token_to_the_stored_one() {
 }
 
 #[test]
-fn keeps_no_expiry_for_an_expires_in_of_zero() {
+fn an_expires_in_of_zero_is_already_expired() {
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
     let expires_at = |expires_in: Value| {
         let response =
@@ -2351,7 +2351,7 @@ fn keeps_no_expiry_for_an_expires_in_of_zero() {
         };
         response_to_bundle(&map, now).access_token_expires_at
     };
-    assert_eq!(expires_at(json!(0)), None);
+    assert_eq!(expires_at(json!(0)), Some(now));
     assert_eq!(
         expires_at(json!(3600)),
         Some(now + Duration::from_secs(3600))

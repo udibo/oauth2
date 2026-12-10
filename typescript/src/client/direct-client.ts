@@ -2915,7 +2915,7 @@ function asksForDpopNonce(res: Response): boolean {
 function expiresAtFrom(expiresIn: unknown, now: number): number | undefined {
   if (typeof expiresIn !== "number") return undefined;
   const expiresAt = now + expiresIn * 1000;
-  return expiresIn > 0 && Number.isFinite(expiresAt) ? expiresAt : undefined;
+  return Number.isFinite(expiresAt) ? expiresAt : undefined;
 }
 
 function responseToBundle(response: TokenResponse, now: number): TokenBundle {
