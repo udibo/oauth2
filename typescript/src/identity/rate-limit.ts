@@ -98,7 +98,7 @@ export interface RateLimiter {
 export interface RateLimiterOptions {
   /** Max hits per window. Defaults to 10 — a sane sign-in floor. */
   limit?: number;
-  /** Window length in ms. Defaults to 15 minutes. */
+  /** Window length in ms; `Infinity` for a window that never ends. Defaults to 15 minutes. */
   windowMs?: number;
   /**
    * Where the counters live. Required, because a limit only holds if every
@@ -158,6 +158,7 @@ export class DefaultRateLimiter implements RateLimiter {
     this.#windowMs = positiveMs(
       "DefaultRateLimiter windowMs",
       options.windowMs ?? DEFAULT_WINDOW_MS,
+      { allowInfinity: true },
     );
     this.#store = options.store;
     this.#clock = options.clock ?? systemClock;

@@ -226,6 +226,14 @@ describe("DefaultRateLimiter options", () => {
       { windowMs: 0 },
       "DefaultRateLimiter windowMs must be a positive number of milliseconds",
     ],
+    [
+      { windowMs: Number.NaN },
+      "DefaultRateLimiter windowMs must be a positive number of milliseconds",
+    ],
+    [
+      { windowMs: -Infinity },
+      "DefaultRateLimiter windowMs must be a positive number of milliseconds",
+    ],
   ])("refuses %o", (options, message) => {
     expect(
       () =>
@@ -234,5 +242,15 @@ describe("DefaultRateLimiter options", () => {
           ...options,
         }),
     ).toThrow(new TypeError(message));
+  });
+
+  it("accepts a window that never ends", () => {
+    expect(
+      () =>
+        new DefaultRateLimiter({
+          store: new MemoryRateLimitStore(),
+          windowMs: Infinity,
+        }),
+    ).not.toThrow();
   });
 });

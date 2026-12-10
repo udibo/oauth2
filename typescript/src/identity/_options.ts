@@ -44,13 +44,20 @@ export function positiveInteger(
 }
 
 /**
- * `value`, a finite number of milliseconds above zero.
+ * `value`, a number of milliseconds above zero. It must be finite unless
+ * `allowInfinity` is set, for a window that never ends.
  *
  * @throws {TypeError} When it is not: a zero or negative lifetime would mint
  * tokens that are already expired.
  */
-export function positiveMs(name: string, value: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+export function positiveMs(
+  name: string,
+  value: number,
+  { allowInfinity = false }: { allowInfinity?: boolean } = {},
+): number {
+  const inRange =
+    Number.isFinite(value) || (allowInfinity && value === Infinity);
+  if (typeof value !== "number" || !inRange || value <= 0) {
     throw new TypeError(`${name} must be a positive number of milliseconds`);
   }
   return value;
