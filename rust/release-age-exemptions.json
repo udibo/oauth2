@@ -4,6 +4,11 @@
       "name": "serde_json",
       "version": "1.0.157",
       "reason": "Fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650; approved by Kyle 2026-12-07"
+    },
+    {
+      "name": "ecdsa",
+      "version": "0.17.1",
+      "reason": "Replaces yanked 0.17.0 (P-521 prehash fix); approved by Kyle 2026-12-09"
     }
   ]
 }
