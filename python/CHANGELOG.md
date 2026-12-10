@@ -23,3 +23,4 @@ TypeScript, Rust and Go packages (tracking issue #692).
 - Testing kit: memory services, a manual clock, and pytest contract suites
   for custom stores.
 - The `udibo-oauth2` CLI.
+- An agent skill, `udibo-oauth2-python`.

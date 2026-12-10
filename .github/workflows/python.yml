@@ -126,6 +126,22 @@ jobs:
       # listed in conformance/contracts/untested/python.yaml.
       - name: Tests, doc tests, vectors, spec checks and contract coverage with the coverage floor
         run: uv run --python ${{ matrix.python }} pytest --cov --contract-coverage
+      # One job checks the per-package floors and uploads the report: coverage
+      # differs slightly between Python versions and platforms.
+      - name: Check coverage floors per package
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15'
+        run: |
+          uv run --python ${{ matrix.python }} coverage json -q -o "$RUNNER_TEMP/python-coverage.json"
+          uv run --python ${{ matrix.python }} coverage xml -q -o "$RUNNER_TEMP/python-coverage.xml"
+          uv run --python ${{ matrix.python }} python scripts/coverage_floors.py "$RUNNER_TEMP/python-coverage.json"
+      - name: Upload coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15'
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          files: ${{ runner.temp }}/python-coverage.xml
+          flags: python
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   contracts:
     name: Check Python store contract tags

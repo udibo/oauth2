@@ -13,11 +13,15 @@ uv sync --locked
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src tests conformance examples && uv run pyright
 uv run pytest --cov --contract-coverage
+uv run coverage json -o coverage.json && uv run python scripts/coverage_floors.py coverage.json
 node scripts/export-map.ts --check   # regenerate without --check
 bash scripts/check-consumer.sh
 ```
 
 ## Rules
+
+- `coverage-floors.json` holds a floor per package; raise a floor when coverage rises, never lower one to pass.
+- `skills/udibo-oauth2-python/SKILL.md` is the agent skill. Its `version`, `targets` and install pin move with `pyproject.toml`'s version (`tests/test_docs.py` checks them and its links).
 
 - `exclude-newer = "3 days"` is the release-age rule every language follows. Never lower it.
 - Every file in `../conformance/vectors/` and `../spec/` is replayed by a test or listed as pending in `VECTORS.md`; remove a file from the pending list in the same change that replays it.

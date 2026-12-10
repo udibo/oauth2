@@ -24,6 +24,10 @@ These hold on `main` today and are checked again in the release workflow:
 - [x] The nightly differential run against TypeScript and the Hypothesis
       fuzzing of the parsers.
 - [x] Security review of the port, with its findings fixed.
+- [x] Coverage floors per package (`coverage-floors.json`), checked in CI and
+      uploaded to Codecov under the `python` flag.
+- [x] The agent skill (`skills/udibo-oauth2-python/SKILL.md`) targets this
+      version, and its links resolve.
 - [x] `bash scripts/check-consumer.sh` builds the wheel and sdist and imports
       each in a clean virtual environment outside the repository.
 - [x] `pyproject.toml` declares Python 3.11+, MIT, `py.typed`, the `udibo`
@@ -61,6 +65,7 @@ These hold on `main` today and are checked again in the release workflow:
 4. In a fresh environment, run `pip install "udibo-oauth2[fastapi]"` and the
    quickstart.
 
-Later releases bump the version and add a dated `CHANGELOG.md` section in
-the same PR, then tag. A `feat(python)` or `fix(python)` commit never
+Later releases bump the version in `pyproject.toml` and in the agent skill
+(`skills/udibo-oauth2-python/SKILL.md`), and add a dated `CHANGELOG.md`
+section, in the same PR, then tag. A `feat(python)` or `fix(python)` commit never
 releases the TypeScript package.

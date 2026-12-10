@@ -1,0 +1,16 @@
+{
+  "total": 97.5,
+  "packages": {
+    ".": 98.3,
+    "_crypto": 99.0,
+    "bff": 98.0,
+    "cli": 99.0,
+    "client": 97.4,
+    "identity": 99.0,
+    "identity/external": 97.5,
+    "identity/mfa": 98.9,
+    "identity/passkeys": 98.4,
+    "server": 96.7,
+    "testing": 96.4
+  }
+}
