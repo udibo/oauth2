@@ -684,11 +684,83 @@ describe("HonoBff.proxy", () => {
       });
 
       await res.text();
-      expect(res.headers.get("cache-control")).toBe(
-        "private, public, max-age=60",
-      );
+      expect(res.headers.get("cache-control")).toBe("private, max-age=60");
       expect(res.headers.get("vary")).toBe("Accept-Encoding, Cookie");
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    });
+
+    it("never rewrites a Location into a protocol-relative URL", async () => {
+      const idp = createIdp();
+      const bff = makeBff(idp);
+      const upstream = createUpstream(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "/v1//evil.example/x" },
+          }),
+      );
+      const app = new Hono();
+      app.all("/*", bff.proxy(UPSTREAM, { fetch: upstream.fetch }));
+
+      const res = await app.request("/things", {
+        headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
+      });
+
+      expect(res.headers.get("location")).toBe("/v1//evil.example/x");
+      await res.body?.cancel();
+    });
+
+    it("drops upstream CORS headers", async () => {
+      const idp = createIdp();
+      const bff = makeBff(idp);
+      const upstream = createUpstream(
+        () =>
+          new Response("[]", {
+            headers: {
+              "access-control-allow-origin": "https://evil.example",
+              "access-control-allow-credentials": "true",
+            },
+          }),
+      );
+      const app = makeApp(bff, UPSTREAM, {
+        stripPrefix: "/api",
+        fetch: upstream.fetch,
+      });
+
+      const res = await app.request("/api/things", {
+        headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
+      });
+
+      await res.text();
+      expect(res.headers.get("access-control-allow-origin")).toBe(null);
+      expect(res.headers.get("access-control-allow-credentials")).toBe(null);
+    });
+
+    it("marks a field-qualified private response private and drops shared-cache directives", async () => {
+      const idp = createIdp();
+      const bff = makeBff(idp);
+      const upstream = createUpstream(
+        () =>
+          new Response("[]", {
+            headers: {
+              "cache-control":
+                'public, private="x-user", s-maxage=600, max-age=60',
+            },
+          }),
+      );
+      const app = makeApp(bff, UPSTREAM, {
+        stripPrefix: "/api",
+        fetch: upstream.fetch,
+      });
+
+      const res = await app.request("/api/things", {
+        headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
+      });
+
+      await res.text();
+      expect(res.headers.get("cache-control")).toBe(
+        'private, private="x-user", max-age=60',
+      );
     });
 
     it("does not double up an upstream that is already private", async () => {
