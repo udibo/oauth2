@@ -212,7 +212,8 @@ public final class RedirectUris {
         if (" #%/:<>?@[\\]^|".indexOf(decoded.charAt(i)) >= 0 || decoded.charAt(i) < 0x21) {
           return null;
         }
-      }      for (String label : decoded.split("\\.", -1)) {
+      }
+      for (String label : decoded.split("\\.", -1)) {
         if (!validAceLabel(label)) {
           return null;
         }
