@@ -318,3 +318,28 @@ scenarios:
           location:
             url: https://rp.example/callback
             query: { state: s, error: invalid_scope, code: { $absent: true } }
+
+  - id: authorization-code.client.grant-not-registered-not-redirected
+    title: A client not registered for authorization_code answers unauthorized_client without a redirect
+    seed:
+      clients:
+        - { id: web-app, secret: web-app-secret, redirect_uris: [https://rp.example/callback], grant_types: [authorization_code], token_endpoint_auth_method: client_secret_basic }
+        - { id: machine-app, secret: machine-app-secret, redirect_uris: [https://rp.example/callback], grant_types: [client_credentials], token_endpoint_auth_method: client_secret_basic }
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: machine-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 400
+          headers: { location: { $absent: true } }
+          json: { error: unauthorized_client }
+
+  - id: authorization-code.token.missing-code-rejected
+    title: An authorization_code token request without code answers invalid_request
+    steps:
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, redirect_uri: https://rp.example/callback, code_verifier: dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }
