@@ -320,7 +320,7 @@ class ResourceServer(Generic[ClientT, UserT]):
         """Whether :meth:`handle_error` raises the refusal instead of answering it."""
         self._resolve = self._resolver_of(services, origin, resolve)
         self._dpop = dpop
-        if not isinstance(accept_bound_tokens_as_bearer, bool):
+        if not isinstance(accept_bound_tokens_as_bearer, bool):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError("accept_bound_tokens_as_bearer must be a bool")
         self._accept_bound_tokens_as_bearer = accept_bound_tokens_as_bearer
         self._dpop_url = dpop_url or self._request_dpop_url
