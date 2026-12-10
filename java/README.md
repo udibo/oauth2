@@ -69,6 +69,16 @@ Spring Boot starter is an automatic module, since Spring runs on the class path.
 | `udibo-oauth2-spring-boot-starter`  | `com.udibo.oauth2.spring`    | Spring Boot 4 auto-configuration and Spring Security integration                               |
 | `udibo-oauth2-testing`              | `com.udibo.oauth2.testing`   | In-memory stores, a fake tenant, a manual clock and store contract suites (JUnit test interfaces) |
 | `udibo-oauth2-cli`                  | `com.udibo.oauth2.cli`       | The `udibo-oauth2` command: signing keys and a local identity provider                         |
+| `udibo-oauth2-bom`                  |                              | Bill of materials: one version for every artifact above                                        |
+
+Import the BOM and leave the versions off the rest:
+
+```kotlin
+dependencies {
+    implementation(platform("com.udibo:udibo-oauth2-bom:<version>"))
+    implementation("com.udibo:udibo-oauth2-servlet")
+}
+```
 
 Every Java code block in this README, in [`docs/`](docs/index.md) and in the
 shared [operator guides](../docs/README.md) compiles in CI
