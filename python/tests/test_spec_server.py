@@ -208,6 +208,12 @@ def test_presence_names_the_two_three_state_fields() -> None:
     ]
 
 
+def test_presence_names_the_python_forms() -> None:
+    forms = {field["name"]: field["forms"].get("python", "") for field in PRESENCE["fields"]}
+    assert forms["auth-request-max-age"].startswith("RecordedMaxAge")
+    assert "userHandle" in forms["passkey-assertion-user-handle"]
+
+
 @pytest.mark.parametrize(
     ("stored", "state"),
     [
