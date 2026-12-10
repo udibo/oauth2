@@ -9,7 +9,7 @@ The service never sends mail or SMS itself: it calls the matching hook in
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TypeAlias
 
@@ -45,14 +45,17 @@ class DeliveryMessage:
         binding: For a sign-in link, the value tying it to the browser that
             asked; the link must carry it as the ``binding`` parameter.
 
+    ``url`` carries the token and ``binding`` ties it to a browser, so the
+    ``repr`` leaves both out, as it shows ``token`` only as ``[REDACTED]``.
+
     """
 
     to: str
     token: Secret
     subject: str
     expires_at: datetime
-    url: str | None = None
-    binding: str | None = None
+    url: str | None = field(default=None, repr=False)
+    binding: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

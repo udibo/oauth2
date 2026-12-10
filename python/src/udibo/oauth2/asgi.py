@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any, Final, TypeAlias
+from urllib.parse import quote
 
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.defaults import DEFAULT_MAX_REQUEST_BODY_BYTES
@@ -51,6 +52,9 @@ _BAD_REQUEST: Final = Response(
     headers=(("content-type", "text/plain;charset=UTF-8"),),
     body=b"malformed request",
 )
+# What a WHATWG URL path leaves unencoded among the characters quote() would
+# encode, so a re-encoded path matches the URL a client builds.
+_SAFE_PATH: Final = "/!$&'()*+,;=:@-._~|^[]"
 _HOST: Final = re.compile(r"(?:[A-Za-z0-9\-._~!$&'()*+,;=%]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?")
 
 
@@ -99,6 +103,12 @@ def _path(scope: Scope) -> str:
         root, path = str(scope.get("root_path", "")), str(scope.get("path", "/"))
         if root and not path.startswith(root):
             path = root + path
+        # Without raw_path the server hands over the decoded path; encode it
+        # again, as the WSGI adapter does, so "%2F" or "?" cannot change meaning.
+        try:
+            path = quote(path.encode("utf-8"), safe=_SAFE_PATH)
+        except UnicodeEncodeError as error:
+            raise MalformedRequestError("the request path is not valid UTF-8") from error
     if not path.startswith("/"):
         raise MalformedRequestError("the request target is not an origin-form path")
     return path
@@ -149,14 +159,18 @@ async def request_from_asgi(
     """Read an HTTP request from ASGI, its whole body included.
 
     The URL is rebuilt from the scheme, the ``Host`` header (or the server
-    address) and the raw path, so the handler sees what the client sent.
+    address) and ``raw_path``, so the handler sees what the client sent.
+    Without ``raw_path``, the decoded ``root_path`` and ``path`` (as the ASGI
+    spec requires them) are percent-encoded again; a server that puts the
+    still-encoded path there has it encoded twice.
 
     The ``Host`` header must be one host and optional port: a value that
     would move the path, add userinfo or repeat is refused.
 
     Raises:
         RequestBodyTooLargeError: When the body passes ``max_body_bytes``.
-        MalformedRequestError: When the host, path, method or a header is malformed.
+        MalformedRequestError: When the host, path, method or a header is
+            malformed, or the decoded path cannot be encoded as UTF-8.
         ValueError: When ``scope`` is not an HTTP scope.
 
     """
