@@ -30,8 +30,9 @@ public record PasskeyRelyingParty(
    * @param name the display name
    * @param origins the allowed origins
    * @param topOrigins the allowed top origins
-   * @throws IllegalArgumentException when the id is empty, there are no origins, or a top origin is
-   *     not a serialised http or https origin
+   * @throws IllegalArgumentException when the id is empty, there are no origins, an origin is not a
+   *     serialised {@code https} origin (or {@code http://localhost}) whose host is the RP ID or a
+   *     subdomain of it, or a top origin is not a serialised http or https origin
    */
   public PasskeyRelyingParty {
     Objects.requireNonNull(id, "id");
@@ -40,6 +41,14 @@ public record PasskeyRelyingParty(
     topOrigins = List.copyOf(topOrigins);
     if (id.isEmpty() || origins.isEmpty()) {
       throw new IllegalArgumentException("relyingParty needs an id and at least one origin");
+    }
+    for (String origin : origins) {
+      if (!isRelyingPartyOrigin(origin, id)) {
+        throw new IllegalArgumentException(
+            "relyingParty.origins must hold serialised https origins (or http://localhost) on the"
+                + " RP ID or a subdomain of it: "
+                + origin);
+      }
     }
     for (String origin : topOrigins) {
       if (!isSerialisedOrigin(origin)) {
@@ -58,7 +67,9 @@ public record PasskeyRelyingParty(
    * @param name the display name
    * @param origins the allowed origins
    * @return the relying party
-   * @throws IllegalArgumentException when the id is empty or there are no origins
+   * @throws IllegalArgumentException when the id is empty, there are no origins, or an origin is
+   *     not a serialised {@code https} origin (or {@code http://localhost}) on the RP ID or a
+   *     subdomain of it
    */
   public static PasskeyRelyingParty of(String id, String name, List<String> origins) {
     return new PasskeyRelyingParty(id, name, origins, List.of());
@@ -73,6 +84,18 @@ public record PasskeyRelyingParty(
    */
   public PasskeyRelyingParty withTopOrigins(List<String> topOrigins) {
     return new PasskeyRelyingParty(id, name, origins, topOrigins);
+  }
+
+  /** An allowed origin: https (or http on localhost) on the RP ID or a subdomain of it. */
+  private static boolean isRelyingPartyOrigin(String origin, String rpId) {
+    if (!isSerialisedOrigin(origin)) {
+      return false;
+    }
+    URI uri = URI.create(origin);
+    String host = String.valueOf(uri.getHost()).toLowerCase(java.util.Locale.ROOT);
+    String id = rpId.toLowerCase(java.util.Locale.ROOT);
+    return ("https".equals(uri.getScheme()) || host.equals("localhost"))
+        && (host.equals(id) || host.endsWith("." + id));
   }
 
   static boolean isSerialisedOrigin(String origin) {

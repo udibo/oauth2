@@ -288,6 +288,40 @@ final class WebAuthn {
     }
   }
 
+  /** Whether any string in a parsed JSON value, member names included, holds a lone surrogate. */
+  static boolean hasLoneSurrogate(@Nullable Object value) {
+    if (value instanceof String text) {
+      for (int i = 0; i < text.length(); i++) {
+        char c = text.charAt(i);
+        if (Character.isHighSurrogate(c)) {
+          if (i + 1 >= text.length() || !Character.isLowSurrogate(text.charAt(i + 1))) {
+            return true;
+          }
+          i++;
+        } else if (Character.isLowSurrogate(c)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (value instanceof Map<?, ?> map) {
+      for (Map.Entry<?, ?> entry : map.entrySet()) {
+        if (hasLoneSurrogate(entry.getKey()) || hasLoneSurrogate(entry.getValue())) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (value instanceof List<?> list) {
+      for (Object item : list) {
+        if (hasLoneSurrogate(item)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /**
    * Checks {@code clientDataJSON}, which must be a JSON object, and answers its raw bytes for
    * hashing. A repeated member, a byte-order mark and invalid UTF-8 are refused (stricter than
@@ -306,6 +340,10 @@ final class WebAuthn {
     try {
       data = Json.parseObject(bytes);
     } catch (IllegalArgumentException e) {
+      throw new Invalid();
+    }
+    // A lone surrogate reads differently in each parser, so no client data may hold one.
+    if (hasLoneSurrogate(data)) {
       throw new Invalid();
     }
     if (!ceremony.type.equals(data.get("type"))
