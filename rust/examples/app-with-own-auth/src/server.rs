@@ -500,10 +500,14 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
     }
 }
 
-/// The token policy: [`DefaultTokenPolicy`]'s lifetimes, and every user
-/// token capped at the scope its user may grant, whichever grant issues it.
+/// The token policy: [`DefaultTokenPolicy`]'s lifetimes, every user token
+/// capped at the scope its user may grant, whichever grant issues it, and
+/// every client-credentials token capped at `read write`.
 #[derive(Debug, Default)]
 pub struct DemoTokenPolicy(DefaultTokenPolicy);
+
+/// The most a client-credentials token may carry.
+const MACHINE_MAX_SCOPE: &str = "read write";
 
 #[async_trait]
 impl TokenPolicy<Demo> for DemoTokenPolicy {
@@ -513,10 +517,13 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         user: Option<&DemoUser>,
         scope: Option<&Scope>,
     ) -> Result<ScopeDecision<Scope>, ServiceError> {
-        let (Some(user), Some(scope)) = (user, scope) else {
+        let Some(scope) = scope else {
             return TokenPolicy::<Demo>::accepted_scope(&self.0, client, user, scope).await;
         };
-        let max_scope: Scope = user.max_scope.parse()?;
+        // A machine client acting for itself never gets `admin`.
+        let max_scope: Scope = user
+            .map_or(MACHINE_MAX_SCOPE, |user| &user.max_scope)
+            .parse()?;
         let granted = Scope::intersection(scope, &max_scope);
         Ok(if granted.to_string().is_empty() {
             ScopeDecision::Reject

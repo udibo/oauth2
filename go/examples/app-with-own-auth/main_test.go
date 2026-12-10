@@ -181,3 +181,32 @@ func TestMachineClientTokenReachesTheAPI(t *testing.T) {
 		t.Errorf("bearer call: %d %s", got.Code, got.Body)
 	}
 }
+
+func TestNoMachineClientGetsAdmin(t *testing.T) {
+	a, _ := newBrowser(t)
+	for _, tc := range []struct{ scope, want string }{
+		{"read admin", `"scope":"read"`},
+		{"admin", `"error":"invalid_scope"`},
+	} {
+		r := httptest.NewRequest(http.MethodPost, origin+"/oauth2/token", strings.NewReader(url.Values{"grant_type": {"client_credentials"}, "scope": {tc.scope}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetBasicAuth("worker", "worker-secret")
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if !strings.Contains(w.Body.String(), tc.want) {
+			t.Errorf("scope %q: %d %s", tc.scope, w.Code, w.Body)
+		}
+	}
+}
+
+func TestABareEndSessionLinkSignsNobodyOut(t *testing.T) {
+	a, b := newBrowser(t)
+	b.follow(b.signIn("user", "password"))
+	b.get(origin+"/oauth2/end_session", false)
+	if n := len(a.sessions.rows); n != 1 {
+		t.Errorf("identity provider sessions after a bare end_session: %d", n)
+	}
+	if got := b.get(origin+"/api/me", true).Code; got != 200 {
+		t.Errorf("BFF session after a bare end_session: %d", got)
+	}
+}
