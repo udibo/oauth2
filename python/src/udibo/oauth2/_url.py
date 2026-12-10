@@ -52,9 +52,9 @@ def parse_url(value: str, base: str | None = None) -> URL | None:
     """Parse ``value`` as the WHATWG URL parser does, or return ``None``.
 
     The ``ada-url`` wheel accepts a domain label that is already ASCII and
-    starts with ``xn--`` without decoding it, where Node's ``URL`` refuses one
-    that is not valid punycode (``xn--*``, ``xn--zz``). Such a host is refused
-    here, so both languages read the same hosts.
+    starts with ``xn--`` without decoding it, as some JavaScript runtimes do
+    too. One that is not valid punycode (``xn--*``, ``xn--zz``) is refused
+    here, as conformance/vectors/redirect-uri.json requires of every language.
     """
     url = _parse(value, base)
     if url is None:

@@ -193,6 +193,51 @@
       "match": "https://myapp-x.myorg.example.com/auth/callback"
     },
     {
+      "name": "a punycode host matches its registered form exactly",
+      "registered": [
+        "https://xn--bcher-kva.example/cb"
+      ],
+      "redirect_uri": "https://xn--bcher-kva.example/cb",
+      "public_suffix_list": false,
+      "match": "https://xn--bcher-kva.example/cb"
+    },
+    {
+      "name": "wildcard matches a valid punycode label",
+      "registered": [
+        "https://*.myorg.example.com/cb"
+      ],
+      "redirect_uri": "https://xn--bcher-kva.myorg.example.com/cb",
+      "public_suffix_list": true,
+      "match": "https://*.myorg.example.com/cb"
+    },
+    {
+      "name": "wildcard never matches an invalid punycode label",
+      "registered": [
+        "https://*.myorg.example.com/cb"
+      ],
+      "redirect_uri": "https://xn--zz.myorg.example.com/cb",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "wildcard never matches an empty punycode label",
+      "registered": [
+        "https://*.myorg.example.com/cb"
+      ],
+      "redirect_uri": "https://xn--a.myorg.example.com/cb",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "a wildcard inside an xn-- label is refused",
+      "registered": [
+        "https://xn--*.myorg.example.com/cb"
+      ],
+      "redirect_uri": "https://xn--p1ai.myorg.example.com/cb",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
       "name": "loopback with empty userinfo, short-form trailing-dot host and port 0",
       "registered": [
         "http://127.0.0.1/callback"

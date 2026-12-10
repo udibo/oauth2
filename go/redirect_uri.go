@@ -76,6 +76,10 @@ func CheckRedirectURIPattern(raw string, isPublicSuffix func(string) bool) error
 	if !strings.Contains(label, "*") {
 		return &RedirectPatternViolation{RedirectPatternPlacement, "put the wildcard in the leftmost hostname label"}
 	}
+	if strings.HasPrefix(strings.ToLower(label), "xn--") {
+		// "*" is not a punycode digit, so the label can never be valid punycode.
+		return &RedirectPatternViolation{RedirectPatternSyntax, "the wildcard label starts with xn-- but is not valid punycode"}
+	}
 	if u.User != nil || strings.ContainsAny(raw, "#\\") {
 		return &RedirectPatternViolation{RedirectPatternSyntax, "a redirect URI cannot contain user information, a fragment or a backslash"}
 	}
@@ -125,7 +129,7 @@ func MatchRedirectURI(registered []string, requested string, isPublicSuffix func
 		label, parent, ok := strings.Cut(host, ".")
 		pattern, domain, _ := strings.Cut(strings.TrimSuffix(r.Hostname(), "."), ".")
 		parent, err = idna.Lookup.ToASCII(parent)
-		if err != nil || !ok || !validDNSName(label+"."+parent) {
+		if err != nil || !ok || !validDNSName(label+"."+parent) || !validACELabel(label) {
 			continue
 		}
 		domain, err = idna.Lookup.ToASCII(domain)
@@ -187,6 +191,17 @@ func splitLoopbackAuthority(authority string) (host, port string, ok bool) {
 func canonicalPort(port string) bool {
 	n, err := strconv.ParseUint(port, 10, 16)
 	return err == nil && n > 0 && strconv.FormatUint(n, 10) == port
+}
+
+// validACELabel refuses a label that starts with xn-- but is not valid
+// punycode, as the WHATWG URL parser does, so every language reads the same
+// hosts. Other labels pass.
+func validACELabel(label string) bool {
+	if !strings.HasPrefix(strings.ToLower(label), "xn--") {
+		return true
+	}
+	decoded, err := idna.Lookup.ToUnicode(label)
+	return err == nil && decoded != ""
 }
 
 func httpsPort(u *url.URL) string {
