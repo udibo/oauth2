@@ -18,6 +18,7 @@ concept.
 | Sign in with passkeys                               | [Add passkeys](guides/add-passkeys.md)                            |
 | Sign in with an emailed link or code                | [Passwordless sign-in](guides/passwordless.md)                    |
 | Sign in with Google, Apple, GitHub or any OpenID provider | [External sign-in](guides/social-sign-in.md) |
+| Move users and their password hashes from another system | [Migrate existing passwords](guides/migrate-passwords.md) |
 | Test any of the above                               | [Test your integration](guides/testing.md)                        |
 
 Before you deploy, read the guides every language shares:
