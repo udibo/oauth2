@@ -21,6 +21,22 @@ scenarios:
             expires_in: { $type: number }
             interval: { $type: number }
 
+  - id: device.authorization.resource-ignored-without-resource-indicators
+    title: Without resource indicators, resource and authorization_details are ignored extension parameters at the device authorization endpoint
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read, resource: "/relative#fragment", authorization_details: "[]" }
+        expect: { status: 200, json: { device_code: { $type: string } } }
+
+  - id: device.poll.missing-device-code
+    title: A device token request without device_code is invalid_request
+    steps:
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app }
+        expect: { status: 400, json: { error: invalid_request } }
+
   - id: device.discovery.endpoint
     title: Metadata advertises the device authorization endpoint and grant
     steps:
