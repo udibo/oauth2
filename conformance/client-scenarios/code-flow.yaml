@@ -217,6 +217,20 @@ scenarios:
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
         expect: { status: 400 }
 
+  - id: client.code-flow.error-member-in-success-refused
+    title: A 200 token response that also carries an error member is an error, never a token
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, error: invalid_grant } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: read }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 400, json: { access_token: { $absent: true } } }
+
   - id: client.code-flow.issuer-query-preserved
     title: Query fields already on the issuer's authorization endpoint survive with their names and every value, in order
     steps:
