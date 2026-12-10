@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.1.1...udibo-oauth2-v0.2.0) - 2026-12-10
+
+### Added
+
+- *(bff)* [**breaking**] verify back-channel logout tokens with the client's keys by default ([#954](https://github.com/udibo/oauth2/pull/954))
+
+### Fixed
+
+- *(client)* refuse token responses with misshapen members ([#1047](https://github.com/udibo/oauth2/pull/1047))
+- *(client)* refuse an empty expected issuer ([#1048](https://github.com/udibo/oauth2/pull/1048))
+- *(client)* read invalid_token only from the token's own challenge ([#1045](https://github.com/udibo/oauth2/pull/1045))
+- *(url)* refuse a return_to naming the resolution host; client scenarios for fixed endpoints and device flow ([#959](https://github.com/udibo/oauth2/pull/959))
+- *(client)* [**breaking**] verify ID token signatures in the Rust DirectClient and BFF ([#945](https://github.com/udibo/oauth2/pull/945))
+- *(identity)* [**breaking**] verify external ID token signatures and align claim checks ([#923](https://github.com/udibo/oauth2/pull/923))
+- *(testing)* [**breaking**] check that a revoke racing a rotation leaves the family revocable ([#875](https://github.com/udibo/oauth2/pull/875))
+- *(jwks)* stop serving cached keys after 24 hours of failed refreshes ([#861](https://github.com/udibo/oauth2/pull/861))
+- *(server)* keep scp out of JWT access tokens built with user claims ([#848](https://github.com/udibo/oauth2/pull/848))
+- *(client)* keep no access token expiry for an expires_in that is not a positive number ([#840](https://github.com/udibo/oauth2/pull/840))
+- harden BFF proxy paths, bound max_age=0 and limit passkey ceremonies ([#806](https://github.com/udibo/oauth2/pull/806))
+
+### Other
+
+- *(rust)* publish a Rust bump that never reached crates.io ([#1049](https://github.com/udibo/oauth2/pull/1049))
+- *(release)* Rust crates [skip ci]
+
 ## [0.1.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.1.0...udibo-oauth2-v0.1.1) - 2026-12-08
 
 ### Fixed

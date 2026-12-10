@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-axum-v0.1.1...udibo-oauth2-axum-v0.2.0) - 2026-12-10
+
+### Fixed
+
+- *(client)* [**breaking**] verify ID token signatures in the Rust DirectClient and BFF ([#945](https://github.com/udibo/oauth2/pull/945))
+
+### Other
+
+- *(rust)* publish a Rust bump that never reached crates.io ([#1049](https://github.com/udibo/oauth2/pull/1049))
+- *(release)* Rust crates [skip ci]
+
 ## [0.1.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-axum-v0.1.0...udibo-oauth2-axum-v0.1.1) - 2026-12-08
 
 ### Other
