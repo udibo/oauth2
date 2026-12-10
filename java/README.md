@@ -11,7 +11,7 @@ The port is being built (see
 [#724](https://github.com/udibo/oauth2/issues/724)) and is not published yet.
 It needs Java 21 or later; ML-DSA signing keys need Java 24 or later.
 
-[Documentation index](docs/index.md) · [Examples](examples/README.md) ·
+[Quick start](docs/quickstart.md) · [Documentation index](docs/index.md) · [Examples](examples/README.md) ·
 [TypeScript to Java map](EXPORTS.md) · [Java design decisions](PORTING.md)
 
 ## Protect an API
