@@ -30,6 +30,7 @@ from udibo.oauth2.bff import (
     RefreshLease,
     RefreshLockStore,
     SessionData,
+    matches_logout,
     restore_session_data,
     session_store_max_age,
     stored_session_data,
@@ -41,7 +42,7 @@ from udibo.oauth2.bff._cookie_keys import (
     SESSION_COOKIE_KEY_INFO,
     derive_cookie_key,
 )
-from udibo.oauth2.bff._wire import session_to_json
+from udibo.oauth2.bff._wire import session_from_json, session_to_json
 from udibo.oauth2.client import TokenBundle
 from udibo.oauth2.crypto import base64url_encode, derive_seal_key, seal_json
 from udibo.oauth2.testing import ManualClock
@@ -538,6 +539,23 @@ class TestMemorySessionStore:
         assert await store.destroy_by_logout(sid="S1") == 0
         assert await store.destroy_by_logout(sub="op-4") == 1
         assert await store.read(legacy) is None
+
+    def test_matches_logout_ignores_a_non_string_user_sub(self) -> None:
+        assert not matches_logout(make_session_data(user={"sub": 7}), sub="7")
+        assert not matches_logout(make_session_data(user=None), sub="u1")
+        assert matches_logout(make_session_data(sub="op-1", sid="S1"), sid="S1")
+
+    def test_carries_the_op_subject_through_json_and_storage(self) -> None:
+        data = make_session_data(sub="op-1", sid="S1", user={"sub": "app-7"})
+        wired = session_to_json(data)
+        assert wired["sub"] == "op-1"
+        restored = session_from_json(wired)
+        assert restored is not None
+        assert restored.sub == "op-1"
+        assert "sub" not in session_to_json(make_session_data())
+        stored = stored_session_data(data)
+        assert stored.get("sub") == "op-1"
+        assert restore_session_data(stored).sub == "op-1"
 
     def test_advertises_its_capabilities(self) -> None:
         memory = MemorySessionStore()
