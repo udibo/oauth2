@@ -142,8 +142,9 @@ class TestCookieJarGet:
         jar.set("sid", "new")
         assert jar.get("sid") == "old"
 
-    def test_a_lone_quote_reads_as_empty_as_hono_does(self) -> None:
-        assert CookieJar(['a="; a=b']).get("a") == ""
+    def test_a_lone_quote_is_malformed_so_a_later_cookie_wins(self) -> None:
+        assert CookieJar(['a="; a=b']).get("a") == "b"
+        assert CookieJar(['a="']).get("a") is None
 
     def test_hides_cookie_values_from_repr(self) -> None:
         assert "secret" not in repr(CookieJar(["sid=secret"]))
