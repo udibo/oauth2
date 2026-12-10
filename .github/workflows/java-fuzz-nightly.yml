@@ -1,0 +1,45 @@
+name: Java fuzz nightly
+on:
+  schedule:
+    - cron: "45 7 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per target
+        default: "600"
+permissions:
+  contents: read
+concurrency:
+  group: java-fuzz-nightly
+  cancel-in-progress: false
+jobs:
+  fuzz:
+    name: Fuzz every target for 10 minutes
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: Check out udibo-http-error at its pinned revision
+        run: scripts/fetch-http-error.sh
+      # Each target starts from the shared vectors; --continue runs the rest
+      # after a finding, and a finding fails the run.
+      - name: Run every target
+        env:
+          SECONDS_PER_TARGET: ${{ inputs.seconds || '600' }}
+        run: ./gradlew :fuzz:fuzz -PfuzzSeconds="$SECONDS_PER_TARGET" --continue --no-configuration-cache
+      - name: Keep crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-fuzz-artifacts
+          path: java/fuzz/build/fuzz/artifacts
