@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.17.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.17.0) (2026-12-10)
+
+### Breaking changes
+
+- refuse DPoP-bound tokens presented as Bearer by default (#1075) (4811c4a2)
+
 ## [v0.16.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.16.0) (2026-12-10)
 
 ### Features
