@@ -118,8 +118,9 @@ class ReturnToTest {
   }
 
   @Test
-  void acceptsAProtocolRelativeValueNamingTheResolutionOrigin() {
-    assertEquals("//safe-return-to.invalid/x", ReturnTo.safe("//safe-return-to.invalid/x"));
+  void refusesAProtocolRelativeValueEvenWhenItNamesTheResolutionOrigin() {
+    assertEquals("/", ReturnTo.safe("//safe-return-to.invalid/x"));
+    assertEquals("/", ReturnTo.safe("/\\safe-return-to.invalid/x"));
     assertEquals("/", ReturnTo.safe("//safe-return-to.invalid//x"));
   }
 

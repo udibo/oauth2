@@ -51,8 +51,9 @@ public final class ReturnTo {
    * value, collapses to {@code fallback}, which is returned verbatim and must be trusted
    * configuration.
    *
-   * <p>It refuses absolute URLs, protocol-relative {@code //evil.com}, {@code /\evil.com} (which
-   * browsers resolve as a host), any C0 control character or {@code DEL} (browsers strip tab, CR
+   * <p>It refuses absolute URLs, any value starting with {@code //} or {@code /\}
+   * (protocol-relative {@code //evil.com}, and {@code /\evil.com}, which browsers resolve as a
+   * host), whatever host it names, any C0 control character or {@code DEL} (browsers strip tab, CR
    * and LF before parsing, so {@code /\t/evil.com} would reach {@code evil.com}), and values longer
    * than {@code maxLength}. Percent-encoded control characters stay on the origin and pass.
    *
@@ -68,7 +69,11 @@ public final class ReturnTo {
     if (maxLength < 0) {
       throw new IllegalArgumentException("maxLength must not be negative");
     }
-    if (value == null || !value.startsWith("/") || value.length() > maxLength) {
+    if (value == null
+        || !value.startsWith("/")
+        || value.startsWith("//")
+        || value.startsWith("/\\")
+        || value.length() > maxLength) {
       return fallback;
     }
     for (int i = 0; i < value.length(); i++) {
