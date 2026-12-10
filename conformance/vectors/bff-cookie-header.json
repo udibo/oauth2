@@ -1,5 +1,5 @@
 {
-  "description": "How a BFF reads one cookie from a Cookie header (TypeScript: Hono's getCookie; Rust: CookieJar::get). The first pair whose trimmed name matches and whose value is well formed wins; a pair of quotes around the value is dropped (a lone quote is malformed) and %XX escapes decoded where they decode as UTF-8.",
+  "description": "How a BFF reads one cookie from a Cookie header (TypeScript: readCookie over Hono's getCookie; Rust: CookieJar::get). The first pair whose trimmed name matches and whose value is well formed wins; a pair of quotes around the value is dropped (a lone quote is malformed) and %XX escapes decoded where they decode as UTF-8.",
   "cases": [
     {
       "name": "first of duplicates wins",
