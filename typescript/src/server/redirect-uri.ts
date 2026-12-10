@@ -39,6 +39,8 @@
  * @module
  */
 
+import { hasInvalidAceLabel } from "./_ace-label.ts";
+
 /**
  * The registration rule a redirect URI pattern violated.
  *
@@ -185,6 +187,15 @@ export function checkRedirectUriPattern(
     );
   }
 
+  if (hasInvalidAceLabel(url.hostname)) {
+    return violation(
+      "syntax",
+      `"${pattern}" has a host label that starts with "xn--" but is not ` +
+        `valid punycode, so no host can match it. Register the host as it ` +
+        `appears in the callback URL.`,
+    );
+  }
+
   const labels = hostLabels(url.hostname);
   if (!labels) {
     return violation(
@@ -295,6 +306,7 @@ function matchesPattern(
 
   if (url.hostname.includes("*")) return false;
   if (url.hostname.endsWith(".")) return false;
+  if (hasInvalidAceLabel(url.hostname)) return false;
 
   const patternLabels = hostLabels(patternUrl.hostname);
   const labels = hostLabels(url.hostname);
