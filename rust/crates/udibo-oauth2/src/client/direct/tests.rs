@@ -2233,6 +2233,14 @@ fn id_token_settings_are_checked_at_construction() {
     assert!(
         refused(
             bare()
+                .with_endpoints(authorize().with_jwks("https://auth.example/jwks"))
+                .with_expected_issuer("")
+        )
+        .contains("non-empty issuer")
+    );
+    assert!(
+        refused(
+            bare()
                 .with_expected_issuer(ISSUER)
                 .with_id_token_keys(test_key_set())
                 .with_endpoints(authorize().with_jwks("https://auth.example/jwks"))

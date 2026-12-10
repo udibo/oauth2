@@ -444,7 +444,8 @@ impl DirectClientOptions {
     /// The issuer an ID token's `iss` must equal, for a client built with
     /// [`with_endpoints`](Self::with_endpoints). A client with an
     /// [`issuer`](Self::with_issuer) takes it from the discovery document
-    /// instead, and [`DirectClient::new`] refuses both.
+    /// instead, and [`DirectClient::new`] refuses both. An empty issuer is
+    /// refused.
     pub fn with_expected_issuer(mut self, issuer: impl Into<String>) -> Self {
         self.expected_issuer = Some(issuer.into());
         self
@@ -2982,6 +2983,12 @@ fn assert_id_token_settings(options: &DirectClientOptions) -> Result<(), OAuth2E
     {
         return Err(misconfigured(
             "pass either endpoints.jwks or fixed id_token_keys, not both".to_owned(),
+        ));
+    }
+    if options.expected_issuer.as_deref() == Some("") {
+        // An empty expected issuer would accept a signed token whose `iss` is "".
+        return Err(misconfigured(
+            "expected_issuer must be a non-empty issuer identifier".to_owned(),
         ));
     }
     if options.issuer.is_none()
