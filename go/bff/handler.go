@@ -258,11 +258,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.putCookie(w, sessionCookie, value, int(h.opts.SessionCookieMaxAge/time.Second))
 		})
 		if r.URL.Path == h.opts.Paths.Login || r.URL.Path == h.opts.Paths.Callback {
-			rows, err := config.Keys.OpenPending(h.readBrowserCookie(r, pendingCookie))
+			order, rows, err := config.Keys.openPendingOrdered(h.readBrowserCookie(r, pendingCookie))
 			if err != nil {
-				rows = make(map[string]Pending)
+				order, rows = nil, make(map[string]Pending)
 			}
-			h.cookieRequests = &cookieRequests{EncryptedCookieOptions: *config, rows: rows}
+			h.cookieRequests = &cookieRequests{EncryptedCookieOptions: *config, rows: rows, order: order}
 			h.opts.AuthRequests = h.cookieRequests
 		}
 	}
@@ -435,7 +435,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		return failure.Write(w, oauth2.ProblemDetailsFormat)
 	}
 	if h.cookieRequests != nil {
-		pending, err = h.cookieRequests.Keys.sealPending(h.cookieName(pendingCookie), h.cookieRequests.rows)
+		pending, err = h.cookieRequests.sealed(h.cookieName(pendingCookie))
 		if err != nil {
 			return err
 		}
@@ -551,7 +551,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if h.cookieRequests != nil && len(h.cookieRequests.rows) > 0 {
-		remaining, err := h.cookieRequests.Keys.sealPending(h.cookieName(pendingCookie), h.cookieRequests.rows)
+		remaining, err := h.cookieRequests.sealed(h.cookieName(pendingCookie))
 		if err != nil {
 			return err
 		}

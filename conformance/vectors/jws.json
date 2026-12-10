@@ -259,6 +259,13 @@
       "name": "carries an ID token at_hash",
       "signature_valid": true,
       "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImVzMjU2LWEiLCJ0eXAiOiJhdCtqd3QifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsImlhdCI6MTc2NzIyNTU0MCwiZXhwIjoxNzY3MjI5MjAwLCJzY29wZSI6InJlYWQgd3JpdGUiLCJzdWIiOiJ1c2VyLTEiLCJjbGllbnRfaWQiOiJjbGllbnQtMSIsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsImF0X2hhc2giOiI3N1FtVVB0alBmeld0RjJBbnBLOVJRIn0.v2XCZkRrxqFlWP7VbLZZuld5l3b_0nhqw6MzFM7uLiXyKYfPe7MPnuYCp2h3Sdg8bc44ZCLGnEqt1KYkTrg3xg"
+    },
+    {
+      "name": "fractional exp inside the current second",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjU2MDAuNSwianRpIjoiOGY5YzFiN2UtMmM2NC00YzUxLTlhMWYtNGMwZTJmOWQ2YTEwIiwic2NvcGUiOiJyZWFkIHdyaXRlIn0.gkvsYUuABH-VfkmjJ432KVoNPMEs0Yj7iQtLbsGSao18EMLcwRZgdLPNjlnQxPL7Y1Rq3TNshz3BtUZnfVeNPA",
+      "signature_valid": true,
+      "accepted": true
     }
   ]
 }

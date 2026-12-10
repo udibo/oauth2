@@ -241,6 +241,13 @@ rules:
       and refresh entirely in the cookie, and a tampered cookie is signed
       out.
     checked_by: [bff.cookie-store.round-trip, bff.cookie-store.tampered-signed-out, bff.cookie-store.refresh-rewrites-cookie]
+  - id: cookie-sign-in-storage-cap
+    rule: >-
+      Encrypted-cookie sign-in storage carries at most three pending
+      sign-ins. Starting another drops the oldest, ordering rows created in
+      the same millisecond by when they were started, and the newest still
+      completes.
+    checked_by: [bff.cookie-store.oldest-pending-sign-in-evicted]
   - id: empty-or-unknown-cookie
     rule: An empty session cookie, or one the BFF never issued, is signed out.
     checked_by: [bff.session.empty-cookie, bff.session.unknown-cookie]
