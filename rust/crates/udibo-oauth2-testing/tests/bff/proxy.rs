@@ -815,7 +815,7 @@ fn marks_the_response_private_cookie_varying_and_nosniff() {
 
     assert_eq!(
         response_header(&response, "cache-control").as_deref(),
-        Some("private, public, max-age=60")
+        Some("private, max-age=60")
     );
     assert_eq!(
         response_header(&response, "vary").as_deref(),

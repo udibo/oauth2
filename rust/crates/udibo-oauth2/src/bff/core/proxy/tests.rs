@@ -177,7 +177,7 @@ fn leaves_locations_outside_the_base_alone() {
 #[test]
 fn keeps_an_upstream_that_is_already_private_or_no_store() {
     let base = Url::parse("https://api.example.com").unwrap();
-    for value in ["private, max-age=60", "no-store", "Private=\"x\""] {
+    for value in ["private, max-age=60", "no-store", "Private, max-age=5"] {
         let down = build_downstream_headers(
             &headers(&[("cache-control", value), ("vary", "*")]),
             false,
@@ -187,6 +187,63 @@ fn keeps_an_upstream_that_is_already_private_or_no_store() {
         );
         assert_eq!(down["cache-control"], value);
         assert_eq!(down["vary"], "*");
+    }
+}
+
+#[test]
+fn marks_a_field_qualified_private_response_private_and_drops_shared_cache_directives() {
+    let base = Url::parse("https://api.example.com").unwrap();
+    let down = build_downstream_headers(
+        &headers(&[(
+            "cache-control",
+            "public, private=\"x-user\", s-maxage=600, max-age=60",
+        )]),
+        false,
+        &base,
+        &base,
+        "",
+    );
+    assert_eq!(
+        down["cache-control"],
+        "private, private=\"x-user\", max-age=60"
+    );
+}
+
+#[test]
+fn drops_upstream_cors_headers() {
+    let base = Url::parse("https://api.example.com").unwrap();
+    let down = build_downstream_headers(
+        &headers(&[
+            ("access-control-allow-origin", "https://evil.example"),
+            ("access-control-allow-credentials", "true"),
+            ("etag", "\"v1\""),
+        ]),
+        false,
+        &base,
+        &base,
+        "",
+    );
+    assert!(down.get("access-control-allow-origin").is_none());
+    assert!(down.get("access-control-allow-credentials").is_none());
+    assert_eq!(down["etag"], "\"v1\"");
+}
+
+#[test]
+fn never_rewrites_a_location_into_a_protocol_relative_url() {
+    let base = Url::parse("https://api.example.com/v1").unwrap();
+    let upstream_url = Url::parse("https://api.example.com/v1/things").unwrap();
+    for location in [
+        "/v1//evil.example/x",
+        "https://api.example.com/v1//evil.example/x",
+    ] {
+        let down = build_downstream_headers(
+            &headers(&[("location", location)]),
+            false,
+            &upstream_url,
+            &base,
+            "",
+        );
+        assert_eq!(down["location"], location);
     }
 }
 
