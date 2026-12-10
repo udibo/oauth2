@@ -16,6 +16,9 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P3D"
 
+[options.exclude-newer-package]
+udibo-http-error = false
+
 [[package]]
 name = "ada-url"
 version = "4.1.1"
@@ -2719,7 +2722,11 @@ wheels = [
 [[package]]
 name = "udibo-http-error"
 version = "0.1.0"
-source = { git = "https://github.com/udibo/http-error?subdirectory=python&rev=59e52d84954e36a7bbb55614f958571cbf97b9fe#59e52d84954e36a7bbb55614f958571cbf97b9fe" }
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c4/c6/02a1d9a6e531a6601a08d9fb33eb57bcd2a519c43663614c2be3ade41790/udibo_http_error-0.1.0.tar.gz", hash = "sha256:cbfd1d9baeed98f5a788ea1164af2f7d0adf2a6f3b127d851cfa9496d0ce0117", size = 13304, upload-time = "2026-12-10T03:03:10.944Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/56/04/a59a612ba8ce3138c859f11bfafa688b99a80bb45ad97bda04302208bd90/udibo_http_error-0.1.0-py3-none-any.whl", hash = "sha256:d3f81c9b163fa0ddec34fa9fdb32f554502ccbb9221bd37020b29d72d36175b1", size = 14476, upload-time = "2026-12-10T03:03:09.764Z" },
+]
 
 [[package]]
 name = "udibo-oauth2"
@@ -2787,7 +2794,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.4" },
     { name = "pytest-asyncio", marker = "extra == 'testing'", specifier = ">=1.2" },
     { name = "typing-extensions", specifier = ">=4.12" },
-    { name = "udibo-http-error", git = "https://github.com/udibo/http-error?subdirectory=python&rev=59e52d84954e36a7bbb55614f958571cbf97b9fe" },
+    { name = "udibo-http-error", specifier = ">=0.1.0,<0.2" },
 ]
 provides-extras = ["fastapi", "identity", "testing", "django", "flask"]
 

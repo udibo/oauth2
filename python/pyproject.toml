@@ -58,11 +58,11 @@ build-backend = "uv_build"
 module-name = "udibo.oauth2"
 
 [tool.uv]
+# The release-age rule every language follows. Never lower it.
 exclude-newer = "3 days"
-
-# Until udibo-http-error is on PyPI, development and CI pin it by revision.
-[tool.uv.sources]
-udibo-http-error = { git = "https://github.com/udibo/http-error", subdirectory = "python", rev = "59e52d84954e36a7bbb55614f958571cbf97b9fe" }
+# The one exemption: udibo-http-error is published by the same owner, so a
+# release of it can be used as soon as it is on PyPI.
+exclude-newer-package = { udibo-http-error = false }
 
 [dependency-groups]
 dev = [

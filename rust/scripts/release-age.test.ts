@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import { findTooNew, indexPath, main, parseLockfile, publishTime } from "./release-age.ts";
+import {
+  findTooNew,
+  indexPath,
+  main,
+  parseLockfile,
+  publishTime,
+  withRetries,
+} from "./release-age.ts";
 
 const lockfile = `version = 4
 
@@ -156,5 +163,54 @@ describe("main", () => {
       "sp/ar/sparse": [{ vers: "2.0.0" }],
     });
     assert.equal(await main(workspace(), now, fetchIndex), 0);
+  });
+});
+
+describe("withRetries", () => {
+  it("retries a failed connection and returns the later answer", async () => {
+    let calls = 0;
+    const value = await withRetries(
+      async () => {
+        calls++;
+        if (calls < 3) throw new TypeError("fetch failed");
+        return "ok";
+      },
+      3,
+      0,
+    );
+    assert.equal(value, "ok");
+    assert.equal(calls, 3);
+  });
+
+  it("gives up after the last attempt", async () => {
+    let calls = 0;
+    await assert.rejects(
+      withRetries(
+        async () => {
+          calls++;
+          throw new TypeError("fetch failed");
+        },
+        3,
+        0,
+      ),
+      TypeError,
+    );
+    assert.equal(calls, 3);
+  });
+
+  it("does not retry other errors", async () => {
+    let calls = 0;
+    await assert.rejects(
+      withRetries(
+        async () => {
+          calls++;
+          throw new Error("index answered 404");
+        },
+        3,
+        0,
+      ),
+      /404/,
+    );
+    assert.equal(calls, 1);
   });
 });

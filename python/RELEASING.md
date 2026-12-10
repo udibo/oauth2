@@ -42,8 +42,10 @@ release workflow runs the tests again and the clean-consumer install:
    - owner `udibo`, repository `http-error` or `oauth2`;
    - workflow `python-release.yml`;
    - environment `pypi`.
-3. In each GitHub repository, create the `pypi` environment. Add yourself as
-   a required reviewer if you want to approve each publish.
+3. In each GitHub repository, create the `pypi` environment and allow
+   `python/v*` tags under its deployment branches and tags (the release runs
+   from a tag, not a branch). Add yourself as a required reviewer if you want
+   to approve each publish.
 4. Set the repository variable `PYTHON_RELEASE_ENABLED` to `true` in
    `udibo/http-error`, then ask for the release.
 
@@ -53,18 +55,16 @@ release workflow runs the tests again and the clean-consumer install:
    tag `main` with `python/v0.1.0` in `udibo/http-error`. The workflow tests,
    builds, checks the tag against the version, and publishes with
    attestations. Check https://pypi.org/project/udibo-http-error/.
-2. **Switch oauth2 to the published package.** In a PR, remove
-   `[tool.uv.sources]` from `python/pyproject.toml` and run `uv lock`. The
-   lock only resolves once the release is more than 3 days old, because of
-   `exclude-newer = "3 days"`. Never lower that setting. In the same PR,
-   delete the lines of `scripts/check-consumer.sh` that read
-   `[tool.uv.sources]` and install `$http_error` (the script fails once the
-   source is gone), and the `grep -v '^udibo-http-error @ git'` filter in the
-   `python.yml` audit step. Merge once CI is green.
+2. **Switch oauth2 to the published package.** Done for 0.1.0: `uv.lock`
+   resolves `udibo-http-error` from PyPI. `exclude-newer = "3 days"` stays as
+   it is; `exclude-newer-package = { udibo-http-error = false }` exempts only
+   that package, which the same owner publishes, so a new release of it can
+   be locked as soon as it is on PyPI. Never widen the exemption to a package
+   from another publisher.
 3. **udibo-oauth2.** Set `PYTHON_RELEASE_ENABLED` to `true` in `udibo/oauth2`,
-   confirm the version in `python/pyproject.toml`, replace `(unreleased)` in
-   `python/CHANGELOG.md` with the release date, and tag `main` with
-   `python/v0.1.0`. Check
+   confirm the version in `python/pyproject.toml` and the date of its
+   `python/CHANGELOG.md` section, and tag `main` with `python/v0.1.0`. The
+   `pypi` environment must allow `python/v*` tags. Check
    https://pypi.org/project/udibo-oauth2/.
 4. In a fresh virtual environment, run `pip install "udibo-oauth2[fastapi]"`,
    start `udibo-oauth2 idp dev`, and fetch its

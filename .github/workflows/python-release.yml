@@ -2,8 +2,7 @@
 # attestations, when a python/vX.Y.Z tag is pushed. It stays off until the
 # owner has created the PyPI project's Trusted Publisher for this workflow and
 # the `pypi` environment, and sets the repository variable
-# PYTHON_RELEASE_ENABLED to "true". udibo-http-error must be on PyPI first:
-# the published package cannot depend on a git revision.
+# PYTHON_RELEASE_ENABLED to "true".
 name: Python release
 on:
   push:
