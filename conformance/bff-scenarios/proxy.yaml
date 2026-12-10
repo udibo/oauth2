@@ -324,3 +324,53 @@ scenarios:
         expect:
           status: 502
           json: { error: upstream_down }
+
+  - id: bff.proxy.upstream-redirect-passes-through
+    title: An upstream redirect comes back to the browser unfollowed, with a Location under the upstream base rewritten into the proxy mount
+    steps:
+      - *sign-in
+      - upstream:
+          "POST /v1/items": { status: 303, headers: { location: "${upstream}/v1/items/7?view=full" } }
+      - browser: POST /api/items
+        kind: fetch
+        initiator: same-origin
+        headers: { x-csrf: "1", content-type: application/json }
+        body: '{"name":"seven"}'
+        expect:
+          status: 303
+          headers: { location: "/api/items/7?view=full" }
+      - received: GET /v1/items/7
+        server: upstream
+        expect: { count: 0 }
+
+  - id: bff.proxy.upstream-vary-gains-cookie
+    title: A proxied response keeps the upstream's Vary fields and adds Cookie
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items": { headers: { vary: Accept }, json: { items: [] } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          headers: { vary: "Accept, Cookie" }
+
+  - id: bff.proxy.upstream-vary-cookie-kept
+    title: A proxied response whose upstream Vary already names Cookie, in any case, or is "*", is not given a second Cookie
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items": [{ headers: { vary: "accept, cookie" }, json: { items: [] } }, { headers: { vary: "*" }, json: { items: [] } }]
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          headers: { vary: "accept, cookie" }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          headers: { vary: "*" }
