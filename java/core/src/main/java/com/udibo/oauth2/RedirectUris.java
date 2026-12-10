@@ -31,8 +31,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A registration whose host is a loopback IP literal ({@code 127.0.0.1} or {@code [::1]}) is the
  * one other departure from exact matching: RFC 8252 §7.3 requires any port at request time. Only
- * the port is relaxed, and only for the IP literals; {@code localhost} keeps exact matching (RFC
- * 8252 §8.3).
+ * the port is relaxed, and only for the IP literals written {@code 127.0.0.1} or {@code [::1]}; the
+ * rest of the text must be byte-equal, so another spelling of the host or any userinfo never
+ * matches, and the port must be canonical decimal 1 to 65535. {@code localhost} keeps exact
+ * matching (RFC 8252 §8.3).
  */
 public final class RedirectUris {
   private RedirectUris() {}
@@ -444,25 +446,82 @@ public final class RedirectUris {
     return null;
   }
 
+  // RFC 8252 §7.3 compares the text as sent: only the port may differ, and it must be a canonical
+  // decimal port from 1 to 65535. No parsing, so 127.1, an empty userinfo or :080 never match.
   private static boolean matchesLoopback(String registration, String redirectUri) {
     if (isPattern(registration)) {
       return false;
     }
-    Url registered = parse(registration);
-    Url url = parse(redirectUri);
-    if (registered == null || url == null) {
+    String[] registered = splitRedirect(registration);
+    String[] requested = splitRedirect(redirectUri);
+    if (registered == null
+        || requested == null
+        || !registered[0].equals(requested[0])
+        || !registered[2].equals(requested[2])) {
       return false;
     }
-    if (!LOOPBACK_HOSTNAMES.contains(registered.hostname())) {
+    String[] registeredHost = splitAuthority(registered[1]);
+    String[] requestedHost = splitAuthority(requested[1]);
+    return registeredHost != null
+        && LOOPBACK_HOSTNAMES.contains(registeredHost[0])
+        && requestedHost != null
+        && requestedHost[0].equals(registeredHost[0])
+        && (requestedHost[1].isEmpty() || canonicalPort(requestedHost[1].substring(1)));
+  }
+
+  /** Scheme, authority and the rest, for an http or https URI; {@code null} otherwise. */
+  private static String @Nullable [] splitRedirect(String raw) {
+    int at = raw.indexOf("://");
+    if (at < 0) {
+      return null;
+    }
+    String scheme = raw.substring(0, at);
+    if (!scheme.equals("http") && !scheme.equals("https")) {
+      return null;
+    }
+    String after = raw.substring(at + 3);
+    int cut = after.length();
+    for (int i = 0; i < after.length(); i++) {
+      char c = after.charAt(i);
+      if (c == '/' || c == '?' || c == '#') {
+        cut = i;
+        break;
+      }
+    }
+    return new String[] {scheme, after.substring(0, cut), after.substring(cut)};
+  }
+
+  /** Host and port (with its colon, or empty) of an authority; {@code null} when malformed. */
+  private static String @Nullable [] splitAuthority(String authority) {
+    String host = authority;
+    String port = "";
+    if (authority.startsWith("[")) {
+      int end = authority.indexOf(']');
+      if (end < 0) {
+        return null;
+      }
+      host = authority.substring(0, end + 1);
+      port = authority.substring(end + 1);
+    } else {
+      int colon = authority.indexOf(':');
+      if (colon >= 0) {
+        host = authority.substring(0, colon);
+        port = authority.substring(colon);
+      }
+    }
+    return port.isEmpty() || port.startsWith(":") ? new String[] {host, port} : null;
+  }
+
+  private static boolean canonicalPort(String port) {
+    if (port.isEmpty() || port.length() > 5 || port.charAt(0) < '1' || port.charAt(0) > '9') {
       return false;
     }
-    return registered.scheme().equals(url.scheme())
-        && registered.hostname().equals(url.hostname())
-        && registered.username().equals(url.username())
-        && registered.password().equals(url.password())
-        && registered.path().equals(url.path())
-        && registered.query().equals(url.query())
-        && registered.fragment().equals(url.fragment());
+    for (int i = 1; i < port.length(); i++) {
+      if (port.charAt(i) < '0' || port.charAt(i) > '9') {
+        return false;
+      }
+    }
+    return Integer.parseInt(port) <= 65535;
   }
 
   private static boolean matchesPattern(
@@ -510,12 +569,12 @@ public final class RedirectUris {
    * Finds the registered redirect URI that authorizes a requested {@code redirect_uri}.
    *
    * <p>Literal registrations are compared by exact string match, and an exact match always wins. A
-   * registration whose host is a loopback IP literal is tried next, matching every part except the
-   * port. Only then are pattern registrations tried, under the rules of {@link #checkPattern} plus:
-   * the requested URI must be {@code https}; {@code *} matches within one host label and at least
-   * one character; port, userinfo, path, query and fragment must match exactly; a requested host
-   * ending in {@code .} never matches; and a requested URI holding a {@code *} never matches any
-   * registration.
+   * registration whose host is a loopback IP literal is tried next, matching the text exactly
+   * except for a canonical port. Only then are pattern registrations tried, under the rules of
+   * {@link #checkPattern} plus: the requested URI must be {@code https}; {@code *} matches within
+   * one host label and at least one character; port, userinfo, path, query and fragment must match
+   * exactly; a requested host ending in {@code .} never matches; and a requested URI holding a
+   * {@code *} never matches any registration.
    *
    * @param registered the client's registered redirect URIs
    * @param redirectUri the {@code redirect_uri} from the authorization request
