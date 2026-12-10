@@ -13,16 +13,20 @@ uv sync --locked
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src tests conformance examples && uv run pyright
 uv run pytest --cov --contract-coverage
+uv run coverage json -o coverage.json && uv run python scripts/coverage_floors.py coverage.json
 node scripts/export-map.ts --check   # regenerate without --check
 bash scripts/check-consumer.sh
 ```
 
 ## Rules
 
+- `coverage-floors.json` holds a floor per package; raise a floor when coverage rises, never lower one to pass.
+- `skills/udibo-oauth2-python/SKILL.md` is the agent skill. Its `version`, `targets` and install pin move with `pyproject.toml`'s version (`tests/test_docs.py` checks them and its links).
 - `exclude-newer = "3 days"` is the release-age rule every language follows. Never lower it.
 - Every file in `../conformance/vectors/` and `../spec/` is replayed by a test or listed as pending in `VECTORS.md`; remove a file from the pending list in the same change that replays it.
 - `../spec/`, `../conformance/` and the root `PORTING.md` belong to every language: a change there is its own pull request and keeps TypeScript, Rust and Go passing.
 - Commits use Conventional Commits. A Python-only change touches no file the TypeScript package publishes; use `chore`, `test`, `ci` or `docs` for anything that would otherwise release TypeScript.
 - Never publish to PyPI or push a `python/v*` tag without an explicit request from the owner; the release workflow stays off behind `PYTHON_RELEASE_ENABLED`.
+  [`RELEASING.md`](RELEASING.md) lists what the owner sets up and the release steps; record each change in [`CHANGELOG.md`](CHANGELOG.md).
 - This is an authentication library: fail closed, port the negative tests with the positive ones, and never weaken a check to make a case pass.
 - Docs and examples must not explain how to run this package as a multi-tenant identity service.
