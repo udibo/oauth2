@@ -30,3 +30,11 @@ tasks.register<JavaExec>("runAppWithOwnAuth") {
 
 // Spring binds @RequestParam and @PathVariable by parameter name.
 tasks.withType<JavaCompile>().configureEach { options.compilerArgs.add("-parameters") }
+
+// `./gradlew :examples:runAppWithExternalAuth` starts the app-with-external-auth example.
+tasks.register<JavaExec>("runAppWithExternalAuth") {
+    group = "application"
+    description = "Runs the app-with-external-auth example"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "com.udibo.oauth2.examples.externalauth.ExternalAuthApp"
+}
