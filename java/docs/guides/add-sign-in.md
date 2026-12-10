@@ -110,13 +110,14 @@ database, or when the provider issues no ID token, pass a `ResolveUser` to
 
 ## Protect your routes
 
-`Bff.protect` takes your resource server (see
-[Protect an API](protect-an-api.md)), the request, and an optional scope. It
-reads the session cookie, refreshes the access token when it is close to
-expiry, and checks it. It answers `Protected.Authenticated`, with the token and
-the cookies to set, or `Protected.Respond`, with the refusal to send. A
-servlet filter in front of your routes turns that into a response. It reads
-the request without its body, so your routes can still read it:
+`BffProtectFilter` from `udibo-oauth2-servlet` protects the routes it is
+mapped to with `Bff.protect`: it reads the session cookie, refreshes the
+access token when it is close to expiry, and checks it with your resource
+server (see [Protect an API](protect-an-api.md)) and an optional scope. On
+success it sets the cookies the session needs and your route reads the token
+with `BffProtectFilter.token(request)`; otherwise it writes the refusal. It
+never reads the request body, so your routes still can. A request with a
+session cookie must carry the CSRF header (`x-csrf` by default).
 
 ```java
 import com.udibo.oauth2.Client;
@@ -124,55 +125,26 @@ import com.udibo.oauth2.ResourceServer;
 import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.bff.Bff;
-import com.udibo.oauth2.bff.Protected;
-import com.udibo.oauth2.servlet.ServletExchange;
-import jakarta.servlet.Filter;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.ServletResponse;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.io.InterruptedIOException;
+import com.udibo.oauth2.servlet.BffProtectFilter;
+import jakarta.servlet.FilterRegistration;
+import jakarta.servlet.ServletContext;
 
-public final class SessionFilter<C extends Client, U extends User> implements Filter {
-  public static final String TOKEN = SessionFilter.class.getName() + ".token";
-
-  private final Bff bff;
-  private final ResourceServer<C, U> resource;
-  private final Scope scope;
-
-  public SessionFilter(Bff bff, ResourceServer<C, U> resource, Scope scope) {
-    this.bff = bff;
-    this.resource = resource;
-    this.scope = scope;
+public final class ProtectRoutes {
+  public static <C extends Client, U extends User> void register(
+      ServletContext context, Bff bff, ResourceServer<C, U> resource) {
+    FilterRegistration.Dynamic api =
+        context.addFilter(
+            "session", BffProtectFilter.builder(bff, resource).scope(Scope.of("read")).build());
+    api.addMappingForUrlPatterns(null, false, "/api/*");
   }
 
-  @Override
-  public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)
-      throws IOException, ServletException {
-    HttpServletRequest request = (HttpServletRequest) req;
-    HttpServletResponse response = (HttpServletResponse) res;
-    try {
-      Protected<C, U> decision =
-          bff.protect(resource, ServletExchange.request(request, false, 0), scope);
-      switch (decision) {
-        case Protected.Authenticated<C, U> ok -> {
-          ok.setCookies().forEach(cookie -> response.addHeader("Set-Cookie", cookie));
-          request.setAttribute(TOKEN, ok.token());
-          chain.doFilter(request, response);
-        }
-        case Protected.Respond<C, U> refused ->
-            ServletExchange.write(refused.response(), response, false);
-      }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new InterruptedIOException("interrupted while reading the session");
-    }
-  }
+  private ProtectRoutes() {}
 }
 ```
+
+To decide yourself what to answer, call `Bff.protect(resource, request,
+scope)` directly: it answers `Protected.Authenticated`, with the token and the
+cookies to set, or `Protected.Respond`, with the refusal to send.
 
 A scope says what the user let your app do, not which records the user owns;
 check ownership in the route.

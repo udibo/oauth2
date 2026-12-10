@@ -620,13 +620,13 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | --- | --- | --- |
 | `BackchannelLogoutSubject` | bff.LogoutCriteria (what bff.LogoutTokenVerifier answers) | Available |
 | `BffCallbackError` | bff.BffCallbackError (record; bff.OnCallbackError answers it) | Available |
-| `HonoBff` | bff.Bff (framework-neutral handle* methods over oauth2.http; the Servlet adapter is pending) | Available |
+| `HonoBff` | bff.Bff (framework-neutral handle* methods over oauth2.http; servlet.BffServlet, servlet.BffProxyServlet and servlet.BffProtectFilter serve it) | Available |
 | `HonoBffBackchannelOptions` | bff.BackchannelLogout (verifier: bff.LogoutTokenVerifier, maxBodyBytes) | Available |
 | `HonoBffCookieOptions` | bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge) | Available |
 | `HonoBffCsrfOptions` | bff.CsrfOptions (DEFAULTS, DISABLED) | Available |
 | `HonoBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage); Bff.builder(client, sessionStore, authRequestStorage) derives the redirect URI; resolveOrigin takes a bff.ResolveOrigin) | Available |
 | `HonoBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
-| `HonoBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond) | Available |
+| `HonoBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond); servlet.BffProtectFilter applies it in front of routes | Available |
 | `SessionCookieTooLargeError` | bff.SessionCookieTooLargeException | Available |
 | `AuthRequestCookieOptions` | bff.CookieOptions (record: name, path, secure, sameSite, domain) | Available |
 | `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
