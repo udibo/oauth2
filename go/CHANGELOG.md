@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.15.4](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.4) (2026-12-10)
+
+### Bug fixes
+
+- ignore resource on device authorization without a resource policy (#1036) (aa41742b)
+
 ## [v0.15.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.3) (2026-12-10)
 
 ### Bug fixes
