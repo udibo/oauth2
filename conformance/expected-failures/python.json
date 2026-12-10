@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "id": "bff.hardening.return-to-protocol-relative-any-host",
+    "reason": "Python's safe_return_to resolves //safe-return-to.invalid/x against its own resolution origin and keeps it; every other port refuses a value starting with // or /\\ before resolving it (handoff on oauth2 issue 692).",
+    "issue": "https://github.com/udibo/oauth2/issues/692"
+  }
+]
