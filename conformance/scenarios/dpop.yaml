@@ -47,6 +47,30 @@ scenarios:
       - request: { path: /__resource, bearer: "${token}" }
         expect: { status: 401 }
 
+  - id: dpop.resource.bound-token-refused-as-bearer-without-dpop
+    title: A resource built without DPoP refuses a DPoP-bound token presented as a bearer token and still accepts an unbound one
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - request: { path: /__resource/bearer-only, bearer: "${token}" }
+        expect:
+          status: 401
+          headers: { www-authenticate: { $regex: "error=\"invalid_token\"" } }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { plain: json.access_token }
+      - request: { path: /__resource/bearer-only, bearer: "${plain}" }
+        expect: { status: 200, json: { client_id: service } }
+
   - id: dpop.resource.other-key-refused
     title: A proof signed by a different key than the token is bound to is refused at the resource
     steps:

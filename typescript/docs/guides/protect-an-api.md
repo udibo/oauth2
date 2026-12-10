@@ -503,6 +503,10 @@ Each request carries `Authorization: DPoP <token>` and a `DPoP` proof signed by
 the token's key, naming the request method, the origin plus the request path,
 and the hash of the token. A bound token sent as `Bearer` is refused, and so is
 an unbound token sent as `DPoP`; unbound tokens still work as bearer tokens.
+A resource server without the `dpop` option refuses a bound token sent as
+`Bearer` too, so a stolen bound token never works as a plain bearer token;
+`acceptBoundTokensAsBearer: true` turns that off for an API that cannot check
+proofs yet.
 Refusals carry both a `Bearer` and a `DPoP` challenge. The origin comes from
 your configuration, never from the request's `Host`. Both token readers and the
 token service path read the binding: `JwksTokenReader` from the `cnf` claim and

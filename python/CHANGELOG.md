@@ -14,6 +14,9 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 - `BackchannelLogoutOptions(replay_store=...)` spends each logout token's
   `jti` until its `exp` and refuses a replayed token with
   `400 invalid_request` (#1019).
+- `ResourceServer` without `dpop` now refuses a DPoP-bound token (one with
+  `cnf.jkt`) presented as `Bearer`, as it already did with `dpop`; pass
+  `accept_bound_tokens_as_bearer=True` to accept it (#1020).
 
 ## 0.1.0 (2026-12-10)
 

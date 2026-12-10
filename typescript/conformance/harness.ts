@@ -517,6 +517,14 @@ export async function buildFromSeed(
     clock,
     ...(dpop ? { dpop } : {}),
   });
+  // The same resource built without the dpop option, at its defaults.
+  const bearerOnly = new HonoResourceServer<{
+    client: Client;
+    user: HarnessUser;
+  }>({
+    resolve: () => ({ services: { tokenService }, origin }),
+    clock,
+  });
   const server = new HonoAuthorizationServer<
     { client: Client; user: HarnessUser },
     typeof services
@@ -630,14 +638,19 @@ export async function buildFromSeed(
       },
     }),
   );
-  built.app.get("/__resource", resourceServer.protect(), (c) => {
-    const context = resourceServer.getContext(c);
-    return c.json({
-      sub: context.user?.id ?? null,
-      client_id: context.client.id,
-      scope: context.scope?.toString() ?? null,
+  for (const [path, resource] of [
+    ["/__resource", resourceServer],
+    ["/__resource/bearer-only", bearerOnly],
+  ] as const) {
+    built.app.get(path, resource.protect(), (c) => {
+      const context = resource.getContext(c);
+      return c.json({
+        sub: context.user?.id ?? null,
+        client_id: context.client.id,
+        scope: context.scope?.toString() ?? null,
+      });
     });
-  });
+  }
   return built;
 }
 

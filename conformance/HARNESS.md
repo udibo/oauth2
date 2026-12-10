@@ -188,7 +188,9 @@ The server harness also serves one protected resource at `GET /__resource`,
 built with the implementation's resource-server adapter against the same
 server. It requires a bearer (or DPoP-bound) token and answers `200` with
 `{ "sub": ..., "client_id": ..., "scope": ... }` from the verified token, or
-the RFC 6750 error the adapter produces.
+the RFC 6750 error the adapter produces. `GET /__resource/bearer-only` is the
+same resource built without the DPoP option, at the adapter's defaults, so it
+reads only the `Bearer` scheme.
 
 ## Client harness control API
 
