@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.2.1...udibo-oauth2-v0.3.0) - 2026-12-10
+
+### Added
+
+- *(bff)* match back-channel logout on the OP subject and refuse replayed logout tokens ([#1074](https://github.com/udibo/oauth2/pull/1074))
+
 ## [0.2.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.2.0...udibo-oauth2-v0.2.1) - 2026-12-10
 
 ### Fixed
