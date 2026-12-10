@@ -1,8 +1,8 @@
 {
-  "total": 91.6,
+  "total": 91.8,
   "packages": {
     ".": 93.8,
-    "bff": 89.5,
+    "bff": 91.5,
     "contracttest": 86.6,
     "identity": 93.5,
     "identity/external": 90.3,
