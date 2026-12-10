@@ -24,6 +24,13 @@ concept.
 | Let Udibo run sign-in and issue tokens | [Use Udibo's identity service](guides/use-udibo.md) |
 | Test any of the above                               | [Test your integration](guides/testing.md)                        |
 
+Reference:
+
+- [Extension reference](extension-points.md): every hook and store
+  interface, and whether it can stop a flow.
+- [Versions and compatibility](stability.md): what a release may change and
+  which Java versions are supported.
+
 Before you deploy, read the guides every language shares:
 
 | Task                                              | Guide                                                                  |
