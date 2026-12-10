@@ -473,7 +473,7 @@ rotation tombstones long enough for your chosen replay-detection policy.
 Record request IDs, flow outcomes, authenticated client IDs, and stable error
 codes. Avoid logging raw request bodies on credential endpoints. Treat audit
 callbacks as observation: a callback whose errors are isolated is not an
-enforcement gate. Use the [extension reference](../typescript/docs/trigger-points.md) to check
+enforcement gate. Use the [extension reference](../typescript/docs/extension-points.md) to check
 when a callback runs and how failures propagate.
 
 Monitor failed callbacks, refresh rejection, storage errors, email-delivery

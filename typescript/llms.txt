@@ -59,7 +59,7 @@
 - [Documentation index](docs/index.md): choose managed or app-hosted integration
 - [Use Udibo](docs/guides/use-udibo.md): hosted-service configuration values, BFF wiring, validation, troubleshooting
 - [Quickstart](docs/quickstart.md): run and inspect a complete local application
-- [Host authorization for your app](docs/guides/become-an-oauth-provider.md): services, endpoints, grants, consent, refresh, and OIDC issuance
+- [Host authorization for your app](docs/guides/host-an-authorization-server.md): services, endpoints, grants, consent, refresh, and OIDC issuance
 - [Add login](docs/guides/add-login.md): app-owned user/credential storage, sessions, mail, protections, and a CAPTCHA route example
 - [Protect an API](docs/guides/protect-an-api.md): introspection/JWKS, scopes, and BFF proxying
 - [React integration](docs/guides/react.md): session state, guards, and forms for app-owned login
@@ -69,13 +69,13 @@
 - [Passwordless](docs/guides/passwordless.md): email links/codes, storage, and request/verification behavior
 - [External sign-in](docs/guides/social-sign-in.md): trusted providers, callbacks, transient cookies, and linking
 - [Adopt with your current provider](docs/guides/adopt-with-your-current-provider.md): replace a provider SDK or another OAuth library first, keeping the issuer, users and client registrations
-- [Password migration](docs/guides/migrate-from-another-provider.md): import existing app credentials, upgrade on login, and switch clients to another authorization server
+- [Password migration](docs/guides/migrate-passwords.md): import existing app credentials, upgrade on login, and switch clients to another authorization server
 - [Environment configuration](../docs/deploy-across-environments.md): local, preview, and production callback and secret configuration
 - [Application deployment](../docs/production-deployment.md): persistence, cookies, keys, and app-side operational requirements
 - [Change signing algorithms](../docs/change-signing-algorithms.md): move to ML-DSA keys, rotate keys, and switch clients between JWT and opaque access tokens without downtime
 - [Deployment checklist](../docs/hardening-checklist.md): review the boundaries your integration enables
 - [Local identity provider](docs/guides/run-a-local-identity-provider.md): local OAuth2/OIDC development and CI without a hosted account
-- [Extension reference](docs/trigger-points.md): callbacks and stores, when they run, failure semantics
+- [Extension reference](docs/extension-points.md): callbacks and stores, when they run, failure semantics
 - [Partial-failure recovery](../docs/recover-from-partial-failures.md): what a failing store leaves behind in each identity flow, and how to finish it
 - [Known limitations](../docs/known-limitations.md): constraints and responsibilities that affect integration choices
 - [Stability](docs/stability.md): versioning and runtime support

@@ -22,7 +22,7 @@ and npm. The local identity provider is for development and CI only: its users,
 sessions, and tokens live in memory and vanish when it exits, its config file
 holds plaintext passwords, and it has no persistence. It is not a way to
 self-host a production identity service. To host authorization in production,
-see [host authorization for your app](guides/become-an-oauth-provider.md).
+see [host authorization for your app](guides/host-an-authorization-server.md).
 
 ### Install
 
@@ -291,7 +291,7 @@ pnpm --filter example-app-with-own-auth test
 ## Start your own application
 
 For an existing Hono app, use
-[host authorization for your app](guides/become-an-oauth-provider.md) and
+[host authorization for your app](guides/host-an-authorization-server.md) and
 [add login](guides/add-login.md). They explain which interfaces your database
 must implement and how to connect your existing session and login pages.
 

@@ -11,7 +11,7 @@ are. Changing the authorization server then becomes a second, separate change.
 | B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                                        |
 
 This guide covers phase A. Phase B is in
-[Move to another authorization server](migrate-from-another-provider.md#move-to-another-authorization-server).
+[Move to another authorization server](migrate-passwords.md#move-to-another-authorization-server).
 
 Doing phase A first keeps each change small enough to verify and to undo. If
 sign-in breaks against a hosted provider, the cause is the new code, because
@@ -175,7 +175,7 @@ On Express, the package's adapters take the place of the library's middleware:
 
 - **Endpoints.** Mount `ExpressAuthorizationServer`'s `routes()` before your
   body parsers.
-  [Mount the endpoints on Express](become-an-oauth-provider.md#mount-the-endpoints-on-express)
+  [Mount the endpoints on Express](host-an-authorization-server.md#mount-the-endpoints-on-express)
   has the wiring and the reason for the order.
 - **Protected routes.** Put them behind `ExpressResourceServer`'s `protect()`,
   as in [Protect an API, on Express](protect-an-api.md#on-express).
@@ -202,7 +202,7 @@ The token service must implement `rotate` for the refresh grant and
 atomic step: the claim of the old refresh token or the code and the save of
 the new token succeed or fail together.
 
-[Host authorization for your app](become-an-oauth-provider.md) describes each
+[Host authorization for your app](host-an-authorization-server.md) describes each
 service. Run your implementations through the package's contract suites before
 you rely on them; [Integration testing](testing.md) shows how. They exercise
 the cases a hand-written store most often gets wrong, such as two requests
@@ -276,4 +276,4 @@ version 0.57.0, the local token endpoint accepts cross-origin requests from
 the HTTP or HTTPS origin of a registered redirect URI.
 
 Then plan phase B as a separate change:
-[Move to another authorization server](migrate-from-another-provider.md#move-to-another-authorization-server).
+[Move to another authorization server](migrate-passwords.md#move-to-another-authorization-server).

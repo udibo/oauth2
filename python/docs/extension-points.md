@@ -7,7 +7,7 @@ class or function with the right signature fits, with no base class.
 
 The behavior behind each row is shared with the TypeScript package and checked
 by the shared [conformance suite](../../conformance/). The TypeScript
-[extension reference](../../typescript/docs/trigger-points.md) gives the exact
+[extension reference](../../typescript/docs/extension-points.md) gives the exact
 call points and what each failure answers; read its "throws" as "raises".
 
 ## How errors work

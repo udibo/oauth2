@@ -23,7 +23,7 @@ Your app owns its users, login pages, and persistent storage. The package
 provides OAuth2 protocol handling and optional identity flows.
 
 1. [Run a complete local example](quickstart.md).
-2. [Configure your authorization server](guides/become-an-oauth-provider.md).
+2. [Configure your authorization server](guides/host-an-authorization-server.md).
 3. [Add login over your database](guides/add-login.md).
 4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md).
 
@@ -35,7 +35,7 @@ Add only the features your application needs:
 | TOTP and recovery codes         | [MFA](guides/add-mfa.md)                                                   |
 | Passkeys (WebAuthn)             | [Passkeys](guides/add-passkeys.md)                                         |
 | Email codes and magic links     | [Passwordless sign-in](guides/passwordless.md)                             |
-| Existing password hashes        | [Password migration](guides/migrate-from-another-provider.md)              |
+| Existing password hashes        | [Password migration](guides/migrate-passwords.md)              |
 | Bot challenge for own login     | [CAPTCHA route example](guides/add-login.md#captcha-at-the-route-boundary) |
 
 These guides explain application integrations. Hosted-service administration,
@@ -48,7 +48,7 @@ Change the code first and the authorization server second.
 [Adopt the package with your current provider](guides/adopt-with-your-current-provider.md)
 replaces a provider SDK, or the OAuth library your own server is built on,
 while users keep signing in where they do today. Then
-[move to another authorization server](guides/migrate-from-another-provider.md#move-to-another-authorization-server),
+[move to another authorization server](guides/migrate-passwords.md#move-to-another-authorization-server),
 one client at a time.
 
 ## Upgrading
@@ -72,7 +72,7 @@ on the wire.
   your client against a local OAuth2/OIDC server without a hosted account.
 - [Deployment checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md): review the boundaries
   your chosen integration uses.
-- [Extension reference](trigger-points.md): callback and storage contracts.
+- [Extension reference](extension-points.md): callback and storage contracts.
 - [Partial-failure recovery](https://github.com/udibo/oauth2/blob/main/docs/recover-from-partial-failures.md): what a
   failing store leaves behind in each identity flow, and how to finish it.
 - [Known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md): supported behavior and constraints.

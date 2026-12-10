@@ -17,7 +17,7 @@ one. The self-hosted examples run locally without a hosted account.
 | Your application needs                      | Start here                                                                                                                |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Udibo to handle sign-in                     | [Use Udibo's identity service](docs/guides/use-udibo.md) — requires a Udibo account                                       |
-| Its own login and authorization server      | [Run the quickstart](docs/quickstart.md), then [host authorization for your app](docs/guides/become-an-oauth-provider.md) |
+| Its own login and authorization server      | [Run the quickstart](docs/quickstart.md), then [host authorization for your app](docs/guides/host-an-authorization-server.md) |
 | An API that accepts access tokens           | [Protect an API](docs/guides/protect-an-api.md)                                                                           |
 | A React application with server-held tokens | [React Router starter](templates/react-router/README.md)                                                                  |
 
@@ -227,7 +227,7 @@ what a patch release preserves.
 Start with [llms.txt](llms.txt) for the task-to-guide map and integration rules.
 Use [llms-full.txt](llms-full.txt) when a single documentation download is
 useful. It is generated from the same guides developers read. Prefer the
-exported types and [extension reference](docs/trigger-points.md) when
+exported types and [extension reference](docs/extension-points.md) when
 implementing a custom store or callback.
 
 ## Contributing and security

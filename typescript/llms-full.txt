@@ -82,7 +82,7 @@ one. The self-hosted examples run locally without a hosted account.
 | Your application needs                      | Start here                                                                                                                |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Udibo to handle sign-in                     | [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md) — requires a Udibo account                                       |
-| Its own login and authorization server      | [Run the quickstart](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md), then [host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md) |
+| Its own login and authorization server      | [Run the quickstart](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md), then [host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md) |
 | An API that accepts access tokens           | [Protect an API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md)                                                                           |
 | A React application with server-held tokens | [React Router starter](https://github.com/udibo/oauth2/blob/main/typescript/templates/react-router/README.md)                                                                  |
 
@@ -292,7 +292,7 @@ what a patch release preserves.
 Start with [llms.txt](https://github.com/udibo/oauth2/blob/main/typescript/llms.txt) for the task-to-guide map and integration rules.
 Use [llms-full.txt](https://github.com/udibo/oauth2/blob/main/typescript/llms-full.txt) when a single documentation download is
 useful. It is generated from the same guides developers read. Prefer the
-exported types and [extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/trigger-points.md) when
+exported types and [extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/extension-points.md) when
 implementing a custom store or callback.
 
 ## Contributing and security
@@ -331,7 +331,7 @@ Your app owns its users, login pages, and persistent storage. The package
 provides OAuth2 protocol handling and optional identity flows.
 
 1. [Run a complete local example](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md).
-2. [Configure your authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md).
+2. [Configure your authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md).
 3. [Add login over your database](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md).
 4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md).
 
@@ -343,7 +343,7 @@ Add only the features your application needs:
 | TOTP and recovery codes         | [MFA](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-mfa.md)                                                   |
 | Passkeys (WebAuthn)             | [Passkeys](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-passkeys.md)                                         |
 | Email codes and magic links     | [Passwordless sign-in](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/passwordless.md)                             |
-| Existing password hashes        | [Password migration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md)              |
+| Existing password hashes        | [Password migration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md)              |
 | Bot challenge for own login     | [CAPTCHA route example](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md#captcha-at-the-route-boundary) |
 
 These guides explain application integrations. Hosted-service administration,
@@ -356,7 +356,7 @@ Change the code first and the authorization server second.
 [Adopt the package with your current provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/adopt-with-your-current-provider.md)
 replaces a provider SDK, or the OAuth library your own server is built on,
 while users keep signing in where they do today. Then
-[move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server),
+[move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server),
 one client at a time.
 
 ## Upgrading
@@ -380,7 +380,7 @@ on the wire.
   your client against a local OAuth2/OIDC server without a hosted account.
 - [Deployment checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md): review the boundaries
   your chosen integration uses.
-- [Extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/trigger-points.md): callback and storage contracts.
+- [Extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/extension-points.md): callback and storage contracts.
 - [Partial-failure recovery](https://github.com/udibo/oauth2/blob/main/docs/recover-from-partial-failures.md): what a
   failing store leaves behind in each identity flow, and how to finish it.
 - [Known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md): supported behavior and constraints.
@@ -632,7 +632,7 @@ and npm. The local identity provider is for development and CI only: its users,
 sessions, and tokens live in memory and vanish when it exits, its config file
 holds plaintext passwords, and it has no persistence. It is not a way to
 self-host a production identity service. To host authorization in production,
-see [host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md).
+see [host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md).
 
 ### Install
 
@@ -901,7 +901,7 @@ pnpm --filter example-app-with-own-auth test
 ## Start your own application
 
 For an existing Hono app, use
-[host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md) and
+[host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md) and
 [add login](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md). They explain which interfaces your database
 must implement and how to connect your existing session and login pages.
 
@@ -917,7 +917,7 @@ configuration.
 
 ---
 
-<!-- llms-full:source=docs/guides/become-an-oauth-provider.md -->
+<!-- llms-full:source=docs/guides/host-an-authorization-server.md -->
 
 # Host authorization for your application
 
@@ -1985,7 +1985,7 @@ ask again instead of reusing a stored decision. A server with no handler cannot
 ask, so it answers `prompt=consent` with `consent_required`. Under `prompt=none`
 the server never shows the page a handler returns; it redirects with
 `consent_required` instead. See
-[Honor `prompt`, `max_age` and `acr_values`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#honor-prompt-max_age-and-acr_values).
+[Honor `prompt`, `max_age` and `acr_values`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#honor-prompt-max_age-and-acr_values).
 
 ## Error responses
 
@@ -2340,7 +2340,7 @@ replay grace through `replayGraceSeconds`, judged on the store's clock by
 hiding recently rotated tombstones in the store: a hidden tombstone also hides
 the family from a sign-out that races the refresh.
 
-Because [`rotate`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#atomic-rotation) claims the token and saves its successor
+Because [`rotate`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#atomic-rotation) claims the token and saves its successor
 in one step, a revocation cannot land between them, provided `revokeFamily` is
 linearizable with it.
 
@@ -2435,8 +2435,8 @@ surface switches on with one option: `signingKeys`.
 ### Generate and persist a signing key
 
 Keys are ES256 by default; a relying party that needs RS256 can have it (see
-[RS256 ID tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#rs256-id-tokens)), and post-quantum ML-DSA keys are
-available too (see [ML-DSA ID tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#ml-dsa-id-tokens)). Generate a key
+[RS256 ID tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#rs256-id-tokens)), and post-quantum ML-DSA keys are
+available too (see [ML-DSA ID tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#ml-dsa-id-tokens)). Generate a key
 **once**, export the private JWK, and store it as a secret; every instance of a
 multi-instance deploy must load the same key, because an ephemeral per-instance
 key would fail verification across instances — see
@@ -2531,7 +2531,7 @@ npx udibo-oauth2 oidc keygen --alg ML-DSA-44
 The JWK is an `AKP` key whose private part is the 32-byte seed. Add it to the
 provider next to your ES256 key, then set `idTokenSignedResponseAlg:
 "ML-DSA-44"` on each client that verifies ML-DSA, exactly as for
-[RS256](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#rs256-id-tokens). To sign every client's tokens with it, put the ML-DSA
+[RS256](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#rs256-id-tokens). To sign every client's tokens with it, put the ML-DSA
 key first, since the first key is the default. Few client libraries verify
 ML-DSA yet, so check a client's library before you switch it.
 
@@ -3044,7 +3044,7 @@ interface IdentityUserStore<User extends IdentityUser> {
 
 `getLegacyCredential` and `clearLegacyCredential` hold hashes imported from
 another provider. A store that never imports them returns `null` and does
-nothing — see [migrate-from-another-provider.md](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md).
+nothing — see [migrate-passwords.md](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md).
 
 Each method's contract, including what it must do for enumeration safety:
 
@@ -3090,7 +3090,7 @@ Each method's contract, including what it must do for enumeration safety:
   the stored hash, salt and params with `expected`; `undefined` means no native
   credential may exist. Return `false` without writing if anything changed. A
   store that keeps imported hashes also compares `binding.legacyCredential`
-  ([migrating users](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#wiring-it-up)).
+  ([migrating users](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#wiring-it-up)).
 - **`markEmailVerified(userId, email?)`** — flip your verified flag, for the
   address the verification link was minted for. Predicate the update on both
   the id **and** the address (see
@@ -3672,7 +3672,7 @@ concurrent attempts past the threshold cannot move the lock past the
 wrote nothing because the count no longer stands.
 Implement `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
-([a verifier that cannot check](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#when-a-verifier-cannot-check-the-password)).
+([a verifier that cannot check](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#when-a-verifier-cannot-check-the-password)).
 
 ```ts
 import {
@@ -3856,7 +3856,7 @@ email-sending routes, keep the response uniform so the challenge does not become
 an account-existence oracle.
 
 See the
-[extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/trigger-points.md#identity--udibooauth2identity) for
+[extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/extension-points.md#identity--udibooauth2identity) for
 the seam's failure behavior and the
 [`CaptchaProvider` source example](https://github.com/udibo/oauth2/blob/main/typescript/src/identity/captcha.ts)
 for an adapter shape.
@@ -4104,7 +4104,7 @@ check.
 
 When the authorization server issues **signed JWT access tokens** (RFC 9068
 `at+jwt`, enabled server-side via `jwtTokenGenerator` — see
-[Become an OAuth Provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md)), your API can
+[Become an OAuth Provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md)), your API can
 validate tokens offline: fetch the public keys from the server's JWKS endpoint
 once, then verify signatures locally with no per-request network call.
 
@@ -4931,7 +4931,7 @@ runs both topologies side by side: in-process `/api/*` and proxied
 
 ## Where to go next
 
-- [Become an OAuth Provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md) — stand up the
+- [Become an OAuth Provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md) — stand up the
   authorization server these tokens come from.
 - [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the honest list, including the
   introspection field subset and the signing algorithms.
@@ -7942,7 +7942,7 @@ are. Changing the authorization server then becomes a second, separate change.
 | B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                                        |
 
 This guide covers phase A. Phase B is in
-[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server).
+[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server).
 
 Doing phase A first keeps each change small enough to verify and to undo. If
 sign-in breaks against a hosted provider, the cause is the new code, because
@@ -8106,7 +8106,7 @@ On Express, the package's adapters take the place of the library's middleware:
 
 - **Endpoints.** Mount `ExpressAuthorizationServer`'s `routes()` before your
   body parsers.
-  [Mount the endpoints on Express](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#mount-the-endpoints-on-express)
+  [Mount the endpoints on Express](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#mount-the-endpoints-on-express)
   has the wiring and the reason for the order.
 - **Protected routes.** Put them behind `ExpressResourceServer`'s `protect()`,
   as in [Protect an API, on Express](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#on-express).
@@ -8133,7 +8133,7 @@ The token service must implement `rotate` for the refresh grant and
 atomic step: the claim of the old refresh token or the code and the save of
 the new token succeed or fail together.
 
-[Host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md) describes each
+[Host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md) describes each
 service. Run your implementations through the package's contract suites before
 you rely on them; [Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md) shows how. They exercise
 the cases a hand-written store most often gets wrong, such as two requests
@@ -8207,11 +8207,11 @@ version 0.57.0, the local token endpoint accepts cross-origin requests from
 the HTTP or HTTPS origin of a registered redirect URI.
 
 Then plan phase B as a separate change:
-[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server).
+[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server).
 
 ---
 
-<!-- llms-full:source=docs/guides/migrate-from-another-provider.md -->
+<!-- llms-full:source=docs/guides/migrate-passwords.md -->
 
 # Migrate existing passwords into your application
 
@@ -8223,21 +8223,21 @@ hash on their first sign-in and, on a match, transparently rehashes the password
 into the package's native format. Users keep signing in with the password they
 already have; the migration completes one login at a time.
 
-- **[The model: upgrade-on-login](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#the-model-upgrade-on-login)**
-- **[Which algorithms are built-in vs. bring-your-own](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#which-algorithms-are-built-in-vs-bring-your-own)**
-- **[Wiring it up](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#wiring-it-up)**
-- **[Bring-your-own verifiers (bcrypt / argon2 / scrypt)](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#bring-your-own-verifiers)**
-- **[Bulk-importing your users](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#bulk-importing-your-users)**
-- **[Users with no hash to import](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#users-with-no-hash-to-import)**
-- **[Auditing the migration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#auditing-the-migration)**
-- **[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server)**
+- **[The model: upgrade-on-login](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#the-model-upgrade-on-login)**
+- **[Which algorithms are built-in vs. bring-your-own](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#which-algorithms-are-built-in-vs-bring-your-own)**
+- **[Wiring it up](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#wiring-it-up)**
+- **[Bring-your-own verifiers (bcrypt / argon2 / scrypt)](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#bring-your-own-verifiers)**
+- **[Bulk-importing your users](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#bulk-importing-your-users)**
+- **[Users with no hash to import](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#users-with-no-hash-to-import)**
+- **[Auditing the migration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#auditing-the-migration)**
+- **[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server)**
 
 Passwords are one part of a move. If the application still signs in through
 another provider's SDK, or runs its own server on another OAuth library, first
 [adopt the package with your current provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/adopt-with-your-current-provider.md).
 That is phase A of a two-phase path, and it changes no users. This guide's
 import belongs to phase B, described in
-[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server).
+[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server).
 
 Automatic upgrades go through `IdentityUserStore.replaceCredential`. It
 atomically compares the currently stored credential with the expected
@@ -8722,7 +8722,7 @@ looks exactly like an unknown identifier with no resolver: the same `null`, the
 same equalizing hash, the same `sign_in.failed` event with reason
 `unknown_identifier`, and the same `failedSignInFloorMs` floor. A resolver that
 did not check the password at all, under the same rule as a verifier
-([when a verifier cannot check the password](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#when-a-verifier-cannot-check-the-password)),
+([when a verifier cannot check the password](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#when-a-verifier-cannot-check-the-password)),
 throws `PasswordNotCheckedError` instead: the refusal is the same, the event
 reason is `not_checked`, and nothing is logged.
 
@@ -9577,7 +9577,7 @@ rotation tombstones long enough for your chosen replay-detection policy.
 Record request IDs, flow outcomes, authenticated client IDs, and stable error
 codes. Avoid logging raw request bodies on credential endpoints. Treat audit
 callbacks as observation: a callback whose errors are isolated is not an
-enforcement gate. Use the [extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/trigger-points.md) to check
+enforcement gate. Use the [extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/extension-points.md) to check
 when a callback runs and how failures propagate.
 
 Monitor failed callbacks, refresh rejection, storage errors, email-delivery
@@ -9725,7 +9725,7 @@ publishes both public keys, and discovery lists both algorithms in
 
 Set the client's `idTokenSignedResponseAlg`, `accessTokenSignedResponseAlg`, or
 both, to `"ML-DSA-44"` (see
-[Choose each client's access token algorithm and format](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))).
+[Choose each client's access token algorithm and format](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))).
 Tokens issued after the change use ML-DSA; tokens issued before keep verifying
 against the ES256 key, which is still published.
 
@@ -9809,7 +9809,7 @@ switch a client to opaque tokens:
   client's tokens to a resource with a `ResourcePolicy` and have
   each API check the introspected `aud`. Without one of these, a token meant
   for one API is accepted by another (see
-  [Choose each client's access token algorithm and format](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))).
+  [Choose each client's access token algorithm and format](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))).
 - **Claims.** Introspection returns only protocol fields such as `sub`,
   `scope` and `client_id` by default. If your APIs read claims that the
   generator's `userClaims` puts in JWTs, such as roles, return the same claims
@@ -10711,7 +10711,7 @@ development and test dependency, deliberately.
 To point the same app at a hosted OpenID Connect issuer, see
 [Moving to a hosted OpenID Connect issuer](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#moving-to-a-hosted-openid-connect-issuer).
 To build the real thing, see
-[Become an OAuth provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md). To wire an application
+[Become an OAuth provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md). To wire an application
 to any provider — this one included — see the BFF wiring in
 [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#put-the-bff-on-your-apps-origin) and
 [Configure local, preview, and production environments](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
@@ -10736,7 +10736,7 @@ to any provider — this one included — see the BFF wiring in
 
 ---
 
-<!-- llms-full:source=docs/trigger-points.md -->
+<!-- llms-full:source=docs/extension-points.md -->
 
 # Extension reference: callbacks and storage contracts
 
@@ -11589,8 +11589,8 @@ this behaviour for every language (`spec/identity.yaml`,
   indicators on the device authorization and password grants. A bound refresh
   token presented to a refresh grant without `resourceIndicators` is refused
   before rotation. See
-  [resource-bound machine tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#restrict-machine-tokens-to-one-resource) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
-  and [resource-bound user tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
+  [resource-bound machine tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#restrict-machine-tokens-to-one-resource) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
+  and [resource-bound user tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#bind-user-tokens-to-one-resource) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
   for policy, store and audience requirements.
 
 - **DPoP (RFC 9449) proofs are ES256 only.** With the `dpop` option the token endpoint binds tokens to a valid
@@ -11605,7 +11605,7 @@ this behaviour for every language (`spec/identity.yaml`,
   `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
   is not supported. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
-  [bind tokens to a client key](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
+  [bind tokens to a client key](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
   and [accept DPoP-bound tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md)).
 
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
@@ -11626,7 +11626,7 @@ this behaviour for every language (`spec/identity.yaml`,
   absolute URI, as the other grants' resource indicators do; logical audience
   names are unsupported. A token reader refuses a token whose `act` claim is
   malformed or nests more than eight actors. See
-  [exchange tokens for a downstream API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
+  [exchange tokens for a downstream API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#exchange-tokens-for-a-downstream-api) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
 
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
   `state` as RECOMMENDED; this server rejects authorize requests without it
@@ -11875,14 +11875,14 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   the access-token, UserInfo and introspection claims stay opt-in through the
   claims hooks. The package does not infer assurance or methods. Omit unknown
   evidence; legacy and userless tokens do not gain it automatically. See
-  [Preserve the authentication event](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#preserve-the-authentication-event) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
+  [Preserve the authentication event](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#preserve-the-authentication-event) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
   for store, hook, and BFF integration.
 - The server enforces `prompt=none`, `prompt=login`, `prompt=consent` and
   `max_age`, but it cannot show a login page: `authenticateUser` performs the
   re-authentication and reports it with `reauthenticated: true`. Other `prompt`
   values, such as `select_account`, are refused unless listed in
   `promptValuesSupported`, and then the application alone honors them. See
-  [Honor `prompt`, `max_age` and `acr_values`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#honor-prompt-max_age-and-acr_values) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
+  [Honor `prompt`, `max_age` and `acr_values`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#honor-prompt-max_age-and-acr_values) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
 - As a relying party, `HonoBff` checks the ID token's `auth_time` only for a
   `max_age` pinned in `extraParams`, with 60 seconds of clock-skew allowance.
   It does not check a token response without an ID token, unless
@@ -12149,7 +12149,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   and any instance. That needs a token service whose `rotate` stamps
   `rotatedAt` and whose `getRevokedRefreshToken` and `revokeFamily` find the
   family, as `MemoryTokenStore` does; see
-  [revocation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#revocation-and-introspection) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
+  [revocation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#revocation-and-introspection) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
   Another authorization server may revoke only the token it was given, and
   then the successor stays live until it expires.
 - **With `EncryptedCookieSessionStore`, a refresh's own response can put a

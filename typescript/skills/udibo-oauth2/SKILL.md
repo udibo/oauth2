@@ -105,7 +105,7 @@ rotation atomic. Wire the authorization-code grant with PKCE and the refresh
 grant the application needs. Configure the issuer and registered redirects
 from the deployment settings. Run the package's store contract tests and
 exercise sign-in, refresh and revocation before switching application traffic.
-[Authorization server guide](https://github.com/udibo/oauth2/blob/0.123.0/typescript/docs/guides/become-an-oauth-provider.md)
+[Authorization server guide](https://github.com/udibo/oauth2/blob/0.123.0/typescript/docs/guides/host-an-authorization-server.md)
 
 ## Connect a client and protect an API
 
@@ -136,4 +136,4 @@ First adopt the package against the existing issuer. Verify sign-in, sign-out,
 session continuity and one protected request on that issuer. Before switching
 issuers or moving users, present a separate plan covering account identifiers,
 credentials, registrations, cutover and rollback. Wait for approval.
-[Migration guide](https://github.com/udibo/oauth2/blob/0.123.0/typescript/docs/guides/migrate-from-another-provider.md)
+[Migration guide](https://github.com/udibo/oauth2/blob/0.123.0/typescript/docs/guides/migrate-passwords.md)
