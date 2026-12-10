@@ -297,6 +297,8 @@ which does both.
 
 - [`api-service` example](../../examples/api-service/): this guide's
   introspection setup as a runnable service.
-- DPoP-bound tokens: `ResourceServer::with_dpop`.
+- DPoP-bound tokens: `ResourceServer::with_dpop`. Without it a bound token
+  sent as `Bearer` is refused; `with_accept_bound_tokens_as_bearer(true)`
+  turns that off for an API that cannot check proofs yet.
 - Answering errors as Problem Details (RFC 9457):
   `ResourceServer::with_error_format`.

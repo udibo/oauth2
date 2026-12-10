@@ -251,5 +251,7 @@ to a separate API with the session's token attached, through `BffProxy`.
 
 - [`api-service` example](../../examples/README.md#api-service): this guide's
   introspection setup as a runnable service.
-- DPoP-bound tokens: `ResourceServer.Builder.dpop`.
+- DPoP-bound tokens: `ResourceServer.Builder.dpop`. Without it a bound token
+  sent as `Bearer` is refused; `acceptBoundTokensAsBearer(true)` turns that
+  off for an API that cannot check proofs yet.
 - Answering errors as Problem Details (RFC 9457): `OAuth2Filter.Builder.errorFormat`.

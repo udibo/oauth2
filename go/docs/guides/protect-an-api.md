@@ -97,7 +97,7 @@ func ExampleIntrospectionTokenReader() {
 
 ## DPoP
 
-Set `Replay` on `ResourceServerOptions` to accept DPoP-bound tokens. The handler then verifies each proof and answers with a `DPoP` challenge next to the `Bearer` one. A token the issuer bound to a key only works with a proof from that key.
+Set `Replay` on `ResourceServerOptions` to accept DPoP-bound tokens. The handler then verifies each proof and answers with a `DPoP` challenge next to the `Bearer` one. A token the issuer bound to a key only works with a proof from that key. Without `Replay` a bound token sent as `Bearer` is refused too; `AcceptBoundTokensAsBearer` turns that off for an API that cannot check proofs yet.
 
 ## Errors
 

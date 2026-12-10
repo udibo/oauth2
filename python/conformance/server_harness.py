@@ -610,6 +610,13 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
         clock=clock,
         dpop=dpop,
     )
+    # The same resource built without the dpop option, at its defaults.
+    bearer_only: ResourceServer[Client, HarnessUser] = ResourceServer(
+        services=ResourceServerServices(token_service=tokens),
+        origin=origin,
+        clock=clock,
+    )
+    routes = (("__resource", resource_server), ("__resource/bearer-only", bearer_only))
 
     for user in map(_object, _array(seed.get("users"))):
         await users.add(
@@ -675,19 +682,17 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
         return ConsentDecision(approved=True, scope=Scope(" ".join(approve)))
 
     oauth = server.asgi_app(authenticate_user=authenticate_user, handle_consent=handle_consent)
-    protected = resource_server.asgi_middleware(_resource_app)
+    protected = {f"/{path}": resource.asgi_middleware(_resource_app) for path, resource in routes}
 
     async def app(scope: AsgiScope, receive: Receive, send: Send) -> None:
-        if scope.get("type") == "http" and scope.get("path") == "/__resource":
-            await protected(scope, receive, send)
-        else:
-            await oauth(scope, receive, send)
+        handler = protected.get(str(scope.get("path"))) if scope.get("type") == "http" else None
+        await (handler or oauth)(scope, receive, send)
 
     built.app = app
     if framework is Framework.DJANGO:
-        built.app = _django_app(server, resource_server, authenticate_user, handle_consent)
+        built.app = _django_app(server, routes, authenticate_user, handle_consent)
     elif framework is Framework.FLASK:
-        built.wsgi = _flask_app(server, resource_server, authenticate_user, handle_consent)
+        built.wsgi = _flask_app(server, routes, authenticate_user, handle_consent)
     return built
 
 
@@ -703,7 +708,7 @@ def _resource_answer(method: str, context: Any) -> tuple[int, dict[str, object]]
 
 def _django_app(
     server: AuthorizationServer[Client, HarnessUser],
-    resource_server: ResourceServer[Client, HarnessUser],
+    resources: tuple[tuple[str, ResourceServer[Client, HarnessUser]], ...],
     authenticate_user: Any,
     handle_consent: Any,
 ) -> AsgiApp:
@@ -721,14 +726,17 @@ def _django_app(
         *adapter.authorization_server_urls(
             server, authenticate_user=authenticate_user, handle_consent=handle_consent
         ),
-        path("__resource", csrf_exempt(adapter.protect(resource_server)(resource))),
+        *(
+            path(route, csrf_exempt(adapter.protect(resource_server)(resource)))
+            for route, resource_server in resources
+        ),
     ]
     return django_app(patterns)
 
 
 def _flask_app(
     server: AuthorizationServer[Client, HarnessUser],
-    resource_server: ResourceServer[Client, HarnessUser],
+    resources: tuple[tuple[str, ResourceServer[Client, HarnessUser]], ...],
     authenticate_user: Any,
     handle_consent: Any,
 ) -> WsgiApp:
@@ -748,19 +756,20 @@ def _flask_app(
         )
     )
 
-    @adapter.protect(resource_server, runner=runner)
     def resource() -> FlaskResponse:
         status, body = _resource_answer(request.method, adapter.get_context())
         answer = jsonify(body)
         answer.status_code = status
         return answer
 
-    app.add_url_rule(
-        "/__resource",
-        view_func=resource,
-        methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        provide_automatic_options=False,
-    )
+    for route, resource_server in resources:
+        app.add_url_rule(
+            f"/{route}",
+            endpoint=route,
+            view_func=adapter.protect(resource_server, runner=runner)(resource),
+            methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            provide_automatic_options=False,
+        )
     return app.wsgi_app
 
 

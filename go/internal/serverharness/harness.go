@@ -413,6 +413,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		resource = oauth2.BearerHandler(tokens, now, nil, next)
 	}
 	mux.Handle("/__resource", resource)
+	mux.Handle("/__resource/bearer-only", oauth2.BearerHandler(tokens, now, nil, next))
 	return mux, clock, nil
 }
 

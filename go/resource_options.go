@@ -38,6 +38,13 @@ type ResourceServerOptions struct {
 	ClockSkew         time.Duration
 	MaxTokenBodyBytes int64
 	ErrorFormat       ErrorFormat
+	// AcceptBoundTokensAsBearer accepts a DPoP-bound token (one with a
+	// Confirmation, the cnf.jkt claim) presented as Bearer when Replay is
+	// nil. Off by default: a bound token is meant to be used only with a
+	// proof of its key (RFC 9449 section 7.1), so a stolen one must not work
+	// as a plain bearer token. Ignored when Replay is set, which always
+	// refuses a bound token presented as Bearer.
+	AcceptBoundTokensAsBearer bool
 }
 
 // NewResourceHandler protects next with a static or request-scoped reader.
@@ -112,7 +119,7 @@ func NewResourceServer(o ResourceServerOptions) (*ResourceServer, error) {
 	if o.MaxTokenBodyBytes == 0 {
 		o.MaxTokenBodyBytes = defaultMaxTokenBodyBytes
 	}
-	settings := resourceProtection{realm: realm, requiredScope: o.Scope.Required.String(), format: o.ErrorFormat, skew: o.ClockSkew, formLimit: o.MaxTokenBodyBytes}
+	settings := resourceProtection{realm: realm, requiredScope: o.Scope.Required.String(), format: o.ErrorFormat, skew: o.ClockSkew, formLimit: o.MaxTokenBodyBytes, acceptBound: o.AcceptBoundTokensAsBearer && o.Replay == nil}
 	build := func(s ResourceContext) (resourceCheck, error) {
 		if s.Tokens == nil {
 			return nil, errors.New("resource token reader required")
@@ -168,6 +175,7 @@ type resourceProtection struct {
 	format        ErrorFormat
 	skew          time.Duration
 	formLimit     int64
+	acceptBound   bool
 }
 
 func resourceDPoPOrigin(origin string) (string, error) {

@@ -280,4 +280,7 @@ to a separate API with the session's token attached. See
 ## Also see
 
 - DPoP-bound tokens (RFC 9449): `ResourceServer(dpop=DpopOptions(...), origin=...)`.
+  Without `dpop` a bound token sent as `Bearer` is refused;
+  `accept_bound_tokens_as_bearer=True` turns that off for an API that cannot
+  check proofs yet.
 - Answering errors as Problem Details (RFC 9457): `ResourceServer(error_format="problem-details")`.

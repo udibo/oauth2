@@ -302,7 +302,8 @@ this behaviour for every language (`spec/identity.yaml`,
   from that key, and refuses clients registered with `dpopBoundAccessTokens`
   any token without a proof. A resource server with the `dpop` option accepts
   bound tokens only under the `DPoP` scheme with a matching proof; without
-  the option, a bound token is accepted as a bearer token. `DirectClient`
+  the option, a bound token sent as a bearer token is refused unless the
+  resource server opts in to accepting it. `DirectClient`
   with the `dpop` option keeps a generated key in memory only, so a public
   client that persists its refresh token must persist the key too, and
   `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter

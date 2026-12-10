@@ -265,10 +265,25 @@ fn without_dpop_does_not_read_the_dpop_scheme() {
 }
 
 #[test]
-fn without_dpop_accepts_a_bound_token_as_a_bearer_token() {
+fn without_dpop_refuses_a_bound_token_as_a_bearer_token() {
     let key = ProofKey::generate();
-    let server = setup(vec![bound("t", Some(&key))], Some(ORIGIN));
+    let server = setup(vec![bound("t", Some(&key)), bound("u", None)], Some(ORIGIN));
+    let error = call(&server, "Bearer t", None).unwrap_err();
+    assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(error.code(), ErrorCode::InvalidToken);
+    assert!(call(&server, "Bearer u", None).is_ok());
+}
+
+#[test]
+fn accept_bound_tokens_as_bearer_opts_out_without_dpop() {
+    let key = ProofKey::generate();
+    let server =
+        setup(vec![bound("t", Some(&key))], Some(ORIGIN)).with_accept_bound_tokens_as_bearer(true);
     assert!(call(&server, "Bearer t", None).is_ok());
+    let with_dpop =
+        dpop_server(vec![bound("t", Some(&key))]).with_accept_bound_tokens_as_bearer(true);
+    let error = call(&with_dpop, "Bearer t", None).unwrap_err();
+    assert_eq!(error.code(), ErrorCode::InvalidToken);
 }
 
 #[test]

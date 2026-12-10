@@ -355,7 +355,7 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 	if err != nil {
 		return nil, ProtocolError(err)
 	}
-	if t == nil || bound != (t.Confirmation != nil) || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, settings.skew) {
+	if t == nil || bound != (t.Confirmation != nil) && !(settings.acceptBound && !bound) || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, settings.skew) {
 		return nil, failure("invalid_token", false)
 	}
 	if bound {
