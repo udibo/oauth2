@@ -1,3 +1,13 @@
+## [0.124.0](https://github.com/udibo/oauth2/compare/0.123.0...0.124.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a loopback redirect URI matches only as written (#1064)
+
+### Bug Fixes
+
+* **server:** a loopback redirect URI matches only as written ([#1064](https://github.com/udibo/oauth2/issues/1064)) ([805b4b0](https://github.com/udibo/oauth2/commit/805b4b0e176cf8f277eddd3f9621cc412be49373)), closes [#664](https://github.com/udibo/oauth2/issues/664) [#692](https://github.com/udibo/oauth2/issues/692) [#691](https://github.com/udibo/oauth2/issues/691) [#724](https://github.com/udibo/oauth2/issues/724)
+
 ## [0.123.0](https://github.com/udibo/oauth2/compare/0.122.0...0.123.0) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES
