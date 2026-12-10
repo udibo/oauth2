@@ -117,7 +117,9 @@ sections apply only when you host those flows.
 - [ ] Automatic rehash/import uses atomic `replaceCredential`; a failed
       comparison writes nothing, and the sign-in proceeds only if the password
       re-verifies against the credential now stored.
-- [ ] Rate limiting and lockout are explicitly configured and enforced.
+- [ ] Rate limiting and lockout are explicitly configured and enforced. An
+      identity service built without a sign-in rate limiter and a lockout puts
+      no limit on password guesses.
 - [ ] `DefaultRateLimiter` and `DefaultAccountLockout` use a `RateLimitStore` and a
       `LockoutStore` that every instance shares, with an atomic `increment`
       and a conditional `lock`.

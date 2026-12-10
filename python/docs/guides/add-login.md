@@ -401,7 +401,10 @@ can honor `prompt=login` and `max_age`.
 
 ## Slow down guessing
 
-Four layers protect sign-in, and each is an option of the service.
+Four layers protect sign-in, and each is an option of the service. None is on
+by default: a service built without `rate_limiter` (or
+`rate_limiters.sign_in`) and `lockout` puts no limit on password guesses.
+Configure both before sign-in is reachable from the internet.
 
 <!-- prelude
 from typing import Any, cast
