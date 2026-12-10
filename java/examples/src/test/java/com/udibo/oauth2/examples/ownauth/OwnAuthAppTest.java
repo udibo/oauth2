@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.bff.Bff;
+import com.udibo.oauth2.bff.MemorySessionStore;
+import com.udibo.oauth2.bff.SessionData;
 import com.udibo.oauth2.crypto.Crypto;
 import java.net.ServerSocket;
 import java.net.URI;
@@ -280,6 +283,120 @@ class OwnAuthAppTest {
     return prefix + "-" + Crypto.randomToken(8).substring(0, 8).toLowerCase(Locale.ROOT);
   }
 
+  private static String[] deviceCodes(String scope) throws Exception {
+    Res res = tokenEndpoint("/oauth2/device_authorization", "scope", scope);
+    assertEquals(200, res.status(), res.body());
+    return new String[] {
+      jsonString(res.body(), "device_code"), jsonString(res.body(), "user_code")
+    };
+  }
+
+  private static Res poll(String deviceCode) throws Exception {
+    return tokenEndpoint(
+        "/oauth2/token",
+        "grant_type",
+        "urn:ietf:params:oauth:grant-type:device_code",
+        "device_code",
+        deviceCode);
+  }
+
+  /** A device code that {@code username} approved, not yet exchanged. */
+  private static String approvedDeviceCode(String username) throws Exception {
+    String[] codes = deviceCodes("read write");
+    String cookie =
+        IdpSessions.COOKIE + "=" + signIn(username, "/").requireCookie(IdpSessions.COOKIE);
+    Res approve = post("/device", cookie, "user_code", codes[1], "decision", "approve");
+    assertTrue(approve.body().contains("Device approved"), approve.body());
+    return codes[0];
+  }
+
+  private static void createAccount(String username, String email, String password)
+      throws Exception {
+    Res res =
+        post(
+            "/create-account",
+            null,
+            "username",
+            username,
+            "name",
+            username,
+            "email",
+            email,
+            "password",
+            password,
+            "return_to",
+            "/");
+    assertEquals(302, res.status(), res.body());
+  }
+
+  /** Requests a reset for {@code email} and answers the emailed link's token, or null. */
+  private static @Nullable String resetTokenFor(String email) throws Exception {
+    Mailbox mailbox = app.getBean(Mailbox.class);
+    int before = mailbox.sent().size();
+    assertEquals(200, post("/forgot-password", null, "email", email).status());
+    for (Mailbox.SentLink link : mailbox.sent().subList(before, mailbox.sent().size())) {
+      if (link.kind().equals("password-reset")) {
+        assertTrue(link.url().contains("/reset-password?token="), link.url());
+        return queryParam(link.url(), "token");
+      }
+    }
+    return null;
+  }
+
+  private static void resetPasswordFor(String email, String password) throws Exception {
+    String token = resetTokenFor(email);
+    assertNotNull(token);
+    Res res = post("/reset-password", null, "token", token, "password", password);
+    assertEquals(200, res.status(), res.body());
+  }
+
+  /** A signed-in page with the tokens its BFF session holds. */
+  record AppSession(String session, String idpSession, String accessToken, String refreshToken) {}
+
+  private static AppSession appSession(String username) throws Exception {
+    Session signedIn = signInThroughLoginForm(username);
+    SessionData stored = app.getBean(MemorySessionStore.class).read(signedIn.session());
+    assertNotNull(stored);
+    Secret refresh = stored.tokens().refreshToken();
+    assertNotNull(refresh);
+    return new AppSession(
+        signedIn.session(),
+        signedIn.idpSession(),
+        stored.tokens().accessToken().expose(),
+        refresh.expose());
+  }
+
+  private static int refreshStatus(String refreshToken) throws Exception {
+    return tokenEndpoint(
+            "/oauth2/token", "grant_type", "refresh_token", "refresh_token", refreshToken)
+        .status();
+  }
+
+  private static boolean isActive(String accessToken) throws Exception {
+    Res res = tokenEndpoint("/oauth2/introspect", "token", accessToken);
+    assertEquals(200, res.status(), res.body());
+    return res.body().contains("\"active\":true");
+  }
+
+  private static boolean reportsSignedIn(String session) throws Exception {
+    return api("/auth/session", session).body().contains("\"isAuthenticated\":true");
+  }
+
+  private static int apiMeStatus(String session) throws Exception {
+    return api("/api/me", session).status();
+  }
+
+  private static boolean idpSessionIsLive(String idpSession) throws Exception {
+    return get("/device", IdpSessions.COOKIE + "=" + idpSession).status() == 200;
+  }
+
+  private static void expectSignedOut(AppSession session) throws Exception {
+    assertFalse(reportsSignedIn(session.session()));
+    assertEquals(401, apiMeStatus(session.session()));
+    assertEquals(400, refreshStatus(session.refreshToken()));
+    assertFalse(isActive(session.accessToken()));
+  }
+
   @Nested
   class Pages {
     @Test
@@ -520,22 +637,6 @@ class OwnAuthAppTest {
 
   @Nested
   class Device {
-    private String[] deviceCodes(String scope) throws Exception {
-      Res res = tokenEndpoint("/oauth2/device_authorization", "scope", scope);
-      assertEquals(200, res.status(), res.body());
-      return new String[] {
-        jsonString(res.body(), "device_code"), jsonString(res.body(), "user_code")
-      };
-    }
-
-    private Res poll(String deviceCode) throws Exception {
-      return tokenEndpoint(
-          "/oauth2/token",
-          "grant_type",
-          "urn:ietf:params:oauth:grant-type:device_code",
-          "device_code",
-          deviceCode);
-    }
 
     @Test
     void theEntryPageNeedsASignIn() throws Exception {
@@ -753,6 +854,292 @@ class OwnAuthAppTest {
               "https://evil.example/");
       assertEquals(302, res.status());
       assertFalse(res.location().contains("evil.example"), res.location());
+    }
+  }
+
+  @Nested
+  class PasswordReset {
+    @Test
+    void theRequestFormRenders() throws Exception {
+      Res res = get("/forgot-password", null);
+      assertEquals(200, res.status());
+      assertTrue(res.body().contains("Reset your password"));
+      assertTrue(res.body().contains("name=\"email\""));
+    }
+
+    @Test
+    void theRequestAnswersTheSameForKnownAndUnknownAddresses() throws Exception {
+      Res known = post("/forgot-password", null, "email", "admin@example.com");
+      Res unknown = post("/forgot-password", null, "email", "nobody@example.com");
+      assertEquals(200, known.status());
+      assertEquals(200, unknown.status());
+      assertEquals(known.body(), unknown.body());
+      assertTrue(known.body().contains("If an account exists"));
+    }
+
+    @Test
+    void resetsAPasswordEndToEndWithASingleUseEmailedLink() throws Exception {
+      String username = unique("reset");
+      String email = username + "@example.com";
+      createAccount(username, email, "original-password-1");
+
+      String token = resetTokenFor(email);
+      assertNotNull(token);
+      assertEquals(200, get("/reset-password?token=" + encode(token), null).status());
+
+      Res reset = post("/reset-password", null, "token", token, "password", "new-password-12");
+      assertEquals(200, reset.status(), reset.body());
+      assertTrue(reset.body().contains("Password reset"));
+
+      Res old =
+          post(
+              "/login",
+              null,
+              "username",
+              username,
+              "password",
+              "original-password-1",
+              "return_to",
+              "/");
+      assertEquals(401, old.status());
+      Res fresh =
+          post(
+              "/login",
+              null,
+              "username",
+              username,
+              "password",
+              "new-password-12",
+              "return_to",
+              "/");
+      assertEquals(302, fresh.status());
+
+      Res reuse = post("/reset-password", null, "token", token, "password", "again-password-1");
+      assertEquals(400, reuse.status());
+    }
+
+    @Test
+    void endsEveryAppSessionAndTokenTheAccountHeldBeforeTheReset() throws Exception {
+      String username = unique("ends");
+      String email = username + "@example.com";
+      createAccount(username, email, "password");
+      AppSession first = appSession(username);
+      AppSession second = appSession(username);
+      assertEquals(200, apiMeStatus(second.session()));
+
+      resetPasswordFor(email, "new-password-12");
+
+      for (AppSession session : List.of(first, second)) {
+        expectSignedOut(session);
+        assertFalse(idpSessionIsLive(session.idpSession()));
+      }
+    }
+
+    @Test
+    void leavesAnotherAccountsAppSessionAndTokensAlone() throws Exception {
+      String username = unique("owner");
+      String email = username + "@example.com";
+      createAccount(username, email, "original-password-1");
+      String bystanderName = unique("bystander");
+      createAccount(bystanderName, bystanderName + "@example.com", "password");
+      AppSession bystander = appSession(bystanderName);
+
+      resetPasswordFor(email, "new-password-12");
+
+      assertTrue(reportsSignedIn(bystander.session()));
+      assertEquals(200, apiMeStatus(bystander.session()));
+      assertTrue(isActive(bystander.accessToken()));
+      assertTrue(idpSessionIsLive(bystander.idpSession()));
+      assertEquals(200, refreshStatus(bystander.refreshToken()));
+    }
+
+    @Test
+    void signsOutWhoeverRegisteredTheAddressOnceItsOwnerResetsThePassword() throws Exception {
+      String username = unique("squatter");
+      String email = unique("owner") + "@example.com";
+      createAccount(username, email, "password");
+      AppSession squatter = appSession(username);
+
+      resetPasswordFor(email, "owners-own-secret");
+
+      expectSignedOut(squatter);
+    }
+
+    @Test
+    void refusesAnAuthorizationCodeMintedBeforeTheReset() throws Exception {
+      String username = unique("pending");
+      String email = username + "@example.com";
+      createAccount(username, email, "password");
+      Pending pending = authorizeThroughLoginForm(username, "approve");
+
+      resetPasswordFor(email, "new-password-12");
+
+      assertNull(followCallback(pending).cookie(bff.cookieName()));
+    }
+
+    @Test
+    void refusesADeviceApprovedBeforeTheReset() throws Exception {
+      String username = unique("device");
+      String email = username + "@example.com";
+      createAccount(username, email, "password");
+      String deviceCode = approvedDeviceCode(username);
+
+      resetPasswordFor(email, "new-password-12");
+
+      Res res = poll(deviceCode);
+      assertEquals(400, res.status());
+      assertFalse(res.body().contains("access_token"), res.body());
+    }
+
+    @Test
+    void revokeOthersKeepsTheNamedIdpSessionAndEndsEveryOtherSessionAndToken() throws Exception {
+      String username = unique("others");
+      createAccount(username, "", "password");
+      AppSession current = appSession(username);
+      AppSession other = appSession(username);
+      DemoUser user = app.getBean(DemoUsers.class).findByUsername(username);
+      assertNotNull(user);
+
+      app.getBean(AppSessions.class).revokeOthers(user.id(), current.idpSession());
+
+      assertTrue(idpSessionIsLive(current.idpSession()));
+      assertFalse(idpSessionIsLive(other.idpSession()));
+      expectSignedOut(current);
+      expectSignedOut(other);
+
+      Res start = get("/auth/login?return_to=/", null);
+      assertEquals(302, start.status(), start.body());
+      String resumed =
+          approveConsentToSession(
+              toPath(start.location()),
+              current.idpSession(),
+              start.requireCookie(bff.loginStateCookieName()));
+      assertEquals(200, apiMeStatus(resumed));
+    }
+
+    @Test
+    void revokeOthersRefusesADeviceAnotherSessionApproved() throws Exception {
+      String username = unique("others-device");
+      createAccount(username, "", "password");
+      String deviceCode = approvedDeviceCode(username);
+      String current = signIn(username, "/").requireCookie(IdpSessions.COOKIE);
+      DemoUser user = app.getBean(DemoUsers.class).findByUsername(username);
+      assertNotNull(user);
+
+      app.getBean(AppSessions.class).revokeOthers(user.id(), current);
+
+      Res res = poll(deviceCode);
+      assertEquals(400, res.status());
+      assertFalse(res.body().contains("access_token"), res.body());
+    }
+
+    @Test
+    void rejectsATooShortNewPasswordWithoutBurningTheToken() throws Exception {
+      String username = unique("weak");
+      String email = username + "@example.com";
+      createAccount(username, email, "original-password-1");
+      String token = resetTokenFor(email);
+      assertNotNull(token);
+
+      Res weak = post("/reset-password", null, "token", token, "password", "short");
+      assertEquals(422, weak.status());
+      assertTrue(weak.body().contains("at least 8 characters"), weak.body());
+
+      Res retry = post("/reset-password", null, "token", token, "password", "long-enough-12");
+      assertEquals(200, retry.status(), retry.body());
+    }
+
+    @Test
+    void matchesResetEmailsCaseInsensitively() throws Exception {
+      assertNotNull(resetTokenFor("ADMIN@Example.com"));
+    }
+
+    @Test
+    void rejectsAnInvalidResetLink() throws Exception {
+      assertEquals(400, get("/reset-password?token=garbage", null).status());
+    }
+  }
+
+  @Nested
+  class EmailVerification {
+    @Test
+    void verifiesANewAccountsEmailWithASingleUseLink() throws Exception {
+      Mailbox mailbox = app.getBean(Mailbox.class);
+      DemoUsers users = app.getBean(DemoUsers.class);
+      int before = mailbox.sent().size();
+      String username = unique("verify");
+      String email = username + "@example.com";
+      Res created =
+          post(
+              "/create-account",
+              null,
+              "username",
+              username,
+              "name",
+              username,
+              "email",
+              email,
+              "password",
+              "signup-password-1",
+              "return_to",
+              "/");
+      assertEquals(302, created.status(), created.body());
+      Mailbox.SentLink link = null;
+      for (Mailbox.SentLink sent : mailbox.sent().subList(before, mailbox.sent().size())) {
+        if (sent.kind().equals("email-verification") && sent.to().equals(email)) {
+          link = sent;
+        }
+      }
+      assertNotNull(link);
+      assertTrue(link.url().contains("/verify-email?token="), link.url());
+      String cookie = IdpSessions.COOKIE + "=" + created.requireCookie(IdpSessions.COOKIE);
+      DemoUser user = users.findByUsername(username);
+      assertNotNull(user);
+      assertFalse(users.isEmailVerified(user.id()));
+
+      String token = queryParam(link.url(), "token");
+      assertNotNull(token);
+      String path = "/verify-email?token=" + encode(token);
+      Res signedOut = get(path, null);
+      assertEquals(401, signedOut.status());
+      assertTrue(signedOut.body().contains("Sign in to verify your email"));
+      assertFalse(users.isEmailVerified(user.id()));
+
+      Res verify = get(path, cookie);
+      assertEquals(200, verify.status(), verify.body());
+      assertTrue(verify.body().contains("Email verified"));
+      assertTrue(users.isEmailVerified(user.id()));
+
+      assertEquals(400, get(path, cookie).status());
+    }
+
+    @Test
+    void anotherAccountsSessionCannotSpendTheLink() throws Exception {
+      Mailbox mailbox = app.getBean(Mailbox.class);
+      int before = mailbox.sent().size();
+      String username = unique("mine");
+      createAccount(username, username + "@example.com", "password");
+      Mailbox.SentLink link = mailbox.sent().get(mailbox.sent().size() - 1);
+      assertTrue(mailbox.sent().size() > before);
+      String token = queryParam(link.url(), "token");
+      assertNotNull(token);
+      String path = "/verify-email?token=" + encode(token);
+      String other =
+          IdpSessions.COOKIE + "=" + signIn("user", "/").requireCookie(IdpSessions.COOKIE);
+
+      Res wrong = get(path, other);
+      assertEquals(403, wrong.status());
+      assertTrue(wrong.body().contains("/login?return_to="), wrong.body());
+
+      String mine =
+          IdpSessions.COOKIE + "=" + signIn(username, "/").requireCookie(IdpSessions.COOKIE);
+      assertEquals(200, get(path, mine).status());
+    }
+
+    @Test
+    void rejectsAMissingOrGarbageToken() throws Exception {
+      assertEquals(400, get("/verify-email", null).status());
+      assertEquals(400, get("/verify-email?token=garbage", null).status());
     }
   }
 }

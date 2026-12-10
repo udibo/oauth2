@@ -109,6 +109,18 @@ screen and the user data, with no outside identity provider. The source is in
   and hands back to the OAuth2 flow: it resumes an authorize URL in flight,
   or starts a fresh `/auth/login` through `Bff.loginContinuation` when the
   page is reached directly.
+- **Password reset** at `/forgot-password` and `/reset-password`, through
+  `IdentityService`. The request form answers the same for any address. The
+  link is single use, and the form checks it without spending it. A
+  completed reset signs the user out everywhere through `AppSessions`: their
+  IDP sessions and BFF sessions end, their codes and device approvals not
+  yet exchanged are revoked, and so is every access and refresh token issued
+  to them. There is no mailer: links are printed to the console (`Mailbox`);
+  a real app sends mail in the two delivery hooks.
+- **Email verification** at `/verify-email`. Sign-up with an email sends a
+  verification link. The link verifies only from a session for the account
+  it was sent for; anyone else is asked to sign in, and the link stays
+  usable.
 - **Consent page** at `/consent`. The decision is recorded server-side, once,
   bound to the user, client and scope and keyed by a short-lived cookie, and
   never rides the authorize URL, which the client builds. The granted scope
@@ -140,8 +152,9 @@ The consent and authorize hooks get no servlet request, so
 `ThreadLocal` (`IssuerSession`) for `/oauth2/authorize` and `/device`, where
 TypeScript uses `AsyncLocalStorage` and Rust a task-local. Codes and device
 approvals are bound to the IDP session that granted them
-(`SessionBoundCodes`, `SessionBoundDevices`); a database keeps the user and
-session ids on the row instead. The in-memory stores come from the
+(`SessionBoundCodes`, `SessionBoundDevices`), so a reset that ends the
+session also refuses a code or approval saved while it ran; a database keeps
+the user and session ids on the row instead. The in-memory stores come from the
 `testing` project; a real app implements the store interfaces over its
 database.
 
@@ -189,7 +202,9 @@ Everything is in memory and is lost when the process stops.
 
 `OwnAuthAppTest` starts the app on a free port and drives it over HTTP,
 porting the Rust example's `tests/app.rs` cases: pages, sign-in and sign-out,
-consent, the device flow, `prompt=login` and `max_age`, and sign-up.
+consent, the device flow, `prompt=login` and `max_age`, sign-up, password
+reset and email verification. The Rust cases that pause a request in the
+middle of a reset (its `seams` module) are not ported yet.
 
 ### What to change for production
 
