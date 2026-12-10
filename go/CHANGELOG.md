@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.18.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.1) (2026-12-10)
+
+### Bug fixes
+
+- pass an upstream redirect back through the BFF proxy (#1077) (1b62a8ec)
+
 ## [v0.18.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.0) (2026-12-10)
 
 ### Breaking changes
