@@ -23,6 +23,11 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
   public API in any language.
 - Ask the owner through your tool's question prompt, with options and the
   recommended one first, never only in prose, where a question is easy to miss.
+- When a PR needs the owner's sign-off, do not ask for a review of the whole
+  PR. Ask about each judgment call in it (a rule or behavior that could have
+  changed, something dropped or moved, a choice between reasonable options) in
+  its own question prompt, with enough before-and-after context to decide
+  without opening the PR, then ask separately whether to merge.
 - Follow Conventional Commits and the PR template. Squash-merge your own PR
   once every CI job is green on its head and it has no conflicts; a merge that
   changes a file the TypeScript package publishes can release it through
