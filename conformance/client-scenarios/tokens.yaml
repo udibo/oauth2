@@ -83,6 +83,24 @@ scenarios:
         expect:
           request: { headers: { authorization: "Bearer at-1" } }
 
+  - id: client.tokens.expires-in-zero-is-already-expired
+    title: An expires_in of 0 means the access token expires now, while an absent expires_in leaves the expiry unknown
+    steps:
+      - fake:
+          "POST /token":
+            - { json: { access_token: at-1, token_type: Bearer, expires_in: 0, refresh_token: rt-1 } }
+            - { json: { access_token: at-2, token_type: Bearer, refresh_token: rt-2 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid offline_access }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200, json: { access_token: at-1, expires_at: "${now}" } }
+      - client: refresh
+        expect: { status: 200, json: { access_token: at-2, expires_at: { $absent: true } } }
+
   - id: client.tokens.refresh-on-invalid-token
     title: When the resource answers invalid_token, the client refreshes once and retries with the new token
     steps:

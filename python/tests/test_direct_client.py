@@ -1630,11 +1630,11 @@ async def test_an_integer_expires_in_sets_the_expiry() -> None:
     assert result.tokens.access_token_expires_at == NOW + timedelta(seconds=3600)
 
 
-async def test_keeps_no_expiry_for_an_expires_in_of_zero() -> None:
+async def test_an_expires_in_of_zero_is_already_expired() -> None:
     server = FakeAuthServer()
     server.override("/token", _token_response("0"))
     result = await make_client(server).exchange_refresh_token("r")
-    assert result.tokens.access_token_expires_at is None
+    assert result.tokens.access_token_expires_at == NOW
 
 
 @pytest.mark.parametrize(

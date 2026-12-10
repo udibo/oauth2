@@ -46,6 +46,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.120.0 | [GitHub and Discord sign-in check the profile more strictly](#github-and-discord-sign-in-check-the-profile-more-strictly) |
 | 0.120.0 | [External sign-in refuses an unsafe callback URI](#external-sign-in-refuses-an-unsafe-callback-uri) |
 | 0.121.0 | [Passkey origins must be on the RP ID](#passkey-origins-must-be-on-the-rp-id) |
+| the next release | [An `expires_in` of 0 means the token has expired](#an-expires_in-of-0-means-the-token-has-expired) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -690,3 +691,19 @@ already refused it in `passkey.New`.
 
 **What to do:** list each origin exactly as the browser reports it, for
 example `https://login.example.com`, under an RP ID it belongs to.
+
+## An `expires_in` of 0 means the token has expired
+
+Released in the next release.
+
+`DirectClient` used to treat a token response with `expires_in: 0` as having
+no known expiry, so the access token was used until a resource refused it. It
+now sets `accessTokenExpiresAt` to the time of the response, as RFC 6749
+section 5.1 defines `expires_in` as the token's lifetime in seconds, so
+`getAccessToken` refreshes before it hands the token out. A response without
+`expires_in` still leaves the expiry unknown. The Rust, Go, Python and Java
+clients follow the same rule.
+
+**What to do:** nothing, unless your authorization server sends
+`expires_in: 0` for tokens that do not expire. Have it omit `expires_in`
+instead.
