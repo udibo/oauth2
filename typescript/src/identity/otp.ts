@@ -18,6 +18,7 @@
  * @module
  */
 
+import { enforces, positiveInteger, positiveMs } from "./_options.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { timingSafeEqualString } from "../utils/crypto.ts";
@@ -232,6 +233,7 @@ function hashOtpCode(
 const DEFAULT_DIGITS = 6;
 const DEFAULT_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_MAX_ATTEMPTS = 5;
+const MAX_DIGITS = 64;
 
 /**
  * Issues and verifies short-lived numeric one-time codes over an app-owned
@@ -260,14 +262,31 @@ export class EmailOtpService {
   readonly #enforce: boolean;
   readonly #clock: Clock;
 
-  /** Wires the app-owned store and applies the digit/TTL/attempt defaults. */
+  /**
+   * Wires the app-owned store and applies the digit/TTL/attempt defaults.
+   *
+   * @throws {TypeError} When `digits` is not an integer from 1 to 64,
+   * `maxAttempts` is not a positive integer, `ttlMs` is not a positive number
+   * of milliseconds, or `protectionMode` is neither `"enforce"` nor
+   * `"log-only"`.
+   */
   constructor(options: EmailOtpServiceOptions) {
     this.#store = options.store;
-    this.#digits = options.digits ?? DEFAULT_DIGITS;
-    this.#ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
-    this.#maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+    this.#digits = positiveInteger(
+      "EmailOtpService digits",
+      options.digits ?? DEFAULT_DIGITS,
+      MAX_DIGITS,
+    );
+    this.#ttlMs = positiveMs(
+      "EmailOtpService ttlMs",
+      options.ttlMs ?? DEFAULT_TTL_MS,
+    );
+    this.#maxAttempts = positiveInteger(
+      "EmailOtpService maxAttempts",
+      options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+    );
     this.#rateLimiter = options.rateLimiter;
-    this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
+    this.#enforce = enforces(options.protectionMode, "EmailOtpService");
     this.#clock = options.clock ?? systemClock;
   }
 

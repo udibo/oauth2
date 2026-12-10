@@ -18,6 +18,7 @@
  * @module
  */
 
+import { enforces, nonNegativeMs, positiveMs } from "./_options.ts";
 import type { Secret, SecretInput } from "../models/secret.ts";
 import type { Clock } from "../utils/clock.ts";
 import { delay } from "../utils/_delay.ts";
@@ -314,7 +315,7 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    *
    * `0` disables the floor entirely, which restores that signal in full — the
    * one value that turns it off. Anything else out of range (negative, `NaN`,
-   * `Infinity`) falls back to the default rather than to no floor.
+   * `Infinity`) is refused at construction.
    * Successful sign-ins are never delayed.
    */
   failedSignInFloorMs?: number;
@@ -789,7 +790,13 @@ export class IdentityService<U extends IdentityUser> {
   readonly #resolveUnknownIdentifier?: IdentityServiceOptions<U>["resolveUnknownIdentifier"];
   readonly #normalizeIdentifier?: (identifier: string) => string;
 
-  /** Wires the user store and optional collaborators; applies the TTL and hasher defaults. */
+  /**
+   * Wires the user store and optional collaborators; applies the TTL and hasher defaults.
+   *
+   * @throws {TypeError} When `protectionMode` is neither `"enforce"` nor
+   * `"log-only"`, a `ttl` is not a positive number of milliseconds, or
+   * `failedSignInFloorMs` is negative or not finite.
+   */
   constructor(options: IdentityServiceOptions<U>) {
     this.#users = options.users;
     this.#tokens = options.tokens;
@@ -798,10 +805,22 @@ export class IdentityService<U extends IdentityUser> {
     this.#delivery = options.delivery;
     this.#baseUrl = options.baseUrl;
     this.#ttl = {
-      passwordReset: options.ttl?.passwordReset ?? DEFAULT_RESET_TTL,
-      emailVerification: options.ttl?.emailVerification ?? DEFAULT_VERIFY_TTL,
-      accountUnlock: options.ttl?.accountUnlock ?? DEFAULT_UNLOCK_TTL,
-      signInLink: options.ttl?.signInLink ?? DEFAULT_SIGNIN_LINK_TTL,
+      passwordReset: positiveMs(
+        "ttl.passwordReset",
+        options.ttl?.passwordReset ?? DEFAULT_RESET_TTL,
+      ),
+      emailVerification: positiveMs(
+        "ttl.emailVerification",
+        options.ttl?.emailVerification ?? DEFAULT_VERIFY_TTL,
+      ),
+      accountUnlock: positiveMs(
+        "ttl.accountUnlock",
+        options.ttl?.accountUnlock ?? DEFAULT_UNLOCK_TTL,
+      ),
+      signInLink: positiveMs(
+        "ttl.signInLink",
+        options.ttl?.signInLink ?? DEFAULT_SIGNIN_LINK_TTL,
+      ),
     };
     this.#passwordPolicy = options.passwordPolicy;
     this.#normalizeIdentifier = options.normalizeIdentifier;
@@ -831,17 +850,15 @@ export class IdentityService<U extends IdentityUser> {
         })
       : undefined;
     this.#lockout = options.lockout;
-    this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
+    this.#enforce = enforces(options.protectionMode, "IdentityService");
     this.#onEvent = options.onEvent;
     this.#legacyVerifiers = options.legacyVerifiers?.length
       ? options.legacyVerifiers
       : undefined;
-    const floor =
-      options.failedSignInFloorMs ?? DEFAULT_FAILED_SIGN_IN_FLOOR_MS;
-    this.#failedSignInFloorMs =
-      Number.isFinite(floor) && floor >= 0
-        ? floor
-        : DEFAULT_FAILED_SIGN_IN_FLOOR_MS;
+    this.#failedSignInFloorMs = nonNegativeMs(
+      "failedSignInFloorMs",
+      options.failedSignInFloorMs ?? DEFAULT_FAILED_SIGN_IN_FLOOR_MS,
+    );
     this.#sleep = options.sleep ?? delay;
     this.#resolveUnknownIdentifier = options.resolveUnknownIdentifier;
   }
@@ -1414,12 +1431,18 @@ export class IdentityService<U extends IdentityUser> {
    * {@link SIGN_IN_LINK_BINDING_PARAM} query parameter and the delivery message
    * as `binding`. {@link IdentityService.consumeSignInLink} then redeems the
    * link only given that browser's `nonce`.
+   *
+   * @throws {TypeError} When `ttlMs` is not a positive number of milliseconds.
    */
   async requestSignInLink(
     email: string,
     options?: { ttlMs?: number; binding?: string },
   ): Promise<void> {
     const tokens = this.#requireTokens("requestSignInLink");
+    const ttlMs =
+      options?.ttlMs === undefined
+        ? this.#ttl.signInLink
+        : positiveMs("ttlMs", options.ttlMs);
     const normalized = email.trim();
     await this.#throttle(
       "signInLink",
@@ -1441,7 +1464,7 @@ export class IdentityService<U extends IdentityUser> {
           hook: "sendSignInLink",
           to,
           subject: user.id,
-          ttlMs: options?.ttlMs ?? this.#ttl.signInLink,
+          ttlMs,
           requested: {
             type: "signin_link.requested",
             email: normalized,

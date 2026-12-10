@@ -217,3 +217,40 @@ describe("enforceRateLimit", () => {
     expect(events.length).toStrictEqual(0);
   });
 });
+
+describe("DefaultRateLimiter options", () => {
+  it.each([
+    [{ limit: 0 }, "DefaultRateLimiter limit must be a positive integer"],
+    [{ limit: 1.5 }, "DefaultRateLimiter limit must be a positive integer"],
+    [
+      { windowMs: 0 },
+      "DefaultRateLimiter windowMs must be a positive number of milliseconds",
+    ],
+    [
+      { windowMs: Number.NaN },
+      "DefaultRateLimiter windowMs must be a positive number of milliseconds",
+    ],
+    [
+      { windowMs: -Infinity },
+      "DefaultRateLimiter windowMs must be a positive number of milliseconds",
+    ],
+  ])("refuses %o", (options, message) => {
+    expect(
+      () =>
+        new DefaultRateLimiter({
+          store: new MemoryRateLimitStore(),
+          ...options,
+        }),
+    ).toThrow(new TypeError(message));
+  });
+
+  it("accepts a window that never ends", () => {
+    expect(
+      () =>
+        new DefaultRateLimiter({
+          store: new MemoryRateLimitStore(),
+          windowMs: Infinity,
+        }),
+    ).not.toThrow();
+  });
+});

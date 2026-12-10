@@ -492,6 +492,40 @@ describe("EmailOtpService", () => {
   });
 });
 
+describe("EmailOtpService options", () => {
+  const store = new MemoryOtpStore();
+  it.each([
+    [
+      { digits: 0 },
+      "EmailOtpService digits must be a positive integer of at most 64",
+    ],
+    [
+      { digits: 65 },
+      "EmailOtpService digits must be a positive integer of at most 64",
+    ],
+    [
+      { digits: 6.5 },
+      "EmailOtpService digits must be a positive integer of at most 64",
+    ],
+    [
+      { maxAttempts: 0 },
+      "EmailOtpService maxAttempts must be a positive integer",
+    ],
+    [
+      { ttlMs: -1 },
+      "EmailOtpService ttlMs must be a positive number of milliseconds",
+    ],
+    [
+      { protectionMode: "enforced" as "enforce" },
+      'EmailOtpService protectionMode must be "enforce" or "log-only", got "enforced"',
+    ],
+  ])("refuses %o", (options, message) => {
+    expect(() => new EmailOtpService({ store, ...options })).toThrow(
+      new TypeError(message),
+    );
+  });
+});
+
 describe("MemoryOtpStore", () => {
   function makeRecord(overrides?: Partial<OtpRecord>): OtpRecord {
     return {

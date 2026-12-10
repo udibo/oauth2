@@ -8,6 +8,7 @@
  * @module
  */
 
+import { enforces } from "../_options.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { Secret } from "../../models/secret.ts";
 import { IdentityError } from "../errors.ts";
@@ -297,7 +298,7 @@ export class MfaService {
    *
    * @throws {TypeError} on unusable configuration — non-positive-integer
    * `digits`/`periodSeconds`/`recoveryCodeCount` or a negative or non-integer
-   * `windows` — so a
+   * `windows`, or a `protectionMode` other than `"enforce"` or `"log-only"` — so a
    * miswired deploy fails at construction instead of silently rejecting every
    * code an enrolled user submits.
    */
@@ -316,7 +317,7 @@ export class MfaService {
         store: new MemoryRateLimitStore(),
         clock: options.clock,
       });
-    this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
+    this.#enforce = enforces(options.protectionMode, "MfaService");
     this.#clock = options.clock ?? systemClock;
     this.#onEvent = options.onEvent;
   }

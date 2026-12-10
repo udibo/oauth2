@@ -3233,21 +3233,57 @@ describe("IdentityService failed sign-in timing", () => {
     expect(took).toBe(DEFAULT_FLOOR_MS);
   });
 
-  it("falls back to the default floor when the option is out of range", async () => {
-    using time = new FakeTime(undefined, { performance: true });
+  it("refuses a floor that is out of range", () => {
     const { store } = makeLegacyStore();
+    for (const failedSignInFloorMs of [-1, Number.NaN, Infinity]) {
+      expect(
+        () =>
+          new IdentityService<TestUser>({ users: store, failedSignInFloorMs }),
+        String(failedSignInFloorMs),
+      ).toThrow(
+        new TypeError(
+          "failedSignInFloorMs must be a non-negative number of milliseconds",
+        ),
+      );
+    }
+  });
+
+  it("refuses an unknown protectionMode instead of running log-only", () => {
+    const { store } = makeLegacyStore();
+    expect(
+      () =>
+        new IdentityService<TestUser>({
+          users: store,
+          protectionMode: "Enforce" as "enforce",
+        }),
+    ).toThrow(
+      new TypeError(
+        'IdentityService protectionMode must be "enforce" or "log-only", got "Enforce"',
+      ),
+    );
+  });
+
+  it("refuses a TTL that is not a positive number of milliseconds", async () => {
+    const { store } = makeLegacyStore();
+    for (const signInLink of [0, -1, Number.NaN]) {
+      expect(
+        () =>
+          new IdentityService<TestUser>({ users: store, ttl: { signInLink } }),
+        String(signInLink),
+      ).toThrow(
+        new TypeError(
+          "ttl.signInLink must be a positive number of milliseconds",
+        ),
+      );
+    }
     const service = new IdentityService<TestUser>({
       users: store,
-      passwords: costedHasher(NATIVE_KDF_MS),
-      failedSignInFloorMs: -1,
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     });
-
-    const took = await elapsedMs(time, () =>
-      service.signIn({ identifier: "ghost@b.co", password: "wrong-password" }),
-    );
-
-    expect(took, "a negative floor must not turn padding off").toBe(
-      DEFAULT_FLOOR_MS,
+    await expect(
+      service.requestSignInLink("a@b.co", { ttlMs: -1 }),
+    ).rejects.toThrow(
+      new TypeError("ttlMs must be a positive number of milliseconds"),
     );
   });
 
