@@ -283,6 +283,13 @@ function assertIdTokenSettings(options: DirectClientOptions): void {
       "pass either `endpoints.jwks` or `idTokenKeys`, not both",
     );
   }
+  if (
+    expectedIssuer !== undefined &&
+    (typeof expectedIssuer !== "string" || expectedIssuer === "")
+  ) {
+    // An empty expected issuer would accept a signed token whose `iss` is "".
+    throw new TypeError("expectedIssuer must be a non-empty issuer identifier");
+  }
   const unsupported = unsupportedIdTokenAlgorithms(
     options.idTokenAlgorithms ?? [],
   );
@@ -533,7 +540,7 @@ export interface DirectClientOptions extends BaseOptions {
    * Compared only, never fetched: discovery stays off. Required with
    * `endpoints` that include `authorization` or `deviceAuthorization`, since
    * a key set can serve more than one issuer. With `issuer`, the discovered
-   * issuer is used and this must be left out.
+   * issuer is used and this must be left out. An empty string is refused.
    */
   expectedIssuer?: string;
   /**
