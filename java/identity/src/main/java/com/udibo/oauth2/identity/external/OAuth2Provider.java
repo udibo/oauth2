@@ -71,6 +71,56 @@ public final class OAuth2Provider implements ExternalProvider {
     this.transport = chosen == null ? SocketHttpTransport.create() : chosen;
   }
 
+  /** Authorization parameters the connector owns: credentials and bindings. */
+  private static final List<String> RESERVED_AUTHORIZATION_PARAMS =
+      List.of(
+          "client_secret",
+          "code_verifier",
+          "access_token",
+          "code_challenge",
+          "code_challenge_method",
+          "nonce");
+
+  /** Refuses cleartext or credential-carrying endpoints and reserved authorization parameters. */
+  private void check() throws ExternalAuthException {
+    checkUrl("authorizationEndpoint", authorizationEndpoint);
+    checkUrl("tokenEndpoint", tokenEndpoint);
+    checkUrl("userInfoEndpoint", userInfoEndpoint);
+    checkUrl("issuer", issuer);
+    java.util.Set<String> named = new java.util.HashSet<>();
+    String query = java.net.URI.create(authorizationEndpoint).getRawQuery();
+    if (query != null) {
+      for (Map.Entry<String, String> pair : ExternalShared.formDecode(query)) {
+        named.add(pair.getKey());
+      }
+    }
+    for (Map.Entry<String, String> param : authorizationParams) {
+      named.add(param.getKey());
+    }
+    for (String name : RESERVED_AUTHORIZATION_PARAMS) {
+      if (named.contains(name)) {
+        throw new ExternalAuthException(
+            id,
+            ExternalAuthErrorCode.CONFIGURATION,
+            "authorization parameters must not set \""
+                + name
+                + "\": it is a credential or a binding the connector owns.");
+      }
+    }
+  }
+
+  private void checkUrl(String name, @Nullable String value) throws ExternalAuthException {
+    if (value != null && !ExternalShared.isProviderUrl(value)) {
+      throw new ExternalAuthException(
+          id,
+          ExternalAuthErrorCode.CONFIGURATION,
+          name
+              + " must be an https URL without user information or a fragment, so the client"
+              + " secret and tokens never travel in cleartext. Only localhost, 127.0.0.1 and"
+              + " [::1] may use http, for development.");
+    }
+  }
+
   private static <T> T required(@Nullable T value, String name) {
     if (value == null) {
       throw new IllegalStateException("OAuth2Provider needs " + name + "(...) before build()");
@@ -126,7 +176,10 @@ public final class OAuth2Provider implements ExternalProvider {
   private static @Nullable String discordAvatar(Map<String, @Nullable Object> user) {
     String id = stringMember(user, "id");
     String avatar = stringMember(user, "avatar");
-    if (id == null || avatar == null || avatar.isEmpty()) {
+    if (id == null
+        || avatar == null
+        || !id.matches("[0-9]+")
+        || !avatar.matches("(a_)?[0-9a-f]{1,64}")) {
       return null;
     }
     String extension = avatar.startsWith("a_") ? "gif" : "png";
@@ -195,11 +248,22 @@ public final class OAuth2Provider implements ExternalProvider {
   public ExternalProfile fetchProfile(ExternalProfileInput input) throws Exception {
     if (issuer != null) {
       assertAuthorizationResponseIssuer(id, input.iss(), issuer, issParameterSupported);
+    } else if (input.iss() != null) {
+      throw new ExternalAuthException(
+          id,
+          ExternalAuthErrorCode.INVALID_CALLBACK,
+          "the callback carries an \"iss\" (RFC 9207) but no issuer is configured to check it"
+              + " against — set the provider's issuer identifier with issuer(...).");
     }
     OAuth2TokenResult tokens = exchangeCode(input);
     Map<String, @Nullable Object> profile =
         userInfoEndpoint == null ? tokens.raw() : fetchUserInfo(userInfoEndpoint, tokens);
     OAuth2ProfileMapping mapped = mapProfile.map(profile, tokens);
+    // The token response holds the access token: only a profile endpoint's answer is raw.
+    Map<String, @Nullable Object> raw = profile;
+    if (userInfoEndpoint == null) {
+      raw = new LinkedHashMap<>();
+    }
     if (mapped.subject().isEmpty()) {
       throw new ExternalAuthException(
           id,
@@ -215,7 +279,7 @@ public final class OAuth2Provider implements ExternalProvider {
         mapped.givenName(),
         mapped.familyName(),
         mapped.picture(),
-        profile);
+        raw);
   }
 
   private OAuth2TokenResult exchangeCode(ExternalProfileInput input)
@@ -478,9 +542,17 @@ public final class OAuth2Provider implements ExternalProvider {
      *
      * @return the connector
      * @throws IllegalStateException when the endpoints, client, or mapper are missing
+     * @throws ExternalAuthException {@code configuration} when an endpoint or the issuer is not
+     *     {@code https} (plain {@code http} only on {@code localhost}, {@code 127.0.0.1} or {@code
+     *     [::1]}) or carries user information or a fragment, or when the authorization endpoint's
+     *     query or {@link #authorizationParam} sets a credential or binding the connector owns
+     *     ({@code client_secret}, {@code code_verifier}, {@code access_token}, {@code
+     *     code_challenge}, {@code code_challenge_method}, {@code nonce})
      */
-    public OAuth2Provider build() {
-      return new OAuth2Provider(this);
+    public OAuth2Provider build() throws ExternalAuthException {
+      OAuth2Provider provider = new OAuth2Provider(this);
+      provider.check();
+      return provider;
     }
   }
 }

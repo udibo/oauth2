@@ -81,6 +81,46 @@ final class ExternalShared {
     return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
   }
 
+  private static final java.util.regex.Pattern LOOPBACK_PREFIX =
+      java.util.regex.Pattern.compile(
+          "^http://(localhost|127\\.0\\.0\\.1|\\[::1\\])([:/?]|$)",
+          java.util.regex.Pattern.CASE_INSENSITIVE);
+
+  /**
+   * Whether {@code value} is an {@code https} URL with a host and no user information or fragment,
+   * or plain {@code http} on a host written exactly {@code localhost}, {@code 127.0.0.1} or {@code
+   * [::1]}: the rule for provider endpoints and callback URIs, so secrets never travel in
+   * cleartext.
+   */
+  static boolean isProviderUrl(String value) {
+    if (value.indexOf('#') >= 0 || value.indexOf('\\') >= 0) {
+      return false;
+    }
+    java.net.URI url;
+    try {
+      url = new java.net.URI(value);
+    } catch (java.net.URISyntaxException e) {
+      return false;
+    }
+    String scheme = url.getScheme();
+    String host = url.getHost();
+    if (scheme == null
+        || url.isOpaque()
+        || url.getRawUserInfo() != null
+        || host == null
+        || host.isEmpty()) {
+      return false;
+    }
+    scheme = scheme.toLowerCase(java.util.Locale.ROOT);
+    if (scheme.equals("https")) {
+      return true;
+    }
+    String lower = host.toLowerCase(java.util.Locale.ROOT);
+    return scheme.equals("http")
+        && LOOPBACK_PREFIX.matcher(value).find()
+        && (lower.equals("localhost") || lower.equals("127.0.0.1") || lower.equals("[::1]"));
+  }
+
   /**
    * Refuses a callback whose {@code iss} (RFC 9207 section 2.4) is not exactly {@code issuer}, or
    * is absent while {@code required}. Call it before redeeming the code.

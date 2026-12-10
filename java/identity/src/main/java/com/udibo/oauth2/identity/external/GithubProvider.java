@@ -1,5 +1,6 @@
 package com.udibo.oauth2.identity.external;
 
+import static com.udibo.oauth2.identity.external.ExternalShared.assertAuthorizationResponseIssuer;
 import static com.udibo.oauth2.identity.external.ExternalShared.describe;
 import static com.udibo.oauth2.identity.external.ExternalShared.get;
 import static com.udibo.oauth2.identity.external.ExternalShared.isSuccess;
@@ -32,6 +33,7 @@ public final class GithubProvider implements ExternalProvider {
   private static final String GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
   private static final String GITHUB_USER_URL = "https://api.github.com/user";
   private static final String GITHUB_EMAILS_URL = "https://api.github.com/user/emails";
+  private static final String GITHUB_ISSUER = "https://github.com";
 
   private final String clientId;
   private final Secret clientSecret;
@@ -104,6 +106,7 @@ public final class GithubProvider implements ExternalProvider {
   @Override
   public ExternalProfile fetchProfile(ExternalProfileInput input)
       throws ExternalAuthException, InterruptedException {
+    assertAuthorizationResponseIssuer(PROVIDER, input.iss(), GITHUB_ISSUER, false);
     List<Map.Entry<String, String>> form = new ArrayList<>();
     form.add(Map.entry("client_id", clientId));
     form.add(Map.entry("client_secret", clientSecret.expose()));
@@ -126,7 +129,6 @@ public final class GithubProvider implements ExternalProvider {
     Secret accessToken = Secret.of(token.value());
     // Sequential: the library starts no threads.
     Object userValue = getJson(GITHUB_USER_URL, accessToken);
-    Object emails = getJson(GITHUB_EMAILS_URL, accessToken);
     if (!(userValue instanceof Map<?, ?> userMap) || userMap.get("id") == null) {
       throw new ExternalAuthException(
           PROVIDER,
@@ -138,10 +140,16 @@ public final class GithubProvider implements ExternalProvider {
     }
     @SuppressWarnings("unchecked")
     Map<String, @Nullable Object> user = (Map<String, @Nullable Object>) userValue;
+    String subject = githubUserId(user.get("id"));
+    if (subject == null) {
+      throw new ExternalAuthException(
+          PROVIDER,
+          ExternalAuthErrorCode.PROVIDER_ERROR,
+          "the GitHub profile's id is not a positive integer.");
+    }
+    Object emails = getJson(GITHUB_EMAILS_URL, accessToken);
     EmailEntry chosen = chooseEmail(emails);
     String email = chosen == null ? stringMember(user, "email") : chosen.email();
-    Object id = user.get("id");
-    String subject = id instanceof String text ? text : Json.write(id);
     Map<String, @Nullable Object> raw = new LinkedHashMap<>(user);
     if (emails instanceof List<?>) {
       raw.put("emails", emails);
@@ -156,6 +164,34 @@ public final class GithubProvider implements ExternalProvider {
         null,
         stringMember(user, "avatar_url"),
         raw);
+  }
+
+  /** The largest GitHub user id, the largest unsigned 64-bit integer. */
+  private static final java.math.BigInteger MAX_GITHUB_USER_ID =
+      new java.math.BigInteger("18446744073709551615");
+
+  /** The largest integer JavaScript holds exactly, {@code Number.MAX_SAFE_INTEGER}. */
+  private static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
+
+  /**
+   * The id's decimal text when it is a positive integer no larger than {@link #MAX_GITHUB_USER_ID}
+   * (a JSON number only up to {@link #MAX_SAFE_INTEGER}, as TypeScript reads it), else {@code
+   * null}.
+   */
+  private static @Nullable String githubUserId(@Nullable Object value) {
+    String text;
+    if (value instanceof Long n && Math.abs(n) <= MAX_SAFE_INTEGER) {
+      text = Long.toString(n);
+    } else if (value instanceof String s) {
+      text = s;
+    } else {
+      return null;
+    }
+    if (!text.matches("[1-9][0-9]{0,19}")
+        || new java.math.BigInteger(text).compareTo(MAX_GITHUB_USER_ID) > 0) {
+      return null;
+    }
+    return text;
   }
 
   private record EmailEntry(String email, boolean primary, boolean verified) {}

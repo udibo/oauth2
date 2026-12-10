@@ -8,6 +8,7 @@ import com.udibo.oauth2.identity.PasswordIdentityService;
 import com.udibo.oauth2.identity.UserLookup;
 import com.udibo.oauth2.identity.external.AppleClientSecretOptions;
 import com.udibo.oauth2.identity.external.AppleProvider;
+import com.udibo.oauth2.identity.external.ExternalAuthException;
 import com.udibo.oauth2.identity.external.ExternalProvider;
 import com.udibo.oauth2.identity.external.OAuth2ProfileMapping;
 import com.udibo.oauth2.identity.external.OAuth2Provider;
@@ -71,7 +72,8 @@ final class IdentitySnippets {
     return keys;
   }
 
-  static ExternalProvider gitlab(String clientId, Secret clientSecret) {
+  static ExternalProvider gitlab(String clientId, Secret clientSecret)
+      throws ExternalAuthException {
     // @start region="oauth2-provider"
     ExternalProvider gitlab =
         OAuth2Provider.builder("gitlab", "GitLab")

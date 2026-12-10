@@ -7,6 +7,9 @@ import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
 import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.http.SocketHttpTransport;
+import com.udibo.oauth2.identity.external.AppleClientSecretOptions;
+import com.udibo.oauth2.identity.external.AppleProvider;
+import com.udibo.oauth2.identity.external.AzpPolicy;
 import com.udibo.oauth2.identity.external.ExternalAuthErrorCode;
 import com.udibo.oauth2.identity.external.ExternalAuthException;
 import com.udibo.oauth2.identity.external.ExternalAuthFlow;
@@ -14,6 +17,11 @@ import com.udibo.oauth2.identity.external.ExternalAuthStart;
 import com.udibo.oauth2.identity.external.ExternalAuthStartResult;
 import com.udibo.oauth2.identity.external.ExternalAuthTransient;
 import com.udibo.oauth2.identity.external.ExternalProfile;
+import com.udibo.oauth2.identity.external.ExternalProvider;
+import com.udibo.oauth2.identity.external.GithubProvider;
+import com.udibo.oauth2.identity.external.OAuth2ProfileMapping;
+import com.udibo.oauth2.identity.external.OAuth2Provider;
+import com.udibo.oauth2.identity.external.OAuth2TokenResult;
 import com.udibo.oauth2.identity.external.OidcProvider;
 import com.udibo.oauth2.internal.Json;
 import java.net.URI;
@@ -34,7 +42,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * The {@code external} setting and ops: one provider whose every request goes to a fake upstream
  * through {@link Rewriting}. Exports these ops call: {@code ExternalAuthFlow.start}, {@code
- * ExternalAuthFlow.finish}, {@code OidcProvider.builder}.
+ * ExternalAuthFlow.finish}, {@code OidcProvider.builder}, {@code OidcProvider.google}, {@code
+ * OAuth2Provider.builder}, {@code OAuth2Provider.discord}, {@code GithubProvider.builder}, {@code
+ * AppleProvider.builder}.
  */
 final class IdentityHarnessExternal {
   /** The {@code external} keys {@code configure} takes. */
@@ -46,7 +56,18 @@ final class IdentityHarnessExternal {
           "client_secret",
           "scopes",
           "max_transient_age_ms",
-          "upstream");
+          "upstream",
+          "authorization_endpoint",
+          "token_endpoint",
+          "userinfo_endpoint",
+          "require_iss",
+          "uses_pkce",
+          "scope_separator",
+          "authorization_params",
+          "azp",
+          "team_id",
+          "key_id",
+          "private_key");
 
   /** An {@code external.*} op's error: the library's code and message. */
   static final class Refused extends Exception {
@@ -167,37 +188,221 @@ final class IdentityHarnessExternal {
             Map.copyOf(upstream),
             unmapped,
             SocketHttpTransport.builder().allowPrivateNetwork(true).build());
-    if (!provider.equals("oidc")) {
-      throw new IdentityHarness.BadConfig("external.provider " + provider + " is not served");
-    }
-    if (!(config.get("issuer") instanceof String issuer)) {
-      throw new IdentityHarness.BadConfig("external.issuer goes with provider: oidc");
-    }
-    OidcProvider.Builder builder =
-        OidcProvider.builder(issuer, clientId).clock(clock).transport(http);
-    if (config.get("client_secret") instanceof String secret) {
-      builder.clientSecret(Secret.of(secret));
-    }
-    if (config.get("scopes") instanceof List<?> scopes) {
-      List<String> names = new ArrayList<>();
-      for (Object scope : scopes) {
-        names.add(String.valueOf(scope));
-      }
-      builder.scopes(names);
+    @Nullable Secret clientSecret =
+        config.get("client_secret") instanceof String secret ? Secret.of(secret) : null;
+    @Nullable List<String> scopes = strings(config.get("scopes"));
+    ExternalProvider built;
+    try {
+      built =
+          switch (provider) {
+            case "oidc" -> oidc(config, clientId, clientSecret, scopes, clock, http);
+            case "oauth2" -> oauth2(config, clientId, clientSecret, scopes, http);
+            case "google" -> google(config, clientId, clientSecret, scopes, clock, http);
+            case "github" -> {
+              GithubProvider.Builder github =
+                  GithubProvider.builder(clientId, required(clientSecret)).transport(http);
+              if (scopes != null) {
+                github.scopes(scopes);
+              }
+              yield github.build();
+            }
+            case "discord" -> {
+              OAuth2Provider.Builder discord =
+                  OAuth2Provider.discord(clientId, required(clientSecret)).transport(http);
+              if (scopes != null) {
+                discord.scopes(scopes);
+              }
+              yield discord.build();
+            }
+            case "apple" -> apple(config, clientId, scopes, clock, http);
+            default ->
+                throw new IdentityHarness.BadConfig(
+                    "external.provider " + provider + " is not served");
+          };
+    } catch (ExternalAuthException e) {
+      return new ExternalState(null, e);
     }
     Duration maxAge = null;
     if (config.get("max_transient_age_ms") instanceof Number ms) {
       maxAge = Duration.ofMillis(ms.longValue());
     }
-    try {
-      ExternalAuthFlow.Builder flow = ExternalAuthFlow.builder(builder.build()).clock(clock);
-      if (maxAge != null) {
-        flow.maxTransientAge(maxAge);
-      }
-      return new ExternalState(flow.build(), null);
-    } catch (ExternalAuthException e) {
-      return new ExternalState(null, e);
+    ExternalAuthFlow.Builder flow = ExternalAuthFlow.builder(built).clock(clock);
+    if (maxAge != null) {
+      flow.maxTransientAge(maxAge);
     }
+    return new ExternalState(flow.build(), null);
+  }
+
+  private static @Nullable List<String> strings(@Nullable Object value) {
+    if (!(value instanceof List<?> list)) {
+      return null;
+    }
+    List<String> names = new ArrayList<>();
+    for (Object item : list) {
+      names.add(String.valueOf(item));
+    }
+    return names;
+  }
+
+  private static Secret required(@Nullable Secret clientSecret) {
+    if (clientSecret == null) {
+      throw new IdentityHarness.BadConfig("external.client_secret goes with this provider");
+    }
+    return clientSecret;
+  }
+
+  private static String text(Map<String, @Nullable Object> config, String key, String why) {
+    if (!(config.get(key) instanceof String value)) {
+      throw new IdentityHarness.BadConfig(why);
+    }
+    return value;
+  }
+
+  private static ExternalProvider oidc(
+      Map<String, @Nullable Object> config,
+      String clientId,
+      @Nullable Secret clientSecret,
+      @Nullable List<String> scopes,
+      Clock clock,
+      HttpTransport http)
+      throws ExternalAuthException {
+    String issuer = text(config, "issuer", "external.issuer goes with provider: oidc");
+    OidcProvider.Builder builder =
+        OidcProvider.builder(issuer, clientId).clock(clock).transport(http);
+    if (clientSecret != null) {
+      builder.clientSecret(clientSecret);
+    }
+    if (scopes != null) {
+      builder.scopes(scopes);
+    }
+    return builder.build();
+  }
+
+  private static ExternalProvider google(
+      Map<String, @Nullable Object> config,
+      String clientId,
+      @Nullable Secret clientSecret,
+      @Nullable List<String> scopes,
+      Clock clock,
+      HttpTransport http)
+      throws ExternalAuthException {
+    OidcProvider.Builder builder =
+        OidcProvider.google(clientId, required(clientSecret)).clock(clock).transport(http);
+    if (scopes != null) {
+      builder.scopes(scopes);
+    }
+    Object azp = config.get("azp");
+    if (azp != null) {
+      AzpPolicy policy = null;
+      for (AzpPolicy each : AzpPolicy.values()) {
+        if (each.value().equals(azp)) {
+          policy = each;
+        }
+      }
+      if (policy == null) {
+        throw new IdentityHarness.BadConfig("external.azp " + azp + " is not served");
+      }
+      builder.azp(policy);
+    }
+    return builder.build();
+  }
+
+  /** {@code provider: oauth2}: the generic connector with HARNESS.md's fixed profile mapper. */
+  private static ExternalProvider oauth2(
+      Map<String, @Nullable Object> config,
+      String clientId,
+      @Nullable Secret clientSecret,
+      @Nullable List<String> scopes,
+      HttpTransport http)
+      throws ExternalAuthException {
+    if (!(config.get("authorization_endpoint") instanceof String authorize)
+        || !(config.get("token_endpoint") instanceof String token)) {
+      throw new IdentityHarness.BadConfig(
+          "provider: oauth2 needs authorization_endpoint and token_endpoint");
+    }
+    boolean requireIss = Boolean.TRUE.equals(config.get("require_iss"));
+    if (requireIss && !(config.get("issuer") instanceof String)) {
+      throw new IdentityHarness.BadConfig("require_iss goes with issuer");
+    }
+    OAuth2Provider.Builder builder =
+        OAuth2Provider.builder("oauth2", "Example")
+            .authorizationEndpoint(authorize)
+            .tokenEndpoint(token)
+            .client(clientId, clientSecret == null ? Secret.of("") : clientSecret)
+            .scopes(scopes != null ? scopes : List.of("profile", "email"))
+            .usesPkce(Boolean.TRUE.equals(config.get("uses_pkce")))
+            .mapProfile(IdentityHarnessExternal::harnessProfile)
+            .transport(http);
+    if (config.get("userinfo_endpoint") instanceof String userInfo) {
+      builder.userInfoEndpoint(userInfo);
+    }
+    if (config.get("issuer") instanceof String issuer) {
+      builder.issuer(issuer, requireIss);
+    }
+    if (config.get("scope_separator") instanceof String separator && !separator.isEmpty()) {
+      builder.scopeSeparator(separator);
+    }
+    if (config.get("authorization_params") instanceof Map<?, ?> params) {
+      for (Map.Entry<?, ?> entry : params.entrySet()) {
+        builder.authorizationParam(
+            String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
+      }
+    }
+    return builder.build();
+  }
+
+  /** The largest integer JavaScript holds exactly, {@code Number.MAX_SAFE_INTEGER}. */
+  private static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
+
+  /**
+   * HARNESS.md's fixed {@code provider: oauth2} mapper: the subject is {@code id} as a string, or a
+   * safe integer's decimal text, else empty; string members copied; a boolean {@code
+   * email_verified}, else false.
+   */
+  private static OAuth2ProfileMapping harnessProfile(
+      Map<String, @Nullable Object> profile, OAuth2TokenResult tokens) {
+    Object id = profile.get("id");
+    String subject = "";
+    if (id instanceof String text) {
+      subject = text;
+    } else if (id instanceof Long n && Math.abs(n) <= MAX_SAFE_INTEGER) {
+      subject = Long.toString(n);
+    }
+    return new OAuth2ProfileMapping(
+        subject,
+        member(profile, "email"),
+        Boolean.TRUE.equals(profile.get("email_verified")),
+        member(profile, "name"),
+        member(profile, "given_name"),
+        member(profile, "family_name"),
+        member(profile, "picture"));
+  }
+
+  private static @Nullable String member(Map<String, @Nullable Object> profile, String name) {
+    return profile.get(name) instanceof String text ? text : null;
+  }
+
+  private static ExternalProvider apple(
+      Map<String, @Nullable Object> config,
+      String clientId,
+      @Nullable List<String> scopes,
+      Clock clock,
+      HttpTransport http)
+      throws ExternalAuthException {
+    String why = "provider: apple needs team_id, key_id and private_key";
+    AppleClientSecretOptions keys =
+        AppleClientSecretOptions.builder(
+                text(config, "team_id", why),
+                text(config, "key_id", why),
+                clientId,
+                Secret.of(text(config, "private_key", why)))
+            .clock(clock)
+            .build();
+    AppleProvider.Builder builder = AppleProvider.builder(keys).clock(clock).transport(http);
+    if (scopes != null) {
+      builder.scopes(scopes);
+    }
+    return builder.build();
   }
 
   private static ExternalState state(IdentityHarness.State st) {
