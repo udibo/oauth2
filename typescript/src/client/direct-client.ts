@@ -37,6 +37,7 @@ import { delay } from "../utils/_delay.ts";
 import { sanitizeProviderText } from "../utils/text.ts";
 import { safeReturnTo } from "../utils/url.ts";
 
+import { reportsChallengeError } from "./_challenge.ts";
 import {
   assertField,
   assertTokenResponse,
@@ -2348,8 +2349,15 @@ export class DirectClient implements OAuth2Client {
     const first = await this.#fetchWithToken(input, init, stored);
     if (first.status !== 401) return first;
 
-    const wwwAuth = first.headers.get("WWW-Authenticate") ?? "";
-    if (!/error\s*=\s*"invalid_token"/i.test(wwwAuth)) return first;
+    if (
+      !reportsChallengeError(
+        first.headers.get("WWW-Authenticate"),
+        stored?.tokenType ?? "Bearer",
+        "invalid_token",
+      )
+    ) {
+      return first;
+    }
 
     let refreshed: TokenBundle;
     try {
@@ -2889,8 +2897,10 @@ function asksForDpopNonce(res: Response): boolean {
   return (
     res.status === 401 &&
     res.headers.has("DPoP-Nonce") &&
-    /error\s*=\s*"use_dpop_nonce"/i.test(
-      res.headers.get("WWW-Authenticate") ?? "",
+    reportsChallengeError(
+      res.headers.get("WWW-Authenticate"),
+      "DPoP",
+      "use_dpop_nonce",
     )
   );
 }

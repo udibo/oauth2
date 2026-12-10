@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal, Self, TypeVar, cast
 from ada_url import URLSearchParams
 
 from udibo.oauth2 import _json
+from udibo.oauth2._challenge import reports_challenge_error
 from udibo.oauth2._crypto.encoding import decode_base64url
 from udibo.oauth2._id_token_claims import OriginalClaims, id_token_claims_problem
 from udibo.oauth2._id_token_keys import (
@@ -133,8 +134,6 @@ _DEFAULT_DEVICE_POLL_LIFETIME: Final = timedelta(minutes=30)
 _FORM: Final = "application/x-www-form-urlencoded"
 _JSON: Final = "application/json"
 _LOOPBACK_V4: Final = re.compile(r"127(?:\.\d{1,3}){3}")
-_INVALID_TOKEN: Final = re.compile(r'error\s*=\s*"invalid_token"', re.IGNORECASE)
-_USE_DPOP_NONCE: Final = re.compile(r'error\s*=\s*"use_dpop_nonce"', re.IGNORECASE)
 
 CallbackParams = str | Sequence[tuple[str, str]]
 """An authorization response: its query string (with or without ``?``) or its pairs in order."""
@@ -1532,7 +1531,10 @@ class DirectClient:
         first = await self._fetch_with_token(request, limits, stored)
         if first.status != 401:
             return first
-        if _INVALID_TOKEN.search(first.header("www-authenticate") or "") is None:
+        scheme = stored.token_type if stored is not None else "Bearer"
+        if not reports_challenge_error(
+            first.header_values("www-authenticate"), scheme, "invalid_token"
+        ):
             return first
         try:
             access_token = await self.refresh()
@@ -2148,7 +2150,9 @@ def _asks_for_dpop_nonce(response: Response) -> bool:
     return (
         response.status == 401
         and response.header("dpop-nonce") is not None
-        and _USE_DPOP_NONCE.search(response.header("www-authenticate") or "") is not None
+        and reports_challenge_error(
+            response.header_values("www-authenticate"), "DPoP", "use_dpop_nonce"
+        )
     )
 
 

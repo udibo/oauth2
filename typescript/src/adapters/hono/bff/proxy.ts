@@ -11,6 +11,8 @@
  * @module
  */
 
+import { reportsChallengeError } from "../../../client/_challenge.ts";
+
 /**
  * Options for {@link HonoBff.proxy}. The upstream base URL is a separate
  * argument because it is fixed at configuration time: nothing about the target
@@ -380,14 +382,17 @@ export function resolveProxyUrl(
 }
 
 /**
- * Whether an upstream `401` is the kind a token refresh could fix. Mirrors the
- * `WWW-Authenticate: ... error="invalid_token"` gate `DirectClient.fetch`
- * applies (quotes optional here, since not every server emits them), so a `401`
- * meaning "wrong user" or "no such thing" passes straight through instead of
- * burning a refresh.
+ * Whether an upstream `401` is the kind a token refresh could fix: its Bearer
+ * challenge carries `error=invalid_token` (quoted or not), the same rule
+ * `DirectClient.fetch` applies. A `401` meaning "wrong user" or "no such
+ * thing", or another scheme's `invalid_token`, passes straight through
+ * instead of burning a refresh.
  */
 export function isInvalidTokenChallenge(response: Response): boolean {
   if (response.status !== 401) return false;
-  const challenge = response.headers.get("WWW-Authenticate") ?? "";
-  return /error\s*=\s*"?invalid_token"?/i.test(challenge);
+  return reportsChallengeError(
+    response.headers.get("WWW-Authenticate"),
+    "Bearer",
+    "invalid_token",
+  );
 }
