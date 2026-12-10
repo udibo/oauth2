@@ -40,6 +40,17 @@ scenarios:
         initiator: cross-site
         expect: { location: { url: "${origin}/home" } }
 
+  - id: bff.hardening.return-to-protocol-relative-any-host
+    title: A return_to starting with // or /\ falls back to the default even when it names the host return_to is resolved against
+    configure: { default_return_to: /home }
+    steps:
+      - *tokens
+      - browser: GET /auth/login?return_to=%2F%2Fsafe-return-to.invalid%2Fx
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect: { location: { url: "${origin}/home" } }
+
   - id: bff.hardening.return-to-control-characters
     title: A return_to with a tab or newline falls back to the default
     configure: { default_return_to: /home }

@@ -135,12 +135,15 @@ rules:
       return_to is honoured only as a path on the BFF's origin; anything
       else, including an absolute or protocol-relative URL, falls back to the
       default; so does a path a browser would read as protocol-relative
-      (/\host) or one with control characters. A same-origin path keeps its
+      (/\host) or one with control characters. Every value starting with //
+      or /\ falls back before it is resolved, whatever host it names. A
+      same-origin path keeps its
       query. post_logout_redirect_uri is built the same way.
     checked_by:
       - bff.origin.return-to-stays-on-origin
       - bff.logout.return-to-stays-on-origin
       - bff.hardening.return-to-backslash
+      - bff.hardening.return-to-protocol-relative-any-host
       - bff.hardening.return-to-control-characters
       - bff.hardening.return-to-path-kept
   - id: configured-origin
