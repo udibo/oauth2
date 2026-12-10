@@ -1,3 +1,9 @@
+## [0.121.2](https://github.com/udibo/oauth2/compare/0.121.1...0.121.2) (2026-12-10)
+
+### Bug Fixes
+
+* **client:** read invalid_token only from the token's own challenge ([#1045](https://github.com/udibo/oauth2/issues/1045)) ([f007e21](https://github.com/udibo/oauth2/commit/f007e21dcfa950c936d65b4f4cf4c087991545d5)), closes [#1016](https://github.com/udibo/oauth2/issues/1016) [#1016](https://github.com/udibo/oauth2/issues/1016)
+
 ## [0.121.1](https://github.com/udibo/oauth2/compare/0.121.0...0.121.1) (2026-12-09)
 
 ### Bug Fixes
