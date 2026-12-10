@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.16.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.16.0) (2026-12-10)
+
+### Features
+
+- match back-channel logout on the OP subject and refuse replayed logout tokens (#1074) (c83049f7)
+
 ## [v0.15.8](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.8) (2026-12-10)
 
 ### Bug fixes
