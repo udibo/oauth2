@@ -298,12 +298,15 @@ describe("matchRedirectUri", () => {
       for (const requested of [
         "http://[::1]:53211/callback",
         "http://[::1]/callback",
-        "http://[0:0:0:0:0:0:0:1]:9999/callback",
       ]) {
         expect(match(registered, requested), requested).toBe(
           "http://[::1]/callback",
         );
       }
+      expect(
+        match(registered, "http://[0:0:0:0:0:0:0:1]:9999/callback"),
+        "another spelling of the address",
+      ).toBeUndefined();
     });
 
     it("relaxes the port for an https loopback registration too", () => {

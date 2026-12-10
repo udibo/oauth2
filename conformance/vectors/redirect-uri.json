@@ -1,5 +1,5 @@
 {
-  "description": "Matching a requested redirect_uri against a client's registered redirect URIs. `match` is the registered entry that authorizes the request, or null. Exact string matches win, then loopback IP literals with any port (RFC 8252 section 7.3), then single-wildcard host patterns. `public_suffix_list: true` means the matcher has the Public Suffix List; without it no pattern matches.",
+  "description": "Matching a requested redirect_uri against a client's registered redirect URIs. `match` is the registered entry that authorizes the request, or null. Exact string matches win, then loopback IP literals with any port (RFC 8252 section 7.3): the registered host must be written `127.0.0.1` or `[::1]`, the scheme, host and everything after the authority must be written exactly as registered, and only the port may differ, as a canonical decimal port from 1 to 65535 or none; user information, another spelling of the address, a trailing dot or an upper-case scheme never matches, then single-wildcard host patterns. `public_suffix_list: true` means the matcher has the Public Suffix List; without it no pattern matches.",
   "cases": [
     {
       "name": "exact match",
@@ -191,6 +191,177 @@
       "redirect_uri": "https://myapp-x.myorg.example.com/auth/callback",
       "public_suffix_list": true,
       "match": "https://myapp-x.myorg.example.com/auth/callback"
+    },
+    {
+      "name": "loopback with empty userinfo, short-form trailing-dot host and port 0",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://@127.1.:0/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback with empty userinfo",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://@127.0.0.1:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback with userinfo",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://user@127.0.0.1:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback host with a trailing dot",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1.:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "short-form IPv4 loopback",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.1:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "decimal IPv4 loopback",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://2130706433:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "hex IPv4 loopback",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://0x7f.0.0.1:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "octal-padded IPv4 loopback",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://0127.0.0.1:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback port 0",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1:0/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback port with leading zeros",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1:053211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback port out of range",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1:65536/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback empty port",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1:/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback upper-case scheme",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "HTTP://127.0.0.1:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback with a fragment",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1:53211/callback#x",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "IPv6 loopback spelled long",
+      "registered": [
+        "http://[::1]/callback"
+      ],
+      "redirect_uri": "http://[0:0:0:0:0:0:0:1]:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "IPv4-mapped IPv6 loopback",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://[::ffff:127.0.0.1]:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "other 127/8 address",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.2:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "exact registration with empty userinfo",
+      "registered": [
+        "https://app.example.com/callback"
+      ],
+      "redirect_uri": "https://@app.example.com/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "exact registration with a trailing-dot host",
+      "registered": [
+        "https://app.example.com/callback"
+      ],
+      "redirect_uri": "https://app.example.com./callback",
+      "public_suffix_list": false,
+      "match": null
     }
   ]
 }

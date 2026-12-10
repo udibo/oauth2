@@ -114,10 +114,10 @@ func MatchRedirectURI(registered []string, requested string, isPublicSuffix func
 			r.EscapedPath() != u.EscapedPath() || r.RawQuery != u.RawQuery || r.ForceQuery != u.ForceQuery {
 			continue
 		}
-		host := u.Hostname()
-		if (host == "127.0.0.1" || host == "::1") && r.Hostname() == host {
+		if loopbackRedirect(raw, requested) {
 			return raw, true
 		}
+		host := u.Hostname()
 		if !IsRedirectURIPattern(raw) || CheckRedirectURIPattern(raw, isPublicSuffix) != nil ||
 			httpsPort(r) != httpsPort(u) {
 			continue
@@ -137,6 +137,56 @@ func MatchRedirectURI(registered []string, requested string, isPublicSuffix func
 		}
 	}
 	return "", false
+}
+
+// loopbackRedirect applies RFC 8252 section 7.3 to the text as sent: only the
+// port may differ, and it must be a canonical decimal port from 1 to 65535.
+func loopbackRedirect(registered, requested string) bool {
+	rScheme, rAuthority, rRest, ok := splitRedirect(registered)
+	if !ok {
+		return false
+	}
+	qScheme, qAuthority, qRest, ok := splitRedirect(requested)
+	if !ok || rScheme != qScheme || rRest != qRest {
+		return false
+	}
+	rHost, _, ok := splitLoopbackAuthority(rAuthority)
+	if !ok || rHost != "127.0.0.1" && rHost != "[::1]" {
+		return false
+	}
+	qHost, qPort, ok := splitLoopbackAuthority(qAuthority)
+	return ok && qHost == rHost && (qPort == "" || canonicalPort(qPort[1:]))
+}
+
+func splitRedirect(raw string) (scheme, authority, rest string, ok bool) {
+	scheme, after, ok := strings.Cut(raw, "://")
+	if !ok || scheme != "http" && scheme != "https" {
+		return "", "", "", false
+	}
+	end := strings.IndexAny(after, "/?#")
+	if end < 0 {
+		end = len(after)
+	}
+	return scheme, after[:end], after[end:], true
+}
+
+func splitLoopbackAuthority(authority string) (host, port string, ok bool) {
+	host, port = authority, ""
+	if strings.HasPrefix(authority, "[") {
+		end := strings.Index(authority, "]")
+		if end < 0 {
+			return "", "", false
+		}
+		host, port = authority[:end+1], authority[end+1:]
+	} else if i := strings.IndexByte(authority, ':'); i >= 0 {
+		host, port = authority[:i], authority[i:]
+	}
+	return host, port, port == "" || port[0] == ':'
+}
+
+func canonicalPort(port string) bool {
+	n, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && n > 0 && strconv.FormatUint(n, 10) == port
 }
 
 func httpsPort(u *url.URL) string {

@@ -12633,6 +12633,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.120.0 | [External sign-in refuses an unsafe callback URI](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#external-sign-in-refuses-an-unsafe-callback-uri) |
 | 0.121.0 | [Passkey origins must be on the RP ID](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#passkey-origins-must-be-on-the-rp-id) |
 | the next release | [An `expires_in` of 0 means the token has expired](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#an-expires_in-of-0-means-the-token-has-expired) |
+| the next release | [A loopback redirect URI matches only as written](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#a-loopback-redirect-uri-matches-only-as-written) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -13293,6 +13294,25 @@ clients follow the same rule.
 **What to do:** nothing, unless your authorization server sends
 `expires_in: 0` for tokens that do not expire. Have it omit `expires_in`
 instead.
+
+## A loopback redirect URI matches only as written
+
+Released in the next release.
+
+`matchRedirectUri` lets a request to a registered loopback IP literal such as
+`http://127.0.0.1/callback` use any port, as RFC 8252 section 7.3 asks. It used
+to compare the two URIs after WHATWG URL parsing, so `http://@127.1.:0/callback`,
+`http://127.1:53211/callback`, `http://2130706433:53211/callback` and
+`http://[0:0::1]:53211/callback` all matched. It now compares the text: the
+scheme, the host and everything after the authority must be written exactly as
+registered, and only the port may differ, as a decimal port from 1 to 65535
+without leading zeros. User information, another spelling of the address, a
+trailing dot or an upper-case scheme never matches. The Rust, Go and Python
+matchers follow the same rule, pinned by `conformance/vectors/redirect-uri.json`.
+
+**What to do:** nothing for native apps, which send the address as
+`127.0.0.1` or `[::1]`. If a client registered a loopback redirect in another
+spelling, register it as `http://127.0.0.1/...` or `http://[::1]/...`.
 
 ---
 

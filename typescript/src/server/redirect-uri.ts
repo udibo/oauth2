@@ -244,29 +244,67 @@ export function checkRedirectUriPattern(
 // RFC 8252 §7.3 IP literals only; `localhost` is excluded per RFC 8252 §8.3.
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "[::1]"]);
 
+// RFC 8252 §7.3 compares the text as sent: only the port may differ, and it
+// must be a canonical decimal port from 1 to 65535.
 function matchesLoopback(registration: string, redirectUri: string): boolean {
   if (isRedirectUriPattern(registration)) return false;
-
-  let registeredUrl: URL;
-  let url: URL;
-  try {
-    registeredUrl = new URL(registration);
-    url = new URL(redirectUri);
-  } catch {
+  const registered = splitRedirect(registration);
+  const requested = splitRedirect(redirectUri);
+  if (
+    !registered ||
+    !requested ||
+    registered.scheme !== requested.scheme ||
+    registered.rest !== requested.rest
+  ) {
     return false;
   }
-
-  if (!LOOPBACK_HOSTNAMES.has(registeredUrl.hostname)) return false;
-
+  const registeredHost = splitAuthority(registered.authority);
+  const requestedHost = splitAuthority(requested.authority);
   return (
-    registeredUrl.protocol === url.protocol &&
-    registeredUrl.hostname === url.hostname &&
-    registeredUrl.username === url.username &&
-    registeredUrl.password === url.password &&
-    registeredUrl.pathname === url.pathname &&
-    registeredUrl.search === url.search &&
-    registeredUrl.hash === url.hash
+    registeredHost !== undefined &&
+    LOOPBACK_HOSTNAMES.has(registeredHost.host) &&
+    requestedHost !== undefined &&
+    requestedHost.host === registeredHost.host &&
+    (requestedHost.port === "" || canonicalPort(requestedHost.port.slice(1)))
   );
+}
+
+function splitRedirect(
+  raw: string,
+): { scheme: string; authority: string; rest: string } | undefined {
+  const at = raw.indexOf("://");
+  if (at < 0) return undefined;
+  const scheme = raw.slice(0, at);
+  if (scheme !== "http" && scheme !== "https") return undefined;
+  const after = raw.slice(at + 3);
+  const end = after.search(/[/?#]/);
+  const cut = end < 0 ? after.length : end;
+  return { scheme, authority: after.slice(0, cut), rest: after.slice(cut) };
+}
+
+function splitAuthority(
+  authority: string,
+): { host: string; port: string } | undefined {
+  let host = authority;
+  let port = "";
+  if (authority.startsWith("[")) {
+    const end = authority.indexOf("]");
+    if (end < 0) return undefined;
+    host = authority.slice(0, end + 1);
+    port = authority.slice(end + 1);
+  } else {
+    const colon = authority.indexOf(":");
+    if (colon >= 0) {
+      host = authority.slice(0, colon);
+      port = authority.slice(colon);
+    }
+  }
+  return port === "" || port.startsWith(":") ? { host, port } : undefined;
+}
+
+function canonicalPort(port: string): boolean {
+  if (!/^[1-9][0-9]{0,4}$/.test(port)) return false;
+  return Number(port) <= 65535;
 }
 
 function matchesPattern(
@@ -319,13 +357,15 @@ function matchesPattern(
  * Literal registrations are compared by exact string match (RFC 6749
  * §3.1.2.3), and an exact match always wins.
  *
- * A registration whose host is a **loopback IP literal** — `127.0.0.1` or
- * `[::1]`, after `URL` normalizes forms like `127.1` and
- * `[0:0:0:0:0:0:0:1]` — is tried next, matching the request on every part
+ * A registration whose host is a **loopback IP literal**, `127.0.0.1` or
+ * `[::1]` as written, is tried next, matching the request text on every part
  * *except* the port (RFC 8252 §7.3: "the authorization server MUST allow any
  * port to be specified at the time of the request for loopback IP redirect
- * URIs"). Scheme, host, userinfo, path, query, and fragment must still be
- * equal, and `localhost` is not covered — it is a name resolved by a host file
+ * URIs"). The requested port must be a canonical decimal port from 1 to
+ * 65535. Scheme, host, path, query, and fragment must be written exactly as
+ * registered, so another spelling of the address (`127.1`, `[0:0::1]`, a
+ * trailing dot), user information, or an upper-case scheme never matches,
+ * and `localhost` is not covered — it is a name resolved by a host file
  * this server does not control (RFC 8252 §8.3), so it matches exactly like any
  * other host.
  *
