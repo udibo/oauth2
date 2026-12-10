@@ -968,7 +968,8 @@ class TestSessionAndRefresh:
         [
             'Bearer error="invalid_token"',
             'Bearer realm="api", error=invalid_token, error_description="expired"',
-            'bearer ERROR = "INVALID_TOKEN"',
+            'bearer ERROR = "invalid_token"',
+            'Basic realm="api", Bearer realm="api", error=invalid_token',
         ],
     )
     async def test_reads_the_challenge_as_typescript_does(self, challenge: str) -> None:

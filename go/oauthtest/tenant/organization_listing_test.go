@@ -102,6 +102,27 @@ func TestOrganizationListingPagesBothWaysAndValidatesWrites(t *testing.T) {
 			t.Errorf("%s: %d %s", name, status, raw)
 		}
 	}
+	for name, body := range map[string]string{
+		"not an object":           `"invite"`,
+		"bad email":               `{"email":"not-an-email","role":"member"}`,
+		"bad role":                `{"email":"bea@example.com","role":"Member Role"}`,
+		"empty return_to":         `{"email":"bea@example.com","role":"member","return_to":""}`,
+		"return_to with control":  `{"email":"bea@example.com","role":"member","return_to":"/x\u0000"}`,
+		"return_to too long":      `{"email":"bea@example.com","role":"member","return_to":"/` + strings.Repeat("a", 2048) + `"}`,
+		"return_to foreign host":  `{"email":"bea@example.com","role":"member","return_to":"https://evil.example/"}`,
+		"return_to with userinfo": `{"email":"bea@example.com","role":"member","return_to":"https://user@app.example/"}`,
+		"return_to javascript":    `{"email":"bea@example.com","role":"member","return_to":"javascript:alert(1)"}`,
+	} {
+		if status, raw := send("POST", "/api/organizations/org-00/invitations", body); status != 400 && status != 422 {
+			t.Errorf("invitation %s: %d %s", name, status, raw)
+		}
+	}
+	if status, _ := send("GET", "/api/organizations/org-00/invitations?status=accepted", ""); status != 400 && status != 422 {
+		t.Fatal("unknown invitation status filter", status)
+	}
+	if status, _ := send("GET", "/api/organizations/org-00/invitations?status=outstanding", ""); status != 200 {
+		t.Fatal("outstanding invitation filter", status)
+	}
 	if status, _ := send("PUT", "/api/organizations", `{}`); status != 405 {
 		t.Fatal("PUT on the collection", status)
 	}

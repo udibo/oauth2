@@ -15,6 +15,7 @@ from typing import Final
 
 from ada_url import URL, URLSearchParams
 
+from udibo.oauth2._challenge import reports_challenge_error
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.transport import HttpLimits, HttpTransport
@@ -89,7 +90,6 @@ _URL_VALUED_RESPONSE_HEADERS: Final = frozenset({"location", "content-location"}
 _HEX: Final = frozenset("0123456789abcdefABCDEF")
 _SCHEME_AUTHORITY: Final = re.compile(r"[a-z][a-z\d+.-]*://[^/\\?#]", re.IGNORECASE)
 _SCHEME_AND_AUTHORITY: Final = re.compile(r"^[a-z][a-z\d+.-]*:[/\\]*[^/\\?#]*", re.IGNORECASE)
-_INVALID_TOKEN: Final = re.compile(r'error\s*=\s*"?invalid_token"?', re.IGNORECASE)
 
 
 class ProxyPathError(ValueError):
@@ -374,4 +374,6 @@ def is_invalid_token_challenge(response: Response) -> bool:
     """Whether an upstream ``401`` is one a token refresh could fix (``invalid_token``)."""
     if response.status != 401:
         return False
-    return _INVALID_TOKEN.search(response.header("www-authenticate") or "") is not None
+    return reports_challenge_error(
+        response.header_values("www-authenticate"), "Bearer", "invalid_token"
+    )

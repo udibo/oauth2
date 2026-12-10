@@ -12,9 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use futures_util::lock::Mutex as AsyncMutex;
-use http::header::{
-    ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION, WWW_AUTHENTICATE,
-};
+use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION};
 use http::{HeaderMap, Method, Request, StatusCode};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
@@ -36,6 +34,7 @@ use super::storage::{
     RecordedMaxAge, RefreshTokenStorage, TokenBundle, TokenStorage,
 };
 use crate::basic_auth::encode_basic_auth;
+use crate::challenge::reports_challenge_error;
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::base64url_decode;
 use crate::error::{ErrorCode, OAuth2Error};
@@ -2275,10 +2274,14 @@ impl DirectClient {
         limits: HttpLimits,
     ) -> Result<http::Response<Bytes>, OAuth2Error> {
         let stored = self.token_storage.get().await?;
+        let scheme = match stored.as_ref().map(|tokens| &tokens.token_type) {
+            Some(TokenType::DPoP) => "DPoP",
+            _ => "Bearer",
+        };
         let retry = copy_request(&request)?;
         let first = self.send_with_token(request, stored, limits).await?;
         if first.status() != StatusCode::UNAUTHORIZED
-            || !challenge_names_error(first.headers(), "invalid_token")
+            || !reports_challenge_error(first.headers(), scheme, "invalid_token")
         {
             return Ok(first);
         }
@@ -2890,21 +2893,10 @@ fn token_form(token: &str, token_type_hint: Option<&str>) -> Vec<(&'static str, 
     body
 }
 
-fn challenge_names_error(headers: &HeaderMap, code: &str) -> bool {
-    let wanted = format!("error=\"{code}\"");
-    headers.get_all(WWW_AUTHENTICATE).iter().any(|value| {
-        let compact: String = String::from_utf8_lossy(value.as_bytes())
-            .chars()
-            .filter(|character| !character.is_whitespace())
-            .collect();
-        compact.to_ascii_lowercase().contains(&wanted)
-    })
-}
-
 fn asks_for_dpop_nonce(response: &http::Response<Bytes>) -> bool {
     response.status() == StatusCode::UNAUTHORIZED
         && response.headers().contains_key(DPOP_NONCE)
-        && challenge_names_error(response.headers(), "use_dpop_nonce")
+        && reports_challenge_error(response.headers(), "DPoP", "use_dpop_nonce")
 }
 
 fn copy_request(request: &Request<Bytes>) -> Result<Request<Bytes>, OAuth2Error> {

@@ -154,6 +154,8 @@ pub mod basic_auth;
 #[cfg(feature = "bff")]
 #[cfg_attr(docsrs, doc(cfg(feature = "bff")))]
 pub mod bff;
+#[cfg(any(feature = "client", feature = "bff"))]
+mod challenge;
 #[cfg(feature = "client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "client")))]
 pub mod client;

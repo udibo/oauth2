@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use http::header::{
     AUTHORIZATION, CACHE_CONTROL, CONNECTION, HeaderMap, HeaderName, HeaderValue, SET_COOKIE, VARY,
-    WWW_AUTHENTICATE,
 };
 use http::request::Parts;
 use http::{Method, StatusCode};
@@ -526,30 +525,13 @@ pub fn resolve_proxy_url(
     Ok(url)
 }
 
-/// Whether an upstream answer is a 401 a token refresh could fix: its
-/// `WWW-Authenticate` names `error="invalid_token"` (quotes optional), so a
-/// 401 meaning "wrong user" passes straight through.
+/// Whether an upstream answer is a 401 a token refresh could fix: its Bearer
+/// challenge carries `error=invalid_token` (quoted or not), the rule the
+/// direct client applies, so a 401 meaning "wrong user", or another scheme's
+/// `invalid_token`, passes straight through.
 pub fn is_invalid_token_challenge(status: StatusCode, headers: &HeaderMap) -> bool {
-    if status != StatusCode::UNAUTHORIZED {
-        return false;
-    }
-    let challenge = joined(headers, &WWW_AUTHENTICATE)
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let mut rest = challenge.as_str();
-    while let Some(at) = rest.find("error") {
-        let after = rest.get(at + "error".len()..).unwrap_or_default();
-        let after = after.trim_start();
-        if let Some(value) = after.strip_prefix('=') {
-            let value = value.trim_start();
-            let value = value.strip_prefix('"').unwrap_or(value);
-            if value.starts_with("invalid_token") {
-                return true;
-            }
-        }
-        rest = after;
-    }
-    false
+    status == StatusCode::UNAUTHORIZED
+        && crate::challenge::reports_challenge_error(headers, "Bearer", "invalid_token")
 }
 
 /// A proxy to one upstream base, from [`Bff::proxy`]. Per request: call
