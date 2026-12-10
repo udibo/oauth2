@@ -19,6 +19,9 @@ concept.
 | Sign in with an emailed link or code                | [Passwordless sign-in](guides/passwordless.md)                    |
 | Sign in with Google, Apple, GitHub or any OpenID provider | [External sign-in](guides/social-sign-in.md) |
 | Move users and their password hashes from another system | [Migrate existing passwords](guides/migrate-passwords.md) |
+| Move an app off another OAuth library without changing provider | [Adopt with your current provider](guides/adopt-with-your-current-provider.md) |
+| Sign in locally and in CI without a hosted provider | [Run a local identity provider](guides/run-a-local-identity-provider.md) |
+| Let Udibo run sign-in and issue tokens | [Use Udibo's identity service](guides/use-udibo.md) |
 | Test any of the above                               | [Test your integration](guides/testing.md)                        |
 
 Before you deploy, read the guides every language shares:
