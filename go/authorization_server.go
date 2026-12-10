@@ -540,7 +540,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		if s.scopes.Present() && !s.scopes.Contains(requested) {
 			return nil, oauthFailure("invalid_scope")
 		}
-		if form.Has("dpop_jkt") || form.Has("resource") && typ != "client_credentials" && typ != "authorization_code" && typ != "refresh_token" && typ != TokenExchangeGrantType {
+		if form.Has("resource") && typ != "client_credentials" && typ != "authorization_code" && typ != "refresh_token" && typ != TokenExchangeGrantType {
 			return nil, oauthFailure("invalid_request")
 		}
 		proofs := r.Header.Values("DPoP")
