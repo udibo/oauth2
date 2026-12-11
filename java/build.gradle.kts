@@ -81,8 +81,7 @@ fun Project.udiboPublishing(artifact: String, component: String) {
 
 allprojects {
     group = "com.udibo"
-    // A release build passes -PreleaseVersion=x.y.z (the java-release workflow reads it from the tag).
-    version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0-SNAPSHOT")
+    // The version comes from gradle.properties, which the Java release workflow bumps.
     repositories { mavenCentral() }
     dependencyLocking { lockAllConfigurations() }
 }

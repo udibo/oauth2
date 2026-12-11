@@ -41,6 +41,7 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
   commands). Nothing is uploaded anywhere.
 - `node scripts/export-map.ts --check`.
 - `java scripts/ReleaseAge.java . */` and OSV-Scanner over every lockfile.
+- `scripts/ReleaseTest.java` (compiled with `javac`, then run) checks the release planner.
 
 `./gradlew spotlessApply` formats the code (google-java-format).
 
@@ -61,11 +62,19 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
 - No `synchronized` around I/O (use `ReentrantLock`), no threads or pools
   started by the library; `InterruptedException` is cancellation, never an
   error response.
-- Commits use `chore`, `test` or `docs` types: Java changes never cut a
-  TypeScript release. Shared files (`spec/`, `conformance/`, root `PORTING.md`,
-  root `docs/`) change only in their own PR.
-- Nothing is published. Never publish to Maven Central, reserve a namespace or
-  tag a `java/v*` release without an explicit request from the founder.
+- Commits use Conventional Commits. A Java-only change touches no file the
+  TypeScript package publishes, so `feat` and `fix` release only Java; use
+  `chore`, `test`, `ci` or `docs` for anything that would otherwise release
+  TypeScript. Shared files (`spec/`, `conformance/`, root `PORTING.md`, root
+  `docs/`) change only in their own PR.
+- Releases are automatic: `scripts/Release.java` picks the version from the
+  Conventional Commits on `main` that change a published file (`feat` minor;
+  `fix`, `perf`, `revert` and `chore(deps)` patch; breaking minor before 1.0),
+  and `.github/workflows/java-release.yml` commits, tags and publishes it to
+  Maven Central. A version bumped by hand in `gradle.properties`, with its
+  `CHANGELOG.md` section, is released as written. Never publish by hand or
+  push a `java/v*` tag without an explicit request from the founder; the
+  workflow stays off behind `JAVA_RELEASE_ENABLED`.
 - Docs and examples lead with the resource server, then the client, then the
   authorization server, and never explain running the library multi-tenant as
   a service.
