@@ -194,7 +194,6 @@ jobs:
       - name: Build the Java harness
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :conformance:installDist --no-configuration-cache
       - name: Start both harnesses
         id: harness

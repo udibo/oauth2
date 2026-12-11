@@ -22,13 +22,6 @@ Java; regenerate it with `node scripts/export-map.ts` after adding a mapping to
 that script. The plan and the order of work are on
 [#724](https://github.com/udibo/oauth2/issues/724).
 
-## Setup
-
-`udibo-http-error` comes from a pinned revision of udibo/http-error until it is
-released: run `scripts/fetch-http-error.sh` once, and again after changing
-`http-error.revision`. Gradle includes `build-deps/http-error/java` as a
-composite build.
-
 ## Gates
 
 CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:

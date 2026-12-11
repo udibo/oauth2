@@ -4,7 +4,7 @@
       <verify-metadata>true</verify-metadata>
       <verify-signatures>false</verify-signatures>
       <trusted-artifacts>
-         <!-- The artifacts under test, udibo-oauth2 and udibo-http-error, built from source and staged locally. -->
+         <!-- The artifacts under test, udibo-oauth2 built from source and staged locally, and udibo-http-error, which the release workflow publishes. -->
          <trust group="com.udibo"/>
       </trusted-artifacts>
    </configuration>

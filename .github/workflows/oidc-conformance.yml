@@ -82,7 +82,6 @@ jobs:
         if: matrix.language == 'java'
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :cli:installDist
       - name: Setup uv
         if: matrix.language == 'python'

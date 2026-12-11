@@ -2,8 +2,6 @@ plugins { application }
 
 repositories {
     maven { url = uri(layout.projectDirectory.dir("../build/staging-deploy")) }
-    // udibo-http-error is staged from its pinned revision until it is released.
-    maven { url = uri(layout.projectDirectory.dir("../build-deps/http-error/java/build/staging-deploy")) }
     mavenCentral()
 }
 
