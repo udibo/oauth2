@@ -17,6 +17,7 @@ has its own guides.
 | TypeScript | `npm install @udibo/oauth2`                | [TypeScript](../typescript/README.md)  | [JSR](https://jsr.io/@udibo/oauth2/doc)                         |
 | Rust       | `cargo add udibo-oauth2`                   | [Rust](../rust/README.md)              | [docs.rs](https://docs.rs/udibo-oauth2)                         |
 | Go         | `go get github.com/udibo/oauth2/go@latest` | [Go](../go/README.md)                  | [pkg.go.dev](https://pkg.go.dev/github.com/udibo/oauth2/go)     |
+| Python     | `pip install udibo-oauth2`                 | [Python](../python/README.md)          | [Read the Docs](https://udibo-oauth2.readthedocs.io/)           |
 
 More languages are being built; each appears here once it is released.
 
