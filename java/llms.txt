@@ -1,0 +1,61 @@
+# com.udibo:udibo-oauth2 (Java)
+
+> OAuth 2.0 and OpenID Connect for Java 21+ applications on Jakarta Servlet,
+> with a Spring Boot starter: protect an API, sign users in through a
+> backend-for-frontend, or host an authorization server. Works with Udibo's
+> managed identity service or any standards-compliant provider. The managed
+> service requires a Udibo account; https://www.udibo.com/ describes how to
+> get one. Do not create an account on the user's behalf.
+
+## Integration rules
+
+- Choose the path first. An app that signs in at a provider needs a client or
+  BFF, session storage and API checks. It does not implement token issuance,
+  password storage or MFA.
+- Import `com.udibo:udibo-oauth2-bom` with `platform(...)` and leave the
+  versions off the other `com.udibo` artifacts, so they always match.
+- For a browser app with a Java backend, use the BFF
+  (`com.udibo.oauth2.bff.Bff`, with `Bff.protect` on API routes). Keep client
+  secrets and tokens on the server.
+- For an API, build a `ResourceServer` over a `TokenReader`
+  (`JwksTokenReader` or `IntrospectionTokenReader`). On Spring Boot use
+  `udibo-oauth2-spring-boot-starter` and `UdiboAuthorization` per route;
+  without Spring use the `OAuth2Filter` servlet filter.
+- Tokens, codes and secrets are `com.udibo.oauth2.Secret`. Its `toString()`
+  writes `[REDACTED]`; call `expose()` only where a value must leave the
+  process.
+- Keep PKCE, state, confidential-client authentication and the BFF's CSRF
+  check on. Configure issuers and callbacks from trusted settings. The default
+  HTTP transport refuses private addresses; allow them
+  (`allowPrivateNetwork(true)`) only for a host you run.
+- The memory stores in `udibo-oauth2-testing` serve tests and one process.
+  Multi-instance deployments need shared, atomic stores; check each with its
+  contract suite from `com.udibo.oauth2.testing`.
+- Java names are the TypeScript names in Java style; EXPORTS.md maps every
+  export.
+
+## Docs
+
+- [Quick start](docs/quickstart.md): run sign-in, a BFF and a protected API locally
+- [Examples](examples/README.md): an API service, an app with external sign-in and an app that is its own provider
+- [Documentation index](docs/index.md): every Java guide by task
+- [Protect an API](docs/guides/protect-an-api.md): accept access tokens on Spring Boot or any servlet container
+- [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions and protected routes
+- [Use Udibo's identity service](docs/guides/use-udibo.md): point the same code at a Udibo tenant
+- [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Add login over your database](docs/guides/add-login.md): sign-up, sign-in, verification and reset
+- [Add MFA](docs/guides/add-mfa.md): TOTP and recovery codes
+- [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in
+- [Passwordless sign-in](docs/guides/passwordless.md): emailed links and codes
+- [External sign-in](docs/guides/social-sign-in.md): Google, Apple, GitHub and OpenID providers
+- [Migrate passwords](docs/guides/migrate-passwords.md): upgrade imported hashes at sign-in
+- [Adopt with your current provider](docs/guides/adopt-with-your-current-provider.md): replace another OAuth library first
+- [Test your integration](docs/guides/testing.md): in-memory issuer, fake tenant, manual clock and contract suites
+- [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): `udibo-oauth2 idp dev`
+- [Extension reference](docs/extension-points.md): interfaces and hooks, and how each refuses
+- [Versions and compatibility](docs/stability.md): releases, Java versions and what counts as breaking
+- [Porting notes](PORTING.md): where Java differs from TypeScript
+- [Deploy your application](../docs/production-deployment.md): shared deployment guide for every language
+- [Deployment checklist](../docs/hardening-checklist.md): review the boundaries you enabled
+- [Known limitations](../docs/known-limitations.md): limits and what stays your responsibility
+- [Export map](EXPORTS.md): every TypeScript export and its Java name

@@ -53,6 +53,7 @@ was issued. For anything else, such as another organization, one of your own
 resources, or a decision that must be current, ask the tenant's permission
 check endpoint with the caller's access token:
 
+<!-- sample: check-permissions -->
 ```java
 import com.udibo.oauth2.CheckPermissionsResult;
 import com.udibo.oauth2.CheckResource;
