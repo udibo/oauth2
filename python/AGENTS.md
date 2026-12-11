@@ -20,7 +20,7 @@ bash scripts/check-consumer.sh
 
 ## Rules
 
-- `coverage-floors.json` holds a floor per package; raise a floor when coverage rises, never lower one to pass.
+- `coverage-floors.json` holds a floor per package, one for the total and one (`file`) every source file must reach; raise a floor when coverage rises, never lower one to pass.
 - `skills/udibo-oauth2-python/SKILL.md` is the agent skill. Its `version`, `targets` and install pin move with `pyproject.toml`'s version (`tests/test_docs.py` checks them and its links).
 - `exclude-newer = "3 days"` is the release-age rule every language follows. Never lower it. The one exemption, which the owner approved, is `udibo-http-error` (same owner); never exempt another package.
 - Every file in `../conformance/vectors/` and `../spec/` is replayed by a test or listed as pending in `VECTORS.md`; remove a file from the pending list in the same change that replays it.
