@@ -4,16 +4,24 @@ OAuth 2.0 and OpenID Connect for Python 3.11 and later: protect your API as a
 resource server, sign users in as a client, and run your own authorization
 server when you need one.
 
-This is the Python port of [`@udibo/oauth2`](https://jsr.io/@udibo/oauth2). It
-is under construction: the work is tracked in
-[udibo/oauth2#692](https://github.com/udibo/oauth2/issues/692), and every
-release lists what it contains. Like the TypeScript, Rust and Go packages, it is
+This is the Python port of [`@udibo/oauth2`](https://jsr.io/@udibo/oauth2).
+Like the TypeScript, Rust and Go packages, it is
 held to the shared [spec](https://github.com/udibo/oauth2/tree/main/spec) and
 [conformance suite](https://github.com/udibo/oauth2/tree/main/conformance), so
 the protocol behaves the same in every language.
 
-The distribution is `udibo-oauth2`; import it as `from udibo import oauth2`.
-It is not on PyPI yet.
+The distribution is [`udibo-oauth2`](https://pypi.org/project/udibo-oauth2/)
+on PyPI; import it as `from udibo import oauth2`.
+
+```sh
+pip install udibo-oauth2
+```
+
+Extras add framework adapters and optional services: `fastapi`, `django`,
+`flask`, `identity` (Argon2 password hashing) and `testing` (the pytest
+contract kit), for example `pip install "udibo-oauth2[fastapi]"`. Each
+release lists what it contains in the
+[changelog](https://github.com/udibo/oauth2/blob/main/python/CHANGELOG.md).
 
 ## Protect an API
 

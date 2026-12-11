@@ -8,7 +8,7 @@ languages, proven by one conformance suite.
 | TypeScript | [`@udibo/oauth2`](https://www.npmjs.com/package/@udibo/oauth2) on npm and [JSR](https://jsr.io/@udibo/oauth2) | [`typescript/`](typescript/README.md) |
 | Rust | [`udibo-oauth2`](https://crates.io/crates/udibo-oauth2), [`-axum`](https://crates.io/crates/udibo-oauth2-axum), [`-identity`](https://crates.io/crates/udibo-oauth2-identity), [`-testing`](https://crates.io/crates/udibo-oauth2-testing) and [`-cli`](https://crates.io/crates/udibo-oauth2-cli) on crates.io | [`rust/`](rust/README.md) |
 | Go | [`github.com/udibo/oauth2/go`](https://pkg.go.dev/github.com/udibo/oauth2/go), released as `go/vX.Y.Z` tags | [`go/`](go/README.md) |
-| Python | `udibo-oauth2`, in progress ([#692](https://github.com/udibo/oauth2/issues/692)); not on PyPI yet | [`python/`](python/README.md) |
+| Python | [`udibo-oauth2`](https://pypi.org/project/udibo-oauth2/) on PyPI | [`python/`](python/README.md) |
 
 Every package is still 0.x: a minor release may change the API before 1.0.
 
