@@ -28,8 +28,8 @@ import java.util.stream.Stream;
  * <p>When {@code gradle.properties} already names a version above the last tag, that version was
  * prepared by hand (its changelog section written in a pull request) and is released as it is; the
  * first release, with no tag yet, is always prepared this way. Otherwise the script bumps {@code
- * gradle.properties} and the install snippets in {@code README.md}, and adds a changelog section
- * listing the commits.
+ * gradle.properties}, the install snippets in {@code README.md} and the agent skill's pins, and
+ * adds a changelog section listing the commits.
  *
  * <p>It prints JSON with {@code tag}, {@code version} and {@code notes}, or nothing when there is
  * nothing to release. It uses only the JDK.
@@ -53,6 +53,9 @@ public final class Release {
                   "java/settings.gradle.kts",
                   "java/gradle/libs.versions.toml"))
           .toList();
+
+  /** The agent skill, relative to {@code java/}; its pins move with each release. */
+  static final String SKILL = "skills/udibo-oauth2-java/SKILL.md";
 
   static final List<String> SECTIONS =
       List.of(
@@ -254,6 +257,17 @@ public final class Release {
         .replaceAll("$1" + version + "$2");
   }
 
+  /** The agent skill with its metadata version and BOM pins at {@code version}. */
+  static String skillWithVersion(String skill, Version version) {
+    String metadata =
+        Pattern.compile("(?m)^(  version: \")\\d+\\.\\d+\\.\\d+(\")$")
+            .matcher(skill)
+            .replaceAll("$1" + version + "$2");
+    return Pattern.compile("(com\\.udibo:udibo-[a-z0-9-]+:)\\d+\\.\\d+\\.\\d+")
+        .matcher(metadata)
+        .replaceAll("$1" + version);
+  }
+
   /** {@code value} as a JSON string. */
   static String json(String value) {
     StringBuilder out = new StringBuilder("\"");
@@ -342,6 +356,10 @@ public final class Release {
           changelogPath, withEntry(changelog, release, LocalDate.now(ZoneOffset.UTC), repository));
       Path readme = root.resolve("README.md");
       Files.writeString(readme, readmeWithVersion(Files.readString(readme), release.version()));
+      Path skill = root.resolve(SKILL);
+      if (Files.exists(skill)) {
+        Files.writeString(skill, skillWithVersion(Files.readString(skill), release.version()));
+      }
     }
     System.out.println(
         "{\"tag\":"

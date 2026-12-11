@@ -41,7 +41,9 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
   commands). Nothing is uploaded anywhere.
 - `node scripts/export-map.ts --check`.
 - `java scripts/ReleaseAge.java . */` and OSV-Scanner over every lockfile.
-- `scripts/ReleaseTest.java` (compiled with `javac`, then run) checks the release planner.
+- `scripts/ReleaseTest.java` (compiled with `javac`, then run) checks the release planner,
+  and that the agent skill (`skills/udibo-oauth2-java/SKILL.md`) pins the version in
+  `gradle.properties` and links only files that exist; the release moves its pins.
 
 `./gradlew spotlessApply` formats the code (google-java-format).
 
