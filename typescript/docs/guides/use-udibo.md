@@ -63,6 +63,7 @@ you implement for your app; `resourceServer` validates access tokens using the
 [API protection guide](protect-an-api.md). Both are declared here so the example
 makes its application-owned dependencies explicit.
 
+<!-- sample: sign-in -->
 ```ts
 import { Hono } from "hono";
 import { DirectClient } from "@udibo/oauth2/client";

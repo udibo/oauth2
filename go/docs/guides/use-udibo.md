@@ -22,6 +22,44 @@ Use separate registrations and secrets for development and production.
 
 Mount the backend-for-frontend from [Sign users in](add-sign-in.md) with the tenant's issuer, your client ID and secret, and your callback URL. The client reads the tenant's endpoints from its discovery document, so the issuer is the only URL you configure.
 
+<!-- sample: sign-in -->
+<!-- example: docs/udibo_example_test.go/newSignInApp -->
+```go
+// newSignInApp mounts the backend-for-frontend for a Udibo tenant at /auth.
+func newSignInApp() (http.Handler, error) {
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
+		Issuer:       os.Getenv("AUTH_ISSUER"),
+		ClientID:     os.Getenv("AUTH_CLIENT_ID"),
+		ClientSecret: oauth2.MustSecret(os.Getenv("AUTH_CLIENT_SECRET")),
+		Clock:        time.Now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	scope, err := oauth2.NewScope(strings.Fields(os.Getenv("AUTH_SCOPES"))...)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := bff.NewCookieKeys([][]byte{[]byte(os.Getenv("AUTH_COOKIE_SECRET"))}, client.ClientID(), time.Now)
+	if err != nil {
+		return nil, err
+	}
+	browser, err := bff.New(bff.Options{
+		Client: client, Origin: os.Getenv("APP_ORIGIN"), Clock: time.Now, Scope: scope,
+		EncryptedCookies: &bff.EncryptedCookieOptions{Keys: keys, Uses: bff.NewMemoryCookieUses(time.Now)},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/auth/", browser)
+	return mux, nil
+}
+```
+
+The handler serves `/auth/login`, `/auth/callback`, `/auth/logout` and `/auth/session`. Encrypted cookies hold the session; with several replicas, give `Uses` a shared backend.
+
 ## Protect your API
 
 Check the tokens the tenant issues as in [Protect an API](protect-an-api.md): `JWKSTokenReader` with the tenant's issuer and your API's audience for JWT access tokens, or `IntrospectionTokenReader` at the tenant's introspection endpoint for opaque ones.
