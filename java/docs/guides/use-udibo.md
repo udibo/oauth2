@@ -34,6 +34,55 @@ tenant's issuer, your client ID and secret, and your callback URL. The BFF
 reads the tenant's endpoints from its discovery document, so the issuer is the
 only URL you configure.
 
+<!-- sample: sign-in -->
+```java
+import com.udibo.oauth2.DirectClient;
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.bff.Bff;
+import com.udibo.oauth2.bff.EncryptedCookieAuthRequestStorage;
+import com.udibo.oauth2.bff.EncryptedCookieSessionStore;
+import com.udibo.oauth2.servlet.BffServlet;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletRegistration;
+
+public final class UdiboSignIn {
+  public static void register(ServletContext context) {
+    String clientId = required("AUTH_CLIENT_ID");
+    Secret cookieSecret = Secret.of(required("AUTH_COOKIE_SECRET"));
+    DirectClient client =
+        DirectClient.builder(clientId)
+            .issuer(required("AUTH_ISSUER"))
+            .clientSecret(Secret.of(required("AUTH_CLIENT_SECRET")))
+            .build();
+    Bff bff =
+        Bff.builder(
+                client,
+                required("AUTH_CALLBACK_URL"),
+                EncryptedCookieSessionStore.builder(cookieSecret).keyContext(clientId).build(),
+                EncryptedCookieAuthRequestStorage.builder(cookieSecret)
+                    .keyContext(clientId)
+                    .build())
+            .scope(required("AUTH_SCOPES"))
+            .build();
+    ServletRegistration.Dynamic servlet = context.addServlet("bff", new BffServlet(bff));
+    servlet.addMapping(BffServlet.urlPatterns(bff).toArray(String[]::new));
+  }
+
+  private static String required(String name) {
+    String value = System.getenv(name);
+    if (value == null) {
+      throw new IllegalStateException("missing " + name);
+    }
+    return value;
+  }
+
+  private UdiboSignIn() {}
+}
+```
+
+`BffServlet` serves `/auth/login`, `/auth/callback`, `/auth/logout` and
+`/auth/session` in your servlet container.
+
 ## Protect your API
 
 Check the tokens the tenant issues as in [Protect an API](protect-an-api.md):
