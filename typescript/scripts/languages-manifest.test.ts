@@ -47,6 +47,24 @@ describe("docs/languages.json", () => {
     }
   });
 
+  it("lists every guide a released language has in its llms.txt, which the documentation site publishes from", () => {
+    for (const { slug, status, directory } of manifest.languages) {
+      if (status === "unreleased") continue;
+      const index = readFileSync(
+        new URL(`${directory}/llms.txt`, root),
+        "utf8",
+      );
+      for (const guide of manifest.guides) {
+        const path = `docs/${guide}.md`;
+        if (!exists(`${directory}/${path}`)) continue;
+        expect(
+          index,
+          `${slug} has ${path} but its llms.txt never links it`,
+        ).toContain(`(${path})`);
+      }
+    }
+  });
+
   it("gives every released language a release tag, install line and package", () => {
     for (const language of manifest.languages) {
       if (language.status === "unreleased") continue;
