@@ -66,13 +66,13 @@
     {
       "slug": "java",
       "name": "Java",
-      "status": "unreleased",
+      "status": "parity",
       "directory": "java",
       "fences": ["java"],
-      "releaseTag": null,
-      "install": null,
-      "package": null,
-      "apiReference": null
+      "releaseTag": "^java/v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "install": "com.udibo:udibo-oauth2",
+      "package": "https://central.sonatype.com/artifact/com.udibo/udibo-oauth2",
+      "apiReference": "https://javadoc.io/doc/com.udibo/udibo-oauth2"
     }
   ]
 }
