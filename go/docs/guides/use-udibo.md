@@ -23,31 +23,38 @@ Use separate registrations and secrets for development and production.
 Mount the backend-for-frontend from [Sign users in](add-sign-in.md) with the tenant's issuer, your client ID and secret, and your callback URL. The client reads the tenant's endpoints from its discovery document, so the issuer is the only URL you configure.
 
 <!-- sample: sign-in -->
-<!-- example: docs/udibo_example_test.go/ExampleSignIn -->
+<!-- example: docs/udibo_example_test.go/newSignInApp -->
 ```go
-// ExampleSignIn mounts the backend-for-frontend for a Udibo tenant at /auth.
-// It reads its settings from the environment, so it compiles but does not run.
-func ExampleSignIn() {
+// newSignInApp mounts the backend-for-frontend for a Udibo tenant at /auth.
+func newSignInApp() (http.Handler, error) {
 	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
 		Issuer:       os.Getenv("AUTH_ISSUER"),
 		ClientID:     os.Getenv("AUTH_CLIENT_ID"),
 		ClientSecret: oauth2.MustSecret(os.Getenv("AUTH_CLIENT_SECRET")),
 		Clock:        time.Now,
 	})
-	must(err)
+	if err != nil {
+		return nil, err
+	}
 	scope, err := oauth2.NewScope(strings.Fields(os.Getenv("AUTH_SCOPES"))...)
-	must(err)
+	if err != nil {
+		return nil, err
+	}
 	keys, err := bff.NewCookieKeys([][]byte{[]byte(os.Getenv("AUTH_COOKIE_SECRET"))}, client.ClientID(), time.Now)
-	must(err)
+	if err != nil {
+		return nil, err
+	}
 	browser, err := bff.New(bff.Options{
 		Client: client, Origin: os.Getenv("APP_ORIGIN"), Clock: time.Now, Scope: scope,
 		EncryptedCookies: &bff.EncryptedCookieOptions{Keys: keys, Uses: bff.NewMemoryCookieUses(time.Now)},
 	})
-	must(err)
+	if err != nil {
+		return nil, err
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/auth/", browser)
-	must(http.ListenAndServe(":8080", mux))
+	return mux, nil
 }
 ```
 
