@@ -23,8 +23,11 @@ class DpopTokenStorageServices(Generic[ClientT, UserT]):
     """Fresh user and client services and the token store that resolves through them."""
 
     user_service: UserService[UserT]
+    """The users the store resolves through."""
     client_service: ClientService[ClientT, UserT]
+    """The clients the store resolves through."""
     token_store: TokenStore[ClientT, UserT]
+    """The token store under test."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +47,8 @@ class DpopTokenStorageContract(ModelFactory[ClientT, UserT]):
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
 
     async def make_services(self) -> DpopTokenStorageServices[ClientT, UserT]:
         """Return fresh, empty services."""

@@ -22,8 +22,11 @@ class AuthorizationCodeServices(Generic[ClientT, UserT]):
     """Fresh user, client and authorization code services over one store."""
 
     user_service: UserService[UserT]
+    """The users the store resolves through."""
     client_service: ClientService[ClientT, UserT]
+    """The clients the store resolves through."""
     authorization_code_service: AuthorizationCodeService[ClientT, UserT]
+    """The store under test."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,8 +47,12 @@ class AuthorizationCodeServiceContract(ModelFactory[ClientT, UserT]):
     """
 
     supported_resource: ClassVar[str | None] = None
+    """A resource the store keeps; ``None`` skips the resource cases."""
     supports_actor: ClassVar[bool] = False
+    """Whether the store keeps the actor claim; ``False`` skips the actor cases."""
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
 
     async def make_services(self) -> AuthorizationCodeServices[ClientT, UserT]:
         """Return fresh, empty services."""

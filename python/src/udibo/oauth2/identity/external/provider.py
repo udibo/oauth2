@@ -114,11 +114,17 @@ class StoredExternalAuthTransient(TypedDict):
     """
 
     state: str
+    """The OAuth ``state`` sent to the provider."""
     provider: str
+    """The id of the provider the sign-in went to."""
     redirect_uri: str
+    """The redirect URI the provider sends the user back to."""
     created_at: str
+    """When the sign-in started, ISO 8601."""
     code_verifier: NotRequired[str]
+    """The PKCE code verifier, in plain text; absent for a provider without PKCE."""
     nonce: NotRequired[str]
+    """The OpenID Connect nonce; absent for a provider without ID tokens."""
 
 
 def stored_external_auth_transient(transient: ExternalAuthTransient) -> StoredExternalAuthTransient:

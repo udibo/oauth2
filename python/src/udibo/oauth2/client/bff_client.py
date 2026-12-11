@@ -136,8 +136,11 @@ class BffCsrfHeader:
     """
 
     enabled: bool = True
+    """Whether to send the header; turn it off only when the BFF disables its check."""
     name: str = "x-csrf"
+    """The header name."""
     value: str = "1"
+    """The header value."""
 
     def __post_init__(self) -> None:
         """Check the header.

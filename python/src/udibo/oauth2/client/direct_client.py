@@ -187,12 +187,21 @@ class AuthorizationServerEndpoints:
     """Endpoints given explicitly, in place of discovery."""
 
     authorization: str | None = None
+    """URL of the authorization endpoint (required for the auth-code flow)."""
     token: str | None = None
+    """URL of the token endpoint. Required by every grant; methods that need it raise a clear error
+    if it is missing both here and from the server's discovery metadata.
+    """
     revocation: str | None = None
+    """URL of the revocation endpoint (RFC 7009)."""
     introspection: str | None = None
+    """URL of the introspection endpoint (RFC 7662)."""
     device_authorization: str | None = None
+    """URL of the device authorization endpoint (RFC 8628)."""
     user_info: str | None = None
+    """URL of the OIDC userinfo endpoint."""
     end_session: str | None = None
+    """URL of the OIDC end-session endpoint (for logout redirect)."""
     jwks: str | None = None
     """The issuer's JWKS (``jwks_uri``), the keys every ``id_token`` must be signed with.
 
@@ -206,6 +215,7 @@ class AuthorizationRedirect(LoginRedirect):
     """Where to send the browser to sign in, and the ``state`` the callback must carry."""
 
     state: str
+    """Opaque ``state`` value the callback will echo back."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,7 +223,9 @@ class AuthorizationCallbackResult:
     """A completed sign-in: the tokens, and the in-app path to return to, if one was given."""
 
     tokens: TokenBundle
+    """Token bundle saved on the client."""
     return_to: str | None = None
+    """``return_to`` that was recorded when ``login`` ran."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, eq=False)
@@ -282,6 +294,31 @@ class DirectClient:
 
     Construct it with keyword arguments; :meth:`aclose` (or ``async with``)
     closes the HTTP transport it created.
+
+    Example:
+        >>> import asyncio
+        >>> from udibo.oauth2 import Client
+        >>> from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient
+        >>> from udibo.oauth2.testing import (
+        ...     MemoryAuthorizationServerClientSeed, create_memory_authorization_server,
+        ... )
+        >>> async def main() -> str:
+        ...     oauth = await create_memory_authorization_server(clients=[
+        ...         MemoryAuthorizationServerClientSeed(
+        ...             client=Client(id="worker", grants=("client_credentials",)), secret="s"
+        ...         )
+        ...     ])
+        ...     async with DirectClient(
+        ...         client_id="worker",
+        ...         client_secret="s",
+        ...         endpoints=AuthorizationServerEndpoints(token="http://localhost/oauth2/token"),
+        ...         transport=oauth.transport,  # omit it to send real HTTP requests
+        ...     ) as client:
+        ...         token = await client.get_client_credentials_token()
+        ...     return token.token_type
+        >>> asyncio.run(main())
+        'Bearer'
+
     """
 
     __slots__ = (

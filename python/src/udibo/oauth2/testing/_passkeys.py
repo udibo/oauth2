@@ -48,10 +48,15 @@ class TestPasskeyCredential:
     __test__: ClassVar[bool] = False
 
     credential_id: str
+    """The credential id, base64url."""
     rp_id: str
+    """The RP ID it was created for."""
     user_handle: str
+    """The user handle, base64url."""
     sign_count: int
+    """The current signature counter."""
     algorithm: PasskeyAlgorithm
+    """The algorithm the credential signs with."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +69,9 @@ class TestPasskeyAttestation:
     __test__: ClassVar[bool] = False
 
     format: str
+    """The attestation format, such as ``packed``."""
     statement: object = field(default_factory=dict[object, object])
+    """The attestation statement, CBOR-encoded as given."""
 
 
 @dataclass(slots=True)

@@ -49,7 +49,13 @@ class LockoutRecord:
     """An account's counted failures, and the end of its lock while one stands."""
 
     failures: int
+    """Consecutive sign-in attempts counted since the last success/unlock. An attempt is counted
+    before its password is checked, so an attempt still in flight is included until a success
+    clears the record or, for an attempt whose password is never checked,
+    ``LockoutStore.release`` takes it back.
+    """
     locked_until: datetime | None = None
+    """When the active lock expires; absent when not locked."""
 
 
 class LockoutStore(Protocol):

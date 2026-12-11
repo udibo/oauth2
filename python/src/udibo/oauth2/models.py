@@ -127,7 +127,9 @@ class User:
     """
 
     id: str
+    """Stable, unique, non-empty user identifier, stated as the ``sub`` claim."""
     username: str | None = None
+    """The login name introspection states as ``username``, when the user has one."""
 
 
 ClientT = TypeVar("ClientT", bound=Client, default=Client)
@@ -147,7 +149,9 @@ class ClientCredentials:
     """The client credentials a request presented."""
 
     client_id: str
+    """Client identifier presented by the request."""
     client_secret: Secret | None = None
+    """Client secret, present only for confidential clients."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -159,8 +163,11 @@ class AuthenticationContext:
     """
 
     auth_time: int | None = None
+    """Verified authentication time in Unix seconds, not token issuance time."""
     acr: str | None = None
+    """Achieved authentication context, never the requested preference."""
     amr: tuple[str, ...] | None = None
+    """Truthful authentication methods; omitted when the complete set is unknown."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -172,8 +179,11 @@ class ActorClaim:
     """
 
     sub: str
+    """The actor's subject: a user's subject, or a client id for a client."""
     client_id: str
+    """The client the actor's credential was issued to."""
     act: ActorClaim | None = None
+    """The actor this one acted through, when the subject token was delegated."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -181,6 +191,7 @@ class TokenConfirmation:
     """The RFC 7800 ``cnf`` claim of a DPoP-bound token: the proof key's RFC 7638 thumbprint."""
 
     jkt: str
+    """The base64url SHA-256 JWK thumbprint of the proof key."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -192,10 +203,24 @@ class AuthenticationRequest:
     """
 
     prompt: tuple[str, ...] = ()
+    """Requested ``prompt`` values, each one the server supports; empty when absent."""
     max_age: int | None = None
+    """Requested ``max_age`` in seconds, when present."""
     acr_values: tuple[str, ...] = ()
+    """Requested ``acr_values`` in preference order; empty when absent."""
     resource: str | None = None
+    """The syntactically valid ``resource`` (RFC 8707) the client asked for, exactly as spelled. It
+    is not yet accepted by ``accepted_resource``, which runs after consent; do not record consent
+    for it as granted until a code is actually issued. Set only when the authorization code grant
+    enables ``resource_indicators`` and the request names a resource. Show it on the consent
+    screen, and key any remembered consent (the ``authorized_scope`` that ``authenticate_user``
+    returns) by it where access differs between resources.
+    """
     actor: ActorClaim | None = None
+    """The RFC 8693 actor ``authenticate_user`` returned: someone signed in as the user. Set only on
+    the consent handler's call. A consent given here is the actor's, not the user's, so never
+    remember it as the user's ``authorized_scope``.
+    """
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, eq=False)
@@ -272,17 +297,39 @@ class AuthorizationCode(Generic[_ClientT_co, _UserT_co]):
     """An issued authorization code and what it authorizes."""
 
     code: Secret
+    """The authorization code string."""
     expires_at: datetime
+    """When the code expires."""
     client: _ClientT_co
+    """The client that requested authorization."""
     user: _UserT_co
+    """The user who authorized the request."""
     scope: Scope | None = None
+    """The scope that was authorized."""
     redirect_uri: str | None = None
+    """The redirect URI used in the authorization request."""
     challenge: str | None = None
+    """PKCE code challenge."""
     challenge_method: str | None = None
+    """PKCE challenge method (S256 or plain)."""
     nonce: str | None = None
+    """OIDC nonce from the authorization request, echoed into the id_token."""
     authentication_context: AuthenticationContext | None = None
+    """Verified event captured at issuance; code stores must persist and restore it."""
     resource: str | None = None
+    """Exact resource URI (RFC 8707) the authorization request named and the resource policy
+    accepted, set only by an authorization code grant with ``resource_indicators`` enabled. Code
+    stores used with that option must persist it and restore it unchanged from ``get``: the grant
+    refuses to issue a code whose stored record loses it, and the tokens issued from the code are
+    bound to it. Absent for a code issued without a resource.
+    """
     actor: ActorClaim | None = None
+    """The RFC 8693 actor acting for ``user``, set when ``authenticate_user`` returned one, such as
+    a support person signed in as the user. Code stores must persist it and restore it unchanged
+    from ``get``: the grant refuses to issue a code whose stored record loses it. The access
+    token issued from the code names the actor in ``act``, and no refresh token is issued, so the
+    session cannot outlive the code's access token.
+    """
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -290,16 +337,30 @@ class AuthorizeParameters:
     """The authorization request's parameters, as the authorize endpoint read them."""
 
     acr_values: str | None = None
+    """Raw space-delimited ACR preferences; ``authenticate_user`` receives them validated."""
     max_age: str | None = None
+    """Raw maximum authentication age in seconds; the authorize endpoint validates and enforces it.
+    """
     prompt: str | None = None
+    """Raw prompt values; the authorize endpoint validates them and enforces ``none``, ``login`` and
+    ``consent``.
+    """
     response_type: str | None = None
+    """Must be "code" for authorization code flow."""
     client_id: str | None = None
+    """Client identifier issued to the client."""
     redirect_uri: str | None = None
+    """URI to redirect to after authorization."""
     state: str | None = None
+    """Opaque state value for CSRF protection."""
     scope: str | None = None
+    """Space-delimited list of requested scopes."""
     challenge: str | None = None
+    """PKCE code challenge (RFC 7636)."""
     challenge_method: str | None = None
+    """PKCE code challenge method ("S256" or "plain")."""
     nonce: str | None = None
+    """OIDC nonce (echoed into the id_token when ``openid`` is granted)."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, eq=False)
@@ -311,27 +372,44 @@ class DeviceAuthorization(Generic[_ClientT_co, _UserT_co]):
     """
 
     device_code: Secret
+    """The device verification code."""
     user_code: Secret
+    """The user verification code (displayed to the user)."""
     expires_at: datetime
+    """When the codes expire."""
     client: _ClientT_co
+    """The client that initiated the request."""
     interval: int
+    """The minimum polling interval in seconds."""
     scope: Scope | None = None
+    """The scope requested by the client."""
     authorized: bool = False
+    """Whether the user has authorized the request."""
     user: _UserT_co | None = None
+    """The user who authorized the request (set after authorization)."""
     denied: bool = False
+    """Whether the request was denied."""
     last_polled: datetime | None = None
+    """The last time the client polled for this code."""
 
 
 class TokenResponse(TypedDict):
     """The token endpoint's JSON response (RFC 6749 section 5.1)."""
 
     token_type: Literal["Bearer", "DPoP"]
+    """``DPoP`` for a token bound to a DPoP proof key (RFC 9449 §5), otherwise ``Bearer``."""
     access_token: str
+    """The access token issued by the authorization server."""
     issued_token_type: NotRequired[str]
+    """The type of the issued token, present on token exchange responses (RFC 8693 §2.2.1)."""
     expires_in: NotRequired[int]
+    """Token lifetime in seconds."""
     refresh_token: NotRequired[str]
+    """Refresh token for obtaining new access tokens."""
     scope: NotRequired[str]
+    """Space-delimited list of granted scopes."""
     id_token: NotRequired[str]
+    """OIDC ID Token, present when the ``openid`` scope was granted to a user."""
 
 
 class _ActorClaimJson(TypedDict):
@@ -351,55 +429,110 @@ class IntrospectionResponse(TypedDict, total=False):
     """
 
     active: Required[bool]
+    """Whether the token is currently active."""
     act: _ActorClaimJson
+    """The actor chain of a token issued by token exchange (RFC 8693 §4.1)."""
     cnf: _ConfirmationJson
+    """The key a DPoP-bound token is bound to (RFC 9449 §6.2)."""
     scope: str
+    """Space-delimited list of scopes associated with the token."""
     client_id: str
+    """Client identifier for the OAuth2 client that requested the token."""
     username: str
+    """Human-readable identifier for the resource owner."""
     token_type: str
+    """Type of the token (e.g., "Bearer")."""
     exp: int
+    """Token expiration time (Unix timestamp)."""
     iat: int
+    """Token issue time (Unix timestamp)."""
     nbf: int
+    """Token not-before time (Unix timestamp)."""
     sub: str
+    """Subject identifier — the resource owner. Absent for a machine token issued without a user
+    (client credentials): its ``client_id`` identifies the caller, and the missing ``sub`` marks
+    that no resource owner is behind the token.
+    """
     aud: str | list[str]
+    """Audience(s) the token is intended for."""
     iss: str
+    """Issuer of the token."""
     jti: str
+    """Unique token identifier."""
 
 
 class AuthorizationServerMetadata(TypedDict, total=False):
     """RFC 8414 authorization server metadata (``issuer`` is always present)."""
 
     issuer: Required[str]
+    """Authorization server's issuer identifier (URL)."""
     authorization_endpoint: str
+    """URL of the authorization endpoint."""
     token_endpoint: str
+    """URL of the token endpoint."""
     token_endpoint_auth_methods_supported: list[str]
+    """Supported client authentication methods at the token endpoint."""
     introspection_endpoint: str
+    """URL of the token introspection endpoint (RFC 7662). Named ``introspection_endpoint`` per the
+    RFC 8414 / IANA metadata registry.
+    """
     revocation_endpoint: str
+    """URL of the token revocation endpoint (RFC 7009)."""
     device_authorization_endpoint: str
+    """URL of the device authorization endpoint (RFC 8628)."""
     userinfo_endpoint: str
+    """URL of the OIDC userinfo endpoint (OpenID Connect Discovery)."""
     end_session_endpoint: str
+    """URL of the OIDC RP-initiated logout (end-session) endpoint."""
     code_challenge_methods_supported: list[str]
+    """Supported PKCE code challenge methods."""
     scopes_supported: list[str]
+    """Scopes supported by the authorization server."""
     claims_supported: list[str]
+    """Claim names the server can supply values for (OIDC Discovery §3)."""
     response_types_supported: list[str]
+    """Supported response types."""
     authorization_response_iss_parameter_supported: bool
+    """Whether every authorization response carries the ``iss`` parameter (RFC 9207 §3). A client
+    that sees ``True`` refuses a response without one.
+    """
     request_parameter_supported: bool
+    """Whether the authorization endpoint accepts a ``request`` object (OIDC Discovery §3). This
+    server advertises ``False`` and refuses one with ``request_not_supported``.
+    """
     request_uri_parameter_supported: bool
+    """Whether the authorization endpoint accepts ``request_uri`` (OIDC Discovery §3, where an
+    absent value means ``True``). This server advertises ``False`` and refuses one with
+    ``request_uri_not_supported``.
+    """
     grant_types_supported: list[str]
+    """Supported grant types."""
     jwks_uri: str
+    """URL of the JWKS document (OIDC Discovery / RFC 8414)."""
     id_token_signing_alg_values_supported: list[str]
+    """JWS algorithms supported for id_token signing (OIDC Discovery)."""
     dpop_signing_alg_values_supported: list[str]
+    """DPoP proof algorithms the server accepts (RFC 9449 §5.1)."""
     subject_types_supported: list[str]
+    """Subject identifier types supported (OIDC Discovery)."""
     prompt_values_supported: list[str]
+    """``prompt`` values the authorization endpoint honors (OIDC Prompt Create)."""
     acr_values_supported: list[str]
+    """Authentication context class references the server can achieve (OIDC Discovery)."""
 
 
 class DeviceAuthorizationResponse(TypedDict):
     """The device authorization endpoint's JSON response (RFC 8628 section 3.2)."""
 
     device_code: str
+    """Device verification code."""
     user_code: str
+    """User verification code to be displayed to the user."""
     verification_uri: str
+    """Verification URI the user should visit."""
     expires_in: int
+    """Lifetime in seconds of the device and user codes."""
     verification_uri_complete: NotRequired[str]
+    """Verification URI with user_code embedded (optional convenience)."""
     interval: NotRequired[int]
+    """Minimum polling interval in seconds."""

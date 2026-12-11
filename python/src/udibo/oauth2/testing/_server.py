@@ -64,10 +64,15 @@ class MemoryAuthorizationServerEndpoints(TypedDict, total=False):
     """
 
     token: str | None
+    """The token endpoint URL."""
     authorization: str | None
+    """The authorization endpoint URL."""
     revocation: str | None
+    """The revocation endpoint URL."""
     introspection: str | None
+    """The introspection endpoint URL."""
     device_authorization: str | None
+    """The device authorization endpoint URL."""
 
 
 _DEFAULT_PATHS: Final = {
@@ -88,10 +93,18 @@ class MemoryAuthorizationServerGrants:
     """
 
     authorization_code: bool = True
+    """Authorization code grant. Default ``True``. PKCE is required (OAuth 2.1) and this factory
+    exposes no opt-out: a hand-rolled authorize URL must carry ``code_challenge``, and the token
+    exchange the matching ``code_verifier``.
+    """
     client_credentials: bool = True
+    """Client credentials grant (M2M). Default ``True``."""
     refresh_token: bool = True
+    """Refresh token grant. Default ``True``."""
     password: bool = False
+    """Resource owner password credentials grant. Default ``False`` (legacy / discouraged)."""
     device_code: bool = True
+    """Device authorization grant (RFC 8628). Default ``True``."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -99,7 +112,9 @@ class MemoryAuthorizationServerUserSeed(Generic[UserT]):
     """A user to seed, with the plaintext password the password grant checks."""
 
     user: UserT
+    """The user record to seed into the memory user service."""
     password: str = field(repr=False)
+    """Plaintext password registered for the user; used by the password grant and login."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -124,12 +139,19 @@ class MemoryAuthorizationServerServices(Generic[ClientT, UserT]):
     """The in-memory services behind the harness, for seeding mid-test."""
 
     user_service: MemoryUserService[UserT]
+    """The users."""
     client_service: MemoryClientService[ClientT, UserT]
+    """The registered clients."""
     token_service: MemoryTokenStore[ClientT, UserT]
+    """The issued tokens."""
     token_policy: TokenPolicy[ClientT, UserT]
+    """Lifetimes and scope rules for issued tokens."""
     token_generator: TokenGenerator[ClientT, UserT]
+    """Mints access and refresh tokens."""
     authorization_code_service: MemoryAuthorizationCodeService[ClientT, UserT]
+    """The pending authorization codes."""
     device_authorization_service: MemoryDeviceAuthorizationService[ClientT, UserT]
+    """The pending device authorizations."""
 
 
 class MemoryAuthorizationServerHarness(Generic[ClientT, UserT]):

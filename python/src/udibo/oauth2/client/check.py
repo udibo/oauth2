@@ -27,7 +27,12 @@ class CheckResource:
     """The resource a permission check is about, such as an organization."""
 
     type: str
+    """The resource kind — ``organization``, or any application-defined type the endpoint's
+    authorization model recognizes. An unrecognized type is a 400 from the endpoint, never a
+    guess.
+    """
     id: str
+    """The resource's id, in the application's own identifier scheme."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +65,33 @@ async def check_permissions(
     Sends ``POST`` with the caller's bearer token and a JSON body of
     ``permissions`` (and ``resource`` when given). A redirect is refused, so
     the token never reaches another host.
+
+    Example:
+        >>> import asyncio, json
+        >>> from udibo.oauth2.client import CheckResource, check_permissions
+        >>> from udibo.oauth2.http import Request, Response
+        >>> from udibo.oauth2.transport import HttpLimits
+        >>> class Answer:  # stands in for the real endpoint
+        ...     async def send(self, request: Request, limits: HttpLimits, /) -> Response:
+        ...         body = {
+        ...             "subject": "user-1",
+        ...             "resource": {"type": "organization", "id": "org-1"},
+        ...             "results": {"posts:write": True},
+        ...         }
+        ...         return Response(
+        ...             status=200,
+        ...             headers=(("content-type", "application/json"),),
+        ...             body=json.dumps(body).encode(),
+        ...         )
+        >>> result = asyncio.run(check_permissions(
+        ...     "https://tenant.example.com/api/check",
+        ...     "access-token",
+        ...     ["posts:write"],
+        ...     resource=CheckResource(type="organization", id="org-1"),
+        ...     transport=Answer(),
+        ... ))
+        >>> result.results["posts:write"]
+        True
 
     Args:
         endpoint: The check endpoint's absolute URL.

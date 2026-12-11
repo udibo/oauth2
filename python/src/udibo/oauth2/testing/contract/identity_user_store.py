@@ -96,7 +96,9 @@ class IdentityUserStoreContract(Generic[U]):
     """
 
     legacy_credentials: ClassVar[bool] = False
+    """Whether the store keeps imported password hashes; ``False`` skips those cases."""
     unknown_user_id: ClassVar[str] = "unknown-identity-contract-user"
+    """An id the store accepts but does not hold."""
 
     async def make_store(self) -> IdentityUserStore[U]:
         """Return a fresh, empty store."""

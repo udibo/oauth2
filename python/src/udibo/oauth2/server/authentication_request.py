@@ -39,7 +39,12 @@ class AuthenticationOutcome:
     """How the user authenticated for this request."""
 
     authentication_context: AuthenticationContext | None = None
+    """The verified authentication event, when known."""
     reauthenticated: bool = False
+    """``True`` only when the user actively authenticated in response to this authorization request,
+    which is what ``prompt=login`` and ``max_age=0`` ask for. A session that merely exists, or
+    was refreshed, is not that.
+    """
 
 
 def _space_delimited(value: str | None) -> tuple[str, ...]:

@@ -53,8 +53,8 @@ watch the requests:
 
 ## Start your own app
 
-The package is not on PyPI yet; once it is, add it to your project with
-`uv add "udibo-oauth2[fastapi]"`. Until then, work inside this checkout.
+Add the package to your project with `uv add "udibo-oauth2[fastapi]"` (or
+`pip install "udibo-oauth2[fastapi]"`).
 
 Run a provider on your machine to develop against:
 

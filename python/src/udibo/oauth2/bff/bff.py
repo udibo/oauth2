@@ -641,6 +641,39 @@ class Bff:
       logoutUrl}`` for the browser, never a token.
     - ``POST /auth/backchannel``: the OpenID Connect Back-Channel Logout
       receiver, when ``backchannel_logout`` is set.
+
+    Example:
+        >>> import asyncio, json
+        >>> from udibo.oauth2.bff import Bff, MemoryAuthRequestStorageFactory, MemorySessionStore
+        >>> from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient
+        >>> from udibo.oauth2.http import Request
+        >>> from udibo.oauth2.server import generate_signing_key
+        >>> async def main() -> object:
+        ...     client = DirectClient(
+        ...         client_id="web-app",
+        ...         client_secret="secret",
+        ...         redirect_uri="https://app.example.com/auth/callback",
+        ...         endpoints=AuthorizationServerEndpoints(
+        ...             authorization="https://auth.example.com/authorize",
+        ...             token="https://auth.example.com/token",
+        ...         ),
+        ...         expected_issuer="https://auth.example.com",
+        ...         id_token_keys={"keys": [dict(generate_signing_key().public_jwk)]},
+        ...     )
+        ...     async with client:
+        ...         bff = Bff(
+        ...             client=client,
+        ...             session_store=MemorySessionStore(),
+        ...             auth_request_storage=MemoryAuthRequestStorageFactory(),
+        ...         )
+        ...         response = await bff.handle(
+        ...             Request(method="GET", url="https://app.example.com/auth/session")
+        ...         )
+        ...     assert response is not None
+        ...     return json.loads(response.body)["isAuthenticated"]
+        >>> asyncio.run(main())
+        False
+
     """
 
     __slots__ = (

@@ -196,63 +196,91 @@ class PasskeyRelyingPartyEntity(TypedDict):
     """``PublicKeyCredentialRpEntity``: the site, as registration options name it."""
 
     name: str
+    """The site's display name."""
     id: str
+    """The relying party id, a registrable domain."""
 
 
 class PasskeyUserEntity(TypedDict):
     """``PublicKeyCredentialUserEntityJSON``: the account, with ``id`` base64url-encoded."""
 
     id: str
+    """The base64url user handle."""
     name: str
+    """The account name, such as an email address."""
     displayName: str
+    """The name shown to the user."""
 
 
 class PasskeyCredentialParameter(TypedDict):
     """``PublicKeyCredentialParameters``: one signature algorithm offered, by COSE id."""
 
     alg: int
+    """The COSE algorithm id."""
     type: str
+    """Always ``public-key``."""
 
 
 class PasskeyCredentialDescriptor(TypedDict):
     """``PublicKeyCredentialDescriptorJSON``: a passkey to exclude or allow."""
 
     id: str
+    """The base64url credential id."""
     type: str
+    """Always ``public-key``."""
     transports: list[str]
+    """Transport hints stored with the passkey."""
 
 
 class PasskeyAuthenticatorSelection(TypedDict):
     """``AuthenticatorSelectionCriteria``: what kind of authenticator to use."""
 
     residentKey: str
+    """Whether a discoverable credential is ``required``, ``preferred`` or ``discouraged``."""
     requireResidentKey: bool
+    """Whether a discoverable credential is required (the Level 1 form of ``residentKey``)."""
     userVerification: str
+    """``required``, ``preferred`` or ``discouraged``."""
 
 
 class PasskeyRegistrationOptions(TypedDict):
     """``PublicKeyCredentialCreationOptionsJSON``: send it to the browser as JSON."""
 
     challenge: str
+    """The base64url challenge to sign."""
     rp: PasskeyRelyingPartyEntity
+    """The relying party."""
     user: PasskeyUserEntity
+    """The account the passkey is created for."""
     pubKeyCredParams: list[PasskeyCredentialParameter]
+    """The signature algorithms accepted, most preferred first."""
     timeout: int
+    """How long the browser waits, in milliseconds."""
     attestation: str
+    """The attestation conveyance preference; ``none``."""
     excludeCredentials: list[PasskeyCredentialDescriptor]
+    """The user's existing passkeys, so an authenticator does not register twice."""
     authenticatorSelection: PasskeyAuthenticatorSelection
+    """What kind of authenticator to use."""
     extensions: dict[str, object]
+    """Client extension inputs, such as ``credProps``."""
     hints: list[str]
+    """Hints for the browser's UI, such as ``client-device`` or ``hybrid``."""
 
 
 class PasskeyAuthenticationOptions(TypedDict):
     """``PublicKeyCredentialRequestOptionsJSON``: send it to the browser as JSON."""
 
     rpId: str
+    """The relying party id the passkey must belong to."""
     challenge: str
+    """The base64url challenge to sign."""
     allowCredentials: NotRequired[list[PasskeyCredentialDescriptor]]
+    """The user's passkeys, when signing in a known user; absent for a discoverable sign-in."""
     timeout: int
+    """How long the browser waits, in milliseconds."""
     userVerification: str
+    """``required``, ``preferred`` or ``discouraged``."""
 
 
 PasskeyRegistrationResponse: TypeAlias = Mapping[str, Any]
@@ -282,7 +310,9 @@ class PasskeyRegistered:
     """A stored passkey, and whether the authenticator verified the user."""
 
     passkey: Passkey
+    """The passkey as stored."""
     user_verified: bool
+    """Whether the authenticator verified the user (UV flag)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,6 +320,7 @@ class PasskeyRegistrationRefused:
     """A refused registration."""
 
     reason: PasskeyRegistrationFailureReason
+    """Why the registration was refused."""
 
 
 PasskeyRegistration: TypeAlias = PasskeyRegistered | PasskeyRegistrationRefused
@@ -318,6 +349,7 @@ class PasskeyRejected:
     """A refused sign-in."""
 
     reason: PasskeyVerifyFailureReason
+    """Why the sign-in was refused."""
 
 
 PasskeyVerification: TypeAlias = PasskeyVerified | PasskeyRejected
@@ -440,6 +472,28 @@ class PasskeyService:
     challenges; a per-user cap; sign-count clone detection; rate limiting;
     and ``passkey.*`` events. Verification is this library's own, on
     pyca/cryptography, as ``spec/passkeys.yaml`` describes.
+
+    Example:
+        >>> import asyncio
+        >>> from udibo.oauth2.identity.passkeys import (
+        ...     MemoryPasskeyChallengeStore,
+        ...     MemoryPasskeyStore,
+        ...     PasskeyRelyingParty,
+        ...     PasskeyService,
+        ...     PasskeyUser,
+        ... )
+        >>> passkeys = PasskeyService(
+        ...     store=MemoryPasskeyStore(), challenges=MemoryPasskeyChallengeStore()
+        ... )
+        >>> site = PasskeyRelyingParty(
+        ...     id="login.example.com", name="Example", origins=("https://login.example.com",)
+        ... )
+        >>> ceremony = asyncio.run(passkeys.start_registration(
+        ...     relying_party=site, user=PasskeyUser(id="user-1", name="ada@example.com")
+        ... ))
+        >>> ceremony.options["rp"]
+        {'name': 'Example', 'id': 'login.example.com'}
+
     """
 
     __slots__ = (

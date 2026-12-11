@@ -220,6 +220,7 @@ class CodeExchanged(Generic[_T_co]):
     """The store claimed the code and saved ``token``."""
 
     token: _T_co
+    """The token the store saved."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,6 +237,7 @@ class CodeRefused:
     """
 
     error: OAuth2Error
+    """The error to answer with; its status must be below 500."""
 
 
 CodeExchange = CodeExchanged[_T] | CodeClaimed | CodeRefused
@@ -341,6 +343,9 @@ class ResourcePolicyContext:
     """Where a resource decision is being made."""
 
     grant_type: str
+    """The grant asking: ``client_credentials`` at the token endpoint, or ``authorization_code`` at
+    the authorization endpoint. A custom grant may pass its own ``grant_type``.
+    """
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -348,7 +353,9 @@ class AccessTokenExtensions:
     """Bindings a grant adds to the access token it asks for."""
 
     actor: ActorClaim | None = None
+    """The RFC 8693 ``act`` claim of a token issued by token exchange."""
     confirmation: TokenConfirmation | None = None
+    """The RFC 9449 key binding of a DPoP-bound token, emitted as ``cnf``."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -356,12 +363,19 @@ class AccessTokenRequest(Generic[_ClientT_co, _UserT_co]):
     """What a token generator is asked to issue an access token for."""
 
     client: _ClientT_co
+    """The client the token is issued to."""
     user: _UserT_co | None = None
+    """The resource owner, absent for client credentials."""
     scope: Scope | None = None
+    """The granted scope."""
     authentication_context: AuthenticationContext | None = None
+    """The authentication event the token carries."""
     expires_at: datetime | None = None
+    """The expiry the grant stores for this token."""
     resource: str | None = None
+    """The RFC 8707 resource the token is bound to."""
     extensions: AccessTokenExtensions | None = None
+    """Further claims the token states, such as ``act`` and ``cnf``."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -369,8 +383,11 @@ class RefreshTokenRequest(Generic[_ClientT_co, _UserT_co]):
     """What a token generator is asked to issue a refresh token for."""
 
     client: _ClientT_co
+    """The client the token is issued to."""
     user: _UserT_co
+    """The resource owner."""
     scope: Scope | None = None
+    """The granted scope."""
 
 
 class TokenGenerator(Protocol[_ClientT_contra, _UserT_contra]):
@@ -399,6 +416,7 @@ class GrantScope:
     """Grant ``scope`` in place of the requested scope."""
 
     scope: Scope
+    """The scope to grant."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -500,6 +518,7 @@ class DeviceCodeKey:
     """Find a device authorization by its device code."""
 
     device_code: str
+    """The device code."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -507,6 +526,7 @@ class UserCodeKey:
     """Find a device authorization by its user code."""
 
     user_code: str
+    """The user code."""
 
 
 DeviceAuthorizationKey = DeviceCodeKey | UserCodeKey

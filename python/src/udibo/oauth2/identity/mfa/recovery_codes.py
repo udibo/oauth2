@@ -32,6 +32,7 @@ class RecoveryCodeMatch:
     """A recovery code that matched, and the position of its stored hash."""
 
     index: int
+    """The position of the matched code's stored hash."""
 
 
 def normalize_recovery_code(code: str) -> str:

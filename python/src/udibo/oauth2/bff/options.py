@@ -93,11 +93,19 @@ class BffPaths:
     """
 
     base_path: str = "/auth"
+    """The prefix every BFF route sits under; ``""`` places them anywhere."""
     login: str = "/auth/login"
+    """Starts a sign-in: redirects the browser to the authorization server."""
     callback: str = "/auth/callback"
+    """Receives the authorization response and finishes the sign-in. Register it as the client's
+    redirect URI.
+    """
     logout: str = "/auth/logout"
+    """Ends the session and redirects to the provider's end-session endpoint when it has one."""
     session: str = "/auth/session"
+    """Answers the signed-in user and session state as JSON."""
     backchannel: str = "/auth/backchannel"
+    """Receives OpenID Connect back-channel logout tokens from the provider."""
 
 
 BackchannelLogoutSubject = LogoutTokenSubject
@@ -148,7 +156,9 @@ class RotatedCookieGrace:
     """
 
     ttl: timedelta = timedelta(seconds=10)
+    """How long a replaced session cookie still leads to its successor."""
     max_entries: int = 1000
+    """The most replaced cookies remembered at once; the oldest is forgotten first."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -176,7 +186,11 @@ class SessionRead:
     """
 
     state: SessionState
+    """The request's session state."""
     set_cookie_headers: tuple[str, ...] = ()
+    """``Set-Cookie`` values to copy onto the response; reading can end an expired session and clear
+    its cookie.
+    """
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

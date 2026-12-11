@@ -49,7 +49,9 @@ class RedirectUriPatternViolation:
     """Why a wildcard redirect URI cannot be registered, with a fix in ``message``."""
 
     rule: RedirectUriPatternRule
+    """The rule that was violated."""
     message: str
+    """A message naming the rule and the reason it exists."""
 
 
 # A label no registry issues; a PSL hit on it catches `*.r.appspot.com` rules.

@@ -20,9 +20,6 @@ pip install udibo-oauth2
 udibo-oauth2 idp dev
 ```
 
-Until the package is on PyPI, run `uv run udibo-oauth2 idp dev` from
-`python/` in a checkout.
-
 With no config it listens on `http://127.0.0.1:9000` and prints what it
 seeded: the user `alice@example.com` (password `password`), the confidential
 client `dev-client` (secret `dev-secret`) and the public client

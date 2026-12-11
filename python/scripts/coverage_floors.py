@@ -9,7 +9,8 @@ Coverage counts statements and branches together, as ``coverage report``
 does. A package is a top-level subpackage of ``udibo.oauth2`` (``.`` for the
 modules beside ``__init__.py``), and ``identity`` splits into its own
 subpackages. Every package must have a floor, so a new one cannot go
-unchecked.
+unchecked. ``file`` is a floor every single source file must reach, so a
+package average cannot hide one file whose refusal paths never run.
 """
 
 from __future__ import annotations
@@ -31,6 +32,21 @@ def package_of(path: str) -> str:
     if parts[0] == "identity" and len(parts) > 2:  # identity/<subpackage>/<file>
         return f"identity/{parts[1]}"
     return parts[0]
+
+
+def file_percentages(report: dict[str, object]) -> dict[str, float]:
+    """Coverage of each source file, as a percentage."""
+    files = report["files"]
+    assert isinstance(files, dict)
+    result: dict[str, float] = {}
+    for path, data in files.items():
+        summary = data["summary"]
+        covered = summary["covered_lines"] + summary.get("covered_branches", 0)
+        total = summary["num_statements"] + summary.get("num_branches", 0)
+        if total:
+            name = path.replace("\\", "/").split(PREFIX, 1)[-1]
+            result[name] = 100 * covered / total
+    return result
 
 
 def percentages(report: dict[str, object]) -> tuple[dict[str, float], float]:
@@ -69,6 +85,12 @@ def main(argv: list[str]) -> int:
     print(f"{'total':20} {total:6.2f}%  floor {floors['total']}")
     if total < floors["total"]:
         failures.append(f"total is at {total:.2f}%, under its floor {floors['total']}%")
+    file_floor = floors["file"]
+    failures += [
+        f"{name} is at {percent:.2f}%, under the per-file floor {file_floor}%"
+        for name, percent in sorted(file_percentages(report).items())
+        if percent < file_floor
+    ]
     failures += [
         f"{name} has a floor but no coverage"
         for name in floors["packages"]

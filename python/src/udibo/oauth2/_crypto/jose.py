@@ -325,8 +325,11 @@ class SigningKey:
     """A private key the library signs with, and the public JWK it publishes."""
 
     kid: str
+    """Key id, stamped into JWS headers and the JWKS entry."""
     alg: SigningAlgorithm
+    """JWS algorithm the key signs with."""
     private_key: PrivateKey = field(repr=False)
+    """The private key used to sign."""
     public_jwk: Mapping[str, str] = field(init=False, compare=False)
     """The public JWK, derived from ``private_key``, ``kid`` and ``alg``."""
 

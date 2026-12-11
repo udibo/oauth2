@@ -503,12 +503,19 @@ class StoredSessionData(TypedDict):
     """
 
     tokens: StoredTokenBundle
+    """The session's token bundle."""
     created_at: str
+    """When the session was created, ISO 8601."""
     updated_at: str
+    """When the session was last written, ISO 8601."""
     refresh_token: NotRequired[str]
+    """The refresh token, exposed; absent when the provider issued none."""
     user: NotRequired[UserInfoClaims]
+    """The user's claims, when the session has them."""
     sid: NotRequired[str]
+    """The provider session id (``sid``) from the ID token, matched by back-channel logout."""
     sub: NotRequired[str]
+    """The ID token's subject, matched by back-channel logout even when ``user`` was replaced."""
 
 
 def stored_session_data(data: SessionData) -> StoredSessionData:

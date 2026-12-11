@@ -46,10 +46,15 @@ class PhcHash:
     """A parsed PHC string: ``$id[$v=version][$params][$salt[$hash]]``."""
 
     id: str
+    """Algorithm identifier, e.g. ``"argon2id"``, ``"scrypt"``, ``"pbkdf2-sha256"``."""
     params: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    """The comma-separated ``k=v`` parameter field, e.g. argon2's ``{ m, t, p }``."""
     version: float | None = None
+    """The ``v=`` version field, if present (e.g. argon2's ``19``)."""
     salt: bytes | None = None
+    """Decoded salt bytes, if a salt segment was present."""
     hash: bytes | None = None
+    """Decoded hash/checksum bytes, if a hash segment was present."""
 
 
 _JS_DECIMAL: Final = re.compile(
@@ -125,7 +130,9 @@ class PasswordHashParams:
     """How a password hash was made: its algorithm and work factor."""
 
     algorithm: str
+    """Algorithm identifier; ``IdentityService`` only mints ``PBKDF2_SHA256``."""
     iterations: int
+    """Iteration count the hash was derived with."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -133,8 +140,11 @@ class PasswordCredential:
     """A stored password hash. A credential without ``params`` is a legacy PBKDF2 hash."""
 
     hash: str = field(repr=False)
+    """Hex-encoded PBKDF2-SHA-256 digest."""
     salt: str = field(repr=False)
+    """Hex-encoded random salt."""
     params: PasswordHashParams | None = None
+    """Algorithm and work factor used; absent means the legacy default."""
 
 
 class PasswordHasher(Protocol):
