@@ -53,11 +53,14 @@ import functools
 from collections.abc import Callable
 from typing import Any, Final, Protocol, TypeVar, cast
 
-from flask import Blueprint, after_this_request, current_app, has_request_context
-from flask import Request as FlaskRequest
-from flask import Response as FlaskResponse
-from flask import request as current_request
-from werkzeug.exceptions import RequestEntityTooLarge
+try:
+    from flask import Blueprint, after_this_request, current_app, has_request_context
+    from flask import Request as FlaskRequest
+    from flask import Response as FlaskResponse
+    from flask import request as current_request
+    from werkzeug.exceptions import RequestEntityTooLarge
+except ImportError as _error:  # pragma: no cover - the test environment has the extra
+    raise ImportError("udibo.oauth2.flask needs Flask: install udibo-oauth2[flask]") from _error
 
 from udibo.oauth2._adapter import (
     authenticate_bff,

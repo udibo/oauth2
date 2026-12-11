@@ -23,6 +23,11 @@ The suites need ``pytest`` and ``pytest-asyncio`` (the ``testing`` extra).
 Race cases start concurrent tasks on one event loop.
 """
 
+from importlib.util import find_spec as _find_spec
+
+if _find_spec("pytest") is None:  # pragma: no cover - the test environment has the extra
+    raise ImportError("udibo.oauth2.testing.contract needs pytest: install udibo-oauth2[testing]")
+
 from udibo.oauth2.testing.contract._base import CONCURRENT_CALLERS
 from udibo.oauth2.testing.contract.auth_request_storage import AuthRequestStorageContract
 from udibo.oauth2.testing.contract.authorization_code import (

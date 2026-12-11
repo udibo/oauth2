@@ -52,11 +52,14 @@ from http.cookies import Morsel
 from inspect import iscoroutinefunction
 from typing import Any, Final, Protocol, TypeVar, cast
 
-from asgiref.sync import async_to_sync
-from django.core.handlers.asgi import ASGIRequest
-from django.http import HttpRequest, HttpResponse, HttpResponseBase
-from django.urls import URLPattern, path
-from django.views.decorators.csrf import csrf_exempt
+try:
+    from asgiref.sync import async_to_sync
+    from django.core.handlers.asgi import ASGIRequest
+    from django.http import HttpRequest, HttpResponse, HttpResponseBase
+    from django.urls import URLPattern, path
+    from django.views.decorators.csrf import csrf_exempt
+except ImportError as _error:  # pragma: no cover - the test environment has the extra
+    raise ImportError("udibo.oauth2.django needs Django: install udibo-oauth2[django]") from _error
 
 from udibo.oauth2._adapter import (
     authenticate_bff,
