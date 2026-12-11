@@ -74,13 +74,23 @@ class OtpRecord:
     """
 
     id: str
+    """Opaque unique id (the store's key for attempt/consume updates)."""
     email: str
+    """The email the code was issued to, case-folded by the service."""
     purpose: str
+    """What the code authorizes (e.g. ``"signin"``)."""
     code_hash: str = field(repr=False)
+    """Hash of the raw code (opaque to the store; the service computes it)."""
     expires_at: datetime
+    """Expiry."""
     attempts: int
+    """Verification attempts recorded so far — every checked attempt, counted before the code is
+    compared, not only the wrong ones.
+    """
     max_attempts: int
+    """Attempt budget; a wrong code on the attempt that reaches it invalidates the code."""
     created_at: datetime
+    """Created."""
 
 
 class OtpStore(Protocol):

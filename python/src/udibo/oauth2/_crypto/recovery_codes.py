@@ -32,7 +32,13 @@ class GeneratedRecoveryCodes:
     """New codes to show the user once, and the hashes to store."""
 
     codes: tuple[Secret, ...]
+    """The plaintext codes, e.g. ``"4Q7MB2XW-9ZHT3KVR"``. Show them to the user exactly once; they
+    are not recoverable afterwards. Call ``expose()`` on each for its text.
+    """
     hashes: tuple[str, ...]
+    """The hash of each code, index-aligned with ``codes`` — persist these (see
+    ``hash_recovery_code``).
+    """
 
 
 def generate_recovery_codes(count: int = DEFAULT_COUNT) -> GeneratedRecoveryCodes:

@@ -50,6 +50,7 @@ class TotpMatch:
     """A code that matched, and the time step it matched, for the replay guard."""
 
     step: int
+    """The time step the code matched, for the replay guard."""
 
 
 def decode_totp_secret(base32: str) -> bytes:

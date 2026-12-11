@@ -557,6 +557,7 @@ class TenantContract:
     """
 
     pytestmark: ClassVar = [pytest.mark.asyncio]
+    """Runs every case under pytest-asyncio."""
 
     async def make_fixture(self) -> TenantContractFixture:
         """Return the tenant under test."""

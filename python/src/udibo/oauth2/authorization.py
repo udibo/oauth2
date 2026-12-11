@@ -72,7 +72,9 @@ class OrganizationMatch:
     """
 
     id: str | None = None
+    """The organization's id; give this or ``slug``, not both."""
     slug: str | None = None
+    """The organization's slug; give this or ``id``, not both."""
 
     def __post_init__(self) -> None:
         """Check that exactly one string names the organization."""
@@ -90,6 +92,7 @@ class OrganizationRequirement:
     """
 
     organization: OrganizationMatch | None = None
+    """The organization the request must act in; ``None`` accepts any active organization."""
 
     def __post_init__(self) -> None:
         """Check the match's type."""

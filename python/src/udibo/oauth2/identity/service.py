@@ -278,9 +278,13 @@ class IdentityTtl:
     """
 
     password_reset: timedelta = timedelta(hours=1)
+    """How long a password reset link lives."""
     email_verification: timedelta = timedelta(hours=24)
+    """How long an email verification link lives."""
     account_unlock: timedelta = timedelta(hours=1)
+    """How long an account unlock link lives."""
     sign_in_link: timedelta = timedelta(minutes=15)
+    """How long a sign-in link lives."""
 
     def __post_init__(self) -> None:
         """Check the lifetimes."""
@@ -378,6 +382,7 @@ class SignInCodeVerified:
     """An accepted sign-in code, and the user to sign in."""
 
     user_id: str
+    """The id of the user to sign in."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -385,6 +390,7 @@ class AccountUnlocked:
     """An unlocked account."""
 
     user_id: str
+    """The unlocked user's id."""
 
 
 class UnlockAccountRefusal(enum.StrEnum):

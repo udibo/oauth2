@@ -14,6 +14,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy src tests conformance examples && uv run pyright
 uv run pytest --cov --contract-coverage
 uv run coverage json -o coverage.json && uv run python scripts/coverage_floors.py coverage.json
+uv run python scripts/doc_check.py && uv run python scripts/doc_lint.py
 node scripts/export-map.ts --check   # regenerate without --check
 bash scripts/check-consumer.sh
 ```
@@ -21,6 +22,7 @@ bash scripts/check-consumer.sh
 ## Rules
 
 - `coverage-floors.json` holds a floor per package, one for the total and one (`file`) every source file must reach; raise a floor when coverage rises, never lower one to pass.
+- Every field of an exported class carries an attribute docstring (or an `Attributes:` entry); `scripts/doc_lint.py` and `tests/test_doc_lint.py` refuse one without.
 - `skills/udibo-oauth2-python/SKILL.md` is the agent skill. Its `version`, `targets` and install pin move with `pyproject.toml`'s version (`tests/test_docs.py` checks them and its links).
 - `exclude-newer = "3 days"` is the release-age rule every language follows. Never lower it. The one exemption, which the owner approved, is `udibo-http-error` (same owner); never exempt another package.
 - Every file in `../conformance/vectors/` and `../spec/` is replayed by a test or listed as pending in `VECTORS.md`; remove a file from the pending list in the same change that replays it.

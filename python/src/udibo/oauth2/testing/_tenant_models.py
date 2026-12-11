@@ -129,6 +129,7 @@ class FakeTenantClient(Client):
         GrantType.AUTHORIZATION_CODE,
         GrantType.REFRESH_TOKEN,
     )
+    """The grant types the application may use."""
     access_token_format: AccessTokenFormat = AccessTokenFormat.OPAQUE
     secret: str | None = field(default=None, repr=False)
     scopes: tuple[str, ...] | None = None
@@ -205,7 +206,9 @@ class FakeTenantSubject:
     """Who a resource grant is for: a user, or an organization whose every member it admits."""
 
     type: Literal["user", "organization"]
+    """``user`` or ``organization``."""
     id: str
+    """The user's or organization's id."""
 
     def __post_init__(self) -> None:
         """Refuse a subject type other than ``user`` or ``organization``."""
@@ -218,7 +221,9 @@ class FakeTenantResource:
     """One resource instance: a registered type, and your id for the instance."""
 
     type: str
+    """The registered resource type."""
     id: str
+    """Your id for the instance."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

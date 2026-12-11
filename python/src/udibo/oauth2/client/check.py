@@ -27,7 +27,12 @@ class CheckResource:
     """The resource a permission check is about, such as an organization."""
 
     type: str
+    """The resource kind — ``organization``, or any application-defined type the endpoint's
+    authorization model recognizes. An unrecognized type is a 400 from the endpoint, never a
+    guess.
+    """
     id: str
+    """The resource's id, in the application's own identifier scheme."""
 
 
 @dataclass(frozen=True, slots=True)

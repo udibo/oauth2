@@ -122,9 +122,13 @@ class Request(_HeaderAccess):
     """
 
     method: str
+    """The HTTP method, upper case."""
     url: str
+    """The absolute request URL."""
     headers: Headers = ()
+    """The headers as ``(name, value)`` pairs, names lower-cased."""
     body: bytes = field(default=b"", repr=False)
+    """The whole request body."""
     extensions: Mapping[str, Any] = field(default_factory=dict[str, Any], repr=False, compare=False)
     """What the server adapter passes along, unread by this package.
 
@@ -162,8 +166,11 @@ class Response(_HeaderAccess):
     """
 
     status: int
+    """The HTTP status code."""
     headers: Headers = ()
+    """The headers as ``(name, value)`` pairs, names lower-cased."""
     body: bytes = field(default=b"", repr=False)
+    """The whole response body."""
 
     def __post_init__(self) -> None:
         """Check the status and normalize the headers and body.

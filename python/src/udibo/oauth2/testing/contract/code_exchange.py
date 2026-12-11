@@ -66,9 +66,13 @@ class CodeExchangeServices(Generic[ClientT, UserT]):
     """The services one handle on the store provides."""
 
     user_service: UserService[UserT]
+    """The users the store resolves through."""
     client_service: ClientService[ClientT, UserT]
+    """The clients the store resolves through."""
     authorization_code_service: AuthorizationCodeService[ClientT, UserT]
+    """The code store under test."""
     token_store: AuthorizationCodeTokenStore[ClientT, UserT]
+    """The token store under test."""
 
 
 class _Unpersistable:
@@ -111,11 +115,19 @@ class CodeExchangeContract(ModelFactory[ClientT, UserT]):
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
     exchange_awaits_barrier: ClassVar[bool] = True
+    """``True`` when the store awaits the barrier between claim and insert; only a store that never
+    awaits there sets ``False``.
+    """
     blocked_after: ClassVar[float] = 0.1
     """Seconds a held case waits for a racing call to block before it releases the hold."""
     revoke_code_checks_verifier: ClassVar[bool] = True
+    """Whether ``revoke_code`` checks the verifier; leave ``True``, as ``False`` skips those cases.
+    """
     supported_resource: ClassVar[str | None] = None
+    """A resource the store keeps; ``None`` skips the resource cases."""
 
     async def make_services(
         self, barriers: CodeExchangeBarriers

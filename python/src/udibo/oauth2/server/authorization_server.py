@@ -222,14 +222,20 @@ class AuthorizationServerGrants(Generic[ClientT, UserT]):
     """
 
     authorization_code: AuthorizationCodeGrant[ClientT, UserT] | None = None
+    """Serves ``authorization_code``."""
     device_code: Grant[ClientT, Any] | None = None
     """A ``DeviceAuthorizationGrant``, or a grant that is also a ``DeviceAuthorizationInitiator``
     (checked when the server is built)."""
     refresh_token: Grant[ClientT, Any] | None = None
+    """Serves ``refresh_token``, usually a ``RefreshTokenGrant``."""
     client_credentials: Grant[ClientT, Any] | None = None
+    """Serves ``client_credentials``."""
     password: Grant[ClientT, Any] | None = None
+    """Serves ``password``."""
     token_exchange: Grant[ClientT, Any] | None = None
+    """Serves token exchange (RFC 8693)."""
     extra: tuple[Grant[ClientT, Any], ...] = ()
+    """Extension grants, each with a grant type of its own."""
 
     def __post_init__(self) -> None:
         """Copy ``extra`` to a tuple."""
@@ -244,18 +250,31 @@ class AuthorizationServerContext(Generic[ClientT, UserT]):
     """
 
     services: AuthorizationServerServices[ClientT, UserT]
+    """The services the request runs against."""
     issuer: str | None = None
+    """The issuer identifier; ``None`` uses the server's own."""
     scopes_supported: tuple[str, ...] | None = None
+    """Scopes advertised in metadata; ``None`` uses the server's own."""
     claims_supported: tuple[str, ...] | None = None
+    """Claims advertised in metadata; ``None`` uses the server's own."""
     authorization_endpoint: str | None = None
+    """The authorization endpoint URL."""
     token_endpoint: str | None = None
+    """The token endpoint URL."""
     revocation_endpoint: str | None = None
+    """The revocation endpoint URL (RFC 7009)."""
     introspection_endpoint: str | None = None
+    """The introspection endpoint URL (RFC 7662)."""
     device_authorization_endpoint: str | None = None
+    """The device authorization endpoint URL (RFC 8628)."""
     verification_uri: str | None = None
+    """Where the user enters a device's user code (RFC 8628)."""
     jwks_endpoint: str | None = None
+    """The JWKS URL."""
     userinfo_endpoint: str | None = None
+    """The OpenID Connect UserInfo endpoint URL."""
     end_session_endpoint: str | None = None
+    """The OpenID Connect end-session endpoint URL."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -263,13 +282,21 @@ class ResolvedEndpoints:
     """The absolute URL of each endpoint for a request, where one is known."""
 
     authorization: str | None = None
+    """Authorization endpoint URL, if resolved."""
     token: str | None = None
+    """Token endpoint URL, if resolved."""
     revocation: str | None = None
+    """Token revocation endpoint URL, if resolved."""
     introspection: str | None = None
+    """Token introspection endpoint URL, if resolved."""
     device_authorization: str | None = None
+    """Device authorization endpoint URL, if resolved."""
     jwks: str | None = None
+    """JWKS endpoint URL, if resolved."""
     userinfo: str | None = None
+    """OIDC UserInfo endpoint URL, if resolved."""
     end_session: str | None = None
+    """OIDC RP-Initiated Logout end-session endpoint URL, if resolved."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -277,9 +304,13 @@ class RotatedOutRevocationEvent(Generic[ClientT, UserT]):
     """A rotated-out refresh token presented for revocation revoked its family."""
 
     family_id: str
+    """The rotation family the presented token belonged to."""
     client: ClientT
+    """The client the presented token was issued to, which authenticated."""
     user: UserT | None
+    """The user the presented token was issued for, if any."""
     family_revoked: bool
+    """Whether ``TokenStore.revoke_family`` revoked anything."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -287,8 +318,11 @@ class AuthorizeAuthenticationRequest(AuthenticationRequest, Generic[ClientT]):
     """What an authorization request asks of the user's sign-in, and for whom."""
 
     client: ClientT
+    """The client asking."""
     redirect_uri: str
+    """The redirect URI the response goes to."""
     requested_scope: Scope | None = None
+    """The scope the client asked for, ``None`` when it asked for none."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -318,7 +352,9 @@ class ConsentDecision:
     """The user's consent: approved or not, and the scope they approved."""
 
     approved: bool
+    """Whether the user approved."""
     scope: Scope | None = None
+    """The scope the user approved; ``None`` keeps the requested scope."""
 
 
 _UserT_contra = TypeVar("_UserT_contra", bound=User, contravariant=True, default=User)

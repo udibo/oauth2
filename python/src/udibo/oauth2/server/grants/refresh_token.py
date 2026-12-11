@@ -77,6 +77,7 @@ class RefreshTokenGrant(Generic[ClientT, UserT]):
     """
 
     allow_refresh_token: Final = True
+    """Always ``True``: each rotation issues a new refresh token."""
 
     __slots__ = (
         "_on_token_reuse",

@@ -68,7 +68,9 @@ class DiscoveryCacheContract:
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the cache reads."""
     coalesces_loads: ClassVar[bool] = True
+    """Whether overlapping callers share one load; ``False`` skips the overlap cases."""
 
     async def make_cache(self) -> DiscoveryCache:
         """Return a fresh, empty cache."""

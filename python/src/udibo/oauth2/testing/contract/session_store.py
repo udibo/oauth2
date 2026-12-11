@@ -139,7 +139,11 @@ class SessionStoreContract:
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock that stamps the sessions the suite writes."""
     destroy_clears_read: ClassVar[bool] = True
+    """``False`` for a stateless store that cannot tell a destroyed session from one that never
+    existed.
+    """
 
     async def make_store(self) -> SessionStore:
         """Return a fresh, empty store."""

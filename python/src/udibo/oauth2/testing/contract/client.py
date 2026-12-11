@@ -18,7 +18,9 @@ class ClientServices(Generic[ClientT, UserT]):
     """A fresh user service and the client service that resolves users through it."""
 
     user_service: UserService[UserT]
+    """The users."""
     client_service: ClientService[ClientT, UserT]
+    """The client service under test."""
 
 
 @contract_suite

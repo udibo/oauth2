@@ -42,7 +42,9 @@ class RateLimitWindow:
     """A key's hit count in its current window, and when that window ends."""
 
     count: int
+    """Hits counted in the current window, this one included."""
     reset_at: datetime
+    """When the window ends."""
 
 
 class RateLimitStore(Protocol):

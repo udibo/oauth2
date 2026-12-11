@@ -70,8 +70,15 @@ class AuthRequestStorageContract:
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
     atomic_take: ClassVar[bool] = True
+    """``True`` unless ``take`` cannot be atomic; ``False`` skips the race cases and names the gap.
+    """
     clear_scope: ClassVar[Literal["all", "scoped"]] = "all"
+    """``"all"`` when ``clear`` removes every record, ``"scoped"`` when it removes only expired
+    ones.
+    """
 
     async def make_store(self) -> AuthRequestStorage:
         """Return a fresh, empty store."""

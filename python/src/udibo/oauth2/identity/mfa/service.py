@@ -172,6 +172,7 @@ class MfaRejected:
     """A refused second factor, and why."""
 
     reason: MfaVerifyFailureReason
+    """Why the second factor was refused."""
 
 
 MfaVerification: TypeAlias = MfaVerified | MfaRejected

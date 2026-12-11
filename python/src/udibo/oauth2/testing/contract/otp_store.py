@@ -36,7 +36,10 @@ class OtpStoreContract:
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
     one_active_code: ClassVar[bool] = False
+    """Whether the store keeps one code per email and purpose, replacing it on each send."""
 
     async def make_store(self) -> OtpStore:
         """Return a fresh, empty store."""

@@ -31,17 +31,35 @@ class Passkey:
     """
 
     credential_id: str
+    """The credential id, base64url. Chosen by the registering client, not by the server, so it must
+    be unique across every row ``PasskeyStore.find_passkey`` can return.
+    """
     user_id: str
+    """The account this passkey signs in to."""
     rp_id: str
+    """The RP ID the passkey was created under; it can be used only there."""
     public_key: bytes
+    """The COSE-encoded public key."""
     sign_count: int
+    """The last signature counter seen. Synced passkeys always report ``0``."""
     transports: tuple[str, ...]
+    """Transport hints the browser reported (``internal``, ``hybrid``, ``usb``, …)."""
     aaguid: str
+    """The authenticator model id the authenticator *claims*. Unattested, so treat it as a display
+    hint only — never as a security decision.
+    """
     multi_device: bool
+    """Whether the passkey may be synced between devices (the backup-eligible flag). ``False`` means
+    it is bound to one device or security key.
+    """
     backed_up: bool
+    """Whether the passkey was synced or backed up when last seen."""
     name: str
+    """A label the person can recognize and change."""
     created_at: datetime
+    """When it was registered."""
     last_used_at: datetime | None = None
+    """When it last signed in, or ``None`` when never."""
 
     def __post_init__(self) -> None:
         """Copy a mutable key or transport list, so the passkey cannot change after the fact."""
@@ -62,9 +80,13 @@ class PasskeyUse:
     """A verified sign-in with a passkey, recorded against the count it was verified at."""
 
     previous_sign_count: int
+    """The sign count read before verification — the compare-and-set guard."""
     sign_count: int
+    """The sign count the authenticator just reported."""
     backed_up: bool
+    """The backup state the authenticator just reported."""
     used_at: datetime
+    """When the passkey was used."""
 
 
 class PasskeyStore(Protocol):
@@ -178,10 +200,17 @@ class PasskeyChallenge:
     """A challenge issued for one ceremony, redeemable once before ``expires_at``."""
 
     challenge: str
+    """The base64url challenge the browser must sign."""
     ceremony: PasskeyCeremonyKind
+    """Which ceremony issued it; a challenge never crosses ceremonies."""
     rp_id: str
+    """The RP ID the ceremony runs under."""
     expires_at: datetime
+    """When the challenge is refused."""
     user_id: str | None = None
+    """The user the ceremony is bound to: always set for registration, set for authentication only
+    when the user was already identified (a second factor or a re-authentication).
+    """
 
 
 class PasskeyChallengeStore(Protocol):
