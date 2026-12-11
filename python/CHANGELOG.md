@@ -4,7 +4,10 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.2.0 (2026-12-11)
+
+Breaking: the loopback redirect URI rule and the DPoP-bound token refusal
+below may refuse requests 0.1.0 accepted.
 
 - Back-channel logout matches the ID token's `sub`, now kept as
   `SessionData.sub`, instead of the user `resolve_user` returned, and a
@@ -17,6 +20,13 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 - `ResourceServer` without `dpop` now refuses a DPoP-bound token (one with
   `cnf.jkt`) presented as `Bearer`, as it already did with `dpop`; pass
   `accept_bound_tokens_as_bearer=True` to accept it (#1020).
+- A redirect URI registered as a loopback IP literal, such as
+  `http://127.0.0.1/callback`, matches only as written: the scheme, host and
+  everything after the authority must be the registered text, and only the
+  port may differ (1 to 65535, no leading zeros). Other spellings of the
+  address, user information or a trailing dot no longer match (#1064).
+- A BFF cookie value that is a lone `"` is malformed and skipped, so a later
+  cookie of the same name wins (#1065).
 
 ## 0.1.0 (2026-12-10)
 
