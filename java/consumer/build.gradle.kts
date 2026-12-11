@@ -7,9 +7,14 @@ repositories {
     mavenCentral()
 }
 
+// The version java/gradle.properties names, which the staged artifacts carry.
+val oauth2Version: String =
+    providers.gradleProperty("oauth2Version").orNull
+        ?: Regex("(?m)^version=(\\S+)").find(file("../gradle.properties").readText())!!.groupValues[1]
+
 dependencies {
     // The BOM sets the version, as an application would use it.
-    implementation(platform("com.udibo:udibo-oauth2-bom:" + providers.gradleProperty("oauth2Version").getOrElse("0.1.0-SNAPSHOT")))
+    implementation(platform("com.udibo:udibo-oauth2-bom:$oauth2Version"))
     implementation("com.udibo:udibo-oauth2")
 }
 

@@ -375,7 +375,8 @@ describe("every workflow", () => {
     expect(environments.sort()).toEqual([
       "ci-cd.yml: release → release",
       "go.yml: release → release",
-      "java-release.yml: release → maven-central",
+      "java-release.yml: publish → maven-central",
+      "java-release.yml: version → release",
       "python-release.yml: publish → pypi",
       "python-release.yml: version → release",
       "rust-release.yml: release → crates-io",

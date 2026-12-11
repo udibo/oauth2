@@ -88,6 +88,10 @@ jobs:
           java-version: '25'
       - name: Refuse locked versions younger than three days
         run: java scripts/ReleaseAge.java . */
+      - name: Test the release planner
+        run: |
+          javac -Xlint:all -Werror -d build/scripts scripts/Release.java scripts/ReleaseTest.java
+          java -cp build/scripts ReleaseTest
       - name: List the lockfiles
         id: lockfiles
         run: echo "args=$(ls *.lockfile */gradle.lockfile | sed 's|^|--lockfile=gradle.lockfile:java/|' | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
