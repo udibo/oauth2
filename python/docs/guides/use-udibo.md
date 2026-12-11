@@ -34,6 +34,42 @@ tenant's issuer, your client ID and secret, and your callback URL. The BFF
 reads the tenant's endpoints from its discovery document, so the issuer is the
 only URL you configure.
 
+<!-- sample: sign-in -->
+```python no_run
+import os
+
+from fastapi import FastAPI
+
+from udibo.oauth2.bff import (
+    Bff,
+    EncryptedCookieAuthRequestStorage,
+    EncryptedCookieSessionStore,
+)
+from udibo.oauth2.client import DirectClient
+
+client_id = os.environ["AUTH_CLIENT_ID"]
+cookie_secret = os.environ["AUTH_COOKIE_SECRET"]
+client = DirectClient(
+    issuer=os.environ["AUTH_ISSUER"],
+    client_id=client_id,
+    client_secret=os.environ["AUTH_CLIENT_SECRET"],
+    redirect_uri=os.environ["AUTH_CALLBACK_URL"],
+    scope=os.environ["AUTH_SCOPES"],
+)
+bff = Bff(
+    client=client,
+    session_store=EncryptedCookieSessionStore(secret=cookie_secret, key_context=client_id),
+    auth_request_storage=EncryptedCookieAuthRequestStorage(
+        secret=cookie_secret, key_context=client_id
+    ),
+)
+
+app = bff.asgi(FastAPI())
+```
+
+`bff.asgi` serves `/auth/login`, `/auth/callback`, `/auth/logout` and
+`/auth/session` in front of your FastAPI app.
+
 ## Protect your API
 
 Check the tokens the tenant issues as in [Protect an API](protect-an-api.md):

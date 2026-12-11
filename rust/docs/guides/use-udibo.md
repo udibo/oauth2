@@ -34,6 +34,40 @@ tenant's issuer, your client ID and secret, and your callback URL. The BFF
 reads the tenant's endpoints from its discovery document, so the issuer is the
 only URL you configure.
 
+<!-- sample: sign-in -->
+```rust,no_run
+# use std::sync::Arc;
+# use axum::Router;
+# use udibo_oauth2::bff::{Bff, EncryptedCookieAuthRequestStorage, SessionStore};
+# use udibo_oauth2::client::{DirectClient, DirectClientOptions};
+# use udibo_oauth2::transport::ReqwestHttpClient;
+# use udibo_oauth2_axum::bff::{BffRoutes, tokio_spawn};
+# fn required(name: &str) -> Result<String, String> {
+#     std::env::var(name).map_err(|_| format!("missing {name}"))
+# }
+# fn app(sessions: Arc<dyn SessionStore>) -> Result<Router, Box<dyn std::error::Error>> {
+let client = DirectClient::new(
+    DirectClientOptions::new(required("AUTH_CLIENT_ID")?, Arc::new(ReqwestHttpClient::new()?))
+        .with_issuer(required("AUTH_ISSUER")?)
+        .with_client_secret(required("AUTH_CLIENT_SECRET")?)
+        .with_redirect_uri(required("AUTH_CALLBACK_URL")?),
+)?;
+let pending = EncryptedCookieAuthRequestStorage::builder(required("AUTH_REQUEST_SECRET")?)
+    .build()?;
+let bff = Bff::builder(Arc::new(client), sessions, Arc::new(pending))
+    .spawn(tokio_spawn())
+    .scope(required("AUTH_SCOPES")?)
+    .default_return_to("/")
+    .build()?;
+
+let app = BffRoutes::new(bff).mount(Router::new());
+# Ok(app)
+# }
+```
+
+`sessions` is a persistent `SessionStore` your app provides. `BffRoutes`
+mounts `/auth/login`, `/auth/callback`, `/auth/logout` and `/auth/session`.
+
 ## Protect your API
 
 Check the tokens the tenant issues as in [Protect an API](protect-an-api.md):
