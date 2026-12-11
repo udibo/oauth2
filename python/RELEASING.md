@@ -1,9 +1,9 @@
 # Releasing the Python packages
 
-Nothing here runs without the owner. No one publishes to PyPI, reserves a
-name or pushes a `python/v*` tag until the owner asks for it. Both release
-workflows stay off until the repository variable `PYTHON_RELEASE_ENABLED` is
-`"true"`.
+The first releases of both packages were tagged by the owner. Since then
+`udibo-oauth2` releases itself from `main` (see "Later releases"). No one
+publishes by hand or reserves a name. Both release workflows stay off until
+the repository variable `PYTHON_RELEASE_ENABLED` is `"true"`.
 
 `udibo-oauth2` depends on `udibo-http-error>=0.1.0,<0.2`, so
 `udibo-http-error` is released first.
@@ -78,7 +78,26 @@ release workflow runs the tests again and the clean-consumer install:
    start `udibo-oauth2 idp dev`, and fetch its
    `/.well-known/openid-configuration` through a `DirectClient`.
 
-Later releases bump the version in `pyproject.toml` and in the agent skill
-(`skills/udibo-oauth2-python/SKILL.md`), and add a dated `CHANGELOG.md`
-section, in the same PR, then tag. A `feat(python)` or `fix(python)` commit never
-releases the TypeScript package.
+## Later releases (automatic)
+
+The owner chose automatic releases, as TypeScript, Rust and Go have. Once
+Python CI passes on a push to `main`, `.github/workflows/python-release.yml`
+runs `scripts/release.py`:
+
+- Only commits since the last `python/vX.Y.Z` tag that change a file the
+  distribution ships (`src/`, `pyproject.toml`, `README.md`, `LICENSE`)
+  count. `feat` is a minor release; `fix`, `perf`, `revert` and
+  `chore(deps)`/`build(deps)` a patch; a breaking change (`!` or
+  `BREAKING CHANGE:`) a minor before 1.0 and a major after.
+- It bumps `pyproject.toml`, `uv.lock` and the agent skill, adds a
+  `CHANGELOG.md` section listing the commits, commits
+  `chore(release): python/vX.Y.Z [skip ci]` to `main`, tags it and creates
+  the GitHub release. It then starts the workflow on the tag, which tests,
+  builds and publishes to PyPI with attestations.
+- To write the notes by hand, bump `pyproject.toml` and the skill and add the
+  `CHANGELOG.md` section in a pull request; when it merges, that version is
+  tagged and published as it is.
+- A tag that never reached PyPI is published by the next run.
+
+A `feat(python)` or `fix(python)` commit never releases the TypeScript
+package.
