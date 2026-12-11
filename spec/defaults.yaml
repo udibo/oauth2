@@ -61,6 +61,14 @@ defaults:
     value: 30
     unit: seconds
     description: Leeway a JWT access token reader applies to the exp and nbf claims.
+  - name: request_timeout
+    value: 10
+    unit: seconds
+    description: Time a client allows one call to an authorization server (discovery, token, introspection, revocation, device authorization) before failing it as temporarily_unavailable.
+  - name: jwks_fetch_timeout
+    value: 5
+    unit: seconds
+    description: Time a JWT access token reader allows one JWKS fetch before failing it.
   - name: id_token_clock_tolerance
     value: 120
     unit: seconds
