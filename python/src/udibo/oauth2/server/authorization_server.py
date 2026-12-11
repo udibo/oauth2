@@ -555,6 +555,37 @@ class AuthorizationServer(Generic[ClientT, UserT]):
     ``resolve`` to pick them per request; giving both is refused. Its
     ``handle_*`` methods take a :class:`~udibo.oauth2.http.Request` and return
     a :class:`~udibo.oauth2.http.Response`; an adapter routes requests to them.
+
+    Example:
+        >>> import asyncio, json
+        >>> from udibo.oauth2 import Client, User
+        >>> from udibo.oauth2.http import Request
+        >>> from udibo.oauth2.server import (
+        ...     AuthorizationServer, AuthorizationServerGrants, AuthorizationServerServices,
+        ...     ClientCredentialsGrant, default_token_policy, opaque_token_generator,
+        ... )
+        >>> from udibo.oauth2.testing import (
+        ...     MemoryClientService, MemoryTokenStore, MemoryUserService,
+        ... )
+        >>> users = MemoryUserService[User]()
+        >>> clients = MemoryClientService[Client, User](user_service=users)
+        >>> server = AuthorizationServer[Client, User](
+        ...     issuer="https://auth.example.com",
+        ...     services=AuthorizationServerServices(
+        ...         client_service=clients,
+        ...         token_service=MemoryTokenStore(client_service=clients, user_service=users),
+        ...         token_policy=default_token_policy(),
+        ...         token_generator=opaque_token_generator(),
+        ...     ),
+        ...     grants=AuthorizationServerGrants(client_credentials=ClientCredentialsGrant()),
+        ... )
+        >>> metadata_url = "https://auth.example.com/.well-known/oauth-authorization-server"
+        >>> response = asyncio.run(
+        ...     server.handle_metadata_request(Request(method="GET", url=metadata_url))
+        ... )
+        >>> json.loads(response.body)["grant_types_supported"]
+        ['client_credentials']
+
     """
 
     def __init__(

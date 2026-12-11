@@ -230,6 +230,42 @@ class ResourceServer(Generic[ClientT, UserT]):
 
     Give it ``services`` for one authorization server, or ``resolve`` to
     pick the services (and origin) per request; giving both is refused.
+
+    Example:
+        >>> import asyncio
+        >>> from udibo.oauth2 import Client
+        >>> from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient
+        >>> from udibo.oauth2.http import Request
+        >>> from udibo.oauth2.server import ResourceServer, ResourceServerServices
+        >>> from udibo.oauth2.testing import (
+        ...     MemoryAuthorizationServerClientSeed, create_memory_authorization_server,
+        ... )
+        >>> async def main() -> str:
+        ...     oauth = await create_memory_authorization_server(clients=[
+        ...         MemoryAuthorizationServerClientSeed(
+        ...             client=Client(id="worker", grants=("client_credentials",)), secret="s"
+        ...         )
+        ...     ])
+        ...     async with DirectClient(
+        ...         client_id="worker",
+        ...         client_secret="s",
+        ...         endpoints=AuthorizationServerEndpoints(token="http://localhost/oauth2/token"),
+        ...         transport=oauth.transport,
+        ...     ) as client:
+        ...         token = await client.get_client_credentials_token()
+        ...     api = ResourceServer(
+        ...         services=ResourceServerServices(token_service=oauth.services.token_service)
+        ...     )
+        ...     request = Request(
+        ...         method="GET",
+        ...         url="https://api.example.com/reports",
+        ...         headers=(("authorization", f"Bearer {token.access_token.expose()}"),),
+        ...     )
+        ...     context = await api.authenticate(request)
+        ...     return context.client.id
+        >>> asyncio.run(main())
+        'worker'
+
     """
 
     __slots__ = (

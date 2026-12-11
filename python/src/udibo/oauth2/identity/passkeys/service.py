@@ -472,6 +472,28 @@ class PasskeyService:
     challenges; a per-user cap; sign-count clone detection; rate limiting;
     and ``passkey.*`` events. Verification is this library's own, on
     pyca/cryptography, as ``spec/passkeys.yaml`` describes.
+
+    Example:
+        >>> import asyncio
+        >>> from udibo.oauth2.identity.passkeys import (
+        ...     MemoryPasskeyChallengeStore,
+        ...     MemoryPasskeyStore,
+        ...     PasskeyRelyingParty,
+        ...     PasskeyService,
+        ...     PasskeyUser,
+        ... )
+        >>> passkeys = PasskeyService(
+        ...     store=MemoryPasskeyStore(), challenges=MemoryPasskeyChallengeStore()
+        ... )
+        >>> site = PasskeyRelyingParty(
+        ...     id="login.example.com", name="Example", origins=("https://login.example.com",)
+        ... )
+        >>> ceremony = asyncio.run(passkeys.start_registration(
+        ...     relying_party=site, user=PasskeyUser(id="user-1", name="ada@example.com")
+        ... ))
+        >>> ceremony.options["rp"]
+        {'name': 'Example', 'id': 'login.example.com'}
+
     """
 
     __slots__ = (

@@ -294,6 +294,31 @@ class DirectClient:
 
     Construct it with keyword arguments; :meth:`aclose` (or ``async with``)
     closes the HTTP transport it created.
+
+    Example:
+        >>> import asyncio
+        >>> from udibo.oauth2 import Client
+        >>> from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient
+        >>> from udibo.oauth2.testing import (
+        ...     MemoryAuthorizationServerClientSeed, create_memory_authorization_server,
+        ... )
+        >>> async def main() -> str:
+        ...     oauth = await create_memory_authorization_server(clients=[
+        ...         MemoryAuthorizationServerClientSeed(
+        ...             client=Client(id="worker", grants=("client_credentials",)), secret="s"
+        ...         )
+        ...     ])
+        ...     async with DirectClient(
+        ...         client_id="worker",
+        ...         client_secret="s",
+        ...         endpoints=AuthorizationServerEndpoints(token="http://localhost/oauth2/token"),
+        ...         transport=oauth.transport,  # omit it to send real HTTP requests
+        ...     ) as client:
+        ...         token = await client.get_client_credentials_token()
+        ...     return token.token_type
+        >>> asyncio.run(main())
+        'Bearer'
+
     """
 
     __slots__ = (

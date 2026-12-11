@@ -599,6 +599,10 @@ class IdentityService(Generic[U]):
     attacker which accounts exist. Mailed links and codes are single-use,
     expire, and work only while the address they were sent to still belongs
     to the same user.
+
+    It runs over your own :class:`IdentityUserStore`; the add-login guide
+    (``python/docs/guides/add-login.md``) builds one and signs a user up and
+    in, as a tested example.
     """
 
     __slots__ = (

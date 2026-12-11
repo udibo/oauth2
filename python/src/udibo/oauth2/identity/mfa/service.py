@@ -215,6 +215,23 @@ class MfaService:
     an active credential needs :meth:`disable` first: put that route behind
     a fresh re-authentication, or a hijacked session could swap the
     authenticator. When to demand a code is the application's call.
+
+    Example:
+        >>> import asyncio
+        >>> from datetime import UTC, datetime
+        >>> from udibo.oauth2.identity.mfa import MemoryMfaStore, MfaService, generate_totp_code
+        >>> async def main() -> int:
+        ...     mfa = MfaService(store=MemoryMfaStore())
+        ...     start = await mfa.start_enrollment(
+        ...         "user-1", issuer="Example", account_name="ada@example.com"
+        ...     )
+        ...     code = generate_totp_code(start.base32, at=datetime.now(UTC))
+        ...     confirmed = await mfa.confirm_enrollment("user-1", code)
+        ...     assert confirmed is not None
+        ...     return len(confirmed.recovery_codes)
+        >>> asyncio.run(main())
+        10
+
     """
 
     __slots__ = ("_clock", "_rate_limiter", "_settings", "_store")
