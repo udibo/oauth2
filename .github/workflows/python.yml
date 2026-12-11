@@ -94,8 +94,32 @@ jobs:
         run: |
           uv export --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"
           uv run pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
-      - name: Build and install the wheel and sdist in a clean consumer
+      - name: Every runtime dependency is under a permissive licence
+        run: uv run python scripts/check_licenses.py
+      - name: Build and install the wheel and sdist in a clean consumer, every module and extra
         run: bash scripts/check-consumer.sh
+
+  lowest:
+    name: Test with the lowest declared dependency versions
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+          enable-cache: false
+      # Each >= floor in pyproject.toml is what a consumer may resolve to; the
+      # 3-day release age still applies. The lock is rewritten in the runner only.
+      - name: Resolve every direct dependency to its declared floor
+        run: uv lock --resolution lowest-direct
+      - name: Tests with the floors
+        run: uv run --python 3.11 pytest
 
   test:
     name: Test on Python ${{ matrix.python }} (${{ matrix.os }})
@@ -170,7 +194,7 @@ jobs:
 
   gate:
     name: Python CI
-    needs: [changes, check, test, contracts]
+    needs: [changes, check, lowest, test, contracts]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
