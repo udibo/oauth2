@@ -9,3 +9,5 @@ coverage.json
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+reference/api/
+reference/_build/

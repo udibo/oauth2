@@ -15,6 +15,7 @@ uv run mypy src tests conformance examples && uv run pyright
 uv run pytest --cov --contract-coverage
 uv run coverage json -o coverage.json && uv run python scripts/coverage_floors.py coverage.json
 uv run python scripts/doc_check.py && uv run python scripts/doc_lint.py
+uv run --group docs python -m sphinx -W -q -b html reference reference/_build/html   # API reference (Read the Docs)
 node scripts/export-map.ts --check   # regenerate without --check
 bash scripts/check-consumer.sh
 ```

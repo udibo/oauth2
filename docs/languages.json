@@ -61,7 +61,7 @@
       "releaseTag": "^python/v[0-9]+\\.[0-9]+\\.[0-9]+$",
       "install": "pip install udibo-oauth2",
       "package": "https://pypi.org/project/udibo-oauth2/",
-      "apiReference": null
+      "apiReference": "https://udibo-oauth2.readthedocs.io/"
     },
     {
       "slug": "java",

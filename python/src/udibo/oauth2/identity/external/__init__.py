@@ -20,28 +20,28 @@ by ``(provider, subject)`` in your own storage.
   provider, what failed and the likely fix.
 
 Example:
-    ```python
-    from udibo.oauth2.identity.external import (
-        ExternalAuthFlow,
-        google_provider,
-        restore_external_auth_transient,
-        stored_external_auth_transient,
-    )
+    .. code-block:: python
 
-    google = ExternalAuthFlow(provider=google_provider(client_id=..., client_secret=...))
+        from udibo.oauth2.identity.external import (
+            ExternalAuthFlow,
+            google_provider,
+            restore_external_auth_transient,
+            stored_external_auth_transient,
+        )
 
-    # Route 1: send the user to Google.
-    started = await google.start(redirect_uri=redirect_uri)
-    # Seal stored_external_auth_transient(started.transient) into a cookie and
-    # redirect to started.url.
+        google = ExternalAuthFlow(provider=google_provider(client_id=..., client_secret=...))
 
-    # Route 2: the callback.
-    profile = await google.finish(
-        params=str(request.url),
-        transient=restore_external_auth_transient(stored_from_cookie),
-    )
-    # Find or create the user for (profile.provider, profile.subject).
-    ```
+        # Route 1: send the user to Google.
+        started = await google.start(redirect_uri=redirect_uri)
+        # Seal stored_external_auth_transient(started.transient) into a cookie and
+        # redirect to started.url.
+
+        # Route 2: the callback.
+        profile = await google.finish(
+            params=str(request.url),
+            transient=restore_external_auth_transient(stored_from_cookie),
+        )
+        # Find or create the user for (profile.provider, profile.subject).
 
 Each connector holds an HTTP transport: close it with ``aclose()`` (or use it
 as an async context manager) unless you passed ``transport``.
