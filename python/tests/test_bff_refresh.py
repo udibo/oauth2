@@ -24,6 +24,8 @@ import pytest
 from udibo.oauth2 import Client, Secret, User
 from udibo.oauth2.asgi import ASGIApp, Receive, Scope, Send
 from udibo.oauth2.bff import (
+    BackchannelLogoutOptions,
+    BackchannelLogoutSubject,
     Bff,
     BffCookieOptions,
     BffCsrfOptions,
@@ -880,3 +882,49 @@ class TestOneInstance:
         await world.signed_in(await second)
         assert world.exchanges == [1]
         assert app.bff._refreshes == {}  # pyright: ignore[reportPrivateUsage]
+
+
+class TestBackchannelLogoutDuringARefresh:
+    """Ported from ``release: backchannel logout wins against an in-flight BFF refresh``."""
+
+    async def test_ends_the_session_and_the_refresh_does_not_restore_it(self) -> None:
+        world = await _instances()
+        holding = _Barrier()
+        hold: list[Hook] = []
+
+        async def maybe_hold() -> None:
+            if hold:
+                await hold[0]()
+
+        def verify(_token: str) -> BackchannelLogoutSubject:
+            return BackchannelLogoutSubject(sub=TEST_USER.id)
+
+        store = MemorySessionStore(clock=world.fixture.clock)
+        app = world.instance(
+            store,
+            before=maybe_hold,
+            backchannel_logout=BackchannelLogoutOptions(verify_logout_token=verify),
+        )
+        cookie = await login_cookie(world.fixture, app)
+        signed_in = await store.read(_value(cookie))
+        assert signed_in is not None
+        # The fixture signs in without an ID token; name the subject a logout token would.
+        await store.update(_value(cookie), replace(signed_in, sub=TEST_USER.id))
+        hold.append(holding.hold)
+        in_flight = asyncio.ensure_future(app.request("/raw/me", cookies=[cookie]))
+        await holding.reached.wait()
+        try:
+            logout = await app.request(
+                "/auth/backchannel",
+                method="POST",
+                headers={"content-type": "application/x-www-form-urlencoded"},
+                body=b"logout_token=verified",
+            )
+            assert logout.status == 200
+            assert await store.read(_value(cookie)) is None
+        finally:
+            holding.open()
+        response = await in_flight
+        assert body_json(response)["authorization"] is None
+        assert await store.read(_value(cookie)) is None
+        assert world.exchanges == [1]
