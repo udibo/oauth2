@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.18.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.2) (2026-12-11)
+
+### Bug fixes
+
+- bump golang.org/x/net to v0.64.0 for GO-2026-7051 (#1080) (3a938e62)
+
 ## [v0.18.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.1) (2026-12-10)
 
 ### Bug fixes
