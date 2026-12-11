@@ -48,6 +48,14 @@ release workflow runs the tests again and the clean-consumer install:
    to approve each publish.
 4. Set the repository variable `PYTHON_RELEASE_ENABLED` to `true` in
    `udibo/http-error`, then ask for the release.
+5. For the API reference, import `udibo/oauth2` on
+   [Read the Docs](https://app.readthedocs.org/dashboard/import/) as the
+   project `udibo-oauth2` (`docs/languages.json` links
+   `https://udibo-oauth2.readthedocs.io/`). It reads `.readthedocs.yaml` at the
+   repository root. The repository's other tags (TypeScript's `0.x.y`) look
+   like versions too, so set the default version to `latest` and add an
+   automation rule that activates tags matching `^python/v\d+\.\d+\.\d+$`;
+   each Python release then gets its own reference.
 
 ## Release steps (after the owner asks)
 

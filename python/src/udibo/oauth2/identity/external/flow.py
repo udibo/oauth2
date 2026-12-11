@@ -76,15 +76,15 @@ class ExternalAuthFlow:
     itself sends no requests. Create one flow per configured provider.
 
     Example:
-        ```python
-        flow = ExternalAuthFlow(provider=google_provider(client_id=..., client_secret=...))
+        .. code-block:: python
 
-        # GET /auth/social/google: redirect to Google, keep the transient.
-        started = await flow.start(redirect_uri="https://app.example.com/auth/google/callback")
+            flow = ExternalAuthFlow(provider=google_provider(client_id=..., client_secret=...))
 
-        # GET /auth/social/google/callback: verify and normalize.
-        profile = await flow.finish(params=str(request.url), transient=transient)
-        ```
+            # GET /auth/social/google: redirect to Google, keep the transient.
+            started = await flow.start(redirect_uri="https://app.example.com/auth/google/callback")
+
+            # GET /auth/social/google/callback: verify and normalize.
+            profile = await flow.finish(params=str(request.url), transient=transient)
 
     """
 
