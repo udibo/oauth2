@@ -52,6 +52,7 @@ was issued. For anything else, such as another organization, one of your own
 resources, or a decision that must be current, ask the tenant's permission
 check endpoint with the caller's access token:
 
+<!-- sample: check-permissions -->
 ```rust
 # async fn example(
 #     http: &dyn udibo_oauth2::transport::HttpClient,

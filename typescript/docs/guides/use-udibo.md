@@ -143,6 +143,34 @@ For a separate API process, use `bff.proxy(fixedApiUrl, options)` and validate
 tokens in that API. See
 [the proxy example](protect-an-api.md#when-the-api-is-a-separate-service).
 
+## Ask about permissions the token cannot answer
+
+A token's claims answer for the organization it was issued in, as of when it
+was issued. For anything else, such as another organization, one of your own
+resources, or a decision that must be current, ask the tenant's permission
+check endpoint with the caller's access token:
+
+<!-- sample: check-permissions -->
+```ts
+import { checkPermissions } from "@udibo/oauth2/client";
+
+declare const accessToken: string;
+
+const { results } = await checkPermissions({
+  endpoint: "https://tenant-id.udibo.com/api/check",
+  accessToken,
+  permissions: ["posts:write"],
+  resource: { type: "organization", id: "org-2" },
+});
+if (results["posts:write"]) {
+  // The caller may write posts in org-2.
+}
+```
+
+The answer covers only the resource you name. An answer that does not match
+the question, such as one about another resource or one that leaves out an
+asked permission, throws a `ServerError` rather than reading as a denial.
+
 ## Connect the browser
 
 ```ts
