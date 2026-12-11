@@ -7,9 +7,46 @@ starter and test helpers. It is the Java port of
 [`@udibo/oauth2`](../typescript/README.md), with the same protocol behavior,
 proven by the shared [conformance suite](../conformance/).
 
-The port is being built (see
-[#724](https://github.com/udibo/oauth2/issues/724)) and is not published yet.
 It needs Java 21 or later; ML-DSA signing keys need Java 24 or later.
+
+## Install
+
+The artifacts are on Maven Central under `com.udibo`. Import the BOM so every
+module stays on one version, then add the modules you use: `udibo-oauth2`
+(core), `udibo-oauth2-servlet`, `udibo-oauth2-spring-boot-starter`,
+`udibo-oauth2-identity`, `udibo-oauth2-testing` and `udibo-oauth2-cli`.
+
+With Gradle:
+
+```kotlin
+dependencies {
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.1.0"))
+  implementation("com.udibo:udibo-oauth2-servlet")
+  testImplementation("com.udibo:udibo-oauth2-testing")
+}
+```
+
+With Maven:
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>com.udibo</groupId>
+      <artifactId>udibo-oauth2-bom</artifactId>
+      <version>0.1.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+<dependencies>
+  <dependency>
+    <groupId>com.udibo</groupId>
+    <artifactId>udibo-oauth2-servlet</artifactId>
+  </dependency>
+</dependencies>
+```
 
 [Quick start](docs/quickstart.md) · [Documentation index](docs/index.md) · [Examples](examples/README.md) ·
 [TypeScript to Java map](EXPORTS.md) · [Java design decisions](PORTING.md)

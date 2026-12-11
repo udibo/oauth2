@@ -11,10 +11,9 @@ Udibo, the issuer is your tenant's issuer and the audience is the API's
 identifier; with your own authorization server, they are what you configured
 there.
 
-The artifacts are not published yet (see
-[#724](https://github.com/udibo/oauth2/issues/724)). Once they are, a Spring
-Boot API depends on `com.udibo:udibo-oauth2-spring-boot-starter`, and a plain
-servlet application on `com.udibo:udibo-oauth2-servlet`.
+A Spring Boot API depends on `com.udibo:udibo-oauth2-spring-boot-starter`, and
+a plain servlet application on `com.udibo:udibo-oauth2-servlet`, both from
+Maven Central (see [Install](../../README.md#install) for the BOM).
 
 ## With Spring Boot
 

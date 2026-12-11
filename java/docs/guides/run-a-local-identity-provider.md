@@ -13,8 +13,8 @@ round trip.
 
 ## Install and start it
 
-The command line is the `cli` project of the Java build. Until the artifacts
-are published, install it from a checkout of the repository:
+The command line is the `cli` project of the Java build, published as
+`com.udibo:udibo-oauth2-cli`. To run it from a checkout of the repository:
 
 ```sh
 cd java
