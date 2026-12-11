@@ -39,11 +39,46 @@ public final class ReleaseTest {
     classifying();
     planning();
     files();
+    skill();
     if (!failures.isEmpty()) {
       failures.forEach(f -> System.err.println("FAIL " + f));
       System.exit(1);
     }
     System.out.println(checks + " checks passed");
+  }
+
+  static void skill() {
+    String before =
+        "metadata:\n  version: \"0.1.0\"\n  targets: \"com.udibo:udibo-oauth2-bom:0.1.0\"\n"
+            + "implementation(platform(\"com.udibo:udibo-oauth2-bom:0.1.0\"))\n"
+            + "Java 21 or later, version 9.9.9\n";
+    equal(
+        Release.skillWithVersion(before, v(0, 2, 0)),
+        before.replace("0.1.0", "0.2.0"),
+        "bumps the skill's metadata and BOM pins only");
+    try {
+      String skill = Files.readString(Path.of(Release.SKILL));
+      String version =
+          Release.propertiesVersion(Files.readString(Path.of("gradle.properties")))
+              .orElseThrow()
+              .toString();
+      equal(
+          Release.skillWithVersion(skill, Release.Version.parse(version).orElseThrow()),
+          skill,
+          "the skill pins the version in gradle.properties");
+      check(skill.contains("version: \"" + version + "\""), "the skill names its version");
+      var links =
+          java.util.regex.Pattern.compile("https://github\\.com/udibo/oauth2/blob/main/([^)#\\s]+)")
+              .matcher(skill);
+      int count = 0;
+      while (links.find()) {
+        count++;
+        check(Files.exists(Path.of("..", links.group(1))), "the skill links " + links.group(1));
+      }
+      check(count > 10, "the skill links the guides");
+    } catch (java.io.IOException e) {
+      check(false, "reads the skill: " + e);
+    }
   }
 
   static void shippedPaths() {

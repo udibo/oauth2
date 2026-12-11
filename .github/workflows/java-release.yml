@@ -2,9 +2,9 @@
 # passes on a push to main, java/scripts/Release.java picks the next version
 # from the Conventional Commits that changed a published file since the last
 # java/vX.Y.Z tag, bumps java/gradle.properties (one version for every
-# artifact and the BOM) and any README install snippet, adds a changelog
-# section, commits that to main, tags it and
-# creates the GitHub release. A version already bumped by hand (its changelog
+# artifact and the BOM), any README install snippet and the agent skill's
+# pins, adds a changelog section, commits that to main, tags it and creates
+# the GitHub release. A version already bumped by hand (its changelog
 # section written in a pull request) is tagged as it is; so is the first
 # release. A tag made with GITHUB_TOKEN starts no workflow, so the planning run
 # starts this workflow again by workflow_dispatch on the tag, and that run
@@ -93,7 +93,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add java/gradle.properties java/CHANGELOG.md java/README.md
+          git add java/gradle.properties java/CHANGELOG.md java/README.md java/skills/udibo-oauth2-java/SKILL.md
           git commit -m "chore(release): $TAG [skip ci]"
           for attempt in 1 2 3 4 5; do
             git fetch origin main
