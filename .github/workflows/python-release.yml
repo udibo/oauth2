@@ -1,28 +1,149 @@
-# Publishes udibo-oauth2 to PyPI through Trusted Publishing, with
-# attestations, when a python/vX.Y.Z tag is pushed. It stays off until the
-# owner has created the PyPI project's Trusted Publisher for this workflow and
-# the `pypi` environment, and sets the repository variable
-# PYTHON_RELEASE_ENABLED to "true".
+# Releases udibo-oauth2 like the TypeScript, Rust and Go packages: once Python
+# CI passes on a push to main, scripts/release.py picks the next version from
+# the Conventional Commits that changed a shipped file since the last
+# python/vX.Y.Z tag, bumps pyproject.toml, uv.lock and the agent skill, adds a
+# changelog section, commits that to main, tags it and creates the GitHub
+# release. A version already bumped by hand (its changelog section written in
+# a pull request) is tagged as it is. A tag made with GITHUB_TOKEN starts no
+# workflow, so the planning run starts this workflow again by
+# workflow_dispatch on the tag, and that run builds and publishes to PyPI
+# through Trusted Publishing, with attestations. Pushing a python/v* tag by
+# hand also publishes it.
+#
+# Everything stays off until the repository variable PYTHON_RELEASE_ENABLED is
+# "true".
 name: Python release
 on:
+  workflow_run:
+    workflows: ["Python CI"]
+    types: [completed]
+    branches: [main]
+  # On main it plans a release; on a python/vX.Y.Z tag it builds and
+  # publishes that tag, which the pypi environment's tag rule allows.
+  workflow_dispatch:
   push:
     tags: ['python/v*']
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: python-release
+  group: python-release-${{ github.ref_type == 'tag' && github.ref_name || 'plan' }}
   cancel-in-progress: false
 defaults:
   run:
-    working-directory: python
     shell: bash
 jobs:
-  build:
-    name: Build the distributions
-    if: vars.PYTHON_RELEASE_ENABLED == 'true'
+  version:
+    name: Bump, commit and tag the next release
+    if: >-
+      vars.PYTHON_RELEASE_ENABLED == 'true'
+      && ((github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
+        || (github.event_name == 'workflow_run'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'))
+    # The release environment holds DEPLOY_KEY, which pushes the release
+    # commit to main the way semantic-release does for TypeScript.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+      - name: Decide the next version
+        id: plan
+        run: |
+          python3 python/scripts/release.py "$(git rev-parse HEAD)" > "$RUNNER_TEMP/plan.json"
+          if [ -s "$RUNNER_TEMP/plan.json" ]; then
+            echo "tag=$(jq -r .tag "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+            jq -r .notes "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/notes.md"
+          fi
+          echo "version=$(python3 -c 'import tomllib; print(tomllib.load(open("python/pyproject.toml", "rb"))["project"]["version"])')" >> "$GITHUB_OUTPUT"
+      # [skip ci] keeps the release commit from starting another run. Release
+      # commits from the other languages are rebased over; a newer commit that
+      # changes python/ stops this run, and that commit's run releases.
+      - name: Commit the release
+        id: commit
+        if: steps.plan.outputs.tag != ''
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          tested="$(git rev-parse HEAD)"
+          if [ -z "$(git status --porcelain python)" ]; then
+            git fetch origin main
+            git merge-base --is-ancestor "$tested" origin/main
+            echo "sha=$tested" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add python/pyproject.toml python/uv.lock python/CHANGELOG.md python/skills/udibo-oauth2-python/SKILL.md
+          git commit -m "chore(release): $TAG [skip ci]"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            if [ -n "$(git log --format=%H "$tested..origin/main" -- python)" ]; then
+              echo "::notice::main has newer Python changes; their release run releases them"
+              exit 0
+            fi
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          exit 1
+      - name: Tag and create the GitHub release
+        if: steps.commit.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Python ${TAG#python/}" \
+            -F body=@"$RUNNER_TEMP/notes.md" -f make_latest=false > /dev/null
+      # A tag whose publishing run failed or was cancelled has no PyPI release,
+      # and the planner will not tag it again, so every later run starts
+      # publishing until PyPI has it.
+      - name: Start the publishing run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLANNED: ${{ steps.commit.outputs.sha != '' && steps.plan.outputs.tag || '' }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          if [ -n "$PLANNED" ]; then
+            tag="$PLANNED"
+          else
+            tag="python/v$VERSION"
+            git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null || exit 0
+          fi
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/udibo-oauth2/${tag#python/v}/json")
+          case "$status" in
+            200) echo "::notice::$tag is already on PyPI"; exit 0 ;;
+            404) ;;
+            *) echo "::error::PyPI answered $status for $tag"; exit 1 ;;
+          esac
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/python-release.yml/dispatches" \
+            -f ref="$tag"
+
+  build:
+    name: Build the distributions
+    if: >-
+      vars.PYTHON_RELEASE_ENABLED == 'true'
+      && github.ref_type == 'tag'
+      && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: python
+    env:
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -35,13 +156,12 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Tests and every conformance vector
-        run: uv run --locked pytest --cov
       - name: The tag names the version in pyproject.toml
-        if: github.ref_type == 'tag'
         run: |
           version="$(uv version --short)"
-          test "python/v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match $version"; exit 1; }
+          test "python/v$version" = "$TAG" || { echo "tag $TAG does not match $version"; exit 1; }
+      - name: Tests and every conformance vector
+        run: uv run --locked pytest --cov
       - name: Build and check in a clean consumer
         run: bash scripts/check-consumer.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -53,7 +173,6 @@ jobs:
   publish:
     name: Publish to PyPI
     needs: build
-    if: vars.PYTHON_RELEASE_ENABLED == 'true' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

@@ -377,6 +377,7 @@ describe("every workflow", () => {
       "go.yml: release → release",
       "java-release.yml: release → maven-central",
       "python-release.yml: publish → pypi",
+      "python-release.yml: version → release",
       "rust-release.yml: release → crates-io",
       "rust-release.yml: version → release",
     ]);

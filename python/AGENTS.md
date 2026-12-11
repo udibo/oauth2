@@ -29,7 +29,7 @@ bash scripts/check-consumer.sh
 - Every file in `../conformance/vectors/` and `../spec/` is replayed by a test or listed as pending in `VECTORS.md`; remove a file from the pending list in the same change that replays it.
 - `../spec/`, `../conformance/` and the root `PORTING.md` belong to every language: a change there is its own pull request and keeps TypeScript, Rust and Go passing.
 - Commits use Conventional Commits. A Python-only change touches no file the TypeScript package publishes; use `chore`, `test`, `ci` or `docs` for anything that would otherwise release TypeScript.
-- Never publish to PyPI or push a `python/v*` tag without an explicit request from the owner; the release workflow stays off behind `PYTHON_RELEASE_ENABLED`.
+- Releases are automatic: `scripts/release.py` picks the version from Conventional Commits on `main` that change a shipped file, and the release workflow commits, tags and publishes it. Never publish to PyPI or push a `python/v*` tag by hand without an explicit request from the owner; the workflow stays off behind `PYTHON_RELEASE_ENABLED`.
   [`RELEASING.md`](RELEASING.md) lists what the owner sets up and the release steps; record each change in [`CHANGELOG.md`](CHANGELOG.md).
 - This is an authentication library: fail closed, port the negative tests with the positive ones, and never weaken a check to make a case pass.
 - Docs and examples must not explain how to run this package as a multi-tenant identity service.
