@@ -25,6 +25,27 @@ const manifest = JSON.parse(
 ) as Manifest;
 const exists = (path: string): boolean => existsSync(new URL(path, root));
 
+const SAMPLE = /^<!-- sample: ([a-z0-9-]+) -->$/;
+
+/** Each named sample in a language's guides, with the fence language under it. */
+function namedSamples(directory: string): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  for (const guide of manifest.guides) {
+    const path = `${directory}/docs/${guide}.md`;
+    if (!exists(path)) continue;
+    const lines = readFileSync(new URL(path, root), "utf8").split("\n");
+    lines.forEach((line, index) => {
+      const name = SAMPLE.exec(line)?.[1];
+      if (!name) return;
+      let next = index + 1;
+      while (lines[next]?.startsWith("<!--")) next += 1;
+      const fence = /^```([^\s,]*)/.exec(lines[next] ?? "")?.[1] ?? "";
+      found.set(name, [...(found.get(name) ?? []), fence]);
+    });
+  }
+  return found;
+}
+
 describe("docs/languages.json", () => {
   it("gives every language a unique lowercase slug and its own fence names", () => {
     const slugs = manifest.languages.map(({ slug }) => slug);
@@ -101,6 +122,27 @@ describe("docs/languages.json", () => {
         expect(exists(`${directory}/docs/${old}.md`), directory).toBe(false);
         expect(exists(`${directory}/docs/guides/${old}.md`), directory).toBe(
           false,
+        );
+      }
+    }
+  });
+
+  it("names each shared sample once in every released language, right above that language's own fence", () => {
+    const released = manifest.languages.filter(
+      ({ status }) => status !== "unreleased",
+    );
+    const samples = released.map((language) => ({
+      language,
+      found: namedSamples(language.directory),
+    }));
+    const names = new Set(samples.flatMap(({ found }) => [...found.keys()]));
+    expect(names.size).toBeGreaterThan(0);
+    for (const { language, found } of samples) {
+      for (const name of names) {
+        const fences = found.get(name) ?? [];
+        expect(fences, `${language.slug} sample ${name}`).toHaveLength(1);
+        expect(language.fences, `${language.slug} sample ${name}`).toContain(
+          fences[0],
         );
       }
     }
