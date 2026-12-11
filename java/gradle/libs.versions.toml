@@ -18,7 +18,7 @@ webauthn4j = "0.32.1.RELEASE"
 jazzer = "0.30.0"
 
 [libraries]
-udibo-http-error = { module = "com.udibo:udibo-http-error", version = "0.1.0-SNAPSHOT" }
+udibo-http-error = { module = "com.udibo:udibo-http-error", version = "0.1.0" }
 jackson-core = { module = "tools.jackson.core:jackson-core", version.ref = "jackson" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }

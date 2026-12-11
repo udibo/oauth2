@@ -1,2 +1,3 @@
 # One `group:artifact:version reason` per line. Each exemption needs the
 # founder's approval. Empty means every locked version is at least three days old.
+com.udibo:udibo-http-error:0.1.0 our own release, published 2026-12-11 by udibo/http-error's Java release workflow; Kyle approved the exemption (2026-12-11)

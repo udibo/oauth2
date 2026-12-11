@@ -594,7 +594,6 @@ jobs:
       - name: Build the Java client harness
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :conformance:installDist --no-configuration-cache
       - name: Start the Java client harness
         id: harness
@@ -665,7 +664,6 @@ jobs:
       - name: Build the Java harnesses
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :conformance:installDist --no-configuration-cache
       - name: Start the Java server harness
         id: harness
@@ -735,7 +733,6 @@ jobs:
       - name: Build the Java identity harness
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :conformance:installDist --no-configuration-cache
       - name: Start the identity harness
         id: harness
@@ -807,7 +804,6 @@ jobs:
       - name: Build the Java BFF harness
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :conformance:installDist --no-configuration-cache
       - name: Start the Java BFF harness
         id: harness
@@ -885,7 +881,6 @@ jobs:
       - name: Build the Java harnesses
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :conformance:installDist --no-configuration-cache
       - name: Start the Java server and client harnesses
         id: harness
@@ -964,7 +959,6 @@ jobs:
       - name: Build the Java harnesses
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :conformance:installDist --no-configuration-cache
       - name: Start the Java server and TypeScript client harnesses
         id: harness
@@ -1043,7 +1037,6 @@ jobs:
       - name: Build the Java harnesses
         working-directory: java
         run: |
-          scripts/fetch-http-error.sh
           ./gradlew :conformance:installDist --no-configuration-cache
       - name: Start the TypeScript server and Java client harnesses
         id: harness
