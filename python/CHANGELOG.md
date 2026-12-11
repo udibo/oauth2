@@ -27,6 +27,12 @@ below may refuse requests 0.1.0 accepted.
   address, user information or a trailing dot no longer match (#1064).
 - A BFF cookie value that is a lone `"` is malformed and skipped, so a later
   cookie of the same name wins (#1065).
+- Importing `udibo.oauth2.fastapi`, `.django`, `.flask` or
+  `.testing.contract` without its framework raises an `ImportError` that
+  names the extra to install, such as `udibo-oauth2[fastapi]` (#1084).
+- Every public field carries a doc comment, the main entry points have
+  examples, and the API reference is hosted at
+  https://udibo-oauth2.readthedocs.io/ (#1084, #1085).
 
 ## 0.1.0 (2026-12-10)
 
