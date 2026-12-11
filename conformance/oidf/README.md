@@ -72,7 +72,7 @@ conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional rust
 (cd go && go build -mod=readonly -o bin/udibo-oauth2 ./cmd/udibo-oauth2)
 conformance/oidf/run.sh /tmp/oauth2-conformance default go
 
-(cd java && scripts/fetch-http-error.sh && ./gradlew :cli:installDist)
+(cd java && ./gradlew :cli:installDist)
 conformance/oidf/run.sh /tmp/oauth2-conformance default java
 conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional java
 
