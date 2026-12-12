@@ -1019,6 +1019,43 @@ describe("IntrospectionTokenReader cache", () => {
     expect(calls).toStrictEqual(["at-1", "at-1"]);
   });
 
+  it("ends the window by the wall clock too, as after a suspended host", async () => {
+    using _time = new FakeTime(NOW, { performance: true });
+    const { fetch, calls } = counted((token) => Response.json(active(token)));
+    const tokens = reader(fetch, { cacheTtlMs: 60_000 });
+    await tokens.getToken("at-1");
+    vi.setSystemTime(NOW + 60_000);
+    await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "at-1"]);
+  });
+
+  it("measures the window from before the introspection call", async () => {
+    using time = new FakeTime(NOW, { performance: true });
+    const { fetch, calls } = counted((token, call) => {
+      if (call === 1) time.tick(30_000);
+      return Response.json(active(token));
+    });
+    const tokens = reader(fetch, { cacheTtlMs: 60_000 });
+    await tokens.getToken("at-1");
+    time.tick(30_000);
+    await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "at-1"]);
+  });
+
+  it("does not let an answer that has already expired push out a live one", async () => {
+    using _time = new FakeTime(NOW, { performance: true });
+    const { fetch, calls } = counted((token) =>
+      Response.json(
+        active(token, token === "late" ? { exp: NOW / 1000 - 1 } : {}),
+      ),
+    );
+    const tokens = reader(fetch, { cacheTtlMs: 60_000, cacheMaxEntries: 1 });
+    await tokens.getToken("at-1");
+    await tokens.getToken("late");
+    await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "late"]);
+  });
+
   it("refuses a reused DPoP answer without cnf.jkt and a reused malformed act", async () => {
     using _time = new FakeTime(NOW, { performance: true });
     for (const answer of [{ token_type: "DPoP" }, { act: "not-an-object" }]) {

@@ -91,10 +91,11 @@ readable. When you copy this to a real project:
   _introspection request_ — the IDP gates who can introspect tokens.
 - **Drop the demo `/` walkthrough, the `/dev/*` mount and `dev.env`.** Token
   acquisition is a client-app concern; this service shouldn't host it.
-- **Persist anything you cache on the introspection response.** The example
-  calls introspection on every request; production deployments typically cache
-  active tokens in memory (or Redis) until expiry to avoid hitting the IDP on
-  every call.
+- **Decide whether to cache introspection answers.** The example calls
+  introspection on every request, so a revoked token stops working at once.
+  `IntrospectionTokenReader`'s `cacheTtlMs` option (at most five minutes)
+  reuses active answers in memory to save calls, at the cost of that much
+  revocation lag.
 - **Add rate limiting and logging** on `/api/*` — both standard hardening,
   neither shown here.
 - **Wire OpenTelemetry / your tracing system** through the resource server's

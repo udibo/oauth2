@@ -477,8 +477,8 @@ should not be enabled for new deployments.
   (at most 300000, five minutes) reuses an active answer for that long, never
   past the token's `exp`; for that window a revoked token, or one whose user
   lost a permission, role, organization or second factor, still
-  authenticates. The cache holds up to `cacheMaxEntries` answers of up to
-  `maxResponseBytes` each. The
+  authenticates. The cache holds up to `cacheMaxEntries` answers, each kept as
+  JSON text of at most `maxResponseBytes`. The
   `fetch` injection seam remains the escape hatch for mTLS, retries, or a
   different bound; note that an injected `fetch` which ignores `AbortSignal`
   also ignores `fetchTimeoutMs`. Transport failures and timeouts both map to
