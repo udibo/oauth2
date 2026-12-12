@@ -29,6 +29,7 @@ import { actorFromClaims } from "./_actor.ts";
 import { confirmationFromClaims } from "./_confirmation.ts";
 import { readResponseJson } from "./_response-json.ts";
 import { encodeBase64Url } from "../utils/_encoding.ts";
+import { type Clock, systemClock } from "../utils/clock.ts";
 import {
   defaultFetch,
   packageDeadlineSignal,
@@ -132,6 +133,12 @@ export interface IntrospectionTokenReaderOptions<App extends OAuth2Types> {
    * answers are large.
    */
   cacheMaxEntries?: number;
+  /**
+   * Wall-clock time source for the cache's window and the token's `exp`.
+   * Defaults to {@linkcode systemClock}. The window also ends by the monotonic
+   * `performance.now()`, which this does not replace.
+   */
+  clock?: Clock;
 }
 
 const MAX_CACHE_TTL_MS = 300_000;
@@ -209,13 +216,14 @@ export class IntrospectionTokenReader<
   private customFetch?: typeof fetch;
   private cacheTtlMs: number;
   private cacheMaxEntries: number;
+  readonly #clock: Clock;
   #cache = new Map<string, CachedAnswer>();
 
   /**
    * `Scope` defaults to {@linkcode Scope}, `fetchTimeoutMs` to 5000,
    * `maxResponseBytes` to 65536, `fetch` to the global `fetch`,
-   * `cacheTtlMs` to 0 and `cacheMaxEntries` to 10000 when omitted from
-   * `options`.
+   * `cacheTtlMs` to 0, `cacheMaxEntries` to 10000 and `clock` to
+   * {@linkcode systemClock} when omitted from `options`.
    *
    * @throws {RangeError} If `maxResponseBytes` is not a positive integer,
    *   `cacheTtlMs` is not an integer from 0 to 300000, or `cacheMaxEntries`
@@ -232,6 +240,7 @@ export class IntrospectionTokenReader<
       options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
     assertMaxBodyBytes(this.maxResponseBytes, "maxResponseBytes");
     this.customFetch = options.fetch;
+    this.#clock = options.clock ?? systemClock;
     this.cacheTtlMs = options.cacheTtlMs ?? 0;
     if (
       !Number.isSafeInteger(this.cacheTtlMs) ||
@@ -331,7 +340,7 @@ export class IntrospectionTokenReader<
   async #introspectCached(accessToken: string): Promise<IntrospectionResponse> {
     const key = await tokenDigest(accessToken);
     const startedMono = performance.now();
-    const startedWall = Date.now();
+    const startedWall = this.#clock.now();
     const cached = this.#cache.get(key);
     if (
       cached &&
@@ -349,7 +358,10 @@ export class IntrospectionTokenReader<
           ? data.exp * 1000
           : Infinity;
       const json = JSON.stringify(data);
-      if (expiresAt > Date.now() && json.length <= this.maxResponseBytes) {
+      if (
+        expiresAt > this.#clock.now() &&
+        json.length <= this.maxResponseBytes
+      ) {
         this.#cache.delete(key);
         this.#cache.set(key, {
           json,

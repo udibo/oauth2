@@ -7,6 +7,7 @@ import { IntrospectionTokenReader } from "./introspection-token-reader.ts";
 import { encodeBasicAuth, parseBasicAuth } from "../utils/basic-auth.ts";
 import { hangUntilAborted, stubDenoRuntime } from "../_test_deno-runtime.ts";
 import { FakeTime } from "../_test_fake-time.ts";
+import type { Clock } from "../utils/clock.ts";
 
 interface TestClient {
   id: string;
@@ -897,7 +898,11 @@ describe("IntrospectionTokenReader cache", () => {
 
   function reader(
     fetchImpl: typeof fetch,
-    options: { cacheTtlMs?: number; cacheMaxEntries?: number } = {},
+    options: {
+      cacheTtlMs?: number;
+      cacheMaxEntries?: number;
+      clock?: Clock;
+    } = {},
     mappers: {
       getClient?: (data: { client_id?: string }) => TestClient;
       getUser?: (data: { sub?: string }) => TestUser | undefined;
@@ -1025,6 +1030,21 @@ describe("IntrospectionTokenReader cache", () => {
     const tokens = reader(fetch, { cacheTtlMs: 60_000 });
     await tokens.getToken("at-1");
     vi.setSystemTime(NOW + 60_000);
+    await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "at-1"]);
+  });
+
+  it("reads the wall clock from an injected clock", async () => {
+    using _time = new FakeTime(NOW, { performance: true });
+    let wall = NOW;
+    const { fetch, calls } = counted((token) => Response.json(active(token)));
+    const tokens = reader(fetch, {
+      cacheTtlMs: 60_000,
+      clock: { now: () => wall },
+    });
+    await tokens.getToken("at-1");
+    await tokens.getToken("at-1");
+    wall = NOW + 60_000;
     await tokens.getToken("at-1");
     expect(calls).toStrictEqual(["at-1", "at-1"]);
   });
