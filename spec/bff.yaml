@@ -125,8 +125,9 @@ rules:
       A refresh that returns an ID token keeps the session only when that
       token names the same subject as the one the session holds (OpenID
       Connect Core 1.0 section 12.2); otherwise the refresh fails and the
-      upstream request is not made.
-    checked_by: [bff.id-token.refresh-another-subject]
+      upstream request is not made. This holds for the refresh the proxy runs
+      after the upstream refuses the access token, as for any other.
+    checked_by: [bff.id-token.refresh-another-subject, bff.id-token.retry-refresh-another-subject]
   - id: fresh-session-id
     rule: A session cookie present before sign-in is replaced by a new one.
     checked_by: [bff.callback.fixation]
@@ -264,6 +265,7 @@ rules:
       - bff.cookie-store.logout-keeps-id-token-hint
       - bff.cookie-store.logout-without-id-token-hint
       - bff.cookie-store.refresh-another-subject
+      - bff.cookie-store.retry-refresh-another-subject
   - id: cookie-sign-in-storage-cap
     rule: >-
       Encrypted-cookie sign-in storage carries at most three pending

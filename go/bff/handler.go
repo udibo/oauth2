@@ -702,13 +702,15 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	}
 	copyProxyRequestHeaders(out.Header, r.Header, h.proxyHeaders)
 	var res *http.Response
-	err = h.withSessionToken(r.Context(), h.opts.Sessions, h.readBrowserCookie(r, sessionCookie), func(token *oauth2.ClientToken, refreshed bool) (*oauth2.ClientToken, error) {
+	err = h.withSessionToken(r.Context(), h.opts.Sessions, h.readBrowserCookie(r, sessionCookie), func(session *Session, token *oauth2.ClientToken, refreshed bool) (*oauth2.ClientToken, error) {
 		if refreshed || h.opts.Proxy.DisableRetryOn401 {
 			res, err = h.opts.Client.DoResource(r.Context(), out, h.upstreamOrigin, token)
 			return nil, err
 		}
 		var updated *oauth2.ClientToken
-		res, updated, err = h.opts.Client.DoResourceWithRefresh(r.Context(), out, h.upstreamOrigin, token)
+		res, updated, err = h.opts.Client.DoResourceWithRefreshFunc(r.Context(), out, h.upstreamOrigin, token, func(ctx context.Context, refreshToken string) (*oauth2.ClientToken, error) {
+			return h.refreshSessionToken(ctx, session, refreshToken)
+		})
 		return updated, err
 	})
 	if res != nil {

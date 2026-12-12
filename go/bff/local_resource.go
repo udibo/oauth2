@@ -16,7 +16,7 @@ func (h *Handler) csrfOK(r *http.Request) bool {
 	return len(values) == 1 && strings.TrimSpace(values[0]) != "" && (h.opts.CSRF.Value == "" || values[0] == h.opts.CSRF.Value)
 }
 
-func (h *Handler) withSessionToken(ctx context.Context, store SessionStore, cookie string, use func(*oauth2.ClientToken, bool) (*oauth2.ClientToken, error)) error {
+func (h *Handler) withSessionToken(ctx context.Context, store SessionStore, cookie string, use func(*Session, *oauth2.ClientToken, bool) (*oauth2.ClientToken, error)) error {
 	return store.WithRefreshLock(ctx, cookie, func(l SessionLease) error {
 		session, err := l.Read(ctx)
 		if err != nil {
@@ -41,19 +41,15 @@ func (h *Handler) withSessionToken(ctx context.Context, store SessionStore, cook
 			if token.RefreshToken.IsEmpty() {
 				return ErrSession
 			}
-			exchange, err := h.opts.Client.RefreshWithOptions(ctx, token.RefreshToken.Expose(), oauth2.RefreshExchangeOptions{IDToken: session.Tokens.IDToken})
+			token, err = h.refreshSessionToken(ctx, session, token.RefreshToken.Expose())
 			if err != nil {
 				return refreshFailure(ctx, l, err)
 			}
-			if !sameIDTokenPrincipal(session, exchange.Token.IDToken) {
-				return oauth2.ErrInvalidIDToken
-			}
-			token = exchange.Token
 			if err = save(token); err != nil {
 				return err
 			}
 		}
-		next, err := use(token, refresh)
+		next, err := use(session, token, refresh)
 		if next != nil && next != token {
 			if saveErr := save(next); saveErr != nil {
 				return saveErr
@@ -128,7 +124,7 @@ func (h *Handler) attachToken(next http.Handler, protect bool) http.Handler {
 		local.URL.Scheme, local.URL.Host, local.Host = origin.Scheme, origin.Host, origin.Host
 		store := h.sessionStore(func(value string) { h.putCookie(w, sessionCookie, value, int(h.opts.SessionCookieMaxAge/time.Second)) })
 		var signed *http.Request
-		err := h.withSessionToken(ctx, store, cookie, func(token *oauth2.ClientToken, _ bool) (*oauth2.ClientToken, error) {
+		err := h.withSessionToken(ctx, store, cookie, func(_ *Session, token *oauth2.ClientToken, _ bool) (*oauth2.ClientToken, error) {
 			var err error
 			signed, err = h.opts.Client.AuthorizeResourceRequest(ctx, local, h.opts.Origin, token)
 			return nil, err
@@ -143,4 +139,18 @@ func (h *Handler) attachToken(next http.Handler, protect bool) http.Handler {
 		}
 		next.ServeHTTP(w, signed)
 	})
+}
+
+// refreshSessionToken refreshes a session's credential, refusing a refreshed
+// ID token that names another issuer or subject than the session's (OpenID
+// Connect Core 1.0 §12.2).
+func (h *Handler) refreshSessionToken(ctx context.Context, session *Session, refreshToken string) (*oauth2.ClientToken, error) {
+	exchange, err := h.opts.Client.RefreshWithOptions(ctx, refreshToken, oauth2.RefreshExchangeOptions{IDToken: session.Tokens.IDToken})
+	if err != nil {
+		return nil, err
+	}
+	if !sameIDTokenPrincipal(session, exchange.Token.IDToken) {
+		return nil, oauth2.ErrInvalidIDToken
+	}
+	return exchange.Token, nil
 }
