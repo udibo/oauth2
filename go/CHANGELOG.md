@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.19.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.1) (2026-12-12)
+
+### Bug fixes
+
+- check a refreshed ID token's subject before the proxy retries (#1099) (6f471b18)
+
 ## [v0.19.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.0) (2026-12-12)
 
 ### Features
