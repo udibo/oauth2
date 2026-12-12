@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.5.0...udibo-oauth2-testing-v0.6.0) - 2026-12-12
+
+### Added
+
+- post-quantum ID tokens in cookie-session BFFs ([#1098](https://github.com/udibo/oauth2/pull/1098))
+
 ## [0.5.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.4.0...udibo-oauth2-testing-v0.5.0) - 2026-12-10
 
 ### Other
