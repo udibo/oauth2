@@ -437,6 +437,25 @@ func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Requ
 	return c.doResourceWithRefresh(ctx, req, origin, token, c.Refresh)
 }
 
+// DoResourceWithRefreshFunc is DoResourceWithRefresh with the refresh exchange
+// supplied by the caller, such as one that passes the session's ID token in
+// RefreshExchangeOptions. An error from refresh is returned and the request is
+// not retried.
+//
+//	res, next, err := client.DoResourceWithRefreshFunc(ctx, req, origin, token, func(ctx context.Context, refresh string) (*oauth2.ClientToken, error) {
+//		exchange, err := client.RefreshWithOptions(ctx, refresh, oauth2.RefreshExchangeOptions{IDToken: session.IDToken})
+//		if err != nil {
+//			return nil, err
+//		}
+//		return exchange.Token, nil
+//	})
+func (c *DirectClient) DoResourceWithRefreshFunc(ctx context.Context, req *http.Request, origin string, token *ClientToken, refresh func(ctx context.Context, refreshToken string) (*ClientToken, error)) (response *http.Response, nextToken *ClientToken, failure error) {
+	if refresh == nil {
+		return nil, token, errors.New("missing refresh function")
+	}
+	return c.doResourceWithRefresh(ctx, req, origin, token, refresh)
+}
+
 func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken, refresh func(context.Context, string) (*ClientToken, error)) (response *http.Response, nextToken *ClientToken, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	res, err := c.DoResource(ctx, req, origin, token)

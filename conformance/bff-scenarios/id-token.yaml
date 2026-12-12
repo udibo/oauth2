@@ -72,3 +72,28 @@ scenarios:
       - received: GET /v1/items
         server: upstream
         expect: { count: 0 }
+
+  - id: bff.id-token.retry-refresh-another-subject
+    title: When the upstream refuses the access token, a refresh whose ID token names another subject is refused and the request is not retried
+    steps:
+      - fake:
+          "POST /token":
+            - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+            - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2, id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-2, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - browser: GET /auth/login
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+      - upstream:
+          "GET /v1/items":
+            - { status: 401, headers: { www-authenticate: 'Bearer error="invalid_token"' }, json: { error: invalid_token } }
+            - { json: { items: [] } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: { $at_least: 400 } }
+      - received: POST /token
+        expect: { count: 2, request: { form: { grant_type: refresh_token, refresh_token: rt-1 } } }
+      - received: GET /v1/items
+        server: upstream
+        expect: { count: 1, request: { headers: { authorization: Bearer at-1 } } }

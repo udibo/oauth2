@@ -260,7 +260,9 @@ With `DisallowPrivateNetwork`, the built-in transport checks the resolved
 peer during dialing and connects directly. Applications using a custom
 transport own its network policy. `DoResourceWithRefresh` makes one retry
 for a replayable request after a matching invalid-token challenge and returns
-the updated credential to the session owner.
+the updated credential to the session owner. `DoResourceWithRefreshFunc` does
+the same with a refresh the caller runs, as the BFF does to check a refreshed
+ID token against its session before retrying.
 
 Direct client operations return a marked `*Error` for failures reported by the
 issuer and failures detected while performing the exchange. This includes
