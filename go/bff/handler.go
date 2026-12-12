@@ -666,11 +666,15 @@ func idTokenPrincipal(idToken oauth2.Secret) (issuer, subject string) {
 // sub a session recorded at sign-in (OpenID Connect Core 1.0 §12.2), for a
 // session that no longer holds its ID token.
 func sameIDTokenPrincipal(s *Session, refreshed oauth2.Secret) bool {
-	if refreshed.IsEmpty() || !s.Tokens.IDToken.IsEmpty() || s.Subject == "" {
+	want := s.Subject
+	if want == "" {
+		_ = json.Unmarshal(s.User["sub"], &want)
+	}
+	if refreshed.IsEmpty() || !s.Tokens.IDToken.IsEmpty() || want == "" {
 		return true
 	}
 	issuer, subject := idTokenPrincipal(refreshed)
-	return subject == s.Subject && (s.Issuer == "" || issuer == s.Issuer)
+	return subject == want && (s.Issuer == "" || issuer == s.Issuer)
 }
 
 func refreshFailure(ctx context.Context, lease SessionLease, err error) error {

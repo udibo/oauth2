@@ -261,6 +261,9 @@ func (k *CookieKeys) sealSession(name string, s Session) (string, error) {
 		if value := k.session[0].Seal(b); len(value) <= maxSealedSessionWithIDToken {
 			return value, nil
 		}
+		if sealed.Data.Subject == "" {
+			sealed.Data.Issuer, sealed.Data.Subject = idTokenPrincipal(s.Tokens.IDToken)
+		}
 		sealed.Data.Tokens.IDToken = ""
 	}
 	return sealCookie(k.session[0], name, sealed)

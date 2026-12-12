@@ -1,6 +1,8 @@
 package bff
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -113,4 +115,26 @@ func TestMemoryCookieUsesRefusesANilClock(t *testing.T) {
 		}
 	}()
 	NewMemoryCookieUses(nil)
+}
+
+func TestASealedSessionKeepsTheIssuerAndSubjectOfTheIDTokenItDrops(t *testing.T) {
+	keys, _ := NewCookieKeys([][]byte{make([]byte, 32)}, "app", func() time.Time { return time.Unix(1000, 0) })
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"https://issuer.example","sub":"u1","pad":"` + strings.Repeat("p", 4000) + `"}`))
+	s := Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("access"), TokenType: "Bearer", IDToken: oauth2.MustSecret("e30." + payload + ".c2ln")}}
+	sealed, err := keys.SealSession(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := keys.OpenSession(sealed, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !opened.Tokens.IDToken.IsEmpty() || opened.Issuer != "https://issuer.example" || opened.Subject != "u1" {
+		t.Errorf("id token kept %v, iss %q, sub %q", !opened.Tokens.IDToken.IsEmpty(), opened.Issuer, opened.Subject)
+	}
+	user := Session{Tokens: TokenBundle{IDToken: oauth2.Secret{}}, User: map[string]json.RawMessage{"sub": json.RawMessage(`"u1"`)}}
+	other := oauth2.MustSecret("e30." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"u2"}`)) + ".c2ln")
+	if sameIDTokenPrincipal(&user, other) {
+		t.Error("accepted another subject against user.sub")
+	}
 }
