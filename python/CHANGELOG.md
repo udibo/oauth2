@@ -4,6 +4,12 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.0) (2026-12-12)
+
+### Features
+
+- post-quantum ID tokens in cookie-session BFFs (#1098) (b473605f)
+
 ## 0.2.0 (2026-12-11)
 
 Breaking: the loopback redirect URI rule and the DPoP-bound token refusal

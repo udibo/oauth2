@@ -4,8 +4,8 @@ description: Build an OAuth2 authorization server for a Python application with 
 license: MIT
 compatibility: Python 3.11 or later. The API is asyncio; ASGI apps (FastAPI, Starlette) mount it directly, and Django and Flask have adapters.
 metadata:
-  version: "0.2.0"
-  targets: "udibo-oauth2==0.2.0"
+  version: "0.3.0"
+  targets: "udibo-oauth2==0.3.0"
 ---
 
 # Build authorization with udibo-oauth2
@@ -64,7 +64,7 @@ Pin the package to the version this skill targets, with the extras the app
 needs (`fastapi`, `django`, `flask`, `identity`, `testing`):
 
 ```sh
-uv add "udibo-oauth2[fastapi]==0.2.0"
+uv add "udibo-oauth2[fastapi]==0.3.0"
 ```
 
 - `udibo.oauth2`: models (`Client`, `User`, `Scope`), errors and `Secret`.

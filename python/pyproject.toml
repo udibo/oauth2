@@ -1,6 +1,6 @@
 [project]
 name = "udibo-oauth2"
-version = "0.2.0"
+version = "0.3.0"
 description = "OAuth 2.0 and OpenID Connect for Python: resource server, client and authorization server."
 readme = "README.md"
 license = "MIT"
