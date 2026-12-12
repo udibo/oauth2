@@ -146,10 +146,39 @@ func TestDoResourceWithRefreshFuncRetriesOnlyAfterTheCallersRefreshSucceeds(t *t
 		}
 	})
 
-	t.Run("a nil refresh function is refused", func(t *testing.T) {
+	t.Run("a nil refresh function is refused with a marked error", func(t *testing.T) {
+		seen = nil
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/resource", nil)
-		if _, next, err := c.DoResourceWithRefreshFunc(t.Context(), req, srv.URL, token, nil); err == nil || next != token {
-			t.Fatal("nil refresh function was accepted")
+		_, next, err := c.DoResourceWithRefreshFunc(t.Context(), req, srv.URL, token, nil)
+		var marked *oauth2.Error
+		if !errors.As(err, &marked) || next != token || len(seen) != 0 {
+			t.Fatal("nil refresh function was accepted", err)
 		}
 	})
+
+	t.Run("a refresh that returns no token keeps the original and closes the retry body", func(t *testing.T) {
+		seen = nil
+		body := &closeTracker{Reader: bytes.NewReader([]byte("payload"))}
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/resource", bytes.NewReader([]byte("payload")))
+		req.GetBody = func() (io.ReadCloser, error) { return body, nil }
+		res, next, err := c.DoResourceWithRefreshFunc(t.Context(), req, srv.URL, token, func(context.Context, string) (*oauth2.ClientToken, error) {
+			return nil, nil
+		})
+		if err == nil || res != nil || next != token {
+			t.Fatal("a nil refreshed token was accepted", err)
+		}
+		if len(seen) != 1 || !body.closed {
+			t.Fatalf("resource calls %d, retry body closed %v", len(seen), body.closed)
+		}
+	})
+}
+
+type closeTracker struct {
+	io.Reader
+	closed bool
+}
+
+func (c *closeTracker) Close() error {
+	c.closed = true
+	return nil
 }
