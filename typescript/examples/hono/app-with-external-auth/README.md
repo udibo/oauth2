@@ -143,9 +143,11 @@ in
   `runAuthRequestStorageContractTests`.
 - **Remove the `secure: false` cookie override** on the BFF — it defaults to
   `secure: true`; the example sets `false` only so it works over local HTTP.
-- **Cache introspection responses** until the token's `exp` — the default
-  `IntrospectionTokenReader` calls the IDP on every request. Caching is left out
-  for clarity but is essential in production.
+- **Decide whether to cache introspection answers.** By default
+  `IntrospectionTokenReader` calls the IDP on every request, so a revoked token
+  stops working at once. Its `cacheTtlMs` option (at most five minutes) saves
+  calls at the cost of that much revocation lag; keep it to seconds where
+  revocation or permission changes must take effect quickly.
 - **Replace the `resolveUser` introspection call with a userinfo (OIDC) call**
   if your IDP supports it. Introspection is intended for resource servers;
   userinfo is intended for user identity. Both work, but userinfo gives you

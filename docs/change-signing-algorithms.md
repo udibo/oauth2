@@ -238,7 +238,10 @@ switch a client to opaque tokens:
 JWTs suit APIs that need low latency or must keep working when the
 authorization server is unreachable. Opaque tokens suit APIs that need prompt
 revocation, small tokens, or independence from the signing algorithm. With
-`CombinedTokenReader` on your APIs, you can change your mind per client.
+`CombinedTokenReader` on your APIs, you can change your mind per client. In
+TypeScript, `IntrospectionTokenReader`'s opt-in `cacheTtlMs` trades some of
+that prompt revocation for fewer introspection calls: an API reuses an active
+answer for up to five minutes.
 
 ## Which verifiers handle ML-DSA
 

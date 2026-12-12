@@ -470,10 +470,15 @@ should not be enabled for new deployments.
   `nbf` half is reader-only — nothing re-checks `nbf` — so a slow-clock issuer
   is tolerated only by the reader.
 - **`IntrospectionTokenReader` calls the authorization server on every
-  request.** It takes `fetchTimeoutMs` (default 5000, matching
-  `JwksTokenReader`), so an endpoint that accepts connections and then stops
-  answering fails at the deadline rather than hanging — but there is still **no
-  response caching**, so every authenticated request costs a round trip. The
+  request unless you opt in to caching.** It takes `fetchTimeoutMs` (default
+  5000, matching `JwksTokenReader`), so an endpoint that accepts connections and
+  then stops answering fails at the deadline rather than hanging. By default
+  every authenticated request costs a round trip. In TypeScript, `cacheTtlMs`
+  (at most 300000, five minutes) reuses an active answer for that long, never
+  past the token's `exp`; for that window a revoked token, or one whose user
+  lost a permission, role, organization or second factor, still
+  authenticates. The cache holds up to `cacheMaxEntries` answers, each kept as
+  JSON text of at most `maxResponseBytes`. The
   `fetch` injection seam remains the escape hatch for mTLS, retries, or a
   different bound; note that an injected `fetch` which ignores `AbortSignal`
   also ignores `fetchTimeoutMs`. Transport failures and timeouts both map to

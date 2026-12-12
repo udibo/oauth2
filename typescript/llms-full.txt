@@ -4095,11 +4095,40 @@ server emits omits `aud`, `iat`, `nbf`, and `jti` unless its
 check an audience. If you need audience restriction, use JWT access tokens
 (strategy 2). See [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md).
 
-**The call is bounded; it is not cached.** This reader takes `fetchTimeoutMs`
+**The call is bounded, and caching is opt-in.** This reader takes `fetchTimeoutMs`
 (default 5000), the same option, default, and semantics as `JwksTokenReader`, so
 an issuer that accepts connections and then stops answering fails at the
-deadline instead of stalling. It still caches nothing — it calls the
-authorization server on every authenticated request. The `fetch` option remains
+deadline instead of stalling. By default it caches nothing: it calls the
+authorization server on every authenticated request. Set `cacheTtlMs` (at most
+300000, five minutes) to reuse an `active: true` answer for the same token
+for that long, or until the token's `exp` if sooner:
+
+```ts
+import { IntrospectionTokenReader } from "@udibo/oauth2/server/resource";
+
+const tokenReader = new IntrospectionTokenReader<{
+  client: { id: string };
+  user: { id: string };
+}>({
+  introspectionEndpoint: "https://auth.example.com/oauth2/introspect",
+  clientId: "my-api",
+  clientSecret: process.env.INTROSPECTION_CLIENT_SECRET!,
+  getClient: (data) => ({ id: data.client_id ?? "" }),
+  getUser: (data) => (data.sub ? { id: data.sub } : undefined),
+  cacheTtlMs: 30_000,
+  cacheMaxEntries: 10_000,
+});
+```
+
+A reused answer still goes through the `token_type`, `cnf`, `act` and `exp`
+checks and through `getClient` and `getUser` on every request. Inactive answers
+and failures are never kept, and entries are keyed by a SHA-256 digest of the
+token. Each entry keeps the answer as JSON text of at most `maxResponseBytes`
+(up to twice that in memory for text outside Latin-1), so plan for about
+`cacheMaxEntries` times that. The cost is revocation lag: for up to `cacheTtlMs`, a token the
+authorization server revoked, or whose user lost a permission, role,
+organization or second factor, still authenticates at this API. Leave it at 0
+where that matters, or keep it to seconds. The `fetch` option remains
 the seam for mTLS, retries, or a different bound; note that an injected `fetch`
 which ignores `AbortSignal` also ignores `fetchTimeoutMs`:
 
@@ -9866,7 +9895,10 @@ switch a client to opaque tokens:
 JWTs suit APIs that need low latency or must keep working when the
 authorization server is unreachable. Opaque tokens suit APIs that need prompt
 revocation, small tokens, or independence from the signing algorithm. With
-`CombinedTokenReader` on your APIs, you can change your mind per client.
+`CombinedTokenReader` on your APIs, you can change your mind per client. In
+TypeScript, `IntrospectionTokenReader`'s opt-in `cacheTtlMs` trades some of
+that prompt revocation for fewer introspection calls: an API reuses an active
+answer for up to five minutes.
 
 ## Which verifiers handle ML-DSA
 
@@ -11805,10 +11837,15 @@ should not be enabled for new deployments.
   `nbf` half is reader-only — nothing re-checks `nbf` — so a slow-clock issuer
   is tolerated only by the reader.
 - **`IntrospectionTokenReader` calls the authorization server on every
-  request.** It takes `fetchTimeoutMs` (default 5000, matching
-  `JwksTokenReader`), so an endpoint that accepts connections and then stops
-  answering fails at the deadline rather than hanging — but there is still **no
-  response caching**, so every authenticated request costs a round trip. The
+  request unless you opt in to caching.** It takes `fetchTimeoutMs` (default
+  5000, matching `JwksTokenReader`), so an endpoint that accepts connections and
+  then stops answering fails at the deadline rather than hanging. By default
+  every authenticated request costs a round trip. In TypeScript, `cacheTtlMs`
+  (at most 300000, five minutes) reuses an active answer for that long, never
+  past the token's `exp`; for that window a revoked token, or one whose user
+  lost a permission, role, organization or second factor, still
+  authenticates. The cache holds up to `cacheMaxEntries` answers, each kept as
+  JSON text of at most `maxResponseBytes`. The
   `fetch` injection seam remains the escape hatch for mTLS, retries, or a
   different bound; note that an injected `fetch` which ignores `AbortSignal`
   also ignores `fetchTimeoutMs`. Transport failures and timeouts both map to
