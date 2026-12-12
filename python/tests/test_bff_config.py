@@ -19,6 +19,7 @@ import pytest
 
 from udibo.oauth2 import Secret
 from udibo.oauth2.bff import (
+    Bff,
     BffCallbackError,
     BffCookieOptions,
     BffPaths,
@@ -380,33 +381,20 @@ async def test_fails_a_refresh_whose_ml_dsa_44_tokens_would_not_fit_and_clears_t
     assert "Max-Age=0" in session_cookies[0]
 
 
-async def test_keeps_the_iss_and_sub_of_a_held_id_token_when_a_refresh_drops_it_from_the_cookie(
-    fixture: Fixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    bff = fixture.make_bff(
-        session_store=EncryptedCookieSessionStore(secret=SECRET, clock=fixture.clock),
-        resource_server=fixture.resource_server(),
-    )
-    small = sized_tokens(ES256)
-    cookie = await create_test_session(
-        bff,
-        access_token=small.access_token,
-        id_token=small.id_token,
-        access_token_expires_at=datetime(1970, 1, 1, tzinfo=UTC),
-        refresh_token="refresh-1",
-        user={"name": "Alex Rivera"},
-    )
-    large_id_token = sized_tokens(ML_DSA_44).id_token
+async def _refresh_through_the_proxy(
+    bff: Bff, cookie: str, refreshed_id_token: str, monkeypatch: pytest.MonkeyPatch
+) -> list[Response]:
+    access_token = sized_tokens(ES256).access_token
 
     async def exchange(
         _client: DirectClient, _token: object, /, *, origin: str | None = None, **_: Any
     ) -> ExchangeResult:
         return ExchangeResult(
             tokens=TokenBundle(
-                access_token=Secret(small.access_token), id_token=Secret(large_id_token)
+                access_token=Secret(access_token), id_token=Secret(refreshed_id_token)
             ),
             refresh_token=Secret("refresh-2"),
-            raw={"access_token": small.access_token, "token_type": "Bearer"},
+            raw={"access_token": access_token, "token_type": "Bearer"},
         )
 
     monkeypatch.setattr(DirectClient, "exchange_refresh_token", exchange)
@@ -440,6 +428,36 @@ async def test_keeps_the_iss_and_sub_of_a_held_id_token_when_a_refresh_drops_it_
         receive,
         send,
     )
+    return sent
+
+
+async def _expired_cookie_session(
+    fixture: Fixture, *, id_token: str | None, user: dict[str, Any]
+) -> tuple[Bff, str]:
+    bff = fixture.make_bff(
+        session_store=EncryptedCookieSessionStore(secret=SECRET, clock=fixture.clock),
+        resource_server=fixture.resource_server(),
+    )
+    cookie = await create_test_session(
+        bff,
+        access_token=sized_tokens(ES256).access_token,
+        id_token=id_token,
+        access_token_expires_at=datetime(1970, 1, 1, tzinfo=UTC),
+        refresh_token="refresh-1",
+        user=user,
+    )
+    return bff, cookie
+
+
+async def test_keeps_the_iss_and_sub_of_a_held_id_token_when_a_refresh_drops_it_from_the_cookie(
+    fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bff, cookie = await _expired_cookie_session(
+        fixture, id_token=sized_tokens(ES256).id_token, user={"name": "Alex Rivera"}
+    )
+    sent = await _refresh_through_the_proxy(
+        bff, cookie, sized_tokens(ML_DSA_44).id_token, monkeypatch
+    )
     assert [response.status for response in sent] == [200]
     pair = next(value for value in jar(sent[0]) if value.startswith("oauth2_session="))
     session = await read_test_session(bff, pair)
@@ -449,6 +467,57 @@ async def test_keeps_the_iss_and_sub_of_a_held_id_token_when_a_refresh_drops_it_
         "9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79",
         "https://auth.example.com",
     )
+
+
+async def test_a_held_id_token_that_cannot_be_decoded_leaves_iss_and_sub_unset(
+    fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bff, cookie = await _expired_cookie_session(
+        fixture, id_token="not-a-jwt", user={"name": "Alex Rivera"}
+    )
+    sent = await _refresh_through_the_proxy(
+        bff, cookie, sized_tokens(ML_DSA_44).id_token, monkeypatch
+    )
+    assert [response.status for response in sent] == [200]
+    pair = next(value for value in jar(sent[0]) if value.startswith("oauth2_session="))
+    session = await read_test_session(bff, pair)
+    assert session is not None
+    assert (session.sub, session.iss) == (None, None)
+
+
+class TestARefreshOfASessionHoldingNoIdToken:
+    async def test_accepts_an_id_token_for_the_user_the_session_names(
+        self, fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bff, cookie = await _expired_cookie_session(
+            fixture, id_token=None, user={"sub": "9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79"}
+        )
+        sent = await _refresh_through_the_proxy(
+            bff, cookie, sized_tokens(ML_DSA_44).id_token, monkeypatch
+        )
+        assert [response.status for response in sent] == [200]
+
+    async def test_refuses_an_id_token_for_another_user(
+        self, fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bff, cookie = await _expired_cookie_session(
+            fixture, id_token=None, user={"sub": "another-user"}
+        )
+        sent = await _refresh_through_the_proxy(
+            bff, cookie, sized_tokens(ML_DSA_44).id_token, monkeypatch
+        )
+        assert [response.status for response in sent] == [502]
+
+    async def test_accepts_any_id_token_when_the_session_names_no_user(
+        self, fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bff, cookie = await _expired_cookie_session(
+            fixture, id_token=None, user={"name": "Alex Rivera"}
+        )
+        sent = await _refresh_through_the_proxy(
+            bff, cookie, sized_tokens(ML_DSA_44).id_token, monkeypatch
+        )
+        assert [response.status for response in sent] == [200]
 
 
 class TestAFactoryThatReturnsNoStorage:
