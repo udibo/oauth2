@@ -89,3 +89,41 @@ func TestStoredSessionsRefuseThePlaceholder(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSealedSessionsKeepAnIDTokenOnlyWhileItFits(t *testing.T) {
+	now := time.Unix(1000, 0)
+	keys, _ := bff.NewCookieKeys([][]byte{make([]byte, 32)}, "app", func() time.Time { return now })
+	seal := func(length int) (string, *bff.Session) {
+		s := memorySession("a", now)
+		s.Tokens.IDToken = oauth2.MustSecret(strings.Repeat("i", length))
+		s.Issuer, s.Subject = "https://issuer.example", "u1"
+		sealed, err := keys.SealSession(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened, err := keys.OpenSession(sealed, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sealed, opened
+	}
+	if _, s := seal(900); s.Tokens.IDToken.Expose() != strings.Repeat("i", 900) {
+		t.Error("dropped an ID token that fits")
+	}
+	sealed, s := seal(4000)
+	if !s.Tokens.IDToken.IsEmpty() || len(sealed) >= 1000 || s.Issuer != "https://issuer.example" || s.Subject != "u1" {
+		t.Errorf("kept %d chars, id token %q, iss %q, sub %q", len(sealed), s.Tokens.IDToken.Expose(), s.Issuer, s.Subject)
+	}
+	kept := ""
+	for length := 2400; length < 3000; length++ {
+		sealed, s := seal(length)
+		if s.Tokens.IDToken.IsEmpty() {
+			if len(kept) < 3791 || len(kept) > 3800 {
+				t.Errorf("largest kept cookie is %d chars", len(kept))
+			}
+			return
+		}
+		kept = sealed
+	}
+	t.Error("never dropped the ID token")
+}

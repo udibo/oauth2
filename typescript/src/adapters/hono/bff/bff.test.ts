@@ -682,6 +682,7 @@ describe("HonoBff", () => {
       expect(cause.limit).toBe(3900);
       expect(cause.size).toBeGreaterThan(3900);
       expect(cause.message).toContain(`${cause.size} bytes`);
+      expect(cause.message).toContain("opaque access tokens");
       expect(cause.message).toContain("stateful SessionStore");
     });
 
@@ -698,7 +699,27 @@ describe("HonoBff", () => {
       assert(pair);
       expect(pair.length).toBeLessThanOrEqual(3900);
       const session = await readTestSession(bff, pair);
+      expect(session?.tokens.accessToken.expose()).toBe(tokens.accessToken);
       expect(session?.tokens.idToken?.expose()).toBe(tokens.idToken);
+    });
+
+    it("signs in with an ML-DSA-44 ID token and an ES256 access token in the session cookie", async () => {
+      const tokens = {
+        ...sizedTokens(ES256),
+        idToken: sizedTokens(ML_DSA_44).idToken,
+      };
+      using _signIn = issueOnSignIn(tokens);
+      const bff = encryptedCookieBff();
+      const res = await completeLogin(makeApp(bff));
+
+      expect(res.status).toBe(302);
+      const pair = jar(res).find((cookie) =>
+        cookie.startsWith("oauth2_session="),
+      );
+      assert(pair);
+      expect(pair.length).toBeLessThanOrEqual(3900);
+      const session = await readTestSession(bff, pair);
+      expect(session?.tokens.idToken).toBeUndefined();
     });
 
     it("signs in with ML-DSA-44 tokens when a stateful store keeps them", async () => {

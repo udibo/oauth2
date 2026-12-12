@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { createHmac, generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { Secret } from "../models/secret.ts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
 import { ServerError } from "../errors.ts";
 import { MemoryAuthRequestStorage } from "./storage.ts";
 import { DirectClient, type DirectClientOptions } from "./direct-client.ts";
 import { ID_TOKEN_CLOCK_TOLERANCE_SECONDS } from "./_id-token.ts";
+import { generateSigningKey, type SigningKey } from "../server/signing-keys.ts";
 import {
   MAX_JWKS_KEYS,
   UNKNOWN_KID_REFETCH_INTERVAL_MS,
@@ -784,5 +785,129 @@ describe("DirectClient.verifyLogoutToken (OpenID Connect Back-Channel Logout 1.0
       ServerError,
       LOGOUT_REFUSED,
     );
+  });
+});
+
+const mlDsaSupported = await crypto.subtle
+  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
+  .then(
+    () => true,
+    () => false,
+  );
+
+async function mlDsaJwt(
+  key: SigningKey,
+  claims: Record<string, unknown>,
+  header: Record<string, unknown> = {},
+): Promise<string> {
+  const input = `${segment({ alg: key.alg, kid: key.kid, ...header })}.${segment(claims)}`;
+  const signature = await crypto.subtle.sign(
+    { name: key.alg },
+    key.privateKey,
+    new TextEncoder().encode(input),
+  );
+  return `${input}.${Buffer.from(signature).toString("base64url")}`;
+}
+
+describe.runIf(mlDsaSupported)("ML-DSA ID tokens (RFC 9964)", () => {
+  const withKeys = (...keys: unknown[]): Upstream =>
+    upstream({ jwks: () => Response.json({ keys }) });
+
+  for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const) {
+    it(`accepts a ${alg} ID token when idTokenAlgorithms names it`, async () => {
+      const key = await generateSigningKey({ alg });
+      const token = await mlDsaJwt(key, valid);
+      const { tokens } = await exchangeWith(
+        token,
+        { idTokenAlgorithms: [alg, "ES256"] },
+        withKeys(ecJwk, key.publicJwk),
+      );
+      expect(tokens.idToken?.expose()).toBe(token);
+    });
+  }
+
+  it("refuses an ML-DSA ID token unless idTokenAlgorithms names it", async () => {
+    const key = await generateSigningKey({ alg: "ML-DSA-44" });
+    await refusal(
+      exchangeWith(await mlDsaJwt(key, valid), {}, withKeys(key.publicJwk)),
+      "alg",
+    );
+  });
+
+  it("refuses a token whose header names another ML-DSA level than its key", async () => {
+    const key = await generateSigningKey({ alg: "ML-DSA-44" });
+    await refusal(
+      exchangeWith(
+        await mlDsaJwt(key, valid, { alg: "ML-DSA-65" }),
+        { idTokenAlgorithms: ["ML-DSA-44", "ML-DSA-65"] },
+        withKeys(key.publicJwk),
+      ),
+      "has no ML-DSA-65 key",
+    );
+  });
+
+  it("refuses an ML-DSA key published without alg", async () => {
+    const key = await generateSigningKey({ alg: "ML-DSA-44" });
+    const { alg: _, ...withoutAlg } = key.publicJwk;
+    await refusal(
+      exchangeWith(
+        await mlDsaJwt(key, valid),
+        { idTokenAlgorithms: ["ML-DSA-44"] },
+        withKeys(withoutAlg),
+      ),
+      "has no ML-DSA-44 key",
+    );
+  });
+
+  it("refuses an ML-DSA ID token signed by a key the issuer does not publish", async () => {
+    const key = await generateSigningKey({ alg: "ML-DSA-44" });
+    const stranger = await generateSigningKey({ alg: "ML-DSA-44" });
+    await refusal(
+      exchangeWith(
+        await mlDsaJwt(stranger, valid, { kid: key.kid }),
+        { idTokenAlgorithms: ["ML-DSA-44"] },
+        withKeys(key.publicJwk),
+      ),
+      "did not verify",
+    );
+  });
+
+  it("verifies an ML-DSA logout token", async () => {
+    const key = await generateSigningKey({ alg: "ML-DSA-44" });
+    const client = clientFor(withKeys(key.publicJwk), {
+      idTokenAlgorithms: ["ML-DSA-44"],
+    });
+    const token = await mlDsaJwt(key, {
+      iss: ISSUER,
+      aud: "app",
+      sub: "user-1",
+      iat: NOW,
+      exp: NOW + 120,
+      jti: "jti-ml",
+      events: { "http://schemas.openid.net/event/backchannel-logout": {} },
+    });
+    expect(await client.verifyLogoutToken(token)).toEqual({ sub: "user-1" });
+  });
+
+  it("names the runtime when it cannot verify ML-DSA", async () => {
+    const key = await generateSigningKey({ alg: "ML-DSA-44" });
+    const token = await mlDsaJwt(key, valid);
+    const importKey = vi
+      .spyOn(crypto.subtle, "importKey")
+      .mockRejectedValue(
+        new DOMException("Unrecognized algorithm name", "NotSupportedError"),
+      );
+    try {
+      await refusal(
+        exchangeWith(
+          token,
+          { idTokenAlgorithms: ["ML-DSA-44"] },
+          withKeys(key.publicJwk),
+        ),
+        "Node.js 24.7 or later",
+      );
+    } finally {
+      importKey.mockRestore();
+    }
   });
 });

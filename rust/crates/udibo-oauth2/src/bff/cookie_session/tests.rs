@@ -113,6 +113,79 @@ fn round_trips_and_reseals_on_update() {
     assert_eq!(block_on(store.read(&second)).unwrap(), Some(sample()));
 }
 
+fn with_id_token(length: usize) -> SessionData {
+    let mut data = sample();
+    data.tokens.id_token = Some(SecretString::from("i".repeat(length)));
+    data.sub = Some("u1".into());
+    data.iss = Some("https://auth.example".into());
+    data
+}
+
+#[test]
+fn keeps_an_id_token_that_fits() {
+    let store = store_at(ms(1_800_000_000_000));
+    let data = with_id_token(900);
+    for sealed in [
+        block_on(store.create(data.clone())).unwrap(),
+        block_on(store.update("previous", data.clone())).unwrap(),
+    ] {
+        assert_eq!(block_on(store.read(&sealed)).unwrap(), Some(data.clone()));
+    }
+}
+
+#[test]
+fn keeps_the_claims_but_not_an_id_token_that_would_not_fit() {
+    let store = store_at(ms(1_800_000_000_000));
+    let data = with_id_token(4000);
+    for sealed in [
+        block_on(store.create(data.clone())).unwrap(),
+        block_on(store.update("previous", data.clone())).unwrap(),
+    ] {
+        assert!(sealed.len() < 1000, "{}", sealed.len());
+        let opened = block_on(store.read(&sealed)).unwrap().unwrap();
+        assert_eq!(opened.tokens.id_token, None);
+        assert_eq!(opened.sub.as_deref(), Some("u1"));
+        assert_eq!(opened.iss.as_deref(), Some("https://auth.example"));
+        assert_eq!(opened.user, data.user);
+    }
+}
+
+#[test]
+fn keeps_the_id_token_up_to_a_3800_character_cookie() {
+    let store = store_at(ms(1_800_000_000_000));
+    let mut kept: Option<String> = None;
+    for length in 2400..3000 {
+        let sealed = block_on(store.create(with_id_token(length))).unwrap();
+        let opened = block_on(store.read(&sealed)).unwrap().unwrap();
+        if opened.tokens.id_token.is_none() {
+            let kept = kept.expect("dropped the ID token at the first length tried");
+            assert!((3791..=3800).contains(&kept.len()), "{}", kept.len());
+            return;
+        }
+        kept = Some(sealed);
+    }
+    panic!("never dropped the ID token");
+}
+
+#[test]
+fn reads_the_id_token_of_a_cookie_sealed_with_one() {
+    let vectors = vectors();
+    let store = EncryptedCookieSessionStore::builder(vectors["secret"].as_str().unwrap())
+        .key_context(vectors["key_context"].as_str().unwrap())
+        .clock(Arc::new(At(ms(vectors["now_ms"].as_u64().unwrap()))))
+        .build()
+        .unwrap();
+    let sealed = vectors["sealed"]["typescript"].as_str().unwrap();
+    let opened = block_on(store.read(sealed)).unwrap().unwrap();
+    assert_eq!(
+        opened
+            .tokens
+            .id_token
+            .map(|token| token.expose_secret().to_owned()),
+        Some("id-token-1".to_owned())
+    );
+}
+
 #[test]
 fn reads_garbage_and_foreign_cookies_as_no_session() {
     let store = store_at(ms(1_800_000_000_000));

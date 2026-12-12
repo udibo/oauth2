@@ -35,6 +35,10 @@ pub struct SessionData {
     /// Back-channel logout matches on it; a session stored before it existed
     /// falls back to `user.sub`.
     pub sub: Option<String>,
+    /// The OP issuer (the ID token's `iss`). With `sub`, what a refreshed
+    /// ID token is checked against when the session no longer holds the ID
+    /// token it signed in with.
+    pub iss: Option<String>,
     /// When the session was created; it carries the session's absolute age.
     pub created_at: SystemTime,
     /// When the session was last written.
@@ -50,6 +54,7 @@ impl SessionData {
             user: None,
             sid: None,
             sub: None,
+            iss: None,
             created_at: now,
             updated_at: now,
         }

@@ -295,8 +295,9 @@ impl Default for RotatedCookieGrace {
 }
 
 /// The session cookie would be larger than every browser stores, so the
-/// browser would drop it. A stateless store holding large tokens, such as
-/// tokens signed with ML-DSA, needs a stateful store instead.
+/// browser would drop it. Most often a stateless store is holding a large
+/// access token, such as one signed with ML-DSA: issue the client opaque
+/// access tokens, or use a stateful store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SessionCookieTooLarge {
     /// The size of the cookie's `name=value`, in bytes.
@@ -312,10 +313,11 @@ impl fmt::Display for SessionCookieTooLarge {
             "The session cookie would be {} bytes, over the {}-byte limit for a \
              cookie's name and value that every browser stores (RFC 6265 section \
              6.1 guarantees 4096 bytes with its attributes), so the browser would \
-             drop it. The session store put the whole session in the cookie; tokens \
-             this large, such as tokens signed with ML-DSA, need a stateful \
-             SessionStore that keeps them on the server and puts only a session id \
-             in the cookie.",
+             drop it. The session store put the whole session in the cookie. Most \
+             often the access token is too large, such as one signed with ML-DSA: \
+             issue this client opaque access tokens, or use a stateful SessionStore \
+             that keeps tokens on the server and puts only a session id in the \
+             cookie.",
             self.size, self.limit
         )
     }

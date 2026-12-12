@@ -91,7 +91,10 @@ cap a header at 8 KB. So:
   custom claims with ML-DSA-87 can reach the budget; `checkClientTokenSizes`
   tells you before a user does.
 - **Sessions:** a BFF session in an `EncryptedCookieSessionStore` holds
-  its tokens in the cookie and does not fit ML-DSA tokens. Use a stateful
+  its tokens in the cookie. When an ML-DSA ID token would not fit, the store
+  keeps its claims instead of the token, so ML-DSA-44 ID tokens work; the
+  session then signs out without `id_token_hint`. An ML-DSA access token does
+  not fit: give such a client opaque access tokens, or use a stateful
   `SessionStore`, whose cookie holds only a session id.
 
 ML-DSA-87 is the level CNSA 2.0 requires, if that applies to you. The default
@@ -137,9 +140,11 @@ Call `checkClientTokenSizes` when you save the setting. It throws when the
 provider has no current key for the algorithm or a token would exceed its
 budget, so those mistakes fail when you make them, not when a user signs in.
 It does not know where the client keeps its session: a BFF client on an
-`EncryptedCookieSessionStore` passes the check with ML-DSA-44 and then fails at
-sign-in, because its session cookie would be too large. Move such a client to a
-stateful `SessionStore` before you switch it.
+`EncryptedCookieSessionStore` passes the check with ML-DSA access tokens and
+then fails at sign-in, because its session cookie would be too large. Give such
+a client opaque access tokens, or move it to a stateful `SessionStore`, before
+you switch it. Its ID tokens can move to ML-DSA-44 once its sign-in client
+verifies them (see [Which verifiers handle ML-DSA](#which-verifiers-handle-ml-dsa)).
 
 Start with a client you control whose verifier you know handles ML-DSA (see
 [Which verifiers handle ML-DSA](#which-verifiers-handle-ml-dsa)). A client that
@@ -153,7 +158,7 @@ access tokens of every client without its own setting. Clients that set
 `"ES256"` explicitly keep ES256. Before you deploy the reordered key set:
 
 - Check that every client without its own setting can verify ML-DSA, and that
-  none of them keeps its session in a cookie (see step 2).
+  none of them keeps JWT access tokens in a session cookie (see step 2).
 - Run `checkClientTokenSizes` for every client against the reordered key set,
   passing the server's `maxIdTokenBytes` if you have raised it. An ML-DSA-65
   or ML-DSA-87 default fails it for every client that receives ID tokens and
@@ -241,9 +246,11 @@ Checked on 4 December 2026:
 
 - **This package.** `JwksTokenReader` and `CombinedTokenReader` verify ML-DSA
   JWTs on Node.js 24.7 or later in TypeScript, and with either crypto backend
-  in Rust. `DirectClient` and the BFF read the ID token
-  they receive from their own token endpoint without verifying its signature,
-  so they accept ID tokens signed with any algorithm.
+  in Rust. The TypeScript `DirectClient`, and the BFFs built on it, verify
+  ML-DSA ID tokens when `idTokenAlgorithms` names the level, on Node.js 24.7 or
+  later; so does the Go `DirectClient` (`IDTokenAlgorithms`) on Go 1.27 or
+  later. The Rust, Java and Python clients verify ES256 and RS256 ID tokens
+  only.
 - **[jose](https://github.com/panva/jose) for JavaScript.** Version 6.2.19
   verifies this package's ML-DSA tokens against its JWKS, and this package
   verifies tokens jose signs; this package's tests check both directions. It

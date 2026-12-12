@@ -113,6 +113,8 @@ pub(crate) fn cookie_keys(
         .collect()
 }
 
+const MAX_SEALED_SESSION_WITH_ID_TOKEN: usize = 3800;
+
 /// A stateless [`SessionStore`]: the cookie value is the session itself,
 /// sealed with AES-256-GCM under a key derived from a server-held secret.
 ///
@@ -128,8 +130,14 @@ pub(crate) fn cookie_keys(
 ///   stateful store for real revocation.
 /// - Rotate the secret by listing the new one first: cookies seal under the
 ///   first and open under any.
+/// - The ID token is kept while the cookie value stays within 3,800
+///   characters. Past that, such as with an ML-DSA ID token, the session
+///   keeps its claims, `sub` and `iss` but not the ID token, so it still
+///   fits. Sign-out from such a session sends no `id_token_hint`, and a
+///   refreshed ID token is checked against the kept `sub` and `iss`.
 /// - The whole session must fit one cookie (the BFF refuses past 3900
-///   bytes). Tokens signed with ML-DSA do not fit; use a stateful store.
+///   bytes). An ML-DSA access token does not fit; issue this client opaque
+///   access tokens, or use a stateful store.
 ///
 /// Cookies interoperate with the TypeScript package's
 /// `EncryptedCookieSessionStore` given the same secrets and key context.
@@ -314,6 +322,9 @@ pub(crate) fn session_to_json(data: &SessionData) -> Value {
     if let Some(sub) = &data.sub {
         session.insert("sub".into(), sub.as_str().into());
     }
+    if let Some(iss) = &data.iss {
+        session.insert("iss".into(), iss.as_str().into());
+    }
     session.insert("createdAt".into(), epoch_ms(data.created_at));
     session.insert("updatedAt".into(), epoch_ms(data.updated_at));
     Value::Object(session)
@@ -352,13 +363,25 @@ pub(crate) fn session_from_json(value: &Value) -> Option<SessionData> {
     };
     data.sid = optional_string(session, "sid")?;
     data.sub = optional_string(session, "sub")?;
+    data.iss = optional_string(session, "iss")?;
     Some(data)
 }
 
 impl EncryptedCookieSessionStore {
     fn seal(&self, data: &SessionData) -> Result<String, OAuth2Error> {
+        let issued_at = epoch_ms(self.clock.now());
+        let sealed = self.seal_at(&issued_at, data)?;
+        if data.tokens.id_token.is_none() || sealed.len() <= MAX_SEALED_SESSION_WITH_ID_TOKEN {
+            return Ok(sealed);
+        }
+        let mut kept = data.clone();
+        kept.tokens.id_token = None;
+        self.seal_at(&issued_at, &kept)
+    }
+
+    fn seal_at(&self, issued_at: &Value, data: &SessionData) -> Result<String, OAuth2Error> {
         let mut sealed = Map::new();
-        sealed.insert("issuedAt".into(), epoch_ms(self.clock.now()));
+        sealed.insert("issuedAt".into(), issued_at.clone());
         sealed.insert("data".into(), session_to_json(data));
         let json = zeroize::Zeroizing::new(
             serde_json::to_vec(&Value::Object(sealed)).map_err(OAuth2Error::unexpected)?,

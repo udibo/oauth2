@@ -2562,7 +2562,9 @@ provider next to your ES256 key, then set `idTokenSignedResponseAlg:
 "ML-DSA-44"` on each client that verifies ML-DSA, exactly as for
 [RS256](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#rs256-id-tokens). To sign every client's tokens with it, put the ML-DSA
 key first, since the first key is the default. Few client libraries verify
-ML-DSA yet, so check a client's library before you switch it.
+ML-DSA yet, so check a client's library before you switch it. This package's
+`DirectClient` verifies them when `idTokenAlgorithms` names the level, such as
+`idTokenAlgorithms: ["ML-DSA-44", "ES256"]`.
 
 ML-DSA signatures are large: 2,420 bytes for ML-DSA-44, 3,309 for ML-DSA-65 and
 4,627 for ML-DSA-87, before base64url adds a third. An ID token with a typical
@@ -9344,7 +9346,7 @@ one process. Pick each one by where your requests can land:
 | Deployment                                                    | `sessionStore`                                         | `authRequestStorage`                                                  |
 | ------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
 | One long-lived process, tests, local development              | `MemorySessionStore`                                   | `MemoryAuthRequestStorageFactory`                                     |
-| Several instances or serverless isolates, no shared database  | `EncryptedCookieSessionStore`; against an authorization server that rotates refresh tokens it needs sticky routing, since only the instance that ran a refresh answers a pre-refresh cookie with the new session. It cannot hold tokens signed with ML-DSA, which do not fit in a cookie | `EncryptedCookieAuthRequestStorage`                                   |
+| Several instances or serverless isolates, no shared database  | `EncryptedCookieSessionStore`; against an authorization server that rotates refresh tokens it needs sticky routing, since only the instance that ran a refresh answers a pre-refresh cookie with the new session. It keeps an ML-DSA ID token's claims rather than the token, but cannot hold an access token signed with ML-DSA, which does not fit in a cookie | `EncryptedCookieAuthRequestStorage`                                   |
 | Several instances that need revocation, listings or back-channel logout | A `SessionStore` over a database or cache every instance shares, implementing `withRefreshLock` | `EncryptedCookieAuthRequestStorage`, or an `AuthRequestStorageFactory` over shared storage |
 
 Give each encrypted-cookie store a secret every instance shares, so any of them
@@ -9481,8 +9483,9 @@ session listings, or backchannel logout. `EncryptedCookieSessionStore` is an
 alternative with a different contract: a copied cookie remains usable until
 expiry, even after logout clears the original browser's cookie. It also has to
 fit the whole session in one cookie of about 4 KB: sessions with ES256-signed
-tokens typically fit, but tokens signed with ML-DSA do not, and the BFF refuses
-the write with `SessionCookieTooLargeError` (`SessionCookieTooLarge` in Rust) rather than send a cookie the browser would drop.
+tokens typically fit, and an ID token that would not fit, such as one signed
+with ML-DSA, is left out while its claims are kept. An access token signed with
+ML-DSA does not fit, and the BFF refuses the write with `SessionCookieTooLargeError` (`SessionCookieTooLarge` in Rust) rather than send a cookie the browser would drop.
 Use a stateful `SessionStore` for a client whose tokens are signed with ML-DSA.
 See [session limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#bff-sessions).
 
@@ -9716,7 +9719,10 @@ cap a header at 8 KB. So:
   custom claims with ML-DSA-87 can reach the budget; `checkClientTokenSizes`
   tells you before a user does.
 - **Sessions:** a BFF session in an `EncryptedCookieSessionStore` holds
-  its tokens in the cookie and does not fit ML-DSA tokens. Use a stateful
+  its tokens in the cookie. When an ML-DSA ID token would not fit, the store
+  keeps its claims instead of the token, so ML-DSA-44 ID tokens work; the
+  session then signs out without `id_token_hint`. An ML-DSA access token does
+  not fit: give such a client opaque access tokens, or use a stateful
   `SessionStore`, whose cookie holds only a session id.
 
 ML-DSA-87 is the level CNSA 2.0 requires, if that applies to you. The default
@@ -9762,9 +9768,11 @@ Call `checkClientTokenSizes` when you save the setting. It throws when the
 provider has no current key for the algorithm or a token would exceed its
 budget, so those mistakes fail when you make them, not when a user signs in.
 It does not know where the client keeps its session: a BFF client on an
-`EncryptedCookieSessionStore` passes the check with ML-DSA-44 and then fails at
-sign-in, because its session cookie would be too large. Move such a client to a
-stateful `SessionStore` before you switch it.
+`EncryptedCookieSessionStore` passes the check with ML-DSA access tokens and
+then fails at sign-in, because its session cookie would be too large. Give such
+a client opaque access tokens, or move it to a stateful `SessionStore`, before
+you switch it. Its ID tokens can move to ML-DSA-44 once its sign-in client
+verifies them (see [Which verifiers handle ML-DSA](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md#which-verifiers-handle-ml-dsa)).
 
 Start with a client you control whose verifier you know handles ML-DSA (see
 [Which verifiers handle ML-DSA](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md#which-verifiers-handle-ml-dsa)). A client that
@@ -9778,7 +9786,7 @@ access tokens of every client without its own setting. Clients that set
 `"ES256"` explicitly keep ES256. Before you deploy the reordered key set:
 
 - Check that every client without its own setting can verify ML-DSA, and that
-  none of them keeps its session in a cookie (see step 2).
+  none of them keeps JWT access tokens in a session cookie (see step 2).
 - Run `checkClientTokenSizes` for every client against the reordered key set,
   passing the server's `maxIdTokenBytes` if you have raised it. An ML-DSA-65
   or ML-DSA-87 default fails it for every client that receives ID tokens and
@@ -9866,9 +9874,11 @@ Checked on 4 December 2026:
 
 - **This package.** `JwksTokenReader` and `CombinedTokenReader` verify ML-DSA
   JWTs on Node.js 24.7 or later in TypeScript, and with either crypto backend
-  in Rust. `DirectClient` and the BFF read the ID token
-  they receive from their own token endpoint without verifying its signature,
-  so they accept ID tokens signed with any algorithm.
+  in Rust. The TypeScript `DirectClient`, and the BFFs built on it, verify
+  ML-DSA ID tokens when `idTokenAlgorithms` names the level, on Node.js 24.7 or
+  later; so does the Go `DirectClient` (`IDTokenAlgorithms`) on Go 1.27 or
+  later. The Rust, Java and Python clients verify ES256 and RS256 ID tokens
+  only.
 - **[jose](https://github.com/panva/jose) for JavaScript.** Version 6.2.19
   verifies this package's ML-DSA tokens against its JWKS, and this package
   verifies tokens jose signs; this package's tests check both directions. It
@@ -12081,16 +12091,21 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `onCallbackError`, and a refresh in `attachToken`, `protect` or `proxy`
   clears the session cookie and lets the error reach your app's error handler.
   A session with ES256-signed ID and access tokens and a few cached claims
-  seals to about 2 KB; large cached claims from `resolveUser` add to that. Tokens
-  signed with ML-DSA do not fit: one ML-DSA-44 ID token is about 3.7 KB before
-  encryption, and a session with ML-DSA-44 ID and access tokens seals to about
-  10 KB. The session is not split across several cookies, since that would add
-  those bytes to every request and pass the 8 KB request-header limit common
-  proxies apply. Use a stateful `SessionStore`, whose cookie holds only a
-  session id, for any client whose tokens are signed with ML-DSA. An
-  authorization server that moves to ML-DSA mid-session fails each
-  encrypted-cookie session's next refresh the same way, so switch the store
-  before the signing algorithm.
+  seals to about 2 KB; large cached claims from `resolveUser` add to that. The
+  store keeps the ID token while the sealed value stays within 3,800
+  characters; a larger one, such as an ML-DSA-44 ID token of about 3.8 KB, is
+  left out and the session keeps its claims, so it still fits. Such a session
+  signs out without `id_token_hint`, and a refreshed ID token is checked
+  against the `iss` and `sub` the session kept. An access token signed with
+  ML-DSA does not fit: a session with one seals to about 6 KB or more. The
+  session is not split across several cookies, since that would add those
+  bytes to every request and pass the 8 KB request-header limit common
+  proxies apply. Give a client on this store opaque access tokens, or use a
+  stateful `SessionStore`, whose cookie holds only a session id, for any client
+  whose access tokens are signed with ML-DSA. An authorization server that
+  moves its access tokens to ML-DSA mid-session fails each encrypted-cookie
+  session's next refresh the same way, so switch the store before the signing
+  algorithm.
 - **A new sign-in replaces only the sessions the BFF can see from that
   browser.** In `sessionMode: "own"`, the callback destroys the session cookie
   it receives, the session the browser presented at `/auth/login`, and the

@@ -243,9 +243,10 @@ class SessionCookieTooLargeError(Exception):
             f"The session cookie would be {size} bytes, over the {limit}-byte limit for a "
             "cookie's name and value that every browser stores (RFC 6265 section 6.1 "
             "guarantees 4096 bytes with its attributes), so the browser would drop it. The "
-            "session store put the whole session in the cookie; tokens this large, such as "
-            "tokens signed with ML-DSA, need a stateful SessionStore that keeps them on the "
-            "server and puts only a session id in the cookie."
+            "session store put the whole session in the cookie. Most often the access token "
+            "is too large, such as one signed with ML-DSA: issue this client opaque access "
+            "tokens, or use a stateful SessionStore that keeps tokens on the server and puts "
+            "only a session id in the cookie."
         )
         self.size = size
         self.limit = limit

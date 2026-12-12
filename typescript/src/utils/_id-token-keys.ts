@@ -40,9 +40,15 @@ export const DEFAULT_ID_TOKEN_ALGORITHMS: readonly string[] = [
 interface AlgorithmSpec {
   kty: string;
   crv?: string;
-  importParams: EcKeyImportParams | RsaHashedImportParams;
+  importParams: EcKeyImportParams | RsaHashedImportParams | Algorithm;
   verifyParams: EcdsaParams | Algorithm;
 }
+
+const mlDsa = (alg: string): AlgorithmSpec => ({
+  kty: "AKP",
+  importParams: { name: alg },
+  verifyParams: { name: alg },
+});
 
 const ALGORITHMS: Record<string, AlgorithmSpec> = {
   ES256: {
@@ -56,9 +62,12 @@ const ALGORITHMS: Record<string, AlgorithmSpec> = {
     importParams: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     verifyParams: { name: "RSASSA-PKCS1-v1_5" },
   },
+  "ML-DSA-44": mlDsa("ML-DSA-44"),
+  "ML-DSA-65": mlDsa("ML-DSA-65"),
+  "ML-DSA-87": mlDsa("ML-DSA-87"),
 };
 
-type PublishedJwk = JsonWebKey & { kid?: unknown };
+type PublishedJwk = JsonWebKey & { kid?: unknown; pub?: unknown };
 
 function rsaModulusBits(n: unknown): number {
   if (typeof n !== "string" || !isCanonicalBase64Url(n)) return 0;
@@ -254,7 +263,7 @@ export function idTokenKeySet(options: IdTokenKeySetOptions): IdTokenKeySet {
         jwk.kty === spec.kty &&
         (spec.kty !== "RSA" || rsaModulusBits(jwk.n) >= MIN_RSA_BITS) &&
         (spec.crv === undefined || jwk.crv === spec.crv) &&
-        (jwk.alg === undefined || jwk.alg === alg) &&
+        (jwk.alg === alg || (jwk.alg === undefined && spec.kty !== "AKP")) &&
         (jwk.use === undefined || jwk.use === "sig") &&
         (jwk.key_ops === undefined ||
           (Array.isArray(jwk.key_ops) && jwk.key_ops.includes("verify"))),
@@ -271,7 +280,9 @@ export function idTokenKeySet(options: IdTokenKeySetOptions): IdTokenKeySet {
     const publicJwk: JsonWebKey =
       spec.kty === "EC"
         ? { kty: "EC", crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true }
-        : { kty: "RSA", n: jwk.n, e: jwk.e, ext: true };
+        : spec.kty === "RSA"
+          ? { kty: "RSA", n: jwk.n, e: jwk.e, ext: true }
+          : ({ kty: "AKP", alg, pub: jwk.pub, ext: true } as JsonWebKey);
     try {
       const key = await crypto.subtle.importKey(
         "jwk",
@@ -286,7 +297,18 @@ export function idTokenKeySet(options: IdTokenKeySetOptions): IdTokenKeySet {
         signature,
         signingInput,
       );
-    } catch {
+    } catch (error) {
+      if (
+        spec.kty === "AKP" &&
+        error instanceof DOMException &&
+        error.name === "NotSupportedError"
+      ) {
+        throw fail(
+          `${alg} ID token verification needs a runtime whose Web Crypto ` +
+            `supports it, such as Node.js 24.7 or later.`,
+          error,
+        );
+      }
       return false;
     }
   }

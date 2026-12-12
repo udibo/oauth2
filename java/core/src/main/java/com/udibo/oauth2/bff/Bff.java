@@ -1149,12 +1149,13 @@ public final class Bff {
     Map<String, @Nullable Object> user = claims;
     String sid = claims != null && claims.get("sid") instanceof String s ? s : null;
     String sub = claims != null && claims.get("sub") instanceof String s ? s : null;
+    String iss = claims != null && claims.get("iss") instanceof String s ? s : null;
     try {
       if (resolveUser != null) {
         user = resolveUser.resolveUser(exchanged.token(), claims);
       }
       Instant now = clock.instant();
-      SessionData data = new SessionData(exchanged.token(), user, sid, sub, now, now);
+      SessionData data = new SessionData(exchanged.token(), user, sid, sub, iss, now, now);
       String inbound = nonEmpty(jar.get(cookieName));
       String existing = sessionMode == SessionMode.SHARED ? inbound : null;
       if (existing == null) {
@@ -1709,11 +1710,17 @@ public final class Bff {
                 result.scope(),
                 result.expiresAt());
       } else {
-        checkRefreshedIdToken(result, heldIdToken, origin);
+        checkRefreshedIdToken(result, data, origin);
       }
       SessionData refreshed =
           new SessionData(
-              result, data.user(), data.sid(), data.sub(), data.createdAt(), clock.instant());
+              result,
+              data.user(),
+              data.sid(),
+              data.sub(),
+              data.iss(),
+              data.createdAt(),
+              clock.instant());
       String next = lease != null ? lease.update(refreshed) : store.update(cookieValue, refreshed);
       return Refreshed.active(new SessionEntry(next, refreshed));
     } catch (InterruptedException e) {
@@ -1774,16 +1781,25 @@ public final class Bff {
   }
 
   /**
-   * Verifies a refreshed ID token and checks it repeats the held one's {@code iss} and {@code sub}
-   * (OpenID Connect Core 1.0 section 12.2).
+   * Verifies a refreshed ID token and checks it repeats the session's {@code iss} and {@code sub}
+   * (OpenID Connect Core 1.0 section 12.2): the held ID token's, or what the session kept of them
+   * when it does not hold one.
    */
   private void checkRefreshedIdToken(
-      ClientToken refreshed, @Nullable Secret held, @Nullable String origin)
+      ClientToken refreshed, SessionData data, @Nullable String origin)
       throws InterruptedException {
     Map<String, @Nullable Object> claims =
         client.verifyIdToken(
             refreshed, null, IdTokenAudiencePolicy.SOLE_AUDIENCE, new VerifyIssuerOptions(origin));
+    Secret held = data.tokens().idToken();
     if (held == null) {
+      Map<String, @Nullable Object> user = data.user();
+      Object sub = data.sub() != null ? data.sub() : user == null ? null : user.get("sub");
+      if (sub != null
+          && (!Objects.equals(claims.get("sub"), sub)
+              || (data.iss() != null && !Objects.equals(claims.get("iss"), data.iss())))) {
+        throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+      }
       return;
     }
     Map<String, @Nullable Object> original = payload(held);

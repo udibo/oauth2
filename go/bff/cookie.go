@@ -108,8 +108,14 @@ type Session struct {
 	RefreshToken oauth2.Secret
 	User         map[string]json.RawMessage
 	SID          string
-	CreatedAt    int64
-	UpdatedAt    int64
+	// Issuer and Subject are the iss and sub of the ID token the session
+	// signed in with. A refreshed ID token is checked against them when the
+	// session no longer holds that ID token, as in an encrypted-cookie
+	// session.
+	Issuer    string
+	Subject   string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 // StoredSession is the JSON form of a [Session], with its secrets as plain
@@ -120,13 +126,15 @@ type StoredSession struct {
 	RefreshToken string                     `json:"refreshToken,omitempty"`
 	User         map[string]json.RawMessage `json:"user,omitempty"`
 	SID          string                     `json:"sid,omitempty"`
+	Issuer       string                     `json:"iss,omitempty"`
+	Subject      string                     `json:"sub,omitempty"`
 	CreatedAt    int64                      `json:"createdAt"`
 	UpdatedAt    int64                      `json:"updatedAt"`
 }
 
 // Stored exposes the session's secrets for a store to write.
 func (s Session) Stored() StoredSession {
-	return StoredSession{Logout: s.Logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
+	return StoredSession{Logout: s.Logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
 }
 
 // Restore wraps the stored secrets again, refusing [oauth2.SecretPlaceholder].
@@ -139,7 +147,7 @@ func (s StoredSession) Restore() (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	return Session{Logout: s.Logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: s.SID, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}, nil
+	return Session{Logout: s.Logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}, nil
 }
 
 func encodeSession(s Session) ([]byte, error) { return json.Marshal(s.Stored()) }
@@ -231,7 +239,12 @@ type envelope struct {
 	Data     StoredSession `json:"data"`
 }
 
-// SealSession encrypts s for a session cookie with the newest key.
+const maxSealedSessionWithIDToken = 3800
+
+// SealSession encrypts s for a session cookie with the newest key. It keeps
+// the ID token while the sealed value stays within 3,800 characters; past
+// that, such as with an ID token signed with ML-DSA, it leaves the ID token
+// out and the session keeps its claims, so it still fits one cookie.
 func (k *CookieKeys) SealSession(s Session) (string, error) {
 	return k.sealSession(sessionCookie, s)
 }
@@ -239,7 +252,18 @@ func (k *CookieKeys) sealSession(name string, s Session) (string, error) {
 	if s.Tokens.AccessToken.IsEmpty() || s.Tokens.TokenType == "" {
 		return "", ErrCookie
 	}
-	return sealCookie(k.session[0], name, envelope{new(k.clock().UnixMilli()), s.Stored()})
+	sealed := envelope{new(k.clock().UnixMilli()), s.Stored()}
+	if sealed.Data.Tokens.IDToken != "" {
+		b, err := json.Marshal(sealed)
+		if err != nil {
+			return "", err
+		}
+		if value := k.session[0].Seal(b); len(value) <= maxSealedSessionWithIDToken {
+			return value, nil
+		}
+		sealed.Data.Tokens.IDToken = ""
+	}
+	return sealCookie(k.session[0], name, sealed)
 }
 
 // OpenSession decrypts a session cookie and refuses one older than maxAge.

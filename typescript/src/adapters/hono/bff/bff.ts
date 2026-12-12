@@ -76,6 +76,7 @@ import {
   InvalidTokenError,
   isOAuth2Error,
   type OAuth2Error,
+  ServerError,
   TemporarilyUnavailableError,
   toOAuth2Error,
 } from "../../../errors.ts";
@@ -430,9 +431,10 @@ export interface BffCallbackError {
  * so the user signs in again.
  *
  * It means the session store put too much in the cookie, most often an
- * {@link EncryptedCookieSessionStore} holding large tokens, such as tokens
- * signed with ML-DSA. Keep those sessions in a stateful {@link SessionStore},
- * whose cookie holds only a session id.
+ * {@link EncryptedCookieSessionStore} holding a large access token, such as
+ * one signed with ML-DSA, or many cached claims. Either issue the client
+ * opaque access tokens, which are small, or keep its sessions in a stateful
+ * {@link SessionStore}, whose cookie holds only a session id.
  *
  * @example Reporting it from a failed sign-in
  * ```ts
@@ -470,8 +472,9 @@ export class SessionCookieTooLargeError extends Error {
         "limit for a cookie's name and value that every browser stores " +
         "(RFC 6265 section 6.1 guarantees 4096 bytes with its attributes), " +
         "so the browser would drop it. The session store put the whole " +
-        "session in the cookie; tokens this large, such as tokens signed " +
-        "with ML-DSA, need a stateful SessionStore that keeps them on the " +
+        "session in the cookie. Most often the access token is too large, " +
+        "such as one signed with ML-DSA: issue this client opaque access " +
+        "tokens, or use a stateful SessionStore that keeps tokens on the " +
         "server and puts only a session id in the cookie.",
     );
     this.name = "SessionCookieTooLargeError";
@@ -504,9 +507,12 @@ export interface HonoBffOptions {
    *   carrying the cookie from before a refresh replays the old token and
    *   trips reuse detection, unless it reaches the instance that ran the
    *   refresh within {@link HonoBffOptions.rotatedCookieGrace}. The whole
-   *   session has to fit in one cookie of about 4 KB, which tokens signed
-   *   with ML-DSA do not: the BFF throws {@link SessionCookieTooLargeError}
-   *   rather than send a cookie the browser would drop.
+   *   session has to fit in one cookie of about 4 KB. When the id_token
+   *   would not fit, the store keeps its claims rather than the id_token, so
+   *   an ML-DSA ID token fits, but an ML-DSA access token does not: the BFF
+   *   throws
+   *   {@link SessionCookieTooLargeError} rather than send a cookie the
+   *   browser would drop. Issue such a client opaque access tokens.
    * - A {@link SessionStore} over a database or cache every instance shares,
    *   for server-side revocation and back-channel logout. Implement
    *   `RefreshLockStore` (`withRefreshLock`) on it so instances refresh a
@@ -2062,6 +2068,7 @@ export class HonoBff {
         let user: UserInfoClaims | null = null;
         let sid: string | undefined;
         let sub: string | undefined;
+        let iss: string | undefined;
         const idToken = (raw as { id_token?: string }).id_token;
         const { maxAge, scopeForwarded } =
           exchanged.maxAge === undefined
@@ -2093,6 +2100,7 @@ export class HonoBff {
             const claimSid = (claims as { sid?: unknown }).sid;
             if (typeof claimSid === "string") sid = claimSid;
             if (typeof claims.sub === "string") sub = claims.sub;
+            if (typeof claims.iss === "string") iss = claims.iss;
           } catch {
             user = null;
           }
@@ -2108,6 +2116,7 @@ export class HonoBff {
           user,
           sid,
           sub,
+          iss,
           createdAt: now,
           updatedAt: now,
         };
@@ -2648,6 +2657,20 @@ export class HonoBff {
     }
   }
 
+  #assertSameIdTokenSubject(data: SessionData, idToken: Secret): void {
+    const sub = data.sub ?? data.user?.sub;
+    if (sub === undefined) return;
+    const claims = this.#client.decodeIdToken(idToken.expose());
+    if (
+      claims.sub !== sub ||
+      (data.iss !== undefined && claims.iss !== data.iss)
+    ) {
+      throw new ServerError(
+        "the refreshed id_token names another issuer or subject than the session's",
+      );
+    }
+  }
+
   async #exchangeRefresh(
     entry: SessionEntry,
     origin: string | undefined,
@@ -2662,6 +2685,9 @@ export class HonoBff {
         ...(data.tokens?.idToken ? { idToken: data.tokens.idToken } : {}),
       });
       const earlierIdToken = data.tokens?.idToken;
+      if (!earlierIdToken && result.tokens.idToken) {
+        this.#assertSameIdTokenSubject(data, result.tokens.idToken);
+      }
       const refreshed: SessionData = {
         tokens:
           result.tokens.idToken === undefined && earlierIdToken
@@ -2671,6 +2697,7 @@ export class HonoBff {
         user: data.user,
         sid: data.sid,
         sub: data.sub,
+        iss: data.iss,
         createdAt: data.createdAt,
         updatedAt: this.#clock.now(),
       };
