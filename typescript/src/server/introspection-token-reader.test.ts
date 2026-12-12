@@ -925,7 +925,7 @@ describe("IntrospectionTokenReader cache", () => {
   });
 
   it("reuses an active answer for the same token until the window ends", async () => {
-    using time = new FakeTime(NOW);
+    using time = new FakeTime(NOW, { performance: true });
     const { fetch, calls } = counted((token) => Response.json(active(token)));
     const tokens = reader(fetch, { cacheTtlMs: 60_000 });
     expect((await tokens.getToken("at-1"))?.user).toStrictEqual({
@@ -942,7 +942,7 @@ describe("IntrospectionTokenReader cache", () => {
   });
 
   it("never keeps an answer past the token's exp", async () => {
-    using time = new FakeTime(NOW);
+    using time = new FakeTime(NOW, { performance: true });
     const { fetch, calls } = counted((token) =>
       Response.json(active(token, { exp: NOW / 1000 + 10 })),
     );
@@ -957,7 +957,7 @@ describe("IntrospectionTokenReader cache", () => {
   });
 
   it("does not keep inactive answers or failures", async () => {
-    using _time = new FakeTime(NOW);
+    using _time = new FakeTime(NOW, { performance: true });
     const { fetch, calls } = counted((token, call) =>
       token === "revoked"
         ? Response.json({ active: false })
@@ -977,7 +977,7 @@ describe("IntrospectionTokenReader cache", () => {
   });
 
   it("checks a reused answer again and maps it afresh on every request", async () => {
-    using _time = new FakeTime(NOW);
+    using _time = new FakeTime(NOW, { performance: true });
     const { fetch } = counted(() =>
       Response.json(active("refresh", { token_type: "refresh_token" })),
     );
@@ -1008,8 +1008,32 @@ describe("IntrospectionTokenReader cache", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("does not stretch the window when the wall clock steps back", async () => {
+    using time = new FakeTime(NOW, { performance: true });
+    const { fetch, calls } = counted((token) => Response.json(active(token)));
+    const tokens = reader(fetch, { cacheTtlMs: 300_000 });
+    await tokens.getToken("at-1");
+    vi.setSystemTime(NOW - 3_600_000);
+    time.tick(300_000);
+    await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "at-1"]);
+  });
+
+  it("refuses a reused DPoP answer without cnf.jkt and a reused malformed act", async () => {
+    using _time = new FakeTime(NOW, { performance: true });
+    for (const answer of [{ token_type: "DPoP" }, { act: "not-an-object" }]) {
+      const { fetch, calls } = counted((token) =>
+        Response.json(active(token, answer)),
+      );
+      const tokens = reader(fetch, { cacheTtlMs: 60_000 });
+      expect(await tokens.getToken("at-1")).toBeUndefined();
+      expect(await tokens.getToken("at-1")).toBeUndefined();
+      expect(calls).toHaveLength(1);
+    }
+  });
+
   it("drops the oldest answer past cacheMaxEntries", async () => {
-    using _time = new FakeTime(NOW);
+    using _time = new FakeTime(NOW, { performance: true });
     const { fetch, calls } = counted((token) => Response.json(active(token)));
     const tokens = reader(fetch, { cacheTtlMs: 60_000, cacheMaxEntries: 2 });
     for (const token of ["at-1", "at-2", "at-3", "at-3", "at-2", "at-1"]) {

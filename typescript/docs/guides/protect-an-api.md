@@ -116,7 +116,8 @@ const tokenReader = new IntrospectionTokenReader<{
 A reused answer still goes through the `token_type`, `cnf`, `act` and `exp`
 checks and through `getClient` and `getUser` on every request. Inactive answers
 and failures are never kept, and entries are keyed by a SHA-256 digest of the
-token. The cost is revocation lag: for up to `cacheTtlMs`, a token the
+token. Each entry can be up to `maxResponseBytes`, so the cache can hold up to
+`cacheMaxEntries` times that in memory. The cost is revocation lag: for up to `cacheTtlMs`, a token the
 authorization server revoked, or whose user lost a permission, role,
 organization or second factor, still authenticates at this API. Leave it at 0
 where that matters, or keep it to seconds. The `fetch` option remains

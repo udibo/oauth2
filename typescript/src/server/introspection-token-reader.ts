@@ -115,15 +115,18 @@ export interface IntrospectionTokenReaderOptions<App extends OAuth2Types> {
    * `act` and `exp`) and passed to {@linkcode getClient} and
    * {@linkcode getUser} afresh, and an entry never outlives the token's `exp`.
    * Only answers with `active: true` are kept, keyed by a SHA-256 digest of
-   * the token, never the token itself. The trade-off: for up to this long, a
-   * token the authorization server revoked, or whose user lost a permission,
-   * role or organization, still authenticates here. Keep it short where that
-   * matters.
+   * the token, never the token itself. The window is measured with
+   * `performance.now()`, so a wall-clock step does not stretch it. The
+   * trade-off: for up to this long, a token the authorization server revoked,
+   * or whose user lost a permission, role, organization or second factor,
+   * still authenticates here. Keep it short where that matters.
    */
   cacheTtlMs?: number;
   /**
    * Most active answers the cache holds; the oldest is dropped first. Defaults
-   * to 10000. Ignored while {@linkcode cacheTtlMs} is 0.
+   * to 10000. Ignored while {@linkcode cacheTtlMs} is 0. Each entry can be as
+   * large as {@linkcode maxResponseBytes}, so the cache can hold up to their
+   * product in memory; lower one of them for APIs whose answers are large.
    */
   cacheMaxEntries?: number;
 }
@@ -132,7 +135,8 @@ const MAX_CACHE_TTL_MS = 300_000;
 
 interface CachedAnswer {
   data: IntrospectionResponse;
-  until: number;
+  freshUntil: number;
+  expiresAt: number;
 }
 
 async function tokenDigest(token: string): Promise<string> {
@@ -322,9 +326,15 @@ export class IntrospectionTokenReader<
 
   async #introspectCached(accessToken: string): Promise<IntrospectionResponse> {
     const key = await tokenDigest(accessToken);
-    const now = Date.now();
+    const started = performance.now();
     const cached = this.#cache.get(key);
-    if (cached && cached.until > now) return structuredClone(cached.data);
+    if (
+      cached &&
+      cached.freshUntil > started &&
+      cached.expiresAt > Date.now()
+    ) {
+      return structuredClone(cached.data);
+    }
     if (cached) this.#cache.delete(key);
     const data = await this.#introspect(accessToken);
     if (data.active === true) {
@@ -332,10 +342,13 @@ export class IntrospectionTokenReader<
         typeof data.exp === "number" && Number.isFinite(data.exp)
           ? data.exp * 1000
           : Infinity;
-      const until = Math.min(now + this.cacheTtlMs, expiresAt);
-      if (until > now) {
+      if (expiresAt > Date.now()) {
         this.#cache.delete(key);
-        this.#cache.set(key, { data: structuredClone(data), until });
+        this.#cache.set(key, {
+          data: structuredClone(data),
+          freshUntil: started + this.cacheTtlMs,
+          expiresAt,
+        });
         for (const oldest of this.#cache.keys()) {
           if (this.#cache.size <= this.cacheMaxEntries) break;
           this.#cache.delete(oldest);
