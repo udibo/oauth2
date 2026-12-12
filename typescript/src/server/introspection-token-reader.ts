@@ -28,6 +28,7 @@ import {
 import { actorFromClaims } from "./_actor.ts";
 import { confirmationFromClaims } from "./_confirmation.ts";
 import { readResponseJson } from "./_response-json.ts";
+import { encodeBase64Url } from "../utils/_encoding.ts";
 import {
   defaultFetch,
   packageDeadlineSignal,
@@ -105,6 +106,41 @@ export interface IntrospectionTokenReaderOptions<App extends OAuth2Types> {
    * already sent the request to its target.
    */
   fetch?: typeof fetch;
+  /**
+   * How long, in milliseconds, to reuse an active introspection answer for the
+   * same token instead of calling the endpoint again. Defaults to 0, which
+   * introspects every request. At most 300000 (five minutes).
+   *
+   * A reused answer is checked again on every request (`token_type`, `cnf`,
+   * `act` and `exp`) and passed to {@linkcode getClient} and
+   * {@linkcode getUser} afresh, and an entry never outlives the token's `exp`.
+   * Only answers with `active: true` are kept, keyed by a SHA-256 digest of
+   * the token, never the token itself. The trade-off: for up to this long, a
+   * token the authorization server revoked, or whose user lost a permission,
+   * role or organization, still authenticates here. Keep it short where that
+   * matters.
+   */
+  cacheTtlMs?: number;
+  /**
+   * Most active answers the cache holds; the oldest is dropped first. Defaults
+   * to 10000. Ignored while {@linkcode cacheTtlMs} is 0.
+   */
+  cacheMaxEntries?: number;
+}
+
+const MAX_CACHE_TTL_MS = 300_000;
+
+interface CachedAnswer {
+  data: IntrospectionResponse;
+  until: number;
+}
+
+async function tokenDigest(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(token),
+  );
+  return encodeBase64Url(new Uint8Array(digest));
 }
 
 /**
@@ -163,13 +199,19 @@ export class IntrospectionTokenReader<
   private fetchTimeoutMs: number;
   private maxResponseBytes: number;
   private customFetch?: typeof fetch;
+  private cacheTtlMs: number;
+  private cacheMaxEntries: number;
+  #cache = new Map<string, CachedAnswer>();
 
   /**
    * `Scope` defaults to {@linkcode Scope}, `fetchTimeoutMs` to 5000,
-   * `maxResponseBytes` to 65536, and `fetch` to the global `fetch` when
-   * omitted from `options`.
+   * `maxResponseBytes` to 65536, `fetch` to the global `fetch`,
+   * `cacheTtlMs` to 0 and `cacheMaxEntries` to 10000 when omitted from
+   * `options`.
    *
-   * @throws {RangeError} If `maxResponseBytes` is not a positive integer.
+   * @throws {RangeError} If `maxResponseBytes` is not a positive integer,
+   *   `cacheTtlMs` is not an integer from 0 to 300000, or `cacheMaxEntries`
+   *   is not a positive integer.
    */
   constructor(options: IntrospectionTokenReaderOptions<App>) {
     this.introspectionEndpoint = options.introspectionEndpoint;
@@ -182,6 +224,23 @@ export class IntrospectionTokenReader<
       options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
     assertMaxBodyBytes(this.maxResponseBytes, "maxResponseBytes");
     this.customFetch = options.fetch;
+    this.cacheTtlMs = options.cacheTtlMs ?? 0;
+    if (
+      !Number.isSafeInteger(this.cacheTtlMs) ||
+      this.cacheTtlMs < 0 ||
+      this.cacheTtlMs > MAX_CACHE_TTL_MS
+    ) {
+      throw new RangeError(
+        `cacheTtlMs must be an integer from 0 to ${MAX_CACHE_TTL_MS}`,
+      );
+    }
+    this.cacheMaxEntries = options.cacheMaxEntries ?? 10_000;
+    if (
+      !Number.isSafeInteger(this.cacheMaxEntries) ||
+      this.cacheMaxEntries < 1
+    ) {
+      throw new RangeError("cacheMaxEntries must be a positive integer");
+    }
   }
 
   /**
@@ -219,7 +278,10 @@ export class IntrospectionTokenReader<
    */
   async getToken(accessToken: string): Promise<Token<App> | undefined> {
     if (isSecretPlaceholder(accessToken)) return undefined;
-    const data = await this.#introspect(accessToken);
+    const data =
+      this.cacheTtlMs > 0
+        ? await this.#introspectCached(accessToken)
+        : await this.#introspect(accessToken);
     if (data.active !== true) return undefined;
     const tokenType = data.token_type?.toLowerCase();
     if (tokenType !== "bearer" && tokenType !== "dpop") return undefined;
@@ -256,6 +318,31 @@ export class IntrospectionTokenReader<
         : undefined,
       claims: data as Record<string, unknown>,
     };
+  }
+
+  async #introspectCached(accessToken: string): Promise<IntrospectionResponse> {
+    const key = await tokenDigest(accessToken);
+    const now = Date.now();
+    const cached = this.#cache.get(key);
+    if (cached && cached.until > now) return structuredClone(cached.data);
+    if (cached) this.#cache.delete(key);
+    const data = await this.#introspect(accessToken);
+    if (data.active === true) {
+      const expiresAt =
+        typeof data.exp === "number" && Number.isFinite(data.exp)
+          ? data.exp * 1000
+          : Infinity;
+      const until = Math.min(now + this.cacheTtlMs, expiresAt);
+      if (until > now) {
+        this.#cache.delete(key);
+        this.#cache.set(key, { data: structuredClone(data), until });
+        for (const oldest of this.#cache.keys()) {
+          if (this.#cache.size <= this.cacheMaxEntries) break;
+          this.#cache.delete(oldest);
+        }
+      }
+    }
+    return data;
   }
 
   async #introspect(accessToken: string): Promise<IntrospectionResponse> {

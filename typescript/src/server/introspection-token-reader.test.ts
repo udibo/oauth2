@@ -870,3 +870,166 @@ describe("IntrospectionTokenReader", () => {
     );
   });
 });
+
+describe("IntrospectionTokenReader cache", () => {
+  const NOW = Date.UTC(2026, 0, 1);
+  const active = (token: string, extra: Record<string, unknown> = {}) => ({
+    active: true,
+    token_type: "Bearer",
+    client_id: "app",
+    sub: `user-of-${token}`,
+    exp: NOW / 1000 + 3600,
+    ...extra,
+  });
+
+  function counted(answer: (token: string, call: number) => Response): {
+    fetch: typeof fetch;
+    calls: string[];
+  } {
+    const calls: string[] = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      const token = new URLSearchParams(String(init?.body)).get("token")!;
+      calls.push(token);
+      return answer(token, calls.length);
+    };
+    return { fetch: fetchImpl, calls };
+  }
+
+  function reader(
+    fetchImpl: typeof fetch,
+    options: { cacheTtlMs?: number; cacheMaxEntries?: number } = {},
+    mappers: {
+      getClient?: (data: { client_id?: string }) => TestClient;
+      getUser?: (data: { sub?: string }) => TestUser | undefined;
+    } = {},
+  ) {
+    return new IntrospectionTokenReader<{ client: TestClient; user: TestUser }>(
+      {
+        introspectionEndpoint: "https://as.example/introspect",
+        clientId: "api",
+        clientSecret: "api-secret",
+        getClient: mappers.getClient ?? getClient,
+        getUser: mappers.getUser ?? getUser,
+        fetch: fetchImpl,
+        ...options,
+      },
+    );
+  }
+
+  it("introspects every request by default", async () => {
+    const { fetch, calls } = counted((token) => Response.json(active(token)));
+    const tokens = reader(fetch);
+    await tokens.getToken("at-1");
+    await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "at-1"]);
+  });
+
+  it("reuses an active answer for the same token until the window ends", async () => {
+    using time = new FakeTime(NOW);
+    const { fetch, calls } = counted((token) => Response.json(active(token)));
+    const tokens = reader(fetch, { cacheTtlMs: 60_000 });
+    expect((await tokens.getToken("at-1"))?.user).toStrictEqual({
+      id: "user-of-at-1",
+      username: undefined,
+    });
+    time.tick(59_999);
+    expect((await tokens.getToken("at-1"))?.user?.id).toBe("user-of-at-1");
+    expect((await tokens.getToken("at-2"))?.user?.id).toBe("user-of-at-2");
+    expect(calls).toStrictEqual(["at-1", "at-2"]);
+    time.tick(1);
+    await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "at-2", "at-1"]);
+  });
+
+  it("never keeps an answer past the token's exp", async () => {
+    using time = new FakeTime(NOW);
+    const { fetch, calls } = counted((token) =>
+      Response.json(active(token, { exp: NOW / 1000 + 10 })),
+    );
+    const tokens = reader(fetch, { cacheTtlMs: 300_000 });
+    await tokens.getToken("at-1");
+    time.tick(9_999);
+    await tokens.getToken("at-1");
+    expect(calls).toHaveLength(1);
+    time.tick(1);
+    await tokens.getToken("at-1");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("does not keep inactive answers or failures", async () => {
+    using _time = new FakeTime(NOW);
+    const { fetch, calls } = counted((token, call) =>
+      token === "revoked"
+        ? Response.json({ active: false })
+        : call === 3
+          ? new Response("down", { status: 503 })
+          : Response.json(active(token)),
+    );
+    const tokens = reader(fetch, { cacheTtlMs: 60_000 });
+    expect(await tokens.getToken("revoked")).toBeUndefined();
+    expect(await tokens.getToken("revoked")).toBeUndefined();
+    await expect(tokens.getToken("at-1")).rejects.toBeInstanceOf(
+      TemporarilyUnavailableError,
+    );
+    expect(await tokens.getToken("at-1")).toBeDefined();
+    expect(await tokens.getToken("at-1")).toBeDefined();
+    expect(calls).toStrictEqual(["revoked", "revoked", "at-1", "at-1"]);
+  });
+
+  it("checks a reused answer again and maps it afresh on every request", async () => {
+    using _time = new FakeTime(NOW);
+    const { fetch } = counted(() =>
+      Response.json(active("refresh", { token_type: "refresh_token" })),
+    );
+    const refused = reader(fetch, { cacheTtlMs: 60_000 });
+    expect(await refused.getToken("rt-1")).toBeUndefined();
+    expect(await refused.getToken("rt-1")).toBeUndefined();
+
+    const { fetch: activeFetch, calls } = counted((token) =>
+      Response.json(active(token)),
+    );
+    let users = 0;
+    const tokens = reader(
+      activeFetch,
+      { cacheTtlMs: 60_000 },
+      {
+        getUser: (data) => ({ id: `${data.sub}#${++users}` }),
+      },
+    );
+    const first = await tokens.getToken("at-1");
+    (first!.claims as Record<string, unknown>).sub = "tampered";
+    const second = await tokens.getToken("at-1");
+    (second!.claims as Record<string, unknown>).sub = "tampered";
+    const third = await tokens.getToken("at-1");
+    expect(
+      [first, second, third].map((token) => token?.user?.id),
+    ).toStrictEqual(["user-of-at-1#1", "user-of-at-1#2", "user-of-at-1#3"]);
+    expect(third?.claims?.sub).toBe("user-of-at-1");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("drops the oldest answer past cacheMaxEntries", async () => {
+    using _time = new FakeTime(NOW);
+    const { fetch, calls } = counted((token) => Response.json(active(token)));
+    const tokens = reader(fetch, { cacheTtlMs: 60_000, cacheMaxEntries: 2 });
+    for (const token of ["at-1", "at-2", "at-3", "at-3", "at-2", "at-1"]) {
+      await tokens.getToken(token);
+    }
+    expect(calls).toStrictEqual(["at-1", "at-2", "at-3", "at-1"]);
+  });
+
+  it("refuses a window over five minutes and other invalid settings", () => {
+    const { fetch } = counted(() => Response.json({ active: false }));
+    for (const options of [
+      { cacheTtlMs: 300_001 },
+      { cacheTtlMs: -1 },
+      { cacheTtlMs: 1.5 },
+      { cacheTtlMs: Number.NaN },
+      { cacheMaxEntries: 0 },
+      { cacheMaxEntries: 2.5 },
+    ]) {
+      expect(() => reader(fetch, options)).toThrow(RangeError);
+    }
+    expect(() => reader(fetch, { cacheTtlMs: 300_000 })).not.toThrow();
+  });
+});

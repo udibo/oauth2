@@ -88,11 +88,38 @@ server emits omits `aud`, `iat`, `nbf`, and `jti` unless its
 check an audience. If you need audience restriction, use JWT access tokens
 (strategy 2). See [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md).
 
-**The call is bounded; it is not cached.** This reader takes `fetchTimeoutMs`
+**The call is bounded, and caching is opt-in.** This reader takes `fetchTimeoutMs`
 (default 5000), the same option, default, and semantics as `JwksTokenReader`, so
 an issuer that accepts connections and then stops answering fails at the
-deadline instead of stalling. It still caches nothing — it calls the
-authorization server on every authenticated request. The `fetch` option remains
+deadline instead of stalling. By default it caches nothing: it calls the
+authorization server on every authenticated request. Set `cacheTtlMs` (at most
+300000, five minutes) to reuse an `active: true` answer for the same token
+for that long, or until the token's `exp` if sooner:
+
+```ts
+import { IntrospectionTokenReader } from "@udibo/oauth2/server/resource";
+
+const tokenReader = new IntrospectionTokenReader<{
+  client: { id: string };
+  user: { id: string };
+}>({
+  introspectionEndpoint: "https://auth.example.com/oauth2/introspect",
+  clientId: "my-api",
+  clientSecret: process.env.INTROSPECTION_CLIENT_SECRET!,
+  getClient: (data) => ({ id: data.client_id ?? "" }),
+  getUser: (data) => (data.sub ? { id: data.sub } : undefined),
+  cacheTtlMs: 30_000,
+  cacheMaxEntries: 10_000,
+});
+```
+
+A reused answer still goes through the `token_type`, `cnf`, `act` and `exp`
+checks and through `getClient` and `getUser` on every request. Inactive answers
+and failures are never kept, and entries are keyed by a SHA-256 digest of the
+token. The cost is revocation lag: for up to `cacheTtlMs`, a token the
+authorization server revoked, or whose user lost a permission, role,
+organization or second factor, still authenticates at this API. Leave it at 0
+where that matters, or keep it to seconds. The `fetch` option remains
 the seam for mTLS, retries, or a different bound; note that an injected `fetch`
 which ignores `AbortSignal` also ignores `fetchTimeoutMs`:
 
