@@ -946,6 +946,21 @@ describe("IntrospectionTokenReader cache", () => {
     expect(calls).toStrictEqual(["at-1", "at-2", "at-1"]);
   });
 
+  it("keeps an answer without exp for the window alone", async () => {
+    using time = new FakeTime(NOW, { performance: true });
+    const { fetch, calls } = counted((token) =>
+      Response.json(active(token, { exp: undefined })),
+    );
+    const tokens = reader(fetch, { cacheTtlMs: 60_000 });
+    await tokens.getToken("at-1");
+    time.tick(59_999);
+    await tokens.getToken("at-1");
+    expect(calls).toHaveLength(1);
+    time.tick(1);
+    await tokens.getToken("at-1");
+    expect(calls).toHaveLength(2);
+  });
+
   it("never keeps an answer past the token's exp", async () => {
     using time = new FakeTime(NOW, { performance: true });
     const { fetch, calls } = counted((token) =>
