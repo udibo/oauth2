@@ -4,8 +4,8 @@ description: Build an OAuth2 authorization server for a Java application with th
 license: MIT
 compatibility: Java 21 or later (ML-DSA keys need Java 24 or later). Jakarta Servlet 6 containers through udibo-oauth2-servlet, and Spring Boot 4 through udibo-oauth2-spring-boot-starter.
 metadata:
-  version: "0.1.0"
-  targets: "com.udibo:udibo-oauth2-bom:0.1.0"
+  version: "0.2.0"
+  targets: "com.udibo:udibo-oauth2-bom:0.2.0"
 ---
 
 # Build authorization with udibo-oauth2
@@ -66,7 +66,7 @@ the other `com.udibo` artifacts, so they always match:
 
 ```kotlin
 dependencies {
-    implementation(platform("com.udibo:udibo-oauth2-bom:0.1.0"))
+    implementation(platform("com.udibo:udibo-oauth2-bom:0.2.0"))
     implementation("com.udibo:udibo-oauth2-spring-boot-starter") // or udibo-oauth2-servlet
     testImplementation("com.udibo:udibo-oauth2-testing")
 }

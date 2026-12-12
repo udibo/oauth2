@@ -7,6 +7,12 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.2.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.2.0) (2026-12-12)
+
+### Features
+
+- post-quantum ID tokens in cookie-session BFFs (#1098) (b473605f)
+
 ## 0.1.0
 
 - First version: the resource server, client, authorization server, identity
