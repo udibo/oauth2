@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.19.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.0) (2026-12-12)
+
+### Features
+
+- post-quantum ID tokens in cookie-session BFFs (#1098) (b473605f)
+
 ## [v0.18.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.2) (2026-12-11)
 
 ### Bug fixes
