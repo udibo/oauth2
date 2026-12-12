@@ -348,10 +348,11 @@ export class IntrospectionTokenReader<
         typeof data.exp === "number" && Number.isFinite(data.exp)
           ? data.exp * 1000
           : Infinity;
-      if (expiresAt > Date.now()) {
+      const json = JSON.stringify(data);
+      if (expiresAt > Date.now() && json.length <= this.maxResponseBytes) {
         this.#cache.delete(key);
         this.#cache.set(key, {
-          json: JSON.stringify(data),
+          json,
           storedMono: startedMono,
           storedWall: startedWall,
           expiresAt,

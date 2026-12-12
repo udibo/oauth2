@@ -1029,16 +1029,62 @@ describe("IntrospectionTokenReader cache", () => {
     expect(calls).toStrictEqual(["at-1", "at-1"]);
   });
 
-  it("measures the window from before the introspection call", async () => {
+  it("starts the monotonic window before the introspection call", async () => {
     using time = new FakeTime(NOW, { performance: true });
     const { fetch, calls } = counted((token, call) => {
-      if (call === 1) time.tick(30_000);
+      if (call === 1) {
+        time.tick(30_000);
+        vi.setSystemTime(NOW);
+      }
       return Response.json(active(token));
     });
     const tokens = reader(fetch, { cacheTtlMs: 60_000 });
     await tokens.getToken("at-1");
     time.tick(30_000);
     await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "at-1"]);
+  });
+
+  it("starts the wall-clock window before the introspection call", async () => {
+    using _time = new FakeTime(NOW, { performance: true });
+    const { fetch, calls } = counted((token, call) => {
+      if (call === 1) vi.setSystemTime(NOW + 30_000);
+      return Response.json(active(token));
+    });
+    const tokens = reader(fetch, { cacheTtlMs: 60_000 });
+    await tokens.getToken("at-1");
+    vi.setSystemTime(NOW + 60_000);
+    await tokens.getToken("at-1");
+    expect(calls).toStrictEqual(["at-1", "at-1"]);
+  });
+
+  it("does not keep an answer whose JSON text outgrows maxResponseBytes", async () => {
+    using _time = new FakeTime(NOW, { performance: true });
+    const { fetch, calls } = counted(
+      (token) =>
+        new Response(
+          JSON.stringify(active(token)).replace(
+            /}$/,
+            `,"x":[${Array(1_000).fill("1e20").join(",")}]}`,
+          ),
+          { headers: { "content-type": "application/json" } },
+        ),
+    );
+    const tokens = new IntrospectionTokenReader<{
+      client: TestClient;
+      user: TestUser;
+    }>({
+      introspectionEndpoint: "https://as.example/introspect",
+      clientId: "api",
+      clientSecret: "api-secret",
+      getClient,
+      getUser,
+      fetch,
+      cacheTtlMs: 60_000,
+      maxResponseBytes: 8_000,
+    });
+    expect(await tokens.getToken("at-1")).toBeDefined();
+    expect(await tokens.getToken("at-1")).toBeDefined();
     expect(calls).toStrictEqual(["at-1", "at-1"]);
   });
 
