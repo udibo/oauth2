@@ -283,6 +283,45 @@ COOKIE_SEALED_BEFORE_KEY_CONTEXT_EXISTED = (
 )
 
 
+def _with_id_token(length: int) -> SessionData:
+    return make_session_data(
+        tokens=TokenBundle(access_token=Secret("abc"), scope="read", id_token=Secret("i" * length)),
+        user={"sub": "u1"},
+        sub="u1",
+        iss="https://op.example",
+    )
+
+
+class TestIdTokenInTheCookie:
+    async def test_keeps_an_id_token_that_fits(self) -> None:
+        store = EncryptedCookieSessionStore(secret=random_secret())
+        data = _with_id_token(900)
+        assert same(await store.read(await store.update("previous", data)), data)
+
+    async def test_keeps_the_claims_but_not_an_id_token_that_would_not_fit(self) -> None:
+        store = EncryptedCookieSessionStore(secret=random_secret())
+        sealed = await store.create(_with_id_token(4000))
+        assert len(sealed) < 1000
+        opened = await store.read(sealed)
+        assert opened is not None
+        assert opened.tokens.id_token is None
+        assert (opened.sub, opened.iss, opened.user) == ("u1", "https://op.example", {"sub": "u1"})
+
+    async def test_keeps_the_id_token_up_to_a_3800_character_cookie(self) -> None:
+        store = EncryptedCookieSessionStore(secret=random_secret())
+        kept: str | None = None
+        for length in range(2400, 3000):
+            sealed = await store.create(_with_id_token(length))
+            opened = await store.read(sealed)
+            assert opened is not None
+            if opened.tokens.id_token is None:
+                assert kept is not None, "dropped the ID token at the first length tried"
+                assert 3790 < len(kept) <= 3800
+                return
+            kept = sealed
+        pytest.fail("never dropped the ID token")
+
+
 class TestKeyContext:
     async def test_opens_a_cookie_sealed_before_key_context_existed(self) -> None:
         clock = ManualClock(FIXTURE_SEALED_AT + timedelta(seconds=1))

@@ -553,9 +553,25 @@ export interface DirectClientOptions extends BaseOptions {
   idTokenKeys?: { keys: readonly JsonWebKey[] };
   /**
    * The `alg` values an `id_token` may be signed with; `ES256` and `RS256`
-   * by default. With `issuer`, only those the discovery document also lists
-   * in `id_token_signing_alg_values_supported` (when it lists any) are
-   * accepted. Symmetric algorithms and `none` are never accepted.
+   * by default. Add `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` to accept a
+   * post-quantum ID token from an issuer that signs with one; their keys must
+   * be RFC 9964 `AKP` JWKs naming the same `alg`, and verifying them needs a
+   * runtime whose Web Crypto supports ML-DSA, such as Node.js 24.7 or later.
+   * With `issuer`, only those the discovery document also lists in
+   * `id_token_signing_alg_values_supported` (when it lists any) are accepted.
+   * Symmetric algorithms and `none` are never accepted.
+   *
+   * @example
+   * ```ts
+   * import { DirectClient } from "@udibo/oauth2/client";
+   *
+   * const client = new DirectClient({
+   *   clientId: "web-app",
+   *   issuer: "https://auth.example.com",
+   *   redirectUri: "https://app.example.com/callback",
+   *   idTokenAlgorithms: ["ML-DSA-44", "ES256"],
+   * });
+   * ```
    */
   idTokenAlgorithms?: readonly string[];
   /**

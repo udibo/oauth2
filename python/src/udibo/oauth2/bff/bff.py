@@ -84,7 +84,13 @@ from udibo.oauth2.crypto import (
     timing_safe_equal_string,
 )
 from udibo.oauth2.defaults import DEFAULT_MAX_REQUEST_BODY_BYTES
-from udibo.oauth2.errors import ErrorCode, InvalidRequestError, OAuth2Error, to_oauth2_error
+from udibo.oauth2.errors import (
+    ErrorCode,
+    InvalidRequestError,
+    OAuth2Error,
+    ServerError,
+    to_oauth2_error,
+)
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.presence import ABSENT
 from udibo.oauth2.scope import Scope
@@ -1580,6 +1586,9 @@ class Bff:
                 refresh_token, origin=origin, id_token=data.tokens.id_token
             )
             tokens = result.tokens
+            if data.tokens.id_token is None and tokens.id_token is not None:
+                self._check_refreshed_principal(data, tokens.id_token)
+            held = self._held_id_token_claims(data)
             if tokens.id_token is None and data.tokens.id_token is not None:
                 tokens = replace(tokens, id_token=data.tokens.id_token)
             refreshed = SessionData(
@@ -1587,7 +1596,8 @@ class Bff:
                 refresh_token=result.refresh_token or refresh_token,
                 user=data.user,
                 sid=data.sid,
-                sub=data.sub,
+                sub=data.sub if data.sub is not None else _text_claim(held, "sub"),
+                iss=data.iss if data.iss is not None else _text_claim(held, "iss"),
                 created_at=data.created_at,
                 updated_at=self._clock.now(),
             )
@@ -1598,6 +1608,24 @@ class Bff:
         except Exception as error:  # noqa: BLE001 - classified below
             return await self._after_refused_refresh(error, cookie_value, refresh_token, lease)
         return _Entry(new_cookie_value, refreshed)
+
+    def _held_id_token_claims(self, data: SessionData) -> UserInfoClaims | None:
+        if data.tokens.id_token is None or (data.sub is not None and data.iss is not None):
+            return None
+        try:
+            return self._client.decode_id_token(data.tokens.id_token.expose())
+        except ValueError:
+            return None
+
+    def _check_refreshed_principal(self, data: SessionData, id_token: Secret) -> None:
+        sub = data.sub if data.sub is not None else (data.user or {}).get("sub")
+        if sub is None:
+            return
+        claims = self._client.decode_id_token(id_token.expose())
+        if claims.get("sub") != sub or (data.iss is not None and claims.get("iss") != data.iss):
+            raise ServerError(
+                "the refreshed id_token names another issuer or subject than the session's"
+            )
 
     async def _after_refused_refresh(
         self,
@@ -1935,6 +1963,7 @@ class Bff:
         self._check_auth_time(exchanged, id_token is not None, claims)
         sid_claim = claims.get("sid") if claims is not None else None
         sub_claim = claims.get("sub") if claims is not None else None
+        iss_claim = claims.get("iss") if claims is not None else None
         user = claims
         if self._resolve_user is not None:
             resolved = self._resolve_user(exchanged.tokens, user)
@@ -1946,6 +1975,7 @@ class Bff:
             user=user,
             sid=sid_claim if isinstance(sid_claim, str) else None,
             sub=sub_claim if isinstance(sub_claim, str) else None,
+            iss=iss_claim if isinstance(iss_claim, str) else None,
             created_at=now,
             updated_at=now,
         )
@@ -2132,3 +2162,8 @@ async def answer_route(bff: Bff, request: Request, /) -> Response | None:
         _LOGGER.warning("BFF route failed: %s", type(raised).__name__, exc_info=raised)
         error = to_oauth2_error(raised)
         return Response(status=error.status, headers=error.headers, body=error.to_bytes())
+
+
+def _text_claim(claims: UserInfoClaims | None, name: str) -> str | None:
+    value = None if claims is None else claims.get(name)
+    return value if isinstance(value, str) else None

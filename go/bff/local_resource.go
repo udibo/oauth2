@@ -45,6 +45,9 @@ func (h *Handler) withSessionToken(ctx context.Context, store SessionStore, cook
 			if err != nil {
 				return refreshFailure(ctx, l, err)
 			}
+			if !sameIDTokenPrincipal(session, exchange.Token.IDToken) {
+				return oauth2.ErrInvalidIDToken
+			}
 			token = exchange.Token
 			if err = save(token); err != nil {
 				return err

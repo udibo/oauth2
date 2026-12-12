@@ -1,5 +1,6 @@
 package com.udibo.oauth2.bff;
 
+import com.udibo.oauth2.ClientToken;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.crypto.Seal;
 import com.udibo.oauth2.crypto.SealKey;
@@ -37,8 +38,12 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  *
  * <p>The whole session has to fit in one cookie, which browsers only promise to keep up to 4096
- * bytes. Tokens signed with ML-DSA do not fit (an ML-DSA-44 ID token alone is about 3.7 KB): use a
- * stateful store for such clients.
+ * bytes. The ID token is kept while the cookie value stays within 3,800 characters; past that, such
+ * as with an ID token signed with ML-DSA, the session keeps its claims, {@code sub} and {@code iss}
+ * but not the ID token, so it still fits. Sign-out from such a session sends no {@code
+ * id_token_hint}, and a refreshed ID token is checked against the kept {@code sub} and {@code iss}.
+ * An access token signed with ML-DSA does not fit: issue such a client opaque access tokens, or use
+ * a stateful store.
  *
  * <p>Sealed cookies open in every port: the sealed JSON is {@code {issuedAt, data}} with camelCase
  * members and epoch-millisecond times ({@code conformance/vectors/bff-session-cookie.json}).
@@ -46,6 +51,8 @@ import org.jspecify.annotations.Nullable;
  * {@snippet class="com.udibo.oauth2.snippets.SessionStoreSnippets" region="encrypted-cookie"}
  */
 public final class EncryptedCookieSessionStore implements BoundedSessionStore {
+  private static final int MAX_SEALED_SESSION_WITH_ID_TOKEN = 3800;
+
   private final List<SealKey> keys;
   private final Duration maxAge;
   private final Clock clock;
@@ -161,16 +168,37 @@ public final class EncryptedCookieSessionStore implements BoundedSessionStore {
   }
 
   /**
-   * Seals the session into the cookie value under the current secret.
+   * Seals the session into the cookie value under the current secret, leaving out an ID token that
+   * would take the value past 3,800 characters.
    *
    * @param data the session
    * @return the sealed cookie value
    */
   @Override
   public String create(SessionData data) {
+    Objects.requireNonNull(data, "data");
+    Object issuedAt = SessionJson.millis(clock.instant());
+    String sealed = seal(issuedAt, data);
+    ClientToken tokens = data.tokens();
+    if (tokens.idToken() == null || sealed.length() <= MAX_SEALED_SESSION_WITH_ID_TOKEN) {
+      return sealed;
+    }
+    return seal(
+        issuedAt,
+        data.withTokens(
+            new ClientToken(
+                tokens.accessToken(),
+                tokens.tokenType(),
+                tokens.refreshToken(),
+                null,
+                tokens.scope(),
+                tokens.expiresAt())));
+  }
+
+  private String seal(Object issuedAt, SessionData data) {
     Map<String, @Nullable Object> sealed = new LinkedHashMap<>();
-    sealed.put("issuedAt", SessionJson.millis(clock.instant()));
-    sealed.put("data", SessionJson.write(Objects.requireNonNull(data, "data")));
+    sealed.put("issuedAt", issuedAt);
+    sealed.put("data", SessionJson.write(data));
     return Seal.seal(keys.get(0), Json.write(sealed).getBytes(StandardCharsets.UTF_8));
   }
 

@@ -3,6 +3,7 @@ package bff
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -510,6 +511,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	now := h.opts.Clock().UnixMilli()
 	s := Session{Tokens: bundle(token), RefreshToken: token.RefreshToken, User: user, Logout: binding, CreatedAt: now, UpdatedAt: now}
+	s.Issuer, s.Subject = idTokenPrincipal(token.IDToken)
 	attach := h.opts.SharedSessions != nil && (old != "" || store.replacesSession != "")
 	if attach && old == "" {
 		old = store.replacesSession
@@ -638,6 +640,43 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 	http.Redirect(w, r, target, status)
 	return nil
 }
+
+// idTokenPrincipal reads iss and sub from an ID token the client already
+// verified at the token endpoint.
+func idTokenPrincipal(idToken oauth2.Secret) (issuer, subject string) {
+	parts := strings.Split(idToken.Expose(), ".")
+	if len(parts) != 3 {
+		return "", ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", ""
+	}
+	var claims struct {
+		Issuer  string `json:"iss"`
+		Subject string `json:"sub"`
+	}
+	if json.Unmarshal(payload, &claims) != nil {
+		return "", ""
+	}
+	return claims.Issuer, claims.Subject
+}
+
+// sameIDTokenPrincipal reports whether a refreshed ID token keeps the iss and
+// sub a session recorded at sign-in (OpenID Connect Core 1.0 §12.2), for a
+// session that no longer holds its ID token.
+func sameIDTokenPrincipal(s *Session, refreshed oauth2.Secret) bool {
+	want := s.Subject
+	if want == "" {
+		_ = json.Unmarshal(s.User["sub"], &want)
+	}
+	if refreshed.IsEmpty() || !s.Tokens.IDToken.IsEmpty() || want == "" {
+		return true
+	}
+	issuer, subject := idTokenPrincipal(refreshed)
+	return subject == want && (s.Issuer == "" || issuer == s.Issuer)
+}
+
 func refreshFailure(ctx context.Context, lease SessionLease, err error) error {
 	if e, ok := err.(*oauth2.Error); ok && e.Code() == "invalid_grant" {
 		if err := lease.Destroy(ctx); err != nil {

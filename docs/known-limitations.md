@@ -756,16 +756,21 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `onCallbackError`, and a refresh in `attachToken`, `protect` or `proxy`
   clears the session cookie and lets the error reach your app's error handler.
   A session with ES256-signed ID and access tokens and a few cached claims
-  seals to about 2 KB; large cached claims from `resolveUser` add to that. Tokens
-  signed with ML-DSA do not fit: one ML-DSA-44 ID token is about 3.7 KB before
-  encryption, and a session with ML-DSA-44 ID and access tokens seals to about
-  10 KB. The session is not split across several cookies, since that would add
-  those bytes to every request and pass the 8 KB request-header limit common
-  proxies apply. Use a stateful `SessionStore`, whose cookie holds only a
-  session id, for any client whose tokens are signed with ML-DSA. An
-  authorization server that moves to ML-DSA mid-session fails each
-  encrypted-cookie session's next refresh the same way, so switch the store
-  before the signing algorithm.
+  seals to about 2 KB; large cached claims from `resolveUser` add to that. The
+  store keeps the ID token while the sealed value stays within 3,800
+  characters; a larger one, such as an ML-DSA-44 ID token of about 3.8 KB, is
+  left out and the session keeps its claims, so it still fits. Such a session
+  signs out without `id_token_hint`, and a refreshed ID token is checked
+  against the `iss` and `sub` the session kept. An access token signed with
+  ML-DSA does not fit: a session with one seals to about 6 KB or more. The
+  session is not split across several cookies, since that would add those
+  bytes to every request and pass the 8 KB request-header limit common
+  proxies apply. Give a client on this store opaque access tokens, or use a
+  stateful `SessionStore`, whose cookie holds only a session id, for any client
+  whose access tokens are signed with ML-DSA. An authorization server that
+  moves its access tokens to ML-DSA mid-session fails each encrypted-cookie
+  session's next refresh the same way, so switch the store before the signing
+  algorithm.
 - **A new sign-in replaces only the sessions the BFF can see from that
   browser.** In `sessionMode: "own"`, the callback destroys the session cookie
   it receives, the session the browser presented at `/auth/login`, and the

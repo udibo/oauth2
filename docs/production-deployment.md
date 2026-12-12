@@ -211,7 +211,7 @@ one process. Pick each one by where your requests can land:
 | Deployment                                                    | `sessionStore`                                         | `authRequestStorage`                                                  |
 | ------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
 | One long-lived process, tests, local development              | `MemorySessionStore`                                   | `MemoryAuthRequestStorageFactory`                                     |
-| Several instances or serverless isolates, no shared database  | `EncryptedCookieSessionStore`; against an authorization server that rotates refresh tokens it needs sticky routing, since only the instance that ran a refresh answers a pre-refresh cookie with the new session. It cannot hold tokens signed with ML-DSA, which do not fit in a cookie | `EncryptedCookieAuthRequestStorage`                                   |
+| Several instances or serverless isolates, no shared database  | `EncryptedCookieSessionStore`; against an authorization server that rotates refresh tokens it needs sticky routing, since only the instance that ran a refresh answers a pre-refresh cookie with the new session. It keeps an ML-DSA ID token's claims rather than the token, but cannot hold an access token signed with ML-DSA, which does not fit in a cookie | `EncryptedCookieAuthRequestStorage`                                   |
 | Several instances that need revocation, listings or back-channel logout | A `SessionStore` over a database or cache every instance shares, implementing `withRefreshLock` | `EncryptedCookieAuthRequestStorage`, or an `AuthRequestStorageFactory` over shared storage |
 
 Give each encrypted-cookie store a secret every instance shares, so any of them
@@ -348,8 +348,9 @@ session listings, or backchannel logout. `EncryptedCookieSessionStore` is an
 alternative with a different contract: a copied cookie remains usable until
 expiry, even after logout clears the original browser's cookie. It also has to
 fit the whole session in one cookie of about 4 KB: sessions with ES256-signed
-tokens typically fit, but tokens signed with ML-DSA do not, and the BFF refuses
-the write with `SessionCookieTooLargeError` (`SessionCookieTooLarge` in Rust) rather than send a cookie the browser would drop.
+tokens typically fit, and an ID token that would not fit, such as one signed
+with ML-DSA, is left out while its claims are kept. An access token signed with
+ML-DSA does not fit, and the BFF refuses the write with `SessionCookieTooLargeError` (`SessionCookieTooLarge` in Rust) rather than send a cookie the browser would drop.
 Use a stateful `SessionStore` for a client whose tokens are signed with ML-DSA.
 See [session limitations](known-limitations.md#bff-sessions).
 

@@ -237,8 +237,8 @@ rules:
       at the token endpoint), clears the session cookie with the Path it was
       set with, and ends the session; without a session it revokes nothing.
       With RP-initiated logout on and an end_session_endpoint advertised it
-      redirects there with id_token_hint, client_id and
-      post_logout_redirect_uri.
+      redirects there with client_id and post_logout_redirect_uri, plus
+      id_token_hint when the session holds an ID token.
     checked_by:
       - bff.logout.post-ends-session
       - bff.logout.cleared-cookie-matches
@@ -250,6 +250,20 @@ rules:
       and refresh entirely in the cookie, and a tampered cookie is signed
       out.
     checked_by: [bff.cookie-store.round-trip, bff.cookie-store.tampered-signed-out, bff.cookie-store.refresh-rewrites-cookie]
+  - id: cookie-store-drops-id-token-that-would-not-fit
+    rule: >-
+      The encrypted-cookie session store keeps the ID token while the sealed
+      cookie value stays within 3,800 characters. Past that, such as with an
+      ID token signed with ML-DSA, it keeps the verified ID token's claims
+      but not the ID token itself, so the session still fits one cookie.
+      Logout from such a session sends no id_token_hint, and a refresh that
+      returns an ID token is still refused when that token names another
+      issuer or subject than the session's.
+    checked_by:
+      - bff.cookie-store.large-id-token-fits
+      - bff.cookie-store.logout-keeps-id-token-hint
+      - bff.cookie-store.logout-without-id-token-hint
+      - bff.cookie-store.refresh-another-subject
   - id: cookie-sign-in-storage-cap
     rule: >-
       Encrypted-cookie sign-in storage carries at most three pending

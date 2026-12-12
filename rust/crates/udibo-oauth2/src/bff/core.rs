@@ -1041,11 +1041,13 @@ impl Bff {
         let mut user = None;
         let mut sid = None;
         let mut sub = None;
+        let mut iss = None;
         if let Some(token) = &id_token
             && let Ok(claims) = inner.client.decode_id_token(token)
         {
             sid = claims.get("sid").and_then(Value::as_str).map(str::to_owned);
             sub = claims.get("sub").and_then(Value::as_str).map(str::to_owned);
+            iss = claims.get("iss").and_then(Value::as_str).map(str::to_owned);
             user = Some(claims);
         }
         if let Some(resolve) = &inner.resolve_user {
@@ -1060,6 +1062,7 @@ impl Bff {
         data.user = user;
         data.sid = sid;
         data.sub = sub;
+        data.iss = iss;
         let inbound = jar
             .get(&inner.cookie_name)
             .filter(|value| !value.is_empty());
@@ -1624,6 +1627,30 @@ fn refreshed_since(seen: &SessionData, current: &SessionData) -> bool {
         || current.tokens.access_token.expose_secret() != seen.tokens.access_token.expose_secret()
 }
 
+fn assert_same_id_token_principal(
+    inner: &Inner,
+    data: &SessionData,
+    id_token: &str,
+) -> Result<(), OAuth2Error> {
+    let Some(sub) = data
+        .sub
+        .as_deref()
+        .or_else(|| data.user.as_ref()?.get("sub")?.as_str())
+    else {
+        return Ok(());
+    };
+    let claims = inner.client.decode_id_token(id_token)?;
+    let names =
+        |key: &str, expected: &str| claims.get(key).and_then(Value::as_str) == Some(expected);
+    if !names("sub", sub) || data.iss.as_deref().is_some_and(|iss| !names("iss", iss)) {
+        return Err(OAuth2Error::new(
+            ErrorCode::Server,
+            "the refreshed id_token names another issuer or subject than the session's",
+        ));
+    }
+    Ok(())
+}
+
 fn refresh_options(
     origin: Option<String>,
     id_token: Option<&crate::secret::SecretString>,
@@ -1657,6 +1684,11 @@ async fn exchange_refresh(
             )
             .await?;
         let mut tokens = result.tokens;
+        if data.tokens.id_token.is_none()
+            && let Some(refreshed_id_token) = &tokens.id_token
+        {
+            assert_same_id_token_principal(inner, &data, refreshed_id_token.expose_secret())?;
+        }
         if tokens.id_token.is_none() {
             tokens.id_token = data.tokens.id_token.clone();
         }
@@ -1664,7 +1696,18 @@ async fn exchange_refresh(
         refreshed.refresh_token = result.refresh_token.or_else(|| Some(refresh_token.clone()));
         refreshed.user = data.user.clone();
         refreshed.sid = data.sid.clone();
-        refreshed.sub = data.sub.clone();
+        let held = data
+            .tokens
+            .id_token
+            .as_ref()
+            .filter(|_| data.sub.is_none() || data.iss.is_none())
+            .and_then(|token| inner.client.decode_id_token(token.expose_secret()).ok());
+        let held_claim = |key: &str| {
+            held.as_ref()
+                .and_then(|claims| claims.get(key)?.as_str().map(str::to_owned))
+        };
+        refreshed.sub = data.sub.clone().or_else(|| held_claim("sub"));
+        refreshed.iss = data.iss.clone().or_else(|| held_claim("iss"));
         refreshed.updated_at = inner.clock.now();
         let next = match &lease {
             Some(lease) => lease.update(refreshed.clone()).await?,

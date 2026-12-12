@@ -1612,7 +1612,9 @@ provider next to your ES256 key, then set `idTokenSignedResponseAlg:
 "ML-DSA-44"` on each client that verifies ML-DSA, exactly as for
 [RS256](#rs256-id-tokens). To sign every client's tokens with it, put the ML-DSA
 key first, since the first key is the default. Few client libraries verify
-ML-DSA yet, so check a client's library before you switch it.
+ML-DSA yet, so check a client's library before you switch it. This package's
+`DirectClient` verifies them when `idTokenAlgorithms` names the level, such as
+`idTokenAlgorithms: ["ML-DSA-44", "ES256"]`.
 
 ML-DSA signatures are large: 2,420 bytes for ML-DSA-44, 3,309 for ML-DSA-65 and
 4,627 for ML-DSA-87, before base64url adds a third. An ID token with a typical

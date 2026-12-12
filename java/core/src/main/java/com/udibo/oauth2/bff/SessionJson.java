@@ -54,6 +54,10 @@ final class SessionJson {
     if (sub != null) {
       session.put("sub", sub);
     }
+    String iss = data.iss();
+    if (iss != null) {
+      session.put("iss", iss);
+    }
     session.put("createdAt", millis(data.createdAt()));
     session.put("updatedAt", millis(data.updatedAt()));
     return session;
@@ -95,7 +99,9 @@ final class SessionJson {
     Object refreshToken = session.get("refreshToken");
     Object sid = session.get("sid");
     Object sub = session.get("sub");
-    if (!optionalString(idToken)
+    Object iss = session.get("iss");
+    if (!optionalString(iss)
+        || !optionalString(idToken)
         || !optionalString(refreshToken)
         || !optionalString(sid)
         || !optionalString(sub)) {
@@ -127,7 +133,8 @@ final class SessionJson {
             idToken == null ? null : Secret.of((String) idToken),
             scope,
             expiresAt);
-    return new SessionData(tokens, user, (String) sid, (String) sub, createdAt, updatedAt);
+    return new SessionData(
+        tokens, user, (String) sid, (String) sub, (String) iss, createdAt, updatedAt);
   }
 
   private static boolean optionalString(@Nullable Object value) {

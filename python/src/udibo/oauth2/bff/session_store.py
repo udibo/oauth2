@@ -23,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import (
     Any,
@@ -107,6 +107,9 @@ class SessionData:
             ``user``, which ``resolve_user`` may replace with the
             application's own id. Back-channel logout matches on it; a session
             stored before it existed falls back to ``user["sub"]``.
+        iss: The OP issuer (the ID token's ``iss``). With ``sub``, what a
+            refreshed ID token is checked against when the session no longer
+            holds the ID token it signed in with.
 
     """
 
@@ -117,6 +120,7 @@ class SessionData:
     user: UserInfoClaims | None = field(default=None, hash=False)
     sid: str | None = None
     sub: str | None = None
+    iss: str | None = None
 
     def __post_init__(self) -> None:
         """Refuse times without a UTC offset.
@@ -516,6 +520,8 @@ class StoredSessionData(TypedDict):
     """The provider session id (``sid``) from the ID token, matched by back-channel logout."""
     sub: NotRequired[str]
     """The ID token's subject, matched by back-channel logout even when ``user`` was replaced."""
+    iss: NotRequired[str]
+    """The ID token's issuer, which a refreshed ID token must repeat."""
 
 
 def stored_session_data(data: SessionData) -> StoredSessionData:
@@ -533,6 +539,8 @@ def stored_session_data(data: SessionData) -> StoredSessionData:
         stored["sid"] = data.sid
     if data.sub is not None:
         stored["sub"] = data.sub
+    if data.iss is not None:
+        stored["iss"] = data.iss
     return stored
 
 
@@ -584,9 +592,13 @@ def restore_session_data(stored: StoredSessionData) -> SessionData:
             user=cast("dict[str, Any] | None", user),
             sid=_stored_text(data, "sid"),
             sub=_stored_text(data, "sub"),
+            iss=_stored_text(data, "iss"),
         )
     except TypeError as error:
         raise ValueError(f"stored session holds a placeholder: {error}") from None
+
+
+_MAX_SEALED_SESSION_WITH_ID_TOKEN: Final = 3800
 
 
 class EncryptedCookieSessionStore:
@@ -606,9 +618,13 @@ class EncryptedCookieSessionStore:
       stays useful. Choose a stateful store for real server-side revocation.
 
     The whole session has to fit in one cookie, which browsers only have to
-    keep up to 4096 bytes. ES256- and RS256-signed tokens typically fit;
-    ML-DSA-signed tokens do not (an ML-DSA-44 ID token alone is about 3.7 KB),
-    so use a stateful store for them.
+    keep up to 4096 bytes. The ID token is kept while the cookie value stays
+    within 3,800 characters. Past that, such as with an ID token signed with
+    ML-DSA, the session keeps its claims, ``sub`` and ``iss`` but not the ID
+    token, so it still fits; sign-out then sends no ``id_token_hint``, and a
+    refreshed ID token is checked against the kept ``sub`` and ``iss``. An
+    access token signed with ML-DSA does not fit: issue such a client opaque
+    access tokens, or use a stateful store.
 
     Cookies interoperate with the TypeScript and Rust packages' stores given
     the same secret and key context.
@@ -669,9 +685,17 @@ class EncryptedCookieSessionStore:
         return self._max_age
 
     async def create(self, data: SessionData, /) -> str:
-        """Seal the session into the cookie value under the current secret."""
-        sealed = {"issuedAt": epoch_ms(self._clock.now()), "data": session_to_json(data)}
-        return seal_json(self._keys[0], sealed)
+        """Seal the session into the cookie value under the current secret.
+
+        An ID token that would take the value past 3,800 characters is left
+        out; the session keeps its claims.
+        """
+        issued_at = epoch_ms(self._clock.now())
+        sealed = seal_json(self._keys[0], {"issuedAt": issued_at, "data": session_to_json(data)})
+        if data.tokens.id_token is None or len(sealed) <= _MAX_SEALED_SESSION_WITH_ID_TOKEN:
+            return sealed
+        kept = replace(data, tokens=replace(data.tokens, id_token=None))
+        return seal_json(self._keys[0], {"issuedAt": issued_at, "data": session_to_json(kept)})
 
     async def read(self, cookie_value: str, /) -> SessionData | None:
         """Open the cookie value, trying each secret in turn.

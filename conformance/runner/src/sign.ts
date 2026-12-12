@@ -97,7 +97,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Replaces every `{ $signed: SignSpec }` inside `value` with the signed token,
+ * Replaces every `{ $signed: SignSpec }` inside `value` with the signed token
+ * (resolving the placeholders inside the spec first),
  * every `{ $jwks: [KeyName...] }` with a JWKS of those public keys (with
  * `$pad: N`, plus a `pad` member of N bytes), and every
  * `{ $repeat: [text, N] }` with `text` repeated N times.
@@ -106,7 +107,7 @@ export async function signAll(value: unknown): Promise<unknown> {
   if (Array.isArray(value)) return await Promise.all(value.map(signAll));
   if (!isRecord(value)) return value;
   const keysOf = Object.keys(value);
-  if (keysOf.length === 1 && keysOf[0] === "$signed") return await signToken(value.$signed as SignSpec);
+  if (keysOf.length === 1 && keysOf[0] === "$signed") return await signToken((await signAll(value.$signed)) as SignSpec);
   if (keysOf.includes("$jwks") && keysOf.every((key) => key === "$jwks" || key === "$pad")) {
     const all = await load();
     const keys = (value.$jwks as KeyName[]).map((name) => all[name].publicJwk);

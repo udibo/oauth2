@@ -527,6 +527,29 @@ class BffTest {
   }
 
   @Test
+  void aRefreshKeepsTheIssAndSubOfTheHeldIdTokenForASessionStoredWithoutThem() throws Exception {
+    server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
+    Bff bff = builder().build();
+    Browser browser = new Browser();
+    signIn(bff, browser, null);
+    String cookie = browser.cookies.get("__Host-oauth2_session");
+    SessionData signedIn = store.read(cookie);
+    assertNotNull(signedIn);
+    assertEquals("user-1", signedIn.sub());
+    store.update(cookie, signedIn.withSub(null).withIss(null).withUser(Map.of()));
+    clock.advance(Duration.ofSeconds(3601));
+    server.token(200, tokenResponse("at-2", "rt-2", idToken("user-1", c -> {})));
+    assertInstanceOf(
+        AttachToken.Continue.class,
+        bff.attachToken(browser.request("GET", "/api/x", "x-csrf", "1")));
+    SessionData refreshed = store.read(cookie);
+    assertNotNull(refreshed);
+    assertEquals("user-1", refreshed.sub());
+    assertEquals(signedIn.iss(), refreshed.iss());
+    assertNotNull(refreshed.iss());
+  }
+
+  @Test
   void concurrentRequestsShareOneRefresh() throws Exception {
     server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
     Bff bff = builder().build();

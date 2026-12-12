@@ -210,6 +210,77 @@ describe("EncryptedCookieSessionStore bounded lifetime", () => {
   });
 });
 
+describe("EncryptedCookieSessionStore and the ID token", () => {
+  function withIdToken(data: SessionData, length: number): SessionData {
+    return {
+      ...data,
+      tokens: { ...data.tokens, idToken: new Secret("x".repeat(length)) },
+    };
+  }
+
+  it("keeps an ID token that fits in the cookie", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = withIdToken(
+      makeSessionData({ iss: "https://op.example", sub: "u1" }),
+      900,
+    );
+    const cookie = await store.create(data);
+    expect(await store.read(cookie)).toStrictEqual(data);
+    expect(await store.read(await store.update(cookie, data))).toStrictEqual(
+      data,
+    );
+  });
+
+  it("keeps the session's claims but not an ID token that would not fit", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = makeSessionData({ iss: "https://op.example", sub: "u1" });
+    const large = withIdToken(data, 4000);
+    const cookie = await store.create(large);
+    expect(cookie.length).toBeLessThan(1000);
+    expect(await store.read(cookie)).toStrictEqual(data);
+    expect(await store.read(await store.update(cookie, large))).toStrictEqual(
+      data,
+    );
+  });
+
+  it("keeps the ID token up to a 3,800-character cookie and not past it", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = makeSessionData();
+    let kept: string | undefined;
+    for (let length = 2400; length < 3000; length++) {
+      const cookie = await store.create(withIdToken(data, length));
+      const read = await store.read(cookie);
+      if (read?.tokens.idToken === undefined) {
+        assert(kept, "dropped an ID token from the first length tried");
+        expect(kept.length).toBeLessThanOrEqual(3800);
+        expect(kept.length).toBeGreaterThan(3790);
+        return;
+      }
+      kept = cookie;
+    }
+    assert.fail("never dropped the ID token");
+  });
+
+  it("reads back the ID token of a cookie sealed with one", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const key = await deriveCookieKey(secret, SESSION_COOKIE_KEY_INFO);
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = makeSessionData();
+    const withIdToken: SessionData = {
+      ...data,
+      tokens: { ...data.tokens, idToken: new Secret("id-token") },
+    };
+    const sealed = await sealJson(key, {
+      issuedAt: Date.now(),
+      data: storedSessionData(withIdToken),
+    });
+    expect(await store.read(sealed)).toStrictEqual(withIdToken);
+  });
+});
+
 describe("EncryptedCookieSessionStore cookie shape", () => {
   it("refuses an authentic payload sealed without the seal-time envelope", async () => {
     const secret = crypto.getRandomValues(new Uint8Array(32));

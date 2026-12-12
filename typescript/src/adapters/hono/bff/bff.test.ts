@@ -682,6 +682,7 @@ describe("HonoBff", () => {
       expect(cause.limit).toBe(3900);
       expect(cause.size).toBeGreaterThan(3900);
       expect(cause.message).toContain(`${cause.size} bytes`);
+      expect(cause.message).toContain("opaque access tokens");
       expect(cause.message).toContain("stateful SessionStore");
     });
 
@@ -698,7 +699,27 @@ describe("HonoBff", () => {
       assert(pair);
       expect(pair.length).toBeLessThanOrEqual(3900);
       const session = await readTestSession(bff, pair);
+      expect(session?.tokens.accessToken.expose()).toBe(tokens.accessToken);
       expect(session?.tokens.idToken?.expose()).toBe(tokens.idToken);
+    });
+
+    it("signs in with an ML-DSA-44 ID token and an ES256 access token in the session cookie", async () => {
+      const tokens = {
+        ...sizedTokens(ES256),
+        idToken: sizedTokens(ML_DSA_44).idToken,
+      };
+      using _signIn = issueOnSignIn(tokens);
+      const bff = encryptedCookieBff();
+      const res = await completeLogin(makeApp(bff));
+
+      expect(res.status).toBe(302);
+      const pair = jar(res).find((cookie) =>
+        cookie.startsWith("oauth2_session="),
+      );
+      assert(pair);
+      expect(pair.length).toBeLessThanOrEqual(3900);
+      const session = await readTestSession(bff, pair);
+      expect(session?.tokens.idToken).toBeUndefined();
     });
 
     it("signs in with ML-DSA-44 tokens when a stateful store keeps them", async () => {
@@ -799,6 +820,50 @@ describe("HonoBff", () => {
         expect(sessionCookies[0]).toMatch(/^oauth2_session=;.*Max-Age=0/);
       });
     }
+
+    it("keeps the iss and sub of a held ID token when a refresh drops it from the cookie", async () => {
+      const bff = encryptedCookieBff();
+      const signedIn = sizedTokens(ES256);
+      const cookie = await createTestSession(bff, {
+        tokens: { ...sizedBundle(signedIn), accessTokenExpiresAt: 0 },
+        refreshToken: "refresh-1",
+        user: { name: "Alex Rivera" },
+      });
+      using _refresh = vi
+        .spyOn(fixture.oauthClient, "exchangeRefreshToken")
+        .mockImplementation(() => {
+          const tokens = {
+            ...sizedTokens(ES256),
+            idToken: sizedTokens(ML_DSA_44).idToken,
+          };
+          return Promise.resolve({
+            tokens: { ...sizedBundle(tokens), tokenType: "Bearer" as const },
+            refreshToken: new Secret("refresh-2"),
+            raw: {
+              access_token: tokens.accessToken,
+              token_type: "Bearer",
+              id_token: tokens.idToken,
+              refresh_token: "refresh-2",
+            },
+          });
+        });
+      const app = makeApp(bff);
+      app.use("/api/*", bff.attachToken());
+      app.get("/api/me", (c) => c.text("ok"));
+
+      const res = await app.request("/api/me", { headers: { cookie } });
+      await res.body?.cancel();
+
+      expect(res.status).toBe(200);
+      const pair = jar(res).find((value) =>
+        value.startsWith("oauth2_session="),
+      );
+      assert(pair);
+      const session = await readTestSession(bff, pair);
+      expect(session?.tokens.idToken).toBeUndefined();
+      expect(session?.sub).toBe("9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79");
+      expect(session?.iss).toBe("https://auth.example.com");
+    });
 
     describe("at the 3900-byte limit for name and value", () => {
       const name = "app_session_cookie_with_a_long_name";

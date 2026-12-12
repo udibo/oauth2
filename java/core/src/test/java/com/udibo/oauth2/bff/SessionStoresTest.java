@@ -131,6 +131,61 @@ class SessionStoresTest {
     assertFalse(scoped.toString().contains(SECRET.expose()));
   }
 
+  private static SessionData withIdToken(int length) {
+    ClientToken tokens =
+        new ClientToken(
+            Secret.of("access-1"),
+            "Bearer",
+            Secret.of("r-1"),
+            Secret.of("i".repeat(length)),
+            null,
+            NOW.plusSeconds(3600));
+    return SessionData.of(tokens, NOW)
+        .withUser(Map.of("sub", "u1"))
+        .withSub("u1")
+        .withIss("https://op.example");
+  }
+
+  @Test
+  void keepsAnIdTokenThatFits() {
+    EncryptedCookieSessionStore store = EncryptedCookieSessionStore.builder(SECRET).build();
+    SessionData data = withIdToken(900);
+    SessionData opened = store.read(store.update("previous", data));
+    assertNotNull(opened);
+    assertEquals(SessionJson.write(data), SessionJson.write(opened));
+  }
+
+  @Test
+  void keepsTheClaimsButNotAnIdTokenThatWouldNotFit() {
+    EncryptedCookieSessionStore store = EncryptedCookieSessionStore.builder(SECRET).build();
+    String sealed = store.create(withIdToken(4000));
+    assertTrue(sealed.length() < 1000, String.valueOf(sealed.length()));
+    SessionData opened = store.read(sealed);
+    assertNotNull(opened);
+    assertNull(opened.tokens().idToken());
+    assertEquals("u1", opened.sub());
+    assertEquals("https://op.example", opened.iss());
+    assertEquals(Map.of("sub", "u1"), opened.user());
+  }
+
+  @Test
+  void keepsTheIdTokenUpToA3800CharacterCookie() {
+    EncryptedCookieSessionStore store = EncryptedCookieSessionStore.builder(SECRET).build();
+    String kept = null;
+    for (int length = 2400; length < 3000; length++) {
+      String sealed = store.create(withIdToken(length));
+      SessionData opened = store.read(sealed);
+      assertNotNull(opened);
+      if (opened.tokens().idToken() == null) {
+        assertNotNull(kept, "dropped the ID token at the first length tried");
+        assertTrue(kept.length() > 3790 && kept.length() <= 3800, String.valueOf(kept.length()));
+        return;
+      }
+      kept = sealed;
+    }
+    throw new AssertionError("never dropped the ID token");
+  }
+
   @Test
   void expiresSealedSessionsAfterTheMaxAge() {
     MovingClock clock = new MovingClock(NOW);
@@ -286,6 +341,7 @@ class SessionStoresTest {
     assertThrows(UnsupportedOperationException.class, () -> data.user().put("x", "y"));
     assertNull(data.withUser(null).user());
     assertNull(data.withSid(null).sid());
+    assertEquals("https://op.example", data.withIss("https://op.example").iss());
     assertEquals(NOW.plusSeconds(1), data.withUpdatedAt(NOW.plusSeconds(1)).updatedAt());
     assertEquals(NOW.minusSeconds(1), data.withCreatedAt(NOW.minusSeconds(1)).createdAt());
     ClientToken other = new ClientToken(Secret.of("b"), "DPoP", null, null, null, null);

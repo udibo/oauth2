@@ -4,7 +4,9 @@ import java.io.Serial;
 
 /**
  * The session cookie would be larger than every browser stores, so the session cannot be kept in a
- * cookie: use a stateful {@link SessionStore} that keeps tokens on the server.
+ * cookie. Most often the access token is too large, such as one signed with ML-DSA: issue the
+ * client opaque access tokens, or use a stateful {@link SessionStore} that keeps tokens on the
+ * server.
  */
 public final class SessionCookieTooLargeException extends IllegalStateException {
   @Serial private static final long serialVersionUID = 1L;
@@ -29,9 +31,10 @@ public final class SessionCookieTooLargeException extends IllegalStateException 
             + limit
             + "-byte limit for a cookie's name and value that every browser stores (RFC 6265"
             + " section 6.1 guarantees 4096 bytes with its attributes), so the browser would drop"
-            + " it. The session store put the whole session in the cookie; tokens this large, such"
-            + " as tokens signed with ML-DSA, need a stateful SessionStore that keeps them on the"
-            + " server and puts only a session id in the cookie.");
+            + " it. The session store put the whole session in the cookie. Most often the access"
+            + " token is too large, such as one signed with ML-DSA: issue this client opaque access"
+            + " tokens, or use a stateful SessionStore that keeps tokens on the server and puts only"
+            + " a session id in the cookie.");
     this.size = size;
     this.limit = limit;
   }
