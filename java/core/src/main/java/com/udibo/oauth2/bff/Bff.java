@@ -1712,13 +1712,17 @@ public final class Bff {
       } else {
         checkRefreshedIdToken(result, data, origin);
       }
+      Map<String, @Nullable Object> held =
+          heldIdToken != null && (data.sub() == null || data.iss() == null)
+              ? payload(heldIdToken)
+              : null;
       SessionData refreshed =
           new SessionData(
               result,
               data.user(),
               data.sid(),
-              data.sub(),
-              data.iss(),
+              data.sub() != null ? data.sub() : textClaim(held, "sub"),
+              data.iss() != null ? data.iss() : textClaim(held, "iss"),
               data.createdAt(),
               clock.instant());
       String next = lease != null ? lease.update(refreshed) : store.update(cookieValue, refreshed);
@@ -1808,6 +1812,11 @@ public final class Bff {
         || !Objects.equals(claims.get("sub"), original.get("sub"))) {
       throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
     }
+  }
+
+  private static @Nullable String textClaim(
+      @Nullable Map<String, @Nullable Object> claims, String name) {
+    return claims != null && claims.get(name) instanceof String value ? value : null;
   }
 
   /** The claims of an ID token this BFF verified when it stored it. */

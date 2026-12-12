@@ -1328,6 +1328,9 @@ function cookieOpts(
 
 // RFC 6265 §6.1 only guarantees 4096 bytes per cookie, attributes included.
 const MAX_SESSION_COOKIE_NAME_VALUE_BYTES = 3900;
+
+const stringClaim = (value: unknown): string | undefined =>
+  typeof value === "string" ? value : undefined;
 const MAX_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 const MAX_SESSION_MAX_AGE_MS = MAX_COOKIE_MAX_AGE_SECONDS * 1000;
 
@@ -2671,6 +2674,14 @@ export class HonoBff {
     }
   }
 
+  #heldIdTokenClaims(idToken: Secret): UserInfoClaims | undefined {
+    try {
+      return this.#client.decodeIdToken(idToken.expose());
+    } catch {
+      return undefined;
+    }
+  }
+
   async #exchangeRefresh(
     entry: SessionEntry,
     origin: string | undefined,
@@ -2688,6 +2699,10 @@ export class HonoBff {
       if (!earlierIdToken && result.tokens.idToken) {
         this.#assertSameIdTokenSubject(data, result.tokens.idToken);
       }
+      const held =
+        earlierIdToken && (data.sub === undefined || data.iss === undefined)
+          ? this.#heldIdTokenClaims(earlierIdToken)
+          : undefined;
       const refreshed: SessionData = {
         tokens:
           result.tokens.idToken === undefined && earlierIdToken
@@ -2696,8 +2711,8 @@ export class HonoBff {
         refreshToken: result.refreshToken ?? refreshToken,
         user: data.user,
         sid: data.sid,
-        sub: data.sub,
-        iss: data.iss,
+        sub: data.sub ?? stringClaim(held?.sub),
+        iss: data.iss ?? stringClaim(held?.iss),
         createdAt: data.createdAt,
         updatedAt: this.#clock.now(),
       };

@@ -1588,6 +1588,7 @@ class Bff:
             tokens = result.tokens
             if data.tokens.id_token is None and tokens.id_token is not None:
                 self._check_refreshed_principal(data, tokens.id_token)
+            held = self._held_id_token_claims(data)
             if tokens.id_token is None and data.tokens.id_token is not None:
                 tokens = replace(tokens, id_token=data.tokens.id_token)
             refreshed = SessionData(
@@ -1595,8 +1596,8 @@ class Bff:
                 refresh_token=result.refresh_token or refresh_token,
                 user=data.user,
                 sid=data.sid,
-                sub=data.sub,
-                iss=data.iss,
+                sub=data.sub if data.sub is not None else _text_claim(held, "sub"),
+                iss=data.iss if data.iss is not None else _text_claim(held, "iss"),
                 created_at=data.created_at,
                 updated_at=self._clock.now(),
             )
@@ -1607,6 +1608,14 @@ class Bff:
         except Exception as error:  # noqa: BLE001 - classified below
             return await self._after_refused_refresh(error, cookie_value, refresh_token, lease)
         return _Entry(new_cookie_value, refreshed)
+
+    def _held_id_token_claims(self, data: SessionData) -> UserInfoClaims | None:
+        if data.tokens.id_token is None or (data.sub is not None and data.iss is not None):
+            return None
+        try:
+            return self._client.decode_id_token(data.tokens.id_token.expose())
+        except ValueError:
+            return None
 
     def _check_refreshed_principal(self, data: SessionData, id_token: Secret) -> None:
         sub = data.sub if data.sub is not None else (data.user or {}).get("sub")
@@ -2153,3 +2162,8 @@ async def answer_route(bff: Bff, request: Request, /) -> Response | None:
         _LOGGER.warning("BFF route failed: %s", type(raised).__name__, exc_info=raised)
         error = to_oauth2_error(raised)
         return Response(status=error.status, headers=error.headers, body=error.to_bytes())
+
+
+def _text_claim(claims: UserInfoClaims | None, name: str) -> str | None:
+    value = None if claims is None else claims.get(name)
+    return value if isinstance(value, str) else None

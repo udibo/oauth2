@@ -1696,8 +1696,18 @@ async fn exchange_refresh(
         refreshed.refresh_token = result.refresh_token.or_else(|| Some(refresh_token.clone()));
         refreshed.user = data.user.clone();
         refreshed.sid = data.sid.clone();
-        refreshed.sub = data.sub.clone();
-        refreshed.iss = data.iss.clone();
+        let held = data
+            .tokens
+            .id_token
+            .as_ref()
+            .filter(|_| data.sub.is_none() || data.iss.is_none())
+            .and_then(|token| inner.client.decode_id_token(token.expose_secret()).ok());
+        let held_claim = |key: &str| {
+            held.as_ref()
+                .and_then(|claims| claims.get(key)?.as_str().map(str::to_owned))
+        };
+        refreshed.sub = data.sub.clone().or_else(|| held_claim("sub"));
+        refreshed.iss = data.iss.clone().or_else(|| held_claim("iss"));
         refreshed.updated_at = inner.clock.now();
         let next = match &lease {
             Some(lease) => lease.update(refreshed.clone()).await?,

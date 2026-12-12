@@ -31,7 +31,7 @@ from udibo.oauth2.bff import (
     SessionData,
     SessionMode,
 )
-from udibo.oauth2.bff.testing import create_test_session
+from udibo.oauth2.bff.testing import create_test_session, read_test_session
 from udibo.oauth2.client import DirectClient, ExchangeResult, MemoryAuthRequestStorage
 from udibo.oauth2.client.storage import TokenBundle
 from udibo.oauth2.http import Request, Response
@@ -378,6 +378,77 @@ async def test_fails_a_refresh_whose_ml_dsa_44_tokens_would_not_fit_and_clears_t
     assert len(session_cookies) == 1
     assert session_cookies[0].startswith("oauth2_session=;")
     assert "Max-Age=0" in session_cookies[0]
+
+
+async def test_keeps_the_iss_and_sub_of_a_held_id_token_when_a_refresh_drops_it_from_the_cookie(
+    fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bff = fixture.make_bff(
+        session_store=EncryptedCookieSessionStore(secret=SECRET, clock=fixture.clock),
+        resource_server=fixture.resource_server(),
+    )
+    small = sized_tokens(ES256)
+    cookie = await create_test_session(
+        bff,
+        access_token=small.access_token,
+        id_token=small.id_token,
+        access_token_expires_at=datetime(1970, 1, 1, tzinfo=UTC),
+        refresh_token="refresh-1",
+        user={"name": "Alex Rivera"},
+    )
+    large_id_token = sized_tokens(ML_DSA_44).id_token
+
+    async def exchange(
+        _client: DirectClient, _token: object, /, *, origin: str | None = None, **_: Any
+    ) -> ExchangeResult:
+        return ExchangeResult(
+            tokens=TokenBundle(
+                access_token=Secret(small.access_token), id_token=Secret(large_id_token)
+            ),
+            refresh_token=Secret("refresh-2"),
+            raw={"access_token": small.access_token, "token_type": "Bearer"},
+        )
+
+    monkeypatch.setattr(DirectClient, "exchange_refresh_token", exchange)
+    sent: list[Response] = []
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Any) -> None:
+        if message["type"] == "http.response.start":
+            sent.append(
+                Response(
+                    status=message["status"],
+                    headers=tuple(
+                        (bytes(name).decode(), bytes(value).decode())
+                        for name, value in message["headers"]
+                    ),
+                )
+            )
+
+    await bff.attach_token(Echo())(
+        {
+            "type": "http",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/api/me",
+            "raw_path": b"/api/me",
+            "query_string": b"",
+            "headers": [(b"host", b"localhost"), (b"cookie", cookie.encode())],
+        },
+        receive,
+        send,
+    )
+    assert [response.status for response in sent] == [200]
+    pair = next(value for value in jar(sent[0]) if value.startswith("oauth2_session="))
+    session = await read_test_session(bff, pair)
+    assert session is not None
+    assert session.tokens.id_token is None
+    assert (session.sub, session.iss) == (
+        "9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79",
+        "https://auth.example.com",
+    )
 
 
 class TestAFactoryThatReturnsNoStorage:
