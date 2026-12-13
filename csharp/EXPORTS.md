@@ -24,14 +24,14 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `Secret` | Secret |
 | `@udibo/oauth2/server` | `SECRET_PLACEHOLDER` | Secret.Placeholder |
 | `@udibo/oauth2/server` | `SecretInput` | Pending |
-| `@udibo/oauth2/server` | `Authorization` | Pending |
+| `@udibo/oauth2/server` | `Authorization` | Authorization |
 | `@udibo/oauth2/server` | `authorizationFromClaims` | Pending |
 | `@udibo/oauth2/server` | `AuthorizationFailure` | Pending |
 | `@udibo/oauth2/server` | `AuthorizationInit` | Pending |
 | `@udibo/oauth2/server` | `OrganizationContext` | Pending |
 | `@udibo/oauth2/server` | `OrganizationMatch` | Pending |
 | `@udibo/oauth2/server` | `OrganizationRequirement` | Pending |
-| `@udibo/oauth2/server` | `RequireConditions` | Pending |
+| `@udibo/oauth2/server` | `RequireConditions` | RequireConditions |
 | `@udibo/oauth2/server` | `AccessDeniedError` | Pending |
 | `@udibo/oauth2/server` | `AccountSelectionRequiredError` | Pending |
 | `@udibo/oauth2/server` | `AuthorizationPendingError` | Pending |
@@ -233,10 +233,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/resource` | `DPOP_TOKEN` | Pending |
 | `@udibo/oauth2/server/resource` | `ResourceServerServices` | Pending |
 | `@udibo/oauth2/server/resource` | `ResourceServerContext` | Pending |
-| `@udibo/oauth2/server/resource` | `ResourceServerOptions` | Pending |
-| `@udibo/oauth2/server/resource` | `AuthenticatedContext` | Pending |
+| `@udibo/oauth2/server/resource` | `ResourceServerOptions` | ResourceServerOptions |
+| `@udibo/oauth2/server/resource` | `AuthenticatedContext` | AuthenticatedContext<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `ResourceServerConstructor` | Pending |
-| `@udibo/oauth2/server/resource` | `ResourceServer` | Pending |
+| `@udibo/oauth2/server/resource` | `ResourceServer` | ResourceServer<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `CombinedTokenReader` | CombinedTokenReader<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `CombinedTokenReaderOptions` | Pending |
 | `@udibo/oauth2/server/resource` | `IntrospectionTokenReader` | IntrospectionTokenReader<TClient, TUser> |
@@ -313,7 +313,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `CheckPermissionsOptions` | Pending |
 | `@udibo/oauth2/client` | `CheckPermissionsResult` | Pending |
 | `@udibo/oauth2/client` | `CheckResource` | Pending |
-| `@udibo/oauth2/client` | `Authorization` | Pending |
+| `@udibo/oauth2/client` | `Authorization` | Authorization |
 | `@udibo/oauth2/client` | `authorizationFromClaims` | Pending |
 | `@udibo/oauth2/client` | `OrganizationContext` | Pending |
 | `@udibo/oauth2/client` | `OrganizationMatch` | Pending |

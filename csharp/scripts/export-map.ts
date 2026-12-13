@@ -44,6 +44,8 @@ mapped.set("DeviceAuthorizationResponse","DeviceAuthorizationResponse");
 for (const name of ["CombinedTokenReader","JwksTokenReader","IntrospectionTokenReader"]) mapped.set(name,name+"<TClient, TUser>");
 mapped.set("JwksTokenReaderOptions","JwksTokenReaderOptions");
 mapped.set("IntrospectionTokenReaderOptions","IntrospectionTokenReaderOptions");
+for (const name of ["AuthenticatedContext","ResourceServer"]) mapped.set(name,name+"<TClient, TUser>");
+for (const name of ["Authorization","RequireConditions","ResourceServerOptions"]) mapped.set(name,name);
 mapped.set("DpopKey","DpopKey");
 mapped.set("DpopProof","DpopProof");
 mapped.set("DpopProofTarget","DpopTarget");
