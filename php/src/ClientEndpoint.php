@@ -9,6 +9,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Psr\Log\LoggerInterface;
 
 /** PSR-15 error boundary for endpoints that authenticate an OAuth client. */
 final readonly class ClientEndpoint implements RequestHandlerInterface
@@ -19,7 +20,7 @@ final readonly class ClientEndpoint implements RequestHandlerInterface
         private ResponseFactoryInterface $responses,
         private StreamFactoryInterface $streams,
         private string $realm = 'Service',
-        private ?\Psr\Log\LoggerInterface $logger = null,
+        private ?LoggerInterface $logger = null,
     ) {
         if (preg_match('/^[\x20-\x7e]+$/D', $realm) !== 1) {
             throw new \InvalidArgumentException('Expected a printable ASCII realm');
