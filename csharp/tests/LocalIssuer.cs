@@ -18,6 +18,8 @@ public sealed class LocalIssuer
         var ct = TestContext.Current.CancellationToken;
         var issuer = new MemoryAuthorizationServer<Client, User>(new()
         {
+            SigningKeys = new([SigningKey.Generate()]),
+            Endpoints = new() { Jwks = new("http://localhost/keys"), UserInfo = new("http://localhost/userinfo") },
             Clients = [(new("app"), null, null)],
             Users = [(new("u"), "user", new("pw"))]
         });
@@ -27,6 +29,7 @@ public sealed class LocalIssuer
         var client = new DirectClient(new()
         {
             ClientId = "app",
+            Scope = Scope.Parse("openid"),
             Issuer = issuer.Issuer,
             RedirectUri = new("https://app.example/callback"),
             TrustedHttpClient = http,
@@ -39,6 +42,9 @@ public sealed class LocalIssuer
         using var approval = await issuer.AuthorizeAsync(login.Url, cancellationToken: ct);
         var result = await client.HandleAuthorizationCallbackAsync(approval.Headers.Location!, ct);
         Assert.Same(result.Tokens, await tokens.GetAsync(ct));
+        var verified = await client.VerifyIdTokenAsync(Assert.IsType<Secret>(result.Tokens.IdToken), ct);
+        var userInfo = await client.GetUserInfoAsync(ct);
+        Assert.Equal(verified.GetProperty("sub").GetString(), userInfo.GetProperty("sub").GetString());
         await client.RefreshAsync(cancellationToken: ct);
         await client.LogoutAsync(cancellationToken: ct);
         Assert.Null(await tokens.GetAsync(ct));

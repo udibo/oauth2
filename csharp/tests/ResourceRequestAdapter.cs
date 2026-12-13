@@ -51,4 +51,59 @@ public sealed class ResourceRequestAdapter
         Assert.False(DirectClient.Challenge("Bearer error_description=\"escaped\\\" , error=invalid_token", "Bearer", "invalid_token"));
         Assert.False(DirectClient.Challenge("Basic, error=invalid_token", "Bearer", "invalid_token"));
     }
+
+    private sealed class ProfileHandler : HttpMessageHandler
+    {
+        internal string? Body;
+        internal TaskCompletionSource<HttpResponseMessage>? Delayed;
+        internal readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            if (Delayed is not null)
+            {
+                Started.SetResult();
+                return Delayed.Task.WaitAsync(cancellationToken);
+            }
+            if (Body is null) throw new HttpRequestException();
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent(Body) });
+        }
+    }
+
+    [Fact]
+    public async Task UserInfoAdapterChecksStoredSubjectAndPreservesCancellation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var handler = new ProfileHandler();
+        using var http = new HttpClient(handler, false);
+        var storage = new MemoryTokenStorage();
+        var client = new DirectClient(new()
+        {
+            Issuer = Issuer,
+            ClientId = "rp",
+            TrustedHttpClient = http,
+            TokenStorage = storage,
+            Endpoints = new() { UserInfo = new(Issuer, "userinfo") }
+        });
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.GetUserInfoAsync(ct));
+        await storage.SetAsync(new(new("access"), TokenScheme.Bearer) { IdToken = new("header.eyJzdWIiOiJhIn0.signature") }, ct);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetUserInfoAsync(new(true)));
+        var failure = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.GetUserInfoAsync(ct));
+        Assert.Equal(ErrorCode.TemporarilyUnavailable, failure.Code);
+        handler.Body = """{"sub":"b"}""";
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.GetUserInfoAsync(ct));
+        handler.Body = """{"sub":"a"}""";
+        Assert.Equal("a", (await client.GetUserInfoAsync(ct)).GetProperty("sub").GetString());
+        var refused = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.VerifyIdTokenAsync(new("invalid"), ct));
+        Assert.Equal(ErrorCode.ServerError, refused.Code);
+        Assert.Equal("The ID token did not verify.", refused.Message);
+        handler.Delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stale = client.GetUserInfoAsync(ct);
+        await handler.Started.Task.WaitAsync(ct);
+        await client.LogoutAsync(cancellationToken: ct);
+        using var late = new HttpResponseMessage { Content = new StringContent(handler.Body) };
+        handler.Delayed.SetResult(late);
+        var superseded = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => stale);
+        Assert.Equal(ErrorCode.InvalidGrant, superseded.Code);
+    }
 }

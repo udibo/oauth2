@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 
 namespace Udibo.OAuth2;
 
@@ -45,10 +46,15 @@ public sealed partial class DirectClient
     /// The factory must produce a fresh, equivalent request for each attempt. This method disposes those requests.
     /// The caller owns the returned response and must bound reading its content. Do not pass user-controlled destinations.</summary>
     public async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> createRequest, CancellationToken cancellationToken = default)
+        => (await SendCoreAsync(createRequest, false, cancellationToken).ConfigureAwait(false)).Response;
+
+    private async Task<(HttpResponseMessage Response, TokenBundle? Tokens, long Version)> SendCoreAsync(Func<HttpRequestMessage> createRequest, bool userInfo, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(createRequest);
         var snapshot = await SerializeAsync(async () => (Bundle: await tokens.GetAsync(cancellationToken).ConfigureAwait(false), Version: Volatile.Read(ref version)), cancellationToken).ConfigureAwait(false);
         TokenBundle? bundle = snapshot.Bundle;
+        if (userInfo && (bundle is null || bundle.AccessTokenExpiresAt is { } expiry && expiry - options.Clock.GetUtcNow() <= TimeSpan.FromSeconds(30)))
+            bundle = await RefreshSessionAsync(null, snapshot.Version, cancellationToken).ConfigureAwait(false);
         string? original = null, nonce = null;
         HttpMethod? method = null;
         bool rotated = false, retriedNonce = false;
@@ -116,7 +122,7 @@ public sealed partial class DirectClient
                         retriedNonce = true;
                         continue;
                     }
-                    if (!rotated && Challenge(line, bundle!.TokenType.ToString(), "invalid_token") && snapshot.Version == Volatile.Read(ref version))
+                    if (!userInfo && !rotated && Challenge(line, bundle!.TokenType.ToString(), "invalid_token") && snapshot.Version == Volatile.Read(ref version))
                     {
                         try
                         {
@@ -132,9 +138,55 @@ public sealed partial class DirectClient
                     }
                 }
                 keep = true;
-                return response;
+                return (response, bundle, snapshot.Version);
             }
             finally { if (!keep) response.Dispose(); }
+        }
+    }
+
+    /// <summary>Verify an ID token against the issuer's keys, this client's audience and the configured clock.
+    /// Use the callback handler to validate a sign-in and bind it to a pending request.</summary>
+    public async Task<JsonElement> VerifyIdTokenAsync(Secret idToken, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(idToken);
+        try
+        {
+            var (endpoints, metadata) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+            return await VerifyIdentityAsync(idToken, endpoints, metadata, null, false, cancellationToken).ConfigureAwait(false);
+        }
+        catch (UpstreamOAuth2Exception error)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new UpstreamOAuth2Exception(ErrorCode.ServerError, "The ID token did not verify.", null, error);
+        }
+    }
+
+    /// <summary>Read the current session's OpenID Connect UserInfo claims. Checks the subject against the
+    /// previously verified ID token when present. Both token stores must protect integrity.</summary>
+    public async Task<JsonElement> GetUserInfoAsync(CancellationToken cancellationToken = default)
+    {
+        var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        var endpoint = endpoints.UserInfo ?? throw EndpointHttp.Invalid("Missing UserInfo endpoint.");
+        HttpRequestMessage Create() => new(HttpMethod.Get, endpoint) { Headers = { Accept = { new("application/json") } } };
+        using var deadline = new CancellationTokenSource(options.Timeout, options.Clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+        try
+        {
+            var result = await SendCoreAsync(Create, true, linked.Token).ConfigureAwait(false);
+            using var response = result.Response;
+            var claims = await EndpointHttp.ReadAsync(response, ProtocolDefaults.MaxResponseBytes, linked.Token).ConfigureAwait(false);
+            if (EndpointHttp.ReportedError(claims) is { } error) throw error;
+            if (!claims.TryGetProperty("sub", out var subject) || subject.ValueKind != JsonValueKind.String || subject.GetString()!.Length == 0 ||
+                OriginalClaims(result.Tokens!.IdToken) is { } original &&
+                (!original.TryGetProperty("sub", out var expected) || !JsonElement.DeepEquals(subject, expected)))
+                throw EndpointHttp.Invalid("Invalid UserInfo subject.");
+            if (result.Version != Volatile.Read(ref version)) throw InvalidSession();
+            return claims;
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or TimeoutException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new UpstreamOAuth2Exception(ErrorCode.TemporarilyUnavailable, "UserInfo did not return a complete response.", null, e);
         }
     }
 }

@@ -254,7 +254,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `OAuth2Client` | DirectClient |
 | `@udibo/oauth2/client` | `SessionState` | BffSessionState |
 | `@udibo/oauth2/client` | `SIGNED_OUT` | BffSessionState.IsAuthenticated |
-| `@udibo/oauth2/client` | `UserInfoClaims` | Pending |
+| `@udibo/oauth2/client` | `UserInfoClaims` | DirectClient.GetUserInfoAsync |
 | `@udibo/oauth2/client` | `BffClient` | Browser-side BFF client for JavaScript applications. |
 | `@udibo/oauth2/client` | `BffClientOptions` | Browser-side BFF client for JavaScript applications. |
 | `@udibo/oauth2/client` | `BffEndpoints` | BffPaths |
