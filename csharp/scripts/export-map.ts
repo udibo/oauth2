@@ -281,6 +281,11 @@ mapped.set("RedirectUriPatternViolation", "RedirectUriPatternViolation");
 mapped.set("HonoIdentityOptions", "Identity.IdentityRouteOptions<TUser>");
 mapped.set("HonoIdentityCsrfOptions", "Identity.IdentityRouteOptions<TUser>");
 members.set("honoIdentityRoutes", "AspNetCore.IdentityRouting.MapUdiboOAuth2Identity");
+for (const type of ["Passkey", "PasskeyChallenge", "PasskeyUse", "PasskeyAddResult", "MemoryPasskeyStore", "MemoryPasskeyChallengeStore"]) mapped.set(type, "Identity." + type);
+for (const type of ["PasskeyStore", "PasskeyChallengeStore"]) mapped.set(type, "Identity.I" + type);
+for (const type of ["PasskeyStoreContractOptions", "PasskeyChallengeStoreContractOptions"]) mapped.set(type, "Testing.Contracts.PasskeyFixture<T>");
+members.set("runPasskeyStoreContractTests", "Testing.Contracts.PasskeyContracts.Credentials");
+members.set("runPasskeyChallengeStoreContractTests", "Testing.Contracts.PasskeyContracts.Challenges");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

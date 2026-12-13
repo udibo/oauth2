@@ -539,3 +539,26 @@ override Udibo.OAuth2.Testing.Contracts.MfaFixture.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.MfaContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.MfaFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.MfaFixture.operator !=(Udibo.OAuth2.Testing.Contracts.MfaFixture? left, Udibo.OAuth2.Testing.Contracts.MfaFixture? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.MfaFixture.operator ==(Udibo.OAuth2.Testing.Contracts.MfaFixture? left, Udibo.OAuth2.Testing.Contracts.MfaFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.PasskeyContracts
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>!
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Deconstruct(out T Store, out System.TimeProvider! Clock, out string! Subject, out string! OtherSubject, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Equals(Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? other) -> bool
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.OtherSubject.get -> string!
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.OtherSubject.init -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.PasskeyFixture(T Store, System.TimeProvider! Clock, string! Subject = "user-1", string! OtherSubject = "user-2", System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Store.get -> T
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Subject.get -> string!
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Subject.init -> void
+override Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.PasskeyContracts.Challenges(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.PasskeyFixture<Udibo.OAuth2.Identity.IPasskeyChallengeStore!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.PasskeyContracts.Credentials(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.PasskeyFixture<Udibo.OAuth2.Identity.IPasskeyStore!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.operator !=(Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? left, Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.operator ==(Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? left, Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? right) -> bool
