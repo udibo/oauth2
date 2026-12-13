@@ -61,11 +61,9 @@ jobs:
       - run: bundle exec ruby scripts/protocol.rb --check
       - run: bundle exec ruby scripts/public_suffix.rb --check
       - run: bundle exec ruby scripts/licenses.rb
-      - run: CONTRACT_COVERAGE=1 COVERAGE=1 bundle exec rake
-      - if: matrix.ruby == '3.4'
-        run: bash scripts/client-cross.sh
+      - name: Measure unit, shared, interoperability and documentation coverage
+        run: bash scripts/measure.sh ${{ matrix.ruby == '3.4' && '--cross' || '' }}
       - run: ruby scripts/coverage.rb | tee -a "$GITHUB_STEP_SUMMARY"
-      - run: bundle exec ruby scripts/docs.rb
       - name: Build and install using only the interpreter's default gems
         run: bash scripts/consumer.sh
       - name: Exercise Rails sign-in and logout in Chrome

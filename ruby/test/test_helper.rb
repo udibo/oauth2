@@ -1,13 +1,6 @@
 # frozen_string_literal: true
 
-if ENV["COVERAGE"]
-  require "simplecov"
-  require "simplecov_json_formatter"
-  SimpleCov.start do
-    formatter SimpleCov::Formatter::JSONFormatter
-    cover "udibo-*/lib/**/*.rb"
-  end
-end
+require_relative "../scripts/instrument" if ENV["COVERAGE"]
 
 require "minitest/autorun"
 require "yaml"

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../scripts/instrument" if ENV["RUBY_REPORT_DIR"]
 require "minitest/autorun"
 require "udibo/oauth2"
 
