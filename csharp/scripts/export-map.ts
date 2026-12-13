@@ -299,6 +299,7 @@ for (const action of ["Authentication","Registration"]) {
 }
 mapped.set("TestPasskeyAlgorithm","Identity.PasskeyAlgorithm");
 for (const type of ["TestPasskeyAuthenticateOptions","TestPasskeyAuthenticator","TestPasskeyAuthenticatorOptions","TestPasskeyCredential","TestPasskeyRegisterOptions"]) mapped.set(type,"Testing."+type);
+mapped.set("HonoBffPaths", "BffPaths");
 mapped.set("HonoBffProxyOptions","BffProxyOptions");
 mapped.set("HonoBffBackchannelOptions", "BffBackchannelOptions");
 mapped.set("HonoBff","Bff");

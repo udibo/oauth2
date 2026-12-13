@@ -1481,3 +1481,27 @@ Udibo.OAuth2.BffProxyOptions.MaxRotatedCookies.get -> int
 Udibo.OAuth2.BffProxyOptions.MaxRotatedCookies.init -> void
 Udibo.OAuth2.BffProxyOptions.RotatedCookieGrace.get -> System.TimeSpan
 Udibo.OAuth2.BffProxyOptions.RotatedCookieGrace.init -> void
+Udibo.OAuth2.Bff.BackchannelEnabled.get -> bool
+Udibo.OAuth2.Bff.Paths.get -> Udibo.OAuth2.BffPaths!
+Udibo.OAuth2.Bff.ProxyPrefix.get -> string?
+Udibo.OAuth2.BffOptions.Paths.get -> Udibo.OAuth2.BffPaths!
+Udibo.OAuth2.BffOptions.Paths.init -> void
+Udibo.OAuth2.BffPaths
+Udibo.OAuth2.BffPaths.<Clone>$() -> Udibo.OAuth2.BffPaths!
+Udibo.OAuth2.BffPaths.Backchannel.get -> string!
+Udibo.OAuth2.BffPaths.Backchannel.init -> void
+Udibo.OAuth2.BffPaths.BffPaths() -> void
+Udibo.OAuth2.BffPaths.Callback.get -> string!
+Udibo.OAuth2.BffPaths.Callback.init -> void
+Udibo.OAuth2.BffPaths.Equals(Udibo.OAuth2.BffPaths? other) -> bool
+Udibo.OAuth2.BffPaths.Login.get -> string!
+Udibo.OAuth2.BffPaths.Login.init -> void
+Udibo.OAuth2.BffPaths.Logout.get -> string!
+Udibo.OAuth2.BffPaths.Logout.init -> void
+Udibo.OAuth2.BffPaths.Session.get -> string!
+Udibo.OAuth2.BffPaths.Session.init -> void
+override Udibo.OAuth2.BffPaths.Equals(object? obj) -> bool
+override Udibo.OAuth2.BffPaths.GetHashCode() -> int
+override Udibo.OAuth2.BffPaths.ToString() -> string!
+static Udibo.OAuth2.BffPaths.operator !=(Udibo.OAuth2.BffPaths? left, Udibo.OAuth2.BffPaths? right) -> bool
+static Udibo.OAuth2.BffPaths.operator ==(Udibo.OAuth2.BffPaths? left, Udibo.OAuth2.BffPaths? right) -> bool

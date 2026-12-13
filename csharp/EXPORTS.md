@@ -561,7 +561,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/bff` | `HonoBffCookieOptions` | BffCookieOptions |
 | `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | BffOptions |
 | `@udibo/oauth2/hono/bff` | `HonoBffOptions` | BffOptions |
-| `@udibo/oauth2/hono/bff` | `HonoBffPaths` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBffPaths` | BffPaths |
 | `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
 | `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | Pending |
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | BffCookieOptions |

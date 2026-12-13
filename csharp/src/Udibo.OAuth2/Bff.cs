@@ -8,9 +8,38 @@ using System.Text.Json.Nodes;
 
 namespace Udibo.OAuth2;
 
+/// <summary>Distinct absolute paths on the trusted application origin.</summary>
+public sealed record BffPaths
+{
+    /// <summary>Start a login.</summary>
+    public string Login { get; init; } = "/auth/login";
+    /// <summary>Registered OAuth redirect.</summary>
+    public string Callback { get; init; } = "/auth/callback";
+    /// <summary>Read browser session details.</summary>
+    public string Session { get; init; } = "/auth/session";
+    /// <summary>End the browser session.</summary>
+    public string Logout { get; init; } = "/auth/logout";
+    /// <summary>Receive a provider logout.</summary>
+    public string Backchannel { get; init; } = "/auth/backchannel";
+
+    internal void Validate(string? prefix)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in new[] { Login, Callback, Session, Logout, Backchannel })
+        {
+            if (string.IsNullOrEmpty(path) || !path.StartsWith('/') || path.EndsWith('/') || path.Contains("//", StringComparison.Ordinal) ||
+                path.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('/' or '_' or '-')) || !seen.Add(path) ||
+                prefix != null && (path.Equals(prefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("Invalid or overlapping BFF routes.");
+        }
+    }
+}
+
 /// <summary>Trusted server configuration for one browser application and issuer.</summary>
 public sealed record BffOptions
 {
+    /// <summary>Local endpoints, distinct from the proxy mount.</summary>
+    public BffPaths Paths { get; init; } = new();
     /// <summary>Public application origin. Never derive it from a request header.</summary>
     public required Uri Origin { get; init; }
     /// <summary>Trusted issuer identifier.</summary>
@@ -73,15 +102,20 @@ public sealed partial class Bff
     private readonly Uri callback;
     private readonly string cookieName;
     private readonly string loginName;
-    private const string CallbackPath = "/auth/callback";
-    private const string LoginPath = "/auth/login";
-    private const string SessionPath = "/auth/session";
+    /// <summary>Configured sign-in, session and logout paths.</summary>
+    public BffPaths Paths => options.Paths;
+    /// <summary>Configured API mount or null if the proxy is disabled.</summary>
+    public string? ProxyPrefix => options.Proxy?.Prefix;
+    /// <summary>True when the receiver for provider logout is enabled.</summary>
+    public bool BackchannelEnabled => options.BackchannelLogout != null;
 
     /// <summary>Validate trusted configuration before handling requests.</summary>
     public Bff(BffOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Clock);
+        ArgumentNullException.ThrowIfNull(options.Paths);
+        options.Paths.Validate(options.Proxy?.Prefix);
         ArgumentNullException.ThrowIfNull(options.Origin);
         ArgumentNullException.ThrowIfNull(options.Sessions);
         ArgumentNullException.ThrowIfNull(options.Cookie);
@@ -104,7 +138,7 @@ public sealed partial class Bff
         loginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };
         loginName = loginCookie.Resolve("oauth2_login_state");
         if (cookieName == loginName || options.CookiePending?.CookieName is { } n && (n == cookieName || n == loginName)) throw new ArgumentException("Cookie names must be distinct.", nameof(options));
-        callback = new(options.Origin, CallbackPath);
+        callback = new(options.Origin, Paths.Callback);
         binding = options.SessionBinding ?? Pkce.GenerateVerifier();
         pending = options.Pending ?? new MemoryAuthRequestStorage(options.Clock, shared: true);
         discovery = options.DiscoveryCache ?? new MemoryDiscoveryCache(options.Clock);
@@ -184,13 +218,13 @@ public sealed partial class Bff
         if (request.RequestUri is not { IsAbsoluteUri: true } url) throw new ArgumentException("Expected an absolute request target.", nameof(request));
         try
         {
-            if (url.AbsolutePath == "/auth/logout" && (request.Method == HttpMethod.Get || request.Method == HttpMethod.Post))
+            if (url.AbsolutePath == Paths.Logout && (request.Method == HttpMethod.Get || request.Method == HttpMethod.Post))
                 return await LogoutAsync(request, url, cancellationToken).ConfigureAwait(false);
-            if (url.AbsolutePath == "/auth/backchannel" && request.Method == HttpMethod.Post && options.BackchannelLogout is { } receiver)
+            if (url.AbsolutePath == Paths.Backchannel && request.Method == HttpMethod.Post && options.BackchannelLogout is { } receiver)
                 return await BackchannelAsync(request, receiver, cancellationToken).ConfigureAwait(false);
-            if (request.Method == HttpMethod.Get && url.AbsolutePath is LoginPath or CallbackPath)
+            if (request.Method == HttpMethod.Get && (url.AbsolutePath == Paths.Login || url.AbsolutePath == Paths.Callback))
                 return await SignInAsync(request, url, cancellationToken).ConfigureAwait(false);
-            if (request.Method == HttpMethod.Get && url.AbsolutePath == SessionPath)
+            if (request.Method == HttpMethod.Get && url.AbsolutePath == Paths.Session)
             {
                 var cookie = Cookie(request);
                 if (MissingCsrf(request, cookie)) return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
@@ -251,7 +285,7 @@ public sealed partial class Bff
             var previous = Cookie(request);
             var recorded = Recorded(parts, hashes);
             Uri location;
-            if (url.AbsolutePath == LoginPath)
+            if (url.AbsolutePath == Paths.Login)
             {
                 var login = await client.LoginAsync(new()
                 {

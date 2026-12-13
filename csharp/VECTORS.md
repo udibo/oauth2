@@ -2,7 +2,7 @@
 
 | File | Replay |
 | --- | --- |
-| `../spec/bff.yaml` | Pending #691 |
+| `../spec/bff.yaml` | ProtocolCases.BrowserDefaults |
 | `../spec/check.yaml` | Pending #691 |
 | `../spec/defaults.yaml` | ProtocolCases.DefaultValues |
 | `../spec/endpoints.yaml` | ProtocolCases.EndpointDefinitions |
