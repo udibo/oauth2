@@ -86,6 +86,13 @@ public sealed record MfaOptions
 }
 
 /// <summary>Keep one service across calls. Require recent authentication before enrolling, disabling or replacing recovery codes.</summary>
+/// <example>
+/// <code run="true">
+/// var mfa = new MfaService(new() { Store = new MemoryMfaStore() });
+/// var setup = await mfa.StartEnrollmentAsync("user-7", "Blog", "alex@example.org");
+/// if (await mfa.IsEnrolledAsync("user-7")) throw new InvalidOperationException();
+/// </code>
+/// </example>
 public sealed class MfaService
 {
     private readonly MfaOptions options;

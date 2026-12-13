@@ -71,6 +71,23 @@ public sealed record CheckPermissionsOptions
 /// }
 /// </code>
 /// </example>
+/// <example>Use Udibo.OAuth2.Testing for the in-memory fixture.
+/// <code run="true">
+/// using var tenant = new FakeTenant();
+/// using var http = tenant.CreateHttpClient();
+/// var user = tenant.AddUser([]);
+/// var organization = tenant.AddOrganization();
+/// tenant.AddMember(organization, user, ["posts:write"]);
+/// var access = await tenant.IssueAccessTokenAsync(tenant.Client.Id, user, organization);
+/// var checker = new PermissionChecker(new()
+/// {
+///     Endpoint = new(tenant.Issuer, "/api/check"), TrustedHttpClient = http
+/// });
+/// var decision = await checker.CheckPermissionsAsync(access, ["posts:write"],
+///     new CheckResource("organization", organization));
+/// if (!decision.Allowed("posts:write")) throw new UnauthorizedAccessException();
+/// </code>
+/// </example>
 public sealed class PermissionChecker
 {
     private static readonly UTF8Encoding Strict = new(false, true);

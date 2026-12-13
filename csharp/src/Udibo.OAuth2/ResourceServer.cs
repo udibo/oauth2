@@ -196,6 +196,24 @@ public sealed class Authorization
 public sealed record ResourceServices<TClient, TUser>(ITokenReader<TClient, TUser> Reader, Uri? PublicOrigin = null) where TClient : class, IClient where TUser : class, IUser { internal Uri? ProofTarget { get; init; } }
 
 /// <summary>Authenticates Bearer and proof-bound tokens using the application's reader.</summary>
+/// <example>Use Udibo.OAuth2.Testing for the in-memory fixture.
+/// <code run="true">
+/// var issuer = new MemoryAuthorizationServer&lt;IClient, IUser&gt;(new());
+/// var api = new ResourceServer&lt;IClient, IUser&gt;(issuer.Tokens);
+/// using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.org/notes");
+/// try
+/// {
+///     await api.AuthenticateAsync(request, new() { Scope = Scope.Parse("notes:read") });
+///     throw new InvalidOperationException("Anonymous access unexpectedly succeeded.");
+/// }
+/// catch (OAuth2Exception failure)
+/// {
+///     using var response = api.CreateErrorResponse(failure);
+///     if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized ||
+///         !response.Headers.WwwAuthenticate.Any()) throw new InvalidOperationException();
+/// }
+/// </code>
+/// </example>
 public sealed class ResourceServer<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     private readonly Func<HttpRequestMessage, CancellationToken, Task<ResourceServices<TClient, TUser>>> resolve = null!;
