@@ -13,7 +13,7 @@ $request = $factory->createServerRequest($_SERVER['REQUEST_METHOD'], $_SERVER['R
 foreach (getallheaders() as $name => $value) {
     $request = $request->withHeader($name, $value);
 }
-$response = (new Harness(new PDO('sqlite:' . getenv('HARNESS_DB')), new ServerHarness(new PDO('sqlite:' . getenv('HARNESS_TOKENS')))))->handle($request);
+$response = (new Harness(new PDO('sqlite:' . getenv('HARNESS_DB')), new ServerHarness(new PDO('sqlite:' . getenv('HARNESS_TOKENS'))), new BffHarness(new PDO('sqlite:' . getenv('HARNESS_TOKENS')))))->handle($request);
 foreach ($response->getHeaders() as $name => $values) {
     foreach ($values as $value) {
         header("$name: $value", false);
