@@ -1,0 +1,47 @@
+# Add password sign-in
+
+Use IdentityService for account creation and password checks. Give the
+service a sign-in budget and a lockout policy. The following test creates
+one account and verifies its password. These stores live for one process.
+
+
+```php
+<?php
+use Udibo\OAuth2\Identity\{DefaultAccountLockout, DefaultRateLimiter, IdentityService};
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore, MemoryLockoutStore, MemoryRateLimitStore};
+use Udibo\OAuth2\Testing\ManualClock;
+
+$clock = new ManualClock(new DateTimeImmutable());
+$accounts = new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock));
+$identity = new IdentityService(
+    $accounts,
+    signInLimiter: new DefaultRateLimiter(new MemoryRateLimitStore()),
+    lockout: new DefaultAccountLockout(new MemoryLockoutStore($clock), $clock),
+);
+$password = new Secret(bin2hex(random_bytes(16)));
+$account = $identity->signUp(['login' => 'alice'], $password);
+$verified = $identity->signIn('alice', $password);
+assert($verified?->id() === $account->id());
+```
+
+## Connect the browser
+
+Mount IdentityRoutes before a handler that consumes the request body.
+Use a trusted origin and the original form bytes. Configure onAuthenticated
+to check the required [second factor](add-mfa.md), rotate the session ID
+and establish the signed-in account. Supply sessionUserId to bind email
+verification to the current user. Return the same public response for an
+unknown account and a bad password.
+
+## Deploy across workers
+
+Install the identity users, sessions, windows and lockout SQL schemas.
+Use PdoIdentityUserStore, PdoIdentitySessionService, PdoWindowStore and
+PdoLockoutStore with independent connections to the same database. Use
+the same account normalization for limits and lookups. Keep mail delivery
+and incident logs free of passwords, codes and callback URLs.
+
+The optional breach and CAPTCHA integrations default to continuing during
+provider outages. Configure failOpen as false when availability of the
+check is required. A missing CAPTCHA response still fails a configured check.
