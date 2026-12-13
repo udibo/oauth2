@@ -1,7 +1,7 @@
 # C# implementation
 
 Read the repository instructions, ../PORTING.md and PORTING.md. Run from csharp/
-with .NET SDK 10.0.405 and Node 24. Run `bash scripts/http-error.sh` before
+with .NET SDK 10.0.405 and Node 26. Run `(cd ../conformance/runner && pnpm install --frozen-lockfile)` for the client suite. Run `bash scripts/http-error.sh` before
 `dotnet restore --locked-mode` to prepare the temporary pinned feed.
 Run `dotnet format --verify-no-changes --no-restore`,
 `dotnet test --no-restore -c Release --coverage --coverage-output-format cobertura`,
