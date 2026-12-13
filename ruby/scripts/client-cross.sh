@@ -9,6 +9,7 @@ for _ in {1..150}; do
     export CROSS_TARGET
     CROSS_TARGET=$(sed -n 's/^Listening on //p' "$log" | head -1)
     bundle exec ruby -Itest test/client_suite_test.rb
+    bundle exec ruby conformance/typescript_tokens.rb
     exit
   fi
   kill -0 "$pid" || { head -12 "$log"; exit 1; }
