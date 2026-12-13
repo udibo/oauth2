@@ -6,7 +6,30 @@ namespace Udibo.OAuth2;
 /// <summary>Options for authorization code issuance and atomic redemption.</summary>
 public sealed class AuthorizationCodeGrant
 {
-    /// <summary>Require S256 proof key binding for every client. A supplied challenge is always enforced.</summary>
+    /// <summary>Check registered client credentials. Disabling this for legacy integrations applies to every client of this grant.
+    /// With a nonempty verifier the server then ignores any presented client secret and records method none.</summary>
+    public bool RequireClientAuthentication { get; init; } = true;
+    /// <summary>The complete registry of verifier transformations, keyed by exact name. Defaults to S256 only.</summary>
+    public IReadOnlyDictionary<string, Func<Secret, CancellationToken, Task<string>>> ChallengeMethods
+    {
+        get => methods;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            var copy = new Dictionary<string, Func<Secret, CancellationToken, Task<string>>>(StringComparer.Ordinal);
+            foreach (var pair in value)
+            {
+                if (string.IsNullOrEmpty(pair.Key) || pair.Key.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.')) || pair.Value == null)
+                    throw new ArgumentException("Invalid challenge method.", nameof(value));
+                copy.Add(pair.Key, pair.Value);
+            }
+            methods = new System.Collections.ObjectModel.ReadOnlyDictionary<string, Func<Secret, CancellationToken, Task<string>>>(copy);
+        }
+    }
+    private readonly IReadOnlyDictionary<string, Func<Secret, CancellationToken, Task<string>>> methods = new System.Collections.ObjectModel.ReadOnlyDictionary<string, Func<Secret, CancellationToken, Task<string>>>(
+        new Dictionary<string, Func<Secret, CancellationToken, Task<string>>>(StringComparer.Ordinal) { ["S256"] = static (value, _) => Task.FromResult(Pkce.Challenge(value)) });
+
+    /// <summary>Require proof key binding for every client. A supplied challenge is always enforced.</summary>
     public bool RequirePkce { get; init; } = true;
     /// <summary>Permit refresh issuance for non-delegated resource owners.</summary>
     public bool AllowRefreshToken { get; init; } = true;
@@ -72,16 +95,18 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         return new IssuedToken<TClient, TUser>.WithRefresh(new(token, refresh) { FamilyId = ancestor?.FamilyId ?? Guid.NewGuid().ToString("D"), FamilyCreatedAt = anchor, RefreshTokenExpiresAt = refreshExpiry });
     }
 
-    private static void CheckCode(AuthorizationCode<TClient, TUser> code, TClient client, string? verifier, string? redirect, bool requirePkce)
+    private static async Task CheckCodeAsync(AuthorizationCode<TClient, TUser> code, TClient client, string? verifier, string? redirect, AuthorizationCodeGrant grant, CancellationToken cancellationToken)
     {
         if (verifier != null)
         {
             if (!Pkce.IsValidVerifier(verifier)) throw Invalid("code_verifier must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
-            if (code.ChallengeMethod is not (null or "S256")) throw new OAuth2Exception(ErrorCode.ServerError);
-            if (code.Challenge == null || !Pkce.Verify(new(verifier), code.Challenge)) throw InvalidGrant("code_verifier verification failed");
+            if (string.IsNullOrEmpty(code.Challenge)) throw InvalidGrant("code_verifier verification failed");
+            if (!grant.ChallengeMethods.TryGetValue(code.ChallengeMethod ?? "S256", out var transform)) throw new OAuth2Exception(ErrorCode.ServerError);
+            var actual = await transform(new(verifier), cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(actual) || actual == Secret.Placeholder || !new Secret(actual).MatchesPresented(code.Challenge)) throw InvalidGrant("code_verifier verification failed");
         }
         else if (code.Challenge != null) throw Invalid("code_verifier required");
-        else if (requirePkce) throw Invalid("PKCE is required for this grant");
+        else if (grant.RequirePkce) throw Invalid("PKCE is required for this grant");
         if (code.Client.Id != client.Id) throw InvalidGrant("code was issued to another client");
         if (code.RedirectUri != null && redirect == null) throw InvalidGrant("redirect_uri parameter required");
         if (code.RedirectUri != redirect) throw InvalidGrant(code.RedirectUri == null ? "did not expect redirect_uri parameter" : "incorrect redirect_uri");
@@ -125,7 +150,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         IssuedToken<TClient, TUser> issued;
         try
         {
-            CheckCode(code, client, verifier, Single(form, "redirect_uri"), grant.RequirePkce);
+            await CheckCodeAsync(code, client, verifier, Single(form, "redirect_uri"), grant, cancellationToken).ConfigureAwait(false);
             if (services.AcceptResourceAsync != null)
             {
                 var resources = form.Where(p => p.Key == "resource").ToArray();

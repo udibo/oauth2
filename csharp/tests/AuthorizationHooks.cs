@@ -11,6 +11,49 @@ public sealed class AuthorizationHooks
         public IReadOnlyList<string> RedirectUris { get; } = ["https://app.example/callback?existing=one"];
     }
     private sealed record User(string Id) : IUser;
+    [Fact]
+    public async Task ChallengeRegistrationIsSnapshotted()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var methods = new Dictionary<string, Func<Secret, CancellationToken, Task<string>>> { [""] = (value, _) => Task.FromResult(Pkce.Challenge(value)) };
+        Assert.Throws<ArgumentException>(() => new AuthorizationCodeGrant { ChallengeMethods = methods });
+        methods.Clear();
+        var called = false;
+        methods.Add("example", (value, token) => { called = true; Assert.Equal(ct, token); return Task.FromResult(Pkce.Challenge(value) + "="); });
+        var grant = new AuthorizationCodeGrant { ChallengeMethods = methods, RequireClientAuthentication = false, AllowRefreshToken = false };
+        methods.Clear();
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var users = new MemoryUserService<User>();
+        var user = new User("person");
+        users.Register(user, "alice", new("password"));
+        var clients = new MemoryClientService<Client, User>(users);
+        var client = new Client("web");
+        clients.Register(client, new("secret"));
+        var codes = new MemoryAuthorizationCodeService<Client, User>(clients, users, clock);
+        var verifier = Pkce.GenerateVerifier();
+        await codes.SaveAsync(new(new("code"), clock.GetUtcNow().AddMinutes(1), client, user) { Challenge = Pkce.Challenge(verifier) + "=", ChallengeMethod = "example" }, ct);
+        var server = new AuthorizationServer<Client, User>(new()
+        {
+            Clock = clock,
+            AuthorizationCode = grant,
+            Services = new()
+            {
+                Clients = clients,
+                Codes = codes,
+                Tokens = new MemoryTokenStore<Client, User>(clients, users, clock, codes),
+                Policy = new DefaultTokenPolicy<Client, User>(clock),
+                Generator = new OpaqueTokenGenerator<Client, User>()
+            }
+        });
+        using var message = new HttpRequestMessage(HttpMethod.Post, new Uri("https://issuer.example/token"))
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { { "client_id", "web" }, { "grant_type", "authorization_code" }, { "code", "code" }, { "code_verifier", verifier.Expose() } })
+        };
+        using var response = await server.HandleTokenRequestAsync(message, ct);
+        Assert.True(called);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
     private sealed class LostWrite(TimeProvider clock) : IAuthorizationCodeService<Client, User>
     {
         public bool Revoked { get; private set; }
