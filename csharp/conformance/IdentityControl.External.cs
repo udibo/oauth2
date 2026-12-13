@@ -39,6 +39,7 @@ internal sealed partial class IdentityControl
             {
                 var provider = Text(config["provider"]) switch
                 {
+                    "apple" => Apple(config, upstreamClient),
                     "oidc" => OpenId(config, upstreamClient),
                     "google" => ExternalProviders.Google(Social(config, upstreamClient), Party(config)),
                     "github" => ExternalProviders.GitHub(Social(config, upstreamClient)),
@@ -52,6 +53,13 @@ internal sealed partial class IdentityControl
             catch { Close(); throw; }
         }
 #pragma warning restore CA2000
+        private IExternalProvider Apple(JsonObject config, HttpClient http)
+        {
+            Check(config, "upstream", "provider", "client_id", "team_id", "key_id", "private_key", "scopes", "max_transient_age_ms");
+            var clientId = Text(config["client_id"]);
+            var factory = new AppleClientSecretFactory(new() { Clock = clock, ClientId = clientId, TeamId = Text(config["team_id"]), KeyId = Text(config["key_id"]), PrivateKey = new(Text(config["private_key"])) });
+            return ExternalProviders.Apple(new() { Clock = clock, ClientId = clientId, ClientSecretAsync = factory.GetAsync, Scopes = ReadScopes(config["scopes"]) ?? Scope.Parse("name email"), HttpClient = http });
+        }
         private static AzpPolicy Party(JsonObject config) => (string?)config["azp"] switch { null or "conditional" => AzpPolicy.Conditional, "ignore" => AzpPolicy.Ignore, _ => throw new FormatException() };
         private OidcProvider OpenId(JsonObject config, HttpClient http)
         {

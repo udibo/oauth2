@@ -197,9 +197,10 @@ public sealed class OidcProvider : IExternalProvider
     }
 }
 
-internal sealed class ProviderKeys(string id, string clientId, EndpointHttp transport, TimeProvider clock, int tolerance, AzpPolicy party)
+internal sealed class ProviderKeys(string id, string clientId, EndpointHttp transport, TimeProvider clock, int tolerance, AzpPolicy party, bool apple = false)
 {
     private static readonly HashSet<string> Algorithms = new(StringComparer.Ordinal) { "ES256", "RS256" };
+    private static readonly HashSet<string> AppleAlgorithms = new(StringComparer.Ordinal) { "RS256" };
     private readonly Lock gate = new();
     private Uri? endpoint;
     private IssuerKeyCache? cache;
@@ -207,7 +208,9 @@ internal sealed class ProviderKeys(string id, string clientId, EndpointHttp tran
     {
         try
         {
-            var header = IdTokenValidation.Header(token, Algorithms);
+            var allowed = apple ? AppleAlgorithms : Algorithms;
+            var header = IdTokenValidation.Header(token, allowed);
+            if (apple && (!header.TryGetProperty("kid", out var kid) || string.IsNullOrEmpty(kid.GetString()))) throw ProviderHttp.Refused(id);
             IssuerKeyCache current;
             lock (gate)
             {
@@ -216,7 +219,7 @@ internal sealed class ProviderKeys(string id, string clientId, EndpointHttp tran
             }
             var keys = await current.GetAsync(header, ct).ConfigureAwait(false);
             var validator = new IdTokenValidation(issuer, clientId, clock) { ToleranceSeconds = tolerance, IgnoreAuthorizedParty = party == AzpPolicy.Ignore };
-            var claims = validator.Verify(token, keys, Algorithms);
+            var claims = validator.Verify(token, keys, allowed);
             if (!claims.TryGetProperty("nonce", out var expected) || expected.ValueKind != JsonValueKind.String || !nonce.MatchesPresented(expected.GetString())) throw new ExternalAuthException(id, ExternalAuthErrorCode.NonceMismatch);
             return JsonObject.Create(claims)!;
         }
