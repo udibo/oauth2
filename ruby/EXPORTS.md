@@ -255,9 +255,9 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/client` | `SessionState` | `Udibo::OAuth2::DirectClient::session_state` (RBS record) |
 | `@udibo/oauth2/client` | `SIGNED_OUT` | `Udibo::OAuth2::DirectClient::SIGNED_OUT` (Frozen session snapshot) |
 | `@udibo/oauth2/client` | `UserInfoClaims` | `Udibo::OAuth2::DirectClient#user` (Verified string-keyed claims) |
-| `@udibo/oauth2/client` | `BffClient` | Browser JavaScript |
-| `@udibo/oauth2/client` | `BffClientOptions` | Browser JavaScript |
-| `@udibo/oauth2/client` | `BffEndpoints` | Browser JavaScript |
+| `@udibo/oauth2/client` | `BffClient` | `Udibo::OAuth2::BffClient` (Same-origin client for one user) |
+| `@udibo/oauth2/client` | `BffClientOptions` | `Udibo::OAuth2::BffClient.new` (Origin and route keywords) |
+| `@udibo/oauth2/client` | `BffEndpoints` | `Udibo::OAuth2::BffClient.new` (Origin and route keywords) |
 | `@udibo/oauth2/client` | `AuthorizationCallbackResult` | `Udibo::OAuth2::DirectClient#callback` (Callback result) |
 | `@udibo/oauth2/client` | `AuthorizationRedirect` | `Udibo::OAuth2::DirectClient#authorize` (Keywords and redirect URL) |
 | `@udibo/oauth2/client` | `AuthorizedRequest` | `Udibo::OAuth2::DirectClient#request` (Request keywords) |

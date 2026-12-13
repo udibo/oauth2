@@ -278,6 +278,8 @@ describe("AuthRequestStorageFactory", "MemoryBrowserRequests#call", "Per-request
 describe("MemoryAuthRequestStorageFactory", "MemoryBrowserRequests.new", "Bounded per BFF and browser");
 describe("supportsBackchannelLogout", "Bff.supports_backchannel_logout?", "Check the session store before enabling logout");
 describe("HonoAuthorizeHandlerOptions ExpressAuthorizeHandlerOptions", "AuthorizationServer.new", "Login and consent callbacks on the mounted server");
+describe("BffClient", "BffClient", "Same-origin client for one user");
+describe("BffClientOptions BffEndpoints", "BffClient.new", "Origin and route keywords");
 describe("HonoBffResourceServer", "Bff#protect", "Local ResourceServer or AuthorizationServer");
 describe("HonoBffPaths", "Bff#paths", "Full local paths mounted directly by Rack");
 describe("DEFAULT_PROXY_FORWARD_HEADERS", "Bff::DEFAULT_PROXY_FORWARD_HEADERS", "Default inbound header allowlist");
@@ -470,7 +472,7 @@ const platform = new Map<string, string>();
 function platformOnly(names: string, reason: string) {
   for (const name of names.split(/\s+/)) platform.set(name, reason);
 }
-platformOnly("IndexedDBRefreshTokenStorage IndexedDBRefreshTokenStorageOptions SessionStorageAuthRequestStorage SessionStorageAuthRequestStorageOptions BffClient BffClientOptions BffEndpoints", "Browser JavaScript");
+platformOnly("IndexedDBRefreshTokenStorage IndexedDBRefreshTokenStorageOptions SessionStorageAuthRequestStorage SessionStorageAuthRequestStorageOptions", "Browser JavaScript");
 platformOnly("toArrayBuffer", "Ruby uses binary strings");
 platformOnly("OAuth2Types UncheckedServices ServedBy", "TypeScript generics");
 platformOnly("ExpressMiddleware ExpressNextFunction ExpressRequestLike ExpressResponseLike HonoResourceServerVariables OAUTH2_CONTEXT_KEY", "Framework-specific JS request plumbing");

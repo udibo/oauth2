@@ -82,3 +82,23 @@ another field, pass `forward_headers:` with the default list plus the
 new name. Only allow fields the upstream should receive from an
 untrusted browser. The BFF strips browser credentials, hop-by-hop fields
 and its CSRF signal even if they appear in the list.
+
+## Access an existing BFF from Ruby
+
+Use one BFF client per user. Pass a wrapped Cookie header only for
+the configured application origin. A BFF client sends the CSRF header,
+keeps session cookie changes and refuses requests to other origins.
+
+```ruby
+require "udibo/oauth2"
+
+client = Udibo::OAuth2::BffClient.new(origin: "https://app.example")
+url = client.login(return_to: "/account")
+raise unless URI.parse(url).path == "/auth/login"
+```
+
+Send the browser to the login URL. On a later request, give a fresh
+client the trusted request's wrapped header with the `cookie:` keyword.
+Read `client.session` to render the signed-in view. For API calls use
+`client.request` with an absolute URL on the configured origin. After a
+logout POST, expose the returned redirect only at the navigation boundary.
