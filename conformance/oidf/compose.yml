@@ -38,6 +38,7 @@ services:
       idp-http-go: { condition: service_started, required: false }
       idp-http-java: { condition: service_started, required: false }
       idp-http-python: { condition: service_started, required: false }
+      idp-http-php: { condition: service_started, required: false }
   # The selected provider answers as idp-http behind the TLS proxy.
   idp-http-typescript:
     profiles: [typescript]
@@ -122,6 +123,23 @@ services:
       - python
       - -m
       - udibo.oauth2.cli
+      - idp
+      - dev
+      - --config
+      - /config/idp.json
+      - --unsafe-remote-access
+  idp-http-php:
+    profiles: [php]
+    image: ${PHP_IMAGE:-php:8.4-cli-bookworm@sha256:93a0fed307238c5645ccff9d4b87625bd5b96fdfa987e243dab531fd6140bac8}
+    networks:
+      default:
+        aliases: [idp-http]
+    volumes:
+      - ${PHP_DIR:-../../php}:/app:ro
+      - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
+    command:
+      - php
+      - /app/bin/udibo-oauth2
       - idp
       - dev
       - --config

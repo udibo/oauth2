@@ -2,7 +2,7 @@
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans,
 # and with pkce-optional the RP-Initiated Logout OP plan,
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
-#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java|python]
+#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java|python|php]
 # `default` runs idp.json as written; `pkce-optional` runs it with
 # "requirePKCE": false, checked against expected-failures-pkce-optional.json.
 # `typescript` (the default) runs the package's `idp dev`; `rust` runs the
@@ -53,6 +53,11 @@ case "$LANGUAGE" in
   java)
     test -x "${JAVA_CLI_DIR:-$HERE/../../java/cli/build/install/udibo-oauth2}/bin/udibo-oauth2" ||
       { echo "Run ./gradlew :cli:installDist in java/ first" >&2; exit 2; } ;;
+  php)
+    export PHP_DIR="${PHP_DIR:-$HERE/../../php}"
+    test -f "$PHP_DIR/vendor/autoload.php" || { echo "Run composer install in php/ first" >&2; exit 2; }
+    # Keep both PHP profiles explicit when updating the pinned suite.
+    EXPECTED_FAILURES="$HERE/php/$(basename "$EXPECTED_FAILURES")" ;;
   python)
     command -v uv >/dev/null || { echo "Install uv first" >&2; exit 2; }
     export PYTHON_SITE_DIR="$WORK/python-site"
