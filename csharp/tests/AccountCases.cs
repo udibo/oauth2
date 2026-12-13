@@ -35,6 +35,12 @@ public sealed class AccountCases
             var f = Create();
             return Task.FromResult(new BindingFixture<TestClient, TestUser>(f.Store, f.Client, f.User, f.OtherClient));
         }
+        foreach (var test in RotationContracts.Cases<TestClient, TestUser>(_ =>
+        {
+            var f = Create();
+            var store = (MemoryTokenStore<TestClient, TestUser>)f.Store;
+            return Task.FromResult(new RotationFixture<TestClient, TestUser>(store, store.OpenHandle(), ct => Task.FromResult(new RotationHandle<TestClient, TestUser>(store.OpenHandle())), f.Client, f.User, f.Clock));
+        })) yield return test;
         foreach (var test in TokenContracts.SenderBindings<TestClient, TestUser>(BindingAsync)) yield return test;
         foreach (var test in TokenContracts.Exchanges<TestClient, TestUser>(BindingAsync)) yield return test;
         foreach (var test in TokenContracts.Stores<TestClient, TestUser>(_ => Task.FromResult(Create()))) yield return test;

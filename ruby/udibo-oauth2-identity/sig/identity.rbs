@@ -1,0 +1,8 @@
+module Udibo
+  # OAuth 2.0 and OpenID Connect for Ruby.
+  module OAuth2
+    # Identity services for Udibo OAuth2.
+    module Identity
+    end
+  end
+end

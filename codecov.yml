@@ -17,6 +17,9 @@ flags:
   php:
     paths: [php/]
     carryforward: true
+  ruby:
+    paths: [ruby/]
+    carryforward: true
   csharp:
     paths: [csharp/]
     carryforward: true
@@ -57,6 +60,10 @@ component_management:
     - { component_id: python-bff, name: python bff, paths: [python/src/udibo/oauth2/bff/] }
     - { component_id: python-identity, name: python identity, paths: [python/src/udibo/oauth2/identity/] }
     - { component_id: python-testing, name: python testing, paths: [python/src/udibo/oauth2/testing/] }
+    - { component_id: ruby-oauth2, name: udibo-oauth2, paths: [ruby/udibo-oauth2/lib/] }
+    - { component_id: ruby-oauth2-identity, name: udibo-oauth2-identity, paths: [ruby/udibo-oauth2-identity/lib/] }
+    - { component_id: ruby-oauth2-rails, name: udibo-oauth2-rails, paths: [ruby/udibo-oauth2-rails/lib/] }
+    - { component_id: ruby-oauth2-testing, name: udibo-oauth2-testing, paths: [ruby/udibo-oauth2-testing/lib/] }
     - { component_id: csharp-oauth2, name: Udibo.OAuth2, paths: [csharp/src/Udibo.OAuth2/] }
     - { component_id: csharp-testing, name: Udibo.OAuth2.Testing, paths: [csharp/src/Udibo.OAuth2.Testing/] }
     - { component_id: csharp-identity, name: Udibo.OAuth2.Identity, paths: [csharp/src/Udibo.OAuth2.Identity/] }
