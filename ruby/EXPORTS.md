@@ -601,8 +601,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | Pending |
 | `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | Pending |
 | `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | Pending |
-| `@udibo/oauth2/hono/log` | `redactedRequestTarget` | Pending |
-| `@udibo/oauth2/hono/log` | `requestLogger` | Pending |
+| `@udibo/oauth2/hono/log` | `redactedRequestTarget` | `Udibo::OAuth2.redacted_request_target` (Drop query values and fragments) |
+| `@udibo/oauth2/hono/log` | `requestLogger` | `Udibo::OAuth2::Rack::RequestLogger.new` (Rack middleware with Logger interface) |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Framework-specific JS request plumbing |

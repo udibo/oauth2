@@ -45,3 +45,11 @@ controls the response. Do not unwrap a cause to make its details public.
 The library marks errors from its own client as upstream. Log a correlation
 identifier and the failure category without including credentials or
 unfiltered provider payloads.
+
+## Rack access logs
+
+Wrap the application with `Udibo::OAuth2::Rack::RequestLogger` and pass
+your Logger as `logger:`. It keeps paths and query names, including repeats,
+and drops values, headers and bodies. Keep secrets out of paths and parameter
+names. Turn off unrestricted access logs at the server and reverse proxy too.
+Nested calls through the same middleware in one fiber share a summary.
