@@ -110,7 +110,7 @@ module Udibo
           raise ArgumentError, "invalid recovery code count" unless count.is_a?(Integer) && count.positive?
 
           Array.new(count) do
-            chars = Array.new(16) { ALPHABET[SecureRandom.random_number(32)] }.join
+            chars = Array.new(RECOVERY_CODE_LENGTH) { ALPHABET[SecureRandom.random_number(32)] }.join
             Secret.new(chars.insert(8, "-"))
           end.freeze
         end
@@ -136,7 +136,7 @@ module Udibo
         #   code = codes.generate.fetch(0)
         #   codes.verify(code, [codes.digest(code)])
         def self.verify(code, digests)
-          return unless normalize(code).expose.length == 16
+          return unless normalize(code).expose.length == RECOVERY_CODE_LENGTH
 
           actual = digest(code)
           index = nil

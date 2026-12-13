@@ -255,6 +255,21 @@ for (const [name, target] of api) {
 function identity(names: string, target: string, note: string) {
   describe(names, (target.startsWith(".") ? "Identity" : "Identity::") + target, note);
 }
+for (const name of ["SIGN_IN_LINK_BINDING_PARAM", "DEFAULT_PBKDF2_ITERATIONS", "LEGACY_PBKDF2_ITERATIONS", "PBKDF2_SHA256", "RECOVERY_CODE_LENGTH", "DEFAULT_PASSKEY_ALGORITHMS", "PASSKEY_AMR"]) {
+  identity(name, name, "Identity constant");
+}
+identity("generateSalt", ".generate_salt", "Hexadecimal salt");
+describe("classifyIdentifier IdentifierKind", "Text.identifier", "Trimmed identifier and kind");
+identity("createIdentifierResolver IdentifierLookups", ".identifier_resolver", "Lookup callbacks");
+identity("isRecentlyAuthenticated", ".recently_authenticated?", "Time values and seconds");
+identity("supportsSessionListing", ".supports_session_listing?", "Optional capability");
+identity("createSignInLinkBinding SignInLinkBinding", ".create_sign_in_link_binding", "Wrapped nonce and public binding");
+identity("verifySignInLinkBinding", ".verify_sign_in_link_binding?", "Browser nonce check");
+identity("buildTokenUrl", ".token_url", "Wrapped delivery URL");
+identity("buildResetUrl", ".reset_url", "Wrapped delivery URL");
+identity("buildSignInUrl", ".sign_in_url", "Wrapped delivery URL");
+identity("buildUnlockUrl", ".unlock_url", "Wrapped delivery URL");
+identity("buildVerificationUrl", ".verification_url", "Wrapped delivery URL");
 identity("PasswordPolicy", "PasswordPolicy", "New password validators");
 identity("checkPasswordPolicy PasswordPolicyResult", "PasswordPolicy#check", "Policy result");
 identity("assertPasswordPolicy", "PasswordPolicy#check!", "Raises weak_password on refusal");

@@ -32,3 +32,15 @@ nonce in the initiating session and set `require_binding: true` on
 `consume_sign_in_link`. Let the person confirm before consuming the link
 so a mail scanner cannot spend it. Do not put tokens into analytics,
 request logs or third-party page resources.
+
+Use the same service and delivery callback from the code example above.
+Store the nonce server-side and send the wrapped URL only through the mail
+adapter. The URL contains the credential.
+
+```ruby
+pair = identity.create_sign_in_link_binding
+mail.request_sign_in_link("alex@example.org", binding: pair.fetch(:binding))
+message = sent.last
+link = identity.sign_in_url("https://app.example", message.fetch(:token))
+raise unless link.is_a?(Udibo::OAuth2::Secret)
+```

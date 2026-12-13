@@ -47,7 +47,7 @@ module Udibo
         # Set the work factor for new credentials.
         # @example
         #   Udibo::OAuth2::Identity::PasswordHasher.new
-        def initialize(iterations: DEFAULTS.fetch("pbkdf2_iterations"))
+        def initialize(iterations: DEFAULT_PBKDF2_ITERATIONS)
           raise ArgumentError, "invalid work factor" unless iterations.is_a?(Integer) && iterations.positive?
 
           @iterations = iterations
@@ -67,7 +67,7 @@ module Udibo
         def create(password)
           raise ArgumentError, "empty password" if password.expose.empty?
 
-          salt = SecureRandom.hex(16)
+          salt = Identity.generate_salt
           PasswordCredential.new(salt: salt, iterations: @iterations, digest: derive(password, salt: salt))
         end
 
@@ -79,7 +79,7 @@ module Udibo
         def verify?(password, credential)
           return false if password.expose.empty?
 
-          iterations = credential.iterations || DEFAULTS.fetch("pbkdf2_legacy_iterations")
+          iterations = credential.iterations || LEGACY_PBKDF2_ITERATIONS
           credential.digest.matches?(derive(password, salt: credential.salt, iterations: iterations).expose)
         end
 
