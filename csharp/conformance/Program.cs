@@ -7,13 +7,14 @@ using Udibo.OAuth2;
 int port = 0;
 Uri? resourceIssuer = null;
 bool exitWithInput = false;
-bool serverMode = false, adapter = false, identity = false;
+bool bff = false, serverMode = false, adapter = false, identity = false;
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
     {
         case "--resource-issuer": resourceIssuer = new Uri(args[++i]); break;
         case "--exit-with-stdin": exitWithInput = true; break;
+        case "--bff": bff = true; break;
         case "--identity": identity = true; break;
         case "--aspnet": serverMode = adapter = true; break;
         case "--server": serverMode = true; break;
@@ -34,11 +35,12 @@ var app = builder.Build();
 await using var lifetime = app.ConfigureAwait(false);
 resources?.Map(app);
 using var control = new ClientControl(http);
-if (identity) new IdentityControl().Map(app);
+if (bff) new BffControl().Map(app);
+else if (identity) new IdentityControl().Map(app);
 else if (serverMode) serverControl.Map(app, adapter);
 else app.MapPost("/__conformance/clock", control.HandleAsync);
-if (!identity) app.MapPost("/__conformance/client/{command}", control.HandleAsync);
-app.MapFallback(async context =>
+if (!identity && !bff) app.MapPost("/__conformance/client/{command}", control.HandleAsync);
+if (!bff) app.MapFallback(async context =>
 {
     context.Response.StatusCode = 503;
     context.Response.ContentType = "application/json";

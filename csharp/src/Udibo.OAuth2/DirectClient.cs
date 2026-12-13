@@ -8,6 +8,7 @@ namespace Udibo.OAuth2;
 /// <summary>One relying party and one user session. Never share a session between users. Give each token and refresh store pair a single active DirectClient writer.</summary>
 public sealed class DirectClientOptions
 {
+    internal DirectClient? KeyOwner { get; init; }
     /// <summary>Trusted ID and logout token algorithms. Discovery may further restrict these.</summary>
     public IReadOnlyCollection<SigningAlgorithm> IdTokenAlgorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
     /// <summary>Issuer used for discovery and exact ID token verification.</summary>
@@ -50,6 +51,7 @@ public sealed class DirectClientOptions
 /// <summary>Parameters specific to one sign-in.</summary>
 public sealed class LoginOptions
 {
+    internal Secret? ReplacesSession { get; init; }
     /// <summary>Replaces the configured scope for this request.</summary>
     public Scope? Scope { get; init; }
     /// <summary>Application path retained locally until the callback.</summary>
@@ -170,7 +172,7 @@ public sealed partial class DirectClient
         using var form = new FormUrlEncodedContent(fields);
         var query = await form.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var url = new UriBuilder(endpoint) { Query = query }.Uri;
-        await pending.SetAsync(RequestKey(state), new(verifier, options.Clock.GetUtcNow()) { MaxAge = maxAge, Scope = scope, ReturnTo = login?.ReturnTo }, cancellationToken).ConfigureAwait(false);
+        await pending.SetAsync(RequestKey(state), new(verifier, options.Clock.GetUtcNow()) { MaxAge = maxAge, Scope = scope, ReturnTo = login?.ReturnTo, ReplacesSession = login?.ReplacesSession }, cancellationToken).ConfigureAwait(false);
         return new(url, state);
     }
 }

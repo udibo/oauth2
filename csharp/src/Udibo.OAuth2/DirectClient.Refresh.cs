@@ -42,7 +42,7 @@ public sealed partial class DirectClient
 
     // A previously verified credential in integrity-protected storage can have expired.
     // Only its original issuer and subject are used for continuity checks.
-    private static JsonElement? OriginalClaims(Secret? original)
+    internal static JsonElement? OriginalClaims(Secret? original)
     {
         if (original is null) return null;
         var parts = original.Expose().Split('.', 4);

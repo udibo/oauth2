@@ -8,6 +8,7 @@ namespace Udibo.OAuth2;
 /// <summary>The new session and the optional local destination recorded before authorization.</summary>
 public sealed class AuthorizationCallbackResult
 {
+    internal Secret? ReplacesSession { get; init; }
     internal AuthorizationCallbackResult(TokenBundle tokens, string? returnTo) { Tokens = tokens; ReturnTo = returnTo; }
     /// <summary>Validated token response, excluding refresh credentials.</summary>
     public TokenBundle Tokens { get; }
@@ -103,7 +104,7 @@ public sealed partial class DirectClient
             if (options.RedirectUri is { } redirect) grant.Add("redirect_uri", redirect.OriginalString);
             var result = await ExchangeAsync(grant, endpoints, metadata, request.MaxAge, null, CancellationToken.None).ConfigureAwait(false);
             var bundle = await SaveAsync(current, result, false, CancellationToken.None).ConfigureAwait(false);
-            var response = new AuthorizationCallbackResult(bundle, SafeReturnTo(request.ReturnTo));
+            var response = new AuthorizationCallbackResult(bundle, SafeReturnTo(request.ReturnTo)) { ReplacesSession = request.ReplacesSession };
             // A waiter can resume on another thread as soon as the task completes.
             // Retire the in-flight entry first so a replay must take state again.
             lock (gate) callbacks.Remove(fingerprint);
@@ -154,6 +155,15 @@ public sealed partial class DirectClient
         return result;
     }
 
+    private IssuerKeyCache KeysFor(Uri address)
+    {
+        lock (gate)
+        {
+            if (keys?.Address.OriginalString != address.OriginalString) keys = (address, new(transport, address, options.Clock));
+            return keys.Value.Cache;
+        }
+    }
+
     private async Task<JsonElement> VerifyIdentityAsync(Secret identity, AuthorizationServerEndpoints endpoints, JsonElement? metadata, JsonElement? original, bool logout, CancellationToken cancellationToken)
     {
         var address = endpoints.Jwks ?? throw EndpointHttp.Invalid("No ID token verification key source.");
@@ -164,12 +174,7 @@ public sealed partial class DirectClient
             allowed.IntersectWith(offered.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!));
         }
         var header = IdTokenValidation.Header(identity, allowed, logout: logout);
-        IssuerKeyCache cache;
-        lock (gate)
-        {
-            if (keys?.Address.OriginalString != address.OriginalString) keys = (address, new(transport, address, options.Clock));
-            cache = keys.Value.Cache;
-        }
+        var cache = (options.KeyOwner ?? this).KeysFor(address);
         JsonElement set;
         try { set = await cache.GetAsync(header, cancellationToken).ConfigureAwait(false); }
         catch (UpstreamOAuth2Exception) { throw EndpointHttp.Invalid("ID token verification keys are unavailable."); }

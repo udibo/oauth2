@@ -299,6 +299,8 @@ for (const action of ["Authentication","Registration"]) {
 }
 mapped.set("TestPasskeyAlgorithm","Identity.PasskeyAlgorithm");
 for (const type of ["TestPasskeyAuthenticateOptions","TestPasskeyAuthenticator","TestPasskeyAuthenticatorOptions","TestPasskeyCredential","TestPasskeyRegisterOptions"]) mapped.set(type,"Testing."+type);
+mapped.set("HonoBff","Bff");
+for (const type of ["HonoBffOptions","HonoBffCsrfOptions"]) mapped.set(type,"BffOptions");
 for (const type of ["AuthRequestCookieOptions","HonoBffCookieOptions"]) mapped.set(type,"BffCookieOptions");
 mapped.set("EncryptedCookieAuthRequestStorage","EncryptedCookieAuthRequestStorage");
 members.set("encryptedCookieAuthRequestStorage","EncryptedCookieAuthRequestStorage.ForRequest");

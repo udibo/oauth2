@@ -11,11 +11,12 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ClientConformance
 {
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
-    public async Task RunSharedSuitesAsync(bool server, bool adapter, bool identity)
+    [InlineData(false, false, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, false, false, true)]
+    public async Task RunSharedSuitesAsync(bool server, bool adapter, bool identity, bool bff)
     {
         var ct = TestContext.Current.CancellationToken;
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -29,7 +30,8 @@ public sealed class ClientConformance
         if (adapter) ServerControl.RegisterAdapter(builder.Services);
         var app = builder.Build();
         await using var lifetime = app.ConfigureAwait(true);
-        if (identity) new IdentityControl().Map(app);
+        if (bff) new BffControl().Map(app);
+        else if (identity) new IdentityControl().Map(app);
         else if (server) serverControl.Map(app, adapter);
         else app.MapPost("/__conformance/clock", control.HandleAsync);
         app.MapPost("/__conformance/client/{command}", control.HandleAsync);
@@ -41,7 +43,7 @@ public sealed class ClientConformance
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        string[] args = ["src/cli.ts", identity ? "--identity-target" : server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
+        string[] args = bff ? ["../../csharp/scripts/bff-scenarios.ts", app.Urls.Single()] : ["src/cli.ts", identity ? "--identity-target" : server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync(ct);
