@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Udibo\OAuth2\Store;
+
+/** Keep overlapping deliveries distinct until the submitted code is claimed. */
+interface OtpStoreInterface
+{
+    /** Store a new active record. */
+    public function create(#[\SensitiveParameter] OtpRecord $record): void;
+
+    /** Return the most recently issued active record even if expired. The last insertion wins ties. */
+    public function findActive(string $email, string $purpose): ?OtpRecord;
+
+    /** Charge an attempt atomically and return the new count or zero for an unknown record. */
+    public function recordAttempt(string $id): int;
+
+    /** Atomically spend one record and retire all earlier or simultaneous codes for this pair. A failed claim changes nothing. */
+    public function consume(string $id): bool;
+
+    /** Withdraw a specific delivery without disturbing other codes. */
+    public function invalidateById(string $id): void;
+
+    /** Withdraw all active codes for one mailbox and purpose. */
+    public function invalidate(string $email, string $purpose): void;
+}
