@@ -7,6 +7,14 @@ internal sealed partial class IdentityControl
 {
     private static readonly Dictionary<string, string[]> Operations = new(StringComparer.Ordinal)
     {
+        ["request_password_reset"] = ["email"],
+        ["reset_password"] = ["token", "password"],
+        ["request_email_verification"] = ["user", "email"],
+        ["verify_email"] = ["token", "session_user"],
+        ["request_account_unlock"] = ["user", "email"],
+        ["unlock_account"] = ["token"],
+        ["request_sign_in_link"] = ["email", "binding"],
+        ["consume_sign_in_link"] = ["token", "nonce", "require_binding"],
         ["sign_in"] = ["identifier", "password"],
         ["sign_up"] = ["login", "email", "password"],
         ["reset_sign_in_throttle"] = ["identifier"],
@@ -25,7 +33,7 @@ internal sealed partial class IdentityControl
         ["rate_store.increment"] = ["key", "window_ms", "at_ms"],
         ["rate_store.size"] = []
     };
-    private static readonly string[] Points = ["users.find_by_email", "users.email_of", "users.mark_email_verified", "users.set_credential", "users.reset_credential", "users.get_legacy_credential", "users.clear_legacy_credential", "users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
+    private static readonly string[] Points = ["delivery.send", "token_store.save", "token_store.replace_pending", "token_store.get", "token_store.mark_consumed", "token_store.delete_by_subject", "users.find_by_email", "users.email_of", "users.mark_email_verified", "users.set_credential", "users.reset_credential", "users.get_legacy_credential", "users.clear_legacy_credential", "users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
     private static readonly Dictionary<string, IdentityErrorCode> Errors = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name, StringComparer.Ordinal);
     private State? state;
     private static void Check(JsonObject obj, params string[] allowed)
@@ -112,7 +120,14 @@ internal sealed partial class IdentityControl
         if (!Operations.TryGetValue(op, out var names)) throw new KeyNotFoundException();
         var args = Settings(item, "args");
         Check(args, names);
-        foreach (var name in names) if (name is "at_ms" or "window_ms") _ = Number(args[name]); else _ = Text(args[name]);
+        foreach (var name in names)
+        {
+            if (!args.ContainsKey(name)) throw new FormatException();
+            if (name is "session_user" or "nonce" or "binding" && args[name] is null) continue;
+            if (name == "require_binding") _ = args[name]?.GetValue<bool>() ?? throw new FormatException();
+            else if (name is "at_ms" or "window_ms") _ = Number(args[name]);
+            else _ = Text(args[name]);
+        }
         return new(op, args);
     }
     private sealed class Fault(JsonObject spec)
@@ -134,7 +149,7 @@ internal sealed partial class IdentityControl
         internal long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
         internal State(JsonObject config)
         {
-            Check(config, "legacy", "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
+            Check(config, "mail", "legacy", "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
             var rate = Settings(config, "rate_limit");
             Check(rate, "limit", "window_ms");
             limiter = new(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms"));
@@ -238,8 +253,8 @@ internal sealed partial class IdentityControl
                 if (error.RetryAfter is { } delay) fields["retry_after_ms"] = (long)Math.Ceiling(delay.TotalMilliseconds);
                 answer["error"] = fields;
             }
-            catch (IOException) { answer["error"] = new JsonObject { ["code"] = "unexpected" }; }
-            if (!parallel) answer["events"] = capture.Value.Events;
+            catch (Exception error) when (error is IOException or InvalidOperationException) { answer["error"] = new JsonObject { ["code"] = "unexpected" }; }
+            if (!parallel) { answer["events"] = capture.Value.Events; answer["outbox"] = capture.Value.Outbox; }
             answer["before_answers"] = before.Value;
             answer["waited_ms"] = capture.Value.Waited;
             answer["now_ms"] = Now;
@@ -251,6 +266,15 @@ internal sealed partial class IdentityControl
             var user = (string?)call.Args["user"] ?? "";
             switch (call.Op)
             {
+                case "request_password_reset":
+                case "reset_password":
+                case "request_email_verification":
+                case "verify_email":
+                case "request_account_unlock":
+                case "unlock_account":
+                case "request_sign_in_link":
+                case "consume_sign_in_link":
+                    return await MailAsync(call, ct).ConfigureAwait(false);
                 case "sign_up":
                 case "sign_in":
                 case "reset_sign_in_throttle":

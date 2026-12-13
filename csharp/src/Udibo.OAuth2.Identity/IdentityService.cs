@@ -43,7 +43,7 @@ public sealed class PasswordNotCheckedException : Exception
 }
 
 /// <summary>Identity audit notification. The identifier may contain personal information.</summary>
-public sealed class IdentityEvent
+public sealed partial class IdentityEvent
 {
     internal IdentityEvent(string type, string? userId = null, string? identifier = null)
         => (Type, UserId, Identifier) = (type, userId, identifier);
@@ -122,6 +122,8 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
             options.LegacyVerifiers.Any(v => v is null || string.IsNullOrWhiteSpace(v.Id)))
             throw new ArgumentException("Configure named legacy verifiers with an ILegacyCredentialStore.", nameof(options));
         this.options = options;
+        mailLimiter = options.MailLimiter ?? new DefaultRateLimiter(new MemoryRateLimitStore(), options.Clock);
+        options.Mail?.Validate();
     }
 
     private async Task EmitAsync(IdentityEvent notification, CancellationToken ct)
@@ -264,8 +266,7 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
         {
             if (dummy) await DummyAsync().ConfigureAwait(false);
             if (reason != null) await EmitAsync(new("sign_in.failed", user?.Id, name) { Reason = reason }, ct).ConfigureAwait(false);
-            var delay = options.FailedSignInFloor - Stopwatch.GetElapsedTime(start);
-            if (delay > TimeSpan.Zero) await (options.DelayAsync?.Invoke(delay, ct) ?? Task.Delay(delay, ct)).ConfigureAwait(false);
+            await HoldAsync(start, ct).ConfigureAwait(false);
             return null;
         }
     }

@@ -435,3 +435,67 @@ virtual Udibo.OAuth2.Identity.TokenStatus.EqualityContract.get -> System.Type!
 virtual Udibo.OAuth2.Identity.TokenStatus.Equals(Udibo.OAuth2.Identity.TokenStatus? other) -> bool
 virtual Udibo.OAuth2.Identity.TokenStatus.PrintMembers(System.Text.StringBuilder! builder) -> bool
 ~override Udibo.OAuth2.Identity.TokenPurpose.Equals(object obj) -> bool
+Udibo.OAuth2.Identity.DeliveryMessage
+Udibo.OAuth2.Identity.DeliveryMessage.Binding.get -> string?
+Udibo.OAuth2.Identity.DeliveryMessage.ExpiresAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.DeliveryMessage.Purpose.get -> Udibo.OAuth2.Identity.TokenPurpose
+Udibo.OAuth2.Identity.DeliveryMessage.Subject.get -> string!
+Udibo.OAuth2.Identity.DeliveryMessage.To.get -> string!
+Udibo.OAuth2.Identity.DeliveryMessage.Token.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.DeliveryMessage.Url.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Identity.IdentityEvent.Email.get -> string?
+Udibo.OAuth2.Identity.IdentityEvent.Flow.get -> string?
+Udibo.OAuth2.Identity.IdentityEvent.Hook.get -> string?
+Udibo.OAuth2.Identity.IdentityEvent.Invalidated.get -> bool?
+Udibo.OAuth2.Identity.IdentityEvent.SessionsRevoked.get -> int?
+Udibo.OAuth2.Identity.IdentityMail
+Udibo.OAuth2.Identity.IdentityMail.AccountUnlockLifetime.get -> System.TimeSpan
+Udibo.OAuth2.Identity.IdentityMail.AccountUnlockLifetime.init -> void
+Udibo.OAuth2.Identity.IdentityMail.BaseUrl.get -> System.Uri?
+Udibo.OAuth2.Identity.IdentityMail.BaseUrl.init -> void
+Udibo.OAuth2.Identity.IdentityMail.EmailVerificationLifetime.get -> System.TimeSpan
+Udibo.OAuth2.Identity.IdentityMail.EmailVerificationLifetime.init -> void
+Udibo.OAuth2.Identity.IdentityMail.IdentityMail() -> void
+Udibo.OAuth2.Identity.IdentityMail.PasswordResetLifetime.get -> System.TimeSpan
+Udibo.OAuth2.Identity.IdentityMail.PasswordResetLifetime.init -> void
+Udibo.OAuth2.Identity.IdentityMail.SendAsync.get -> System.Func<Udibo.OAuth2.Identity.DeliveryMessage!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>!
+Udibo.OAuth2.Identity.IdentityMail.SendAsync.init -> void
+Udibo.OAuth2.Identity.IdentityMail.SignInLinkLifetime.get -> System.TimeSpan
+Udibo.OAuth2.Identity.IdentityMail.SignInLinkLifetime.init -> void
+Udibo.OAuth2.Identity.IdentityMail.Tokens.get -> Udibo.OAuth2.Identity.TokenFlowService!
+Udibo.OAuth2.Identity.IdentityMail.Tokens.init -> void
+Udibo.OAuth2.Identity.IdentityService<TUser>.RequestAccountUnlockAsync(string! userId, string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IdentityService<TUser>.RequestEmailVerificationAsync(string! userId, string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IdentityService<TUser>.RequestPasswordResetAsync(string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IdentityService<TUser>.RequestSignInLinkAsync(string! email, string? binding = null, System.TimeSpan? lifetime = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Mail.get -> Udibo.OAuth2.Identity.IdentityMail?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Mail.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.MailLimiter.get -> Udibo.OAuth2.Identity.IRateLimiter?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.MailLimiter.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Sessions.get -> Udibo.OAuth2.Identity.IRevocableSessionService?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Sessions.init -> void
+Udibo.OAuth2.Identity.LinkResult
+Udibo.OAuth2.Identity.LinkResult.Email.get -> string?
+Udibo.OAuth2.Identity.LinkResult.Status.get -> Udibo.OAuth2.Identity.LinkStatus
+Udibo.OAuth2.Identity.LinkResult.UserId.get -> string?
+Udibo.OAuth2.Identity.LinkStatus
+Udibo.OAuth2.Identity.LinkStatus.Expired = 1 -> Udibo.OAuth2.Identity.LinkStatus
+Udibo.OAuth2.Identity.LinkStatus.Invalid = 0 -> Udibo.OAuth2.Identity.LinkStatus
+Udibo.OAuth2.Identity.LinkStatus.OtherBrowser = 4 -> Udibo.OAuth2.Identity.LinkStatus
+Udibo.OAuth2.Identity.LinkStatus.SignInRequired = 2 -> Udibo.OAuth2.Identity.LinkStatus
+Udibo.OAuth2.Identity.LinkStatus.Success = 5 -> Udibo.OAuth2.Identity.LinkStatus
+Udibo.OAuth2.Identity.LinkStatus.WrongAccount = 3 -> Udibo.OAuth2.Identity.LinkStatus
+Udibo.OAuth2.Identity.SignInLinkBinding
+Udibo.OAuth2.Identity.SignInLinkBinding.Binding.get -> string!
+Udibo.OAuth2.Identity.SignInLinkBinding.Nonce.get -> Udibo.OAuth2.Secret!
+static Udibo.OAuth2.Identity.DeliveryMessage.BuildUrl(System.Uri! baseUrl, Udibo.OAuth2.Identity.TokenPurpose purpose, Udibo.OAuth2.Secret! token, string? binding = null) -> Udibo.OAuth2.Secret!
+static Udibo.OAuth2.Identity.SignInLinkBinding.Create(Udibo.OAuth2.Secret? nonce = null) -> Udibo.OAuth2.Identity.SignInLinkBinding!
+static Udibo.OAuth2.Identity.SignInLinkBinding.Verify(Udibo.OAuth2.Secret? nonce, string? binding) -> bool
+Udibo.OAuth2.Identity.IdentityService<TUser>.ConsumeSignInLinkAsync(Udibo.OAuth2.Secret! token, Udibo.OAuth2.Secret? nonce = null, bool requireBinding = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LinkResult!>!
+Udibo.OAuth2.Identity.IdentityService<TUser>.ResetPasswordAsync(Udibo.OAuth2.Secret! token, Udibo.OAuth2.Secret! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string?>!
+Udibo.OAuth2.Identity.IdentityService<TUser>.UnlockAccountAsync(Udibo.OAuth2.Secret! token, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LinkResult!>!
+Udibo.OAuth2.Identity.IdentityService<TUser>.VerifyEmailAsync(Udibo.OAuth2.Secret! token, string? sessionUserId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LinkResult!>!
+Udibo.OAuth2.Identity.IdentityEvent.Error.get -> string?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.MailLimiters.get -> System.Collections.Immutable.ImmutableDictionary<Udibo.OAuth2.Identity.TokenPurpose, Udibo.OAuth2.Identity.IRateLimiter!>!
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.MailLimiters.init -> void
+static Udibo.OAuth2.Identity.DeliveryMessage.BuildTokenUrl(System.Uri! baseUrl, string! path, Udibo.OAuth2.Secret! token, string! parameter = "token", string? binding = null) -> Udibo.OAuth2.Secret!
