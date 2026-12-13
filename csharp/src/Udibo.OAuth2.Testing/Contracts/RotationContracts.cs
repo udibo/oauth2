@@ -63,9 +63,6 @@ public static class RotationContracts
             Case("[contract:token-rotation/gives-concurrent-rotations-refresh-token]",
                 "Gives concurrent rotations of one refresh token exactly one successor",
                 s=>s.WorkersAsync(false,8)),
-            Case("[contract:token-rotation/does-not-hold-rotation-another]",
-                "Does not hold a rotation in another family behind a held one",
-                s=>s.IndependentAsync()),
             Case("[contract:token-rotation/leaves-parent-live-persists-nothing]",
                 "Leaves the parent live and persists nothing when the successor cannot be persisted",
                 s=>s.ConflictAsync()),
@@ -79,6 +76,36 @@ public static class RotationContracts
     }
 
     private enum End { Before, Family, Code, User, Parent, After }
+    /// <summary>Verify rotation contention and rollback through an instrumented store.</summary>
+    public static IReadOnlyList<ContractCase> Held<TClient, TUser>(Func<ClaimBarrier, CancellationToken, Task<RotationFixture<TClient, TUser>>> create)
+        where TClient : class, IClient where TUser : class, IUser
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        ContractCase Case(string tag, string rule, bool? fault) => new(tag, rule, async ct =>
+        {
+            var barrier = new ClaimBarrier();
+            var fixture = await create(barrier, ct).ConfigureAwait(false);
+            try
+            {
+                var scenario = new Scenario<TClient, TUser>(fixture, ct);
+                if (fault.HasValue) await scenario.HeldAsync(barrier, fault.Value).ConfigureAwait(false);
+                else await scenario.IndependentAsync(barrier).ConfigureAwait(false);
+            }
+            finally { if (fixture.Cleanup != null) await fixture.Cleanup().ConfigureAwait(false); }
+        });
+        return Array.AsReadOnly<ContractCase>([
+            Case("[contract:token-rotation/does-not-hold-rotation-another]",
+                "Does not hold a rotation in another family behind a held one",
+                null),
+            Case("[contract:token-rotation/refuses-second-rotation-starts-first]",
+                "Refuses a second rotation that starts while the first is held after its claim",
+                false),
+            Case("[contract:token-rotation/rolls-claim-back-insert-fails]",
+                "Rolls the claim back when the insert fails after it",
+                true),
+        ]);
+    }
+
     private static void Check([DoesNotReturnIf(false)] bool condition)
     {
         if (!condition) throw new InvalidOperationException("Rotation contract failed.");
@@ -127,6 +154,31 @@ public static class RotationContracts
             }
         }
 
+        internal async Task HeldAsync(ClaimBarrier barrier, bool fault)
+        {
+            var parent = Member();
+            var winner = Member();
+            await Store.SaveRefreshTokenAsync(parent, ct).ConfigureAwait(false);
+            if (fault)
+            {
+                await barrier.RollbackAsync(() => Store.RotateAsync(parent, winner, ct), ct).ConfigureAwait(false);
+                await VerifyAsync(parent, true).ConfigureAwait(false);
+                await VerifyAsync(winner, false).ConfigureAwait(false);
+                Check(await Store.GetRevokedRefreshTokenAsync(parent.Credential.Expose(), ct).ConfigureAwait(false) == null);
+                Check(await Store.GetRevokedRefreshTokenAsync(winner.Credential.Expose(), ct).ConfigureAwait(false) == null);
+                winner = Member();
+                Check((await Store.RotateAsync(parent, winner, ct).ConfigureAwait(false))?.Credential.Matches(winner.Credential) == true);
+            }
+            else
+            {
+                var loser = Member();
+                var results = await barrier.RaceAsync(() => Store.RotateAsync(parent, winner, ct), () => Store.RotateAsync(parent, loser, ct), false, ct).ConfigureAwait(false);
+                Check(results[0]?.Credential.Matches(winner.Credential) == true && results[1] == null);
+                await VerifyAsync(loser, false).ConfigureAwait(false);
+            }
+            await VerifyAsync(parent, false).ConfigureAwait(false);
+            await VerifyAsync(winner, true).ConfigureAwait(false);
+        }
         internal async Task RevokeAsync(End mode)
         {
             var parent = Member(fromCode: mode == End.Code);
@@ -212,7 +264,7 @@ public static class RotationContracts
             for (int i = 0; i < count; i++) await VerifyAsync(successors[i], results[i]).ConfigureAwait(false);
         }
 
-        internal async Task IndependentAsync()
+        internal async Task IndependentAsync(ClaimBarrier barrier)
         {
             var other = Id();
             var first = Member();
@@ -221,7 +273,7 @@ public static class RotationContracts
             await Store.SaveRefreshTokenAsync(second, ct).ConfigureAwait(false);
             var a = Member();
             var b = Member(other);
-            var results = await Task.WhenAll(Task.Run(() => Store.RotateAsync(first, a, ct), ct), Task.Run(() => Store.RotateAsync(second, b, ct), ct)).ConfigureAwait(false);
+            var results = await barrier.RaceAsync(() => Store.RotateAsync(first, a, ct), () => Store.RotateAsync(second, b, ct), true, ct).ConfigureAwait(false);
             Check(results[0]?.Credential.Matches(a.Credential) == true && results[1]?.Credential.Matches(b.Credential) == true);
             await VerifyAsync(a, true).ConfigureAwait(false);
             await VerifyAsync(b, true).ConfigureAwait(false);

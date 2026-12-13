@@ -2,15 +2,8 @@
 ids:
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code
-  - code-exchange/refuses-second-exchange-starts-first
-  - code-exchange/does-not-hold-exchange-another
-  - code-exchange/rolls-claim-back-insert-fails
-  - device-code-exchange/refuses-second-exchange-starts-first
-  - device-code-exchange/rolls-claim-back-insert-fails
-  - token-rotation/refuses-second-rotation-starts-first
   - token-rotation/answers-refresh-loses-claim-concurrent
   - token-rotation/answers-replay-arrives-rotation-held
-  - token-rotation/rolls-claim-back-insert-fails
 
 inapplicable:
   - id: token-store/revokecode/revokecode-ignores-presenting-client-any

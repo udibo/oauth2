@@ -114,6 +114,51 @@ public static class ExchangeContracts
         ]);
     }
 
+    /// <summary>Verify concurrent claims and rollback using an instrumented transaction on the primary handle.</summary>
+    public static IReadOnlyList<ContractCase> HeldCodes<TClient, TUser>(Func<ClaimBarrier, CancellationToken, Task<ExchangeFixture<TClient, TUser, IAuthorizationCodeService<TClient, TUser>, IAuthorizationCodeTokenStore<TClient, TUser>>>> create)
+        where TClient : class, IClient where TUser : class, IUser
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        ContractCase Case(string tag, string rule, Func<CodeScenario<TClient, TUser>, ClaimBarrier, Task> run) => new(tag, rule, async ct =>
+        {
+            var barrier = new ClaimBarrier();
+            var fixture = await create(barrier, ct).ConfigureAwait(false);
+            await using (fixture.Primary.ConfigureAwait(false)) await run(new(fixture, ct), barrier).ConfigureAwait(false);
+        });
+        return Array.AsReadOnly<ContractCase>([
+            Case("[contract:code-exchange/refuses-second-exchange-starts-first]",
+                "Refuses a second exchange that starts while the first is held after its claim",
+                (s,b)=>s.HeldAsync(b,false)),
+            Case("[contract:code-exchange/does-not-hold-exchange-another]",
+                "Does not hold an exchange of another code behind a held one",
+                (s,b)=>s.HeldAsync(b,true)),
+            Case("[contract:code-exchange/rolls-claim-back-insert-fails]",
+                "Rolls the claim back when the insert fails after it",
+                (s,b)=>s.RollbackAsync(b)),
+        ]);
+    }
+
+    /// <summary>Verify concurrent claims and rollback using an instrumented transaction on the primary handle.</summary>
+    public static IReadOnlyList<ContractCase> HeldDevices<TClient, TUser>(Func<ClaimBarrier, CancellationToken, Task<ExchangeFixture<TClient, TUser, IDeviceAuthorizationService<TClient, TUser>, IDeviceCodeTokenStore<TClient, TUser>>>> create)
+        where TClient : class, IClient where TUser : class, IUser
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        ContractCase Case(string tag, string rule, Func<DeviceScenario<TClient, TUser>, ClaimBarrier, Task> run) => new(tag, rule, async ct =>
+        {
+            var barrier = new ClaimBarrier();
+            var fixture = await create(barrier, ct).ConfigureAwait(false);
+            await using (fixture.Primary.ConfigureAwait(false)) await run(new(fixture, ct), barrier).ConfigureAwait(false);
+        });
+        return Array.AsReadOnly<ContractCase>([
+            Case("[contract:device-code-exchange/refuses-second-exchange-starts-first]",
+                "Refuses a second exchange that starts while the first is held after its claim",
+                (s,b)=>s.HeldAsync(b,false)),
+            Case("[contract:device-code-exchange/rolls-claim-back-insert-fails]",
+                "Rolls the claim back when the insert fails after it",
+                (s,b)=>s.RollbackAsync(b)),
+        ]);
+    }
+
     private static void Check([DoesNotReturnIf(false)] bool condition)
     {
         if (!condition) throw new InvalidOperationException("Exchange contract failed.");
@@ -148,6 +193,33 @@ public static class ExchangeContracts
             Check(result is CodeExchangeOutcome<TClient, TUser>.Exchanged saved && saved.Token is IssuedToken<TClient, TUser>.Access && saved.Token.Token.AccessToken.Matches(token.AccessToken) && saved.Token.Token.Resource == token.Resource);
             return true;
         }
+        internal async Task HeldAsync(ClaimBarrier barrier, bool unrelated)
+        {
+            var grant = await SaveAsync(Fixture.Primary.Service).ConfigureAwait(false);
+            var other = unrelated ? await SaveAsync(Fixture.Primary.Service).ConfigureAwait(false) : grant;
+            var first = TokenFor(grant);
+            var second = TokenFor(other);
+            var results = await barrier.RaceAsync(
+                () => AttemptAsync(Store, grant.Key, grant.Record, first),
+                () => AttemptAsync(Store, other.Key, other.Record, second), unrelated, Ct).ConfigureAwait(false);
+            Check(results[0] && results[1] == unrelated);
+            await LiveAsync(first, true).ConfigureAwait(false);
+            await LiveAsync(second, unrelated).ConfigureAwait(false);
+            await ClaimableAsync(grant, false).ConfigureAwait(false);
+        }
+
+        internal async Task RollbackAsync(ClaimBarrier barrier)
+        {
+            var grant = await SaveAsync(Fixture.Primary.Service).ConfigureAwait(false);
+            var token = TokenFor(grant);
+            await barrier.RollbackAsync(() => ExchangeAsync(Store, grant.Key, grant.Record, new IssuedToken<TClient, TUser>.Access(token)), Ct).ConfigureAwait(false);
+            await ClaimableAsync(grant, true).ConfigureAwait(false);
+            await LiveAsync(token, false).ConfigureAwait(false);
+            token = TokenFor(grant);
+            Check(await AttemptAsync(Store, grant.Key, grant.Record, token).ConfigureAwait(false));
+            await LiveAsync(token, true).ConfigureAwait(false);
+        }
+
         internal async Task RepeatAsync()
         {
             var grant = await SaveAsync(Fixture.Primary.Service).ConfigureAwait(false);
