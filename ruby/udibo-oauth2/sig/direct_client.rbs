@@ -43,7 +43,16 @@ module Udibo::OAuth2
     def session: () -> session_state
     def renew_session: () -> session_state
     def logout: (?return_to: String?) -> Secret?
+    type event = { type: (:authenticated | :token_refreshed), tokens: TokenBundle }
+               | { type: :logged_out, reason: (:user | :invalid_grant) }
+               | { type: :error, error: StandardError }
+    type listener = ^(event) -> void
+    @listeners: Array[listener]
+    @events: Array[event]
+    def subscribe: () { (event) -> void } -> ^() -> nil
     private
+    def session_operation: [A] (?quiet: bool) { () -> A } -> A
+    def notify_listener: (listener, event) -> void
     def session_snapshot: () -> session_state
     def resolve_user: () -> document?
     def request_locked: (String, String, headers, String) -> Response

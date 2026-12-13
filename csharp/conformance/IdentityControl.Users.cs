@@ -1,3 +1,4 @@
+using Udibo.OAuth2.Testing.Contracts;
 using System.Text.Json.Nodes;
 using Udibo.OAuth2;
 using Udibo.OAuth2.Identity;
@@ -6,6 +7,7 @@ internal sealed partial class IdentityControl
 {
     private sealed record Account(string Id, string Login, string Email) : IUser
     {
+        internal bool Verified;
         internal PasswordCredential? Credential;
         internal Secret? Legacy;
     }
@@ -105,7 +107,7 @@ internal sealed partial class IdentityControl
                     lock (accountGate)
                     {
                         var record = accounts.GetValueOrDefault(Text(args["id"])); var credential = record?.Credential;
-                        return new() { ["has_credential"] = credential != null, ["legacy"] = record?.Legacy is not null, ["verified"] = false, ["credential_params"] = credential?.Parameters is { } p ? new JsonObject { ["algorithm"] = p.Algorithm, ["iterations"] = p.Iterations } : null };
+                        return new() { ["has_credential"] = credential != null, ["legacy"] = record?.Legacy is not null, ["verified"] = record?.Verified ?? false, ["credential_params"] = credential?.Parameters is { } p ? new JsonObject { ["algorithm"] = p.Algorithm, ["iterations"] = p.Iterations } : null };
                     }
             }
             return new() { ["user_id"] = user?.Id };
@@ -147,12 +149,54 @@ internal sealed partial class IdentityControl
             await HitAsync("users.get_credential", cancellationToken).ConfigureAwait(false);
             lock (accountGate) return accounts.GetValueOrDefault(userId)?.Credential;
         }
+        private Dictionary<string, string> userSessions = new(StringComparer.Ordinal);
+        private static bool Same(PasswordCredential? left, PasswordCredential? right) => left is null ? right is null :
+            right is not null && left.Hash.Matches(right.Hash) && left.Salt == right.Salt && left.Parameters == right.Parameters;
+        public async Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.find_by_email", cancellationToken).ConfigureAwait(false);
+            lock (accountGate) return accounts.Values.FirstOrDefault(x => x.Email.Length > 0 && x.Email == email);
+        }
+        public async Task<string?> EmailOfAsync(Account user, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.email_of", cancellationToken).ConfigureAwait(false);
+            lock (accountGate) return accounts.GetValueOrDefault(user.Id)?.Email is { Length: > 0 } email ? email : null;
+        }
+        public async Task MarkEmailVerifiedAsync(string userId, string? email = null, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.mark_email_verified", cancellationToken).ConfigureAwait(false);
+            lock (accountGate) if (accounts.TryGetValue(userId, out var user) && (email == null || user.Email == email)) user.Verified = true;
+        }
+        public async Task SetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.set_credential", cancellationToken).ConfigureAwait(false);
+            lock (accountGate) if (accounts.TryGetValue(userId, out var user)) user.Credential = credential;
+        }
+        public async Task<int> ResetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.reset_credential", cancellationToken).ConfigureAwait(false);
+            lock (accountGate)
+            {
+                if (!accounts.TryGetValue(userId, out var user)) return 0;
+                var keys = userSessions.Where(pair => pair.Value == userId).Select(pair => pair.Key).ToArray();
+                var staged = user with { Credential = credential };
+                staged.Legacy = null;
+                var sessions = new Dictionary<string, string>(userSessions, StringComparer.Ordinal);
+                foreach (var key in keys) sessions.Remove(key);
+                CheckReset(ResetStep.Credential);
+                CheckReset(ResetStep.Legacy);
+                CheckReset(ResetStep.Sessions);
+                accounts[userId] = staged;
+                userSessions = sessions;
+                return keys.Length;
+            }
+        }
         public async Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential? expected, PasswordCredential replacement, CancellationToken cancellationToken = default)
         {
             if (await HitAsync("users.replace_credential", cancellationToken).ConfigureAwait(false)) return false;
             lock (accountGate)
             {
-                if (!accounts.TryGetValue(userId, out var user) || user.Credential != expected) return false;
+                if (!accounts.TryGetValue(userId, out var user) || !Same(user.Credential, expected)) return false;
                 user.Credential = replacement;
                 return true;
             }

@@ -42,6 +42,8 @@ module Udibo
         @clock = clock
         @timeout = timeout
         @lock = Mutex.new
+        @listeners = []
+        @events = []
         @pending = auth_request_storage
         @token_storage = token_storage
         @refresh_storage = refresh_token_storage
@@ -127,7 +129,7 @@ module Udibo
         raise ArgumentError, "repeated callback parameter" unless params.size == pairs.size
 
         state = params.fetch("state") { raise ArgumentError, "missing state" }
-        @lock.synchronize do
+        session_operation do
           pending = take_pending(pending_storage, Secret.new(state))
           requires_issuer = metadata["authorization_response_iss_parameter_supported"] == true
           raise ArgumentError, "unexpected issuer" if (params.key?("iss") || requires_issuer) && params["iss"] != @issuer
@@ -155,7 +157,7 @@ module Udibo
       #   client.device_poll(device_code: Udibo::OAuth2::Secret.new("example"))
       #   client.refresh
       def refresh(scope: nil)
-        @lock.synchronize { refresh_locked(scope) }
+        session_operation { refresh_locked(scope) }
       end
 
       # Revoke one held credential at the issuer.
@@ -198,7 +200,7 @@ module Udibo
       #   client.request(method: "GET", url: "https://api.example/")
       def request(method:, url:, headers: [], body: "")
         endpoint(url)
-        @lock.synchronize do
+        session_operation do
           request_locked(method, url, headers, body)
         end
       end
@@ -245,7 +247,7 @@ module Udibo
         refresh_storage
         raise ArgumentError, "device code required" unless device_code.is_a?(Secret) && !device_code.expose.empty?
 
-        @lock.synchronize do
+        session_operation do
           grant({ "grant_type" => GrantType::DEVICE_CODE.to_s, "device_code" => device_code.expose })
         end
       end
@@ -271,7 +273,7 @@ module Udibo
         original = @lock.synchronize { @tokens }
         loop do
           begin
-            @lock.synchronize do
+            session_operation do
               raise Error.upstream(code: "invalid_grant") if @clock.now >= expires_at || !original.equal?(@tokens)
 
               return grant({ "grant_type" => GrantType::DEVICE_CODE.to_s, "device_code" => device_code.expose })
@@ -362,7 +364,7 @@ module Udibo
       # @example
       #   Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app").user
       def user
-        @lock.synchronize { resolve_user }
+        session_operation { resolve_user }
       end
 
       # Inspect the current session. A renewable expired token reports zero
@@ -370,7 +372,7 @@ module Udibo
       # @example
       #   Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app").session
       def session
-        @lock.synchronize { session_snapshot }
+        session_operation { session_snapshot }
       rescue StandardError
         SIGNED_OUT
       end
@@ -379,7 +381,7 @@ module Udibo
       # @example
       #   Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app").renew_session
       def renew_session
-        @lock.synchronize do
+        session_operation(quiet: true) do
           begin
             refresh_locked(nil) if @tokens&.key?("refresh_token")
           rescue StandardError
@@ -399,10 +401,11 @@ module Udibo
       #     endpoints: { "end_session" => "https://issuer.example/end-session" })
       #   client.logout(return_to: "https://app.example/")
       def logout(return_to: nil)
-        @lock.synchronize do
+        session_operation do
           previous = @tokens || {}
           begin
             clear_session
+            @events << { type: :logged_out, reason: :user }
           ensure
             revoke_on_logout(previous["refresh_token"])
           end
@@ -410,7 +413,66 @@ module Udibo
         end
       end
 
+      # Observe committed session changes. The returned callable removes the
+      # subscription. Listeners run outside the session lock and may read the
+      # session. Treat all event fields as private application data.
+      # @example
+      #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app")
+      #   events = []
+      #   unsubscribe = client.subscribe { |event| events << event.fetch(:type) }
+      #   unsubscribe.call
+      def subscribe(&listener)
+        raise ArgumentError, "listener required" unless listener
+
+        @lock.synchronize { @listeners << listener unless @listeners.include?(listener) }
+        lambda {
+          @lock.synchronize { @listeners.delete(listener) }
+          nil
+        }
+      end
+
       private
+
+      def session_operation(quiet: false)
+        # @type var listeners: Array[listener]
+        listeners = []
+        events = [] # : Array[event]
+        @lock.synchronize do
+          @events = events
+          listeners = @listeners.dup
+          begin
+            yield
+          rescue StandardError => e
+            pending = e.is_a?(Error) && %w[authorization_pending slow_down].include?(e.code)
+            events << { type: :error, error: e } unless quiet || pending || events.last&.fetch(:type) == :logged_out
+            raise
+          ensure
+            @events = []
+          end
+        end
+      ensure
+        events.each do |event|
+          event.freeze
+          listeners.each do |listener|
+            notify_listener(listener, event)
+          rescue StandardError
+            # Observers cannot change a completed operation's result.
+            next
+          end
+        end
+      end
+
+      def notify_listener(listener, event)
+        active = Thread.current[:udibo_oauth2_listeners]
+        return if active&.include?(listener)
+
+        begin
+          Thread.current[:udibo_oauth2_listeners] = [*active, listener]
+          listener.call(event)
+        ensure
+          Thread.current[:udibo_oauth2_listeners] = active
+        end
+      end
 
       def request_locked(method, url, headers, body)
         refresh_locked(nil) if @tokens && !tokens.key?("access_token")
@@ -547,7 +609,10 @@ module Udibo
         form["scope"] = Scope.parse(scope.to_s).to_s if scope
         grant(form, refreshing: true)
       rescue Error => e
-        clear_session if e.upstream? && e.code == "invalid_grant"
+        if e.upstream? && e.code == "invalid_grant"
+          clear_session
+          @events << { type: :logged_out, reason: :invalid_grant }
+        end
         raise
       end
 
@@ -675,7 +740,11 @@ module Udibo
         result = exchange.fetch(:raw).dup
         result["refresh_token"] = refresh if refresh
         result["expires_at"] = @expires_at.to_i if @expires_at
+        revived = refreshing && !@tokens&.key?("access_token")
         @tokens = result.freeze
+        @events << { type: :token_refreshed, tokens: bundle } if refreshing
+        @events << { type: :authenticated, tokens: bundle } if !refreshing || revived
+        result
       end
 
       def exchange_tokens(params, subject: nil, nonce: nil, max_age: nil)

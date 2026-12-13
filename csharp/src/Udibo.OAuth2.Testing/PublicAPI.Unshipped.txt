@@ -430,3 +430,36 @@ override Udibo.OAuth2.Testing.Contracts.RateLimitFixture.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.RateLimitContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.RateLimitFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.RateLimitFixture.operator !=(Udibo.OAuth2.Testing.Contracts.RateLimitFixture? left, Udibo.OAuth2.Testing.Contracts.RateLimitFixture? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.RateLimitFixture.operator ==(Udibo.OAuth2.Testing.Contracts.RateLimitFixture? left, Udibo.OAuth2.Testing.Contracts.RateLimitFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.FailNextResetAsync(Udibo.OAuth2.Testing.Contracts.ResetStep phase, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.IsEmailVerifiedAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.IsSessionLiveAsync(Udibo.OAuth2.Secret! handle, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.MakeProfile(int sequence) -> Udibo.OAuth2.Testing.Contracts.IdentityUserProfile!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.RemoveCredentialAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.SetEmailAsync(string! userId, string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.SetLegacyCredentialAsync(string! userId, Udibo.OAuth2.Secret! hash, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.StartSessionAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.Store.get -> Udibo.OAuth2.Identity.IIdentityUserStore<TUser!>!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.UnknownUserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.IdentityUserContracts
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.IdentityUserProfile!
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Deconstruct(out System.Text.Json.Nodes.JsonObject! Profile, out string! Identifier, out string! Email) -> void
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Email.get -> string!
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Email.init -> void
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Equals(Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? other) -> bool
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Identifier.get -> string!
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Identifier.init -> void
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.IdentityUserProfile(System.Text.Json.Nodes.JsonObject! Profile, string! Identifier, string! Email) -> void
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Profile.get -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Profile.init -> void
+Udibo.OAuth2.Testing.Contracts.ResetStep
+Udibo.OAuth2.Testing.Contracts.ResetStep.Credential = 0 -> Udibo.OAuth2.Testing.Contracts.ResetStep
+Udibo.OAuth2.Testing.Contracts.ResetStep.Legacy = 1 -> Udibo.OAuth2.Testing.Contracts.ResetStep
+Udibo.OAuth2.Testing.Contracts.ResetStep.Sessions = 2 -> Udibo.OAuth2.Testing.Contracts.ResetStep
+override Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.IdentityUserContracts.Cases<TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser!>!>!>! create, bool legacyCredentials = false) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.operator !=(Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? left, Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.operator ==(Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? left, Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? right) -> bool

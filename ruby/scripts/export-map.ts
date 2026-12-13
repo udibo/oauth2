@@ -373,6 +373,8 @@ describe("LogoutOptions LogoutRedirect", "DirectClient#logout", "Registered retu
 describe("UserInfoClaims", "DirectClient#user", "Verified string-keyed claims");
 describe("SessionState", "DirectClient::session_state", "RBS record");
 describe("SIGNED_OUT", "DirectClient::SIGNED_OUT", "Frozen session snapshot");
+describe("AuthenticatedEvent ErrorEvent LoggedOutEvent OAuth2ClientEvent TokenRefreshedEvent", "DirectClient::event", "RBS event union");
+describe("OAuth2ClientEventListener", "DirectClient#subscribe", "Listener block with unsubscribe callable");
 describe("ExchangeOptions", "DirectClient#exchange_authorization_code", "Pending storage keyword and configured redirect URI");
 describe("RefreshExchangeOptions", "DirectClient#exchange_refresh_token", "Previous verified bundle");
 describe("ExchangeResult", "DirectClient::exchange_result", "RBS record with wrapped credentials");

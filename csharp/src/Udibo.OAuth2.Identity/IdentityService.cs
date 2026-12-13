@@ -15,7 +15,17 @@ public interface IIdentityUserStore<TUser> where TUser : class, IUser
     Task<TUser> CreateAsync(JsonObject profile, PasswordCredential credential, CancellationToken cancellationToken = default);
     /// <summary>Look up the unique owner of a canonical identifier.</summary>
     Task<TUser?> FindByIdentifierAsync(string identifier, CancellationToken cancellationToken = default);
-    /// <summary>Load the native credential if present.</summary>
+    /// <summary>Resolve a unique email address.</summary>
+    Task<TUser?> FindByEmailAsync(string email, CancellationToken cancellationToken = default);
+    /// <summary>Read the current email from storage, even for an older user snapshot. Return null if absent.</summary>
+    Task<string?> EmailOfAsync(TUser user, CancellationToken cancellationToken = default);
+    /// <summary>Idempotently set the verified flag only if the current address matches the issued address, when supplied.</summary>
+    Task MarkEmailVerifiedAsync(string userId, string? email = null, CancellationToken cancellationToken = default);
+    /// <summary>Set a native credential without revoking sessions. Use ResetCredentialAsync for recovery.</summary>
+    Task SetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default);
+    /// <summary>Atomically install the new credential, clear imports and revoke all sessions of this user. Return the number revoked. On failure leave all state unchanged.</summary>
+    Task<int> ResetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default);
+    /// <summary>Load the native credential if present. After a lost replacement, read the winning credential from the authoritative store.</summary>
     Task<PasswordCredential?> GetCredentialAsync(string userId, CancellationToken cancellationToken = default);
     /// <summary>Atomically replace only if the hash, salt and parameters still match the observed credential. A null expectation requires absence.</summary>
     Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential? expected, PasswordCredential replacement, CancellationToken cancellationToken = default);

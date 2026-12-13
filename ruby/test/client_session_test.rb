@@ -55,6 +55,49 @@ class ClientSessionTest < Minitest::Test
     assert_nil application.user
   end
 
+  def test_listeners_can_query_unsubscribe_and_raise_outside_the_session_lock
+    application = client { |*, **| OAuth::Response.new(status: 204) }
+    seen = []
+    application.subscribe { raise IOError }
+    callback = lambda do |event|
+      seen << [event.fetch(:type), event.fetch(:reason), event.frozen?, application.session.fetch(:authenticated)]
+    end
+    remove = application.subscribe(&callback)
+    application.subscribe(&callback)
+    application.logout
+    remove.call
+    remove.call
+    application.logout
+
+    assert_equal [[:logged_out, :user, true, false]], seen
+    assert_raises(ArgumentError) { application.subscribe }
+  end
+
+  def test_listener_does_not_reenter_itself_on_a_failed_session_read
+    @endpoints["userinfo"] = "https://issuer.example/userinfo"
+    application = client { |*, **| raise IOError }
+    events = []
+    application.subscribe do |event|
+      events << event.fetch(:type)
+      application.session
+    end
+    application.session
+
+    assert_equal [:error], events
+  end
+
+  def test_refresh_listener_reads_the_committed_bundle
+    @access.clear
+    application = client do |*, **|
+      OAuth::Response.new(status: 200, body: '{"access_token":"fixture","token_type":"Bearer"}')
+    end
+    events = []
+    application.subscribe { |event| events << [event[:type], event[:tokens].equal?(@access.get)] }
+    application.renew_session
+
+    assert_equal [[:token_refreshed, true], [:authenticated, true]], events
+  end
+
   def test_transient_driver_failure_and_dead_grant
     attempts = 0
     application = client do |*, **|
