@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Udibo\OAuth2\Store;
+
+/** @internal Common driver, engine and transaction checks. */
+final class Database
+{
+    public static function driver(\PDO $connection, string $table): string
+    {
+        $driver = $connection->getAttribute(\PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['sqlite', 'pgsql', 'mysql'], true)
+            || $connection->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION) {
+            throw new \InvalidArgumentException('Expected pdo_sqlite, pdo_pgsql or pdo_mysql in exception mode');
+        }
+        if ($driver === 'mysql') {
+            $engine = $connection->prepare("SELECT ENGINE FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?");
+            $engine->execute([$table]);
+            if ($engine->fetchColumn() !== 'InnoDB') {
+                throw new \InvalidArgumentException("Install $table with ENGINE=InnoDB before using the store");
+            }
+        }
+        return $driver;
+    }
+
+    public static function check(\PDO $connection): void
+    {
+        if (($connection->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' && !in_array($connection->getAttribute(\PDO::ATTR_AUTOCOMMIT), [true, 1, "1"], true))
+            || $connection->inTransaction() || $connection->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION) {
+            throw new \LogicException('Storage requires a dedicated connection in exception mode');
+        }
+    }
+
+    /**
+     * Retry a complete, rolled-back transaction on deadlock, serialization conflict
+     * or MariaDB ER_CHECKREAD. The operation must have no external effects.
+     * @template T
+     * @param \Closure():T $operation
+     * @return T
+     */
+    public static function retry(string $driver, #[\SensitiveParameter] \Closure $operation): mixed
+    {
+        for ($attempt = 1; ; ++$attempt) {
+            try {
+                return $operation();
+            } catch (\PDOException $failure) {
+                $changed = $driver === 'mysql' && ($failure->errorInfo[1] ?? null) === 1020;
+                if ($attempt >= 4 || (!$changed && !in_array($failure->getCode(), ['40001', '40P01'], true))) {
+                    throw $failure;
+                }
+            }
+        }
+    }
+
+    public static function ms(\DateTimeImmutable $time): int
+    {
+        return $time->getTimestamp() * 1000 + (int) $time->format('v');
+    }
+
+
+    public static function instant(int $milliseconds): \DateTimeImmutable
+    {
+        $seconds = intdiv($milliseconds, 1000);
+        $part = $milliseconds % 1000;
+        if ($part < 0) {
+            --$seconds;
+            $part += 1000;
+        }
+        $value = \DateTimeImmutable::createFromFormat('U.v', sprintf('%d.%03d', $seconds, $part));
+        return $value !== false ? $value : throw new \UnexpectedValueException('Invalid millisecond timestamp');
+    }
+}
