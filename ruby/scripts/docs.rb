@@ -14,6 +14,16 @@ YARD.parse("udibo-*/lib/**/*.rb")
 YARD::Registry.all(:module, :class, :method, :constant).each do |item|
   next unless item.visibility == :public
 
+  # YARD marks children of private constants public. Walk Ruby's public
+  # constant tables so those implementation details stay out of the API.
+  owner = Object
+  next unless item.path.split(/[.#]/, 2).first.split("::").all? do |part|
+    next false unless owner.constants(false).include?(part.to_sym)
+
+    owner = owner.const_get(part, false)
+    true
+  end
+
   abort "Undocumented #{item.path}" if item.docstring.empty?
   next unless item.type == :method && !item.is_alias?
 

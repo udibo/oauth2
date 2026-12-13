@@ -44,3 +44,13 @@ module Udibo
     end
   end
 end
+
+require_relative "testing/contracts"
+require_relative "testing/services"
+require_relative "testing/authorization_code"
+require_relative "testing/token_contracts"
+require_relative "testing/device"
+require_relative "testing/device_contract"
+require_relative "testing/token"
+require_relative "testing/store_contracts"
+require_relative "testing/exchange_contracts"
