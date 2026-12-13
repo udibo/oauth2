@@ -5,13 +5,15 @@ require "logger"
 require "stringio"
 require "pp"
 require "yaml"
+require "sqlite3"
+require "active_support/json"
 
 class ValuesTest < Minitest::Test
   Scope = Udibo::OAuth2::Scope
   Secret = Udibo::OAuth2::Secret
 
   def test_scope_vectors
-    rows = JSON.parse(File.read("../conformance/vectors/scope.json")).fetch("cases")
+    rows = SharedInputs.vector("scope").fetch("cases")
 
     refute_empty rows
     rows.each do |row|
@@ -35,7 +37,7 @@ class ValuesTest < Minitest::Test
   end
 
   def test_scope_satisfaction
-    YAML.safe_load_file("../spec/scope.yaml").fetch("cases").each do |row|
+    SharedInputs.spec("scope").fetch("cases").each do |row|
       granted = Scope.parse(row.fetch("granted")) if row.key?("granted")
       required = Scope.parse(row.fetch("required"))
       predicate = { "always" => ->(*) { true }, "containment" => nil }.fetch(row.fetch("predicate"))
@@ -64,6 +66,11 @@ class ValuesTest < Minitest::Test
     outputs.each do |text|
       assert_includes text, "[REDACTED]"
       refute_includes text, value
+    end
+    assert_equal "[REDACTED]", secret.as_json
+    assert_equal({ "nested" => ["[REDACTED]"] }, JSON.parse(ActiveSupport::JSON.encode({ nested: [secret] })))
+    SQLite3::Database.new(":memory:") do |db|
+      assert_raises(RuntimeError) { db.get_first_value("SELECT ?", [secret]) }
     end
     secret.instance_variables.each { |name| refute_includes secret.instance_variable_get(name).inspect, value }
     assert_raises(TypeError) { Marshal.dump(secret) }
