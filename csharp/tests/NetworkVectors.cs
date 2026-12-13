@@ -8,7 +8,7 @@ namespace Udibo.OAuth2.Tests;
 public sealed class NetworkVectors
 {
     private static JsonElement.ArrayEnumerator Cases(string file) =>
-        JsonElement.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", file))).GetProperty("cases").EnumerateArray();
+        JsonElement.Parse(Replay.Load("vectors", file)).GetProperty("cases").EnumerateArray();
 
     [Fact]
     public void Resources()

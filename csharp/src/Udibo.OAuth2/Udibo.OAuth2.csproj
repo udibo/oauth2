@@ -3,8 +3,10 @@
   <ItemGroup>
     <EmbeddedResource Include="public-suffix-list.txt" LogicalName="Udibo.OAuth2.public-suffix-list.txt"/>
     <InternalsVisibleTo Include="Tests"/>
+    <InternalsVisibleTo Include="Udibo.OAuth2.Identity"/>
     <InternalsVisibleTo Include="Udibo.OAuth2.Testing"/>
     <PackageReference Include="Udibo.HttpError"/>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
     <PackageReference Include="BouncyCastle.Cryptography"/>
   </ItemGroup>
 </Project>
