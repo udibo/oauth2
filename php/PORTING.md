@@ -330,3 +330,12 @@ and validation. The metadata test evaluates the full condition matrix in
 | Count UTF-16 units before applying a list of validator closures. | This matches the shared password lengths for combining marks and supplementary characters. Validator outages become weak_password unless a typed IdentityError specifies the outcome (rule 8). |
 | Use monotonic milliseconds for fixed windows and real elapsed time for the failed sign-in floor. | Rule 13 separates durations from wall time. Workers sharing counters need a common clock origin. The real sleeper rechecks elapsed time after an interruption (rule 20). |
 | Inject a CryptoSafeEngine per hasher and use backed enums for event types, failure reasons and ProtectionMode. | Rule 24 allows independent test fixtures. Typed events let an application distinguish a refusal from a logged decision without inspecting exception text. |
+
+## Identity mail
+
+| PHP decision | Reason |
+| --- | --- |
+| TokenFlowService accepts TokenPurpose or an application string. Inspection returns ResolvedToken or TokenRefusal. | A typed refusal lets a page distinguish expiry without allowing that page to spend a credential. The atomic store claim decides the winner across processes. |
+| A delivery closure accepts a DeliveryMessage containing the stored address, the purpose and a Secret token. A configured baseUrl supplies a Secret URL (rule 14). | A queue adapter can select the template by purpose. Callers must get the base URL from application configuration and the mailbox from the account record. |
+| A reset writes the credential and revokes local sessions atomically. Optional external session revocation follows that commit. | After a failed external revocation the application must retry that operation separately. Reusing a spent reset token is unsafe. Events report the failed step without exception text (rule 8). |
+| Supply a shared mailLimiter across requests. IdentityRateLimiters can override individual flows. | The default in-memory budget lasts as long as one service object. PHP-FPM and multi-worker applications need shared counters. |

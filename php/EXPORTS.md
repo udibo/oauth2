@@ -341,16 +341,16 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `createIdentifierResolver` | Pending |
 | `@udibo/oauth2/identity` | `IdentifierKind` | Pending |
 | `@udibo/oauth2/identity` | `IdentifierLookups` | Pending |
-| `@udibo/oauth2/identity` | `CreatedToken` | Pending |
-| `@udibo/oauth2/identity` | `CreateTokenOptions` | Pending |
+| `@udibo/oauth2/identity` | `CreatedToken` | `Identity\CreatedToken` |
+| `@udibo/oauth2/identity` | `CreateTokenOptions` | `Identity\TokenFlowService::create` |
 | `@udibo/oauth2/identity` | `MemoryTokenFlowStore` | `Store\MemoryTokenFlowStore` |
-| `@udibo/oauth2/identity` | `ResolvedToken` | Pending |
+| `@udibo/oauth2/identity` | `ResolvedToken` | `Identity\ResolvedToken` |
 | `@udibo/oauth2/identity` | `TokenFlowRecord` | `Store\TokenFlowRecord` |
-| `@udibo/oauth2/identity` | `TokenFlowService` | Pending |
-| `@udibo/oauth2/identity` | `TokenFlowServiceOptions` | Pending |
+| `@udibo/oauth2/identity` | `TokenFlowService` | `Identity\TokenFlowService` |
+| `@udibo/oauth2/identity` | `TokenFlowServiceOptions` | `Identity\TokenFlowService::__construct` |
 | `@udibo/oauth2/identity` | `TokenFlowStore` | `Store\TokenFlowStoreInterface` |
-| `@udibo/oauth2/identity` | `TokenPurpose` | Pending |
-| `@udibo/oauth2/identity` | `TokenStatus` | Pending |
+| `@udibo/oauth2/identity` | `TokenPurpose` | `Identity\TokenPurpose` |
+| `@udibo/oauth2/identity` | `TokenStatus` | `Identity\ResolvedToken or Identity\TokenRefusal` |
 | `@udibo/oauth2/identity` | `buildResetUrl` | Pending |
 | `@udibo/oauth2/identity` | `buildSignInUrl` | Pending |
 | `@udibo/oauth2/identity` | `buildTokenUrl` | Pending |
@@ -358,9 +358,9 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `buildVerificationUrl` | Pending |
 | `@udibo/oauth2/identity` | `CodeDeliveryHook` | Pending |
 | `@udibo/oauth2/identity` | `CodeDeliveryMessage` | Pending |
-| `@udibo/oauth2/identity` | `DeliveryHook` | Pending |
+| `@udibo/oauth2/identity` | `DeliveryHook` | `Identity\IdentityService::__construct` |
 | `@udibo/oauth2/identity` | `DeliveryHooks` | Pending |
-| `@udibo/oauth2/identity` | `DeliveryMessage` | Pending |
+| `@udibo/oauth2/identity` | `DeliveryMessage` | `Identity\DeliveryMessage` |
 | `@udibo/oauth2/identity` | `createSignInLinkBinding` | Pending |
 | `@udibo/oauth2/identity` | `SIGN_IN_LINK_BINDING_PARAM` | Pending |
 | `@udibo/oauth2/identity` | `SignInLinkBinding` | Pending |
@@ -372,15 +372,15 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `supportsSessionListing` | Pending |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | Pending |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | Pending |
-| `@udibo/oauth2/identity` | `IdentityRateLimiters` | Pending |
+| `@udibo/oauth2/identity` | `IdentityRateLimiters` | `Identity\IdentityRateLimiters` |
 | `@udibo/oauth2/identity` | `IdentityService` | `Identity\IdentityService` |
 | `@udibo/oauth2/identity` | `IdentityServiceOptions` | `Identity\IdentityService::__construct` |
 | `@udibo/oauth2/identity` | `IdentityUser` | `Identity\IdentityUserInterface` |
 | `@udibo/oauth2/identity` | `IdentityUserStore` | `Store\IdentityUserStoreInterface` |
 | `@udibo/oauth2/identity` | `ReplaceCredentialBinding` | `Store\IdentityUserStoreInterface::replaceCredential` |
-| `@udibo/oauth2/identity` | `UnlockAccountResult` | Pending |
-| `@udibo/oauth2/identity` | `VerifyEmailInput` | Pending |
-| `@udibo/oauth2/identity` | `VerifyEmailResult` | Pending |
+| `@udibo/oauth2/identity` | `UnlockAccountResult` | `Identity\AccountUnlocked or Identity\UnlockRefusal` |
+| `@udibo/oauth2/identity` | `VerifyEmailInput` | `Identity\IdentityService::verifyEmail` |
+| `@udibo/oauth2/identity` | `VerifyEmailResult` | `Identity\EmailVerified or Identity\LinkRefusal` |
 | `@udibo/oauth2/identity` | `VerifySignInCodeResult` | Pending |
 | `@udibo/oauth2/identity` | `EmailOtpService` | Pending |
 | `@udibo/oauth2/identity` | `EmailOtpServiceOptions` | Pending |
