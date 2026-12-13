@@ -39,6 +39,14 @@ jobs:
         with:
           name: http-error
           path: csharp/.feed
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
       # NuGet resolves the lowest applicable version without a lock file.
       - run: dotnet restore --force-evaluate
       - run: python3 scripts/release-age.py && python3 scripts/licenses.py
@@ -65,9 +73,14 @@ jobs:
         with:
           name: http-error
           path: csharp/.feed
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 26
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
       - run: dotnet restore --locked-mode
       - run: dotnet format --no-restore --verify-no-changes
       - run: dotnet build -c Release --no-restore

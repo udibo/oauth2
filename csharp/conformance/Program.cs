@@ -74,6 +74,7 @@ internal sealed class ClientControl(HttpClient http) : IDisposable
         finally { serial.Release(); }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308", Justification = "Harness JSON keys use lower-case ASCII HTTP header names.")]
     private async Task<JsonObject> RunAsync(string command, JsonObject body, CancellationToken cancellationToken)
     {
         if (command == "clock")
@@ -128,6 +129,26 @@ internal sealed class ClientControl(HttpClient http) : IDisposable
                     ExtraParameters = body["extra"]?.AsObject().ToDictionary(x => x.Key, x => x.Value!.GetValue<string>(), StringComparer.Ordinal)
                 }, cancellationToken).ConfigureAwait(false);
                 return new() { ["url"] = login.Url.AbsoluteUri };
+            case "request":
+                var method = new HttpMethod(body["method"]!.GetValue<string>());
+                var url = new Uri(body["url"]!.GetValue<string>());
+                HttpRequestMessage Create()
+                {
+                    var message = new HttpRequestMessage(method, url);
+                    if (body["body"] is { } data) message.Content = new StringContent(data is JsonValue ? data.GetValue<string>() : data.ToJsonString());
+                    return message;
+                }
+                using (var reply = await active.SendAsync(Create, cancellationToken).ConfigureAwait(false))
+                {
+                    await reply.Content.LoadIntoBufferAsync(1048576, cancellationToken).ConfigureAwait(false);
+                    var text = await reply.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    JsonNode? value;
+                    try { value = JsonNode.Parse(text); }
+                    catch (JsonException) { value = JsonValue.Create(text); }
+                    var headers = new JsonObject();
+                    foreach (var pair in reply.Headers.Concat(reply.Content.Headers)) headers[pair.Key.ToLowerInvariant()] = string.Join(", ", pair.Value);
+                    return new() { ["status"] = (int)reply.StatusCode, ["body"] = value, ["headers"] = headers };
+                }
             case "revoke":
                 var hint = TokenTypeHint.Parse(body["token_type_hint"]!.GetValue<string>());
                 var credential = hint == TokenTypeHint.RefreshToken ? await refresh.GetAsync(cancellationToken).ConfigureAwait(false) :

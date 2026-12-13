@@ -8,7 +8,10 @@ public sealed partial class DirectClient
 
     /// <summary>Refreshes the current session, retaining an unrotated refresh token. Concurrent callers requesting the same scope
     /// share one exchange. Cancelling a wait does not cancel credential rotation.</summary>
-    public Task<TokenBundle> RefreshAsync(Scope? scope = null, CancellationToken cancellationToken = default)
+    public Task<TokenBundle> RefreshAsync(Scope? scope = null, CancellationToken cancellationToken = default) =>
+        RefreshSessionAsync(scope, null, cancellationToken);
+
+    private Task<TokenBundle> RefreshSessionAsync(Scope? scope, long? expected, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         TaskCompletionSource<TokenBundle> source;
@@ -16,6 +19,7 @@ public sealed partial class DirectClient
         lock (gate)
         {
             current = Volatile.Read(ref version);
+            if (expected.HasValue && current != expected.Value) throw InvalidSession();
             if (refreshing is { } running && running.Version == current && !running.Source.Task.IsCompleted)
             {
                 if (!Equals(scope, running.Scope)) throw new InvalidOperationException("A different refresh scope is already in flight.");
