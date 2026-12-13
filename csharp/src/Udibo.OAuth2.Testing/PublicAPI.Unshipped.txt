@@ -562,3 +562,102 @@ static Udibo.OAuth2.Testing.Contracts.PasskeyContracts.Challenges(System.Func<Sy
 static Udibo.OAuth2.Testing.Contracts.PasskeyContracts.Credentials(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.PasskeyFixture<Udibo.OAuth2.Identity.IPasskeyStore!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.operator !=(Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? left, Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.operator ==(Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? left, Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? right) -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.CredentialId.get -> string?
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.CredentialId.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? other) -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.SignCount.get -> uint?
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.SignCount.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Synced.get -> bool?
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Synced.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.TestPasskeyAuthenticateOptions() -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.UserVerified.get -> bool?
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.UserVerified.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.AuthenticateAsync(System.Text.Json.Nodes.JsonObject! options, Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? overrides = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.Credentials.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Testing.TestPasskeyCredential!>
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.Dispose() -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.RegisterAsync(System.Text.Json.Nodes.JsonObject! options, Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? overrides = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.TestPasskeyAuthenticator(Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions! options) -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions!
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Algorithms.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Identity.PasskeyAlgorithm>
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Algorithms.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.CountSignatures.get -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.CountSignatures.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? other) -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Origin.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Origin.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Synced.get -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Synced.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.TestPasskeyAuthenticatorOptions() -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.UserVerified.get -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.UserVerified.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential
+Udibo.OAuth2.Testing.TestPasskeyCredential.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyCredential!
+Udibo.OAuth2.Testing.TestPasskeyCredential.Algorithm.get -> Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Testing.TestPasskeyCredential.Algorithm.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.CredentialId.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyCredential.CredentialId.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.Deconstruct(out string! CredentialId, out string! RpId, out string! UserHandle, out uint SignCount, out Udibo.OAuth2.Identity.PasskeyAlgorithm Algorithm) -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.Equals(Udibo.OAuth2.Testing.TestPasskeyCredential? other) -> bool
+Udibo.OAuth2.Testing.TestPasskeyCredential.RpId.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyCredential.RpId.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.SignCount.get -> uint
+Udibo.OAuth2.Testing.TestPasskeyCredential.SignCount.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.TestPasskeyCredential(string! CredentialId, string! RpId, string! UserHandle, uint SignCount, Udibo.OAuth2.Identity.PasskeyAlgorithm Algorithm) -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.UserHandle.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyCredential.UserHandle.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Algorithm.get -> Udibo.OAuth2.Identity.PasskeyAlgorithm?
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Algorithm.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.CoseAlgorithm.get -> int?
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.CoseAlgorithm.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? other) -> bool
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Format.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Format.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Statement.get -> System.Collections.Immutable.ImmutableArray<byte>
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Statement.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.TestPasskeyRegisterOptions() -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.CrossOrigin.get -> bool?
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.CrossOrigin.init -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Origin.get -> string?
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Origin.init -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.TestPasskeyResponseOptions() -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.TestPasskeyResponseOptions(Udibo.OAuth2.Testing.TestPasskeyResponseOptions! original) -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.TopOrigin.get -> string?
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.TopOrigin.init -> void
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions!
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.ToString() -> string!
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.ToString() -> string!
+override Udibo.OAuth2.Testing.TestPasskeyCredential.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyCredential.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyCredential.ToString() -> string!
+override Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyRegisterOptions!
+override Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.ToString() -> string!
+override Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyResponseOptions.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyResponseOptions.ToString() -> string!
+override sealed Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? other) -> bool
+override sealed Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? other) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.operator !=(Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? left, Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.operator ==(Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? left, Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.operator !=(Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? left, Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.operator ==(Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? left, Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyCredential.operator !=(Udibo.OAuth2.Testing.TestPasskeyCredential? left, Udibo.OAuth2.Testing.TestPasskeyCredential? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyCredential.operator ==(Udibo.OAuth2.Testing.TestPasskeyCredential? left, Udibo.OAuth2.Testing.TestPasskeyCredential? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.operator !=(Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? left, Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.operator ==(Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? left, Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyResponseOptions.operator !=(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? left, Udibo.OAuth2.Testing.TestPasskeyResponseOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyResponseOptions.operator ==(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? left, Udibo.OAuth2.Testing.TestPasskeyResponseOptions? right) -> bool
+virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyResponseOptions!
+virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.EqualityContract.get -> System.Type!
+virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? other) -> bool
+virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool
