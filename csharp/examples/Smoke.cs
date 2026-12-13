@@ -5,7 +5,7 @@ using Udibo.OAuth2.Testing;
 // Standalone examples run on loopback. CI starts a real server on an ephemeral port.
 internal static class Smoke
 {
-    internal static async Task RunAsync(WebApplication app, string[] args, string path, FakeTenant? tenant = null, Secret? worker = null)
+    internal static async Task RunAsync(WebApplication app, string[] args, string path, FakeTenant? tenant = null, Secret? worker = null, HttpClient? browser = null)
     {
         if (!args.Contains("--smoke", StringComparer.Ordinal))
         {
@@ -25,6 +25,7 @@ internal static class Smoke
             if (tenant == null)
             {
                 first.EnsureSuccessStatusCode();
+                if (browser != null) await SignInAsync(http, browser, ct).ConfigureAwait(false);
                 if (worker != null)
                 {
                     using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials" });
@@ -58,5 +59,44 @@ internal static class Smoke
             }
         }
         finally { await app.StopAsync(CancellationToken.None).ConfigureAwait(false); }
+    }
+
+    private static async Task SignInAsync(HttpClient app, HttpClient browser, CancellationToken ct)
+    {
+        // Model the public HTTPS origin while Kestrel listens on an ephemeral loopback port.
+        var origin = new Uri("https://app.example");
+        var cookies = new CookieContainer();
+        async Task<HttpResponseMessage> VisitAsync(string path)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+            request.Headers.TryAddWithoutValidation("x-csrf", "1");
+            var url = new Uri(origin, path);
+            var cookie = cookies.GetCookieHeader(url);
+            if (cookie.Length != 0) request.Headers.TryAddWithoutValidation("Cookie", cookie);
+            var response = await app.SendAsync(request, ct).ConfigureAwait(false);
+            if (response.Headers.TryGetValues("Set-Cookie", out var values))
+                foreach (var value in values) cookies.SetCookies(url, value);
+            return response;
+        }
+
+        async Task CheckSessionAsync(bool expected)
+        {
+            using var response = await VisitAsync("/auth/session").ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var state = System.Text.Json.JsonElement.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            if (state.GetProperty("isAuthenticated").GetBoolean() != expected)
+                throw new InvalidOperationException("Unexpected browser session state.");
+        }
+
+        await CheckSessionAsync(false).ConfigureAwait(false);
+        using var login = await VisitAsync("/auth/login").ConfigureAwait(false);
+        if (login.StatusCode != HttpStatusCode.Found || login.Headers.Location is not { } destination)
+            throw new InvalidOperationException($"Login returned {login.StatusCode}.");
+        using var approval = await browser.GetAsync(destination, ct).ConfigureAwait(false);
+        if (approval.Headers.Location is not { } callback || callback.GetLeftPart(UriPartial.Path) != "https://app.example/auth/callback")
+            throw new InvalidOperationException($"Provider returned {approval.StatusCode}.");
+        using var result = await VisitAsync(callback.PathAndQuery).ConfigureAwait(false);
+        if (result.StatusCode != HttpStatusCode.Found) throw new InvalidOperationException($"Callback returned {result.StatusCode}.");
+        await CheckSessionAsync(true).ConfigureAwait(false);
     }
 }

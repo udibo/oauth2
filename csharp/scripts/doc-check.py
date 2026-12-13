@@ -69,5 +69,6 @@ if required - runnable:
     raise ValueError(f"Missing runnable examples for {sorted(required - runnable)}")
 if not guide_count:
     raise ValueError("Expected guide and API examples")
+classes.append((root / "examples/GuideAccounts.cs").read_text())
 dest.write_text(preamble + "\n".join(calls + classes) + "\n")
 print(f"Checking {guide_count} guide samples and {xml_count} XML examples across {len(types)} types ({len(runnable)} runnable)")
