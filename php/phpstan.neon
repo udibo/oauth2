@@ -3,4 +3,4 @@ includes:
     - vendor/phpstan/phpstan-deprecation-rules/rules.neon
 parameters:
     level: max
-    paths: [src, tests/MemoryStoreTest.php]
+    paths: [src, tests/MemoryStoreTest.php, tests/ContractAnalysis.php]
