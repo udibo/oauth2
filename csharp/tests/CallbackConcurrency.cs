@@ -1,0 +1,173 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Udibo.OAuth2.Testing;
+using Xunit;
+
+namespace Udibo.OAuth2.Tests;
+
+public sealed class CallbackConcurrency
+{
+    private sealed class Provider : HttpMessageHandler
+    {
+        internal readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Requests;
+        internal string? Identity;
+        internal string? Keys;
+        internal string? Metadata;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Get) return new() { Content = new StringContent(request.RequestUri!.AbsolutePath == "/keys" ? Keys! : Metadata!) };
+            Interlocked.Increment(ref Requests);
+            await Ready.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var body = new JsonObject { ["access_token"] = "at", ["refresh_token"] = "rt", ["token_type"] = "Bearer" };
+            if (Identity != null) body["id_token"] = Identity;
+            return new() { Content = new StringContent(body.ToJsonString()) };
+        }
+    }
+    private static readonly Uri Callback = new("https://rp.example/callback");
+    private static DirectClient Create(HttpClient http, ITokenStorage tokens, IRefreshTokenStorage refresh, bool discover = false, IAuthRequestStorage? pending = null, Uri? redirect = null) => new(new()
+    {
+        Issuer = new("https://issuer.example"),
+        ClientId = "client",
+        RedirectUri = redirect ?? Callback,
+        AuthRequestStorage = pending,
+        TrustedHttpClient = http,
+        TokenStorage = tokens,
+        RefreshTokenStorage = refresh,
+        Clock = new ManualClock(DateTimeOffset.UnixEpoch),
+        Endpoints = discover ? null : new() { Authorization = new("https://issuer.example/auth"), Token = new("https://issuer.example/token"), Jwks = new("https://issuer.example/keys") }
+    });
+
+    [Fact]
+    public async Task CancellingOneCallbackWaitDoesNotConsumeAnotherAsync()
+    {
+        using var handler = new Provider();
+        using var http = new HttpClient(handler, false);
+        var tokens = new MemoryTokenStorage();
+        var refresh = new MemoryRefreshTokenStorage();
+        var client = Create(http, tokens, refresh);
+        var ct = TestContext.Current.CancellationToken;
+        var login = await client.LoginAsync(new() { ReturnTo = "//foreign.example" }, ct);
+        Uri Response(string query) => new(Callback, "?code=code&state=" + login.State + query);
+        foreach (var query in new[] { "&iss=wrong", "&state=again", "&code=again", "&error=invalid_request" })
+            await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.HandleAuthorizationCallbackAsync(Response(query), ct));
+        Assert.Equal(0, handler.Requests);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var first = client.HandleAuthorizationCallbackAsync(Response(""), cancellation.Token);
+        var second = client.HandleAuthorizationCallbackAsync(Response(""), ct);
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        handler.Ready.SetResult();
+        var result = await second.ConfigureAwait(true);
+        Assert.Equal("/", result.ReturnTo);
+        Assert.Same(result.Tokens, await tokens.GetAsync(ct));
+        Assert.Equal("rt", (await refresh.GetAsync(ct))?.Expose());
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.HandleAuthorizationCallbackAsync(Response(""), ct));
+        Assert.Equal(1, handler.Requests);
+    }
+
+    [Fact]
+    public async Task DiscoveredKeyAndPendingStateAcrossAsyncBoundariesAsync()
+    {
+        var key = JsonElement.Parse(Replay.Load("vectors", "jws.json")).GetProperty("keys").GetProperty("es256-a");
+        using var signer = JwsKey.ImportPrivate(new(key.GetRawText()));
+        var publicKey = JsonNode.Parse(key.GetRawText())!.AsObject();
+        publicKey.Remove("d");
+        using var handler = new Provider
+        {
+            Keys = "{\"keys\":[" + publicKey.ToJsonString() + "]}",
+            Metadata = """{"issuer":"https://issuer.example","authorization_endpoint":"https://issuer.example/auth","token_endpoint":"https://issuer.example/token","jwks_uri":"https://issuer.example/keys","id_token_signing_alg_values_supported":["ES256"],"authorization_response_iss_parameter_supported":true}"""
+        };
+        handler.Ready.SetResult();
+        using var http = new HttpClient(handler, false);
+        var tokens = new MemoryTokenStorage();
+        var client = Create(http, tokens, new MemoryRefreshTokenStorage(), true);
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var age in new int?[] { null, -661, 0 })
+        {
+            var login = await client.LoginAsync(new() { Scope = Scope.Parse("openid"), ExtraParameters = new Dictionary<string, string> { { "max_age", "0" } } }, ct);
+            var callback = new Uri(Callback, "?iss=https://issuer.example&code=code&state=" + login.State);
+            var claims = JsonNode.Parse("""{"iss":"https://issuer.example","sub":"subject","aud":"client","iat":0,"exp":120}""")!.AsObject();
+            if (age.HasValue) claims["auth_time"] = age.Value;
+            handler.Identity = signer.Sign(JsonElement.Parse("""{"alg":"ES256"}"""), JsonElement.Parse(claims.ToJsonString())).Expose();
+            if (age == 0)
+            {
+                var result = await client.HandleAuthorizationCallbackAsync(callback, ct);
+                Assert.Equal(handler.Identity, result.Tokens.IdToken?.Expose());
+            }
+            else
+            {
+                await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.HandleAuthorizationCallbackAsync(callback, ct));
+                Assert.Null(await tokens.GetAsync(ct));
+            }
+        }
+    }
+
+    private sealed class FailedRefresh : IRefreshTokenStorage
+    {
+        internal int Clears;
+        public Task ClearAsync(CancellationToken cancellationToken = default) { Clears++; return Task.CompletedTask; }
+        public Task<Secret?> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult<Secret?>(null);
+        public Task SetAsync(Secret value, CancellationToken cancellationToken = default) => throw new IOException("write refused");
+    }
+
+    [Fact]
+    public async Task FailedSecondWriteAndFixedQueryAsync()
+    {
+        using var handler = new Provider();
+        using var http = new HttpClient(handler, false);
+        handler.Ready.SetResult();
+        var storage = new MemoryTokenStorage();
+        var failed = new FailedRefresh();
+        var client = Create(http, storage, failed, redirect: new(Callback, "?lang=en"));
+        var ct = TestContext.Current.CancellationToken;
+        var login = await client.LoginAsync(cancellationToken: ct);
+        Uri Response(string prefix) => new(Callback, "?" + prefix + "code=one&state=" + login.State);
+        foreach (var query in new[] { "", "lang=fr&", "lang=en&lang=en&" })
+            await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.HandleAuthorizationCallbackAsync(Response(query), ct));
+        await Assert.ThrowsAsync<IOException>(() => client.HandleAuthorizationCallbackAsync(Response("lang=en&"), ct));
+        Assert.Null(await storage.GetAsync(ct));
+        Assert.Equal(2, failed.Clears);
+        Assert.Equal("/", DirectClient.SafeReturnTo("/a/..//other.example"));
+        Assert.Equal("/home", DirectClient.SafeReturnTo("/home"));
+    }
+
+    private sealed class DelayedTake : IAuthRequestStorage
+    {
+        private readonly MemoryAuthRequestStorage inner = new(new ManualClock(DateTimeOffset.UnixEpoch));
+        internal readonly TaskCompletionSource Resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int count;
+        public async Task<AuthRequestRecord?> TakeAsync(string state, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref count) == 1) await Resume.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await inner.TakeAsync(state, cancellationToken).ConfigureAwait(false);
+        }
+        public Task SetAsync(string state, AuthRequestRecord value, CancellationToken cancellationToken = default) => inner.SetAsync(state, value, cancellationToken);
+        public Task<AuthRequestRecord?> GetAsync(string state, CancellationToken cancellationToken = default) => inner.GetAsync(state, cancellationToken);
+        public Task ClearAsync(CancellationToken cancellationToken = default) => inner.ClearAsync(cancellationToken);
+        public Task DeleteAsync(string state, CancellationToken cancellationToken = default) => inner.DeleteAsync(state, cancellationToken);
+    }
+
+    [Fact]
+    public async Task OlderReadCannotSupersedeNewSessionAsync()
+    {
+        using var handler = new Provider();
+        using var http = new HttpClient(handler, false);
+        handler.Ready.SetResult();
+        var storage = new MemoryTokenStorage();
+        var delayed = new DelayedTake();
+        var client = Create(http, storage, new MemoryRefreshTokenStorage(), pending: delayed);
+        var ct = TestContext.Current.CancellationToken;
+        async Task<AuthorizationCallbackResult> SignInAsync()
+        {
+            var login = await client.LoginAsync(cancellationToken: ct).ConfigureAwait(true);
+            return await client.HandleAuthorizationCallbackAsync(new(Callback, "?code=c&state=" + login.State), ct).ConfigureAwait(true);
+        }
+        var first = SignInAsync();
+        var second = await SignInAsync();
+        delayed.Resume.SetResult();
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => first);
+        Assert.Same(second.Tokens, await storage.GetAsync(ct));
+        Assert.Equal(1, handler.Requests);
+    }
+}

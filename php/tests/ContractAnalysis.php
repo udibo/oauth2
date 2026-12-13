@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+use Udibo\OAuth2\{ClientInterface, UserInterface};
+use Udibo\OAuth2\Testing\Contract\{TokenReaderContract, DurableTokenStoreContract, ClientServiceContract, UserServiceContract, TokenPolicyContract, TokenGeneratorContract};
+
+/**
+ * Check reusable traits against their declared generic bounds in PHPStan.
+ * @template C of ClientInterface
+ * @template U of UserInterface
+ */
+abstract class ContractAnalysis extends TestCase
+{
+    use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
+    /** @use Udibo\OAuth2\Testing\Contract\DurableCodeExchangeContract<C,U> */
+    use Udibo\OAuth2\Testing\Contract\DurableCodeExchangeContract;
+    /** @use Udibo\OAuth2\Testing\Contract\DurableDeviceCodeExchangeContract<C,U> */
+    use Udibo\OAuth2\Testing\Contract\DurableDeviceCodeExchangeContract;
+    use Udibo\OAuth2\Testing\Contract\LockoutStoreContract;
+    /** @use TokenReaderContract<C,U> */
+    use TokenReaderContract;
+    /** @use DurableTokenStoreContract<C,U> */
+    use DurableTokenStoreContract;
+    /** @use UserServiceContract<U> */
+    use UserServiceContract;
+    /** @use ClientServiceContract<C,U> */
+    use ClientServiceContract;
+    /** @use TokenPolicyContract<C,U> */
+    use TokenPolicyContract;
+    /** @use TokenGeneratorContract<C,U> */
+    use TokenGeneratorContract;
+}

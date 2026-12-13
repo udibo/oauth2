@@ -2246,6 +2246,38 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  php:
+    name: PHP harness (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [worker, sqlite]
+    defaults:
+      run:
+        working-directory: php
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.4'
+          tools: composer:2.11
+          extensions: mbstring, pdo_sqlite, sodium, zip
+          coverage: none
+      - run: bash scripts/http-error.sh && composer install --no-interaction
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
+      - run: python3 scripts/conformance.py ${{ matrix.mode == 'sqlite' && '--sqlite' || '' }}
+
   ruby:
     name: Ruby server, client and TypeScript cross pairings
     runs-on: ubuntu-latest
