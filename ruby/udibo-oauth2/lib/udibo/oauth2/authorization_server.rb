@@ -64,6 +64,7 @@ module Udibo
                      consent: nil, clock: Clock.new, policy: nil, generator: nil, signing_keys: [],
                      access_token_claims: nil,
                      device_code: false, devices: nil, verification_uri: nil, token_exchange: nil,
+                     resource_policy: nil, on_exchange: nil, impersonation: nil, max_actor_depth: 4,
                      extra_grants: {}, claims_supported: nil, acr_values: nil,
                      client_credentials: false, password: false, authorization_code: false, refresh_token: false,
                      require_pkce: true, realm: DEFAULTS.fetch("realm"), claims: nil, dpop: nil, resource_indicators: nil,
@@ -119,6 +120,14 @@ module Udibo
         @access_claims = access_token_claims
         @claims = claims
         @dpop = dpop
+        raise ArgumentError, "choose one resource policy" if resource_indicators && resource_policy
+        raise ArgumentError, "invalid actor depth" unless max_actor_depth.is_a?(Integer) && max_actor_depth.between?(1, 8)
+        raise ArgumentError, "exchange policy required" if !token_exchange && (impersonation || on_exchange)
+
+        @resource_policy = resource_policy
+        @max_actor_depth = max_actor_depth
+        @on_exchange = on_exchange
+        @impersonation = impersonation
         @resources = resource_indicators&.map { |item| item.dup.freeze }&.freeze
         @can_introspect = can_introspect
         @extra_claims = introspection_claims
@@ -361,8 +370,7 @@ module Udibo
           user = device.user
           scope = device.scope
         when EXCHANGE
-          subject, scope, actor = exchange_subject(client, params)
-          user = subject.user
+          return issue_exchange(client, params, jkt, requested_scope)
         when "client_credentials"
           reject!("invalid_client") if method == "none"
           user = @clients.get_user(client)
@@ -387,12 +395,14 @@ module Udibo
           reject!("invalid_grant") unless user
           scope = requested_scope
         end
-        data = { client: client, user: user, scope: accept_scope(client: client, user: user, scope: scope) }
-        source = code || current || subject
+        scope = accept_scope(client: client, user: user, scope: scope)
+        data = { client: client, user: user, scope: scope }
+        source = code || current
         reject!("invalid_grant") if current&.confirmation && current.confirmation&.fetch("jkt") != jkt
         resource = read_resource(params) unless ["password", DEVICE, EXCHANGE].include?(grant)
         reject!("invalid_target") if source && resource && resource != source.resource
-        token = build_token(data, source, grant, jkt, resource || source&.resource, actor || source&.actor)
+        check_resource(client, user, resource, scope, grant) if grant == "client_credentials" || @extra.key?(grant)
+        token = build_token(data, source, grant, jkt, resource || source&.resource, source&.actor)
         response = token_response(token, code&.nonce)
         if code || device
           saved = exchange(client, params, token, code, device)
@@ -416,12 +426,17 @@ module Udibo
       end
 
       def read_resource(params)
-        resources = @resources
-        return unless resources
+        ResourceIndicator.read(params.fetch("resource", [])) if @resources || @resource_policy
+      end
 
-        value = ResourceIndicator.read(params.fetch("resource", []))
-        reject!("invalid_target") if value && !resources.include?(value)
-        value
+      def check_resource(client, user, value, scope, grant)
+        resources = @resources
+        reject!("invalid_target") if resources && value && !resources.include?(value)
+        policy = @resource_policy
+        return unless policy
+
+        decision = policy.call(client: client, user: user, resource: value, scope: scope, grant_type: grant)
+        reject!("invalid_target") unless decision == true
       end
 
       def within_replay_grace?(token, family)
@@ -474,7 +489,7 @@ module Udibo
         expiry = @policy.access_token_expires_at(client: client, user: user, scope: scope)
         if grant == EXCHANGE
           reject!("server_error") unless source.is_a?(Token)
-          expiry = [expiry, source.access_token_expires_at].compact.min
+          expiry = [expiry, source.access_token_expires_at, data[:actor_expiry]].compact.min
           parent = Crypto.sha256(source.access_token.expose)
         end
         context = source&.authentication_context
@@ -492,7 +507,10 @@ module Udibo
         fields = { access_token_expires_at: expiry, authentication_context: context,
                    actor: actor, exchanged_from: parent, resource: resource, confirmation: jkt && { "jkt" => jkt } }
         fields[:code_verifier_hash] = source.challenge if source.is_a?(AuthorizationCode)
-        return Token.new(access_token: access, client: client, user: user, scope: scope, **fields) if actor
+        if actor || grant == EXCHANGE
+          return Token.new(access_token: access, client: client, user: user, scope: scope,
+                           **fields)
+        end
         unless grant != "client_credentials" && @grants.include?("refresh_token") &&
                client.grant_types.include?("refresh_token")
           return Token.new(access_token: access, client: client, user: user, scope: scope,

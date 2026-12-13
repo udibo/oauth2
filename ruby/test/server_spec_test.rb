@@ -28,6 +28,42 @@ class ServerSpecTest < Minitest::Test
                                                       verification_uri: "#{ISSUER}/verify")
   end
 
+  def test_resource_and_exchange_adapter_options
+    policy = ->(**) { :truthy }
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, max_actor_depth: 9) }
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, on_exchange: ->(_) {}) }
+    assert_raises(ArgumentError) do
+      OAuth::AuthorizationServer.new(**@base, resource_policy: policy, resource_indicators: [])
+    end
+    server = OAuth::AuthorizationServer.new(**@base, resource_policy: policy, client_credentials: true)
+    error = assert_raises(OAuth::Error) { server.send(:check_resource, @client, @user, nil, nil, "client_credentials") }
+
+    assert_equal "invalid_target", error.code
+  end
+
+  def test_exchange_observer_and_storage_adapter
+    events = []
+    observer = lambda do |event|
+      events << event
+      raise IOError
+    end
+    grant = "urn:ietf:params:oauth:grant-type:token-exchange"
+    type = "urn:ietf:params:oauth:token-type:access_token"
+    gateway = @client.with(grant_types: [grant])
+    server = OAuth::AuthorizationServer.new(**@base, token_exchange: lambda { |context|
+      context.frozen? && context.fetch(:client) == gateway
+    }, on_exchange: observer)
+    params = { "subject_token_type" => type, "subject_token" => "example" }
+    @tokens.save(OAuth::Token.new(access_token: OAuth::Secret.new("example"), client: @client, user: @user,
+                                  access_token_expires_at: @clock.now + 50))
+
+    server.send(:issue_exchange, gateway, params, nil, nil)
+    assert_raises(OAuth::Error) { server.send(:issue_exchange, gateway, params.merge("subject_token" => "missing"), nil, nil) }
+    assert_equal(%i[issued refused], events.map { |event| event.fetch(:outcome) })
+    assert events.all?(&:frozen?)
+    refute_includes events.first.keys, :subject_token
+  end
+
   def test_login_hook_rejects_ruby_truthiness_and_incomplete_records
     request = OAuth::AuthenticationRequest.new("max_age" => "0")
 
@@ -56,7 +92,7 @@ class ServerSpecTest < Minitest::Test
     assert_raises(OAuth::Error) { @server.send(:verify_code, @client, { "code" => placeholder }) }
     assert_raises(OAuth::Error) { @server.send(:poll_device, @client, { "device_code" => placeholder }) }
     assert_raises(OAuth::Error) { @server.send(:lookup_refresh, @client, { "refresh_token" => placeholder }) }
-    assert_raises(OAuth::Error) { @server.send(:read_subject, placeholder) }
+    assert_raises(OAuth::Error) { @server.send(:read_subject, placeholder, nil) }
     [true, false].each do |revoke|
       @server.send(:inspect_token, @client, "client_secret_basic", { "token" => placeholder }, revoke: revoke)
     end

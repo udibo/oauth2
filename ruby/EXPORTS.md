@@ -166,8 +166,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (device_code slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrant` | `Udibo::OAuth2::AuthorizationServer.new` (token_exchange slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeContext` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeContext` | `Udibo::OAuth2::AuthorizationServer.new` (token_exchange decision and on_exchange observer) |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | `Udibo::OAuth2::AuthorizationServer.new` (token_exchange decision and on_exchange observer) |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (token_exchange slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
@@ -180,8 +180,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | `Udibo::OAuth2::TokenGenerator.new` |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | `Udibo::OAuth2::TokenGenerator#generate_refresh_token` (Request keywords) |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | `Udibo::OAuth2::RefreshTokenStore` |
-| `@udibo/oauth2/server/authorization` | `ResourcePolicy` | Pending |
-| `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | Pending |
+| `@udibo/oauth2/server/authorization` | `ResourcePolicy` | `Udibo::OAuth2::AuthorizationServer.new` (resource_policy keyword callback after scope approval) |
+| `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | `Udibo::OAuth2::AuthorizationServer.new` (resource_policy keyword callback after scope approval) |
 | `@udibo/oauth2/server/authorization` | `ScopeDecision` | `Udibo::OAuth2::scope_decision` (RBS policy result) |
 | `@udibo/oauth2/server/authorization` | `TokenGenerator` | `Udibo::OAuth2::TokenGenerator` |
 | `@udibo/oauth2/server/authorization` | `TokenPolicy` | `Udibo::OAuth2::TokenPolicy` |
