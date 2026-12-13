@@ -20,6 +20,47 @@ public sealed class IssuerKeyCacheCases
     }
 
     [Fact]
+    public async Task VerifyProviderSessionAndClearLocalStorage()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var handler = new Handler();
+        using var http = new HttpClient(handler, false);
+        var key = SigningKey.Generate();
+        handler.Document = "{\"keys\":[" + key.PublicJwk.GetRawText() + "]}";
+        handler.Ready.SetResult();
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var tokens = new MemoryTokenStorage();
+        var refresh = new MemoryRefreshTokenStorage();
+        await tokens.SetAsync(new(new("access"), TokenScheme.Bearer) { IdToken = new("signed") }, ct);
+        await refresh.SetAsync(new("refresh"), ct);
+        var issuer = new Uri("https://issuer.example");
+        var client = new DirectClient(new()
+        {
+            Issuer = issuer,
+            ClientId = "rp",
+            TrustedHttpClient = http,
+            Clock = clock,
+            TokenStorage = tokens,
+            RefreshTokenStorage = refresh,
+            Endpoints = new() { Jwks = new(issuer, "/keys"), EndSession = new(issuer, "/end?existing=1&id_token_hint=old") }
+        });
+        var claims = System.Text.Json.Nodes.JsonNode.Parse("""{"iss":"https://issuer.example","aud":"rp","iat":0,"exp":600,"sid":"session","jti":"unique","events":{"http://schemas.openid.net/event/backchannel-logout":{}}}""")!.AsObject();
+        var jwt = key.Sign(claims, "logout+jwt");
+        var result = await client.VerifyLogoutTokenAsync(jwt, ct);
+        Assert.Null(result.Subject);
+        Assert.Equal("session", result.SessionId?.Expose());
+        Assert.Equal("unique", result.TokenId);
+        Assert.Equal(600 + ProtocolDefaults.IdTokenClockTolerance, result.ExpiresAt.ToUnixTimeSeconds());
+        claims["nonce"] = "unexpected";
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.VerifyLogoutTokenAsync(key.Sign(claims, "JWT"), ct));
+        var redirect = await client.LogoutAsync(new Uri("https://rp.example/done"), ct);
+        Assert.NotNull(redirect);
+        Assert.Contains("existing=1&id_token_hint=signed&post_logout_redirect_uri=", redirect.Expose(), StringComparison.Ordinal);
+        Assert.Null(await refresh.GetAsync(ct));
+        Assert.Null(await tokens.GetAsync(ct));
+    }
+
+    [Fact]
     public async Task CancellationRotationAndFailureBackoffAsync()
     {
         using var handler = new Handler();

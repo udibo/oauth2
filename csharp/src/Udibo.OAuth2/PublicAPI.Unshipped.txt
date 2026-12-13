@@ -1263,3 +1263,12 @@ Udibo.OAuth2.GrantInput.BorrowRequest() -> System.Net.Http.HttpRequestMessage!
 Udibo.OAuth2.GrantInput.Values(string! name) -> System.Collections.Generic.IEnumerable<Udibo.OAuth2.Secret!>!
 Udibo.OAuth2.GrantRequest<TClient, TUser>.Input.get -> Udibo.OAuth2.GrantInput!
 Udibo.OAuth2.GrantRequest<TClient, TUser>.Input.init -> void
+Udibo.OAuth2.DirectClient.LogoutAsync(System.Uri? returnTo = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.DirectClient.VerifyLogoutTokenAsync(Udibo.OAuth2.Secret! logoutToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.LogoutTokenSubject!>!
+Udibo.OAuth2.LogoutTokenSubject
+Udibo.OAuth2.LogoutTokenSubject.ExpiresAt.get -> System.DateTimeOffset
+Udibo.OAuth2.LogoutTokenSubject.SessionId.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.LogoutTokenSubject.Subject.get -> string?
+Udibo.OAuth2.LogoutTokenSubject.TokenId.get -> string!
+Udibo.OAuth2.DirectClientOptions.IdTokenAlgorithms.get -> System.Collections.Generic.IReadOnlyCollection<Udibo.OAuth2.SigningAlgorithm>!
+Udibo.OAuth2.DirectClientOptions.IdTokenAlgorithms.init -> void
