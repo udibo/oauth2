@@ -27,7 +27,10 @@ internal sealed partial class IdentityControl
 
         private IdentityService<Account> CreateService(JsonObject config)
         {
-            Check(Settings(config, "mail"));
+            var mail = Settings(config, "mail");
+            Check(mail, "codes");
+            var codes = Settings(mail, "codes");
+            Check(codes, "digits", "ttl_ms", "max_attempts");
             var legacy = Settings(config, "legacy");
             Check(legacy, "id");
             var limits = Settings(config, "rate_limits");
@@ -49,6 +52,8 @@ internal sealed partial class IdentityControl
             {
                 Users = this,
                 MailLimiter = fallback,
+                Codes = mail.ContainsKey("codes") ? new EmailOtpService(this, clock, (int?)codes["digits"] ?? 6, Duration(codes, "ttl_ms"), (int?)codes["max_attempts"] ?? 5) : null,
+                SendCodeAsync = mail.ContainsKey("codes") ? SendCodeAsync : null,
                 Mail = config.ContainsKey("mail") ? new IdentityMail { Tokens = new(this, clock), SendAsync = DeliverAsync } : null,
                 LegacyVerifiers = config.ContainsKey("legacy") ? [LegacyPasswordVerifier.Pbkdf2(id: (string?)legacy["id"] ?? "pbkdf2")] : [],
                 Passwords = passwords,

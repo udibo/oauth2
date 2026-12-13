@@ -499,3 +499,95 @@ Udibo.OAuth2.Identity.IdentityEvent.Error.get -> string?
 Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.MailLimiters.get -> System.Collections.Immutable.ImmutableDictionary<Udibo.OAuth2.Identity.TokenPurpose, Udibo.OAuth2.Identity.IRateLimiter!>!
 Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.MailLimiters.init -> void
 static Udibo.OAuth2.Identity.DeliveryMessage.BuildTokenUrl(System.Uri! baseUrl, string! path, Udibo.OAuth2.Secret! token, string! parameter = "token", string? binding = null) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.EmailOtpService
+Udibo.OAuth2.Identity.EmailOtpService.EmailOtpService(Udibo.OAuth2.Identity.IOtpStore! store, System.TimeProvider? clock = null, int digits = 6, System.TimeSpan? lifetime = null, int maxAttempts = 5, Udibo.OAuth2.Identity.IRateLimiter? limiter = null, bool logOnly = false) -> void
+Udibo.OAuth2.Identity.EmailOtpService.InvalidateAsync(string! email, Udibo.OAuth2.Identity.TokenPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.EmailOtpService.InvalidateCodeAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.EmailOtpService.RequestAsync(string! email, Udibo.OAuth2.Identity.TokenPurpose purpose, System.Func<Udibo.OAuth2.Secret!, Udibo.OAuth2.Identity.RequestedOtp!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! deliverAsync, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RequestedOtp!>!
+Udibo.OAuth2.Identity.EmailOtpService.VerifyAsync(string! email, Udibo.OAuth2.Identity.TokenPurpose purpose, Udibo.OAuth2.Secret! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.VerifyOtpResult>!
+Udibo.OAuth2.Identity.IOtpStore
+Udibo.OAuth2.Identity.IOtpStore.ConsumeAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.IOtpStore.CreateAsync(Udibo.OAuth2.Identity.OtpRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IOtpStore.FindActiveAsync(string! email, Udibo.OAuth2.Identity.TokenPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.OtpRecord?>!
+Udibo.OAuth2.Identity.IOtpStore.InvalidateAsync(string! email, Udibo.OAuth2.Identity.TokenPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IOtpStore.InvalidateByIdAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IOtpStore.RecordAttemptAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Udibo.OAuth2.Identity.MemoryOtpStore
+Udibo.OAuth2.Identity.MemoryOtpStore.ConsumeAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.MemoryOtpStore.CreateAsync(Udibo.OAuth2.Identity.OtpRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.MemoryOtpStore.FindActiveAsync(string! email, Udibo.OAuth2.Identity.TokenPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.OtpRecord?>!
+Udibo.OAuth2.Identity.MemoryOtpStore.InvalidateAsync(string! email, Udibo.OAuth2.Identity.TokenPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.MemoryOtpStore.InvalidateByIdAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.MemoryOtpStore.MemoryOtpStore() -> void
+Udibo.OAuth2.Identity.MemoryOtpStore.MemoryOtpStore(bool oneActiveCode) -> void
+Udibo.OAuth2.Identity.MemoryOtpStore.RecordAttemptAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Udibo.OAuth2.Identity.OtpRecord
+Udibo.OAuth2.Identity.OtpRecord.<Clone>$() -> Udibo.OAuth2.Identity.OtpRecord!
+Udibo.OAuth2.Identity.OtpRecord.Attempts.get -> int
+Udibo.OAuth2.Identity.OtpRecord.Attempts.init -> void
+Udibo.OAuth2.Identity.OtpRecord.CodeHash.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.OtpRecord.CodeHash.init -> void
+Udibo.OAuth2.Identity.OtpRecord.CreatedAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.OtpRecord.CreatedAt.init -> void
+Udibo.OAuth2.Identity.OtpRecord.Email.get -> string!
+Udibo.OAuth2.Identity.OtpRecord.Email.init -> void
+Udibo.OAuth2.Identity.OtpRecord.Equals(Udibo.OAuth2.Identity.OtpRecord? other) -> bool
+Udibo.OAuth2.Identity.OtpRecord.ExpiresAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.OtpRecord.ExpiresAt.init -> void
+Udibo.OAuth2.Identity.OtpRecord.Id.get -> string!
+Udibo.OAuth2.Identity.OtpRecord.Id.init -> void
+Udibo.OAuth2.Identity.OtpRecord.MaxAttempts.get -> int
+Udibo.OAuth2.Identity.OtpRecord.MaxAttempts.init -> void
+Udibo.OAuth2.Identity.OtpRecord.OtpRecord() -> void
+Udibo.OAuth2.Identity.OtpRecord.Purpose.get -> Udibo.OAuth2.Identity.TokenPurpose
+Udibo.OAuth2.Identity.OtpRecord.Purpose.init -> void
+Udibo.OAuth2.Identity.RequestedOtp
+Udibo.OAuth2.Identity.RequestedOtp.<Clone>$() -> Udibo.OAuth2.Identity.RequestedOtp!
+Udibo.OAuth2.Identity.RequestedOtp.Deconstruct(out string! Id, out System.DateTimeOffset ExpiresAt) -> void
+Udibo.OAuth2.Identity.RequestedOtp.Equals(Udibo.OAuth2.Identity.RequestedOtp? other) -> bool
+Udibo.OAuth2.Identity.RequestedOtp.ExpiresAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.RequestedOtp.ExpiresAt.init -> void
+Udibo.OAuth2.Identity.RequestedOtp.Id.get -> string!
+Udibo.OAuth2.Identity.RequestedOtp.Id.init -> void
+Udibo.OAuth2.Identity.RequestedOtp.RequestedOtp(string! Id, System.DateTimeOffset ExpiresAt) -> void
+Udibo.OAuth2.Identity.VerifyOtpResult
+Udibo.OAuth2.Identity.VerifyOtpResult.Expired = 1 -> Udibo.OAuth2.Identity.VerifyOtpResult
+Udibo.OAuth2.Identity.VerifyOtpResult.Invalid = 0 -> Udibo.OAuth2.Identity.VerifyOtpResult
+Udibo.OAuth2.Identity.VerifyOtpResult.Locked = 2 -> Udibo.OAuth2.Identity.VerifyOtpResult
+Udibo.OAuth2.Identity.VerifyOtpResult.Success = 3 -> Udibo.OAuth2.Identity.VerifyOtpResult
+override Udibo.OAuth2.Identity.OtpRecord.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.OtpRecord.GetHashCode() -> int
+override Udibo.OAuth2.Identity.OtpRecord.ToString() -> string!
+override Udibo.OAuth2.Identity.RequestedOtp.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.RequestedOtp.GetHashCode() -> int
+override Udibo.OAuth2.Identity.RequestedOtp.ToString() -> string!
+static Udibo.OAuth2.Identity.OtpRecord.operator !=(Udibo.OAuth2.Identity.OtpRecord? left, Udibo.OAuth2.Identity.OtpRecord? right) -> bool
+static Udibo.OAuth2.Identity.OtpRecord.operator ==(Udibo.OAuth2.Identity.OtpRecord? left, Udibo.OAuth2.Identity.OtpRecord? right) -> bool
+static Udibo.OAuth2.Identity.RequestedOtp.operator !=(Udibo.OAuth2.Identity.RequestedOtp? left, Udibo.OAuth2.Identity.RequestedOtp? right) -> bool
+static Udibo.OAuth2.Identity.RequestedOtp.operator ==(Udibo.OAuth2.Identity.RequestedOtp? left, Udibo.OAuth2.Identity.RequestedOtp? right) -> bool
+Udibo.OAuth2.Identity.CodeDeliveryMessage
+Udibo.OAuth2.Identity.CodeDeliveryMessage.<Clone>$() -> Udibo.OAuth2.Identity.CodeDeliveryMessage!
+Udibo.OAuth2.Identity.CodeDeliveryMessage.Code.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.CodeDeliveryMessage.Code.init -> void
+Udibo.OAuth2.Identity.CodeDeliveryMessage.CodeDeliveryMessage(string! To, string! Subject, Udibo.OAuth2.Secret! Code, System.DateTimeOffset ExpiresAt) -> void
+Udibo.OAuth2.Identity.CodeDeliveryMessage.Deconstruct(out string! To, out string! Subject, out Udibo.OAuth2.Secret! Code, out System.DateTimeOffset ExpiresAt) -> void
+Udibo.OAuth2.Identity.CodeDeliveryMessage.Equals(Udibo.OAuth2.Identity.CodeDeliveryMessage? other) -> bool
+Udibo.OAuth2.Identity.CodeDeliveryMessage.ExpiresAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.CodeDeliveryMessage.ExpiresAt.init -> void
+Udibo.OAuth2.Identity.CodeDeliveryMessage.Subject.get -> string!
+Udibo.OAuth2.Identity.CodeDeliveryMessage.Subject.init -> void
+Udibo.OAuth2.Identity.CodeDeliveryMessage.To.get -> string!
+Udibo.OAuth2.Identity.CodeDeliveryMessage.To.init -> void
+Udibo.OAuth2.Identity.IdentityService<TUser>.RequestSignInCodeAsync(string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IdentityService<TUser>.VerifySignInCodeAsync(string! email, Udibo.OAuth2.Secret! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string?>!
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Codes.get -> Udibo.OAuth2.Identity.EmailOtpService?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Codes.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.SendCodeAsync.get -> System.Func<Udibo.OAuth2.Identity.CodeDeliveryMessage!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.SendCodeAsync.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.SignInCodeLimiter.get -> Udibo.OAuth2.Identity.IRateLimiter?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.SignInCodeLimiter.init -> void
+override Udibo.OAuth2.Identity.CodeDeliveryMessage.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.CodeDeliveryMessage.GetHashCode() -> int
+override Udibo.OAuth2.Identity.CodeDeliveryMessage.ToString() -> string!
+static Udibo.OAuth2.Identity.CodeDeliveryMessage.operator !=(Udibo.OAuth2.Identity.CodeDeliveryMessage? left, Udibo.OAuth2.Identity.CodeDeliveryMessage? right) -> bool
+static Udibo.OAuth2.Identity.CodeDeliveryMessage.operator ==(Udibo.OAuth2.Identity.CodeDeliveryMessage? left, Udibo.OAuth2.Identity.CodeDeliveryMessage? right) -> bool

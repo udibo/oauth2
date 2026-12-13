@@ -48,6 +48,13 @@ independent = {
 expected = {(key, None) for key in tags if key != "discovery-cache/loads-not-coalesced-overlapping-callers"}
 expected.update((key, " independent") for key in independent)
 for key in tags:
+    if key.startswith("otp-store/"):
+        expected.remove((key, None))
+        if not key.endswith(("/store-keeping-code-per-pair", "/replaces-pairs-active-code")):
+            expected.add((key, " multiple"))
+        if not key.endswith(("/returns-greatest-createdat-not-last", "/leaves-code-newer-than-claimed",
+                             "/retires-nothing-claim-fails", "/deactivates-only-named-record")):
+            expected.add((key, " single"))
     if key.startswith("auth-request-storage/"):
         expected.remove((key, None))
         if not key.endswith("/clears-every-record"):

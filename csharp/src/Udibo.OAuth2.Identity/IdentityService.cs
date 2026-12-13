@@ -121,6 +121,8 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
         if (options.LegacyVerifiers.IsDefault || (!options.LegacyVerifiers.IsEmpty && options.Users is not ILegacyCredentialStore) ||
             options.LegacyVerifiers.Any(v => v is null || string.IsNullOrWhiteSpace(v.Id)))
             throw new ArgumentException("Configure named legacy verifiers with an ILegacyCredentialStore.", nameof(options));
+        if (options.Codes?.HasLimiter == true) throw new ArgumentException("Configure SignInCodeLimiter on the identity service and omit the standalone email code limiter.", nameof(options));
+        if ((options.Codes is null) != (options.SendCodeAsync is null)) throw new ArgumentException("Set Codes and SendCodeAsync together.", nameof(options));
         this.options = options;
         mailLimiter = options.MailLimiter ?? new DefaultRateLimiter(new MemoryRateLimitStore(), options.Clock);
         options.Mail?.Validate();
