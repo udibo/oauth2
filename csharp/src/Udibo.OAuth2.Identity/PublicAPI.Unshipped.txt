@@ -855,3 +855,171 @@ static Udibo.OAuth2.Identity.CaptchaVerifyContext.operator ==(Udibo.OAuth2.Ident
 static Udibo.OAuth2.Identity.CaptchaVerifyResult.operator !=(Udibo.OAuth2.Identity.CaptchaVerifyResult? left, Udibo.OAuth2.Identity.CaptchaVerifyResult? right) -> bool
 static Udibo.OAuth2.Identity.CaptchaVerifyResult.operator ==(Udibo.OAuth2.Identity.CaptchaVerifyResult? left, Udibo.OAuth2.Identity.CaptchaVerifyResult? right) -> bool
 virtual Udibo.OAuth2.Identity.CaptchaProvider.Invoke(Udibo.OAuth2.Secret! token, Udibo.OAuth2.Identity.CaptchaVerifyContext? context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.CaptchaVerifyResult!>!
+Udibo.OAuth2.Identity.ExternalAuthErrorCode
+Udibo.OAuth2.Identity.ExternalAuthErrorCode.Configuration = 0 -> Udibo.OAuth2.Identity.ExternalAuthErrorCode
+Udibo.OAuth2.Identity.ExternalAuthErrorCode.InvalidCallback = 2 -> Udibo.OAuth2.Identity.ExternalAuthErrorCode
+Udibo.OAuth2.Identity.ExternalAuthErrorCode.NonceMismatch = 5 -> Udibo.OAuth2.Identity.ExternalAuthErrorCode
+Udibo.OAuth2.Identity.ExternalAuthErrorCode.ProviderError = 1 -> Udibo.OAuth2.Identity.ExternalAuthErrorCode
+Udibo.OAuth2.Identity.ExternalAuthErrorCode.StateMismatch = 3 -> Udibo.OAuth2.Identity.ExternalAuthErrorCode
+Udibo.OAuth2.Identity.ExternalAuthErrorCode.TransientExpired = 4 -> Udibo.OAuth2.Identity.ExternalAuthErrorCode
+Udibo.OAuth2.Identity.ExternalAuthException
+Udibo.OAuth2.Identity.ExternalAuthException.Code.get -> Udibo.OAuth2.Identity.ExternalAuthErrorCode
+Udibo.OAuth2.Identity.ExternalAuthException.ExternalAuthException(string! provider, Udibo.OAuth2.Identity.ExternalAuthErrorCode code) -> void
+Udibo.OAuth2.Identity.ExternalAuthException.Provider.get -> string!
+Udibo.OAuth2.Identity.ExternalAuthFlow
+Udibo.OAuth2.Identity.ExternalAuthFlow.ExternalAuthFlow(Udibo.OAuth2.Identity.IExternalProvider! provider, System.TimeProvider? clock = null, System.TimeSpan? maxTransientAge = null) -> void
+Udibo.OAuth2.Identity.ExternalAuthFlow.FinishAsync(Udibo.OAuth2.Identity.ExternalAuthTransient! transient, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! parameters, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.ExternalProfile!>!
+Udibo.OAuth2.Identity.ExternalAuthFlow.Provider.get -> Udibo.OAuth2.Identity.IExternalProvider!
+Udibo.OAuth2.Identity.ExternalAuthFlow.StartAsync(string! redirectUri, Udibo.OAuth2.Scope? scopes = null, string? prompt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.ExternalAuthStartResult!>!
+Udibo.OAuth2.Identity.ExternalAuthStartResult
+Udibo.OAuth2.Identity.ExternalAuthStartResult.<Clone>$() -> Udibo.OAuth2.Identity.ExternalAuthStartResult!
+Udibo.OAuth2.Identity.ExternalAuthStartResult.Deconstruct(out Udibo.OAuth2.Secret! Url, out Udibo.OAuth2.Identity.ExternalAuthTransient! Transient) -> void
+Udibo.OAuth2.Identity.ExternalAuthStartResult.Equals(Udibo.OAuth2.Identity.ExternalAuthStartResult? other) -> bool
+Udibo.OAuth2.Identity.ExternalAuthStartResult.ExternalAuthStartResult(Udibo.OAuth2.Secret! Url, Udibo.OAuth2.Identity.ExternalAuthTransient! Transient) -> void
+Udibo.OAuth2.Identity.ExternalAuthStartResult.Transient.get -> Udibo.OAuth2.Identity.ExternalAuthTransient!
+Udibo.OAuth2.Identity.ExternalAuthStartResult.Transient.init -> void
+Udibo.OAuth2.Identity.ExternalAuthStartResult.Url.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.ExternalAuthStartResult.Url.init -> void
+Udibo.OAuth2.Identity.ExternalAuthTransient
+Udibo.OAuth2.Identity.ExternalAuthTransient.<Clone>$() -> Udibo.OAuth2.Identity.ExternalAuthTransient!
+Udibo.OAuth2.Identity.ExternalAuthTransient.CodeVerifier.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Identity.ExternalAuthTransient.CodeVerifier.init -> void
+Udibo.OAuth2.Identity.ExternalAuthTransient.CreatedAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.ExternalAuthTransient.CreatedAt.init -> void
+Udibo.OAuth2.Identity.ExternalAuthTransient.Equals(Udibo.OAuth2.Identity.ExternalAuthTransient? other) -> bool
+Udibo.OAuth2.Identity.ExternalAuthTransient.ExternalAuthTransient() -> void
+Udibo.OAuth2.Identity.ExternalAuthTransient.Nonce.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Identity.ExternalAuthTransient.Nonce.init -> void
+Udibo.OAuth2.Identity.ExternalAuthTransient.Provider.get -> string!
+Udibo.OAuth2.Identity.ExternalAuthTransient.Provider.init -> void
+Udibo.OAuth2.Identity.ExternalAuthTransient.RedirectUri.get -> string!
+Udibo.OAuth2.Identity.ExternalAuthTransient.RedirectUri.init -> void
+Udibo.OAuth2.Identity.ExternalAuthTransient.State.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.ExternalAuthTransient.State.init -> void
+Udibo.OAuth2.Identity.ExternalAuthTransient.ToStored() -> Udibo.OAuth2.Identity.StoredExternalAuthTransient!
+Udibo.OAuth2.Identity.ExternalProfile
+Udibo.OAuth2.Identity.ExternalProfile.<Clone>$() -> Udibo.OAuth2.Identity.ExternalProfile!
+Udibo.OAuth2.Identity.ExternalProfile.Email.get -> string?
+Udibo.OAuth2.Identity.ExternalProfile.Email.init -> void
+Udibo.OAuth2.Identity.ExternalProfile.EmailVerified.get -> bool
+Udibo.OAuth2.Identity.ExternalProfile.EmailVerified.init -> void
+Udibo.OAuth2.Identity.ExternalProfile.Equals(Udibo.OAuth2.Identity.ExternalProfile? other) -> bool
+Udibo.OAuth2.Identity.ExternalProfile.ExternalProfile() -> void
+Udibo.OAuth2.Identity.ExternalProfile.FamilyName.get -> string?
+Udibo.OAuth2.Identity.ExternalProfile.FamilyName.init -> void
+Udibo.OAuth2.Identity.ExternalProfile.GivenName.get -> string?
+Udibo.OAuth2.Identity.ExternalProfile.GivenName.init -> void
+Udibo.OAuth2.Identity.ExternalProfile.Name.get -> string?
+Udibo.OAuth2.Identity.ExternalProfile.Name.init -> void
+Udibo.OAuth2.Identity.ExternalProfile.Picture.get -> string?
+Udibo.OAuth2.Identity.ExternalProfile.Picture.init -> void
+Udibo.OAuth2.Identity.ExternalProfile.Provider.get -> string!
+Udibo.OAuth2.Identity.ExternalProfile.Provider.init -> void
+Udibo.OAuth2.Identity.ExternalProfile.Raw.get -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.Identity.ExternalProfile.Raw.init -> void
+Udibo.OAuth2.Identity.ExternalProfile.Subject.get -> string!
+Udibo.OAuth2.Identity.ExternalProfile.Subject.init -> void
+Udibo.OAuth2.Identity.IExternalProvider
+Udibo.OAuth2.Identity.IExternalProvider.BuildAuthorizationUrlAsync(Udibo.OAuth2.Identity.ExternalAuthTransient! transient, Udibo.OAuth2.Scope! scopes, string? prompt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Identity.IExternalProvider.DefaultScopes.get -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Identity.IExternalProvider.DisplayName.get -> string!
+Udibo.OAuth2.Identity.IExternalProvider.FetchProfileAsync(Udibo.OAuth2.Identity.ExternalAuthTransient! transient, Udibo.OAuth2.Secret! code, string? issuer = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.ExternalProfile!>!
+Udibo.OAuth2.Identity.IExternalProvider.Id.get -> string!
+Udibo.OAuth2.Identity.IExternalProvider.UsesNonce.get -> bool
+Udibo.OAuth2.Identity.IExternalProvider.UsesPkce.get -> bool
+Udibo.OAuth2.Identity.OAuth2ProfileMapper
+Udibo.OAuth2.Identity.OAuth2ProfileMapping
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.<Clone>$() -> Udibo.OAuth2.Identity.OAuth2ProfileMapping!
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Email.get -> string?
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Email.init -> void
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.EmailVerified.get -> bool
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.EmailVerified.init -> void
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Equals(Udibo.OAuth2.Identity.OAuth2ProfileMapping? other) -> bool
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.FamilyName.get -> string?
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.FamilyName.init -> void
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.GivenName.get -> string?
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.GivenName.init -> void
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Name.get -> string?
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Name.init -> void
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.OAuth2ProfileMapping() -> void
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Picture.get -> string?
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Picture.init -> void
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Subject.get -> string!
+Udibo.OAuth2.Identity.OAuth2ProfileMapping.Subject.init -> void
+Udibo.OAuth2.Identity.OAuth2Provider
+Udibo.OAuth2.Identity.OAuth2Provider.BuildAuthorizationUrlAsync(Udibo.OAuth2.Identity.ExternalAuthTransient! transient, Udibo.OAuth2.Scope! scopes, string? prompt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Identity.OAuth2Provider.DefaultScopes.get -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Identity.OAuth2Provider.DisplayName.get -> string!
+Udibo.OAuth2.Identity.OAuth2Provider.FetchProfileAsync(Udibo.OAuth2.Identity.ExternalAuthTransient! transient, Udibo.OAuth2.Secret! code, string? issuer = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.ExternalProfile!>!
+Udibo.OAuth2.Identity.OAuth2Provider.Id.get -> string!
+Udibo.OAuth2.Identity.OAuth2Provider.OAuth2Provider(System.Net.Http.HttpClient! httpClient, Udibo.OAuth2.Identity.OAuth2ProviderOptions! options) -> void
+Udibo.OAuth2.Identity.OAuth2Provider.OAuth2Provider(Udibo.OAuth2.Identity.OAuth2ProviderOptions! options) -> void
+Udibo.OAuth2.Identity.OAuth2Provider.UsesNonce.get -> bool
+Udibo.OAuth2.Identity.OAuth2Provider.UsesPkce.get -> bool
+Udibo.OAuth2.Identity.OAuth2ProviderOptions
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.<Clone>$() -> Udibo.OAuth2.Identity.OAuth2ProviderOptions!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthorizationEndpoint.get -> string!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthorizationEndpoint.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthorizationParameters.get -> System.Collections.Immutable.ImmutableDictionary<string!, string!>!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthorizationParameters.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.ClientId.get -> string!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.ClientId.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.ClientSecret.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.ClientSecret.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.Clock.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.DefaultScopes.get -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.DefaultScopes.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.DisplayName.get -> string!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.DisplayName.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.Equals(Udibo.OAuth2.Identity.OAuth2ProviderOptions? other) -> bool
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.Id.get -> string!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.Id.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.Issuer.get -> string?
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.Issuer.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.MapProfile.get -> Udibo.OAuth2.Identity.OAuth2ProfileMapper!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.MapProfile.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.OAuth2ProviderOptions() -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.RequireIssuer.get -> bool
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.RequireIssuer.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.ScopeSeparator.get -> string!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.ScopeSeparator.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.TokenEndpoint.get -> string!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.TokenEndpoint.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.UserInfoEndpoint.get -> string?
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.UserInfoEndpoint.init -> void
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.UsesPkce.get -> bool
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.UsesPkce.init -> void
+Udibo.OAuth2.Identity.OAuth2TokenResult
+Udibo.OAuth2.Identity.OAuth2TokenResult.AccessToken.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.OAuth2TokenResult.Expose() -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.Identity.StoredExternalAuthTransient
+Udibo.OAuth2.Identity.StoredExternalAuthTransient.Restore() -> Udibo.OAuth2.Identity.ExternalAuthTransient!
+Udibo.OAuth2.Identity.StoredExternalAuthTransient.ToJson() -> System.Text.Json.Nodes.JsonObject!
+override Udibo.OAuth2.Identity.ExternalAuthStartResult.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.ExternalAuthStartResult.GetHashCode() -> int
+override Udibo.OAuth2.Identity.ExternalAuthStartResult.ToString() -> string!
+override Udibo.OAuth2.Identity.ExternalAuthTransient.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.ExternalAuthTransient.GetHashCode() -> int
+override Udibo.OAuth2.Identity.ExternalAuthTransient.ToString() -> string!
+override Udibo.OAuth2.Identity.ExternalProfile.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.ExternalProfile.GetHashCode() -> int
+override Udibo.OAuth2.Identity.ExternalProfile.ToString() -> string!
+override Udibo.OAuth2.Identity.OAuth2ProfileMapping.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.OAuth2ProfileMapping.GetHashCode() -> int
+override Udibo.OAuth2.Identity.OAuth2ProfileMapping.ToString() -> string!
+override Udibo.OAuth2.Identity.OAuth2ProviderOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.OAuth2ProviderOptions.GetHashCode() -> int
+override Udibo.OAuth2.Identity.OAuth2ProviderOptions.ToString() -> string!
+static Udibo.OAuth2.Identity.ExternalAuthStartResult.operator !=(Udibo.OAuth2.Identity.ExternalAuthStartResult? left, Udibo.OAuth2.Identity.ExternalAuthStartResult? right) -> bool
+static Udibo.OAuth2.Identity.ExternalAuthStartResult.operator ==(Udibo.OAuth2.Identity.ExternalAuthStartResult? left, Udibo.OAuth2.Identity.ExternalAuthStartResult? right) -> bool
+static Udibo.OAuth2.Identity.ExternalAuthTransient.operator !=(Udibo.OAuth2.Identity.ExternalAuthTransient? left, Udibo.OAuth2.Identity.ExternalAuthTransient? right) -> bool
+static Udibo.OAuth2.Identity.ExternalAuthTransient.operator ==(Udibo.OAuth2.Identity.ExternalAuthTransient? left, Udibo.OAuth2.Identity.ExternalAuthTransient? right) -> bool
+static Udibo.OAuth2.Identity.ExternalProfile.operator !=(Udibo.OAuth2.Identity.ExternalProfile? left, Udibo.OAuth2.Identity.ExternalProfile? right) -> bool
+static Udibo.OAuth2.Identity.ExternalProfile.operator ==(Udibo.OAuth2.Identity.ExternalProfile? left, Udibo.OAuth2.Identity.ExternalProfile? right) -> bool
+static Udibo.OAuth2.Identity.OAuth2ProfileMapping.operator !=(Udibo.OAuth2.Identity.OAuth2ProfileMapping? left, Udibo.OAuth2.Identity.OAuth2ProfileMapping? right) -> bool
+static Udibo.OAuth2.Identity.OAuth2ProfileMapping.operator ==(Udibo.OAuth2.Identity.OAuth2ProfileMapping? left, Udibo.OAuth2.Identity.OAuth2ProfileMapping? right) -> bool
+static Udibo.OAuth2.Identity.OAuth2ProviderOptions.operator !=(Udibo.OAuth2.Identity.OAuth2ProviderOptions? left, Udibo.OAuth2.Identity.OAuth2ProviderOptions? right) -> bool
+static Udibo.OAuth2.Identity.OAuth2ProviderOptions.operator ==(Udibo.OAuth2.Identity.OAuth2ProviderOptions? left, Udibo.OAuth2.Identity.OAuth2ProviderOptions? right) -> bool
+static Udibo.OAuth2.Identity.StoredExternalAuthTransient.FromJson(System.Text.Json.Nodes.JsonObject! document) -> Udibo.OAuth2.Identity.StoredExternalAuthTransient!
+virtual Udibo.OAuth2.Identity.OAuth2ProfileMapper.Invoke(System.Text.Json.Nodes.JsonObject! profile, Udibo.OAuth2.Identity.OAuth2TokenResult! tokens) -> Udibo.OAuth2.Identity.OAuth2ProfileMapping!
