@@ -10,6 +10,26 @@ public sealed class DiscoveryCases
 {
     public static IEnumerable<TheoryDataRow<ContractCase>> Fixtures()
     {
+        foreach (bool shared in new[] { false, true })
+        {
+            foreach (var test in AuthRequestContracts.Cases(_ =>
+            {
+                var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(1700000000));
+                var store = new MemoryAuthRequestStorage(clock, shared: shared);
+                return Task.FromResult(new AuthRequestFixture(new(store), ct => Task.FromResult(new AuthRequestHandle(store.OpenHandle())), clock));
+            }, shared)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (shared ? " shared" : " private"));
+        }
+        foreach (var single in new[] { false, true }) foreach (var test in OtpContracts.Cases(_ => Task.FromResult(new OtpFixture(new Identity.MemoryOtpStore(single), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))), single)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (single ? " single" : " multiple"));
+        foreach (var test in TokenFlowContracts.Cases(_ => Task.FromResult(new TokenFlowFixture(new Identity.MemoryTokenFlowStore(), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+        foreach (var test in IdentitySessionContracts.Revocation(AccountSessions.CreateAsync).Concat(IdentitySessionContracts.Listing(AccountSessions.CreateAsync))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+        foreach (var test in IdentityControl.AccountCases()) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+        foreach (var test in RateLimitContracts.Cases(_ => Task.FromResult(new RateLimitFixture(new Identity.MemoryRateLimitStore(), new ManualClock(DateTimeOffset.UnixEpoch)) { Tolerance = TimeSpan.Zero }))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+        foreach (var test in LockoutContracts.Cases(_ => { var clock = new ManualClock(DateTimeOffset.UnixEpoch); return Task.FromResult(new LockoutFixture(new Identity.MemoryLockoutStore(clock), clock)); })) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+        foreach (var test in DpopReplayContracts.Cases(_ =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            return Task.FromResult(new DpopReplayFixture(new MemoryDpopReplayStore(clock), clock));
+        })) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in AccountCases.Cases()) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in DiscoveryCacheContracts.Cases(() => new MemoryDiscoveryCache()))
             yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
@@ -23,6 +43,7 @@ public sealed class DiscoveryCases
     {
         ArgumentNullException.ThrowIfNull(test);
         Assert.Equal(test.Id, test.ToString());
+        if (test.SkipReason is { } reason) Assert.Skip(reason);
         await test.RunAsync(TestContext.Current.CancellationToken);
     }
 
@@ -40,15 +61,20 @@ public sealed class DiscoveryCases
         var expected = Directory.GetFiles(directory, "*.yaml")
             .SelectMany(file => ((YamlSequenceNode)Read(file)["cases"]).Children)
             .ToDictionary(row => row["id"].ToString(), row => row["rule"].ToString(), StringComparer.Ordinal);
-        var pending = (YamlSequenceNode)Read(Path.Combine(directory, "untested", "csharp.yaml"))["ids"];
+        var ledger = Read(Path.Combine(directory, "untested", "csharp.yaml"));
+        var pending = (YamlSequenceNode)ledger["ids"];
+        var profiles = ((YamlSequenceNode)ledger["inapplicable"]).Children.ToDictionary(row => row["id"].ToString(), row => row["reason"].ToString(), StringComparer.Ordinal);
         foreach (var item in pending.Children) Assert.True(expected.Remove(item.ToString()), item.ToString());
         var actual = Fixtures().Select(row => row.Data).DistinctBy(test => test.Id);
         foreach (var test in actual)
         {
             Assert.True(expected.Remove(test.Id, out var rule), test.Id);
             Assert.Equal(rule, test.Rule);
+            profiles.Remove(test.Id, out var reason);
+            Assert.Equal(reason, test.SkipReason);
         }
         Assert.Empty(expected);
+        Assert.Empty(profiles);
     }
 
     private sealed class IndependentCache : IDiscoveryCache
