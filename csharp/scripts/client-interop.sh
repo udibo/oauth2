@@ -9,6 +9,7 @@ client_pid=$!
 (cd ../typescript && exec node conformance/harness.ts) >"$reports/typescript.log" 2>&1 &
 server_pid=$!
 cleanup() {
+  if [[ -n "${resource_pid:-}" ]]; then kill -TERM "$resource_pid" 2>/dev/null || true; wait "$resource_pid" || true; fi
   kill -TERM "$client_pid" "$server_pid" 2>/dev/null || true
   wait "$client_pid" || true
   wait "$server_pid" || true
@@ -21,6 +22,16 @@ for _ in {1..150}; do
     cd ../conformance/runner
     node src/cli.ts --lang csharp --client-target "$client" --junit "$reports/client.xml"
     node src/cli.ts --lang csharp --client-target "$client" --target "$server" --junit "$reports/cross.xml"
+    cd ../../csharp
+    dotnet conformance/bin/Release/net10.0/Udibo.OAuth2.Conformance.dll --resource-issuer "$server" >"$reports/resource.log" 2>&1 &
+    resource_pid=$!
+    for _ in {1..150}; do
+      resource=$(sed -n "s/^Listening on //p" "$reports/resource.log")
+      if [[ -n "$resource" ]]; then break; fi
+      sleep 0.2
+    done
+    if [[ -z "$resource" ]]; then cat "$reports/resource.log"; exit 1; fi
+    node scripts/resource-interop.ts "$server" "$resource"
     exit 0
   fi
   sleep 0.2
