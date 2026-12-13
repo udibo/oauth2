@@ -216,6 +216,14 @@ final readonly class ServerServices
         return [...$grants,...array_map('strval', array_keys($this->extensions))];
     }
 
+    /** Resolve refresh permission for the named grant using the server clock. */
+    public function grantSettings(GrantType|ExtensionGrant $grant): GrantSettings
+    {
+        $refresh = $this->refreshToken;
+        $allowed = $refresh !== null && ($grant === GrantType::RefreshToken || in_array($grant, $refresh->issueFor, true));
+        return new GrantSettings($allowed, $this->clock);
+    }
+
     /** Whether this server accepts RFC 8707 indicators on grants supporting them. */
     public function resourceIndicatorsEnabled(): bool
     {

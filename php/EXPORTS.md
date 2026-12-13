@@ -114,15 +114,15 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `generateToken` | `TokenGeneratorInterface` |
 | `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | `AccessTokenRequest or RefreshTokenRequest` |
 | `@udibo/oauth2/server/authorization` | `Grant` | `Server\ExtensionGrantInterface` |
-| `@udibo/oauth2/server/authorization` | `GrantOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | Pending |
-| `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | Pending |
+| `@udibo/oauth2/server/authorization` | `GrantOptions` | `Server\GrantSettings::__construct or Server\ServerServices::clock or Server\RefreshTokenGrant::issueFor` |
+| `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | Typed store and service interfaces express the required methods. |
+| `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | ServerServices validates the atomic store interfaces at construction. PHP needs no runtime method table. |
 | `@udibo/oauth2/server/authorization` | `GrantServices` | `Server\ServerServices` |
-| `@udibo/oauth2/server/authorization` | `GrantSettings` | Pending |
-| `@udibo/oauth2/server/authorization` | `grantSettings` | Pending |
+| `@udibo/oauth2/server/authorization` | `GrantSettings` | `Server\GrantSettings` |
+| `@udibo/oauth2/server/authorization` | `grantSettings` | `Server\ServerServices::grantSettings` |
 | `@udibo/oauth2/server/authorization` | `parseScope` | `Scope::__construct` |
 | `@udibo/oauth2/server/authorization` | `saveIssuedToken` | `Store\TokenStoreInterface::save` |
-| `@udibo/oauth2/server/authorization` | `TokenRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenRequest` | The PSR-15 server handles the request and prepares the response before commit. ExtensionGrantInterface::authorize receives the authenticated client, ordered form pairs without client_secret and the scope. |
 | `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | `TokenConfirmation` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | `Server\AuthorizationCodeGrant` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | `Server\AuthorizationCodeGrant::__construct` |

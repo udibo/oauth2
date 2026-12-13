@@ -638,8 +638,9 @@ final readonly class Exchange
             $scope = $this->accepted($client, $user, $scope);
         }
         $expiry = $s->policy->accessTokenExpiresAt($client, $user, $scope);
-        $created = $prior->familyCreatedAt ?? $s->clock->now();
-        $rotate = $authorization?->actor === null && $user !== null && ($prior !== null || $authorization !== null || $device !== null || $grant === GrantType::Password) && $s->refreshToken !== null && $client->registration()->allows(GrantType::RefreshToken);
+        $settings = $s->grantSettings($grant);
+        $created = $prior->familyCreatedAt ?? $settings->clock->now();
+        $rotate = $authorization?->actor === null && $user !== null && $settings->allowRefreshToken && $client->registration()->allows(GrantType::RefreshToken);
         $cap = $rotate ? $s->policy->refreshTokenFamilyExpiresAt($client, $user, $created, $scope) : null;
         $expiry = RefreshTokenGrant::capAtFamilyExpiry($expiry, $cap);
         $auth = $authorization->authenticationContext ?? $prior?->token->authenticationContext;

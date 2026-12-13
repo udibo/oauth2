@@ -6,6 +6,8 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  GrantSettings: "Server\\GrantSettings", grantSettings: "Server\\ServerServices::grantSettings",
+  GrantOptions: "Server\\GrantSettings::__construct or Server\\ServerServices::clock or Server\\RefreshTokenGrant::issueFor",
   ResourcePolicy: "Server\\ResourcePolicyInterface", ResourcePolicyContext: "GrantType",
   AuthenticatedClient: "Server\\AuthenticatedClient", authenticateRequestClient: "Server\\AuthenticatedClient::fromRequest",
   CodeReuseEvent: "Server\\CodeReuseEvent", capAtFamilyExpiry: "Server\\RefreshTokenGrant::capAtFamilyExpiry",
@@ -524,6 +526,9 @@ const mapping = new Map(Object.entries({
   deriveSealKey: "SealKey::__construct", seal: "SealKey::seal", unseal: "SealKey::unseal",
 }));
 const nativeForms = new Map(Object.entries({
+  "GrantServiceRequirements": "Typed store and service interfaces express the required methods.",
+  "grantServiceRequirements": "ServerServices validates the atomic store interfaces at construction. PHP needs no runtime method table.",
+  "TokenRequest": "The PSR-15 server handles the request and prepares the response before commit. ExtensionGrantInterface::authorize receives the authenticated client, ordered form pairs without client_secret and the scope.",
   "ScopeSyntaxError": "InvalidArgumentException from Scope::__construct",
   "SecretInput": "Use Secret for a credential and a sensitive string at a wire boundary (rule 14).",
   "isSecretPlaceholder": "Compare the string strictly with Secret::PLACEHOLDER.",

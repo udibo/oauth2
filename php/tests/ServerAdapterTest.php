@@ -161,6 +161,8 @@ final class ServerAdapterTest extends TestCase
             fn() => ClientTokenSizes::check($this->client, $keys, self::ISSUER, maxAccessTokenBytes: -1),
             fn() => new Udibo\OAuth2\Server\TokenSize(Udibo\OAuth2\SigningAlgorithm::ES256, 0),
             fn() => new RefreshTokenGrant(NAN),
+            fn() => new RefreshTokenGrant(issueFor: [GrantType::ClientCredentials]),
+            fn() => new RefreshTokenGrant(issueFor: [GrantType::DeviceCode,GrantType::DeviceCode]),
             fn() => $this->services(extensions: [$extension,$extension]),
             fn() => $this->services(resources: ['relative']),
             fn() => $this->services(endpoints: ['unknown' => 'https://example.org/token']),
@@ -185,6 +187,24 @@ final class ServerAdapterTest extends TestCase
         $current = new SigningKeys([$key], $keys->publicKeys());
         self::assertNull($current->logoutHint($keys->sign(new stdClass())->expose(), $this->clock, self::ISSUER));
     }
+    public function testGrantConfiguration(): void
+    {
+        $onlyRotation = $this->services(refreshToken: new RefreshTokenGrant(issueFor: []));
+        foreach (GrantType::cases() as $type) {
+            self::assertSame($type === GrantType::RefreshToken, $onlyRotation->grantSettings($type)->allowRefreshToken);
+        }
+        $grant = GrantType::DeviceCode;
+        $refresh = new RefreshTokenGrant(issueFor: [&$grant]);
+        $services = $this->services(refreshToken: $refresh);
+        $grant = GrantType::Password;
+        self::assertSame($this->clock, $services->grantSettings($grant)->clock);
+        self::assertFalse($services->grantSettings($grant)->allowRefreshToken);
+        self::assertTrue($services->grantSettings(GrantType::DeviceCode)->allowRefreshToken);
+        self::assertTrue($services->grantSettings(GrantType::RefreshToken)->allowRefreshToken);
+        self::assertFalse($services->grantSettings(new ExtensionGrant('urn:example:custom'))->allowRefreshToken);
+        self::assertFalse($this->services()->grantSettings(GrantType::AuthorizationCode)->allowRefreshToken);
+    }
+
     public function testSingleReadClientAuthentication(): void
     {
         $request = new ServerRequest('POST', self::ISSUER . '/token', ['Content-Type' => 'application/x-www-form-urlencoded'], 'client_id=app&client_secret=test-only&ui.tag=a&ui.tag=b');

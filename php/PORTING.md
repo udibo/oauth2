@@ -611,3 +611,15 @@ and validation. The metadata test evaluates the full condition matrix in
   resource-bound code and refresh exchanges, verify the stored audience on
   both credentials. A missing record can mean concurrent revocation. Refuse
   the grant and attempt revocation without returning either credential.
+
+## Grant configuration
+
+- Rule 11. ServerServices::grantSettings uses the configured server
+  clock. RefreshTokenGrant::issueFor controls which end-user grants
+  may start refresh families. An empty list permits only rotation.
+  Client credentials and delegated tokens never start families.
+- PHP checks service requirements through the typed constructor and
+  the atomic store interfaces, as Java does. There is no runtime table
+  of method names. An extension grant receives the authenticated client
+  and ordered form pairs without the client secret. The server owns
+  response preparation before commit so a custom grant cannot skip it.
