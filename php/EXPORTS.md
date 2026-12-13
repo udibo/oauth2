@@ -180,8 +180,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | `OpaqueTokenGenerator` |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | `RefreshTokenRequest` |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | `Store\RefreshTokenStoreInterface` |
-| `@udibo/oauth2/server/authorization` | `ResourcePolicy` | Pending |
-| `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | Pending |
+| `@udibo/oauth2/server/authorization` | `ResourcePolicy` | `Server\ResourcePolicyInterface` |
+| `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | `GrantType` |
 | `@udibo/oauth2/server/authorization` | `ScopeDecision` | `ScopeDecision` |
 | `@udibo/oauth2/server/authorization` | `TokenGenerator` | `TokenGeneratorInterface` |
 | `@udibo/oauth2/server/authorization` | `TokenPolicy` | `TokenPolicyInterface` |

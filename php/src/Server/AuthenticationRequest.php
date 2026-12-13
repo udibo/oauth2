@@ -30,7 +30,7 @@ final readonly class AuthenticationRequest
         public ?Scope $requestedScope,
         /** Validated destination including an inferred sole redirect. */
         public string $redirectUri,
-        /** Accepted resource indicator when enabled. */
+        /** Syntactically valid resource, subject to the policy after consent. */
         public ?string $resource = null,
         /** Verified delegation disclosed only at consent. */
         public ?ActorClaim $actor = null,

@@ -17,7 +17,7 @@ final class Parameters
     }
 
     /** @return array{array<array-key,string>,list<array{string,string}>} */
-    public static function form(#[\SensitiveParameter] ServerRequestInterface $request, int $limit, bool $authorization, bool $token): array
+    public static function form(#[\SensitiveParameter] ServerRequestInterface $request, int $limit, bool $authorization, bool $token, bool $collectResources = false): array
     {
         $pairs = [];
         $parts = $authorization ? [$request->getUri()->getQuery()] : [];
@@ -48,6 +48,10 @@ final class Parameters
         $fields = [];
         foreach ($parts as $part) {
             foreach (Text::form($part) as [$name,$value]) {
+                if ($collectResources && $name === 'resource') {
+                    $pairs[] = [$name,$value];
+                    continue;
+                }
                 if ($token && $name !== 'client_secret') {
                     $pairs[] = [$name,$value];
                 }

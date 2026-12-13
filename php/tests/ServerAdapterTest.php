@@ -232,6 +232,42 @@ final class ServerAdapterTest extends TestCase
         }
     }
 
+    public function testResourcePolicyAdapter(): void
+    {
+        $target = 'https://api.test';
+        $policy = $this->createMock(Udibo\OAuth2\Server\ResourcePolicyInterface::class);
+        $policy->expects(self::exactly(2))->method('acceptedResource')->willReturnCallback(function ($client, $user, $resource, $scope, $grant) use ($target) {
+            self::assertSame($this->client, $client);
+            self::assertSame(GrantType::ClientCredentials, $grant);
+            return $resource === $target;
+        });
+        $server = $this->services(clientCredentials: true, resources: [$target], resourcePolicy: $policy);
+        $params = ['grant_type' => 'client_credentials'];
+        self::assertSame('invalid_target', $this->post($server, $params + ['resource' => 'https://other.test'])[1]->error);
+        self::assertSame('invalid_target', $this->post($server, $params)[1]->error);
+        self::assertSame(200, $this->post($server, $params + ['resource' => $target])[0]);
+    }
+
+    public function testResourceBindingAdapter(): void
+    {
+        $target = 'https://api.test';
+        $codes = $this->createStub(AuthorizationCodeServiceInterface::class);
+        $record = new AuthorizationCode(new Secret('presented'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, resource: $target);
+        $codes->method('get')->willReturn($record);
+        foreach (['returned','stored','missing'] as $fault) {
+            $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
+            $wrong = new Token(new Secret('stored-access'), $this->client, $this->user);
+            $store->method('exchangeCode')->willReturnCallback(static fn($value, $code, $issued) => new Exchanged($fault === 'returned' ? $wrong : $issued));
+            $store->method('getToken')->willReturn($fault === 'stored' ? $wrong : null);
+            $store->expects(self::once())->method('revoke')->willReturn(true);
+            $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false);
+            $server = $this->services(authorizationCode: $grant, tokens: $store, resources: [$target]);
+            [$status, $body] = $this->post($server, ['grant_type' => 'authorization_code','code' => 'presented']);
+            self::assertSame($fault === 'missing' ? 400 : 500, $status);
+            self::assertObjectNotHasProperty('access_token', $body);
+        }
+    }
+
     public function testCodeReuseObserver(): void
     {
         $events = [];

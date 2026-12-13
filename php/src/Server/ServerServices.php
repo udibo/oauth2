@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Server;
 
 use Psr\Clock\ClockInterface;
-use Udibo\OAuth2\{ActorClaim,AuthenticationContext,AuthorizationCode,ErrorCode,OAuth2Error,Pkce,ClientInterface,DefaultTokenPolicy,GrantType,OpaqueTokenGenerator,Scope,Token,TokenGeneratorInterface,TokenPolicyInterface,UserInterface};
+use Udibo\OAuth2\{ActorClaim,AuthenticationContext,AuthorizationCode,ErrorCode,OAuth2Error,Pkce,ClientInterface,DefaultTokenPolicy,ExtensionGrant,GrantType,OpaqueTokenGenerator,Scope,Token,TokenGeneratorInterface,TokenPolicyInterface,UserInterface};
 use Udibo\OAuth2\Client\ClientHttp;
 use Udibo\OAuth2\Resource\DpopVerifier;
 use Udibo\OAuth2\Store\{DeviceAuthorizationServiceInterface,DeviceCodeTokenStoreInterface,UserServiceInterface,AuthorizationCodeTokenStoreInterface,ClientServiceInterface,RefreshTokenStoreInterface,TokenStoreInterface};
@@ -27,7 +27,7 @@ final readonly class ServerServices
     public array $endpoints;
     /** Advertise a local device grant or a supplied device endpoint. */
     public bool $advertiseDeviceAuthorization;
-    /** @var list<string>|null Exact permitted resources, or null to ignore indicators. */
+    /** @var list<string>|null Optional fixed allowlist. Omit both this list and the policy to disable resource indicators. */
     public ?array $resources;
     /** @var TokenPolicyInterface<TClient,TUser> Scope and lifetime policy. */
     public TokenPolicyInterface $policy;
@@ -53,6 +53,7 @@ final readonly class ServerServices
      * @param list<string> $acrValuesSupported
      * @param list<string>|null $claimsSupported
      * @param array<string,string> $endpoints Public URL overrides indexed by Endpoint value.
+     * @param ResourcePolicyInterface<TClient,TUser>|null $resourcePolicy
      * @param list<string>|null $resources RFC 8707 audience allowlist.
      * @param list<ExtensionGrantInterface<TClient,TUser>> $extensions
      * @param null|callable(string):bool $isPublicSuffix Enable wildcard redirects with a trusted suffix checker.
@@ -110,6 +111,8 @@ final readonly class ServerServices
         ?callable $isPublicSuffix = null,
         /** Maximum compact ID token length in bytes. */
         public int $maxIdTokenBytes = ClientTokenSizes::DEFAULT_MAX_ID_TOKEN_BYTES,
+        /** Dynamic resource authorization in addition to any fixed allowlist. */
+        public ?ResourcePolicyInterface $resourcePolicy = null,
     ) {
         if ($maxIdTokenBytes <= 0) {
             throw new \InvalidArgumentException('Expected a positive ID token budget');
@@ -213,6 +216,30 @@ final readonly class ServerServices
         return [...$grants,...array_map('strval', array_keys($this->extensions))];
     }
 
+    /** Whether this server accepts RFC 8707 indicators on grants supporting them. */
+    public function resourceIndicatorsEnabled(): bool
+    {
+        return $this->resources !== null || $this->resourcePolicy !== null;
+    }
+
+    /**
+     * @internal
+     * @param TClient $client
+     * @param TUser|null $user
+     */
+    public function checkResource(ClientInterface $client, ?UserInterface $user, ?string $resource, ?Scope $scope, GrantType|ExtensionGrant $grantType): void
+    {
+        if ($resource !== null && !$this->resourceIndicatorsEnabled()) {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        if ($resource !== null && (!\Udibo\OAuth2\ResourceIndicator::valid($resource) || ($this->resources !== null && !in_array($resource, $this->resources, true)))) {
+            throw new OAuth2Error(ErrorCode::InvalidTarget);
+        }
+        if ($this->resourcePolicy !== null && !$this->resourcePolicy->acceptedResource($client, $user, $resource, $scope, $grantType)) {
+            throw new OAuth2Error(ErrorCode::InvalidTarget);
+        }
+    }
+
     /**
      * Persist a code for an already approved request. The caller must verify the registered redirect and obtain consent first.
      * @param TClient $client
@@ -234,12 +261,7 @@ final readonly class ServerServices
     ): AuthorizationCode {
         $grant = $this->authorizationCode ?? throw new OAuth2Error(ErrorCode::UnsupportedGrantType);
         $codes = $grant->codes;
-        if ($resource !== null && $this->resources === null) {
-            throw new OAuth2Error(ErrorCode::ServerError);
-        }
-        if ($resource !== null && !in_array($resource, $this->resources ?? [], true)) {
-            throw new OAuth2Error(ErrorCode::InvalidTarget);
-        }
+        $this->checkResource($client, $user, $resource, $scope, GrantType::AuthorizationCode);
         if ($challenge !== null) {
             $challengeMethod ??= 'S256';
             if ($challengeMethod !== 'S256' || !Pkce::validChallenge($challenge)) {

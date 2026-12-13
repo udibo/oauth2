@@ -599,3 +599,15 @@ and validation. The metadata test evaluates the full condition matrix in
 - Even direct calls to generateAuthorizationCode enforce requirePkce
   (rule 26, #687). A custom authorization page uses the same PKCE
   requirement as the PSR-15 endpoint.
+
+## Resource policies
+
+- Rules 11 and 12. A ResourcePolicyInterface gets the authenticated
+  principals, optional effective audience, scope and grant identifier.
+  GrantType or ExtensionGrant supplies the only context field. A configured
+  allowlist remains an additional constraint. A policy can reject a missing
+  indicator, including after consent or during token exchange.
+- Redemption and rotation retain the original binding. After committing
+  resource-bound code and refresh exchanges, verify the stored audience on
+  both credentials. A missing record can mean concurrent revocation. Refuse
+  the grant and attempt revocation without returning either credential.
