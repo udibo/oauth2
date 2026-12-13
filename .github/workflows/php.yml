@@ -59,9 +59,10 @@ jobs:
       - run: composer audit
       - name: Check native migration providers
         run: php -r 'FFI::cdef("", "libargon2.so.1"); FFI::cdef("", "libcrypto.so.3");'
-      - run: vendor/bin/phpunit --coverage-clover coverage.xml
+      - run: vendor/bin/phpunit --log-junit /tmp/php-results.xml --coverage-clover coverage.xml
         env:
           XDEBUG_MODE: coverage
+      - run: php scripts/contract-results.php /tmp/php-results.xml
       - run: python3 scripts/coverage.py
       - run: unset COMPOSER && bash scripts/check-consumer.sh
       - if: matrix.php == '8.4' && matrix.dependencies == 'highest'

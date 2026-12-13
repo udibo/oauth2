@@ -50,3 +50,15 @@ A competing claim must lose without leaving credentials behind. Run the
 unrelated-family cases on a backend that supports concurrent writers.
 SQLite serializes writers, so our suite also runs on MariaDB, MySQL and
 PostgreSQL.
+
+### Reading the contract report
+
+CI pairs each shared ID with its test file and method in the PHPUnit
+JUnit report. Each applicable case must run with assertions. Eight cases
+describe stores without binding checks, atomic callback consumption or
+independent handles. The memory fixture reports those branches as skips.
+CI verifies every corresponding stronger case, including the PDO worker
+tests, before it accepts the report.
+
+Run `vendor/bin/phpunit --log-junit /tmp/php-results.xml` and
+`php scripts/contract-results.php /tmp/php-results.xml` from `php/`.

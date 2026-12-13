@@ -45,7 +45,7 @@ foreach (glob('../conformance/contracts/*.yaml') as $path) {
 $untested = Yaml::parseFile('../conformance/contracts/untested/php.yaml')['ids'];
 sort($contracts);
 $tagged = [];
-foreach (glob('src/Testing/Contract/*.php') as $file) {
+foreach ([...glob('src/Testing/Contract/*.php'), 'tests/MemoryContractConditions.php'] as $file) {
     preg_match_all('/\[contract:([a-z0-9\/-]+)\]/', file_get_contents($file), $matches);
     array_push($tagged, ...$matches[1]);
 }
