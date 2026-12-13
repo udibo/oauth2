@@ -5,12 +5,12 @@
 | `../spec/bff.yaml` | Pending #691 |
 | `../spec/check.yaml` | Pending #691 |
 | `../spec/defaults.yaml` | ProtocolCases.DefaultValues |
-| `../spec/endpoints.yaml` | Pending #691 |
+| `../spec/endpoints.yaml` | ProtocolCases.EndpointDefinitions |
 | `../spec/errors.yaml` | ProtocolCases.ErrorCatalog |
 | `../spec/exchange.yaml` | Pending #691 |
 | `../spec/expiry.yaml` | ProtocolCases.ExpiryRules |
 | `../spec/identity.yaml` | Pending #691 |
-| `../spec/metadata.yaml` | Pending #691 |
+| `../spec/metadata.yaml` | ProtocolCases.MetadataFields |
 | `../spec/passkeys.yaml` | Pending #691 |
 | `../spec/presence.yaml` | Pending #691 |
 | `../spec/scope.yaml` | Pending #691 |
