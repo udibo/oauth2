@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+use Udibo\OAuth2\{BasicAuth, Scope, RedirectUri, Text, ResourceIndicator, NetworkAddress};
+use Udibo\OAuth2\Crypto\{Password, VerificationKey, Jwk};
+use Udibo\OAuth2\Identity\{AuthenticatorData,CborReader};
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Testing\ManualClock;
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$end = hrtime(true) + (int) ($argv[1] ?? 30) * 1_000_000_000;
+$random = new Random\Randomizer();
+$count = 0;
+$jwk = json_decode(file_get_contents('../conformance/vectors/jws.json'), flags: JSON_THROW_ON_ERROR)->keys->{'es256-a'};
+unset($jwk->d);
+$key = new VerificationKey($jwk, 'ES256');
+$clock = new ManualClock(new DateTimeImmutable('@0'));
+$header = Jwk::encode('{"alg":"ES256"}');
+do {
+    $input = $random->getBytes($random->getInt(1, 512));
+    foreach ([true,false] as $strict) {
+        try {
+            $reader = new CborReader($input, $strict);
+            $reader->item();
+            $reader->finish();
+        } catch (InvalidArgumentException) {
+            // A malformed or unsupported item is a normal refusal.
+        }
+    }
+    try {
+        AuthenticatorData::parse($input);
+    } catch (InvalidArgumentException) {
+        // Truncated or malformed authenticator data.
+    }
+    foreach ([$input, urlencode($input), 'xn--' . bin2hex($input)] as $value) {
+        Password::parsePhc(new Secret('$argon2id$' . $value));
+        $key->verify(new Secret($header . '.' . Jwk::encode($value) . '.' . Jwk::encode($input)), $clock);
+        BasicAuth::parse('Basic ' . base64_encode($value));
+        Text::form('a=' . $value . '&a=0');
+        RedirectUri::match(['https://*.example.com/auth'], "https://$value.example.com/auth", static fn() => false);
+        ResourceIndicator::valid("https://[$value]/");
+        NetworkAddress::normalize($value);
+        try {
+            $scope = new Scope($value);
+            if (!$scope->equals(new Scope((string) $scope))) {
+                throw new RuntimeException('Scope round trip failed');
+            }
+        } catch (InvalidArgumentException) {
+            // Invalid scope syntax is a documented parser outcome.
+        }
+        ++$count;
+    }
+} while (hrtime(true) < $end);
+echo "Checked $count inputs\n";
