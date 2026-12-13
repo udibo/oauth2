@@ -5,6 +5,9 @@ namespace Udibo.OAuth2;
 
 internal sealed record IdTokenValidation(string Issuer, string ClientId, TimeProvider Clock)
 {
+    internal bool IgnoreAuthorizedParty { get; init; }
+    internal int ToleranceSeconds { get; init; } = ProtocolDefaults.IdTokenClockTolerance;
+
     internal static void AddAlgorithms(HashSet<string> algorithms, IReadOnlyCollection<SigningAlgorithm> values)
     {
         if (values is not { Count: > 0 }) throw new ArgumentException("Missing verification algorithms.", nameof(values));
@@ -86,7 +89,7 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
             if (!Candidate(jwk, header)) continue;
             using var key = TryImport(jwk);
             if (key == null) continue;
-            if (key.Verify(token, Clock, TimeSpan.FromSeconds(ProtocolDefaults.IdTokenClockTolerance)) is { } claims)
+            if (key.Verify(token, Clock, TimeSpan.FromSeconds(ToleranceSeconds)) is { } claims)
             {
                 CheckClaims(claims, nonce, original, logout);
                 return claims;
@@ -98,7 +101,7 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
     private void CheckClaims(JsonElement claims, Secret? nonce, JsonElement? original, bool logout)
     {
         var now = Clock.GetUtcNow().ToUnixTimeSeconds();
-        var skew = ProtocolDefaults.IdTokenClockTolerance;
+        var skew = ToleranceSeconds;
         bool Timely(JsonElement date) => date.ValueKind == JsonValueKind.Number && date.GetDouble() <= now + skew;
         var subject = Text(claims, "sub");
         if (string.IsNullOrEmpty(Issuer) || string.IsNullOrEmpty(ClientId) || Text(claims, "iss") != Issuer ||
@@ -114,7 +117,7 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
             if (!aud.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String) || !aud.EnumerateArray().Any(x => x.GetString() == ClientId)) throw Refused();
         }
         else if (Text(claims, "aud") != ClientId) throw Refused();
-        if (!logout && (multiple || claims.TryGetProperty("azp", out _)) && Text(claims, "azp") != ClientId) throw Refused();
+        if (!logout && !IgnoreAuthorizedParty && (multiple || claims.TryGetProperty("azp", out _)) && Text(claims, "azp") != ClientId) throw Refused();
         if (nonce is not null && (Text(claims, "nonce") is not { } value || value == Secret.Placeholder || !nonce.Matches(new Secret(value)))) throw Refused();
         if (original is { } previous && (Text(previous, "iss") != Issuer || Text(previous, "sub") != subject)) throw Refused();
     }
