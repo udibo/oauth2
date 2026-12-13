@@ -135,66 +135,120 @@ module Udibo
     end
     private_constant :Browser
 
-    # Authenticated cookie formats shared with the other language ports.
+    # A cookie cannot fit even after dropping optional data.
+    class SessionCookieTooLargeError < StandardError; end
+
+    # Encrypted browser storage. Keep the newest key first during rotation.
+    # A session cookie cannot be revoked remotely. Use server storage for back-channel logout.
     class BrowserCookies
-      def initialize(secret, context, clock)
+      # Lifetime in seconds from sealing to expiry.
+      # @example
+      #   Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token).max_age
+      attr_reader :max_age
+
+      # Bind independent pending and session keys to a deployment. Supply at least 32 random bytes per key.
+      # @example
+      #   Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token, context: "https://app.example")
+      def initialize(secret:, context: nil, clock: Clock.new, max_age: DEFAULT_SESSION_MAX_AGE_MS / 1000, max_pending: 3)
+        keys = secret.is_a?(Array) ? secret.dup : [secret]
+        unless !keys.empty? && keys.all? { |key| key.is_a?(Secret) && key.expose.bytesize >= 32 }
+          raise ArgumentError, "cookie keys need 32 bytes"
+        end
+        raise ArgumentError, "invalid bounds" unless [max_age, max_pending].all? { |n| n.is_a?(Integer) && n.positive? }
+        if !context.nil? && (!context.is_a?(String) || context.empty? || !context.b.force_encoding("UTF-8").valid_encoding?)
+          raise ArgumentError, "invalid cookie context"
+        end
+
         @clock = clock
-        @sessions = Sealer.new(secret: secret, info: "udibo:oauth2:bff:session-cookie:v1:context:#{context}")
-        @pending = Sealer.new(secret: secret, info: "udibo:oauth2:bff:auth-request-cookie:v1:context:#{context}")
+        @max_age = max_age
+        @max_pending = max_pending
+        @sessions = sealers(keys, "session", context)
+        @pending = sealers(keys, "auth-request", context)
       end
 
+      # Read live pending records. These are plaintext storage records with PKCE verifiers.
+      # @example
+      #   Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token).pending(nil)
       def pending(value)
         data = decode(@pending, value) || {}
-        data.select { |_, record| current?(record["createdAt"], 600) }
-      end
-
-      def seal_pending(records)
-        records.shift while records.length > 3
-        @pending.seal_json(records).expose
-      end
-
-      def seal_session(data)
-        record = { "issuedAt" => milliseconds, "data" => data }
-        value = @sessions.seal_json(record).expose
-        if value.length > 3800
-          data.fetch("tokens").delete("idToken")
-          value = @sessions.seal_json(record).expose
+        data.select do |_, record|
+          record.is_a?(Hash) && current?(record["createdAt"], 600) && record["codeVerifier"].is_a?(String) &&
+            !record["codeVerifier"].empty? && !Secret.placeholder?(record["codeVerifier"])
         end
-        raise ArgumentError, "cookie too large" if value.length > 3800
+      end
+
+      # Encrypt pending storage records. Retain the new request first when enforcing browser limits.
+      # @example
+      #   Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token).seal_pending({})
+      def seal_pending(records, keep: nil)
+        entries = records.sort_by { |state, row| [state == keep ? 0 : 1, -row.fetch("createdAt")] }.take(@max_pending)
+        loop do
+          value = @pending.fetch(0).seal_json(entries.to_h)
+          return value if value.expose.bytesize <= 3800
+          raise SessionCookieTooLargeError if entries.size <= 1
+
+          entries.pop
+        end
+      end
+
+      # Seal a session row. Omit an oversized ID token without changing the caller's record.
+      # @example
+      #   tokens = { "access_token" => Udibo::OAuth2::Secret.new("example"), "token_type" => "Bearer" }
+      #   cookies = Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token)
+      #   cookies.create({tokens: tokens, created_at: Time.at(0)})
+      def create(row)
+        data = SessionRecord.stored(row)
+        record = { "issuedAt" => milliseconds, "data" => data }
+        value = @sessions.fetch(0).seal_json(record)
+        if value.expose.bytesize > 3800 && data.fetch("tokens").key?("idToken")
+          record["data"] = data.merge("tokens" => data.fetch("tokens").except("idToken"))
+          value = @sessions.fetch(0).seal_json(record)
+        end
+        raise SessionCookieTooLargeError if value.expose.bytesize > 3800
 
         value
       end
 
-      def session(value)
+      # Restore a live session with wrapped credentials or return nil.
+      # @example
+      #   Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token).read(Udibo::OAuth2::Secret.new("bad"))
+      def read(value)
         record = decode(@sessions, value)
-        return unless record && current?(record["issuedAt"], 1_209_600)
+        return unless record && current?(record["issuedAt"], @max_age)
 
-        data = record.fetch("data").slice("tokens", "refreshToken", "user", "sid", "createdAt", "updatedAt", "sub",
-                                          "iss").compact
-        data["tokens"] =
-          data.fetch("tokens").slice("accessToken", "tokenType", "accessTokenExpiresAt", "scope", "idToken").compact
-        data
+        SessionRecord.restore(record["data"])
+      rescue ArgumentError
+        nil
       end
 
       private
 
+      def sealers(keys, kind, context)
+        info = "udibo:oauth2:bff:#{kind}-cookie:v1"
+        info += ":context:#{context}" if context
+        raise ArgumentError, "cookie context too long" if info.bytesize > 1024
+
+        keys.map { |key| Sealer.new(secret: key, info: info) }.freeze
+      end
+
       def current?(issued, seconds)
-        issued.is_a?(Integer) && issued <= milliseconds && milliseconds < issued + (seconds * 1000)
+        now = milliseconds
+        issued.is_a?(Integer) && issued <= now && now < issued + (seconds * 1000)
       end
 
       def milliseconds
         (@clock.now.to_r * 1000).floor
       end
 
-      def decode(sealer, value)
-        return unless value && !value.empty?
+      def decode(keys, value)
+        return unless value && value.expose.bytesize.between?(1, 4096)
 
-        data = sealer.open_json(Secret.new(value))
-        data if data.is_a?(Hash)
-      rescue ArgumentError
+        keys.each do |key|
+          data = key.open_json(value)
+          return data if data.is_a?(Hash)
+        end
         nil
       end
     end
-    private_constant :BrowserCookies
   end
 end

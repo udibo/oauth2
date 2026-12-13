@@ -63,7 +63,7 @@ class BrowserTest < Minitest::Test
     store = cookies(data)
 
     data.fetch("sealed").each_value do |value|
-      assert_equal data.fetch("pending"), store.pending(value)
+      assert_equal data.fetch("pending"), store.pending(OAuth::Secret.new(value))
     end
   end
 
@@ -72,10 +72,47 @@ class BrowserTest < Minitest::Test
     store = cookies(data)
     { "sealed" => "session", "sealed_minimal" => "minimal" }.each do |key, expected|
       data.fetch(key).each_value do |value|
-        row = OAuth::SessionRecord.restore(store.session(value))
+        row = store.read(OAuth::Secret.new(value))
 
         assert_equal data.fetch(expected), OAuth::SessionRecord.stored(row)
       end
+    end
+  end
+
+  def test_cookie_key_configuration_and_snapshot
+    current = OAuth::Crypto.random_token
+
+    [[], [current, OAuth::Secret.new("short")]].each do |keys|
+      assert_raises(ArgumentError) { OAuth::BrowserCookies.new(secret: keys) }
+    end
+    [{ context: "" }, { context: "\xff".b }, { context: "x" * 1024 }, { max_pending: 0 }, { max_age: 0 }].each do |invalid|
+      assert_raises(ArgumentError) { OAuth::BrowserCookies.new(secret: current, **invalid) }
+    end
+    data = SharedInputs.vector("bff-session-cookie")
+    keys = [current, OAuth::Secret.new(data.fetch("secret"))]
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(Rational(data.fetch("now_ms"), 1000)))
+    options = { context: data.fetch("key_context"), clock: clock }
+    store = OAuth::BrowserCookies.new(secret: keys, **options)
+    keys.clear
+    row = store.read(OAuth::Secret.new(data.fetch("sealed").fetch("typescript")))
+    single = OAuth::BrowserCookies.new(secret: current, **options)
+
+    assert_equal data.fetch("session"), OAuth::SessionRecord.stored(single.read(store.create(row)))
+    oversized = row.merge(tokens: row.fetch(:tokens).merge("id_token" => OAuth::Secret.new("a" * 4000))).freeze
+
+    refute store.read(store.create(oversized)).fetch(:tokens).key?("id_token")
+    assert oversized.fetch(:tokens).key?("id_token")
+    assert_raises(OAuth::SessionCookieTooLargeError) { store.create(row.merge(user: { "name" => "x" * 4000 })) }
+  end
+
+  def test_pending_cookie_does_not_mutate_caller_records
+    store = OAuth::BrowserCookies.new(secret: OAuth::Crypto.random_token)
+    record = { "createdAt" => (OAuth::Clock.new.now.to_r * 1000).floor, "codeVerifier" => "x" * 1500 }
+    input = { "a" => record, "b" => record }.freeze
+
+    assert_equal ["b"], store.pending(store.seal_pending(input, keep: "b")).keys
+    assert_raises(OAuth::SessionCookieTooLargeError) do
+      store.seal_pending({ "a" => record.merge("codeVerifier" => "x" * 4000) })
     end
   end
 
@@ -83,6 +120,7 @@ class BrowserTest < Minitest::Test
 
   def cookies(data)
     clock = OAuth::Testing::ManualClock.new(now: Time.at(Rational(data.fetch("now_ms"), 1000)))
-    OAuth.const_get(:BrowserCookies).new(OAuth::Secret.new(data.fetch("secret")), data.fetch("key_context"), clock)
+    OAuth::BrowserCookies.new(secret: OAuth::Secret.new(data.fetch("secret")), context: data.fetch("key_context"),
+                              clock: clock)
   end
 end

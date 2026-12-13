@@ -563,20 +563,20 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff` | `HonoBffOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/hono/bff` | `HonoBffPaths` | Pending |
 | `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
-| `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | Pending |
-| `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | Pending |
+| `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | `Udibo::OAuth2::SessionCookieTooLargeError` (Browser storage limit) |
+| `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
 | `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | Pending |
-| `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorage` | Pending |
-| `@udibo/oauth2/hono/bff` | `encryptedCookieAuthRequestStorage` | Pending |
-| `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorageOptions` | Pending |
+| `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorage` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
+| `@udibo/oauth2/hono/bff` | `encryptedCookieAuthRequestStorage` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
+| `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorageOptions` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
 | `@udibo/oauth2/hono/bff` | `MemoryAuthRequestStorageFactory` | Pending |
 | `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | `Udibo::OAuth2::Bff::DEFAULT_PROXY_FORWARD_HEADERS` (Default inbound header allowlist) |
 | `@udibo/oauth2/hono/bff` | `HonoBffProxyOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutStore` | `Udibo::OAuth2::MemorySessionStore#logout` (Subject and session selectors) |
 | `@udibo/oauth2/hono/bff` | `BoundedSessionStore` | `Udibo::OAuth2::MemorySessionStore#max_age` (Seconds) |
 | `@udibo/oauth2/hono/bff` | `DEFAULT_SESSION_MAX_AGE_MS` | `Udibo::OAuth2::DEFAULT_SESSION_MAX_AGE_MS` (Default browser session lifetime) |
-| `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStore` | Pending |
-| `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStoreOptions` | Pending |
+| `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStore` | `Udibo::OAuth2::BrowserCookies#create` (Stateless session cookies) |
+| `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStoreOptions` | `Udibo::OAuth2::BrowserCookies#create` (Stateless session cookies) |
 | `@udibo/oauth2/hono/bff` | `matchesLogout` | `Udibo::OAuth2::SessionRecord.matches_logout?` (OP session and subject selectors) |
 | `@udibo/oauth2/hono/bff` | `MemorySessionStore` | `Udibo::OAuth2::MemorySessionStore` |
 | `@udibo/oauth2/hono/bff` | `MemorySessionStoreOptions` | `Udibo::OAuth2::MemorySessionStore.new` (Keywords) |
@@ -585,7 +585,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff` | `restoreSessionData` | `Udibo::OAuth2::SessionRecord.restore` (Rewrap session credentials) |
 | `@udibo/oauth2/hono/bff` | `SessionData` | `Udibo::OAuth2::MemorySessionStore#create` (Storage protocol and session record) |
 | `@udibo/oauth2/hono/bff` | `SessionStore` | `Udibo::OAuth2::MemorySessionStore#create` (Storage protocol and session record) |
-| `@udibo/oauth2/hono/bff` | `sessionStoreMaxAgeMs` | Pending |
+| `@udibo/oauth2/hono/bff` | `sessionStoreMaxAgeMs` | `Udibo::OAuth2::BrowserCookies#max_age` (Lifetime in seconds on both stores) |
 | `@udibo/oauth2/hono/bff` | `StoredSessionData` | `Udibo::OAuth2::SessionRecord.stored` (Plaintext storage boundary) |
 | `@udibo/oauth2/hono/bff` | `storedSessionData` | `Udibo::OAuth2::SessionRecord.stored` (Plaintext storage boundary) |
 | `@udibo/oauth2/hono/bff` | `supportsBackchannelLogout` | Pending |

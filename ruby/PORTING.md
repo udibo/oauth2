@@ -433,3 +433,11 @@ to check expiry. A refusal suppresses redirect state and all cookies.
 The default proxy header list matches TypeScript. A custom list replaces
 it. The forbidden field set and fields named by Connection still take
 precedence. Header names are copied, normalized and frozen at construction.
+
+### Browser session persistence
+
+| Ruby choice | Reason |
+| --- | --- |
+| `SessionRecord.stored` and `.restore` use the shared camelCase storage format. | This keeps exact JSON names and epoch milliseconds across cookie readers. Use the stored form only inside an encrypted boundary. |
+| `BrowserCookies` derives separate session and pending-request keys. | A BFF rotates both purposes together. The first key seals and older keys only read. Ruby retains its minimum of 32 bytes per key. |
+| Store and cookie options take positive whole seconds. | This matches Rack cookie units. A server session expires from creation. Stateless cookies expire from sealing and cannot be revoked by back-channel logout. |

@@ -28,6 +28,7 @@ module Udibo
                      rp_initiated_logout: CONFIG.fetch("rp_initiated_logout"),
                      secure: true, same_site: CONFIG.fetch("session_cookie_same_site"),
                      csrf: CONFIG.fetch("csrf_enabled"), cookie_secret: nil, session_store: nil,
+                     cookie_max_age: DEFAULT_SESSION_MAX_AGE_MS / 1000, max_pending: 3,
                      backchannel_logout: nil, resolve_user: nil, clock: Clock.new, transport: nil,
                      allow_insecure_endpoints: false)
         uri = URI.parse(origin)
@@ -38,7 +39,6 @@ module Udibo
         raise ArgumentError, "invalid return path" unless Browser.local_path?(default_return_to)
         raise ArgumentError, "invalid prefix" unless Browser.local_path?(api_prefix)
         raise ArgumentError, "invalid SameSite" unless %w[Strict Lax None].include?(same_site)
-        raise ArgumentError, "cookie secret needs 32 bytes" if cookie_secret && cookie_secret.expose.bytesize < 32
         raise ArgumentError, "backchannel logout requires server sessions" if cookie_secret && backchannel_logout
 
         unless [secure, csrf, rp_initiated_logout].all? { |v| [true, false].include?(v) }
@@ -71,11 +71,17 @@ module Udibo
         @resolver = resolve_user
         @back = backchannel_logout&.dup&.freeze
         @replay = MemoryDpopReplayStore.new(clock: clock, max_entries: 50_000)
-        @cookies = BrowserCookies.new(cookie_secret, "#{origin}:#{issuer}:#{client_id}", clock) if cookie_secret
+        if cookie_secret
+          @cookies = BrowserCookies.new(secret: cookie_secret, context: "#{origin}:#{issuer}:#{client_id}", clock: clock,
+                                        max_age: cookie_max_age, max_pending: max_pending)
+        end
         @lock = Mutex.new
         raise ArgumentError, "conflicting session stores" if session_store && cookie_secret
 
         @sessions = session_store || MemorySessionStore.new(clock: clock)
+        @session_age = @cookies&.max_age || @sessions.max_age
+        raise ArgumentError, "invalid session lifetime" unless @session_age.is_a?(Integer) && @session_age.positive?
+
         @pending = {}
         @issuer = issuer.dup.freeze
         @client_id = client_id.dup.freeze
@@ -172,10 +178,10 @@ module Udibo
       def login(params, key)
         client = new_client
         url, state, record = client.begin_login(@scope, return_to(params))
-        if @cookies
-          records = @cookies.pending(key)
+        if (cookies = @cookies)
+          records = cookies.pending(key && Secret.new(key))
           records[state] = record
-          key = @cookies.seal_pending(records)
+          key = cookies.seal_pending(records, keep: state).expose
         else
           @lock.synchronize do
             key = SecureRandom.urlsafe_base64(32) unless key && @pending.key?(key)
@@ -186,18 +192,18 @@ module Udibo
             records[state] = record
           end
         end
-        redirect(url, [cookie("login_state", key, 600)])
+        redirect(url, [cookie("login_state", key.to_s, 600)])
       end
 
       def consume(key, state)
         return unless key && state && !state.empty?
 
-        if @cookies
-          records = @cookies.pending(key)
+        if (cookies = @cookies)
+          records = cookies.pending(key && Secret.new(key))
           row = records.delete(state)
           return unless row && @replay.spend("state:#{state}", expires_at: @clock.now + 600)
 
-          return [row, records.empty? ? "" : @cookies.seal_pending(records)]
+          return [row, records.empty? ? "" : cookies.seal_pending(records).expose]
         end
         @lock.synchronize do
           records = @pending[key]
@@ -228,7 +234,7 @@ module Udibo
         session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now)
         id = save(session, old_id)
         redirect(@origin + OAuth2.safe_return_to(record["returnTo"], @default, max_length: @max_return_to_length),
-                 [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, @sessions.max_age)])
+                 [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, @session_age)])
       rescue Error => e
         return invalid unless e.upstream? && e.code == "invalid_grant"
 
@@ -239,7 +245,8 @@ module Udibo
 
       def save(session, old_id)
         row = session.client.snapshot.merge(created_at: session.created, user: session.user, sid: session.sid)
-        return @cookies.seal_session(SessionRecord.stored(row)) if @cookies
+        cookies = @cookies
+        return cookies.create(row).expose if cookies
 
         @sessions.destroy(Secret.new(old_id)) if old_id && !old_id.empty?
         @sessions.create(row).expose
@@ -248,12 +255,9 @@ module Udibo
       def lookup(id)
         return if id.to_s.empty?
 
-        row = if @cookies
-                data = @cookies.session(id)
-                data && SessionRecord.restore(data)
-              else
-                @sessions.read(Secret.new(id.to_s))
-              end
+        key = Secret.new(id.to_s)
+        cookies = @cookies
+        row = cookies ? cookies.read(key) : @sessions.read(key)
         return unless row && (!row[:iss] || row[:iss] == @issuer)
 
         Session.new(new_client.resume(row), row[:user], row[:sub], row[:sid], row.fetch(:created_at))
@@ -366,7 +370,7 @@ module Udibo
             end
           end
         end
-        headers << cookie("session", save(session, id), @sessions.max_age) if @cookies
+        headers << cookie("session", save(session, id), @session_age) if @cookies
         Response.new(status: reply.status, headers: headers, body: reply.body)
       rescue Error => e
         raise unless e.upstream? && e.code == "invalid_grant"

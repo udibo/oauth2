@@ -9,19 +9,24 @@ module Udibo::OAuth2
     def self?.proxy_url: (String, String, ?strip_prefix: String) -> String
     def self?.check_path: (String) -> void
   end
+  class SessionCookieTooLargeError < StandardError
+  end
   class BrowserCookies
     @clock: Jwt::_Clock
-    @sessions: Sealer
-    @pending: Sealer
-    def initialize: (Secret, String, Jwt::_Clock) -> void
-    def pending: (String?) -> parameters
-    def seal_pending: (parameters) -> String
-    def seal_session: (parameters) -> String
-    def session: (String?) -> parameters?
+    @sessions: Array[Sealer]
+    @pending: Array[Sealer]
+    @max_pending: Integer
+    attr_reader max_age: Integer
+    def initialize: (secret: Secret | Array[Secret], ?context: String?, ?clock: Jwt::_Clock, ?max_age: Integer, ?max_pending: Integer) -> void
+    def pending: (Secret?) -> parameters
+    def seal_pending: (parameters, ?keep: String?) -> Secret
+    def create: (session_row) -> Secret
+    def read: (Secret) -> session_row?
     private
+    def sealers: (Array[Secret], String, String?) -> Array[Sealer]
     def current?: (untyped, Integer) -> bool
     def milliseconds: () -> Integer
-    def decode: (Sealer, String?) -> parameters?
+    def decode: (Array[Sealer], Secret?) -> parameters?
   end
   class BrowserClient < DirectClient
     @verified: parameters?
@@ -58,11 +63,13 @@ module Udibo::OAuth2
     @skew: Integer
     @rp: bool
     @lock: Mutex
+    @session_age: Integer
+    @cookies: BrowserCookies?
     @sessions: _SessionStore
     @pending: parameters
     @verifier: BrowserClient
     @replay: MemoryDpopReplayStore
-    def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?forward_headers: Array[String], ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: Secret?, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
+    def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?forward_headers: Array[String], ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: (Secret | Array[Secret])?, ?cookie_max_age: Integer, ?max_pending: Integer, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
     def inspect: () -> String
     def call: (Request) -> Response
     private
