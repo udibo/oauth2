@@ -28,6 +28,10 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public required ITokenGenerator<TClient, TUser> Generator { get; init; }
     /// <summary>Code service paired with the token store's atomic code exchange.</summary>
     public IAuthorizationCodeService<TClient, TUser>? Codes { get; init; }
+    /// <summary>Authenticates a validated authorization request. Return null to deny it.</summary>
+    public Func<HttpRequestMessage, AuthorizeAuthenticationRequest<TClient>, CancellationToken, Task<LoginResult<TUser>?>>? AuthenticateUserAsync { get; init; }
+    /// <summary>Requests consent for the accepted scope, including the verified actor when present.</summary>
+    public Func<AuthorizeAuthenticationRequest<TClient>, LoginResult<TUser>, Scope?, CancellationToken, Task<ConsentResult>>? HandleConsentAsync { get; init; }
     /// <summary>Builds an optional ID token before a grant commits. Failures leave the credential claimable.</summary>
     public Func<Token<TClient, TUser>, CancellationToken, Task<Secret?>>? PrepareIdTokenAsync { get; init; }
     /// <summary>Reports a successful replay revocation using a SHA-256 code digest and the authenticated registration.</summary>
@@ -158,6 +162,10 @@ public sealed class ClientCredentialsGrant
 /// <summary>Authorization server configuration. Supply either a fixed service set or one request resolver.</summary>
 public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
+    /// <summary>Public suffix check for wildcard redirects. Null disables wildcard matching.</summary>
+    public Func<string, bool>? IsPublicSuffix { get; init; }
+    /// <summary>Supported interaction modes. The login hook implements any additional modes.</summary>
+    public System.Collections.Immutable.ImmutableArray<string> PromptValuesSupported { get; init; } = ["none", "login", "consent"];
     /// <summary>Application services shared by all requests.</summary>
     public AuthorizationServices<TClient, TUser>? Services { get; init; }
     /// <summary>Resolve exactly once per endpoint request. Throw an OAuth2Exception for an unknown context.</summary>
@@ -206,6 +214,8 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             throw new ArgumentException("Invalid endpoint limits or realm.", nameof(options));
         options.Services?.Validate(options.ProofVerifier != null, options.AuthorizationCode != null);
         realm = options.Realm.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        if (options.PromptValuesSupported.IsDefaultOrEmpty || options.PromptValuesSupported.Any(value => string.IsNullOrEmpty(value) || value.Any(char.IsWhiteSpace)))
+            throw new ArgumentException("Invalid supported prompt value.", nameof(options));
         this.options = options;
     }
 

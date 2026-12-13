@@ -986,3 +986,42 @@ Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnCodeReuseAsync.get -> Syste
 Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnCodeReuseAsync.init -> void
 Udibo.OAuth2.AuthorizationServices<TClient, TUser>.PrepareIdTokenAsync.get -> System.Func<Udibo.OAuth2.Token<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!>?
 Udibo.OAuth2.AuthorizationServices<TClient, TUser>.PrepareIdTokenAsync.init -> void
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleAuthorizeRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AuthenticateUserAsync.get -> System.Func<System.Net.Http.HttpRequestMessage!, Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.LoginResult<TUser!>?>!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AuthenticateUserAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.HandleConsentAsync.get -> System.Func<Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient!>!, Udibo.OAuth2.LoginResult<TUser!>!, Udibo.OAuth2.Scope?, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.ConsentResult!>!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.HandleConsentAsync.init -> void
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.AcrValues.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.Client.get -> TClient!
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.MaxAge.get -> long?
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.Prompt.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.RedirectUri.get -> System.Uri!
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.RequestedScope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.Resource.get -> string?
+Udibo.OAuth2.ConsentResult
+Udibo.OAuth2.ConsentResult.Approved.get -> bool
+Udibo.OAuth2.ConsentResult.Approved.init -> void
+Udibo.OAuth2.ConsentResult.ConsentResult() -> void
+Udibo.OAuth2.ConsentResult.Response.get -> System.Net.Http.HttpResponseMessage?
+Udibo.OAuth2.ConsentResult.Response.init -> void
+Udibo.OAuth2.ConsentResult.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.ConsentResult.Scope.init -> void
+Udibo.OAuth2.LoginResult<TUser>
+Udibo.OAuth2.LoginResult<TUser>.Actor.get -> Udibo.OAuth2.ActorClaim?
+Udibo.OAuth2.LoginResult<TUser>.Actor.init -> void
+Udibo.OAuth2.LoginResult<TUser>.AuthenticationContext.get -> Udibo.OAuth2.AuthenticationContext?
+Udibo.OAuth2.LoginResult<TUser>.AuthenticationContext.init -> void
+Udibo.OAuth2.LoginResult<TUser>.AuthorizedScope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.LoginResult<TUser>.AuthorizedScope.init -> void
+Udibo.OAuth2.LoginResult<TUser>.LoginResult(System.Net.Http.HttpResponseMessage! response) -> void
+Udibo.OAuth2.LoginResult<TUser>.LoginResult(TUser! user) -> void
+Udibo.OAuth2.LoginResult<TUser>.Reauthenticated.get -> bool
+Udibo.OAuth2.LoginResult<TUser>.Reauthenticated.init -> void
+Udibo.OAuth2.LoginResult<TUser>.Response.get -> System.Net.Http.HttpResponseMessage?
+Udibo.OAuth2.LoginResult<TUser>.User.get -> TUser?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.IsPublicSuffix.get -> System.Func<string!, bool>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.IsPublicSuffix.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.PromptValuesSupported.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.PromptValuesSupported.init -> void
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy(Udibo.OAuth2.AuthenticationContext? context, bool reauthenticated, System.TimeProvider! clock) -> bool
