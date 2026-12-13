@@ -77,7 +77,7 @@ public sealed partial class DirectClient
         var key = Encoding.UTF8.GetBytes(binding.Expose());
         try
         {
-            var bytes = Encoding.UTF8.GetBytes(string.Join('\0', options.Issuer.OriginalString, options.ClientId, options.RedirectUri?.OriginalString, state));
+            var bytes = Encoding.UTF8.GetBytes(string.Join('\0', options.Issuer.OriginalString, options.ClientId, options.RedirectUri?.OriginalString, options.Endpoints?.Token?.OriginalString, options.Endpoints?.Authorization?.OriginalString, state));
             return Base64Url.EncodeToString(HMACSHA256.HashData(key, bytes));
         }
         finally { CryptographicOperations.ZeroMemory(key); }
