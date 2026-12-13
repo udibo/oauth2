@@ -255,3 +255,22 @@ Udibo.OAuth2.Identity.PasswordNotCheckedException.PasswordNotCheckedException(st
 Udibo.OAuth2.Identity.PasswordNotCheckedException.PasswordNotCheckedException(string! message, System.Exception! innerException) -> void
 Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Logger.get -> Microsoft.Extensions.Logging.ILogger?
 Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Logger.init -> void
+Udibo.OAuth2.Identity.PhcHash
+Udibo.OAuth2.Identity.PhcHash.Hash.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Identity.PhcHash.Id.get -> string!
+Udibo.OAuth2.Identity.PhcHash.Parameters.get -> System.Collections.Immutable.ImmutableDictionary<string!, string!>!
+Udibo.OAuth2.Identity.PhcHash.Salt.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Identity.PhcHash.Version.get -> long?
+static Udibo.OAuth2.Identity.PhcHash.Parse(Udibo.OAuth2.Secret! encoded) -> Udibo.OAuth2.Identity.PhcHash?
+Udibo.OAuth2.Identity.ILegacyPasswordVerifier
+Udibo.OAuth2.Identity.ILegacyPasswordVerifier.CanVerify(Udibo.OAuth2.Secret! encoded) -> bool
+Udibo.OAuth2.Identity.ILegacyPasswordVerifier.Id.get -> string!
+Udibo.OAuth2.Identity.ILegacyPasswordVerifier.VerifyAsync(Udibo.OAuth2.Secret! password, Udibo.OAuth2.Secret! encoded, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.LegacyPasswordVerifier
+Udibo.OAuth2.Identity.LegacyPasswordVerifier.CanVerify(Udibo.OAuth2.Secret! encoded) -> bool
+Udibo.OAuth2.Identity.LegacyPasswordVerifier.Id.get -> string!
+Udibo.OAuth2.Identity.LegacyPasswordVerifier.VerifyAsync(Udibo.OAuth2.Secret! password, Udibo.OAuth2.Secret! encoded, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Argon2(int maxMemoryKiB = 262144, int maxIterations = 10, int maxParallelism = 16, int maxConcurrent = 4, string! id = "argon2") -> Udibo.OAuth2.Identity.LegacyPasswordVerifier!
+static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Bcrypt(int maxCost = 15, int maxConcurrent = 4, string! id = "bcrypt") -> Udibo.OAuth2.Identity.LegacyPasswordVerifier!
+static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Scrypt(int maxMemoryBytes = 268435456, int maxParallelism = 4, int maxConcurrent = 4, string! id = "scrypt") -> Udibo.OAuth2.Identity.LegacyPasswordVerifier!
+static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Pbkdf2(int maxConcurrent = 4, string! id = "pbkdf2") -> Udibo.OAuth2.Identity.LegacyPasswordVerifier!
