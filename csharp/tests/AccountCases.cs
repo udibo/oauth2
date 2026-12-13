@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Udibo.OAuth2.Testing;
+using Udibo.OAuth2.Testing.Contracts;
 using Xunit;
 
 namespace Udibo.OAuth2.Tests;
@@ -9,6 +10,42 @@ public sealed class AccountCases
 {
     private sealed record TestClient(string Id) : IClient;
     private sealed record TestUser(string Id, string Username) : IUser;
+
+    internal static IEnumerable<ContractCase> Cases()
+    {
+        foreach (var test in AuthorizationCodeContracts.Cases<TestClient, TestUser>(_ =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            var users = new MemoryUserService<TestUser>();
+            var clients = new MemoryClientService<TestClient, TestUser>(users);
+            users.Register(new("u", "pat"), "pat", new("test"));
+            clients.Register(new("client"));
+            var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
+            return Task.FromResult(new AuthorizationCodeFixture<TestClient, TestUser>(service, new("client"), new("u", "pat"), clock, service.OpenHandle));
+        })) yield return test;
+        foreach (var test in AccountContracts.Users<TestUser>(_ =>
+        {
+            var users = new MemoryUserService<TestUser>();
+            var user = new TestUser("u", "pat");
+            var password = new Secret("example-password");
+            users.Register(user, user.Username, password);
+            return Task.FromResult(new UserFixture<TestUser>(users, user, password));
+        })) yield return test;
+
+        foreach (var test in AccountContracts.Clients<TestClient, TestUser>(_ =>
+        {
+            var users = new MemoryUserService<TestUser>();
+            var service = new MemoryClientService<TestClient, TestUser>(users);
+            var principal = new TestUser("service", "daemon");
+            users.Register(principal, principal.Username, new("example-password"));
+            var app = new TestClient("native");
+            var web = new TestClient("web");
+            var key = new Secret("example-client-key");
+            service.Register(app);
+            service.Register(web, key, principal.Id);
+            return Task.FromResult(new ClientFixture<TestClient, TestUser>(service, app, web, key, principal));
+        })) yield return test;
+    }
 
     [Fact]
     public void AuthenticationMethods()

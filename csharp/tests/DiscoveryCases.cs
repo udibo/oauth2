@@ -10,6 +10,7 @@ public sealed class DiscoveryCases
 {
     public static IEnumerable<TheoryDataRow<ContractCase>> Fixtures()
     {
+        foreach (var test in AccountCases.Cases()) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in DiscoveryCacheContracts.Cases(() => new MemoryDiscoveryCache()))
             yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in DiscoveryCacheContracts.Cases(() => new IndependentCache(), false))

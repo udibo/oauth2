@@ -757,10 +757,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing` | `TestPasskeyAuthenticatorOptions` | Pending |
 | `@udibo/oauth2/testing` | `TestPasskeyCredential` | Pending |
 | `@udibo/oauth2/testing` | `TestPasskeyRegisterOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runUserServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runUserServiceContractTests` | Testing.Contracts.AccountContracts.Users |
 | `@udibo/oauth2/testing/contract` | `UserServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `ClientServiceContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runClientServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runClientServiceContractTests` | Testing.Contracts.AccountContracts.Clients |
 | `@udibo/oauth2/testing/contract` | `ContractTokenStore` | Pending |
 | `@udibo/oauth2/testing/contract` | `runTokenStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenStoreContractOptions` | Pending |
@@ -791,7 +791,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | Testing.Contracts.AuthorizationCodeContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `DeviceAuthorizationServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `MfaStoreContractOptions` | Pending |
