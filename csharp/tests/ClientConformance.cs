@@ -11,10 +11,11 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ClientConformance
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task RunSharedSuitesAsync(bool server, bool adapter)
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    public async Task RunSharedSuitesAsync(bool server, bool adapter, bool identity)
     {
         var ct = TestContext.Current.CancellationToken;
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -28,7 +29,8 @@ public sealed class ClientConformance
         if (adapter) ServerControl.RegisterAdapter(builder.Services);
         var app = builder.Build();
         await using var lifetime = app.ConfigureAwait(true);
-        if (server) serverControl.Map(app, adapter);
+        if (identity) new IdentityControl().Map(app);
+        else if (server) serverControl.Map(app, adapter);
         else app.MapPost("/__conformance/clock", control.HandleAsync);
         app.MapPost("/__conformance/client/{command}", control.HandleAsync);
         await app.StartAsync(ct);
@@ -39,7 +41,7 @@ public sealed class ClientConformance
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        string[] args = ["src/cli.ts", server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
+        string[] args = identity ? ["../../csharp/scripts/identity-scenarios.ts", app.Urls.Single()] : ["src/cli.ts", server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync(ct);
