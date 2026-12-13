@@ -4,16 +4,32 @@ declare(strict_types=1);
 
 use Udibo\OAuth2\Testing\Contract\PasskeyChallengeStoreContract;
 use Udibo\OAuth2\Store\{PasskeyChallenge, PasskeyCeremonyKind, PdoPasskeyChallengeStore};
+use Udibo\OAuth2\{ClientRegistration, Secret, User};
+use Udibo\OAuth2\Store\{PdoClientService, PdoUserService};
 use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\Store\PdoWindowStore;
 use Udibo\OAuth2\Testing\Contract\{DpopReplayStoreContract, RateLimitStoreContract};
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/DirectoryFixtures.php';
+
 final class PdoStoreTest extends TestCase
 {
+    use DirectoryFixtures;
+
     use PasskeyChallengeStoreContract;
     use DpopReplayStoreContract;
     use RateLimitStoreContract;
+
+    protected function users(): Udibo\OAuth2\Store\PdoUserService
+    {
+        return new Udibo\OAuth2\Store\PdoUserService($this->connection());
+    }
+
+    protected function clients(): Udibo\OAuth2\Store\PdoClientService
+    {
+        return new Udibo\OAuth2\Store\PdoClientService($this->connection(), $this->users());
+    }
 
     private string $dsn;
     private ?string $file = null;
@@ -33,6 +49,40 @@ final class PdoStoreTest extends TestCase
     {
         $rows = $this->race($workers, [$this->dsn, $id, 'challenge', null, null]);
         return array_map(static fn($row) => $row === null ? null : new PasskeyChallenge($row->challenge, PasskeyCeremonyKind::from($row->ceremony), $row->rpId, new DateTimeImmutable($row->expiresAt), $row->userId), $rows);
+    }
+
+    public function testMalformedPrincipalRecords(): void
+    {
+        $this->registerClient(new Secret('correct'));
+        $this->registerOwner();
+        $db = $this->connection();
+        $payload = $db->query("SELECT payload FROM udibo_principals WHERE kind = 'c'")->fetchColumn();
+        $update = $db->prepare("UPDATE udibo_principals SET payload = ? WHERE kind = 'c'");
+        foreach (['grants' => [false], 'redirectUris' => [1], 'dpopBoundAccessTokens' => 'false', 'idTokenSignedResponseAlg' => []] as $field => $bad) {
+            $record = json_decode($payload, flags: JSON_THROW_ON_ERROR);
+            $record->{$field} = $bad;
+            $update->execute([json_encode($record, JSON_THROW_ON_ERROR)]);
+            $this->reject(fn() => $this->clients()->get('client-1'), UnexpectedValueException::class);
+        }
+        $update->execute([$payload]);
+        $db->exec("UPDATE udibo_principals SET credential = NULL WHERE kind = 'c'");
+        $this->reject(fn() => $this->clients()->getAuthenticated('client-1'), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_principals SET payload = '{\"id\":\"different\",\"username\":\"user1\"}' WHERE kind = 'u'");
+        self::assertNull($this->users()->getAuthenticated('user1', 'correct'));
+        $db->exec("UPDATE udibo_principals SET payload = '{}' WHERE kind = 'u'");
+        $this->reject(fn() => $this->users()->get('u1'), UnexpectedValueException::class);
+    }
+
+    public function testPrincipalInsertFailures(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/principals.sql'));
+        $users = new PdoUserService($db);
+        $clients = new PdoClientService($db, $users);
+        $db->exec('CREATE TRIGGER fail BEFORE INSERT ON udibo_principals BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $clients->add(new ClientRegistration('client'), ownerUserId: ''), InvalidArgumentException::class);
+        $this->reject(fn() => $clients->add(new ClientRegistration('client')), RuntimeException::class);
+        $this->reject(fn() => $users->add(new User('user', 'test'), new Secret('password')), RuntimeException::class);
     }
 
     public function testChallengeRollback(): void
@@ -66,10 +116,12 @@ final class PdoStoreTest extends TestCase
             $name = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_database()';
             self::assertSame('udibo_php_contract_test', $connection->query("SELECT $name")->fetchColumn());
         }
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/principals.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/windows.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
         if ($this->file === null) {
             // This variable names a disposable test database.
+            $connection->exec('DELETE FROM udibo_principals');
             $connection->exec('DELETE FROM udibo_windows');
             $connection->exec('DELETE FROM udibo_challenges');
         }

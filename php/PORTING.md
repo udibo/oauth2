@@ -76,3 +76,10 @@ of the runtime used in CI. A milestone closes only after its checks run.
 - Rules 14 and 24. OpaqueTokenGenerator takes an instance of CryptoSafeEngine.
   Application code can replace TokenGeneratorInterface without making a
   predictable random engine a valid production setting.
+- Rules 5 and 14. The client and user services accept application-defined
+  model types. Reference PDO adapters use ClientRegistration and User, with
+  distinct client modes and one unique subject key across both directories.
+  Paired memory services reserve client subjects in the user directory.
+  Custom user directories must keep their subjects disjoint from client IDs.
+  Store high-entropy client secrets as SHA-256 digests and user passwords
+  as Argon2id hashes. A public client has no issued credential.

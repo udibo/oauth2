@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\{ClientInterface, UserInterface};
-use Udibo\OAuth2\Testing\Contract\{TokenPolicyContract, TokenGeneratorContract};
+use Udibo\OAuth2\Testing\Contract\{ClientServiceContract, UserServiceContract, TokenPolicyContract, TokenGeneratorContract};
 
 /**
  * Check reusable traits against their declared generic bounds in PHPStan.
@@ -13,6 +13,10 @@ use Udibo\OAuth2\Testing\Contract\{TokenPolicyContract, TokenGeneratorContract};
  */
 abstract class ContractAnalysis extends TestCase
 {
+    /** @use UserServiceContract<U> */
+    use UserServiceContract;
+    /** @use ClientServiceContract<C,U> */
+    use ClientServiceContract;
     /** @use TokenPolicyContract<C,U> */
     use TokenPolicyContract;
     /** @use TokenGeneratorContract<C,U> */
