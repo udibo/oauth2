@@ -181,3 +181,18 @@ module Udibo::OAuth2
     DPOP_TOKEN: Regexp
   end
 end
+
+module Udibo::OAuth2
+  class AuthorizationServer
+    def self.resolve: () { (Request) -> AuthorizationServer } -> RequestResolver
+    class RequestResolver
+      @resolver: ^(Request) -> AuthorizationServer
+      def initialize: () { (Request) -> AuthorizationServer } -> void
+      def call: (Request) -> Response
+      def protect: (Request, ?required_scope: Scope?) { (Token) -> Response } -> Response
+      def authenticate_client: (Request) -> AuthorizationServer::authenticated_client
+      private
+      def select_server: (Request) -> AuthorizationServer
+    end
+  end
+end

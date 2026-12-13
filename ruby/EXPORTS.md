@@ -90,7 +90,7 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/server/authorization` | `ServedBy` | TypeScript generics |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerGrants` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | `Udibo::OAuth2::AuthorizationServer#call` (Request value) |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | `Udibo::OAuth2::AuthorizationServer.resolve` (Select a prevalidated server once per request) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | `Udibo::OAuth2::AuthorizationServer::family_event` (Frozen refresh family result) |
 | `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |

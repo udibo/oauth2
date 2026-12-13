@@ -501,3 +501,13 @@ co-located API. Explicit Bearer credentials take precedence. For cookie
 authentication the BFF checks CSRF, refreshes within the session lease,
 then releases the lease before calling the application block. Only the
 internal authorization request carries the session access token.
+
+### Request resolution
+
+AuthorizationServer.resolve takes a block and returns a request handler.
+Its block selects one previously constructed AuthorizationServer, keeping
+the grant and service checks at construction. Static configuration belongs
+only to AuthorizationServer.new. This prevents combining a resolver and a
+static fallback. The handler rejects an absent or invalid result, converts
+only the outermost StandardError and never changes another request's
+issuer, keys or stores.
