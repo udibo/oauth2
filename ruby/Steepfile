@@ -2,6 +2,7 @@
 
 target :library do
   signature "udibo-*/sig"
+  signature "sig"
   library "udibo-http_error"
   library "json"
   library "uri"

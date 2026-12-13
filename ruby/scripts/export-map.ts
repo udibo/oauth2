@@ -3,6 +3,22 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["hashPassword", "Udibo::OAuth2::Identity::PasswordHasher"],
+  ["verifyPassword", "Udibo::OAuth2::Identity::PasswordHasher"],
+  ["PasswordCredential", "Udibo::OAuth2::Identity::PasswordCredential"],
+  ["PasswordHasher", "Udibo::OAuth2::Identity::PasswordHasher"],
+  ["LegacyPasswordVerifier", "Udibo::OAuth2::Identity::LegacyVerifier"],
+  ["PasswordNotCheckedError", "Udibo::OAuth2::Identity::PasswordNotChecked"],
+  ["parsePhc", "Udibo::OAuth2::Identity::LegacyVerifier.parse_phc"],
+  ["pbkdf2Verifier", "Udibo::OAuth2::Identity::LegacyVerifier.new"],
+  ["generateTotpSecret", "Udibo::OAuth2::Identity::Totp.generate"],
+  ["decodeTotpSecret", "Udibo::OAuth2::Identity::Totp.decode"],
+  ["generateTotpCode", "Udibo::OAuth2::Identity::Totp"],
+  ["verifyTotpCode", "Udibo::OAuth2::Identity::Totp"],
+  ["generateRecoveryCodes", "Udibo::OAuth2::Identity::RecoveryCodes.generate"],
+  ["hashRecoveryCode", "Udibo::OAuth2::Identity::RecoveryCodes.digest"],
+  ["normalizeRecoveryCode", "Udibo::OAuth2::Identity::RecoveryCodes.normalize"],
+  ["verifyRecoveryCode", "Udibo::OAuth2::Identity::RecoveryCodes.verify"],
   ["HonoBff", "Udibo::OAuth2::Bff"],
   ["AuthorizationServer", "Udibo::OAuth2::AuthorizationServer"],
   ["ResourceServer", "Udibo::OAuth2::ResourceServer"],

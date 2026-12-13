@@ -98,3 +98,17 @@ In-memory session state and replay protection have process scope. Encrypted
 cookie sessions can be restored by other workers given the same secret and
 context, but do not coordinate concurrent refresh across workers. Use one
 process for this implementation pending shared store support.
+
+## Identity credentials
+
+| Decision | Reason |
+| --- | --- |
+| Native password credentials hold a salt, a Secret digest and the work factor | Old records without parameters use the legacy work factor. A successful login can request rehashing without retaining a password. |
+| Load bcrypt and argon2 when selecting an import verifier | Users of native PBKDF2 need no native extension beyond OpenSSL. Both optional integrations run against the shared vectors in CI. |
+| Write an explicit version 16 when an Argon2 import omits its version | The optional gem otherwise rejects the reference implementation's older encoding. |
+| Bound imported work factors and use a nonblocking SizedQueue | Malformed parameters cannot request unbounded work. Capacity refusal is distinct from a wrong password. |
+| Use Secret for authenticator keys, enrollment URIs, codes and recovery hashes | These values are credentials or can carry credentials. The verifier returns the matched step or index for atomic consumption. |
+
+The legacy format comparator follows the shared vectors, including foreign
+formats that encode an empty password. Application authentication must
+refuse empty passwords before calling that low-level comparator.
