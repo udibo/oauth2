@@ -3,6 +3,7 @@
   "total": 98,
   "packages": {
     "Udibo.OAuth2": 97,
+    "Udibo.OAuth2.AspNetCore": 98,
     "Udibo.OAuth2.Identity": 98,
     "Udibo.OAuth2.Testing": 98
   }

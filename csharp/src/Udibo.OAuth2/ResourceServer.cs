@@ -119,6 +119,8 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
     private readonly Func<HttpRequestMessage, CancellationToken, Task<ResourceServices<TClient, TUser>>> resolve = null!;
     private readonly ResourceServerOptions settings;
     private readonly string realm;
+    /// <summary>Maximum form bytes the HTTP adapter should inspect.</summary>
+    public int MaxTokenBodyBytes => settings.MaxTokenBodyBytes;
     /// <summary>Use the supplied reader with default settings.</summary>
     public ResourceServer(ITokenReader<TClient, TUser> reader) : this(reader, null) { }
     /// <summary>Configures a resource server and validates its challenge and proof settings.</summary>
@@ -178,6 +180,7 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
         {
             try
             {
+                if (content.Headers.ContentLength > MaxTokenBodyBytes) throw Refuse(ErrorCode.AccessDenied, "authentication required");
                 await content.LoadIntoBufferAsync(settings.MaxTokenBodyBytes, cancellationToken).ConfigureAwait(false);
                 var bytes = await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
                 if (bytes.Length <= settings.MaxTokenBodyBytes && ProtocolText.DecodeForm(bytes).Where(p => p.Key == "access_token").ToArray() is [var field] &&
@@ -236,10 +239,12 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
         if (conditions.Scope is { } required && !ScopeSatisfies(context.Scope, required))
             throw new OAuth2Exception(ErrorCode.InsufficientScope, new() { Message = "insufficient scope", Extensions = new() { ["requiredScope"] = required.ToString() } });
         var auth = context.Authorization;
-        if (conditions.RequireOrganization && auth.OrganizationId == null ||
-            conditions.OrganizationId != null && conditions.OrganizationId != auth.OrganizationId ||
-            conditions.OrganizationSlug != null && conditions.OrganizationSlug != auth.OrganizationSlug)
-            throw Refuse(ErrorCode.InsufficientPermissions, "requires organization");
+        if (conditions.RequireOrganization && auth.OrganizationId == null)
+            throw Refuse(ErrorCode.InsufficientPermissions, "requires organization: an active organization");
+        if (conditions.OrganizationId != null && conditions.OrganizationId != auth.OrganizationId)
+            throw Refuse(ErrorCode.InsufficientPermissions, "requires organization: " + conditions.OrganizationId);
+        if (conditions.OrganizationSlug != null && conditions.OrganizationSlug != auth.OrganizationSlug)
+            throw Refuse(ErrorCode.InsufficientPermissions, "requires organization: slug " + conditions.OrganizationSlug);
         foreach (var name in conditions.Roles)
             if (!auth.HasRole(name)) throw Refuse(ErrorCode.InsufficientPermissions, "requires role: " + name);
         foreach (var name in conditions.OrganizationRoles)
