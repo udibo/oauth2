@@ -37,7 +37,7 @@ public sealed partial class Bff
         var data = await ReadAsync(cookie, ct).ConfigureAwait(false);
         if (cookie is not null && data != null)
         {
-            await options.Sessions.DestroyAsync(cookie, ct).ConfigureAwait(false);
+            await DestroyAsync(cookie, ct).ConfigureAwait(false);
             if (data.RefreshToken is { } secret)
             {
                 try { await keyOwner.RevokeAsync(secret, TokenTypeHint.RefreshToken, ct).ConfigureAwait(false); }
