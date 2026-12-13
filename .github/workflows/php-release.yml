@@ -59,15 +59,18 @@ jobs:
             git push --atomic origin HEAD:main "refs/tags/$tag"
             echo "TAG=$tag" >> "$GITHUB_ENV"
           fi
-      - name: Update the read-only Composer mirror
+      - name: Update the read-only Composer mirrors
         env:
           GH_TOKEN: ${{ secrets.PHP_MIRROR_TOKEN }}
         run: |
           test -n "$GH_TOKEN"
           gh auth setup-git
-          mirror=https://github.com/udibo/oauth2-php.git
-          if [[ "$GITHUB_REF_TYPE" != tag ]]; then bash php/scripts/split.sh HEAD "$mirror"; fi
-          if [[ -n "${TAG:-}" ]]; then bash php/scripts/split.sh "$TAG" "$mirror"; fi
+          for package in core laravel; do
+            mirror=https://github.com/udibo/oauth2-php.git
+            if [[ "$package" != core ]]; then mirror="https://github.com/udibo/oauth2-$package-php.git"; fi
+            if [[ "$GITHUB_REF_TYPE" != tag ]]; then bash php/scripts/split.sh HEAD "$mirror" "$package"; fi
+            if [[ -n "${TAG:-}" ]]; then bash php/scripts/split.sh "$TAG" "$mirror" "$package"; fi
+          done
       - name: Create GitHub release
         if: env.TAG != ''
         env:

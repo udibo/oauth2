@@ -52,3 +52,34 @@ cp examples/PolicyTest.php tests/TenantContractTest.php "$work/consumer-package/
   '
   vendor/bin/phpunit PolicyTest.php TenantContractTest.php
 )
+
+# Install each adapter and the matching core archive outside the checkout.
+for adapter in laravel; do
+  composer --working-dir="$adapter" validate --strict
+  composer --working-dir="$adapter" archive --format=zip --dir="$work" --file="$adapter"
+  unzip -q "$work/$adapter.zip" -d "$work/$adapter"
+  mkdir "$work/app-$adapter"
+  (
+    cd "$work/app-$adapter"
+    jq -n --arg http "$http" --arg path "$work" --arg name "udibo/oauth2-$adapter" --arg adapter "$adapter" '{
+      repositories: [
+        {type:"path",url:$http,options:{symlink:false,versions:{"udibo/http-error":"dev-main"}}},
+        {type:"path",url:($path+"/package"),options:{symlink:false,versions:{"udibo/oauth2":"0.1.0"}}},
+        {type:"path",url:($path+"/"+$adapter),options:{symlink:false,versions:{($name):"0.1.0"}}}],
+      require: {"udibo/http-error":"dev-main",($name):"0.1.0","nyholm/psr7":"^1.8.3"},
+      config: {policy:{cooldown:{period:"3 days",ignore:["udibo/http-error","udibo/oauth2",$name]}}}
+    }' >composer.json
+    composer update --no-dev --no-plugins --no-scripts --no-interaction
+    composer licenses --format=json | jq -e 'all(.dependencies[]; .license | length > 0 and all(.[]; IN("Apache-2.0","BSD-2-Clause","BSD-3-Clause","ISC","MIT","Unicode-3.0","Zlib")))'
+    php -r '
+      require "vendor/autoload.php";
+      $adapter = $argv[1];
+      $map = json_decode(file_get_contents("vendor/udibo/oauth2-$adapter/composer.json"),true)["autoload"]["psr-4"];
+      foreach (glob("vendor/udibo/oauth2-$adapter/src/*.php") as $file) {
+          if (!class_exists(array_key_first($map).basename($file,".php"))) {
+              throw new LogicException($file);
+          }
+      }
+    ' "$adapter"
+  )
+done
