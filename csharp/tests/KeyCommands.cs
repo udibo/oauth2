@@ -17,6 +17,26 @@ public sealed class KeyCommands
     }
 
     [Theory]
+    [InlineData("ML-DSA-44")]
+    [InlineData("ML-DSA-65")]
+    [InlineData("ML-DSA-87")]
+    public async Task KeyGenerationRespectsPlatformSupport(string algorithm)
+    {
+        var result = await RunAsync("oidc", "keygen", "--alg", algorithm);
+        if (System.Security.Cryptography.MLDsa.IsSupported)
+        {
+            Assert.Equal(0, result.Code);
+            Assert.Equal(algorithm, SigningKey.Import(new(result.Output)).Algorithm);
+        }
+        else
+        {
+            Assert.Equal(1, result.Code);
+            Assert.Empty(result.Output);
+            Assert.Contains("algorithm support", result.Error, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData(true, "100640", "100600", "10640")]
     [InlineData(false, "81a0", "8180", "11a0")]
     public void UnixFileMetadataUsesPlatformRadix(bool mac, string mode, string replacement, string fifo)
