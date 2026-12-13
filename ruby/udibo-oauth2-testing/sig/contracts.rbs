@@ -1,0 +1,35 @@
+module Udibo::OAuth2::Testing::Contracts
+  interface _Test
+    def assert: (bool) -> void
+  end
+  type cases = Hash[String, ^() -> bool]
+  def self.client_service: () { () -> Udibo::OAuth2::_ClientService } -> cases
+  def self.user_service: () { () -> Udibo::OAuth2::_UserService } -> cases
+  def self.authorization_code_service: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_AuthorizationCodeService } -> cases
+  def self.checked_cases: [A] (Hash[String, ^(A) -> bool]) { () -> A } -> cases
+  def self.distinct?: (untyped, untyped) -> bool
+  def self.token_policy: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?scope: Udibo::OAuth2::Scope, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_TokenPolicy } -> cases
+  def self.token_generator: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?scope: Udibo::OAuth2::Scope, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_TokenGenerator } -> cases
+  def self.dpop_replay_store: (?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_DpopReplayStore } -> cases
+  def self.race: [T] (?count: Integer) { (Integer) -> T } -> Array[T]
+  def self.discovery_cache: () { () -> Udibo::OAuth2::_DiscoveryCache } -> cases
+  def self.minitest: (untyped, cases) -> void
+  def self.rspec: (untyped, cases) -> void
+
+  class Discovery
+    ISSUER: String
+    DOCUMENT: Hash[String, String]
+    CASES: Hash[String, Symbol]
+    @cache: Udibo::OAuth2::_DiscoveryCache
+    @calls: Thread::Queue[bool]
+    @started: Thread::Queue[bool]
+    @release: Thread::Queue[bool]
+    def self.cases: (^() -> Udibo::OAuth2::_DiscoveryCache) -> cases
+    def initialize: (Udibo::OAuth2::_DiscoveryCache) -> void
+    def run: (Symbol) -> bool
+    private
+    def check!: (untyped) -> bool
+    def resolve: (?fail_load: bool, ?hold: bool) -> (Hash[String, untyped] | :failed)
+    def overlap: (Symbol) -> bool
+  end
+end
