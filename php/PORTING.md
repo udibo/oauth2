@@ -436,3 +436,11 @@ and validation. The metadata test evaluates the full condition matrix in
 | --- | --- |
 | SigningKey::generate uses OpenSSL for EC and RSA key generation. An injected CryptoSafeEngine supplies UUIDv4 identifiers and ML-DSA seeds (rules 14 and 24). | Each generated key can go straight into SigningKeys. The private JWK leaves SigningKey only through export as a Secret. The public JWK is a separate copy. |
 | The Composer binary uses explicit command options and PSR-20 time for rotation. | The command writes a synchronized file with mode 0600 in the target directory before atomically renaming it. It refuses symlinks and non-regular outputs. Store keys in a directory private to the operator. |
+
+## Local identity provider
+
+| Decision | Reason |
+| --- | --- |
+| Keep React HTTP and Nyholm PSR-7 optional for applications. Install both in the development project for the CLI. | The CLI supplies PSR-17 factories to the same synchronous PSR-15 handler. The core has no dependency on a concrete HTTP implementation. |
+| Only display the bound URL and issuer (rules 14 and 26). Provide IDP_ADMIN_TOKEN explicitly to use admin routes. | A generated admin token stays private even when a CI system captures stdout. |
+| Store browser interactions in one worker with single-use form tokens and HttpOnly cookies. | Returning to the original authorization request never requires trusting a redirect supplied on form submission. |
