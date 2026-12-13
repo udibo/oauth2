@@ -99,6 +99,14 @@ final class BffAdapterTest extends TestCase
         self::assertSame(502, $response->getStatusCode());
         self::assertSame('temporarily_unavailable', json_decode((string) $response->getBody())->error);
         self::assertFalse($response->hasHeader('Set-Cookie'));
+        $offline = $this->build($store, $this->transport(static fn() => throw new class extends RuntimeException implements Psr\Http\Client\ClientExceptionInterface {}));
+        $resource = new Udibo\OAuth2\Resource\ResourceServer($this->createStub(Udibo\OAuth2\Store\TokenReaderInterface::class), $this->clock, $this->factory, $this->factory);
+        foreach ([$offline->protect($resource), $offline->attachToken()] as $middleware) {
+            $failure = $middleware->process($refreshable, $next);
+            self::assertSame(502, $failure->getStatusCode());
+            self::assertSame('temporarily_unavailable', json_decode((string) $failure->getBody())->error);
+            self::assertFalse($failure->hasHeader('Set-Cookie'));
+        }
         $this->clock->set($now->modify('+29999 milliseconds'));
         self::assertSame(204, $app->attachToken()->process($fixed, $next)->getStatusCode());
         $this->clock->set($now->modify('+30 seconds'));

@@ -533,6 +533,8 @@ final readonly class Bff implements RequestHandlerInterface
                     $this->sessions->destroy($cookie);
                 }
                 throw new SessionUnavailable();
+            } catch (\RuntimeException $error) {
+                throw new RefreshUnavailable(previous: $error);
             }
             $session = new SessionData($tokens, $active->createdAt, $this->clock->now(), $active->user, $this->issuer);
             return [$session,$lease === null ? $this->sessions->update($cookie, $session) : $lease->update($session)];
