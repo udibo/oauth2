@@ -2,9 +2,14 @@ namespace Udibo.OAuth2.Testing.Contracts;
 
 /// <summary>An asynchronous, test-framework-independent store contract.</summary>
 /// <example><code>
-/// static async Task CheckAsync(ContractCase test, CancellationToken ct)
+/// static async Task RunRowAsync(ContractCase test, Action&lt;string, string&gt; skip, CancellationToken ct)
 /// {
-///     if (test.SkipReason is null) await test.RunAsync(ct);
+///     if (test.SkipReason is string reason)
+///     {
+///         skip(test.Id, reason);
+///         return;
+///     }
+///     await test.RunAsync(ct);
 /// }
 /// </code></example>
 public sealed class ContractCase

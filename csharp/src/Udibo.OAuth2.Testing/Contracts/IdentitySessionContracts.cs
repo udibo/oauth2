@@ -19,12 +19,9 @@ public enum IdentitySessionState
 
 /// <summary>Administrative operations on an isolated empty session service.</summary>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;IIdentitySessionFixture&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in IdentitySessionContracts.Revocation(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;IIdentitySessionFixture&gt;&gt; create) =&gt;
+///     IdentitySessionContracts.Revocation(create);
 /// </code></example>
 public interface IIdentitySessionFixture : IAsyncDisposable
 {

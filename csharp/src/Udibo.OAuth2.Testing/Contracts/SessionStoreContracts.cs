@@ -5,12 +5,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Store">Session backend.</param>
 /// <param name="Cleanup">Optional teardown.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;ManualClock, TimeSpan?, CancellationToken, Task&lt;SessionStoreFixture&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in SessionStoreContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;ManualClock, TimeSpan?, CancellationToken, Task&lt;SessionStoreFixture&gt;&gt; create) =&gt;
+///     SessionStoreContracts.Cases(create);
 /// </code></example>
 public sealed record SessionStoreFixture(ISessionStore Store, Func<Task>? Cleanup = null);
 

@@ -24,12 +24,9 @@ public sealed record ExchangeHandle<TService, TStore>(TService Service, TStore S
 /// <param name="User">Approving user.</param>
 /// <param name="Clock">Injected clock.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;ExchangeFixture&lt;IClient, IUser, IAuthorizationCodeService&lt;IClient, IUser&gt;, IAuthorizationCodeTokenStore&lt;IClient, IUser&gt;&gt;&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in ExchangeContracts.Codes(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;ExchangeFixture&lt;IClient, IUser, IAuthorizationCodeService&lt;IClient, IUser&gt;, IAuthorizationCodeTokenStore&lt;IClient, IUser&gt;&gt;&gt;&gt; create) =&gt;
+///     ExchangeContracts.Codes(create);
 /// </code></example>
 public sealed record ExchangeFixture<TClient, TUser, TService, TStore>(ExchangeHandle<TService, TStore> Primary,
     Func<CancellationToken, Task<ExchangeHandle<TService, TStore>>> OpenHandle, TClient Client, TUser User, TimeProvider Clock)

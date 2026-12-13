@@ -7,12 +7,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Clock">Clock also used by the service.</param>
 /// <param name="OpenHandle">Opens another handle to the same data for each concurrent caller.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;AuthorizationCodeFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in AuthorizationCodeContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;AuthorizationCodeFixture&lt;IClient, IUser&gt;&gt;&gt; create) =&gt;
+///     AuthorizationCodeContracts.Cases(create);
 /// </code></example>
 public sealed record AuthorizationCodeFixture<TClient, TUser>(IAuthorizationCodeService<TClient, TUser> Service,
     TClient Client, TUser User, TimeProvider Clock, Func<IAuthorizationCodeService<TClient, TUser>> OpenHandle) where TClient : class, IClient where TUser : class, IUser;

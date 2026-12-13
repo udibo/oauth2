@@ -28,12 +28,9 @@ public sealed record IdentityUserProfile(JsonObject Profile, string Identifier, 
 
 /// <summary>Isolated store and administrative operations for the account contract suite.</summary>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;IIdentityUserFixture&lt;IUser&gt;&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in IdentityUserContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;IIdentityUserFixture&lt;IUser&gt;&gt;&gt; create) =&gt;
+///     IdentityUserContracts.Cases(create);
 /// </code></example>
 public interface IIdentityUserFixture<TUser> : IAsyncDisposable where TUser : class, IUser
 {

@@ -8,12 +8,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="OtherSubject">Independent subject.</param>
 /// <param name="Cleanup">Optional fixture teardown.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;MfaFixture&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in MfaContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;MfaFixture&gt;&gt; create) =&gt;
+///     MfaContracts.Cases(create);
 /// </code></example>
 public sealed record MfaFixture(IMfaStore Store, string Subject = "user-1", string OtherSubject = "user-2", Func<Task>? Cleanup = null);
 

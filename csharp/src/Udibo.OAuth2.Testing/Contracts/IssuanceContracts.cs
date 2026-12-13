@@ -7,12 +7,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Scope">Scope supported by the policy.</param>
 /// <param name="Clock">Clock used by the implementation.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;IssuanceFixture&lt;ITokenPolicy&lt;IClient, IUser&gt;, IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in IssuanceContracts.Policies(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;IssuanceFixture&lt;ITokenPolicy&lt;IClient, IUser&gt;, IClient, IUser&gt;&gt;&gt; create) =&gt;
+///     IssuanceContracts.Policies(create);
 /// </code></example>
 public sealed record IssuanceFixture<TService, TClient, TUser>(TService Service, TClient Client, TUser User, Scope Scope, TimeProvider Clock)
     where TService : class where TClient : class, IClient where TUser : class, IUser;
