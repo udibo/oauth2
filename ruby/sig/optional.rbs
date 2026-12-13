@@ -1,0 +1,49 @@
+module BCrypt
+  class Password
+    def initialize: (String) -> void
+    def is_password?: (String) -> bool
+  end
+end
+module Argon2
+  class Password
+    def self.verify_password: (String, String) -> bool
+  end
+end
+
+module Rails
+  def self.logger: () -> untyped
+  class Railtie
+    def self.initializer: (String, before: Symbol) { (untyped) -> void } -> void
+  end
+end
+module ActionDispatch
+  module Routing
+    class Mapper
+    end
+  end
+end
+module Udibo::OAuth2::Rails::Routes
+  def mount: (untyped, **untyped) -> untyped
+end
+module Udibo::OAuth2::Rails::Controller
+  def request: () -> untyped
+  def response: () -> untyped
+  def status=: (Integer) -> void
+  def response_body=: (untyped) -> void
+  module ClassMethods
+    def before_action: (**untyped) { () -> untyped } -> void
+  end
+end
+
+class Gem::Specification
+  def version: () -> Gem::Version
+end
+
+module Puma
+  class Server
+    def initialize: (^(untyped) -> untyped) -> void
+    def add_tcp_listener: (String,Integer) -> TCPServer
+    def run: () -> Thread
+    def stop: (bool) -> void
+  end
+end
