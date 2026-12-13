@@ -1045,3 +1045,96 @@ static Udibo.OAuth2.Identity.ExternalProviders.Discord(Udibo.OAuth2.Identity.Soc
 static Udibo.OAuth2.Identity.ExternalProviders.GitHub(Udibo.OAuth2.Identity.SocialProviderOptions! options) -> Udibo.OAuth2.Identity.IExternalProvider!
 static Udibo.OAuth2.Identity.SocialProviderOptions.operator !=(Udibo.OAuth2.Identity.SocialProviderOptions? left, Udibo.OAuth2.Identity.SocialProviderOptions? right) -> bool
 static Udibo.OAuth2.Identity.SocialProviderOptions.operator ==(Udibo.OAuth2.Identity.SocialProviderOptions? left, Udibo.OAuth2.Identity.SocialProviderOptions? right) -> bool
+Udibo.OAuth2.Identity.AzpPolicy
+Udibo.OAuth2.Identity.AzpPolicy.Conditional = 0 -> Udibo.OAuth2.Identity.AzpPolicy
+Udibo.OAuth2.Identity.AzpPolicy.Ignore = 1 -> Udibo.OAuth2.Identity.AzpPolicy
+Udibo.OAuth2.Identity.OidcProvider
+Udibo.OAuth2.Identity.OidcProvider.BuildAuthorizationUrlAsync(Udibo.OAuth2.Identity.ExternalAuthTransient! transient, Udibo.OAuth2.Scope! scopes, string? prompt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Identity.OidcProvider.DefaultScopes.get -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Identity.OidcProvider.DisplayName.get -> string!
+Udibo.OAuth2.Identity.OidcProvider.FetchProfileAsync(Udibo.OAuth2.Identity.ExternalAuthTransient! transient, Udibo.OAuth2.Secret! code, string? issuer = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.ExternalProfile!>!
+Udibo.OAuth2.Identity.OidcProvider.Id.get -> string!
+Udibo.OAuth2.Identity.OidcProvider.OidcProvider(Udibo.OAuth2.Identity.OidcProviderOptions! options) -> void
+Udibo.OAuth2.Identity.OidcProvider.UsesNonce.get -> bool
+Udibo.OAuth2.Identity.OidcProvider.UsesPkce.get -> bool
+Udibo.OAuth2.Identity.OidcProviderOptions
+Udibo.OAuth2.Identity.OidcProviderOptions.<Clone>$() -> Udibo.OAuth2.Identity.OidcProviderOptions!
+Udibo.OAuth2.Identity.OidcProviderOptions.AuthorizedParty.get -> Udibo.OAuth2.Identity.AzpPolicy
+Udibo.OAuth2.Identity.OidcProviderOptions.AuthorizedParty.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.ClientId.get -> string!
+Udibo.OAuth2.Identity.OidcProviderOptions.ClientId.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.ClientSecret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Identity.OidcProviderOptions.ClientSecret.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Identity.OidcProviderOptions.Clock.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.ClockToleranceSeconds.get -> int
+Udibo.OAuth2.Identity.OidcProviderOptions.ClockToleranceSeconds.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.DiscoveryCache.get -> Udibo.OAuth2.IDiscoveryCache?
+Udibo.OAuth2.Identity.OidcProviderOptions.DiscoveryCache.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.DisplayName.get -> string!
+Udibo.OAuth2.Identity.OidcProviderOptions.DisplayName.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.Equals(Udibo.OAuth2.Identity.OidcProviderOptions? other) -> bool
+Udibo.OAuth2.Identity.OidcProviderOptions.HttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.Identity.OidcProviderOptions.HttpClient.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.Id.get -> string!
+Udibo.OAuth2.Identity.OidcProviderOptions.Id.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.Issuer.get -> string!
+Udibo.OAuth2.Identity.OidcProviderOptions.Issuer.init -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.OidcProviderOptions() -> void
+Udibo.OAuth2.Identity.OidcProviderOptions.Scopes.get -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Identity.OidcProviderOptions.Scopes.init -> void
+override Udibo.OAuth2.Identity.OidcProviderOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.OidcProviderOptions.GetHashCode() -> int
+override Udibo.OAuth2.Identity.OidcProviderOptions.ToString() -> string!
+static Udibo.OAuth2.Identity.OidcProviderOptions.operator !=(Udibo.OAuth2.Identity.OidcProviderOptions? left, Udibo.OAuth2.Identity.OidcProviderOptions? right) -> bool
+static Udibo.OAuth2.Identity.OidcProviderOptions.operator ==(Udibo.OAuth2.Identity.OidcProviderOptions? left, Udibo.OAuth2.Identity.OidcProviderOptions? right) -> bool
+static Udibo.OAuth2.Identity.ExternalProviders.Google(Udibo.OAuth2.Identity.SocialProviderOptions! options, Udibo.OAuth2.Identity.AzpPolicy authorizedParty = Udibo.OAuth2.Identity.AzpPolicy.Conditional, Udibo.OAuth2.IDiscoveryCache? discoveryCache = null, int? clockToleranceSeconds = null) -> Udibo.OAuth2.Identity.OidcProvider!
+Udibo.OAuth2.Identity.AppleClientSecretFactory
+Udibo.OAuth2.Identity.AppleClientSecretFactory.AppleClientSecretFactory(Udibo.OAuth2.Identity.AppleClientSecretOptions! options) -> void
+Udibo.OAuth2.Identity.AppleClientSecretFactory.GenerateAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Identity.AppleClientSecretFactory.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Identity.AppleClientSecretOptions
+Udibo.OAuth2.Identity.AppleClientSecretOptions.<Clone>$() -> Udibo.OAuth2.Identity.AppleClientSecretOptions!
+Udibo.OAuth2.Identity.AppleClientSecretOptions.AppleClientSecretOptions() -> void
+Udibo.OAuth2.Identity.AppleClientSecretOptions.ClientId.get -> string!
+Udibo.OAuth2.Identity.AppleClientSecretOptions.ClientId.init -> void
+Udibo.OAuth2.Identity.AppleClientSecretOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Identity.AppleClientSecretOptions.Clock.init -> void
+Udibo.OAuth2.Identity.AppleClientSecretOptions.Equals(Udibo.OAuth2.Identity.AppleClientSecretOptions? other) -> bool
+Udibo.OAuth2.Identity.AppleClientSecretOptions.KeyId.get -> string!
+Udibo.OAuth2.Identity.AppleClientSecretOptions.KeyId.init -> void
+Udibo.OAuth2.Identity.AppleClientSecretOptions.LifetimeSeconds.get -> int
+Udibo.OAuth2.Identity.AppleClientSecretOptions.LifetimeSeconds.init -> void
+Udibo.OAuth2.Identity.AppleClientSecretOptions.PrivateKey.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.AppleClientSecretOptions.PrivateKey.init -> void
+Udibo.OAuth2.Identity.AppleClientSecretOptions.RenewBeforeSeconds.get -> int
+Udibo.OAuth2.Identity.AppleClientSecretOptions.RenewBeforeSeconds.init -> void
+Udibo.OAuth2.Identity.AppleClientSecretOptions.TeamId.get -> string!
+Udibo.OAuth2.Identity.AppleClientSecretOptions.TeamId.init -> void
+Udibo.OAuth2.Identity.AppleProviderOptions
+Udibo.OAuth2.Identity.AppleProviderOptions.<Clone>$() -> Udibo.OAuth2.Identity.AppleProviderOptions!
+Udibo.OAuth2.Identity.AppleProviderOptions.AppleProviderOptions() -> void
+Udibo.OAuth2.Identity.AppleProviderOptions.ClientId.get -> string!
+Udibo.OAuth2.Identity.AppleProviderOptions.ClientId.init -> void
+Udibo.OAuth2.Identity.AppleProviderOptions.ClientSecretAsync.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!>!
+Udibo.OAuth2.Identity.AppleProviderOptions.ClientSecretAsync.init -> void
+Udibo.OAuth2.Identity.AppleProviderOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Identity.AppleProviderOptions.Clock.init -> void
+Udibo.OAuth2.Identity.AppleProviderOptions.ClockToleranceSeconds.get -> int
+Udibo.OAuth2.Identity.AppleProviderOptions.ClockToleranceSeconds.init -> void
+Udibo.OAuth2.Identity.AppleProviderOptions.Equals(Udibo.OAuth2.Identity.AppleProviderOptions? other) -> bool
+Udibo.OAuth2.Identity.AppleProviderOptions.HttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.Identity.AppleProviderOptions.HttpClient.init -> void
+Udibo.OAuth2.Identity.AppleProviderOptions.Scopes.get -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Identity.AppleProviderOptions.Scopes.init -> void
+override Udibo.OAuth2.Identity.AppleClientSecretOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.AppleClientSecretOptions.GetHashCode() -> int
+override Udibo.OAuth2.Identity.AppleClientSecretOptions.ToString() -> string!
+override Udibo.OAuth2.Identity.AppleProviderOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.AppleProviderOptions.GetHashCode() -> int
+override Udibo.OAuth2.Identity.AppleProviderOptions.ToString() -> string!
+static Udibo.OAuth2.Identity.AppleClientSecretOptions.operator !=(Udibo.OAuth2.Identity.AppleClientSecretOptions? left, Udibo.OAuth2.Identity.AppleClientSecretOptions? right) -> bool
+static Udibo.OAuth2.Identity.AppleClientSecretOptions.operator ==(Udibo.OAuth2.Identity.AppleClientSecretOptions? left, Udibo.OAuth2.Identity.AppleClientSecretOptions? right) -> bool
+static Udibo.OAuth2.Identity.AppleProviderOptions.operator !=(Udibo.OAuth2.Identity.AppleProviderOptions? left, Udibo.OAuth2.Identity.AppleProviderOptions? right) -> bool
+static Udibo.OAuth2.Identity.AppleProviderOptions.operator ==(Udibo.OAuth2.Identity.AppleProviderOptions? left, Udibo.OAuth2.Identity.AppleProviderOptions? right) -> bool
+static Udibo.OAuth2.Identity.ExternalProviders.Apple(Udibo.OAuth2.Identity.AppleProviderOptions! options) -> Udibo.OAuth2.Identity.IExternalProvider!
