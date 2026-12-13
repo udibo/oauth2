@@ -191,7 +191,9 @@
       "udibo.oauth2.cli": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.1.0, )"
+          "Udibo.OAuth2": "[0.1.0, )",
+          "Udibo.OAuth2.AspNetCore": "[0.1.0, )",
+          "Udibo.OAuth2.Testing": "[0.1.0, )"
         }
       },
       "udibo.oauth2.conformance": {

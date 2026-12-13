@@ -19,3 +19,4 @@ dotnet run --no-restore
 dotnet tool install Udibo.OAuth2.Cli --tool-path "$consumer/tools" --source "$root/artifacts"
 "$consumer/tools/udibo-oauth2" --version
 "$consumer/tools/udibo-oauth2" oidc rotate --help
+"$consumer/tools/udibo-oauth2" idp dev --help

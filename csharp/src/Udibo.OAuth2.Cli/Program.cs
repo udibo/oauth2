@@ -10,7 +10,7 @@ namespace Udibo.OAuth2.Cli;
 internal static partial class Program
 {
     private const string Algorithms = "ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87";
-    private const string Usage = "Usage: udibo-oauth2 oidc keygen | oidc rotate | --version\nUse --help after a command for its options.";
+    private const string Usage = "Usage: udibo-oauth2 oidc keygen | oidc rotate | idp dev | --version\nUse --help after a command for its options.";
     private const int MaxBytes = 1024 * 1024;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "Internal usage errors carry only a safe operator message.")]
     private sealed class CommandError(string message) : Exception(message);
@@ -24,6 +24,7 @@ internal static partial class Program
         {
             await output.WriteLineAsync(args switch
             {
+                ["idp", "dev", ..] => DevHelp,
                 ["oidc", "keygen", ..] => "Usage: udibo-oauth2 oidc keygen [--alg <" + Algorithms + ">]\nWrite a private signing JWK to stdout. The default is ES256.",
                 ["oidc", "rotate", ..] => "Usage: udibo-oauth2 oidc rotate --keys <file> (--out <file> | --stdout) --token-lifetime <seconds> [--alg <" + Algorithms + ">]\nRotate one private key and keep the old key in previous. The default is the first current key. Supply a private JWK, an array, or { current, previous }. --stdout prints private material even when --out is set. --out uses mode 600 on Unix and inherits the directory ACL on Windows.",
                 _ => Usage
@@ -37,6 +38,7 @@ internal static partial class Program
         }
         try
         {
+            if (args is ["idp", "dev", ..]) { var config = await LoadAsync(args[2..], Environment.GetEnvironmentVariable, ct).ConfigureAwait(false); await ServeAsync(config, clock, output, null, ct).ConfigureAwait(false); return 0; }
             if (args is not ["oidc", "keygen" or "rotate", ..]) throw new CommandError(Usage);
             var rotate = args[1] == "rotate";
             if (!rotate && args.Length > 4) throw new CommandError("keygen accepts only one --alg.");
@@ -63,9 +65,9 @@ internal static partial class Program
             return 0;
         }
         catch (CommandError ex) { await error.WriteLineAsync(ex.Message).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException or ArgumentException or InvalidOperationException or FormatException or NotSupportedException or KeyNotFoundException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is System.Net.Sockets.SocketException or OverflowException or IOException or UnauthorizedAccessException or JsonException or CryptographicException or ArgumentException or InvalidOperationException or FormatException or NotSupportedException or KeyNotFoundException or System.ComponentModel.Win32Exception)
         {
-            await error.WriteLineAsync("Could not process the signing keys. Check the JWK, algorithm support and file permissions.").ConfigureAwait(false);
+            await error.WriteLineAsync(args is ["idp", ..] ? "Could not start the development provider. Check the configuration and listener." : "Could not process the signing keys. Check the JWK, algorithm support and file permissions.").ConfigureAwait(false);
         }
         return 1;
     }
