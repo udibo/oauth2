@@ -24,6 +24,7 @@ final class MemoryDirectoryTest extends TestCase
 
     use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
+    use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -257,5 +258,36 @@ final class MemoryDirectoryTest extends TestCase
     {
         require_once __DIR__ . '/mfa-worker.php';
         return $this->runFibers(count($arguments), fn(int $index) => mfaWorker($this->mfaStore(), $action, $arguments[$index]));
+    }
+
+    private Udibo\OAuth2\Store\MemoryPasskeyStore $passkeyStore;
+
+    protected function passkeys(): Udibo\OAuth2\Store\PasskeyStoreInterface
+    {
+        return $this->passkeyStore ??= new Udibo\OAuth2\Store\MemoryPasskeyStore();
+    }
+
+    protected function racePasskeys(string $action): array
+    {
+        require_once __DIR__ . '/passkey-worker.php';
+        return $this->runFibers(8, fn(int $index) => passkeyWorker($this->passkeys(), $action, $index));
+    }
+
+    public function testInvalidPasskeyTransport(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Udibo\OAuth2\Store\Passkey('id', 'owner', 'rp', 'bytes', 0, [123], 'hint', false, false, 'name', new DateTimeImmutable());
+    }
+
+    public function testInvalidPasskeyBinding(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->credentialFixture('');
+    }
+
+    public function testInvalidPasskeyCounter(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Udibo\OAuth2\Store\PasskeyUse(0, 1 << 32, false, new DateTimeImmutable());
     }
 }

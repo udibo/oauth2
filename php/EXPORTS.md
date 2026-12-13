@@ -511,10 +511,10 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity/passkeys` | `FinishPasskeyAuthenticationOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `FinishPasskeyRegistrationOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyChallengeStore` | `Store\MemoryPasskeyChallengeStore` |
-| `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyStore` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `Passkey` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyStore` | `Store\MemoryPasskeyStore` |
+| `@udibo/oauth2/identity/passkeys` | `Passkey` | `Store\Passkey` |
 | `@udibo/oauth2/identity/passkeys` | `PASSKEY_AMR` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `PasskeyAddResult` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `PasskeyAddResult` | `Store\PasskeyAddResult` |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAlgorithm` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAuthenticationOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAuthenticationResponse` | Pending |
@@ -528,8 +528,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity/passkeys` | `PasskeyRelyingParty` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyService` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyServiceOptions` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `PasskeyStore` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `PasskeyUse` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `PasskeyStore` | `Store\PasskeyStoreInterface` |
+| `@udibo/oauth2/identity/passkeys` | `PasskeyUse` | `Store\PasskeyUse` |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyUser` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyUserVerification` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyVerification` | Pending |
@@ -799,7 +799,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `PasskeyChallengeStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `PasskeyStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runPasskeyChallengeStoreContractTests` | `Testing\Contract\PasskeyChallengeStoreContract` |
-| `@udibo/oauth2/testing/contract` | `runPasskeyStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runPasskeyStoreContractTests` | `Testing\Contract\PasskeyStoreContract` |
 | `@udibo/oauth2/testing/contract` | `runTokenFlowStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenFlowStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `OtpStoreContractOptions` | Pending |

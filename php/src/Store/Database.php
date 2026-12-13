@@ -32,6 +32,27 @@ final class Database
         }
     }
 
+    /**
+     * Retry a complete, rolled-back transaction on deadlock, serialization conflict
+     * or MariaDB ER_CHECKREAD. The operation must have no external effects.
+     * @template T
+     * @param \Closure():T $operation
+     * @return T
+     */
+    public static function retry(string $driver, #[\SensitiveParameter] \Closure $operation): mixed
+    {
+        for ($attempt = 1; ; ++$attempt) {
+            try {
+                return $operation();
+            } catch (\PDOException $failure) {
+                $changed = $driver === 'mysql' && ($failure->errorInfo[1] ?? null) === 1020;
+                if ($attempt >= 4 || (!$changed && !in_array($failure->getCode(), ['40001', '40P01'], true))) {
+                    throw $failure;
+                }
+            }
+        }
+    }
+
     public static function ms(\DateTimeImmutable $time): int
     {
         return $time->getTimestamp() * 1000 + (int) $time->format('v');

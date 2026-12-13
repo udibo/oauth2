@@ -288,7 +288,7 @@ trait MfaStoreContract
     {
         $s = $this->mfaStore();
         $s->setRecoveryHashes('alice', ['one','two']);
-        self::assertSame([true,true],$this->raceMfa('consume',['one','two']));
-        self::assertSame([],$this->mfaHashes());
+        self::assertSame([true,true], $this->raceMfa('consume', ['one','two']));
+        self::assertSame([], $this->mfaHashes());
     }
 }
