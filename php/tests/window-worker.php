@@ -54,6 +54,9 @@ if ($expiry === 'lockout') {
     require_once __DIR__ . '/LockoutWorkers.php';
     $lockouts = new Udibo\OAuth2\Store\PdoLockoutStore($pdo);
 }
+if ($expiry === 'identity-session') {
+    $sessions = new Udibo\OAuth2\Store\PdoIdentitySessionService($pdo, $clock);
+}
 if ($expiry === 'passkeys') {
     require_once __DIR__ . '/passkey-worker.php';
     $passkeys = new Udibo\OAuth2\Store\PdoPasskeyStore($pdo);
@@ -99,6 +102,8 @@ if ($expiry === 'compete' && $index === 1) {
     $result = $codes->revoke($key);
 } elseif ($expiry === 'lockout') {
     $result = lockoutWorker($lockouts, $window, $index, Udibo\OAuth2\Store\Database::instant($now));
+} elseif ($expiry === 'identity-session') {
+    $result = $sessions->revokeAllByUser($key);
 } elseif ($expiry === 'passkeys') {
     $result = passkeyWorker($passkeys, $window, $index);
 } elseif ($expiry === 'mfa') {

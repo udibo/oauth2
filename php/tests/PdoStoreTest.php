@@ -34,6 +34,7 @@ final class PdoStoreTest extends TestCase
     use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
     use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
+    use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -245,6 +246,8 @@ final class PdoStoreTest extends TestCase
         $connection->exec(file_get_contents(__DIR__ . '/../schema/otp.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/mfa.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/passkeys.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/identity-sessions.sql'));
+        $connection->exec('DELETE FROM udibo_identity_sessions');
         $connection->exec('DELETE FROM udibo_passkeys');
         $connection->exec('DELETE FROM udibo_passkey_owners');
         $connection->exec('DELETE FROM udibo_mfa');
@@ -673,5 +676,39 @@ final class PdoStoreTest extends TestCase
         self::assertSame(4, $attempts);
         $this->reject(fn() => Udibo\OAuth2\Store\Database::retry('pgsql', $operation), PDOException::class);
         self::assertSame(5, $attempts);
+    }
+
+    protected function addIdentitySession(string $userId, Udibo\OAuth2\Identity\SessionSummary $session, DateTimeImmutable $expires, ?DateTimeImmutable $idle = null): void
+    {
+        $this->identitySessions()->add($userId, $session, $expires, $idle);
+    }
+
+    protected function liveIdentitySession(string $userId, string $id): bool
+    {
+        return $this->identitySessions()->isLive($userId, $id);
+    }
+
+    protected function identitySessions(): Udibo\OAuth2\Store\PdoIdentitySessionService
+    {
+        return new Udibo\OAuth2\Store\PdoIdentitySessionService($this->connection(), $this->clock);
+    }
+
+    protected function raceSessionRevocation(): array
+    {
+        return $this->race(8, [$this->dsn,'alice','identity-session',null,null]);
+    }
+
+    public function testIdentitySessionWriteFailure(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/identity-sessions.sql'));
+        $store = new Udibo\OAuth2\Store\PdoIdentitySessionService($db, $this->clock);
+        $session = new Udibo\OAuth2\Identity\SessionSummary('id', $this->clock->now(), $this->clock->now());
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_identity_sessions BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->add('alice', $session, new DateTimeImmutable('@150')), RuntimeException::class);
+        $db->exec('DROP TRIGGER skip');
+        $store->add('alice', $session, new DateTimeImmutable('@150'));
+        $db->exec("UPDATE udibo_identity_sessions SET summary = '[]'");
+        $this->reject(fn() => $store->listByUser('alice'), UnexpectedValueException::class);
     }
 }

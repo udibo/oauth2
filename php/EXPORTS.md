@@ -366,9 +366,9 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `SignInLinkBinding` | Pending |
 | `@udibo/oauth2/identity` | `verifySignInLinkBinding` | Pending |
 | `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | Pending |
-| `@udibo/oauth2/identity` | `ListableSessionService` | Pending |
-| `@udibo/oauth2/identity` | `RevocableSessionService` | Pending |
-| `@udibo/oauth2/identity` | `SessionSummary` | Pending |
+| `@udibo/oauth2/identity` | `ListableSessionService` | `Identity\ListableSessionServiceInterface` |
+| `@udibo/oauth2/identity` | `RevocableSessionService` | `Identity\RevocableSessionServiceInterface` |
+| `@udibo/oauth2/identity` | `SessionSummary` | `Identity\SessionSummary` |
 | `@udibo/oauth2/identity` | `supportsSessionListing` | Pending |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | Pending |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | Pending |
@@ -830,8 +830,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractFixture` | Pending |
 | `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runListableSessionServiceContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `runRevocableSessionServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runListableSessionServiceContractTests` | `Testing\Contract\ListableSessionServiceContract` |
+| `@udibo/oauth2/testing/contract` | `runRevocableSessionServiceContractTests` | `Testing\Contract\RevocableSessionServiceContract` |
 | `@udibo/oauth2/crypto` | `timingSafeEqualString` | Pending |
 | `@udibo/oauth2/crypto` | `base64urlEncode` | Pending |
 | `@udibo/oauth2/crypto` | `base64urlDecode` | Pending |
