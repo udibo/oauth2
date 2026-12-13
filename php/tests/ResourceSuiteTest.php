@@ -6,7 +6,6 @@ use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../conformance/Harness.php';
-require_once __DIR__ . '/../conformance/ResourceHarness.php';
 
 final class ResourceSuiteTest extends TestCase
 {
@@ -19,7 +18,7 @@ final class ResourceSuiteTest extends TestCase
             while (($line = fgets($pipes[1])) !== false) {
                 [$method, $path, $headers,$body] = json_decode($line, flags: JSON_THROW_ON_ERROR);
                 $request = new ServerRequest($method, $path, (array) $headers, $body);
-                $response = $path === '/__resource' ? ResourceHarness::serve($request, (object) ['now' => 1767225600]) : $harness->handle($request);
+                $response = $harness->handle($request);
                 $answer = json_encode([$response->getStatusCode(), $response->getHeaders(),(string) $response->getBody()], JSON_THROW_ON_ERROR) . "\n";
                 self::assertSame(strlen($answer), fwrite($pipes[0], $answer));
             }

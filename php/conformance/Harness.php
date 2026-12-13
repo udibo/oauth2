@@ -10,6 +10,7 @@ use Udibo\OAuth2\Testing\ManualClock;
 
 require_once __DIR__ . '/IdentityHarness.php';
 require_once __DIR__ . '/ClientHarness.php';
+require_once __DIR__ . '/ResourceHarness.php';
 
 /** Test-only seed and clock handler. Each SQLite request has a fresh instance. */
 final class Harness implements RequestHandlerInterface
@@ -46,6 +47,9 @@ final class Harness implements RequestHandlerInterface
     private function dispatch(ServerRequestInterface $request): ResponseInterface
     {
         $path = $request->getUri()->getPath();
+        if ($this->state !== null && $path === '/__resource') {
+            return ResourceHarness::serve($request, $this->state);
+        }
         if (!str_starts_with($path, '/__conformance/')) {
             return $this->state === null ? self::json(503, ['error' => 'not_seeded']) : self::json(501, ['error' => 'not_implemented']);
         }
