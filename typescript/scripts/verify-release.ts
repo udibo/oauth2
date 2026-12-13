@@ -4,9 +4,11 @@
  * are prepared, or anything is pushed or published; pull-request CI runs the
  * references guard alone.
  *
- * - Unreleased commits must not reference the private application repository,
- *   by URL, by `owner/repo` name, or by the `repo#N` shorthand that release
- *   notes would link to it.
+ * - Unreleased commits that change a published file must not reference the
+ *   private application repository, by URL, by `owner/repo` name, or by the
+ *   `repo#N` shorthand that release notes would link to it. Only those commits
+ *   reach the release notes (`release-commits.ts`); pull-request CI checks
+ *   every commit on the branch.
  * - A runtime dependency must not resolve through JSR, and `.npmrc` must not
  *   route the `@jsr` scope, because the npm package would then fail to install
  *   for anyone without that registry configured (see PUBLISHING.md).
@@ -18,6 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./_main.ts";
+import { changedFiles, touchesReleasePaths } from "./_shipped-paths.ts";
 
 const DEFAULT_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const PRIVATE_REFERENCE =
@@ -30,12 +33,15 @@ const DEPENDENCY_FIELDS = [
 
 /**
  * Refuses a commit range, and optional proposed squash text, that references a
- * private repository. Checks every commit when `previousGitHead` is omitted.
+ * private repository. Checks every commit when `previousGitHead` is omitted;
+ * with `shippedOnly`, only the commits that change a published file, which are
+ * the ones release notes include.
  */
 export function verifyReleaseReferences(
   root: string = DEFAULT_ROOT,
   previousGitHead?: string,
   proposedMessage = "",
+  { shippedOnly = false }: { shippedOnly?: boolean } = {},
 ): void {
   if (
     previousGitHead &&
@@ -43,18 +49,18 @@ export function verifyReleaseReferences(
   ) {
     throw new Error("Last release Git head must be a full commit hash");
   }
+  const range = previousGitHead ? `${previousGitHead}..HEAD` : "HEAD";
   let commits: string;
   try {
-    commits = execFileSync(
-      "git",
-      [
-        "log",
-        "--format=%B",
-        previousGitHead ? `${previousGitHead}..HEAD` : "HEAD",
-        "--",
-      ],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
+    commits = shippedOnly
+      ? git(root, "log", "--format=%H", range, "--")
+          .split("\n")
+          .filter(
+            (hash) => hash && touchesReleasePaths(changedFiles(hash, root)),
+          )
+          .map((hash) => git(root, "log", "-1", "--format=%B", hash, "--"))
+          .join("\n")
+      : git(root, "log", "--format=%B", range, "--");
   } catch {
     throw new Error("Cannot inspect unreleased commits");
   }
@@ -63,6 +69,14 @@ export function verifyReleaseReferences(
       "Release input references a private repository. Remove those references before merging or publishing.",
     );
   }
+}
+
+function git(root: string, ...args: string[]): string {
+  return execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
 }
 
 /**
@@ -103,7 +117,7 @@ export function verifyRelease(
   root: string = DEFAULT_ROOT,
   previousGitHead?: string,
 ): void {
-  verifyReleaseReferences(root, previousGitHead);
+  verifyReleaseReferences(root, previousGitHead, "", { shippedOnly: true });
   verifyReleaseDependencies(root);
 }
 
