@@ -154,7 +154,7 @@ module Udibo
 
         # Network calls and application callbacks must never hold the cache lock.
         answer = introspect(value)
-        if answer["active"] == true && live?(answer, @clock.now)
+        if answer["active"] == true && live?(answer, @clock.now) && JSON.generate(answer).bytesize <= @limit
           @lock.synchronize do
             @answers.delete(key)
             @answers[key] = [started, wall, answer]

@@ -58,6 +58,18 @@ class IntrospectionCacheTest < Minitest::Test
     assert_equal 8, @calls.size
   end
 
+  def test_json_expansion_at_the_transport_limit
+    wire = '{"active":true,"token_type":"Bearer","client_id":"app","custom":1e2}'
+    transport = lambda do |_, **|
+      @calls << true
+      OAuth::Response.new(status: 200, body: wire)
+    end
+    api = reader(transport: transport, max_response_bytes: wire.bytesize)
+
+    2.times { assert api.get_token("first") }
+    assert_equal 2, @calls.size
+  end
+
   def test_thread_can_read_while_another_waits_for_network
     started = Queue.new
     release = Queue.new
