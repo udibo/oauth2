@@ -79,7 +79,7 @@ internal sealed class EndpointHttp
     private static bool SameOrigin(Uri origin, Uri next) => origin.Scheme == next.Scheme &&
         string.Equals(origin.IdnHost, next.IdnHost, StringComparison.OrdinalIgnoreCase) && origin.Port == next.Port;
 
-    internal async Task<JsonElement> JsonAsync(Func<Uri, HttpRequestMessage> create, Uri uri, bool allowRedirects, int maxBytes, CancellationToken cancellationToken)
+    internal async Task<JsonElement> JsonAsync(Func<Uri, HttpRequestMessage> create, Uri uri, bool allowRedirects, int maxBytes, CancellationToken cancellationToken, Action<HttpResponseMessage>? observe = null)
     {
         using var deadline = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
@@ -102,6 +102,7 @@ internal sealed class EndpointHttp
                     target = next;
                     continue;
                 }
+                observe?.Invoke(response);
                 return await ReadAsync(response, maxBytes, token).ConfigureAwait(false);
             }
         }
