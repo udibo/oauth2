@@ -119,7 +119,8 @@ final class ProviderTest extends TestCase
             $this->call('/consent', 303, ['decision' => $choice,'form_token' => $this->form($consent)]);
             self::assertStringContainsString($answer, $this->call($consent, 302)->getHeaderLine('Location'));
         }
-        $this->call('/logout');
+        self::assertStringContainsString('Invalid logout request', (string) $this->call('/end_session?post_logout_redirect_uri=https://invalid.example', 400)->getBody());
+        self::assertStringContainsString('Signed out', (string) $this->call('/logout')->getBody());
         self::assertSame(0, $this->admin('state')->sessions);
         $this->call('/login', 303, $user + ['form_token' => $this->form($q)]);
         $this->clock->advance(86400);

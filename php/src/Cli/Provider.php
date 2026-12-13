@@ -203,8 +203,13 @@ final class Provider implements RequestHandlerInterface
         }
         $facts = new ProviderInteraction($user, $when, $matched, $matched ? $choice : null);
         $response = $this->server->handle($request->withAttribute(ProviderInteraction::class, $facts));
-        if (in_array($route, ['/logout','/end_session'], true) && $response->getStatusCode() === 302) {
-            $response = $response->withStatus(303);
+        if (in_array($route, ['/logout','/end_session'], true)) {
+            if ($response->getStatusCode() === 302) {
+                $response = $response->withStatus(303);
+            } else {
+                $title = $response->getStatusCode() === 200 ? 'Signed out' : 'Invalid logout request';
+                $response = $response->withHeader('Content-Type', 'text/html; charset=utf-8')->withHeader('Cache-Control', 'no-store')->withBody($this->streams->createStream('<!doctype html><title>' . $title . '</title><h1>' . $title . '</h1>'));
+            }
         }
         if ($facts->ended) {
             unset($this->sessions[$sid]);
