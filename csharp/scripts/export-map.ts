@@ -51,6 +51,9 @@ mapped.set("MemoryDeviceAuthorizationService", "Testing.MemoryDeviceAuthorizatio
 members.set("deviceAuthorizationKey", "DeviceAuthorizationKey.From");
 mapped.set("TokenExchangeContractOptions","Testing.Contracts.BindingFixture<TClient, TUser>");
 mapped.set("DpopTokenStorageContractOptions","Testing.Contracts.BindingFixture<TClient, TUser>");
+members.set("runTokenRotationContractTests","Testing.Contracts.RotationContracts.Cases");
+mapped.set("TokenRotationContractOptions","Testing.Contracts.RotationFixture<TClient, TUser>");
+mapped.set("TokenRotationContractServices","Testing.Contracts.RotationHandle<TClient, TUser>");
 members.set("runTokenExchangeContractTests","Testing.Contracts.TokenContracts.Exchanges");
 members.set("runDpopTokenStorageContractTests","Testing.Contracts.TokenContracts.SenderBindings");
 members.set("runTokenReaderContractTests","Testing.Contracts.TokenContracts.Readers");

@@ -775,10 +775,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `runDpopReplayStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | Testing.Contracts.TokenContracts.SenderBindings |
 | `@udibo/oauth2/testing/contract` | `RotationTokenStore` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Testing.Contracts.RotationContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `TokenRotationBarriers` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | Pending |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | Testing.Contracts.RotationFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | Testing.Contracts.RotationHandle<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeBarriers` | Pending |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | Pending |
