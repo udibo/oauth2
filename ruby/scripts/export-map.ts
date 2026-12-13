@@ -369,6 +369,10 @@ describe("AuthorizationCodeGrantOptions ClientCredentialsGrantOptions RefreshTok
 describe("TokenTypeHint", "DirectClient#introspect", "Token type hint keyword");
 describe("BaseLoginOptions LoginRedirect", "DirectClient#authorize", "Authorization keywords and URL");
 describe("BaseOptions", "DirectClient.new", "Client keywords");
+describe("LogoutOptions LogoutRedirect", "DirectClient#logout", "Registered return URI and wrapped redirect");
+describe("UserInfoClaims", "DirectClient#user", "Verified string-keyed claims");
+describe("SessionState", "DirectClient::session_state", "RBS record");
+describe("SIGNED_OUT", "DirectClient::SIGNED_OUT", "Frozen session snapshot");
 describe("ExchangeOptions", "DirectClient#exchange_authorization_code", "Pending storage keyword and configured redirect URI");
 describe("RefreshExchangeOptions", "DirectClient#exchange_refresh_token", "Previous verified bundle");
 describe("ExchangeResult", "DirectClient::exchange_result", "RBS record with wrapped credentials");

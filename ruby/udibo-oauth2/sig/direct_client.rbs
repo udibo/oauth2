@@ -37,7 +37,19 @@ module Udibo::OAuth2
     type pending_record = Hash[Symbol, untyped]
     def exchange_authorization_code: (code: Secret, state: Secret, ?auth_request_storage: _AuthRequestStorage) -> pending_record
     def exchange_refresh_token: (Secret, ?previous: TokenBundle?) -> exchange_result
+    type session_state = { authenticated: bool, user: document?, session_expires_in: Integer?, logout_url: nil }
+    SIGNED_OUT: session_state
+    def user: () -> document?
+    def session: () -> session_state
+    def renew_session: () -> session_state
+    def logout: (?return_to: String?) -> Secret?
     private
+    def session_snapshot: () -> session_state
+    def resolve_user: () -> document?
+    def request_locked: (String, String, headers, String) -> Response
+    def clear_session: () -> void
+    def logout_redirect: (Secret?, String?) -> Secret?
+    def revoke_on_logout: (Secret?) -> void
     def pending_storage: () -> _AuthRequestStorage
     def refresh_storage: () -> _RefreshTokenStorage
     def restore_session: () -> void
