@@ -6,6 +6,14 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  MemorySessionStore: "Bff\\MemorySessionStore", MemorySessionStoreOptions: "Bff\\MemorySessionStore::__construct",
+  BoundedSessionStore: "Bff\\BoundedSessionStoreInterface", SessionStore: "Bff\\SessionStoreInterface",
+  BackchannelLogoutStore: "Bff\\BackchannelLogoutStoreInterface", RefreshLease: "Bff\\RefreshLeaseInterface",
+  RefreshLockStore: "Bff\\RefreshLockStoreInterface", SessionData: "Bff\\SessionData",
+  StoredSessionData: "Bff\\StoredSessionData", storedSessionData: "Bff\\StoredSessionData::fromSession",
+  restoreSessionData: "Bff\\StoredSessionData::restore", sessionStoreMaxAgeMs: "Bff\\BoundedSessionStoreInterface::maxAgeSeconds",
+  DEFAULT_SESSION_MAX_AGE_MS: "Bff\\SessionStoreInterface::DEFAULT_MAX_AGE_SECONDS",
+  SessionStoreContractOptions: "Testing\\Contract\\SessionStoreContract", runSessionStoreContractTests: "Testing\\Contract\\SessionStoreContract",
   AuthorizationServer: "Server\\AuthorizationServer", AuthorizationServerOptions: "Server\\AuthorizationServer::__construct",
   AuthorizationServerConstructor: "Server\\AuthorizationServer::__construct", AuthorizationServerServices: "Server\\ServerServices",
   AuthorizationServerGrants: "Server\\ServerServices::grants", EndpointKey: "Server\\Endpoint", ENDPOINT_PATHS: "Server\\Endpoint",
