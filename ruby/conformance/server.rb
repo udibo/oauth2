@@ -31,21 +31,23 @@ class ServerHarness
   end
 
   def call(env)
-    request = OAuth::Rack.request(env, origin: @origin)
-    path = URI.parse(request.url).path
-    return @lock.synchronize { control(path, request) } if path.start_with?("/__conformance/")
+    path = env.fetch("PATH_INFO")
+    if path.start_with?("/__conformance/")
+      request = OAuth::Rack.request(env, origin: @origin)
+      return @lock.synchronize { control(path, request) }
+    end
 
     server, resource = @lock.synchronize { [@app, path.end_with?("bearer-only") ? @bearer : @resource] }
     return reply(503, { "error" => "not_seeded" }) unless server
 
     if %w[/__resource /__resource/bearer-only].include?(path)
-      response = resource.protect(request) do |token|
-        OAuth::Response.new(status: 200, headers: [["content-type", "application/json"]],
-                            body: JSON.generate(sub: token.user&.id, client_id: token.client.id, scope: token.scope&.to_s))
+      endpoint = lambda do |verified|
+        token = verified.fetch(OAuth::Rack::Protection::TOKEN)
+        reply(200, { "sub" => token.user&.id, "client_id" => token.client.id, "scope" => token.scope&.to_s })
       end
-      return OAuth::Rack.response(response)
+      return OAuth::Rack::Protection.new(endpoint, server: resource, origin: @origin).call(env)
     end
-    OAuth::Rack.response(server.call(request))
+    OAuth::Rack.response(server.call(OAuth::Rack.request(env, origin: @origin)))
   rescue StandardError
     reply(400, { "error" => "invalid_request", "error_description" => "invalid harness request" })
   end
