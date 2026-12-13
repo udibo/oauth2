@@ -538,8 +538,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/passkeys` | `StartPasskeyRegistrationOptions` | Pending |
 | `@udibo/oauth2/identity/migration` | `LegacyPasswordVerifier` | Identity.ILegacyPasswordVerifier |
 | `@udibo/oauth2/identity/migration` | `PasswordNotCheckedError` | Identity.PasswordNotCheckedException |
-| `@udibo/oauth2/identity/migration` | `findLegacyVerifier` | Pending |
-| `@udibo/oauth2/identity/migration` | `verifyLegacyPassword` | Pending |
+| `@udibo/oauth2/identity/migration` | `findLegacyVerifier` | Identity.LegacyPasswordVerifier.Find |
+| `@udibo/oauth2/identity/migration` | `verifyLegacyPassword` | Identity.LegacyPasswordVerifier.VerifyLegacyPasswordAsync |
 | `@udibo/oauth2/identity/migration` | `PhcHash` | Identity.PhcHash |
 | `@udibo/oauth2/identity/migration` | `parsePhc` | Identity.PhcHash.Parse |
 | `@udibo/oauth2/identity/migration` | `Pbkdf2VerifierOptions` | Pending |

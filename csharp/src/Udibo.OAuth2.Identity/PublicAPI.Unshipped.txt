@@ -208,7 +208,7 @@ Udibo.OAuth2.Identity.IIdentityUserStore<TUser>
 Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.CreateAsync(System.Text.Json.Nodes.JsonObject! profile, Udibo.OAuth2.Identity.PasswordCredential! credential, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser!>!
 Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.FindByIdentifierAsync(string! identifier, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
 Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.GetCredentialAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasswordCredential?>!
-Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.ReplaceCredentialAsync(string! userId, Udibo.OAuth2.Identity.PasswordCredential! expected, Udibo.OAuth2.Identity.PasswordCredential! replacement, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.ReplaceCredentialAsync(string! userId, Udibo.OAuth2.Identity.PasswordCredential? expected, Udibo.OAuth2.Identity.PasswordCredential! replacement, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Udibo.OAuth2.Identity.IdentityEvent
 Udibo.OAuth2.Identity.IdentityEvent.Enforced.get -> bool?
 Udibo.OAuth2.Identity.IdentityEvent.Failures.get -> int?
@@ -274,3 +274,12 @@ static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Argon2(int maxMemoryKiB = 26
 static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Bcrypt(int maxCost = 15, int maxConcurrent = 4, string! id = "bcrypt") -> Udibo.OAuth2.Identity.LegacyPasswordVerifier!
 static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Scrypt(int maxMemoryBytes = 268435456, int maxParallelism = 4, int maxConcurrent = 4, string! id = "scrypt") -> Udibo.OAuth2.Identity.LegacyPasswordVerifier!
 static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Pbkdf2(int maxConcurrent = 4, string! id = "pbkdf2") -> Udibo.OAuth2.Identity.LegacyPasswordVerifier!
+Udibo.OAuth2.Identity.ILegacyCredentialStore
+Udibo.OAuth2.Identity.ILegacyCredentialStore.ClearLegacyCredentialAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.ILegacyCredentialStore.GetLegacyCredentialAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.Identity.ILegacyCredentialStore.UpgradeCredentialAsync(string! userId, Udibo.OAuth2.Secret! expected, Udibo.OAuth2.Identity.PasswordCredential! replacement, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.IdentityEvent.VerifierId.get -> string?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.LegacyVerifiers.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Identity.ILegacyPasswordVerifier!>
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.LegacyVerifiers.init -> void
+static Udibo.OAuth2.Identity.LegacyPasswordVerifier.Find(System.Collections.Generic.IEnumerable<Udibo.OAuth2.Identity.ILegacyPasswordVerifier!>! verifiers, Udibo.OAuth2.Secret! encoded) -> Udibo.OAuth2.Identity.ILegacyPasswordVerifier?
+static Udibo.OAuth2.Identity.LegacyPasswordVerifier.VerifyLegacyPasswordAsync(System.Collections.Generic.IEnumerable<Udibo.OAuth2.Identity.ILegacyPasswordVerifier!>! verifiers, Udibo.OAuth2.Secret! password, Udibo.OAuth2.Secret! encoded, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
