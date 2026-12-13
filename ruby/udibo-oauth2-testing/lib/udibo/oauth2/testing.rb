@@ -48,3 +48,4 @@ end
 require_relative "testing/contracts"
 require_relative "testing/services"
 require_relative "testing/authorization_code"
+require_relative "testing/token_contracts"
