@@ -30,6 +30,8 @@ mapped.set("BasicAuth", "BasicAuth");
 mapped.set("IdentifierKind", "Identity.IdentifierKind");
 for(const type of ["LockoutRecord","LockoutStatus","DefaultAccountLockout","MemoryLockoutStore"])mapped.set(type,"Identity."+type);
 mapped.set("LockoutStore","Identity.ILockoutStore");
+mapped.set("RateLimitStoreContractOptions","Testing.Contracts.RateLimitFixture");
+members.set("runRateLimitStoreContractTests","Testing.Contracts.RateLimitContracts.Cases");
 for(const type of ["DefaultRateLimiter","MemoryRateLimitStore","RateLimitResult"])mapped.set(type,"Identity."+type);
 mapped.set("RateLimiter","Identity.IRateLimiter");
 mapped.set("RateLimitStore","Identity.IRateLimitStore");
