@@ -1,0 +1,134 @@
+using System.Text.Json.Nodes;
+using Udibo.OAuth2;
+using Udibo.OAuth2.Identity;
+
+internal sealed partial class IdentityControl
+{
+    private sealed record Account(string Id, string Login, string Email) : IUser
+    {
+        internal PasswordCredential? Credential;
+    }
+    private sealed class Capture
+    {
+        internal readonly JsonArray Events = new();
+        internal long Waited;
+    }
+    private sealed partial class State : IIdentityUserStore<Account>
+    {
+        private readonly AsyncLocal<Capture?> capture = new();
+        private readonly Dictionary<string, Account> accounts = new(StringComparer.Ordinal);
+        private readonly Lock accountGate = new();
+        private readonly PasswordIdentityService passwords;
+        private readonly IdentityService<Account> service;
+
+        private IdentityService<Account> CreateService(JsonObject config)
+        {
+            var limits = Settings(config, "rate_limits");
+            Check(limits, "sign_in", "default");
+            DefaultRateLimiter? Build(string key)
+            {
+                if (!limits.ContainsKey(key)) return null;
+                var settings = Object(limits[key]);
+                Check(settings, "limit", "window_ms");
+                return new(this, clock, (int?)settings["limit"] ?? 10, Duration(settings, "window_ms"));
+            }
+            var fallback = Build("default");
+            var resolver = Settings(config, "resolver");
+            Check(resolver, "returns", "password", "login");
+            string? mode = (string?)resolver["returns"];
+            if (config.ContainsKey("resolver") && (mode is not ("none" or "create" or "existing" or "fail" or "not_checked") ||
+                (mode == "create") != resolver.ContainsKey("password") || (mode == "existing") != resolver.ContainsKey("login"))) throw new FormatException();
+            return new(new()
+            {
+                Users = this,
+                Passwords = passwords,
+                Clock = clock,
+                FailedSignInFloor = Duration(config, "failed_sign_in_floor_ms") ?? TimeSpan.FromMilliseconds(250),
+                DelayAsync = (wait, _) => { capture.Value!.Waited += (long)wait.TotalMilliseconds; return Task.CompletedTask; },
+                OnEventAsync = (e, _) =>
+                {
+                    var obj = new JsonObject { ["type"] = e.Type };
+                    if (e.Identifier != null) obj["identifier"] = e.Identifier;
+                    if (e.UserId != null) obj["user_id"] = e.UserId;
+                    if (e.Reason != null) obj["reason"] = e.Reason;
+                    if (e.Failures != null) obj["failures"] = e.Failures;
+                    if (e.Enforced != null) obj["enforced"] = e.Enforced;
+                    if (e.LockedUntil != null) obj["locked_until_ms"] = e.LockedUntil.Value.ToUnixTimeMilliseconds();
+                    if (e.RetryAfter != null) obj["retry_after_ms"] = (long)e.RetryAfter.Value.TotalMilliseconds;
+                    capture.Value!.Events.Add(obj); return Task.CompletedTask;
+                },
+                Lockout = config.ContainsKey("lockout") ? policy : null,
+                LogOnly = (bool?)config["log_only"] ?? false,
+                SignInLimiter = Build("sign_in") ?? fallback,
+                ResolveUnknownIdentifierAsync = mode == null ? null : async (id, password, ct) =>
+                {
+                    switch (mode)
+                    {
+                        case "create" when password.MatchesPresented(Text(resolver["password"])):
+                            return await CreateAsync(new() { ["login"] = id, ["email"] = id.Contains('@', StringComparison.Ordinal) ? id : "" }, await passwords.HashAsync(password, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                        case "fail": throw new IOException();
+                        case "not_checked": throw new PasswordNotCheckedException();
+                        case "existing": lock (accountGate) return accounts.Values.FirstOrDefault(x => x.Login == Text(resolver["login"]));
+                        default: return null;
+                    }
+                }
+            });
+        }
+        private Account Add(JsonObject args, PasswordCredential? credential)
+        {
+            string login = Text(args["login"]), email = Text(args["email"]);
+            lock (accountGate)
+            {
+                if (accounts.Values.Any(x => x.Login == login || login.Length != 0 && x.Email == login || email.Length != 0 && (x.Login == email || x.Email == email))) throw new IdentityException(IdentityErrorCode.IdentifierTaken);
+                var user = new Account($"user-{accounts.Count + 1}", login, email) { Credential = credential };
+                accounts.Add(user.Id, user);
+                return user;
+            }
+        }
+        private async Task<JsonObject> AccountAsync(Call call, CancellationToken ct)
+        {
+            var args = call.Args;
+            Account? user;
+            switch (call.Op)
+            {
+                case "sign_up": user = await service.SignUpAsync(new() { ["login"] = Text(args["login"]), ["email"] = Text(args["email"]) }, new(Text(args["password"])), ct).ConfigureAwait(false); break;
+                case "sign_in": user = await service.SignInAsync(Text(args["identifier"]), new(Text(args["password"])), ct).ConfigureAwait(false); break;
+                case "reset_sign_in_throttle": await service.ResetSignInThrottleAsync(Text(args["identifier"]), ct).ConfigureAwait(false); return new();
+                case "users.seed": user = Add(args, null); break;
+                default:
+                    lock (accountGate)
+                    {
+                        var credential = accounts.GetValueOrDefault(Text(args["id"]))?.Credential;
+                        return new() { ["has_credential"] = credential != null, ["legacy"] = false, ["verified"] = false, ["credential_params"] = credential?.Parameters is { } p ? new JsonObject { ["algorithm"] = p.Algorithm, ["iterations"] = p.Iterations } : null };
+                    }
+            }
+            return new() { ["user_id"] = user?.Id };
+        }
+
+        public async Task<Account> CreateAsync(JsonObject profile, PasswordCredential credential, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.create", cancellationToken).ConfigureAwait(false);
+            return Add(profile, credential);
+        }
+        public async Task<Account?> FindByIdentifierAsync(string identifier, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.find_by_identifier", cancellationToken).ConfigureAwait(false);
+            lock (accountGate) return accounts.Values.FirstOrDefault(x => x.Login == identifier || x.Email.Length != 0 && x.Email == identifier);
+        }
+        public async Task<PasswordCredential?> GetCredentialAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.get_credential", cancellationToken).ConfigureAwait(false);
+            lock (accountGate) return accounts.GetValueOrDefault(userId)?.Credential;
+        }
+        public async Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential expected, PasswordCredential replacement, CancellationToken cancellationToken = default)
+        {
+            if (await HitAsync("users.replace_credential", cancellationToken).ConfigureAwait(false)) return false;
+            lock (accountGate)
+            {
+                if (!accounts.TryGetValue(userId, out var user) || user.Credential != expected) return false;
+                user.Credential = replacement;
+                return true;
+            }
+        }
+    }
+}

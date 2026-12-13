@@ -7,6 +7,11 @@ internal sealed partial class IdentityControl
 {
     private static readonly Dictionary<string, string[]> Operations = new(StringComparer.Ordinal)
     {
+        ["sign_in"] = ["identifier", "password"],
+        ["sign_up"] = ["login", "email", "password"],
+        ["reset_sign_in_throttle"] = ["identifier"],
+        ["users.seed"] = ["login", "email"],
+        ["users.get"] = ["id"],
         ["lockout.reserve"] = ["user"],
         ["lockout.status"] = ["user"],
         ["lockout.reset"] = ["user"],
@@ -19,7 +24,7 @@ internal sealed partial class IdentityControl
         ["rate_store.increment"] = ["key", "window_ms", "at_ms"],
         ["rate_store.size"] = []
     };
-    private static readonly string[] Points = ["lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
+    private static readonly string[] Points = ["users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
     private static readonly Dictionary<string, IdentityErrorCode> Errors = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name, StringComparer.Ordinal);
     private State? state;
     private static void Check(JsonObject obj, params string[] allowed)
@@ -128,15 +133,16 @@ internal sealed partial class IdentityControl
         internal long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
         internal State(JsonObject config)
         {
-            Check(config, "lockout", "faults", "password", "rate_limit");
+            Check(config, "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
             var rate = Settings(config, "rate_limit");
             Check(rate, "limit", "window_ms");
             limiter = new(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms"));
+            passwords = new((int?)Settings(config, "password")["iterations"] ?? PasswordIdentityService.DefaultIterations);
             if (config["password"] != null)
             {
                 var password = Object(config["password"]);
                 Check(password, "iterations");
-                if (Number(password["iterations"]) != 10) throw new FormatException();
+                _ = Number(password["iterations"]);
             }
             var settings = Settings(config, "lockout");
             Check(settings, "max_attempts", "lock_duration_ms", "store");
@@ -144,6 +150,7 @@ internal sealed partial class IdentityControl
             Check(memory, "ttl_ms", "max_entries");
             store = new(clock, Duration(memory, "ttl_ms"), Unlimited(memory["max_entries"]) ? int.MaxValue : (int?)memory["max_entries"] ?? 10000);
             policy = new(this, clock, (int?)settings["max_attempts"] ?? 10, Duration(settings, "lock_duration_ms"));
+            service = CreateService(config);
             Arm(Settings(config, "faults"));
         }
         internal void Move(JsonObject spec, bool validate = false)
@@ -222,6 +229,7 @@ internal sealed partial class IdentityControl
         {
             var answer = new JsonObject();
             before.Value = new();
+            capture.Value = new();
             try { answer["ok"] = await ExecuteAsync(call, ct).ConfigureAwait(false); }
             catch (IdentityException error)
             {
@@ -230,9 +238,9 @@ internal sealed partial class IdentityControl
                 answer["error"] = fields;
             }
             catch (IOException) { answer["error"] = new JsonObject { ["code"] = "unexpected" }; }
-            if (!parallel) answer["events"] = new JsonArray();
+            if (!parallel) answer["events"] = capture.Value.Events;
             answer["before_answers"] = before.Value;
-            answer["waited_ms"] = 0;
+            answer["waited_ms"] = capture.Value.Waited;
             answer["now_ms"] = Now;
             return answer;
         }
@@ -242,6 +250,11 @@ internal sealed partial class IdentityControl
             var user = (string?)call.Args["user"] ?? "";
             switch (call.Op)
             {
+                case "sign_up":
+                case "sign_in":
+                case "reset_sign_in_throttle":
+                case "users.seed":
+                case "users.get": return await AccountAsync(call, ct).ConfigureAwait(false);
                 case "rate.check":
                     var decision = await limiter.CheckAsync(Text(call.Args["key"]), ct).ConfigureAwait(false);
                     return new() { ["allowed"] = decision.Allowed, ["remaining"] = decision.Remaining, ["reset_at_ms"] = decision.ResetAt.ToUnixTimeMilliseconds(), ["retry_after_ms"] = (long)decision.RetryAfter.TotalMilliseconds };
