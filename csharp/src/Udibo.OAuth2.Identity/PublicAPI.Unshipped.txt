@@ -6,3 +6,152 @@ Udibo.OAuth2.Identity.IdentifierKind.Username = 0 -> Udibo.OAuth2.Identity.Ident
 Udibo.OAuth2.Identity.Identifiers
 static Udibo.OAuth2.Identity.Identifiers.Classify(string! identifier) -> (Udibo.OAuth2.Identity.IdentifierKind Kind, string! Value)
 static Udibo.OAuth2.Identity.Identifiers.FoldEmail(string! email) -> string!
+Udibo.OAuth2.Identity.RecoveryCodes
+Udibo.OAuth2.Identity.RecoveryCodes.Codes.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Secret!>
+Udibo.OAuth2.Identity.RecoveryCodes.Hashes.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.Identity.Totp
+Udibo.OAuth2.Identity.Totp.BuildEnrollmentUri(Udibo.OAuth2.Secret! secret, string! issuer, string! accountName) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.Totp.GenerateCode(System.ReadOnlySpan<byte> key) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.Totp.GenerateCode(Udibo.OAuth2.Secret! secret) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.Totp.Totp(System.TimeProvider? clock = null, Udibo.OAuth2.Identity.TotpAlgorithm algorithm = Udibo.OAuth2.Identity.TotpAlgorithm.Sha1, int digits = 6, int periodSeconds = 30) -> void
+Udibo.OAuth2.Identity.Totp.Verify(Udibo.OAuth2.Secret! secret, Udibo.OAuth2.Secret! code, int windows = 1) -> long?
+Udibo.OAuth2.Identity.TotpAlgorithm
+Udibo.OAuth2.Identity.TotpAlgorithm.Sha1 = 0 -> Udibo.OAuth2.Identity.TotpAlgorithm
+Udibo.OAuth2.Identity.TotpAlgorithm.Sha256 = 1 -> Udibo.OAuth2.Identity.TotpAlgorithm
+Udibo.OAuth2.Identity.TotpAlgorithm.Sha512 = 2 -> Udibo.OAuth2.Identity.TotpAlgorithm
+const Udibo.OAuth2.Identity.RecoveryCodes.Length = 16 -> int
+static Udibo.OAuth2.Identity.RecoveryCodes.Generate(int count = 10) -> Udibo.OAuth2.Identity.RecoveryCodes!
+static Udibo.OAuth2.Identity.RecoveryCodes.Hash(Udibo.OAuth2.Secret! code) -> string!
+static Udibo.OAuth2.Identity.RecoveryCodes.Normalize(Udibo.OAuth2.Secret! code) -> Udibo.OAuth2.Secret!
+static Udibo.OAuth2.Identity.RecoveryCodes.Verify(Udibo.OAuth2.Secret! code, System.Collections.Generic.IReadOnlyList<string!>! hashes) -> int?
+static Udibo.OAuth2.Identity.Totp.DecodeSecret(Udibo.OAuth2.Secret! secret) -> byte[]!
+static Udibo.OAuth2.Identity.Totp.GenerateSecret() -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.Totp.VerifyBytes(System.ReadOnlySpan<byte> key, Udibo.OAuth2.Secret! code, int windows = 1) -> long?
+Udibo.OAuth2.Identity.DefaultAccountLockout
+Udibo.OAuth2.Identity.DefaultAccountLockout.DefaultAccountLockout(Udibo.OAuth2.Identity.ILockoutStore! store, System.TimeProvider? clock = null, int maxAttempts = 10, System.TimeSpan? lockDuration = null) -> void
+Udibo.OAuth2.Identity.DefaultAccountLockout.ReleaseAttemptAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.DefaultAccountLockout.ReserveAttemptAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutStatus!>!
+Udibo.OAuth2.Identity.DefaultAccountLockout.ResetAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.DefaultAccountLockout.StatusAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutStatus!>!
+Udibo.OAuth2.Identity.IAccountLockout
+Udibo.OAuth2.Identity.IAccountLockout.ReleaseAttemptAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.IAccountLockout.ReserveAttemptAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutStatus!>!
+Udibo.OAuth2.Identity.IAccountLockout.ResetAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IAccountLockout.StatusAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutStatus!>!
+Udibo.OAuth2.Identity.ILockoutStore
+Udibo.OAuth2.Identity.ILockoutStore.ClearAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.ILockoutStore.GetAsync(string! userId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutRecord?>!
+Udibo.OAuth2.Identity.ILockoutStore.IncrementAsync(string! userId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutRecord!>!
+Udibo.OAuth2.Identity.ILockoutStore.LockAsync(string! userId, int failures, System.DateTimeOffset lockedUntil, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset?>!
+Udibo.OAuth2.Identity.ILockoutStore.ReleaseAsync(string! userId, int maxAttempts, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.ILockoutStore.SetAsync(string! userId, Udibo.OAuth2.Identity.LockoutRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.LockoutRecord
+Udibo.OAuth2.Identity.LockoutRecord.<Clone>$() -> Udibo.OAuth2.Identity.LockoutRecord!
+Udibo.OAuth2.Identity.LockoutRecord.Deconstruct(out int Failures, out System.DateTimeOffset? LockedUntil) -> void
+Udibo.OAuth2.Identity.LockoutRecord.Equals(Udibo.OAuth2.Identity.LockoutRecord? other) -> bool
+Udibo.OAuth2.Identity.LockoutRecord.Failures.get -> int
+Udibo.OAuth2.Identity.LockoutRecord.Failures.init -> void
+Udibo.OAuth2.Identity.LockoutRecord.LockedUntil.get -> System.DateTimeOffset?
+Udibo.OAuth2.Identity.LockoutRecord.LockedUntil.init -> void
+Udibo.OAuth2.Identity.LockoutRecord.LockoutRecord(int Failures, System.DateTimeOffset? LockedUntil = null) -> void
+Udibo.OAuth2.Identity.LockoutStatus
+Udibo.OAuth2.Identity.LockoutStatus.<Clone>$() -> Udibo.OAuth2.Identity.LockoutStatus!
+Udibo.OAuth2.Identity.LockoutStatus.Deconstruct(out int Failures, out System.DateTimeOffset? LockedUntil, out bool JustLocked) -> void
+Udibo.OAuth2.Identity.LockoutStatus.Equals(Udibo.OAuth2.Identity.LockoutStatus? other) -> bool
+Udibo.OAuth2.Identity.LockoutStatus.Failures.get -> int
+Udibo.OAuth2.Identity.LockoutStatus.Failures.init -> void
+Udibo.OAuth2.Identity.LockoutStatus.JustLocked.get -> bool
+Udibo.OAuth2.Identity.LockoutStatus.JustLocked.init -> void
+Udibo.OAuth2.Identity.LockoutStatus.Locked.get -> bool
+Udibo.OAuth2.Identity.LockoutStatus.LockedUntil.get -> System.DateTimeOffset?
+Udibo.OAuth2.Identity.LockoutStatus.LockedUntil.init -> void
+Udibo.OAuth2.Identity.LockoutStatus.LockoutStatus(int Failures, System.DateTimeOffset? LockedUntil, bool JustLocked = false) -> void
+Udibo.OAuth2.Identity.MemoryLockoutStore
+Udibo.OAuth2.Identity.MemoryLockoutStore.ClearAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.MemoryLockoutStore.Count.get -> int
+Udibo.OAuth2.Identity.MemoryLockoutStore.GetAsync(string! userId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutRecord?>!
+Udibo.OAuth2.Identity.MemoryLockoutStore.IncrementAsync(string! userId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutRecord!>!
+Udibo.OAuth2.Identity.MemoryLockoutStore.LockAsync(string! userId, int failures, System.DateTimeOffset lockedUntil, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset?>!
+Udibo.OAuth2.Identity.MemoryLockoutStore.MemoryLockoutStore(System.TimeProvider? clock = null, System.TimeSpan? timeToLive = null, int maxEntries = 10000) -> void
+Udibo.OAuth2.Identity.MemoryLockoutStore.ReleaseAsync(string! userId, int maxAttempts, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.MemoryLockoutStore.SetAsync(string! userId, Udibo.OAuth2.Identity.LockoutRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+override Udibo.OAuth2.Identity.LockoutRecord.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.LockoutRecord.GetHashCode() -> int
+override Udibo.OAuth2.Identity.LockoutRecord.ToString() -> string!
+override Udibo.OAuth2.Identity.LockoutStatus.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.LockoutStatus.GetHashCode() -> int
+override Udibo.OAuth2.Identity.LockoutStatus.ToString() -> string!
+static Udibo.OAuth2.Identity.LockoutRecord.operator !=(Udibo.OAuth2.Identity.LockoutRecord? left, Udibo.OAuth2.Identity.LockoutRecord? right) -> bool
+static Udibo.OAuth2.Identity.LockoutRecord.operator ==(Udibo.OAuth2.Identity.LockoutRecord? left, Udibo.OAuth2.Identity.LockoutRecord? right) -> bool
+static Udibo.OAuth2.Identity.LockoutStatus.operator !=(Udibo.OAuth2.Identity.LockoutStatus? left, Udibo.OAuth2.Identity.LockoutStatus? right) -> bool
+static Udibo.OAuth2.Identity.LockoutStatus.operator ==(Udibo.OAuth2.Identity.LockoutStatus? left, Udibo.OAuth2.Identity.LockoutStatus? right) -> bool
+Udibo.OAuth2.Identity.DefaultAccountLockout.RecordFailureAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutStatus!>!
+Udibo.OAuth2.Identity.LockoutStatus.Locked.init -> void
+Udibo.OAuth2.Identity.DefaultRateLimiter
+Udibo.OAuth2.Identity.DefaultRateLimiter.CheckAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RateLimitResult!>!
+Udibo.OAuth2.Identity.DefaultRateLimiter.DefaultRateLimiter(Udibo.OAuth2.Identity.IRateLimitStore! store, System.TimeProvider? clock = null, int limit = 10, System.TimeSpan? window = null) -> void
+Udibo.OAuth2.Identity.DefaultRateLimiter.ResetAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IRateLimitStore
+Udibo.OAuth2.Identity.IRateLimitStore.IncrementAsync(string! key, System.TimeSpan window, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RateLimitCounter!>!
+Udibo.OAuth2.Identity.IRateLimitStore.ResetAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IRateLimiter
+Udibo.OAuth2.Identity.IRateLimiter.CheckAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RateLimitResult!>!
+Udibo.OAuth2.Identity.IRateLimiter.ResetAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.MemoryRateLimitStore
+Udibo.OAuth2.Identity.MemoryRateLimitStore.Count.get -> int
+Udibo.OAuth2.Identity.MemoryRateLimitStore.IncrementAsync(string! key, System.TimeSpan window, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RateLimitCounter!>!
+Udibo.OAuth2.Identity.MemoryRateLimitStore.MemoryRateLimitStore() -> void
+Udibo.OAuth2.Identity.MemoryRateLimitStore.ResetAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.RateLimitCounter
+Udibo.OAuth2.Identity.RateLimitCounter.<Clone>$() -> Udibo.OAuth2.Identity.RateLimitCounter!
+Udibo.OAuth2.Identity.RateLimitCounter.Count.get -> long
+Udibo.OAuth2.Identity.RateLimitCounter.Count.init -> void
+Udibo.OAuth2.Identity.RateLimitCounter.Deconstruct(out long Count, out System.DateTimeOffset ResetAt) -> void
+Udibo.OAuth2.Identity.RateLimitCounter.Equals(Udibo.OAuth2.Identity.RateLimitCounter? other) -> bool
+Udibo.OAuth2.Identity.RateLimitCounter.RateLimitCounter(long Count, System.DateTimeOffset ResetAt) -> void
+Udibo.OAuth2.Identity.RateLimitCounter.ResetAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.RateLimitCounter.ResetAt.init -> void
+Udibo.OAuth2.Identity.RateLimitResult
+Udibo.OAuth2.Identity.RateLimitResult.<Clone>$() -> Udibo.OAuth2.Identity.RateLimitResult!
+Udibo.OAuth2.Identity.RateLimitResult.Allowed.get -> bool
+Udibo.OAuth2.Identity.RateLimitResult.Allowed.init -> void
+Udibo.OAuth2.Identity.RateLimitResult.Deconstruct(out bool Allowed, out long Remaining, out System.DateTimeOffset ResetAt, out System.TimeSpan RetryAfter) -> void
+Udibo.OAuth2.Identity.RateLimitResult.Equals(Udibo.OAuth2.Identity.RateLimitResult? other) -> bool
+Udibo.OAuth2.Identity.RateLimitResult.RateLimitResult(bool Allowed, long Remaining, System.DateTimeOffset ResetAt, System.TimeSpan RetryAfter) -> void
+Udibo.OAuth2.Identity.RateLimitResult.Remaining.get -> long
+Udibo.OAuth2.Identity.RateLimitResult.Remaining.init -> void
+Udibo.OAuth2.Identity.RateLimitResult.ResetAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.RateLimitResult.ResetAt.init -> void
+Udibo.OAuth2.Identity.RateLimitResult.RetryAfter.get -> System.TimeSpan
+Udibo.OAuth2.Identity.RateLimitResult.RetryAfter.init -> void
+override Udibo.OAuth2.Identity.RateLimitCounter.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.RateLimitCounter.GetHashCode() -> int
+override Udibo.OAuth2.Identity.RateLimitCounter.ToString() -> string!
+override Udibo.OAuth2.Identity.RateLimitResult.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.RateLimitResult.GetHashCode() -> int
+override Udibo.OAuth2.Identity.RateLimitResult.ToString() -> string!
+static Udibo.OAuth2.Identity.RateLimitCounter.operator !=(Udibo.OAuth2.Identity.RateLimitCounter? left, Udibo.OAuth2.Identity.RateLimitCounter? right) -> bool
+static Udibo.OAuth2.Identity.RateLimitCounter.operator ==(Udibo.OAuth2.Identity.RateLimitCounter? left, Udibo.OAuth2.Identity.RateLimitCounter? right) -> bool
+static Udibo.OAuth2.Identity.RateLimitResult.operator !=(Udibo.OAuth2.Identity.RateLimitResult? left, Udibo.OAuth2.Identity.RateLimitResult? right) -> bool
+static Udibo.OAuth2.Identity.RateLimitResult.operator ==(Udibo.OAuth2.Identity.RateLimitResult? left, Udibo.OAuth2.Identity.RateLimitResult? right) -> bool
+Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.CaptchaFailed = 10 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.EmailNotVerified = 5 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.ForbiddenOrigin = 11 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.IdentifierTaken = 4 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.InvalidCredentials = 0 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.InvalidToken = 1 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.MfaAlreadyEnrolled = 7 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.MfaNotEnrolled = 6 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.PasskeyLimitReached = 8 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.PasskeyNotRegistered = 9 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.RateLimited = 2 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityErrorCode.WeakPassword = 3 -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityException
+Udibo.OAuth2.Identity.IdentityException.Code.get -> Udibo.OAuth2.Identity.IdentityErrorCode
+Udibo.OAuth2.Identity.IdentityException.IdentityException(Udibo.OAuth2.Identity.IdentityErrorCode code, System.TimeSpan? retryAfter = null, string? message = null, System.Exception? innerException = null) -> void
+Udibo.OAuth2.Identity.IdentityException.RetryAfter.get -> System.TimeSpan?
+Udibo.OAuth2.Identity.IdentityException.Status.get -> int
+Udibo.OAuth2.Identity.IdentityException.WireCode.get -> string!
+static Udibo.OAuth2.Identity.IdentityException.Name(Udibo.OAuth2.Identity.IdentityErrorCode code) -> string!
+static Udibo.OAuth2.Identity.IdentityException.StatusFor(Udibo.OAuth2.Identity.IdentityErrorCode code) -> int

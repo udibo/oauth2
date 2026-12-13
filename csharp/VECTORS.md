@@ -5,12 +5,12 @@
 | `../spec/bff.yaml` | Pending #691 |
 | `../spec/check.yaml` | Pending #691 |
 | `../spec/defaults.yaml` | ProtocolCases.DefaultValues |
-| `../spec/endpoints.yaml` | Pending #691 |
+| `../spec/endpoints.yaml` | ProtocolCases.EndpointDefinitions |
 | `../spec/errors.yaml` | ProtocolCases.ErrorCatalog |
-| `../spec/exchange.yaml` | Pending #691 |
+| `../spec/exchange.yaml` | ExchangeMatrix.CodeOutcomesAsync |
 | `../spec/expiry.yaml` | ProtocolCases.ExpiryRules |
-| `../spec/identity.yaml` | Pending #691 |
-| `../spec/metadata.yaml` | Pending #691 |
+| `../spec/identity.yaml` | ProtocolCases.IdentityCatalog |
+| `../spec/metadata.yaml` | ProtocolCases.MetadataFields |
 | `../spec/passkeys.yaml` | Pending #691 |
 | `../spec/presence.yaml` | Pending #691 |
 | `../spec/scope.yaml` | Pending #691 |
@@ -32,10 +32,10 @@
 | `../conformance/vectors/phc.json` | Pending #691 |
 | `../conformance/vectors/pkce.json` | Credentials.PkceVectors |
 | `../conformance/vectors/private-address.json` | NetworkVectors.Addresses |
-| `../conformance/vectors/recovery-codes.json` | Pending #691 |
+| `../conformance/vectors/recovery-codes.json` | MfaVectors.RecoveryCases |
 | `../conformance/vectors/redirect-uri.json` | NetworkVectors.Redirects |
 | `../conformance/vectors/resource-indicator.json` | NetworkVectors.Resources |
 | `../conformance/vectors/scope.json` | Values.ScopeVectors |
 | `../conformance/vectors/seal.json` | CryptoVectors.SealedValues |
 | `../conformance/vectors/text.json` | ProtocolCases.TextRules |
-| `../conformance/vectors/totp.json` | Pending #691 |
+| `../conformance/vectors/totp.json` | MfaVectors.TotpCases |
