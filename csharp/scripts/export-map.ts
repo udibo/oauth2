@@ -396,6 +396,14 @@ mapped.set("supportsBackchannelLogout", "IBackchannelLogoutStore");
 members.set("sessionStoreMaxAgeMs", "IBoundedSessionStore.MaxAge");
 members.set("DEFAULT_PROXY_FORWARD_HEADERS", "BffProxyOptions.ForwardHeaders");
 members.set("DEFAULT_SESSION_MAX_AGE_MS", "BffOptions.SessionMaxAge");
+members.set("authorizationFromClaims", "Authorization.Authorization");
+members.set("AuthorizationInit", "Authorization.FromValues");
+mapped.set("AuthorizationFailure", "AuthorizationFailure");
+mapped.set("OrganizationContext", "Authorization");
+mapped.set("OrganizationMatch", "RequireConditions");
+mapped.set("OrganizationRequirement", "RequireConditions");
+mapped.set("ResourceServerServices", "ResourceServices<TClient, TUser>");
+mapped.set("ResourceServerContext", "AuthenticatedContext<TClient, TUser>");
 const platform = new Map([
   ["isOAuth2Error", "Pattern match OAuth2Exception or UpstreamOAuth2Exception. Only the former may cross the local boundary."],
   ["ExpressMiddleware", "Microsoft.AspNetCore.Http.RequestDelegate"],

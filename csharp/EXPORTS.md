@@ -25,12 +25,12 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `SECRET_PLACEHOLDER` | Secret.Placeholder |
 | `@udibo/oauth2/server` | `SecretInput` | Secret |
 | `@udibo/oauth2/server` | `Authorization` | Authorization |
-| `@udibo/oauth2/server` | `authorizationFromClaims` | Pending |
-| `@udibo/oauth2/server` | `AuthorizationFailure` | Pending |
-| `@udibo/oauth2/server` | `AuthorizationInit` | Pending |
-| `@udibo/oauth2/server` | `OrganizationContext` | Pending |
-| `@udibo/oauth2/server` | `OrganizationMatch` | Pending |
-| `@udibo/oauth2/server` | `OrganizationRequirement` | Pending |
+| `@udibo/oauth2/server` | `authorizationFromClaims` | Authorization.Authorization |
+| `@udibo/oauth2/server` | `AuthorizationFailure` | AuthorizationFailure |
+| `@udibo/oauth2/server` | `AuthorizationInit` | Authorization.FromValues |
+| `@udibo/oauth2/server` | `OrganizationContext` | Authorization |
+| `@udibo/oauth2/server` | `OrganizationMatch` | RequireConditions |
+| `@udibo/oauth2/server` | `OrganizationRequirement` | RequireConditions |
 | `@udibo/oauth2/server` | `RequireConditions` | RequireConditions |
 | `@udibo/oauth2/server` | `AccessDeniedError` | ErrorCode.AccessDenied |
 | `@udibo/oauth2/server` | `AccountSelectionRequiredError` | ErrorCode.AccountSelectionRequired |
@@ -231,8 +231,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `RedirectUriPatternViolation` | RedirectUriPatternViolation |
 | `@udibo/oauth2/server/resource` | `BEARER_TOKEN` | Pending |
 | `@udibo/oauth2/server/resource` | `DPOP_TOKEN` | Pending |
-| `@udibo/oauth2/server/resource` | `ResourceServerServices` | Pending |
-| `@udibo/oauth2/server/resource` | `ResourceServerContext` | Pending |
+| `@udibo/oauth2/server/resource` | `ResourceServerServices` | ResourceServices<TClient, TUser> |
+| `@udibo/oauth2/server/resource` | `ResourceServerContext` | AuthenticatedContext<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `ResourceServerOptions` | ResourceServerOptions |
 | `@udibo/oauth2/server/resource` | `AuthenticatedContext` | AuthenticatedContext<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `ResourceServerConstructor` | ResourceServerOptions |
@@ -314,10 +314,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `CheckPermissionsResult` | CheckPermissionsResult |
 | `@udibo/oauth2/client` | `CheckResource` | CheckResource |
 | `@udibo/oauth2/client` | `Authorization` | Authorization |
-| `@udibo/oauth2/client` | `authorizationFromClaims` | Pending |
-| `@udibo/oauth2/client` | `OrganizationContext` | Pending |
-| `@udibo/oauth2/client` | `OrganizationMatch` | Pending |
-| `@udibo/oauth2/client` | `OrganizationRequirement` | Pending |
+| `@udibo/oauth2/client` | `authorizationFromClaims` | Authorization.Authorization |
+| `@udibo/oauth2/client` | `OrganizationContext` | Authorization |
+| `@udibo/oauth2/client` | `OrganizationMatch` | RequireConditions |
+| `@udibo/oauth2/client` | `OrganizationRequirement` | RequireConditions |
 | `@udibo/oauth2/client` | `isLocalOAuth2Error` | OAuth2Exception |
 | `@udibo/oauth2/client` | `isOAuth2Error` | Pattern match OAuth2Exception or UpstreamOAuth2Exception. Only the former may cross the local boundary. |
 | `@udibo/oauth2/client` | `isUpstreamOAuth2Error` | UpstreamOAuth2Exception |

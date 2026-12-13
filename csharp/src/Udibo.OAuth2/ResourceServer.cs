@@ -73,9 +73,58 @@ public sealed class AuthenticatedContext<TClient, TUser> where TClient : class, 
     public Scope? Scope => Token.Scope;
 }
 
+#pragma warning disable CA1034 // Qualify each case with its parent, as for the store results.
+/// <summary>The first unsatisfied authorization condition, excluding scope.</summary>
+public abstract record AuthorizationFailure
+{
+    private AuthorizationFailure() { }
+
+    /// <summary>The request requires an active organization.</summary>
+    public sealed record Organization : AuthorizationFailure;
+    /// <summary>The active organization must have the given identifier.</summary>
+    /// <param name="Id">Organization identifier required by policy.</param>
+    public sealed record OrganizationId(string Id) : AuthorizationFailure;
+    /// <summary>The active organization must have the given slug.</summary>
+    /// <param name="Slug">Organization slug required by policy.</param>
+    public sealed record OrganizationSlug(string Slug) : AuthorizationFailure;
+    /// <summary>The subject lacks an issuer-wide role.</summary>
+    /// <param name="Name">Role required by policy.</param>
+    public sealed record Role(string Name) : AuthorizationFailure;
+    /// <summary>The subject lacks a role in the active organization.</summary>
+    /// <param name="Name">Organization role required by policy.</param>
+    public sealed record OrganizationRole(string Name) : AuthorizationFailure;
+    /// <summary>The subject lacks a permission.</summary>
+    /// <param name="Name">Permission required by policy.</param>
+    public sealed record PermissionRequired(string Name) : AuthorizationFailure;
+}
+#pragma warning restore CA1034
+
 /// <summary>Immutable scopes and permissions from a previously authenticated credential.</summary>
 public sealed class Authorization
 {
+    /// <summary>Builds an immutable authorization from verified, application-specific claims.
+    /// Supply the active organization identifier when providing its slug or roles.</summary>
+    public static Authorization FromValues(Scope? scope = null, IEnumerable<string>? roles = null,
+        IEnumerable<string>? permissions = null, string? organizationId = null, string? organizationSlug = null,
+        IEnumerable<string>? organizationRoles = null) =>
+        new(scope, roles, permissions, organizationId, organizationSlug, organizationRoles);
+
+    private Authorization(Scope? scope, IEnumerable<string>? roles, IEnumerable<string>? permissions,
+        string? organizationId, string? organizationSlug, IEnumerable<string>? organizationRoles)
+    {
+        if (organizationId == null && (organizationSlug != null || organizationRoles != null))
+            throw new ArgumentException("An active organization requires an identifier.", nameof(organizationId));
+        Scope = scope;
+        Roles = Snapshot(roles);
+        Permissions = Snapshot(permissions);
+        OrganizationId = organizationId;
+        OrganizationSlug = organizationSlug;
+        OrganizationRoles = Snapshot(organizationRoles);
+    }
+
+    private static FrozenSet<string> Snapshot(IEnumerable<string>? values) =>
+        values?.ToFrozenSet(StringComparer.Ordinal) ?? FrozenSet<string>.Empty;
+
     /// <summary>Extracts case-sensitive claim names. Authenticate the credential before calling this constructor.</summary>
     public Authorization(JsonObject? claims, Scope? scope = null)
     {
@@ -83,7 +132,7 @@ public sealed class Authorization
         Scope = scope;
         static string? Text(JsonNode? value) => value is JsonValue node && node.TryGetValue<string>(out var text) ? text : null;
         static FrozenSet<string> Strings(JsonNode? value) => value is JsonArray array ?
-            array.Select(Text).OfType<string>().Where(x => x.Length > 0).ToFrozenSet(StringComparer.Ordinal) : FrozenSet<string>.Empty;
+            array.Select(Text).OfType<string>().ToFrozenSet(StringComparer.Ordinal) : FrozenSet<string>.Empty;
         Roles = Strings(claims?["roles"]);
         Permissions = Strings(claims?["permissions"]);
         OrganizationId = Text(claims?["org_id"]);
@@ -92,7 +141,40 @@ public sealed class Authorization
     }
     /// <summary>Scope of the authenticated credential.</summary>
     public Scope? Scope { get; }
-    /// <summary>Checks one issuer-wide permission.</summary>
+    /// <summary>Checks every required scope token. An unknown grant never satisfies this check.</summary>
+    public bool HasScope(Scope required)
+    {
+        ArgumentNullException.ThrowIfNull(required);
+        return Scope?.Contains(required) == true;
+    }
+
+    /// <summary>Checks whether the credential names an active organization.</summary>
+    public bool InOrganization() => OrganizationId != null;
+
+    /// <summary>Checks an organization identifier. A missing identifier never matches.</summary>
+    public bool InOrganization(string id) => OrganizationId != null && OrganizationId == id;
+
+    /// <summary>Checks an organization slug. A missing slug never matches.</summary>
+    public bool InOrganizationBySlug(string slug) => OrganizationSlug != null && OrganizationSlug == slug;
+
+    /// <summary>Returns the first unmet organization, role or permission condition, or null.
+    /// The resource server checks scope separately to preserve the OAuth challenge.</summary>
+    public AuthorizationFailure? Unmet(RequireConditions conditions)
+    {
+        ArgumentNullException.ThrowIfNull(conditions);
+        if (conditions.RequireOrganization && !InOrganization()) return new AuthorizationFailure.Organization();
+        if (conditions.OrganizationId is { } id && !InOrganization(id)) return new AuthorizationFailure.OrganizationId(id);
+        if (conditions.OrganizationSlug is { } slug && !InOrganizationBySlug(slug)) return new AuthorizationFailure.OrganizationSlug(slug);
+        foreach (var name in conditions.Roles)
+            if (!HasRole(name)) return new AuthorizationFailure.Role(name);
+        foreach (var name in conditions.OrganizationRoles)
+            if (!HasOrganizationRole(name)) return new AuthorizationFailure.OrganizationRole(name);
+        foreach (var name in conditions.Permissions)
+            if (!Can(name)) return new AuthorizationFailure.PermissionRequired(name);
+        return null;
+    }
+
+    /// <summary>Checks an effective permission, including permissions granted in the active organization.</summary>
     public bool Can(string permission) => Permissions.Contains(permission);
     /// <summary>Checks an issuer-wide role.</summary>
     public bool HasRole(string role) => Roles.Contains(role);
@@ -238,19 +320,17 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
         ArgumentNullException.ThrowIfNull(conditions);
         if (conditions.Scope is { } required && !ScopeSatisfies(context.Scope, required))
             throw new OAuth2Exception(ErrorCode.InsufficientScope, new() { Message = "insufficient scope", Extensions = new() { ["requiredScope"] = required.ToString() } });
-        var auth = context.Authorization;
-        if (conditions.RequireOrganization && auth.OrganizationId == null)
-            throw Refuse(ErrorCode.InsufficientPermissions, "requires organization: an active organization");
-        if (conditions.OrganizationId != null && conditions.OrganizationId != auth.OrganizationId)
-            throw Refuse(ErrorCode.InsufficientPermissions, "requires organization: " + conditions.OrganizationId);
-        if (conditions.OrganizationSlug != null && conditions.OrganizationSlug != auth.OrganizationSlug)
-            throw Refuse(ErrorCode.InsufficientPermissions, "requires organization: slug " + conditions.OrganizationSlug);
-        foreach (var name in conditions.Roles)
-            if (!auth.HasRole(name)) throw Refuse(ErrorCode.InsufficientPermissions, "requires role: " + name);
-        foreach (var name in conditions.OrganizationRoles)
-            if (!auth.HasOrganizationRole(name)) throw Refuse(ErrorCode.InsufficientPermissions, "requires organization role: " + name);
-        foreach (var name in conditions.Permissions)
-            if (!auth.Can(name)) throw Refuse(ErrorCode.InsufficientPermissions, "requires permission: " + name);
+        if (context.Authorization.Unmet(conditions) is not { } unmet) return;
+        throw Refuse(ErrorCode.InsufficientPermissions, unmet switch
+        {
+            AuthorizationFailure.Organization => "requires organization: an active organization",
+            AuthorizationFailure.OrganizationId id => "requires organization: " + id.Id,
+            AuthorizationFailure.OrganizationSlug slug => "requires organization: slug " + slug.Slug,
+            AuthorizationFailure.Role role => "requires role: " + role.Name,
+            AuthorizationFailure.OrganizationRole role => "requires organization role: " + role.Name,
+            AuthorizationFailure.PermissionRequired permission => "requires permission: " + permission.Name,
+            _ => throw new InvalidOperationException()
+        });
     }
 
     /// <summary>Builds the RFC 6750 and optional RFC 9449 challenges.</summary>
