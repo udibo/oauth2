@@ -178,3 +178,26 @@ of the runtime used in CI. A milestone closes only after its checks run.
   Authenticate each request separately and consult isLive with the authenticated
   owner and record ID before accepting the session. Implement the interfaces
   on your own authority for rolling session lifetimes.
+- Rules 8, 13, 14 and 20. IdentityUserStoreInterface is generic over an
+  application's IdentityUserInterface. Reference registration accepts
+  login (falling back to username and then identifier) and email. Blank
+  keys are refused. Keys match exactly, including case, after the calling
+  service's normalization. Both fields share a unique namespace to prevent
+  ambiguous sign-in. Extra profile fields are ignored. An email change
+  resets verification. The store binds a mailed link to the exact address.
+- PasswordCredential retains digest, salt and optional PasswordHashParams.
+  An imported hash is a Secret. Pass it as the legacyCredential argument
+  to replaceCredential when migrating. Credential checks compare bytes
+  with hash_equals. The nullable native expectation distinguishes a first
+  upgrade from rehashing a native password. Reads must use the primary.
+- Install schema/identity-users.sql and schema/identity-sessions.sql in
+  the same database. Supply one dedicated 32-byte identity encryption key
+  across workers. XChaCha20-Poly1305 binds each password record to its
+  account and column. A reset replaces the native password, drops the
+  foreign hash and revokes all live sessions in one transaction. The
+  memory adapter stages credential changes privately until revocation
+  succeeds. Use the same session registry to check every signed-in request.
+- IdentityError uses an IdentityErrorCode enum because PHP reserves the
+  exception code for an integer. Its integer code is the HTTP status.
+  Inspect the enum at the handler and expose only its wire value. Only
+  rate_limited carries a retryAfterMs value and it must be positive.
