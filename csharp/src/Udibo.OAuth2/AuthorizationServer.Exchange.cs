@@ -18,7 +18,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     private static OAuth2Exception InvalidGrant(string message) => new(ErrorCode.InvalidGrant, new() { Message = message });
 
     private async Task<IssuedToken<TClient, TUser>> GenerateUserTokenAsync(AuthorizationServices<TClient, TUser> services,
-        AccessTokenRequest<TClient, TUser> request, bool allowRefresh, RefreshToken<TClient, TUser>? ancestor, Secret? code, string? verifier, CancellationToken cancellationToken)
+        AccessTokenRequest<TClient, TUser> request, bool allowRefresh, RefreshToken<TClient, TUser>? ancestor, Secret? code, string? verifier, CancellationToken cancellationToken, string? exchangedFrom = null)
     {
         var client = request.Client;
         var user = request.User!;
@@ -26,6 +26,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         _ = Subjects.Resolve(client, user);
         var policy = services.Policy;
         var accessExpiry = await policy.AccessTokenExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
+        if (request.ExpiresAt is { } limit && (accessExpiry == null || accessExpiry > limit)) accessExpiry = limit;
         Secret? refresh = null;
         DateTimeOffset? refreshExpiry = null, anchor = null;
         if (allowRefresh && request.Extensions.Actor == null)
@@ -63,6 +64,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             AccessTokenExpiresAt = accessExpiry,
             AuthenticationContext = request.AuthenticationContext,
             Code = code,
+            ExchangedFrom = exchangedFrom,
             CodeVerifierHash = verifier == null ? null : Digest(verifier),
 
         };

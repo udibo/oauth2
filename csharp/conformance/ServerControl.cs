@@ -51,7 +51,7 @@ internal sealed partial class ServerControl
             users.Register(new((string)row["id"]!, (string)row["username"]!, row["claims"]?.AsObject() ?? new()), (string)row["username"]!, new((string)row["password"]!));
         }
         var clients = new MemoryClientService<Client, User>(users);
-        bool deviceEnabled = false, passwords = false, machines = false, codesEnabled = false, refreshEnabled = false;
+        bool exchangeEnabled = false, deviceEnabled = false, passwords = false, machines = false, codesEnabled = false, refreshEnabled = false;
         foreach (var node in seed["clients"]!.AsArray())
         {
             var row = node!.AsObject();
@@ -65,6 +65,7 @@ internal sealed partial class ServerControl
             deviceEnabled |= grants.Contains(GrantType.DeviceCode);
             machines |= grants.Contains(GrantType.ClientCredentials);
             passwords |= grants.Contains(GrantType.Password);
+            exchangeEnabled |= grants.Contains(GrantType.TokenExchange);
             clients.Register(new((string)row["id"]!, grants)
             {
                 AccessTokenFormat = (string?)row["access_token_format"] == "jwt" ? AccessTokenFormat.Jwt : AccessTokenFormat.Opaque,
@@ -124,6 +125,7 @@ internal sealed partial class ServerControl
             AuthorizationCode = codesEnabled ? new() { RequirePkce = (bool?)options["require_pkce"] ?? true, AllowRefreshToken = refreshEnabled } : null,
             RefreshToken = refreshEnabled ? new() { ResourceIndicators = resources != null } : null,
             DeviceCode = deviceEnabled ? new() { AllowRefreshToken = refreshEnabled } : null,
+            TokenExchange = exchangeEnabled ? new() { ResourceIndicators = resources != null } : null,
             Password = passwords ? new() { AllowRefreshToken = refreshEnabled } : null,
             ClientCredentials = machines ? new() : null,
             ScopesSupported = seed["scopes"] is JsonArray scopes ? Scope.Parse(string.Join(' ', scopes.Select(n => (string)n!))) : null,
