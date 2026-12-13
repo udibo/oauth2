@@ -35,9 +35,9 @@ if [[ $(uname -sm) == "Linux x86_64" ]]; then
   mkdir "$consumer/native"
   cd "$consumer/native"
   cp "$root/global.json" .
-  sed -e "s|\\.feed|$root/artifacts|" -e 's/Udibo.HttpError/Udibo.*/' "$root/NuGet.Config" > NuGet.Config
   dotnet new console --framework net10.0 --no-restore
   dotnet add package Udibo.OAuth2 --source "$root/artifacts"
+  sed -e "s|\\.feed|$root/artifacts|" -e 's/Udibo.HttpError/Udibo.*/' "$root/NuGet.Config" > NuGet.Config
   cat > Program.cs <<'CS'
 using Udibo.OAuth2;
 
