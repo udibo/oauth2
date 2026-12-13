@@ -679,3 +679,10 @@ and validation. The metadata test evaluates the full condition matrix in
   An empty prompt preserves the endpoint default. An empty forwarded scope
   retains the configured default. Record permission to forward scope with
   max_age so leaving out openid cannot bypass a pinned freshness policy.
+
+- Rule 26. In Symfony 7.4.26 the URL matcher can reject a malformed proxy
+  path before the BFF receives the request. The bundle checks proxy.prefix
+  on kernel.request before routing, using the core proxy path validator.
+  On a dedicated kernel only, malformed paths select the configured BFF
+  controller without sending a response. The firewall and BFF decide the
+  outcome in order (CSRF, session, then path). Valid paths route normally.

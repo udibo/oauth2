@@ -32,3 +32,13 @@ body and cookie values through earlier listeners.
 For sign-in, supply a PSR-15 pipeline that calls IdentityRoutes::process
 with the authorization server as its fallback handler. Omit handlers when
 protecting an API alone. Omit resource_server when only serving endpoints.
+
+## Proxy paths
+
+On a dedicated BFF kernel, reserve the proxy prefix across all hosts and
+methods. Set proxy.prefix to the BffProxy mount (for example /api) and
+proxy.handler to its configured handler name. Omit proxy on other kernels.
+For malformed main requests under that prefix, the listener selects this controller
+before Symfony can reject the route. Use path-based firewall rules because
+these requests have no route name. The firewall and BFF still run, including
+the CSRF and session checks that can return 403 or 401 before path validation.
