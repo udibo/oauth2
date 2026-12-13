@@ -44,6 +44,14 @@ public sealed class Secret
         }
     }
 
+    /// <summary>Compares an untrusted lookup value in fixed time for equal UTF-8 lengths. Rejects malformed or redacted input.</summary>
+    public bool MatchesPresented(string? presented)
+    {
+        if (string.IsNullOrEmpty(presented) || presented == Placeholder) return false;
+        try { return Matches(new Secret(presented)); }
+        catch (EncoderFallbackException) { return false; }
+    }
+
     /// <summary>Returns the redaction placeholder.</summary>
     public override string ToString() => Placeholder;
 }
