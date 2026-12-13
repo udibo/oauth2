@@ -14,3 +14,5 @@ require "udibo/oauth2"
 require "udibo/oauth2/identity"
 require "udibo/oauth2/rails"
 require "udibo/oauth2/testing"
+
+require_relative "contract_reporter" if ENV["CONTRACT_COVERAGE"]
