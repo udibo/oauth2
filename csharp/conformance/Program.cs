@@ -5,11 +5,13 @@ using System.Text.Json.Nodes;
 using Udibo.OAuth2;
 
 int port = 0;
+Uri? resourceIssuer = null;
 bool exitWithInput = false;
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
     {
+        case "--resource-issuer": resourceIssuer = new Uri(args[++i]); break;
         case "--exit-with-stdin": exitWithInput = true; break;
         case "--port": port = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         default: throw new ArgumentException("Unknown harness argument.");
@@ -19,10 +21,12 @@ var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
 builder.WebHost.UseKestrelCore().ConfigureKestrel(o => { o.Listen(System.Net.IPAddress.Loopback, port); o.Limits.MaxRequestBodySize = 1048576; });
 builder.Services.AddRouting();
 builder.Logging.ClearProviders();
-var app = builder.Build();
-await using var lifetime = app.ConfigureAwait(false);
 using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false };
 using var http = new HttpClient(handler, false) { Timeout = Timeout.InfiniteTimeSpan };
+var resources = resourceIssuer == null ? null : new ResourceInterop(builder, resourceIssuer, http);
+var app = builder.Build();
+await using var lifetime = app.ConfigureAwait(false);
+resources?.Map(app);
 using var control = new ClientControl(http);
 app.MapPost("/__conformance/clock", control.HandleAsync);
 app.MapPost("/__conformance/client/{command}", control.HandleAsync);
