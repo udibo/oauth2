@@ -1,7 +1,7 @@
 GIT
   remote: https://github.com/udibo/http-error.git
-  revision: 8a9b5b11c1be9504057e8c52a538bead8872ae08
-  ref: 8a9b5b11c1be9504057e8c52a538bead8872ae08
+  revision: a95eea873331b63316cd0bf74bc40536807284c6
+  ref: a95eea873331b63316cd0bf74bc40536807284c6
   glob: ruby/*.gemspec
   specs:
     udibo-http_error (0.0.0)

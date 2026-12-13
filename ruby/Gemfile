@@ -2,7 +2,7 @@
 
 source "https://rubygems.org", cooldown: 3
 
-gem "udibo-http_error", git: "https://github.com/udibo/http-error.git", ref: "8a9b5b11c1be9504057e8c52a538bead8872ae08",
+gem "udibo-http_error", git: "https://github.com/udibo/http-error.git", ref: "a95eea873331b63316cd0bf74bc40536807284c6",
                         glob: "ruby/*.gemspec"
 Dir["udibo-*"].each { |dir| gemspec path: dir }
 gem "actionpack", "~> 8.1"

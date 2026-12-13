@@ -86,6 +86,17 @@
       "apiReference": null
     },
     {
+      "slug": "php",
+      "name": "PHP",
+      "status": "unreleased",
+      "directory": "php",
+      "fences": ["php"],
+      "releaseTag": null,
+      "install": null,
+      "package": null,
+      "apiReference": null
+    },
+    {
       "slug": "ruby",
       "name": "Ruby",
       "status": "unreleased",

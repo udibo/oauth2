@@ -11,6 +11,7 @@ languages, proven by one conformance suite.
 | Python | [`udibo-oauth2`](https://pypi.org/project/udibo-oauth2/) on PyPI | [`python/`](python/README.md) |
 | Ruby | `udibo-oauth2` (unreleased) | [`ruby/`](ruby/README.md) |
 | C# | `Udibo.OAuth2` (planned for NuGet, tags `csharp/vX.Y.Z`) | [`csharp/`](csharp/README.md) ([in progress](https://github.com/udibo/oauth2/issues/691)) |
+| PHP | `udibo/oauth2` (unreleased) | [`php/`](php/README.md) |
 
 Every package is still 0.x: a minor release may change the API before 1.0.
 
