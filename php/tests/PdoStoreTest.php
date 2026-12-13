@@ -31,6 +31,8 @@ final class PdoStoreTest extends TestCase
 
     use Udibo\OAuth2\Testing\Contract\LockoutStoreContract;
 
+    use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
+
     protected function raceDecisions(string $action, int $workers): array
     {
         return $this->race($workers, [$this->dsn, 'device', 'device-action', $action, null]);
@@ -238,6 +240,9 @@ final class PdoStoreTest extends TestCase
         $connection->exec('DELETE FROM udibo_devices');
         $connection->exec(file_get_contents(__DIR__ . '/../schema/lockout.sql'));
         $connection->exec('DELETE FROM udibo_lockouts');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/otp.sql'));
+        $connection->exec('DELETE FROM udibo_otp');
+        $connection->exec('DELETE FROM udibo_otp_pairs');
         $schema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
         if ($this->file === null) {
             $schemaName = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_schema()';
@@ -526,5 +531,40 @@ final class PdoStoreTest extends TestCase
         $db->exec("UPDATE udibo_lockouts SET failures = 'invalid'");
         $this->reject(fn() => $store->increment('a', $this->attemptTime()), UnexpectedValueException::class);
         self::assertFalse($db->inTransaction());
+    }
+
+    protected function otps(): Udibo\OAuth2\Store\OtpStoreInterface
+    {
+        return new Udibo\OAuth2\Store\PdoOtpStore($this->connection());
+    }
+
+    protected function raceOtps(string $id, string $operation): array
+    {
+        return $this->race(8, [$this->dsn, $id, 'otp', $operation, null]);
+    }
+
+    public function testOtpWriteFaults(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/otp.sql'));
+        $store = new Udibo\OAuth2\Store\PdoOtpStore($db);
+        $record = $this->delivery('id');
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_otp BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->create($record), RuntimeException::class);
+        $db->exec('DROP TRIGGER skip');
+        $store->create($record);
+        $db->exec('CREATE TRIGGER skip BEFORE UPDATE ON udibo_otp BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->recordAttempt('id'), RuntimeException::class);
+        self::assertFalse($db->inTransaction());
+        $db->exec('DROP TRIGGER skip');
+        $store->create($this->delivery('new', 1));
+        $db->exec('CREATE TRIGGER partial BEFORE UPDATE ON udibo_otp WHEN OLD.sequence_no = 1 BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->consume('new'), RuntimeException::class);
+        self::assertSame('new', $store->findActive($record->email, $record->purpose)->id);
+        $db->exec('DROP TRIGGER partial');
+        $db->exec('UPDATE udibo_otp SET issued_us = 0');
+        $this->reject(fn() => $store->findActive($record->email, $record->purpose), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_otp SET payload = '[]'");
+        $this->reject(fn() => $store->findActive($record->email, $record->purpose), UnexpectedValueException::class);
     }
 }
