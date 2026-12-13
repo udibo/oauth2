@@ -32,6 +32,12 @@ function runGuide(string $path, bool $shared = false): void
             }
         }
     }
+    if ($shared && in_array(basename($path), [
+        'production-deployment.md', 'deploy-across-environments.md', 'change-signing-algorithms.md',
+        'recover-from-partial-failures.md', 'hardening-checklist.md',
+    ], true) && $samples[1] === []) {
+        throw new LogicException("Missing PHP example in $path");
+    }
     foreach ($samples[1] as $sample) {
         if (!str_starts_with($sample, '<?php')) {
             throw new LogicException("Missing PHP opening tag in $path");
@@ -43,6 +49,38 @@ function runGuide(string $path, bool $shared = false): void
         } finally {
             unlink($file);
         }
+    }
+    if (!$shared) {
+        return;
+    }
+    $clock = new Udibo\OAuth2\Testing\ManualClock(new DateTimeImmutable());
+    $key = new Udibo\OAuth2\Secret(random_bytes(32));
+    switch (basename($path)) {
+        case 'deploy-across-environments.md':
+            $factory = new Nyholm\Psr7\Factory\Psr17Factory();
+            $transport = new Udibo\OAuth2\Testing\FakeTenant('http://localhost:9000', $factory, $clock);
+            $http = new Udibo\OAuth2\Client\ClientHttp($transport, $factory, $factory);
+            $backend = $localBff($http, $clock, $factory, $key);
+            $request = $factory->createServerRequest('GET', 'http://localhost:8080/auth/session')->withHeader('x-csrf', '1');
+            assert($backend->handle($request)->getStatusCode() === 200);
+            break;
+        case 'production-deployment.md':
+            [$sessions, $requests] = $cookieStores($clock, 'reports', $key, new Udibo\OAuth2\Secret(random_bytes(32)));
+            assert($sessions instanceof Udibo\OAuth2\Bff\EncryptedCookieSessionStore);
+            assert($requests instanceof Udibo\OAuth2\Bff\EncryptedCookieAuthRequestStorage);
+            break;
+        case 'recover-from-partial-failures.md':
+            $db = new PDO('sqlite::memory:');
+            foreach (['identity-users', 'identity-sessions'] as $schema) {
+                $db->exec(file_get_contents("schema/$schema.sql"));
+            }
+            $accounts = new Udibo\OAuth2\Store\PdoIdentityUserStore($db, $clock, $key);
+            $hasher = new Udibo\OAuth2\Identity\Pbkdf2PasswordHasher();
+            $user = $accounts->create(['login' => 'guide'], $hasher->hash(new Udibo\OAuth2\Secret(random_bytes(32))));
+            $replacement = $hasher->hash(new Udibo\OAuth2\Secret(random_bytes(32)));
+            assert($commitReset($db, $clock, $key, $user->id(), $replacement) === 0);
+            assert($accounts->getCredential($user->id())->matches($replacement));
+            break;
     }
 }
 
