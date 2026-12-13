@@ -15,6 +15,8 @@ require_once __DIR__ . '/DirectoryFixtures.php';
 require_once __DIR__ . '/TokenFixtures.php';
 require_once __DIR__ . '/LockoutWorkers.php';
 
+require_once __DIR__ . '/IdentityFixture.php';
+
 final class PdoStoreTest extends TestCase
 {
     use DirectoryFixtures;
@@ -34,6 +36,8 @@ final class PdoStoreTest extends TestCase
     use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
     use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
+    use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
+    use IdentityFixture;
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -245,6 +249,11 @@ final class PdoStoreTest extends TestCase
         $connection->exec(file_get_contents(__DIR__ . '/../schema/otp.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/mfa.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/passkeys.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/identity-sessions.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/identity-users.sql'));
+        $connection->exec('DELETE FROM udibo_identity_keys');
+        $connection->exec('DELETE FROM udibo_identity_users');
+        $connection->exec('DELETE FROM udibo_identity_sessions');
         $connection->exec('DELETE FROM udibo_passkeys');
         $connection->exec('DELETE FROM udibo_passkey_owners');
         $connection->exec('DELETE FROM udibo_mfa');
@@ -673,5 +682,82 @@ final class PdoStoreTest extends TestCase
         self::assertSame(4, $attempts);
         $this->reject(fn() => Udibo\OAuth2\Store\Database::retry('pgsql', $operation), PDOException::class);
         self::assertSame(5, $attempts);
+    }
+
+    protected function addIdentitySession(string $userId, Udibo\OAuth2\Identity\SessionSummary $session, DateTimeImmutable $expires, ?DateTimeImmutable $idle = null): void
+    {
+        $this->identitySessions()->add($userId, $session, $expires, $idle);
+    }
+
+    protected function liveIdentitySession(string $userId, string $id): bool
+    {
+        return $this->identitySessions()->isLive($userId, $id);
+    }
+
+    protected function identitySessions(): Udibo\OAuth2\Store\PdoIdentitySessionService
+    {
+        return new Udibo\OAuth2\Store\PdoIdentitySessionService($this->connection(), $this->clock);
+    }
+
+    protected function raceSessionRevocation(): array
+    {
+        return $this->race(8, [$this->dsn,'alice','identity-session',null,null]);
+    }
+
+    public function testIdentitySessionWriteFailure(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/identity-sessions.sql'));
+        $store = new Udibo\OAuth2\Store\PdoIdentitySessionService($db, $this->clock);
+        $session = new Udibo\OAuth2\Identity\SessionSummary('id', $this->clock->now(), $this->clock->now());
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_identity_sessions BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->add('alice', $session, new DateTimeImmutable('@150')), RuntimeException::class);
+        $db->exec('DROP TRIGGER skip');
+        $store->add('alice', $session, new DateTimeImmutable('@150'));
+        $db->exec("UPDATE udibo_identity_sessions SET summary = '[]'");
+        $this->reject(fn() => $store->listByUser('alice'), UnexpectedValueException::class);
+    }
+
+    private IdentityFault $identityFault;
+
+    protected function identityUsers(): Udibo\OAuth2\Store\PdoIdentityUserStore
+    {
+        $db = $this->connection();
+        $db->setAttribute(PDO::ATTR_STATEMENT_CLASS, [FailingIdentityStatement::class,[$this->identityFault ??= new IdentityFault()]]);
+        return new Udibo\OAuth2\Store\PdoIdentityUserStore($db, $this->clock, new Udibo\OAuth2\Secret(str_repeat('u', 32)));
+    }
+
+    protected function failIdentityReset(string $step): void
+    {
+        $this->identityFault->step = $step;
+    }
+
+    protected function raceIdentityUpgrade(string $userId, ?Udibo\OAuth2\Identity\PasswordCredential $expected, array $candidates): array
+    {
+        $encode = static fn($c) => [$c->hash->expose(),$c->salt,$c->params->algorithm,$c->params->iterations];
+        return $this->race(count($candidates), [$this->dsn,$userId,'identity-upgrade',$expected === null ? null : $encode($expected),array_map($encode, $candidates)]);
+    }
+
+    public function testIdentityUserStorageIntegrity(): void
+    {
+        $db = $this->connection();
+        $this->reject(fn() => new Udibo\OAuth2\Store\PdoIdentityUserStore($db, $this->clock, new Udibo\OAuth2\Secret('bad')), InvalidArgumentException::class);
+        $store = $this->identityUsers();
+        $id = $this->newIdentity()->id();
+        $this->newIdentity(2);
+        $this->reject(fn() => $this->newIdentity(), Udibo\OAuth2\Identity\IdentityError::class);
+        $this->reject(fn() => $store->changeEmail($id, $this->identityProfile(2)['email']), Udibo\OAuth2\Identity\IdentityError::class);
+        self::assertSame($id, $store->findByEmail($this->identityProfile(1)['email'])?->id());
+        self::assertFalse($store->replaceCredential($id, null, $this->updatedPassword()));
+        self::assertSame(0, (int) $db->query('SELECT SUM(revision) FROM udibo_identity_users')->fetchColumn());
+        self::assertFalse($store->replaceCredential('absent', null, $this->updatedPassword()));
+        $store->markEmailVerified('absent');
+        $this->reject(fn() => $store->changeEmail('absent', 'mail@example.invalid'), OutOfBoundsException::class);
+        $this->reject(fn() => $store->setCredential('absent', $this->updatedPassword()), RuntimeException::class);
+        $db->exec('UPDATE udibo_identity_users SET imported = native_data');
+        $this->reject(fn() => $store->getLegacyCredential($id), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_identity_users SET profile = '[]', native_data = 'x'");
+        $this->reject(fn() => $store->getCredential($id), UnexpectedValueException::class);
+        $this->reject(fn() => $store->findByIdentifier('account1'), UnexpectedValueException::class);
     }
 }

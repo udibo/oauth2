@@ -10,6 +10,8 @@ require_once __DIR__ . '/DirectoryFixtures.php';
 require_once __DIR__ . '/TokenFixtures.php';
 require_once __DIR__ . '/LockoutWorkers.php';
 
+require_once __DIR__ . '/IdentityFixture.php';
+
 final class MemoryDirectoryTest extends TestCase
 {
     use DirectoryFixtures;
@@ -25,6 +27,8 @@ final class MemoryDirectoryTest extends TestCase
     use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
     use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
+    use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
+    use IdentityFixture;
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -289,5 +293,77 @@ final class MemoryDirectoryTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         new Udibo\OAuth2\Store\PasskeyUse(0, 1 << 32, false, new DateTimeImmutable());
+    }
+
+    protected function addIdentitySession(string $userId, Udibo\OAuth2\Identity\SessionSummary $session, DateTimeImmutable $expires, ?DateTimeImmutable $idle = null): void
+    {
+        $this->identitySessions()->add($userId, $session, $expires, $idle);
+    }
+
+    protected function liveIdentitySession(string $userId, string $id): bool
+    {
+        return $this->identitySessions()->isLive($userId, $id);
+    }
+
+    private Udibo\OAuth2\Store\MemoryIdentitySessionService $sessions;
+
+    protected function identitySessions(): Udibo\OAuth2\Store\MemoryIdentitySessionService
+    {
+        return $this->sessions ??= new Udibo\OAuth2\Store\MemoryIdentitySessionService($this->clock);
+    }
+
+    protected function raceSessionRevocation(): array
+    {
+        return $this->runFibers(8, fn() => $this->identitySessions()->revokeAllByUser('alice'));
+    }
+
+    public function testIdentitySessionDuplicateId(): void
+    {
+        $this->seedIdentitySessions();
+        $this->expectException(LogicException::class);
+        $this->seedIdentitySessions();
+    }
+
+    public function testIdentitySessionInvalidId(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Udibo\OAuth2\Identity\SessionSummary('', $this->clock->now(), $this->clock->now());
+    }
+
+    public function testIdentitySessionInvalidHeaderEncoding(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Udibo\OAuth2\Identity\SessionSummary('id', $this->clock->now(), $this->clock->now(), "\xff");
+    }
+
+    private FailingIdentityStore $identityStore;
+
+    protected function identityUsers(): FailingIdentityStore
+    {
+        if (!isset($this->identityStore)) {
+            $fault = new IdentityFault();
+            $clock = new class ($fault, $this->clock) implements Psr\Clock\ClockInterface {
+                public function __construct(private IdentityFault $fault, private Psr\Clock\ClockInterface $clock) {}
+                public function now(): DateTimeImmutable
+                {
+                    $this->fault->check('sessions');
+                    return $this->clock->now();
+                }
+            };
+            $this->sessions = new Udibo\OAuth2\Store\MemoryIdentitySessionService($clock);
+            $this->identityStore = new FailingIdentityStore($this->sessions);
+            $this->identityStore->fault = $fault;
+        }
+        return $this->identityStore;
+    }
+
+    protected function failIdentityReset(string $step): void
+    {
+        $this->identityUsers()->fault->step = $step;
+    }
+
+    protected function raceIdentityUpgrade(string $userId, ?Udibo\OAuth2\Identity\PasswordCredential $expected, array $candidates): array
+    {
+        return $this->runFibers(count($candidates), fn(int $i) => $this->identityUsers()->replaceCredential($userId, $expected, $candidates[$i]));
     }
 }
