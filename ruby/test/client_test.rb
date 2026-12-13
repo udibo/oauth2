@@ -48,4 +48,62 @@ class ClientTest < Minitest::Test
     assert_equal 1, calls.length
     refute_includes client.inspect, state
   end
+
+  def test_poll_scheduler_and_session_lock
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(0))
+    code = OAuth::Secret.new("device")
+    replies = %w[slow_down authorization_pending]
+    transport = lambda do |*, **|
+      reason = replies.shift
+      if reason
+        OAuth::Response.new(status: 400, body: JSON.generate(error: reason))
+      else
+        OAuth::Response.new(status: 200, body: '{"access_token":"example","token_type":"Bearer"}')
+      end
+    end
+    client = Client.new(**OPTIONS, clock: clock, transport: transport)
+    delays = []
+    error = assert_raises(OAuth::Error) do
+      client.poll_device_token(device_code: code, interval: 1) do |seconds|
+        delays << seconds
+        clock.advance(milliseconds: seconds * 1000)
+        Thread.new { client.device_poll(device_code: code) }.value if replies.empty?
+      end
+    end
+
+    assert_equal "invalid_grant", error.code
+    assert_equal [6, 6], delays
+  end
+
+  def test_scheduler_deadline_and_cancellation
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(0))
+    code = OAuth::Secret.new("device")
+    transport = ->(*, **) { OAuth::Response.new(status: 400, body: '{"error":"authorization_pending"}') }
+    client = Client.new(**OPTIONS, clock: clock, transport: transport)
+    assert_raises(ArgumentError) { client.poll_device_token(device_code: code, interval: "1") }
+    assert_raises(ArgumentError) { client.poll_device_token(device_code: code, expires_at: nil) }
+    assert_raises(ArgumentError) { client.poll_device_token(device_code: "") }
+    assert_raises(IOError) { client.poll_device_token(device_code: code) { raise IOError } }
+    assert_raises(OAuth::Error) do
+      client.poll_device_token(device_code: code, expires_at: Time.at(2)) do |seconds|
+        clock.advance(milliseconds: (seconds * 1000).ceil)
+      end
+    end
+    assert_equal Time.at(2), clock.now
+  end
+
+  def test_introspection_transport_contract
+    transport = lambda do |request, **|
+      assert_equal "https://issuer.example/inspect", request.url
+      assert_equal "access_token", URI.decode_www_form(request.body).to_h.fetch("token_type_hint")
+      OAuth::Response.new(status: 200, body: '{"active":false}')
+    end
+    token = OAuth::Secret.new("value")
+    assert_raises(ArgumentError) { Client.new(**OPTIONS).introspect(token) }
+    client = Client.new(**OPTIONS, client_secret: OAuth::Secret.new("example"), transport: transport,
+                                   endpoints: { "introspection" => "https://issuer.example/inspect" })
+    assert_raises(ArgumentError) { client.introspect(token, token_type_hint: "other") }
+    assert_raises(ArgumentError) { client.introspect("") }
+    refute client.introspect(token, token_type_hint: "access_token").fetch("active")
+  end
 end

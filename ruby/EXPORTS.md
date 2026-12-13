@@ -268,10 +268,10 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `ExchangeOptions` | Pending |
 | `@udibo/oauth2/client` | `RefreshExchangeOptions` | Pending |
 | `@udibo/oauth2/client` | `ExchangeResult` | Pending |
-| `@udibo/oauth2/client` | `IntrospectionResult` | Pending |
+| `@udibo/oauth2/client` | `IntrospectionResult` | `Udibo::OAuth2::DirectClient#introspect` (String-keyed response) |
 | `@udibo/oauth2/client` | `LoginOptions` | `Udibo::OAuth2::DirectClient#authorize` (Keywords and redirect URL) |
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | Pending |
-| `@udibo/oauth2/client` | `PollDeviceTokenOptions` | Pending |
+| `@udibo/oauth2/client` | `PollDeviceTokenOptions` | `Udibo::OAuth2::DirectClient#poll_device_token` (Interval, deadline and delay block) |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | Pending |
 | `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
 | `@udibo/oauth2/client` | `createDpopProof` | Pending |

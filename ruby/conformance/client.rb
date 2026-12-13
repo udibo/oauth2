@@ -99,7 +99,9 @@ class ClientHarness
       interval = data.fetch("interval", 5)
       raise ArgumentError unless interval.is_a?(Integer) && interval.positive?
 
-      @client.device_poll(device_code: OAuth::Secret.new(data.fetch("device_code")))
+      @client.poll_device_token(device_code: OAuth::Secret.new(data.fetch("device_code")), interval: interval) do |seconds|
+        @clock.advance(milliseconds: (seconds * 1000).ceil)
+      end
     else raise ArgumentError
     end
   end
