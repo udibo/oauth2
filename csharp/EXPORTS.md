@@ -70,13 +70,13 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server` | `TokenReader` | ITokenReader<TClient, TUser> |
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | Pending |
-| `@udibo/oauth2/server` | `MemoryDpopReplayStore` | Pending |
-| `@udibo/oauth2/server` | `verifyDpopProof` | Pending |
-| `@udibo/oauth2/server` | `DpopNonceOptions` | Pending |
-| `@udibo/oauth2/server` | `DpopOptions` | Pending |
-| `@udibo/oauth2/server` | `DpopProof` | Pending |
-| `@udibo/oauth2/server` | `DpopProofTarget` | Pending |
-| `@udibo/oauth2/server` | `DpopReplayStore` | Pending |
+| `@udibo/oauth2/server` | `MemoryDpopReplayStore` | MemoryDpopReplayStore |
+| `@udibo/oauth2/server` | `verifyDpopProof` | DpopVerifier.VerifyAsync |
+| `@udibo/oauth2/server` | `DpopNonceOptions` | IDpopNoncePolicy |
+| `@udibo/oauth2/server` | `DpopOptions` | DpopVerifier |
+| `@udibo/oauth2/server` | `DpopProof` | DpopProof |
+| `@udibo/oauth2/server` | `DpopProofTarget` | DpopTarget |
+| `@udibo/oauth2/server` | `DpopReplayStore` | IDpopReplayStore |
 | `@udibo/oauth2/server` | `checkRedirectUriPattern` | RedirectUris.CheckPattern |
 | `@udibo/oauth2/server` | `isRedirectUriPattern` | RedirectUris.IsPattern |
 | `@udibo/oauth2/server` | `matchRedirectUri` | RedirectUris.Match |
@@ -274,10 +274,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | Pending |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | Pending |
 | `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
-| `@udibo/oauth2/client` | `createDpopProof` | Pending |
-| `@udibo/oauth2/client` | `DpopKey` | Pending |
-| `@udibo/oauth2/client` | `DpopProofClaims` | Pending |
-| `@udibo/oauth2/client` | `generateDpopKey` | Pending |
+| `@udibo/oauth2/client` | `createDpopProof` | DpopKey.CreateProof |
+| `@udibo/oauth2/client` | `DpopKey` | DpopKey |
+| `@udibo/oauth2/client` | `DpopProofClaims` | DpopTarget |
+| `@udibo/oauth2/client` | `generateDpopKey` | DpopKey.Generate |
 | `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending |
 | `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_TTL_MS` | Pending |
 | `@udibo/oauth2/client` | `DiscoveryCache` | IDiscoveryCache |

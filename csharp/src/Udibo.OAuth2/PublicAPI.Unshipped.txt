@@ -652,3 +652,33 @@ Udibo.OAuth2.TokenScheme
 Udibo.OAuth2.TokenScheme.Bearer = 0 -> Udibo.OAuth2.TokenScheme
 Udibo.OAuth2.TokenScheme.DPoP = 1 -> Udibo.OAuth2.TokenScheme
 static Udibo.OAuth2.StoredTokenBundle.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredTokenBundle!
+Udibo.OAuth2.DpopKey
+Udibo.OAuth2.DpopKey.CreateProof(Udibo.OAuth2.DpopTarget! target, string? nonce = null) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DpopKey.Dispose() -> void
+Udibo.OAuth2.DpopKey.PublicJwk.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.DpopKey.Thumbprint.get -> string!
+Udibo.OAuth2.DpopProof
+Udibo.OAuth2.DpopProof.PublicJwk.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.DpopProof.Thumbprint.get -> string!
+Udibo.OAuth2.DpopTarget
+Udibo.OAuth2.DpopTarget.AccessToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DpopTarget.AccessToken.init -> void
+Udibo.OAuth2.DpopTarget.DpopTarget(System.Net.Http.HttpMethod! method, System.Uri! url) -> void
+Udibo.OAuth2.DpopTarget.Method.get -> System.Net.Http.HttpMethod!
+Udibo.OAuth2.DpopTarget.Url.get -> System.Uri!
+Udibo.OAuth2.DpopVerifier
+Udibo.OAuth2.DpopVerifier.DpopVerifier(Udibo.OAuth2.IDpopReplayStore! replayStore, System.TimeProvider? clock = null, Udibo.OAuth2.IDpopNoncePolicy? noncePolicy = null, System.TimeSpan? maxAge = null, System.TimeSpan? maxFuture = null) -> void
+Udibo.OAuth2.DpopVerifier.VerifyAsync(System.Net.Http.HttpRequestMessage! request, Udibo.OAuth2.DpopTarget! target, Udibo.OAuth2.IClient? client = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DpopProof?>!
+Udibo.OAuth2.IDpopNoncePolicy
+Udibo.OAuth2.IDpopNoncePolicy.CheckAsync(string! nonce, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.IDpopNoncePolicy.IssueAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Udibo.OAuth2.IDpopNoncePolicy.RequiredAsync(Udibo.OAuth2.IClient? client, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.IDpopReplayStore
+Udibo.OAuth2.IDpopReplayStore.SpendAsync(string! key, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.MemoryDpopReplayStore
+Udibo.OAuth2.MemoryDpopReplayStore.MemoryDpopReplayStore(System.TimeProvider? clock = null, int maxEntries = 100000) -> void
+Udibo.OAuth2.MemoryDpopReplayStore.SpendAsync(string! key, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+static Udibo.OAuth2.DpopKey.Generate(System.TimeProvider? clock = null) -> Udibo.OAuth2.DpopKey!
+Udibo.OAuth2.DpopTarget.Binding.get -> Udibo.OAuth2.TokenConfirmation?
+Udibo.OAuth2.DpopTarget.Binding.init -> void
+static Udibo.OAuth2.DpopKey.ImportPrivate(Udibo.OAuth2.Secret! jwk, System.TimeProvider? clock = null) -> Udibo.OAuth2.DpopKey!

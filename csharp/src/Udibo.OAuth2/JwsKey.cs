@@ -14,6 +14,8 @@ public sealed class JwsKey : IDisposable
     private readonly Lock gate = new();
     private readonly bool canSign;
 
+    internal static JwsKey OwnP256(ECDsa key) => new(key, "ES256", true);
+
     private JwsKey(IDisposable key, string algorithm, bool canSign)
     {
         this.key = key;
