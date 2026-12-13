@@ -1,0 +1,22 @@
+{
+    "name": "udibo/oauth2-laravel",
+    "description": "Laravel routes and resource middleware for udibo/oauth2",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "php-64bit": "^8.3",
+        "udibo/oauth2": "self.version",
+        "illuminate/contracts": "^12.0 || ^13.0",
+        "illuminate/http": "^12.0 || ^13.0",
+        "illuminate/routing": "^12.0 || ^13.0",
+        "illuminate/support": "^12.0 || ^13.0",
+        "psr/http-factory": "^1.1",
+        "psr/http-server-handler": "^1.0",
+        "symfony/http-foundation": "^7.4 || ^8.1",
+        "symfony/psr-http-message-bridge": "^7.4 || ^8.1"
+    },
+    "autoload": {"psr-4": {"Udibo\\OAuth2\\Laravel\\": "src/"}},
+    "extra": {"laravel": {"providers": ["Udibo\\OAuth2\\Laravel\\OAuth2ServiceProvider"]}},
+    "archive": {"exclude": ["/tests"]},
+    "config": {"policy": {"cooldown": {"period": "3 days", "ignore": ["udibo/http-error", "udibo/oauth2"]}}}
+}
