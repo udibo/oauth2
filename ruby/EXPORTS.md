@@ -70,13 +70,13 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server` | `TokenReader` | Pending |
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | Pending |
-| `@udibo/oauth2/server` | `MemoryDpopReplayStore` | Pending |
+| `@udibo/oauth2/server` | `MemoryDpopReplayStore` | `Udibo::OAuth2::MemoryDpopReplayStore` |
 | `@udibo/oauth2/server` | `verifyDpopProof` | Pending |
 | `@udibo/oauth2/server` | `DpopNonceOptions` | Pending |
 | `@udibo/oauth2/server` | `DpopOptions` | Pending |
 | `@udibo/oauth2/server` | `DpopProof` | Pending |
 | `@udibo/oauth2/server` | `DpopProofTarget` | Pending |
-| `@udibo/oauth2/server` | `DpopReplayStore` | Pending |
+| `@udibo/oauth2/server` | `DpopReplayStore` | `Udibo::OAuth2::DpopReplayStore` |
 | `@udibo/oauth2/server` | `checkRedirectUriPattern` | Pending |
 | `@udibo/oauth2/server` | `isRedirectUriPattern` | Pending |
 | `@udibo/oauth2/server` | `matchRedirectUri` | Pending |
@@ -772,7 +772,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `TokenExchangeContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `DpopReplayStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runDpopReplayStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runDpopReplayStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.dpop_replay_store` |
 | `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `RotationTokenStore` | Pending |
 | `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Pending |
