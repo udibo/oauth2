@@ -242,6 +242,7 @@ module Udibo
             end
             answer = AuthorizationServer.new(issuer: @issuer, clients: @clients, tokens: @tokens,
                                              **@settings, login: login, end_session: logout).call(request)
+            return logout_page(request, answer) if uri.path == "/end_session"
             return authorization_error(answer) if uri.path == "/authorize" && answer.status == 400
 
             location = answer.header("location")
@@ -251,6 +252,21 @@ module Udibo
               return form(request.url) if result["error"] == "login_required" && params["prompt"] != "none"
             end
             Response.new(status: answer.status, headers: answer.headers + fields, body: answer.body)
+          end
+
+          def logout_page(request, answer)
+            return Response.new(status: 303, headers: answer.headers) if answer.status == 302
+            return answer unless answer.status == 204
+
+            raw = request.method == "POST" ? request.body : URI.parse(request.url).query.to_s
+            redirect = HttpBoundary.parameters(raw)["post_logout_redirect_uri"]
+            invalid = !redirect.to_s.empty?
+            title = invalid ? "Invalid logout request" : "Signed out"
+            message = invalid ? "The requested redirect did not match a registered logout URI." : "The session has ended."
+            headers = answer.headers.dup
+            headers << ["content-type", "text/html; charset=utf-8"]
+            Response.new(status: invalid ? 400 : 200, headers: headers,
+                         body: "<!doctype html><title>#{title}</title><h1>#{title}</h1><p>#{message}</p>")
           end
 
           def authorization_error(answer)

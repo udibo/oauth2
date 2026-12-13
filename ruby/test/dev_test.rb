@@ -59,6 +59,15 @@ class DevTest < Minitest::Test
       logout = sender.call(OAuth::Request.new(method: "GET", url: "#{issuer}/end_session", headers: [["cookie", session]]))
 
       assert_includes logout.header("set-cookie"), "Max-Age=0"
+      assert_equal 200, logout.status
+      assert_includes logout.body, "Signed out"
+      bad = sender.call(OAuth::Request.new(method: "POST", url: "#{issuer}/end_session",
+                                           headers: [["content-type", "application/x-www-form-urlencoded"]],
+                                           body: URI.encode_www_form(post_logout_redirect_uri: "https://other.example/")))
+
+      assert_equal 400, bad.status
+      assert_includes bad.body, "Invalid logout request"
+      refute_includes bad.body, "other.example"
     end
   end
 
