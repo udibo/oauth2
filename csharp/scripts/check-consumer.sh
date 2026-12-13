@@ -20,3 +20,9 @@ dotnet tool install Udibo.OAuth2.Cli --tool-path "$consumer/tools" --source "$ro
 "$consumer/tools/udibo-oauth2" --version
 "$consumer/tools/udibo-oauth2" oidc rotate --help
 "$consumer/tools/udibo-oauth2" idp dev --help
+python3 "$root/scripts/packaged-examples.py" "$root" "$consumer/examples"
+cd "$consumer/examples"
+for project in */*.csproj; do
+  dotnet restore "$project" --source "$root/artifacts"
+  dotnet run --project "$project" -c Release --no-restore -- --smoke
+done
