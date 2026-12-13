@@ -272,7 +272,7 @@ framework plumbing stay with their host platforms.
 
 The generator checks the TypeScript names against the reference. The docs
 check resolves each Ruby constant, class method and public instance method
-in the loaded gems. A pending row still needs implementation or review.
+in the loaded gems. The generator rejects unmapped exports.
 
 ### Secret output in Rails and Ruby
 
@@ -492,3 +492,12 @@ Create a separate factory for each BFF so clients have independent
 capacities. MemoryBrowserRequests digests both keys and returns a fresh
 cookie for unrecognized browsers. Cookie storage remains a separate
 mode. The session store needs logout only for back-channel logout.
+
+### Local resources
+
+AuthorizationServer#protect delegates to the resource server used for
+UserInfo. Bff#protect accepts that server or a ResourceServer for a
+co-located API. Explicit Bearer credentials take precedence. For cookie
+authentication the BFF checks CSRF, refreshes within the session lease,
+then releases the lease before calling the application block. Only the
+internal authorization request carries the session access token.

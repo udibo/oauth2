@@ -159,6 +159,45 @@ module Udibo
         "#<Udibo::OAuth2::Bff>"
       end
 
+      # Protect a local endpoint. An explicit Bearer header takes precedence.
+      # Cookie credentials require the configured CSRF header even on GET.
+      # The application block sees the verified token and the original request
+      # remains unchanged. Return a response from the block.
+      # @example
+      #   api = Udibo::OAuth2::Testing::MemoryAuthorizationServer.new.server
+      #   app = Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+      #   request = Udibo::OAuth2::Request.new(method: "GET", url: "https://app.example/articles")
+      #   app.protect(request, resource_server: api) { |_token| Udibo::OAuth2::Response.new(status: 204) }
+      def protect(request, resource_server:, required_scope: nil, &)
+        fields = request.values("authorization")
+        if fields.size > 1 || fields.first.to_s.match?(/\A *Bearer +\S/i)
+          return resource_server.protect(request, required_scope: required_scope, &)
+        end
+
+        id = Browser.cookie(request.values("cookie").join("; "), session_cookie_name)
+        if @csrf && !id.to_s.empty? && !valid_csrf?(request)
+          return HttpBoundary.json({ "error" => "csrf_validation_failed" }, status: 403)
+        end
+
+        session = lookup(id)
+        # @type var headers: headers
+        headers = []
+        if session
+          access = with_client(id, session) { |client| client.current_access_token(@skew) }
+          headers << ["authorization", "Bearer #{access.expose}"]
+        end
+        local = Request.new(method: request.method, url: request.url, headers: headers)
+        reply = resource_server.protect(local, required_scope: required_scope, &)
+        return reply unless session && @cookies
+
+        updated = cookie("session", save(session, id), @session_age)
+        Response.new(status: reply.status, headers: reply.headers + [updated], body: reply.body)
+      rescue StandardError => e
+        return signed_out if e.is_a?(Error) && e.upstream? && e.code == "invalid_grant"
+
+        HttpBoundary.failure(e, format: :problem_details)
+      end
+
       # Route a browser request. Unknown paths return 404.
       # @example
       #   app = Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
@@ -430,8 +469,8 @@ module Udibo
         end
       end
 
-      def proxy(request, url, id, session)
-        return session.client.proxy(request, url, filtered(request), @skew) if @cookies
+      def with_client(id, session)
+        return yield session.client if @cookies
 
         key = Secret.new(id.to_s)
         @sessions.with_refresh_lock(key) do |lease|
@@ -443,13 +482,13 @@ module Udibo
               lease.update(row.merge(change))
             end
           end
-          client.proxy(request, url, filtered(request), @skew)
+          yield client
         end
       end
 
       def forward(request, id, session)
         url = Browser.proxy_url(@upstream, request.url, strip_prefix: @prefix)
-        reply = proxy(request, url, id, session)
+        reply = with_client(id, session) { |client| client.proxy(request, url, filtered(request), @skew) }
         headers = filtered(reply).reject { |pair| %w[location vary cache-control].include?(pair.first) }
         vary = reply.values("vary").join(", ")
         unless vary.downcase.split(",").map(&:strip).intersect?(%w[cookie *])

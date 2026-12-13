@@ -173,3 +173,36 @@ class BrowserRequestsTest < Minitest::Test
     assert_raises(ArgumentError) { OAuth::Bff.new(**options, session_store: Object.new, backchannel_logout: {}) }
   end
 end
+
+class LocalProtectionTest < Minitest::Test
+  OAuth = Udibo::OAuth2
+  Kit = OAuth::Testing
+
+  def test_local_resource_block
+    client = Data.define(:id).new("web")
+    fixture = Kit::MemoryAuthorizationServer.new(clients: [{ client: client }])
+    store = fixture.services.fetch(:tokens)
+    [nil, OAuth::Secret.new(SecureRandom.hex(32))].each do |secret|
+      app = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                           csrf_header: "X-Check", cookie_secret: secret)
+      browser = Kit::BrowserSession.new(app)
+      cookie = browser.authenticate(token_store: store, client: client, scope: OAuth::Scope.parse("read"))
+      headers = [["cookie", cookie.expose], %w[x-check yes]]
+      request = OAuth::Request.new(method: "GET", url: "https://app.example/data", headers: headers)
+      reply = app.protect(request, resource_server: fixture.server, required_scope: OAuth::Scope.parse("read")) do |token|
+        OAuth::Response.new(status: 200, body: token.client.id, headers: [["set-cookie", "app=1"]])
+      end
+
+      assert_equal "web", reply.body
+      assert_equal(secret ? 2 : 1, reply.values("set-cookie").length)
+      assert_nil request.header("authorization")
+      unsafe = OAuth::Request.new(method: "GET", url: request.url, headers: headers.take(1))
+
+      assert_equal 403, app.protect(unsafe, resource_server: fixture.server) { flunk }.status
+      explicit = OAuth::Request.new(method: "GET", url: request.url,
+                                    headers: headers + [["authorization", "Bearer unknown"]])
+
+      assert_equal 401, app.protect(explicit, resource_server: fixture.server) { flunk }.status
+    end
+  end
+end

@@ -37,9 +37,14 @@ module Udibo
         (expiry - @clock.now).floor if expiry
       end
 
-      def proxy(request, url, headers, skew)
+      def current_access_token(skew)
         expiry = remaining
         refresh if expiry && expiry <= skew && tokens.key?("refresh_token")
+        tokens.fetch("access_token")
+      end
+
+      def proxy(request, url, headers, skew)
+        current_access_token(skew)
         self.request(method: request.method, url: url, headers: headers, body: request.body)
       end
 

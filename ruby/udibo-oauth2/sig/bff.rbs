@@ -37,6 +37,7 @@ module Udibo::OAuth2
     def resume: (session_row) ?{ (untyped) -> untyped } -> self
     def snapshot: () -> session_row
     def remaining: () -> Integer?
+    def current_access_token: (Integer) -> Secret
     def proxy: (Request, String, headers, Integer) -> Response
     def sign_out: (String, bool) -> String
     def logout_claims: (String) -> parameters?
@@ -98,6 +99,7 @@ module Udibo::OAuth2
     @csrf_value: Secret?
     def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?paths: Hash[Symbol, String], ?csrf_header: String, ?csrf_value: Secret?, ?replay_store: _DpopReplayStore?, ?forward_headers: Array[String], ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: (Secret | Array[Secret])?, ?cookie_max_age: Integer, ?max_pending: Integer, ?auth_request_storage: _BrowserRequestFactory?, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?on_callback_error: (^(Request, Error) -> Response)?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
     def inspect: () -> String
+    def protect: (Request, resource_server: ResourceServer | AuthorizationServer, ?required_scope: Scope?) { (Token) -> Response } -> Response
     def call: (Request) -> Response
     private
     def resolve_paths: (Hash[Symbol, String]) -> Hash[Symbol, String]
@@ -120,7 +122,7 @@ module Udibo::OAuth2
     def signed_out: () -> Response
     def backchannel: (Request) -> Response
     def filtered: (Request | Response) -> headers
-    def proxy: (Request, String, String?, untyped) -> Response
+    def with_client: [A] (String?, untyped) { (BrowserClient) -> A } -> A
     def forward: (Request, String?, untyped) -> Response
   end
 end
