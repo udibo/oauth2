@@ -4,7 +4,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 
 | Entry | TypeScript | Ruby |
 | --- | --- | --- |
-| `@udibo/oauth2/server` | `AccessTokenFormat` | Pending |
+| `@udibo/oauth2/server` | `AccessTokenFormat` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
 | `@udibo/oauth2/server` | `ClientCredentials` | Pending |
 | `@udibo/oauth2/server` | `Client` | `Udibo::OAuth2::Token.new` (Application records and token attributes) |
 | `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | Pending |
@@ -132,13 +132,13 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | `Udibo::OAuth2::AuthorizationServer.new` (client_credentials slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (client_credentials slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | Pending |
-| `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | Pending |
-| `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | Pending |
-| `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending |
-| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending |
+| `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | `Udibo::OAuth2.check_client_token_sizes` (Signed sample sizes by token kind) |
+| `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | `Udibo::OAuth2.check_client_token_sizes` (Signed sample sizes by token kind) |
+| `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | `Udibo::OAuth2.check_client_token_sizes` (Signed sample sizes by token kind) |
+| `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | `Udibo::OAuth2::JwtTokenGenerator.new` (Signing provider, clock and claim keywords) |
+| `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | `Udibo::OAuth2::JwtTokenGenerator.new` (Signing provider, clock and claim keywords) |
+| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | `Udibo::OAuth2::DEFAULTS` (max_access_token_bytes) |
+| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | `Udibo::OAuth2::DEFAULTS` (max_id_token_bytes) |
 | `@udibo/oauth2/server/authorization` | `exportSigningKeyJwk` | `Udibo::OAuth2::SigningKey#private_jwk` (Use public_jwk for public export) |
 | `@udibo/oauth2/server/authorization` | `GenerateSigningKeyOptions` | `Udibo::OAuth2::SigningKey.generate` (algorithm keyword) |
 | `@udibo/oauth2/server/authorization` | `generateSigningKey` | `Udibo::OAuth2::SigningKey.generate` |
@@ -151,8 +151,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `SigningKeyProvider` | `Udibo::OAuth2::StaticSigningKeyProvider` (Signing key provider protocol) |
 | `@udibo/oauth2/server/authorization` | `signJwt` | `Udibo::OAuth2::Jwt.sign` |
 | `@udibo/oauth2/server/authorization` | `StaticSigningKeyProvider` | `Udibo::OAuth2::StaticSigningKeyProvider` (Signing key provider protocol) |
-| `@udibo/oauth2/server/authorization` | `JwtAccessTokenClient` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenSize` | Pending |
+| `@udibo/oauth2/server/authorization` | `JwtAccessTokenClient` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
+| `@udibo/oauth2/server/authorization` | `TokenSize` | `Udibo::OAuth2.check_client_token_sizes` (Signed sample sizes by token kind) |
 | `@udibo/oauth2/server/authorization` | `verifyJwt` | `Udibo::OAuth2::Jwt.verify` |
 | `@udibo/oauth2/server/authorization` | `VerifyJwtOptions` | `Udibo::OAuth2::Jwt.verify` (Keywords) |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | `Udibo::OAuth2::AuthorizationServer.new` (refresh_token slot and server-level services) |
@@ -170,15 +170,15 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (token_exchange slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | Pending |
-| `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
+| `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | `Udibo::OAuth2::AuthorizationCodeTokenStore` |
 | `@udibo/oauth2/server/authorization` | `CodeExchange` | `Udibo::OAuth2::CodeExchange` |
 | `@udibo/oauth2/server/authorization` | `defaultTokenPolicy` | `Udibo::OAuth2::TokenPolicy.new` |
 | `@udibo/oauth2/server/authorization` | `DefaultTokenPolicyOptions` | `Udibo::OAuth2::TokenPolicy.new` (Keywords) |
 | `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | `Udibo::OAuth2::DeviceCodeTokenStore` |
 | `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | `Udibo::OAuth2::TokenGenerator.new` |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | `Udibo::OAuth2::TokenGenerator#generate_refresh_token` (Request keywords) |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | `Udibo::OAuth2::RefreshTokenStore` |
 | `@udibo/oauth2/server/authorization` | `ResourcePolicy` | Pending |
 | `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | Pending |

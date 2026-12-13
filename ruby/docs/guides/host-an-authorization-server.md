@@ -69,3 +69,27 @@ signers so caches can refresh. Keep the retired public key available for
 the full token lifetime plus clock skew after the last signer switches.
 The first current key is the default. Assign one current key per algorithm
 and a distinct key ID to each key.
+
+## Check header sizes before deployment
+
+Run the size check with representative claims when a client changes
+algorithm or requests additional profile fields. Use the smallest header
+limit along the path to your application.
+
+```ruby
+require "udibo/oauth2"
+
+app = Data.define(:id, :access_token_format, :access_token_signed_response_alg,
+                  :id_token_signed_response_alg).new("notes", "jwt", "ES256", "ES256")
+keys = Udibo::OAuth2::StaticSigningKeyProvider.new([Udibo::OAuth2::SigningKey.generate])
+sizes = Udibo::OAuth2.check_client_token_sizes(
+  app, issuer: "https://issuer.example", signing_keys: keys,
+  audience: "https://notes.example", scope: "notes:read",
+  access_token_claims: { "roles" => ["editor"] }
+)
+raise unless sizes.fetch(:access_token).fetch(:bytes).positive?
+```
+
+The check raises ArgumentError if a sample exceeds the configured limit.
+Real tokens may carry longer values. The JWT generator checks the actual
+size again before issuance.

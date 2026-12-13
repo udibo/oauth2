@@ -169,6 +169,7 @@ class ServerHarness
     @resource = OAuth::ResourceServer.new(token_reader: tokens, clock: @clock, dpop: proof)
     @app = OAuth::AuthorizationServer.new(
       issuer: data.fetch("issuer", @origin), allow_insecure_issuer: true, clients: clients, users: @users, tokens: tokens,
+      access_token_claims: ->(user, scope, _, _) { claims(user, scope) },
       signing_keys: keys, dpop: proof, resource_indicators: options["resource_indicators"],
       scopes: OAuth::Scope.new(data.fetch("scopes", [])), codes: codes, policy: policy, clock: @clock,
       devices: @devices, device_code: grants.include?(device), verification_uri: "#{@origin}/verify",
@@ -224,8 +225,8 @@ class ServerHarness
   def claims(user, scope)
     fault("user_claims")
     fields = []
-    fields.push("email", "email_verified") if scope.include?("email")
-    fields.push("name", "given_name", "family_name", "preferred_username", "picture") if scope.include?("profile")
+    fields.push("email", "email_verified") if scope&.include?("email")
+    fields.push("name", "given_name", "family_name", "preferred_username", "picture") if scope&.include?("profile")
     user.claims.slice(*fields)
   end
 end

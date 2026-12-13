@@ -180,6 +180,12 @@ describe("getChallengeMethod challengeMethods ChallengeMethod ChallengeMethods",
 describe("generateCodeChallenge", "Crypto.challenge", "S256");
 describe("systemClock", "Clock.new", "Default clock");
 describe("epochSeconds", "Clock#now", "Use Time#to_i");
+describe("jwtTokenGenerator JwtTokenGeneratorOptions", "JwtTokenGenerator.new", "Signing provider, clock and claim keywords");
+describe("JwtAccessTokenClient AccessTokenFormat AccessTokenExtensions AccessTokenRequest", "JwtTokenGenerator#generate_access_token", "Registered client and token request keywords");
+describe("RefreshTokenRequest", "TokenGenerator#generate_refresh_token", "Request keywords");
+describe("checkClientTokenSizes CheckClientTokenSizesOptions ClientTokenSizes TokenSize", ".check_client_token_sizes", "Signed sample sizes by token kind");
+describe("DEFAULT_MAX_ACCESS_TOKEN_BYTES", "DEFAULTS", "max_access_token_bytes");
+describe("DEFAULT_MAX_ID_TOKEN_BYTES", "DEFAULTS", "max_id_token_bytes");
 describe("SIGNING_ALGORITHMS", "SigningKey::ALGORITHMS", "Issuer algorithms");
 describe("SigningKeyProvider StaticSigningKeyProvider", "StaticSigningKeyProvider", "Signing key provider protocol");
 describe("RotatingSigningKeyProvider", "RotatingSigningKeyProvider", "Current and previous keys");
