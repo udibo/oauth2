@@ -1857,3 +1857,10 @@ Udibo.OAuth2.Bff.CookieName.get -> string!
 Udibo.OAuth2.Bff.CsrfHeaderName.get -> string?
 Udibo.OAuth2.Bff.LoginStateCookieName.get -> string!
 Udibo.OAuth2.Bff.SessionStore.get -> Udibo.OAuth2.ISessionStore!
+Udibo.OAuth2.ResourceServer<TClient, TUser>.AssertScope(Udibo.OAuth2.Scope? granted, Udibo.OAuth2.Scope! required) -> void
+Udibo.OAuth2.ResourceServer<TClient, TUser>.ClockSkew.get -> System.TimeSpan
+Udibo.OAuth2.ResourceServer<TClient, TUser>.GetAccessTokenAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.ResourceServer<TClient, TUser>.GetTokenAsync(Udibo.OAuth2.Secret! accessToken, Udibo.OAuth2.ResourceServices<TClient!, TUser!>! services, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>!>!
+Udibo.OAuth2.ResourceServer<TClient, TUser>.HasScope(Udibo.OAuth2.AuthenticatedContext<TClient!, TUser!>! context, Udibo.OAuth2.Scope! required) -> bool
+Udibo.OAuth2.ResourceServer<TClient, TUser>.Realm.get -> string!
+Udibo.OAuth2.ResourceServer<TClient, TUser>.UseProblemDetails.get -> bool

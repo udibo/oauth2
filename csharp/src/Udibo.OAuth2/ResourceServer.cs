@@ -265,6 +265,12 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
     private readonly Func<HttpRequestMessage, CancellationToken, Task<ResourceServices<TClient, TUser>>> resolve = null!;
     private readonly ResourceServerOptions settings;
     private readonly string realm;
+    /// <summary>Unescaped realm used to construct the authentication challenge.</summary>
+    public string Realm => settings.Realm;
+    /// <summary>Clock tolerance applied to token expiry.</summary>
+    public TimeSpan ClockSkew => settings.ClockSkew;
+    /// <summary>Whether the HTTP boundary emits Problem Details responses.</summary>
+    public bool UseProblemDetails => settings.UseProblemDetails;
     /// <summary>Maximum form bytes the HTTP adapter should inspect.</summary>
     public int MaxTokenBodyBytes => settings.MaxTokenBodyBytes;
     /// <summary>Use the supplied reader with default settings.</summary>
@@ -302,7 +308,7 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
 
     private static OAuth2Exception Refuse(ErrorCode code, string message) => new(code, new() { Message = message });
 
-    private async Task<(string Token, bool Proof)> ReadAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<(Secret Token, bool Proof)?> ReadAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Headers.NonValidated.TryGetValues("Authorization", out var headers))
         {
@@ -316,8 +322,8 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
                 var data = token.TrimEnd('=');
                 if (data.Length > 0 && data.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~' or '+' or '/'))
                 {
-                    if (scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)) return (token, false);
-                    if (settings.ProofVerifier != null && scheme.Equals("DPoP", StringComparison.OrdinalIgnoreCase)) return (token, true);
+                    if (scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)) return (new Secret(token), false);
+                    if (settings.ProofVerifier != null && scheme.Equals("DPoP", StringComparison.OrdinalIgnoreCase)) return (new Secret(token), true);
                 }
             }
         }
@@ -326,16 +332,44 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
         {
             try
             {
-                if (content.Headers.ContentLength > MaxTokenBodyBytes) throw Refuse(ErrorCode.AccessDenied, "authentication required");
+                if (content.Headers.ContentLength > MaxTokenBodyBytes) return null;
                 await content.LoadIntoBufferAsync(settings.MaxTokenBodyBytes, cancellationToken).ConfigureAwait(false);
                 var bytes = await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
                 if (bytes.Length <= settings.MaxTokenBodyBytes && ProtocolText.DecodeForm(bytes).Where(p => p.Key == "access_token").ToArray() is [var field] &&
-                    field.Value.Length > 0 && field.Value != Secret.Placeholder) return (field.Value, false);
+                    field.Value.Length > 0 && field.Value != Secret.Placeholder) return (new Secret(field.Value), false);
             }
             catch (Exception e) when (e is HttpRequestException or IOException or FormatException or DecoderFallbackException)
             { cancellationToken.ThrowIfCancellationRequested(); }
         }
-        throw Refuse(ErrorCode.AccessDenied, "authentication required");
+        return null;
+    }
+
+    /// <summary>Extract a presented credential without authenticating it. Duplicate Authorization headers raise invalid_token.
+    /// Repeated form credentials return null. Use AuthenticateAsync to authorize a request.</summary>
+    public async Task<Secret?> GetAccessTokenAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        var presented = await ReadAsync(request, cancellationToken).ConfigureAwait(false);
+        return presented?.Token;
+    }
+
+    /// <summary>Check a credential against a specific reader and apply expiry. This lookup does not check sender proofs or permissions.
+    /// Call AuthenticateAsync when accepting credentials from an HTTP request.</summary>
+    public async Task<Token<TClient, TUser>> GetTokenAsync(Secret accessToken, ResourceServices<TClient, TUser> services,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(accessToken);
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(services.Reader);
+        cancellationToken.ThrowIfCancellationRequested();
+        var presented = accessToken.Expose();
+        if (presented.Length == 0) throw Refuse(ErrorCode.InvalidToken, "invalid access token");
+        var token = await services.Reader.GetTokenAsync(presented, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (token == null || !token.AccessToken.MatchesPresented(presented)) throw Refuse(ErrorCode.InvalidToken, "invalid access token");
+        if (Expiry.IsExpired(settings.Clock, token.AccessTokenExpiresAt, settings.ClockSkew)) throw Refuse(ErrorCode.InvalidToken, "access token has expired");
+        return token;
     }
 
     /// <summary>Authenticates a request, then checks every supplied authorization condition. Translate exceptions only at the HTTP boundary.</summary>
@@ -343,12 +377,10 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        var presented = await ReadAsync(request, cancellationToken).ConfigureAwait(false);
+        var presented = await ReadAsync(request, cancellationToken).ConfigureAwait(false) ?? throw Refuse(ErrorCode.AccessDenied, "authentication required");
         var services = await resolve(request, cancellationToken).ConfigureAwait(false);
         ValidateOrigin(services.PublicOrigin);
-        var token = await services.Reader.GetTokenAsync(presented.Token, cancellationToken).ConfigureAwait(false) ?? throw Refuse(ErrorCode.InvalidToken, "invalid access token");
-        if (!token.AccessToken.MatchesPresented(presented.Token)) throw Refuse(ErrorCode.InvalidToken, "invalid access token");
-        if (Expiry.IsExpired(settings.Clock, token.AccessTokenExpiresAt, settings.ClockSkew)) throw Refuse(ErrorCode.InvalidToken, "access token has expired");
+        var token = await GetTokenAsync(presented.Token, services, cancellationToken).ConfigureAwait(false);
         if (presented.Proof)
         {
             if (token.Confirmation == null) throw Refuse(ErrorCode.InvalidToken, "token is not DPoP-bound");
@@ -356,7 +388,7 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
             var target = services.ProofTarget ?? new Uri(services.PublicOrigin!.GetLeftPart(UriPartial.Authority) + uri.AbsolutePath);
             try
             {
-                await settings.ProofVerifier!.VerifyAsync(request, new(request.Method, target) { Binding = token.Confirmation, AccessToken = new(presented.Token) }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await settings.ProofVerifier!.VerifyAsync(request, new(request.Method, target) { Binding = token.Confirmation, AccessToken = presented.Token }, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
             catch (OAuth2Exception error) when (error.Code == ErrorCode.InvalidDPoPProof || error.Code == ErrorCode.UseDPoPNonce)
             {
@@ -377,13 +409,26 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
         return required.Tokens.Count == 0 || granted is { Tokens.Count: > 0 } && (settings.ScopeSatisfies?.Invoke(granted, required) ?? granted.Contains(required));
     }
 
+    /// <summary>Check an authenticated request using the resource server's scope predicate.</summary>
+    public bool HasScope(AuthenticatedContext<TClient, TUser> context, Scope required)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ScopeSatisfies(context.Scope, required);
+    }
+
+    /// <summary>Require the supplied scope and include it in the insufficient-scope challenge on refusal.</summary>
+    public void AssertScope(Scope? granted, Scope required)
+    {
+        if (!ScopeSatisfies(granted, required))
+            throw new OAuth2Exception(ErrorCode.InsufficientScope, new() { Message = "insufficient scope", Extensions = new() { ["requiredScope"] = required.ToString() } });
+    }
+
     /// <summary>Throws a local 403 error when any authorization condition is unmet.</summary>
     public void AssertAuthorized(AuthenticatedContext<TClient, TUser> context, RequireConditions conditions)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(conditions);
-        if (conditions.Scope is { } required && !ScopeSatisfies(context.Scope, required))
-            throw new OAuth2Exception(ErrorCode.InsufficientScope, new() { Message = "insufficient scope", Extensions = new() { ["requiredScope"] = required.ToString() } });
+        if (conditions.Scope is { } required) AssertScope(context.Scope, required);
         if (context.Authorization.Unmet(conditions) is not { } unmet) return;
         throw Refuse(ErrorCode.InsufficientPermissions, unmet switch
         {

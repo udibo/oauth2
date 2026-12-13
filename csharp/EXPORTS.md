@@ -952,3 +952,26 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `requireScope` | `Bff.ProtectAsync` |
 | `protect` | `Bff.ProtectAsync` |
 | `proxy` | `Bff.HandleAsync` |
+
+## ResourceServer members
+
+| TypeScript | C# |
+| --- | --- |
+| `errorFormat` | `ResourceServer<TClient, TUser>.UseProblemDetails` |
+| `throwOnError` | `ResourceServer<TClient, TUser>.AuthenticateAsync` |
+| `realm` | `ResourceServer<TClient, TUser>.Realm` |
+| `clockSkewSeconds` | `ResourceServer<TClient, TUser>.ClockSkew` |
+| `buildWwwAuthenticate` | `ResourceServer<TClient, TUser>.BuildWwwAuthenticate` |
+| `createErrorResponse` | `ResourceServer<TClient, TUser>.CreateErrorResponse` |
+| `handleError` | `ResourceServer<TClient, TUser>.CreateErrorResponse` |
+| `handleAuthError` | `ResourceServer<TClient, TUser>.CreateErrorResponse` |
+| `getAccessToken` | `ResourceServer<TClient, TUser>.GetAccessTokenAsync` |
+| `getToken` | `ResourceServer<TClient, TUser>.GetTokenAsync` |
+| `authenticate` | `ResourceServer<TClient, TUser>.AuthenticateAsync` |
+| `assertAuthorized` | `ResourceServer<TClient, TUser>.AssertAuthorized` |
+| `scopeSatisfies` | `ResourceServer<TClient, TUser>.ScopeSatisfies` |
+| `hasScope` | `ResourceServer<TClient, TUser>.HasScope` |
+| `assertScope` | `ResourceServer<TClient, TUser>.AssertScope` |
+
+The C# server validates settings at construction. AuthenticateAsync throws on failure.
+Call CreateErrorResponse at the HTTP boundary to translate the exception and attach the challenge.
