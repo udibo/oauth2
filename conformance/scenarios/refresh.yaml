@@ -99,3 +99,12 @@ scenarios:
           path: /token
           form: { grant_type: refresh_token, refresh_token: "${refresh_1}", client_id: spa }
         expect: { status: 400, json: { error: invalid_grant } }
+
+  - id: refresh.scope.unknown-before-credential-lookup
+    title: An unsupported scope is rejected before looking up the refresh token
+    steps:
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: unknown, scope: not-granted }
+        expect: { status: 400, json: { error: invalid_scope } }

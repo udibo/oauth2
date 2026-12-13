@@ -1,0 +1,10 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require $_composer_autoload_path ?? __DIR__ . '/../vendor/autoload.php';
+
+exit(Udibo\OAuth2\Cli\Application::run(array_slice($argv, 1), STDOUT, STDERR, static function (): void {
+    React\EventLoop\Loop::run();
+}));
