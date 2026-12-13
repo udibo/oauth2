@@ -37,3 +37,4 @@
 - Discover OpenID Connect and Google providers, verify ID tokens against rotating issuer keys and merge subject-bound UserInfo.
 - Add Sign in with Apple, signed client secret renewal and optional external signing.
 - Add BFF session stores for memory and PDO with conditional refresh leases, provider logout and a PHPUnit contract trait.
+- Add a PSR-15 browser backend, rotating sealed cookies, a resource proxy and OpenID Connect back-channel logout.

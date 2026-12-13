@@ -31,3 +31,4 @@ foreach ($samples[1] as $sample) {
 }
 require __DIR__ . '/../examples/resource.php';
 require __DIR__ . '/../examples/authorization-server.php';
+require __DIR__ . '/../examples/bff.php';
