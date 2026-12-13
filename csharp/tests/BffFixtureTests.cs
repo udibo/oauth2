@@ -70,8 +70,14 @@ public sealed class BffFixtureTests
         using var sessions = new EncryptedCookieSessionStore(Pkce.GenerateVerifier(), clock: clock);
         var options = new BffOptions
         {
-            Origin = new("https://app.example"), Issuer = issuer.Issuer, ClientId = app.Id, Sessions = sessions,
-            Clock = clock, AllowInsecureEndpoints = true, TrustedHttpClient = http, Pending = new MemoryAuthRequestStorage(shared: true)
+            Origin = new("https://app.example"),
+            Issuer = issuer.Issuer,
+            ClientId = app.Id,
+            Sessions = sessions,
+            Clock = clock,
+            AllowInsecureEndpoints = true,
+            TrustedHttpClient = http,
+            Pending = new MemoryAuthRequestStorage(shared: true)
         };
         Assert.Throws<ArgumentException>(() => new Bff(options with { MaxRotatedCookies = 0 }));
         var backend = new Bff(options);
