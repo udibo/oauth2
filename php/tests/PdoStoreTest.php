@@ -26,12 +26,9 @@ final class PdoStoreTest extends TestCase
 
     protected function rejectSuccessorInsert(): void
     {
-        $db = $this->connection();
-        $db->exec(match ($db->getAttribute(PDO::ATTR_DRIVER_NAME)) {
-            'mysql' => "CREATE TRIGGER reject_next BEFORE INSERT ON udibo_tokens FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test failure'",
-            'pgsql' => "ALTER TABLE udibo_tokens ADD CONSTRAINT reject_next CHECK (live = 0) NOT VALID",
-            'sqlite' => "CREATE TRIGGER reject_next BEFORE INSERT ON udibo_tokens BEGIN SELECT RAISE(ABORT, 'test failure'); END",
-        });
+        // The successor has the same owner as the spent parent. This constraint
+        // fails the insert after the claim, without requiring trigger privileges.
+        $this->connection()->exec('CREATE UNIQUE INDEX reject_next ON udibo_tokens (user_key)');
     }
 
     protected function tokens(): Udibo\OAuth2\Store\PdoTokenStore
@@ -212,9 +209,13 @@ final class PdoStoreTest extends TestCase
             if ($exists === false) {
                 $connection->exec($schema);
             }
-            $connection->exec($connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
-                ? 'DROP TRIGGER IF EXISTS reject_next'
-                : 'ALTER TABLE udibo_tokens DROP CONSTRAINT IF EXISTS reject_next');
+            if ($connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                if ($connection->query("SHOW INDEX FROM udibo_tokens WHERE Key_name = 'reject_next'")->fetchColumn() !== false) {
+                    $connection->exec('DROP INDEX reject_next ON udibo_tokens');
+                }
+            } else {
+                $connection->exec('DROP INDEX IF EXISTS reject_next');
+            }
             $connection->exec('DELETE FROM udibo_tokens');
             $connection->exec('DELETE FROM udibo_families');
         } else {
