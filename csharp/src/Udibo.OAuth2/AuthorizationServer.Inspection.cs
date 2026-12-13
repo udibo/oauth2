@@ -36,6 +36,8 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
+        var endpoint = (revoke ? ServerEndpoint.Revocation : ServerEndpoint.Introspection);
+        if (!endpoint.Methods.Contains(request.Method.Method)) return endpoint.Refusal();
         try
         {
             var form = await ReadFormAsync(request, cancellationToken).ConfigureAwait(false);

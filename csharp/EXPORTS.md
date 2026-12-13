@@ -100,8 +100,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `EndpointKey` | Pending |
 | `@udibo/oauth2/server/authorization` | `BUILT_IN_GRANT_TYPES` | Pending |
 | `@udibo/oauth2/server/authorization` | `isGrantType` | Pending |
-| `@udibo/oauth2/server/authorization` | `ENDPOINT_PATHS` | Pending |
-| `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | Pending |
+| `@udibo/oauth2/server/authorization` | `ENDPOINT_PATHS` | ServerEndpoint |
+| `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | ServerEndpoint |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServer` | AuthorizationServer<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Pending |
@@ -202,7 +202,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | Pending |
 | `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | DeviceAuthorization<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | AuthorizationServer<TClient, TUser>.Metadata |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse |
 | `@udibo/oauth2/server/authorization` | `ErrorResponse` | Pending |
 | `@udibo/oauth2/server/authorization` | `OAuth2ErrorCode` | ErrorCode |

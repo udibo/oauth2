@@ -119,7 +119,6 @@ internal sealed partial class ServerControl
                     return Task.FromResult(approve is JsonArray subset ? new ConsentResult { Approved = true, Scope = Scope.Parse(string.Join(' ', subset.Select(x => (string)x!))) } :
                         new ConsentResult { Approved = (string?)approve is null or "requested" });
                 },
-                TokenEndpoint = new(origin, "/token"),
                 AcceptResourceAsync = resources == null ? null : (_, _, resource, _, _, _) => Task.FromResult(resource == null || resources.Contains(resource)),
                 CanIntrospectAsync = (_, _, _) => { policyFailure(); return Task.FromResult(true); },
                 IntrospectionClaimsAsync = (_, _) => { claimFailure(); return Task.FromResult(new JsonObject()); },
@@ -152,6 +151,8 @@ internal sealed partial class ServerControl
         app.MapGet("/__resource/bearer-only", EndpointAsync);
         app.MapPost("/__conformance/login", ControlAsync);
         app.MapMethods("/end_session", ["GET", "POST"], EndpointAsync);
+        app.MapGet("/.well-known/oauth-authorization-server", EndpointAsync);
+        app.MapGet("/.well-known/openid-configuration", EndpointAsync);
         app.MapGet("/jwks", EndpointAsync);
         app.MapMethods("/userinfo", ["GET", "POST"], EndpointAsync);
         app.MapMethods("/authorize", ["GET", "POST"], EndpointAsync);
@@ -159,8 +160,7 @@ internal sealed partial class ServerControl
         app.MapPost("/__conformance/clock", ControlAsync);
         app.MapPost("/revoke", EndpointAsync);
         app.MapPost("/introspect", EndpointAsync);
-        app.MapPost("/token", EndpointAsync);
-        app.MapFallback("/token", context => { context.Response.StatusCode = 405; context.Response.Headers.Allow = "POST"; return Task.CompletedTask; });
+        app.Map("/token", EndpointAsync);
         app.MapGet("/__resource", EndpointAsync);
     }
 
@@ -211,6 +211,8 @@ internal sealed partial class ServerControl
         HttpResponseMessage response;
         if (request.Path == "/authorize") response = await state.Server.HandleAuthorizeRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/end_session") response = await state.Server.HandleEndSessionRequestAsync(message, ct).ConfigureAwait(false);
+        else if (request.Path == "/.well-known/oauth-authorization-server") response = await state.Server.HandleMetadataRequestAsync(message, ct).ConfigureAwait(false);
+        else if (request.Path == "/.well-known/openid-configuration") response = await state.Server.HandleOidcMetadataRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/jwks") response = await state.Server.HandleJwksRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/userinfo") response = await state.Server.HandleUserInfoRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/introspect") response = await state.Server.HandleIntrospectionRequestAsync(message, ct).ConfigureAwait(false);

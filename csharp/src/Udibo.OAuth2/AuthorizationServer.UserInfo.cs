@@ -12,8 +12,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     private async Task<ResourceServices<TClient, TUser>> ResolveUserInfoAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var resolved = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
-        var endpoint = resolved.UserInfoEndpoint;
-        if (endpoint == null && resolved.Issuer is { } issuer) endpoint = new Uri(issuer.OriginalString.TrimEnd('/') + "/userinfo");
+        var endpoint = resolved.ProofUserInfoEndpoint;
         return new(resolved.Tokens, endpoint == null ? null : new Uri(endpoint.GetLeftPart(UriPartial.Authority))) { ProofTarget = endpoint };
     }
 
@@ -40,13 +39,8 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        if (request.Method != HttpMethod.Get && request.Method != HttpMethod.Post)
-        {
-            var refused = new HttpResponseMessage(HttpStatusCode.MethodNotAllowed);
-            refused.Content.Headers.Allow.Add("GET");
-            refused.Content.Headers.Allow.Add("POST");
-            return refused;
-        }
+        var endpoint = ServerEndpoint.UserInfo;
+        if (!endpoint.Methods.Contains(request.Method.Method)) return endpoint.Refusal();
         try
         {
             var context = await userInfo.AuthenticateAsync(request, OpenId, cancellationToken).ConfigureAwait(false);

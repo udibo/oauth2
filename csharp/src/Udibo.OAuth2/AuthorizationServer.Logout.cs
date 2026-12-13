@@ -71,13 +71,8 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        if (request.Method != HttpMethod.Get && request.Method != HttpMethod.Post)
-        {
-            var refused = new HttpResponseMessage(HttpStatusCode.MethodNotAllowed);
-            refused.Content.Headers.Allow.Add("GET");
-            refused.Content.Headers.Allow.Add("POST");
-            return refused;
-        }
+        var endpoint = ServerEndpoint.EndSession;
+        if (!endpoint.Methods.Contains(request.Method.Method)) return endpoint.Refusal();
         if (options.EndSessionAsync == null) return new(HttpStatusCode.NotFound);
         try
         {
