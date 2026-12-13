@@ -48,6 +48,7 @@ const api = new Map([
   ["matchRedirectUri", "Udibo::OAuth2::RedirectUri.match"],
   ["isRedirectUriPattern", "Udibo::OAuth2::RedirectUri.pattern?"],
   ["checkRedirectUriPattern", "Udibo::OAuth2::RedirectUri.check_pattern"],
+  ["DirectClient", "Udibo::OAuth2::DirectClient"],
   ["Scope", "Udibo::OAuth2::Scope"],
   ["DiscoveryCache", "Udibo::OAuth2::DiscoveryCache"],
   ["DiscoveryCacheEntry", "Udibo::OAuth2::DiscoveryCacheEntry"],

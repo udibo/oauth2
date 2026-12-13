@@ -29,8 +29,8 @@ module Udibo
       # verifier for access tokens or ID tokens.
       # @example
       #   Udibo::OAuth2::Jwt.verify("invalid", key: {}, algorithm: "RS256", clock: Udibo::OAuth2::Clock.new)
-      def self.verify(token, key:, algorithm:, clock:)
-        checked(token, key, algorithm, clock.now, 0, false)&.last
+      def self.verify(token, key:, algorithm:, clock:, skew_seconds: 0)
+        checked(token, key, algorithm, clock.now, skew_seconds, false)&.last
       end
 
       # Return verified access token claims or nil. A caller must still enforce

@@ -263,7 +263,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `AuthorizedRequest` | Pending |
 | `@udibo/oauth2/client` | `AuthorizationServerEndpoints` | Pending |
 | `@udibo/oauth2/client` | `DeviceAuthorizationOptions` | Pending |
-| `@udibo/oauth2/client` | `DirectClient` | Pending |
+| `@udibo/oauth2/client` | `DirectClient` | `Udibo::OAuth2::DirectClient` |
 | `@udibo/oauth2/client` | `DirectClientOptions` | Pending |
 | `@udibo/oauth2/client` | `ExchangeOptions` | Pending |
 | `@udibo/oauth2/client` | `RefreshExchangeOptions` | Pending |

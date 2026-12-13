@@ -33,6 +33,14 @@ jobs:
           working-directory: ruby
           ruby-version: '3.4'
           bundler: '4.1.2'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: conformance/runner
       - id: plan
         env:
           RELEASE_NOTES: ${{ runner.temp }}/notes.md
