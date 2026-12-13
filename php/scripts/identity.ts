@@ -29,20 +29,20 @@ if (!target) {
 try {
   const ops = loadOps();
   const files = loadIdentityScenarioFiles();
-  const lockout = files.find(file => file.area === "identity.lockout");
-  if (!lockout) throw Error("Missing lockout suite");
   let count = 0;
-  for (const scenario of lockout.scenarios) {
-    // Requires identity sign-up and password verification (#671, #681).
-    if (scenario.id === "identity.lockout.count-failure-refuses-sign-in") continue;
-    try {
-      await runIdentityScenario(url, scenario, ops);
-      count++;
-    } catch (cause) {
-      throw Error(scenario.id, {cause});
+  for (const area of ["lockout", "service", "canonical", "floor", "defaults", "rate_limit"]) {
+    const suite = files.find(file => file.area === "identity." + area);
+    if (!suite) throw Error("Missing identity suite " + area);
+    for (const scenario of suite.scenarios) {
+      try {
+        await runIdentityScenario(url, scenario, ops);
+        count++;
+      } catch (cause) {
+        throw Error(scenario.id, {cause});
+      }
     }
   }
-  if (count < 27) throw Error("Lockout scenario coverage decreased");
+  if (count < 88) throw Error("Identity scenario coverage decreased");
   console.error(count + " identity scenarios passed");
 } finally {
   if (!target) {

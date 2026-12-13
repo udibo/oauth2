@@ -5,11 +5,142 @@ declare(strict_types=1);
 use Udibo\OAuth2\Identity\{DefaultAccountLockout, LockoutFailureResult, LockoutStatus};
 use Udibo\OAuth2\Store\{Database, LockoutRecord, LockoutStoreInterface, MemoryLockoutStore};
 use Udibo\OAuth2\Testing\ManualClock;
+use Udibo\OAuth2\Identity\{IdentityService, ProtectionMode, IdentityError, IdentityErrorCode, IdentityUser, PasswordCredential, PasswordHashParams, PasswordNotCheckedException, IdentityEvent, Pbkdf2PasswordHasher, DefaultRateLimiter};
+use Udibo\OAuth2\Store\{MemoryIdentityUserStore, MemoryIdentitySessionService, MemoryRateLimitStore, RateLimitStoreInterface, RateLimitWindow};
+use Udibo\OAuth2\Secret;
+
+/** Deterministic fixture IDs for resolver-created accounts and storage faults. */
+final class ScenarioUsers extends MemoryIdentityUserStore
+{
+    private array $ids = [];
+    public function __construct(private IdentityHarness $harness)
+    {
+        parent::__construct(new MemoryIdentitySessionService($harness->clock));
+    }
+    public function seed(string $login, string $email, #[SensitiveParameter] ?PasswordCredential $credential): IdentityUser
+    {
+        $user = $this->newAccount(['login' => $login,'email' => $email]);
+        parent::insert($user, $credential, null);
+        $this->ids[] = $user->id();
+        return $user;
+    }
+    protected function newAccount(array $profile): IdentityUser
+    {
+        $login = $profile['login'];
+        $email = $profile['email'];
+        return new IdentityUser('user-' . (count($this->ids) + 1), $login === '' ? null : $login, $email === '' ? null : $email);
+    }
+    protected function insert(IdentityUser $user, #[SensitiveParameter] ?PasswordCredential $credential, #[SensitiveParameter] ?Secret $legacy): void
+    {
+        $this->harness->hit('users.create');
+        parent::insert($user, $credential, $legacy);
+        $this->ids[] = $user->id();
+    }
+    public function findByIdentifier(string $identifier): ?IdentityUser
+    {
+        $this->harness->hit('users.find_by_identifier');
+        return parent::findByIdentifier($identifier);
+    }
+    public function getCredential(string $userId): ?PasswordCredential
+    {
+        $this->harness->hit('users.get_credential');
+        return parent::getCredential($userId);
+    }
+    public function info(string $id): array
+    {
+        $credential = parent::getCredential($id);
+        return ['has_credential' => $credential !== null,'credential_params' => $credential?->params,'legacy' => false,'verified' => $this->account($id)?->emailVerified];
+    }
+    public function __serialize(): array
+    {
+        $rows = [];
+        foreach ($this->ids as $id) {
+            $credential = parent::getCredential($id);
+            $rows[] = [$this->account($id),$credential?->hash->expose(),$credential?->salt,$credential?->params];
+        }
+        return [$this->harness,$rows,$this->harness->clock];
+    }
+    public function __unserialize(array $data): void
+    {
+        [$this->harness,$rows,$clock] = $data;
+        parent::__construct(new MemoryIdentitySessionService($clock));
+        foreach ($rows as [$user,$hash,$salt,$params]) {
+            parent::insert($user, $hash === null ? null : new PasswordCredential(new Secret($hash), $salt, $params), null);
+            $this->ids[] = $user->id();
+        }
+    }
+}
+final readonly class ScenarioRates implements RateLimitStoreInterface
+{
+    public function __construct(private IdentityHarness $harness, private MemoryRateLimitStore $store) {}
+    public function increment(string $key, int $windowMs, int $nowMs): RateLimitWindow
+    {
+        $this->harness->hit('rate_store.increment');
+        return $this->store->increment($key, $windowMs, $nowMs);
+    }
+    public function reset(string $key): void
+    {
+        $this->harness->hit('rate_store.reset');
+        $this->store->reset($key);
+    }
+}
 
 /** Test-only fault adapter and dispatcher for conformance/identity-ops.yaml. */
 final class IdentityHarness implements LockoutStoreInterface
 {
-    private ManualClock $clock;
+    public ManualClock $clock;
+    private ScenarioUsers $users;
+    private MemoryRateLimitStore $rates;
+    private stdClass $config;
+    private array $events = [];
+    private int $waited = 0;
+
+    private function limiter(stdClass $options): DefaultRateLimiter
+    {
+        $args = [];
+        if (isset($options->limit)) {
+            $args['limit'] = $options->limit;
+        }
+        if (isset($options->window_ms)) {
+            $args['windowMs'] = $options->window_ms === 'unbounded' ? PHP_INT_MAX : $options->window_ms;
+        }
+        return new DefaultRateLimiter(new ScenarioRates($this, $this->rates), fn(): int => Database::ms($this->clock->now()), ...$args);
+    }
+    private function service(): IdentityService
+    {
+        $config = $this->config;
+        $hasher = new Pbkdf2PasswordHasher(...(array) ($config->password ?? []));
+        $args = [];
+        if (isset($config->failed_sign_in_floor_ms)) {
+            $args['failedSignInFloorMs'] = $config->failed_sign_in_floor_ms;
+        }
+        $limit = $config->rate_limits->sign_in ?? $config->rate_limits->default ?? null;
+        $resolver = $config->resolver ?? null;
+        return new IdentityService(
+            $this->users,
+            $hasher,
+            $limit !== null ? $this->limiter($limit) : null,
+            isset($config->lockout) ? $this->lockout : null,
+            ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce,
+            ...$args,
+            onEvent: function (IdentityEvent $event) {
+                $this->events[] = array_filter(['type' => $event->type,'user_id' => $event->userId,'identifier' => $event->identifier,'reason' => $event->reason,'enforced' => $event->enforced,'retry_after_ms' => $event->retryAfterMs,'failures' => $event->lockout?->failures,'locked_until_ms' => $event->lockout?->lockedUntil === null ? null : Database::ms($event->lockout->lockedUntil)], static fn($v) => $v !== null);
+            },
+            resolveUnknownIdentifier: $resolver === null ? null : function (string $key, #[SensitiveParameter] Secret $password) use ($hasher, $resolver) {
+                return match ($resolver->returns) {
+                    'create' => $password->matches($resolver->password) ? $this->users->create(['login' => $key,'email' => str_contains($key, '@') ? $key : null], $hasher->hash($password)) : null,
+                    'existing' => $this->users->findByIdentifier($resolver->login),
+                    'fail' => throw new RuntimeException(),
+                    'not_checked' => throw new PasswordNotCheckedException(),
+                    'none' => null,
+                };
+            },
+            sleep: function (int $ms) {
+                $this->waited += $ms;
+            },
+        );
+    }
+
     private MemoryLockoutStore $store;
     private DefaultAccountLockout $lockout;
     private array $faults = [];
@@ -31,9 +162,18 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function configure(stdClass $input): void
     {
-        self::options($input, ['password', 'lockout', 'faults']);
-        if ((array) ($input->password ?? []) !== ['iterations' => 10]) {
-            throw new InvalidArgumentException('Unsupported password configuration');
+        self::options($input, ['password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
+        self::options($input->rate_limits ?? new stdClass(), ['default','sign_in']);
+        foreach ([$input->rate_limits->default ?? new stdClass(),$input->rate_limit ?? new stdClass(),$input->rate_limits->sign_in ?? new stdClass()] as $limit) {
+            self::options($limit, ['limit','window_ms']);
+        }
+        $this->config = $input;
+        $this->users = new ScenarioUsers($this);
+        $this->rates = new MemoryRateLimitStore();
+        self::options($input->resolver ?? new stdClass(), ['returns','password','login']);
+        self::options($input->password ?? new stdClass(), ['iterations']);
+        if (isset($input->resolver) && !in_array($input->resolver->returns ?? null, ['create','fail','existing','none','not_checked'], true)) {
+            throw new InvalidArgumentException('Unsupported resolver configuration');
         }
         $options = $input->lockout ?? new stdClass();
         self::options($options, ['max_attempts', 'lock_duration_ms', 'store']);
@@ -59,17 +199,17 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function arm(stdClass $faults): void
     {
-        self::options($faults, ['lockout_store.get', 'lockout_store.increment', 'lockout_store.release', 'lockout_store.clear', 'lockout_store.lock']);
+        self::options($faults, ['users.create','users.get_credential','users.find_by_identifier','rate_store.increment','rate_store.reset','lockout_store.get', 'lockout_store.increment', 'lockout_store.release', 'lockout_store.clear', 'lockout_store.lock']);
         foreach ($faults as $fault) {
-            self::options($fault, ['plain', 'after', 'times', 'before', 'refuse', 'optional']);
+            self::options($fault, ['error','plain', 'after', 'times', 'before', 'refuse', 'optional']);
         }
         $this->faults = (array) $faults;
         $this->visits = $this->fired = [];
     }
 
-    private function hit(string $method): bool
+    public function hit(string $method): bool
     {
-        $point = 'lockout_store.' . $method;
+        $point = str_contains($method, '.') ? $method : 'lockout_store.' . $method;
         $fault = $this->faults[$point] ?? null;
         if ($fault === null) {
             return false;
@@ -87,6 +227,9 @@ final class IdentityHarness implements LockoutStoreInterface
             } else {
                 $this->before[] = ['op' => $step->call] + $this->answer($step->call, $step->args);
             }
+        }
+        if (isset($fault->error)) {
+            throw new IdentityError(IdentityErrorCode::from($fault->error));
         }
         if ($fault->plain ?? false) {
             throw new RuntimeException('Injected storage failure');
@@ -140,6 +283,16 @@ final class IdentityHarness implements LockoutStoreInterface
         try {
             $user = $args->user ?? '';
             $result = match ($op) {
+                'users.seed' => ['user_id' => $this->users->seed($args->login, $args->email, null)->id()],
+                'users.get' => $this->users->info($args->id),
+                'sign_up' => ['user_id' => $this->service()->signUp(['login' => $args->login === '' ? null : $args->login,'email' => $args->email === '' ? null : $args->email], new Secret($args->password))->id()],
+                'sign_in' => ['user_id' => $this->service()->signIn($args->identifier, new Secret($args->password))?->id()],
+                'reset_sign_in_throttle' => $this->service()->resetSignInThrottle($args->identifier),
+                'rate_store.size' => ['size' => $this->rates->size()],
+                'rate_store.increment' => $this->rates->increment($args->key, $args->window_ms, $args->at_ms),
+                'rate.check' => $this->limiter($this->config->rate_limit)->check($args->key),
+                'rate.reset' => $this->limiter($this->config->rate_limit)->reset($args->key),
+
                 'lockout_store.size' => ['size' => count($this->store)],
                 'lockout_store.increment' => $this->increment($user, Database::instant($args->at_ms)),
                 'lockout_store.get' => $this->get($user, Database::instant($args->at_ms)),
@@ -149,6 +302,8 @@ final class IdentityHarness implements LockoutStoreInterface
                 'lockout.reset' => $this->lockout->reset($user),
                 default => throw new BadMethodCallException('Unsupported identity operation'),
             };
+        } catch (IdentityError $e) {
+            return ['error' => array_filter(['code' => $e->error->value,'status' => $e->getCode(),'retry_after_ms' => $e->retryAfterMs])];
         } catch (RuntimeException) {
             return ['error' => ['code' => 'unexpected']];
         }
@@ -160,16 +315,23 @@ final class IdentityHarness implements LockoutStoreInterface
             if ($result instanceof LockoutFailureResult) {
                 $ok['just_locked'] = $result->justLocked;
             }
+        } elseif ($result instanceof RateLimitWindow) {
+            $ok = ['count' => $result->count,'reset_at_ms' => $result->resetAtMs];
+        } elseif ($op === 'rate.check') {
+            $ok = ['allowed' => $result->allowed,'remaining' => $result->remaining,'retry_after_ms' => $result->retryAfterMs,'reset_at_ms' => $result->resetAtMs];
         } else {
-            $ok = in_array($op, ['lockout.reset', 'lockout.release'], true) ? new stdClass() : $result;
+            $ok = in_array($op, ['rate.reset','reset_sign_in_throttle','lockout.reset', 'lockout.release'], true) ? new stdClass() : $result;
         }
         return ['ok' => $ok, 'now_ms' => Database::ms($this->clock->now())];
     }
 
     private function call(stdClass $input): array
     {
-        $this->before = [];
+        $this->before = $this->events = [];
+        $this->waited = 0;
         $result = $this->answer($input->op, $input->args);
+        $result['events'] = $this->events;
+        $result['waited_ms'] = $this->waited;
         if ($this->before !== []) {
             $result['before_answers'] = $this->before;
         }
@@ -231,7 +393,7 @@ final class IdentityHarness implements LockoutStoreInterface
     public static function restore(string $snapshot): self
     {
         $value = unserialize(base64_decode($snapshot, true), ['allowed_classes' => [
-            self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
+            ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
             DefaultAccountLockout::class, MemoryLockoutStore::class, LockoutRecord::class,
         ]]);
         return $value instanceof self ? $value : throw new UnexpectedValueException('Invalid test snapshot');

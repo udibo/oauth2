@@ -39,12 +39,12 @@ if (isset($options['sqlite'])) {
 } else {
     $socket = new SocketServer("127.0.0.1:$port");
     $harness = new Harness(server: new ServerHarness(new PDO('sqlite::memory:')));
-    // Identity batch requests include 10,050 operations for the default cap.
+    // Identity batch requests include 40,000 operations for the counter eviction test.
     // Buffer raw bytes only. Form parsing belongs to the protocol layer.
     $server = new HttpServer(
         new React\Http\Middleware\StreamingRequestMiddleware(),
         new React\Http\Middleware\LimitConcurrentRequestsMiddleware(8),
-        new React\Http\Middleware\RequestBodyBufferMiddleware(2 * 1024 * 1024),
+        new React\Http\Middleware\RequestBodyBufferMiddleware(8 * 1024 * 1024),
         $harness->handle(...),
     );
     $server->listen($socket);

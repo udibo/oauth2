@@ -321,3 +321,12 @@ and validation. The metadata test evaluates the full condition matrix in
   Receivers pass a shared ReplayStoreInterface, such as PdoWindowStore.
   They must wait for the atomic claim before ending a session. Claims include
   issuer and client in their digest and live through expiry plus clock skew.
+
+## Password sign-in
+
+| PHP decision | Reason |
+| --- | --- |
+| Map PasswordIdentityService to Pbkdf2PasswordHasher and PasswordHasherInterface. | The class derives and verifies passwords. IdentityService owns account creation and authentication. Rule 14 keeps the original input and digest in Secret wrappers. |
+| Count UTF-16 units before applying a list of validator closures. | This matches the shared password lengths for combining marks and supplementary characters. Validator outages become weak_password unless a typed IdentityError specifies the outcome (rule 8). |
+| Use monotonic milliseconds for fixed windows and real elapsed time for the failed sign-in floor. | Rule 13 separates durations from wall time. Workers sharing counters need a common clock origin. The real sleeper rechecks elapsed time after an interruption (rule 20). |
+| Inject a CryptoSafeEngine per hasher and use backed enums for event types, failure reasons and ProtectionMode. | Rule 24 allows independent test fixtures. Typed events let an application distinguish a refusal from a logged decision without inspecting exception text. |
