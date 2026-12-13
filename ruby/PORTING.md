@@ -127,8 +127,8 @@ refuse empty passwords before calling that low-level comparator.
 
 The identity test runs the shared sign-in, defaults, canonicalization, migration,
 floor, lockout, rate-limit, MFA, mail, sign-in link and sign-in code areas.
-External providers and passkeys are pending. The identity spec remains pending
-in VECTORS.md until all its rules run.
+It also runs external provider and passkey ceremonies through the same
+identity harness. See VECTORS.md for the input inventory.
 
 ### Passkeys
 
@@ -139,9 +139,6 @@ in VECTORS.md until all its rules run.
 | Use OpenSSL for Ed25519 verification and the core key importer for EC, RSA and opt-in ML-DSA | Trusted algorithms are set before registration. Strict DER round trips reject padded or otherwise ambiguous signatures. |
 | Compare the previous signature counter and public key in the same critical section as the update | A stale assertion cannot advance a credential removed and replaced during verification. |
 | Use the default JSON parser's object writer alongside its duplicate-key option | Ruby 3.4 ships JSON 2.9, which ignores the option. The object writer sees repeated names after escape decoding. This also protects discovery, token, proof and cookie parsing on that runtime. |
-
-Run the identity harness for passkeys as well as the account areas above.
-External providers remain pending.
 
 ### External sign-in
 
@@ -255,3 +252,16 @@ unknown-key requests and bounds stale key use during a transport failure.
 HTTPS is required on remote reader endpoints. A combined reader chooses
 one path from the access-token media type. It never retries a rejected
 JWT through introspection.
+
+## Export inventory
+
+The generated map distinguishes a callable Ruby entry point from the place
+where a TypeScript type is used. Options usually become keywords, records
+become method arguments or return values, and callbacks are callables or
+blocks. A mapping to a constructor identifies the integration point. It
+does not certify field-by-field parity. Browser storage and JavaScript
+framework plumbing stay with their host platforms.
+
+The generator checks the TypeScript names against the reference. The docs
+check resolves each Ruby constant, class method and public instance method
+in the loaded gems. A pending row still needs implementation or review.

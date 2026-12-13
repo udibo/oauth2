@@ -8,9 +8,12 @@ require "udibo/oauth2/rails"
 require "udibo/oauth2/testing"
 require "udibo/oauth2/testing/dev"
 
-File.read("EXPORTS.md").scan(/\| `(Udibo::[\w:]+)(?:\.(\w+\??))?` \|$/) do |name, method|
+File.read("EXPORTS.md").scan(/\| `(Udibo::[^`]+)`/) do |target|
+  name, separator, method = target.first.partition(/[.#]/)
   object = Object.const_get(name)
-  object.public_method(method) if method
+  next if separator.empty?
+
+  separator == "#" ? object.public_instance_method(method) : object.public_method(method)
 end
 YARD.parse("udibo-*/lib/**/*.rb")
 YARD::Registry.all(:module, :class, :method, :constant).each do |item|
