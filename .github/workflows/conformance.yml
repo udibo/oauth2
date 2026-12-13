@@ -2335,7 +2335,7 @@ jobs:
           bash scripts/server-cross.sh
 
   csharp-client:
-    name: Run the C# client against the scripted issuer and TypeScript
+    name: Run C# server, client, resource and cross-language suites
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -2364,11 +2364,12 @@ jobs:
           dotnet restore conformance --locked-mode
           dotnet build conformance --no-restore -c Release
           bash scripts/client-interop.sh "$RUNNER_TEMP/csharp-client"
+          bash scripts/server-interop.sh "$RUNNER_TEMP/csharp-client"
       - name: Summarize client results
         if: always()
         working-directory: conformance/runner
         run: |
-          for suite in client cross; do
+          for suite in client cross core core-typescript core-csharp aspnet aspnet-typescript aspnet-csharp; do
             report="$RUNNER_TEMP/csharp-client/$suite.xml"
             if test -f "$report"; then
               node src/summary.ts "$report" "csharp-$suite" >> "$GITHUB_STEP_SUMMARY"
