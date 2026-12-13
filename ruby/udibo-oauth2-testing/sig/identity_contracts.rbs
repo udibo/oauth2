@@ -1,4 +1,6 @@
 module Udibo::OAuth2::Testing::Contracts
+  def self.passkey_store: () { () -> untyped } -> cases
+  def self.passkey_challenge_store: () { () -> untyped } -> cases
   def self.rate_limit_store: () { () -> untyped } -> cases
   def self.lockout_store: () { () -> untyped } -> cases
   def self.mfa_store: () { () -> untyped } -> cases

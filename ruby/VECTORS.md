@@ -13,8 +13,8 @@ The file inventory is checked against the repository. Pending files have no pass
 - Replayed `conformance/vectors/jwk-thumbprint.json`
 - Replayed `conformance/vectors/jws.json`
 - Replayed `conformance/vectors/legacy-password-hashes.json`
-- Pending `conformance/vectors/passkey-authenticator-data.json`
-- Pending `conformance/vectors/passkey-ceremonies.json`
+- Replayed `conformance/vectors/passkey-authenticator-data.json`
+- Replayed `conformance/vectors/passkey-ceremonies.json`
 - Replayed `conformance/vectors/pbkdf2.json`
 - Replayed `conformance/vectors/phc.json`
 - Replayed `conformance/vectors/pkce.json`
@@ -35,7 +35,7 @@ The file inventory is checked against the repository. Pending files have no pass
 - Replayed `spec/expiry.yaml`
 - Pending `spec/identity.yaml`
 - Replayed `spec/metadata.yaml`
-- Pending `spec/passkeys.yaml`
+- Replayed `spec/passkeys.yaml`
 - Pending `spec/presence.yaml`
 - Replayed `spec/scope.yaml`
 - Replayed `spec/text.yaml`

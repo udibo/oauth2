@@ -85,7 +85,8 @@ module Udibo
 
       def verify_id(token, nonce)
         subject = super
-        @verified = JSON.parse(Crypto.decode(token.split(".").fetch(1)), freeze: true, allow_duplicate_key: false)
+        @verified = JSON.parse(Crypto.decode(token.split(".").fetch(1)), freeze: true, object_class: UniqueMembers,
+                                                                         allow_duplicate_key: false)
         subject
       end
     end

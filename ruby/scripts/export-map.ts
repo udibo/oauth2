@@ -3,6 +3,11 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["PasskeyService", "Udibo::OAuth2::Identity::PasskeyService"],
+  ["MemoryPasskeyStore", "Udibo::OAuth2::Identity::MemoryPasskeyStore"],
+  ["MemoryPasskeyChallengeStore", "Udibo::OAuth2::Identity::MemoryPasskeyChallengeStore"],
+  ["runPasskeyStoreContractTests", "Udibo::OAuth2::Testing::Contracts.passkey_store"],
+  ["runPasskeyChallengeStoreContractTests", "Udibo::OAuth2::Testing::Contracts.passkey_challenge_store"],
   ["runLockoutStoreContractTests", "Udibo::OAuth2::Testing::Contracts.lockout_store"],
   ["runMfaStoreContractTests", "Udibo::OAuth2::Testing::Contracts.mfa_store"],
   ["runRateLimitStoreContractTests", "Udibo::OAuth2::Testing::Contracts.rate_limit_store"],

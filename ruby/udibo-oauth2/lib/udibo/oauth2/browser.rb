@@ -134,7 +134,7 @@ module Udibo
         plain = sealer.open(Secret.new(value))
         return unless plain
 
-        JSON.parse(plain.force_encoding("UTF-8"), allow_duplicate_key: false)
+        JSON.parse(plain.force_encoding("UTF-8"), object_class: UniqueMembers, allow_duplicate_key: false)
       rescue JSON::ParserError, ArgumentError
         nil
       end

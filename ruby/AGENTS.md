@@ -40,3 +40,7 @@ Run `bundle exec ruby test/identity_contract_test.rb` for the six identity
 store contracts and `bundle exec ruby conformance/identity.rb --port 0`
 for a loopback harness. This harness intentionally exposes test credentials
 in the runner's outbox. Never use it with real accounts.
+
+Run `bundle exec ruby test/passkey_test.rb` for passkey ceremony vectors,
+CBOR boundaries, configuration and the challenge and credential contracts.
+The shared passkey scenarios run with the other identity areas.

@@ -304,7 +304,7 @@ module Udibo
         text = reply.body.dup.force_encoding("UTF-8")
         raise TransportError, "invalid encoding" unless text.valid_encoding?
 
-        data = JSON.parse(text, allow_duplicate_key: false, freeze: true, max_nesting: 64)
+        data = JSON.parse(text, object_class: UniqueMembers, allow_duplicate_key: false, freeze: true, max_nesting: 64)
         raise TransportError, "invalid response" unless data.is_a?(Hash)
 
         unless reply.status.between?(200, 299)
@@ -380,7 +380,8 @@ module Udibo
       def verify_id(token, nonce)
         raise TransportError, "invalid ID token" unless token.bytesize <= 16_384
 
-        header = JSON.parse(Crypto.decode(token.partition(".").first), allow_duplicate_key: false)
+        header = JSON.parse(Crypto.decode(token.partition(".").first), object_class: UniqueMembers,
+                                                                       allow_duplicate_key: false)
         algorithm = header.fetch("alg")
         raise TransportError, "invalid signing algorithm" unless %w[RS256 ES256].include?(algorithm)
 
@@ -448,7 +449,7 @@ module Udibo
       def nonce_challenge?(reply, access)
         return reply.values("www-authenticate").any? { |field| challenge?(field, "DPoP", "use_dpop_nonce") } if access
 
-        data = JSON.parse(reply.body, allow_duplicate_key: false)
+        data = JSON.parse(reply.body, object_class: UniqueMembers, allow_duplicate_key: false)
         data.is_a?(Hash) && data["error"] == "use_dpop_nonce"
       rescue JSON::ParserError
         false
