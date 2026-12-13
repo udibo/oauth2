@@ -443,7 +443,7 @@ describe("FakeTenantOrganizationRole", "Testing::FakeTenant#define_role", "Role 
 describe("FakeTenantSignIn", "Testing::FakeTenant#sign_in_as", "Sign-in arguments");
 describe("FakeTenantUser", "Testing::FakeTenant#add_user", "User keywords");
 describe("HonoResourceServerConstructor HonoResourceServer ExpressResourceServerConstructor ExpressResourceServer", "ResourceServer#protect", "Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2");
-describe("HonoAuthorizationServerConstructor HonoAuthorizationServer ExpressAuthorizationServerConstructor ExpressAuthorizationServer", "Rails::Endpoint.new", "Mount the same server on Rack or Rails");
+describe("HonoAuthorizationServerConstructor HonoAuthorizationServer ExpressAuthorizationServerConstructor ExpressAuthorizationServer", "Rack::Endpoint.new", "Mount the same server on Rack or Rails");
 describe("redactedRequestTarget", ".redacted_request_target", "Drop query values and fragments");
 describe("requestLogger", "Rack::RequestLogger.new", "Rack middleware with Logger interface");
 describe("HonoRoutesOptions ExpressRoutesOptions", "Rails::Routes#mount_oauth2", "Mount keywords");

@@ -14,12 +14,14 @@ class BffHarness < ServerHarness
 
   def call(env)
     app, origin = @lock.synchronize { [@app, @public_origin || @origin] }
-    request = OAuth::Rack.request(env, origin: origin)
-    path = URI.parse(request.url).path
-    return @lock.synchronize { control(path, request) } if path.start_with?("/__conformance/")
+    path = env.fetch("PATH_INFO")
+    if path.start_with?("/__conformance/")
+      request = OAuth::Rack.request(env, origin: origin)
+      return @lock.synchronize { control(path, request) }
+    end
     return reply(503, { "error" => "not_seeded" }) unless app
 
-    OAuth::Rack.response(app.call(request))
+    OAuth::Rack::Endpoint.new(app, origin: origin).call(env)
   rescue StandardError
     reply(400, { "error" => "invalid_request", "error_description" => "invalid BFF request" })
   end

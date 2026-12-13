@@ -9,7 +9,7 @@ class RailsSuiteTest < Minitest::Test
     def call(env)
       if env.fetch("PATH_INFO").start_with?("/__conformance/")
         result = super
-        install if @mounted_origin != origin
+        install if @mounted_origin != origin || !@mounted_bff.equal?(browser_handler)
         return result
       end
 
@@ -19,12 +19,18 @@ class RailsSuiteTest < Minitest::Test
     def install
       host = self
       @mounted_origin = origin
+      @mounted_bff = browser_handler
+      handler = @mounted_bff || host.method(:dispatch)
       @routes = ActionDispatch::Routing::RouteSet.new
       @routes.draw do
         extend Udibo::OAuth2::Rails::Routes
 
-        mount_oauth2(host.method(:dispatch), at: "/", as: :oauth, origin: host.origin)
+        mount_oauth2(handler, at: "/", as: :oauth, origin: host.origin)
       end
+    end
+
+    def browser_handler
+      @lock.synchronize { @app if @app.is_a?(OAuth::Bff) }
     end
 
     def origin = @public_origin || @origin
