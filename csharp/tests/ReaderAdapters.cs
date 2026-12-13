@@ -137,4 +137,61 @@ public sealed class ReaderAdapters
         clock.Advance(TimeSpan.FromHours(24));
         await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => cache.GetAsync(false, ct));
     }
+    [Fact]
+    public async Task DigestCacheUsesBothClocksAndReprojectsAsync()
+    {
+        using var handler = new Handler { Introspected = """{"active":true,"token_type":"Bearer","client_id":"client","sub":"user","exp":90,"scp":["admin"]}""" };
+        using var http = new HttpClient(handler, false);
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var endpoint = new Uri("https://issuer.example/introspect");
+        IntrospectionTokenReader<Client, User> Create(int seconds) => new(endpoint, "id", new("secret"), Mapping, http, clock, options: new() { CacheLifetime = TimeSpan.FromSeconds(seconds), CacheMaxEntries = 1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => Create(301));
+        var reader = Create(60);
+        var first = await reader.GetTokenAsync("a", ct);
+        Assert.NotNull(first);
+        Assert.Null(first.Scope);
+        Assert.NotSame(first.Client, (await reader.GetTokenAsync("a", ct))?.Client);
+        Assert.Equal(1, handler.Posts);
+        clock.Advance(TimeSpan.FromSeconds(60));
+        clock.Set(DateTimeOffset.UnixEpoch);
+        await reader.GetTokenAsync("a", ct);
+        Assert.Equal(2, handler.Posts);
+        await reader.GetTokenAsync("b", ct);
+        await reader.GetTokenAsync("a", ct);
+        Assert.Equal(4, handler.Posts);
+        clock.Set(DateTimeOffset.FromUnixTimeSeconds(60));
+        await reader.GetTokenAsync("a", ct);
+        clock.Set(DateTimeOffset.FromUnixTimeSeconds(90));
+        await reader.GetTokenAsync("a", ct);
+        Assert.Equal(6, handler.Posts);
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DelayedMappingCannotRestoreRevokedCredentialAsync(bool revoked)
+    {
+        using var handler = new Handler { Introspected = """{"active":true,"token_type":"Bearer","client_id":"app"}""" };
+        using var http = new HttpClient(handler, false);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mapping = new AccessTokenMapping<Client, User>
+        {
+            GetClientAsync = async (_, ct) =>
+        {
+            if (started.TrySetResult()) await resume.Task.WaitAsync(ct).ConfigureAwait(true);
+            return new Client("app");
+        }
+        };
+        var reader = new IntrospectionTokenReader<Client, User>(new("https://issuer.example/check"), "id", new("secret"), mapping, http, options: new() { CacheLifetime = TimeSpan.FromMinutes(1) });
+        var ct = TestContext.Current.CancellationToken;
+        var slow = reader.GetTokenAsync("a", ct);
+        await started.Task.WaitAsync(ct);
+        if (revoked) handler.Introspected = """{"active":false}""";
+        Assert.Equal(revoked, await reader.GetTokenAsync("a", ct) == null);
+        resume.SetResult();
+        Assert.Equal(revoked, await slow.ConfigureAwait(true) == null);
+        Assert.Equal(revoked, await reader.GetTokenAsync("a", ct) == null);
+        Assert.Equal(revoked ? 3 : 2, handler.Posts);
+    }
 }

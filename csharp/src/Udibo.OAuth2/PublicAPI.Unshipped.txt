@@ -783,7 +783,6 @@ Udibo.OAuth2.CombinedTokenReader<TClient, TUser>.CombinedTokenReader(Udibo.OAuth
 Udibo.OAuth2.CombinedTokenReader<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
 Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>
 Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
-Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>.IntrospectionTokenReader(System.Uri! endpoint, string! clientId, Udibo.OAuth2.Secret! clientSecret, Udibo.OAuth2.AccessTokenMapping<TClient!, TUser!>! mapping, System.Net.Http.HttpClient? trustedHttpClient = null, System.TimeProvider? clock = null, System.TimeSpan? timeout = null) -> void
 Udibo.OAuth2.JwksTokenReader<TClient, TUser>
 Udibo.OAuth2.JwksTokenReader<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
 Udibo.OAuth2.JwksTokenReader<TClient, TUser>.JwksTokenReader(Udibo.OAuth2.JwksTokenReaderOptions! options, Udibo.OAuth2.AccessTokenMapping<TClient!, TUser!>! mapping) -> void
@@ -813,3 +812,12 @@ Udibo.OAuth2.JwksTokenReaderOptions.MaxStale.get -> System.TimeSpan
 Udibo.OAuth2.JwksTokenReaderOptions.MaxStale.init -> void
 Udibo.OAuth2.JwksTokenReaderOptions.MinFetchInterval.get -> System.TimeSpan
 Udibo.OAuth2.JwksTokenReaderOptions.MinFetchInterval.init -> void
+Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>.IntrospectionTokenReader(System.Uri! endpoint, string! clientId, Udibo.OAuth2.Secret! clientSecret, Udibo.OAuth2.AccessTokenMapping<TClient!, TUser!>! mapping, System.Net.Http.HttpClient? trustedHttpClient = null, System.TimeProvider? clock = null, System.TimeSpan? timeout = null, Udibo.OAuth2.IntrospectionTokenReaderOptions? options = null) -> void
+Udibo.OAuth2.IntrospectionTokenReaderOptions
+Udibo.OAuth2.IntrospectionTokenReaderOptions.CacheLifetime.get -> System.TimeSpan
+Udibo.OAuth2.IntrospectionTokenReaderOptions.CacheLifetime.init -> void
+Udibo.OAuth2.IntrospectionTokenReaderOptions.CacheMaxEntries.get -> int
+Udibo.OAuth2.IntrospectionTokenReaderOptions.CacheMaxEntries.init -> void
+Udibo.OAuth2.IntrospectionTokenReaderOptions.IntrospectionTokenReaderOptions() -> void
+Udibo.OAuth2.IntrospectionTokenReaderOptions.MaxResponseBytes.get -> int
+Udibo.OAuth2.IntrospectionTokenReaderOptions.MaxResponseBytes.init -> void

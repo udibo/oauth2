@@ -240,7 +240,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/resource` | `CombinedTokenReader` | CombinedTokenReader<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `CombinedTokenReaderOptions` | Pending |
 | `@udibo/oauth2/server/resource` | `IntrospectionTokenReader` | IntrospectionTokenReader<TClient, TUser> |
-| `@udibo/oauth2/server/resource` | `IntrospectionTokenReaderOptions` | Pending |
+| `@udibo/oauth2/server/resource` | `IntrospectionTokenReaderOptions` | IntrospectionTokenReaderOptions |
 | `@udibo/oauth2/server/resource` | `JwksTokenReader` | JwksTokenReader<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `JwksTokenReaderOptions` | JwksTokenReaderOptions |
 | `@udibo/oauth2/server/resource` | `JwtAccessTokenClaims` | Pending |

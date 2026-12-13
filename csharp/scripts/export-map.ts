@@ -43,6 +43,7 @@ for (const name of ["AuthorizationCallbackResult","DirectClient","DirectClientOp
 mapped.set("DeviceAuthorizationResponse","DeviceAuthorizationResponse");
 for (const name of ["CombinedTokenReader","JwksTokenReader","IntrospectionTokenReader"]) mapped.set(name,name+"<TClient, TUser>");
 mapped.set("JwksTokenReaderOptions","JwksTokenReaderOptions");
+mapped.set("IntrospectionTokenReaderOptions","IntrospectionTokenReaderOptions");
 mapped.set("DpopKey","DpopKey");
 mapped.set("DpopProof","DpopProof");
 mapped.set("DpopProofTarget","DpopTarget");
