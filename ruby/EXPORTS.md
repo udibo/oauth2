@@ -578,9 +578,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStore` | Pending |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStoreOptions` | Pending |
 | `@udibo/oauth2/hono/bff` | `matchesLogout` | Pending |
-| `@udibo/oauth2/hono/bff` | `MemorySessionStore` | Pending |
+| `@udibo/oauth2/hono/bff` | `MemorySessionStore` | `Udibo::OAuth2::MemorySessionStore` |
 | `@udibo/oauth2/hono/bff` | `MemorySessionStoreOptions` | Pending |
-| `@udibo/oauth2/hono/bff` | `RefreshLease` | Pending |
+| `@udibo/oauth2/hono/bff` | `RefreshLease` | `Udibo::OAuth2::MemorySessionStore::Lease` |
 | `@udibo/oauth2/hono/bff` | `RefreshLockStore` | Pending |
 | `@udibo/oauth2/hono/bff` | `restoreSessionData` | Pending |
 | `@udibo/oauth2/hono/bff` | `SessionData` | Pending |
@@ -596,7 +596,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff/testing` | `forceTokenExpiry` | Pending |
 | `@udibo/oauth2/hono/bff/testing` | `readTestSession` | Pending |
 | `@udibo/oauth2/hono/bff/testing` | `SessionStoreContractOptions` | Pending |
-| `@udibo/oauth2/hono/bff/testing` | `runSessionStoreContractTests` | Pending |
+| `@udibo/oauth2/hono/bff/testing` | `runSessionStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.session_store` |
 | `@udibo/oauth2/hono/identity` | `HonoIdentityPaths` | Pending |
 | `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | Pending |
 | `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | Pending |

@@ -31,6 +31,18 @@ module Udibo
         self
       end
 
+      def resume(row, &persist)
+        @tokens = row.fetch(:tokens)
+        @expires_at = row[:expires_at]
+        @subject = row[:sub]
+        @persist = persist
+        self
+      end
+
+      def snapshot
+        { tokens: tokens, expires_at: @expires_at, sub: @subject }
+      end
+
       def stored
         { "tokens" => { "accessToken" => tokens.fetch("access_token").expose,
                         "tokenType" => tokens.fetch("token_type"), "scope" => tokens["scope"],
@@ -79,6 +91,16 @@ module Udibo
       end
 
       private
+
+      def refresh_locked(scope)
+        previous = tokens["refresh_token"]
+        result = super
+        @persist&.call(snapshot)
+        result
+      rescue Error => e
+        @persist&.call(previous) if previous && e.upstream? && e.code == "invalid_grant"
+        raise
+      end
 
       def milliseconds
         (@clock.now.to_r * 1000).floor

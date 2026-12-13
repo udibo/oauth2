@@ -1,0 +1,39 @@
+module Udibo::OAuth2
+  type session_row = Hash[Symbol, untyped]
+  interface _RefreshLease
+    def update: (session_row) -> Secret
+    def destroy: (Secret) -> bool
+  end
+  interface _SessionStore
+    def max_age: () -> Integer
+    def create: (session_row) -> Secret
+    def read: (Secret) -> session_row?
+    def update: (Secret, session_row) -> Secret
+    def destroy: (Secret) -> void
+    def logout: (sub: String?, sid: String?) -> void
+    def with_refresh_lock: (Secret) { (_RefreshLease) -> untyped } -> untyped
+  end
+  class MemorySessionStore
+    class Lease
+      include _RefreshLease
+      @owner: Fiber?
+      def initialize: (^(session_row) -> Secret, ^(Secret) -> bool) -> void
+      def close: () -> void
+      private
+      def check: () -> void
+    end
+    include _SessionStore
+    @rows: Hash[String, session_row]
+    @locks: Hash[String, untyped]
+    @clock: Jwt::_Clock
+    @limit: Integer
+    @lock: Mutex
+    @max_age: Integer
+    def initialize: (?clock: Jwt::_Clock, ?max_age: Integer, ?limit: Integer) -> void
+    private
+    def key: (Secret) -> String
+    def snapshot: (untyped) -> untyped
+    def live: (String) -> session_row?
+    def remove: (String, Secret) -> bool
+  end
+end
