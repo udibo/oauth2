@@ -71,7 +71,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `TokenReader` | `Udibo::OAuth2::TokenReader` |
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | Pending |
 | `@udibo/oauth2/server` | `MemoryDpopReplayStore` | `Udibo::OAuth2::MemoryDpopReplayStore` |
-| `@udibo/oauth2/server` | `verifyDpopProof` | Pending |
+| `@udibo/oauth2/server` | `verifyDpopProof` | `Udibo::OAuth2::DpopVerifier` |
 | `@udibo/oauth2/server` | `DpopNonceOptions` | Pending |
 | `@udibo/oauth2/server` | `DpopOptions` | Pending |
 | `@udibo/oauth2/server` | `DpopProof` | Pending |
@@ -103,7 +103,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_PATHS` | Pending |
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServer` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServer` | `Udibo::OAuth2::AuthorizationServer` |
 | `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | Pending |
 | `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | Pending |
@@ -236,7 +236,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/resource` | `ResourceServerOptions` | Pending |
 | `@udibo/oauth2/server/resource` | `AuthenticatedContext` | Pending |
 | `@udibo/oauth2/server/resource` | `ResourceServerConstructor` | Pending |
-| `@udibo/oauth2/server/resource` | `ResourceServer` | Pending |
+| `@udibo/oauth2/server/resource` | `ResourceServer` | `Udibo::OAuth2::ResourceServer` |
 | `@udibo/oauth2/server/resource` | `CombinedTokenReader` | Pending |
 | `@udibo/oauth2/server/resource` | `CombinedTokenReaderOptions` | Pending |
 | `@udibo/oauth2/server/resource` | `IntrospectionTokenReader` | Pending |

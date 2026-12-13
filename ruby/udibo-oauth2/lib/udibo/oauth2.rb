@@ -9,6 +9,7 @@ module Udibo
   end
 end
 
+require_relative "oauth2/protocol"
 require_relative "oauth2/scope"
 require_relative "oauth2/secret"
 require_relative "oauth2/text"
@@ -32,3 +33,8 @@ require_relative "oauth2/redirect_uri"
 require_relative "oauth2/http"
 require_relative "oauth2/transport"
 require_relative "oauth2/direct_client"
+require_relative "oauth2/dpop"
+require_relative "oauth2/resource_server"
+require_relative "oauth2/authorization_flow"
+require_relative "oauth2/additional_grants"
+require_relative "oauth2/authorization_server"

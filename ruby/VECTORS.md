@@ -28,13 +28,13 @@ The file inventory is checked against the repository. Pending files have no pass
 - Pending `conformance/vectors/totp.json`
 - Pending `spec/bff.yaml`
 - Pending `spec/check.yaml`
-- Pending `spec/defaults.yaml`
-- Pending `spec/endpoints.yaml`
+- Replayed `spec/defaults.yaml`
+- Replayed `spec/endpoints.yaml`
 - Replayed `spec/errors.yaml`
-- Pending `spec/exchange.yaml`
+- Replayed `spec/exchange.yaml`
 - Replayed `spec/expiry.yaml`
 - Pending `spec/identity.yaml`
-- Pending `spec/metadata.yaml`
+- Replayed `spec/metadata.yaml`
 - Pending `spec/passkeys.yaml`
 - Pending `spec/presence.yaml`
 - Replayed `spec/scope.yaml`

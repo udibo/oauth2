@@ -65,3 +65,20 @@ The client harness enables HTTP and private networks for the local runner.
 Production callers must enable each separately. Device polling currently
 performs one grant request per call. Automatic scheduling, pluggable session
 storage and the remaining client methods are pending.
+
+## Resource and authorization servers
+
+| Decision | Reason |
+| --- | --- |
+| ResourceServer authenticates a Request or yields the token to a block | A block can return the application response without exposing credentials to Rack environment keys. |
+| AuthorizationServer resolves services and grant slots in its constructor | A missing code exchange, device exchange or rotation operation fails before traffic reaches the server. |
+| Client authentication returns a client and method pair | A registration can allow Basic and POST. Replay and public client checks depend on how this request authenticated. |
+| A login callback returns a decision with string keys | Claim names and the difference between omitted and explicit fields survive the application boundary. |
+| An extra grant maps its unique grant type to a callable | It receives the authenticated client, authentication method and parameters, and supplies a user for the same issuance pipeline. |
+| The HTTP boundary uses generated protocol tables | The gem works outside this repository. CI checks the tables against the shared YAML files. |
+| Both harnesses use a loopback Puma listener inside Minitest | The Node runner exercises the real Rack adapter and its work counts towards Ruby coverage. |
+
+The server harness refuses deterministic randomness and unsupported seed
+options. The current implementation serves the shared server scenarios.
+Custom endpoint paths, framework integration and the full set of provider
+extension points still need work. The in-memory stores are test doubles.
