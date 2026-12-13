@@ -3,6 +3,22 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["runLockoutStoreContractTests", "Udibo::OAuth2::Testing::Contracts.lockout_store"],
+  ["runMfaStoreContractTests", "Udibo::OAuth2::Testing::Contracts.mfa_store"],
+  ["runRateLimitStoreContractTests", "Udibo::OAuth2::Testing::Contracts.rate_limit_store"],
+  ["runIdentityUserStoreContractTests", "Udibo::OAuth2::Testing::Contracts.identity_user_store"],
+  ["runOtpStoreContractTests", "Udibo::OAuth2::Testing::Contracts.otp_store"],
+  ["runTokenFlowStoreContractTests", "Udibo::OAuth2::Testing::Contracts.token_flow_store"],
+  ["IdentityService", "Udibo::OAuth2::Identity::MailService"],
+  ["IdentityError", "Udibo::OAuth2::Identity::Error"],
+  ["MemoryRateLimitStore", "Udibo::OAuth2::Identity::MemoryRateLimitStore"],
+  ["DefaultRateLimiter", "Udibo::OAuth2::Identity::RateLimiter"],
+  ["DefaultAccountLockout", "Udibo::OAuth2::Identity::Lockout"],
+  ["MemoryLockoutStore", "Udibo::OAuth2::Identity::MemoryLockoutStore"],
+  ["MemoryOtpStore", "Udibo::OAuth2::Identity::MemoryOtpStore"],
+  ["MemoryTokenFlowStore", "Udibo::OAuth2::Identity::MemoryTokenFlowStore"],
+  ["MfaService", "Udibo::OAuth2::Identity::MfaService"],
+  ["MemoryMfaStore", "Udibo::OAuth2::Identity::MemoryMfaStore"],
   ["hashPassword", "Udibo::OAuth2::Identity::PasswordHasher"],
   ["verifyPassword", "Udibo::OAuth2::Identity::PasswordHasher"],
   ["PasswordCredential", "Udibo::OAuth2::Identity::PasswordCredential"],
