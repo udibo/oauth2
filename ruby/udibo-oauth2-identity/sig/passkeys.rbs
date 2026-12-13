@@ -25,6 +25,7 @@ module Udibo::OAuth2::Identity
     def assertion: (untyped, String, result) -> result?
     def parse: (String) -> result
     private
+    def check_handle: (untyped, String) -> void
     def field: (untyped) -> String
     def binary: (untyped, ?Integer?) -> String
     def truthy?: (untyped) -> bool

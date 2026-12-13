@@ -6,16 +6,14 @@ module Udibo
   module OAuth2
     # One synchronous OAuth client session. Keep separate sessions for separate users.
     class DirectClient
-      Pending = Data.define(:state, :verifier, :expires_at, :nonce)
-      private_constant :Pending
-
       # Configure discovery or explicitly supply string-keyed endpoint URLs.
       # HTTP and private destinations each require an explicit opt-in.
       # @example
       #   Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
       #                                  redirect_uri: "https://app.example/cb")
       def initialize(issuer:, client_id:, redirect_uri: nil, client_secret: nil, token_endpoint_auth_method: nil,
-                     endpoints: nil, clock: Clock.new, transport: nil, discovery_cache: nil, timeout: 10,
+                     endpoints: nil, clock: Clock.new, transport: nil, discovery_cache: nil,
+                     auth_request_storage: nil, timeout: 10,
                      allow_private_network: false, allow_insecure_endpoints: false, dpop: false)
         raise ArgumentError, "invalid client id" unless client_id.is_a?(String) && !client_id.empty?
         if client_secret && (!client_secret.is_a?(Secret) || client_secret.expose.empty?)
@@ -43,7 +41,7 @@ module Udibo
         @clock = clock
         @timeout = timeout
         @lock = Mutex.new
-        @pending = {}
+        @pending = auth_request_storage || MemoryAuthRequestStorage.new
         @tokens = nil
         @expires_at = nil
         @subject = nil
@@ -83,11 +81,11 @@ module Udibo
         raise ArgumentError, "ambiguous authorization URL" if existing.any? { |key, _| parameters.key?(key) }
 
         target.query = URI.encode_www_form(existing + parameters.to_a)
-        pending = Pending.new(state, verifier, @clock.now + 600, extra["nonce"]&.dup&.freeze)
-        @lock.synchronize do
-          @pending.shift while @pending.size >= 100
-          @pending[digest(state.expose)] = pending
-        end
+        age = extra["max_age"]
+        raise ArgumentError, "invalid max_age" if age && !/\A[0-9]{1,16}\z/.match?(age)
+
+        @pending.set(state, { code_verifier: verifier, created_at: @clock.now, nonce: extra["nonce"],
+                              scope: parameters["scope"], max_age: age&.to_i })
         target.to_s
       end
 
@@ -100,7 +98,7 @@ module Udibo
       #   rescue ArgumentError
       #     # This session never issued that state.
       #   end
-      def callback(url)
+      def callback(url, max_age: nil)
         target = URI.parse(url)
         redirect = @redirect || raise(ArgumentError, "redirect URI required")
         raise ArgumentError, "unexpected redirect" unless url.partition("?").first == redirect.partition("?").first &&
@@ -119,10 +117,8 @@ module Udibo
 
         state = params.fetch("state") { raise ArgumentError, "missing state" }
         @lock.synchronize do
-          pending = @pending.delete(digest(state))
-          unless pending&.state&.matches?(state) && @clock.now < pending.expires_at
-            raise ArgumentError, "invalid authorization state"
-          end
+          pending = @pending.take(Secret.new(state))
+          raise ArgumentError, "invalid authorization state" unless pending && @clock.now < pending.fetch(:created_at) + 600
 
           requires_issuer = metadata["authorization_response_iss_parameter_supported"] == true
           raise ArgumentError, "unexpected issuer" if (params.key?("iss") || requires_issuer) && params["iss"] != @issuer
@@ -131,8 +127,9 @@ module Udibo
           code = params.fetch("code", "")
           raise ArgumentError, "missing authorization code" if code.empty? || code == "[REDACTED]"
 
-          grant({ "grant_type" => "authorization_code", "code" => code, "code_verifier" => pending.verifier.expose,
-                  "redirect_uri" => redirect }, nonce: pending.nonce)
+          grant({ "grant_type" => "authorization_code", "code" => code,
+                  "code_verifier" => pending.fetch(:code_verifier).expose,
+                  "redirect_uri" => redirect }, nonce: pending[:nonce], max_age: pending.fetch(:max_age, max_age))
         end
       end
 
@@ -347,7 +344,7 @@ module Udibo
         end.freeze
       end
 
-      def grant(params, refreshing: false, nonce: nil)
+      def grant(params, refreshing: false, nonce: nil, max_age: nil)
         data = post("token", params)
         type = data["token_type"]
         unless data.key?("access_token") && type.is_a?(String) && type.casecmp?(@proof_key ? "DPoP" : "Bearer")
@@ -364,8 +361,10 @@ module Udibo
           wrapped = wrapped.merge("refresh_token" => tokens.fetch("refresh_token")).freeze
         end
         subject = refreshing ? @subject : nil
+        raise Error.upstream(code: "login_required") if !max_age.nil? && !data.key?("id_token")
+
         if data.key?("id_token")
-          verified = verify_id(data.fetch("id_token"), nonce)
+          verified = verify_id(data.fetch("id_token"), nonce, max_age)
           raise TransportError, "subject changed" if subject && subject != verified
 
           subject = verified
@@ -377,7 +376,7 @@ module Udibo
         @tokens = result.freeze
       end
 
-      def verify_id(token, nonce)
+      def verify_id(token, nonce, max_age)
         raise TransportError, "invalid ID token" unless token.bytesize <= 16_384
 
         header = JSON.parse(Crypto.decode(token.partition(".").first), object_class: UniqueMembers,
@@ -411,6 +410,15 @@ module Udibo
           raise TransportError, "invalid audience"
         end
         raise TransportError, "invalid nonce" if nonce && nonce != claims["nonce"]
+
+        unless max_age.nil?
+          at = claims["auth_time"]
+          now = @clock.now.to_i
+          unless max_age.is_a?(Integer) && max_age >= 0 && at.is_a?(Integer) &&
+                 at.between?(now - (max_age.zero? ? 600 : max_age), now + 120)
+            raise Error.upstream(code: "login_required")
+          end
+        end
 
         claims.fetch("sub")
       rescue JSON::ParserError, KeyError, ArgumentError, TypeError, NoMethodError

@@ -292,7 +292,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `TokenRefreshedEvent` | Pending |
 | `@udibo/oauth2/client` | `AuthRequestRecord` | Pending |
 | `@udibo/oauth2/client` | `AuthRequestStorage` | Pending |
-| `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | Pending |
+| `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | `Udibo::OAuth2::MemoryAuthRequestStorage` |
 | `@udibo/oauth2/client` | `MemoryAuthRequestStorageOptions` | Pending |
 | `@udibo/oauth2/client` | `MemoryRefreshTokenStorage` | Pending |
 | `@udibo/oauth2/client` | `MemoryTokenStorage` | Pending |
@@ -809,7 +809,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `LockoutStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runLockoutStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.lockout_store` |
 | `@udibo/oauth2/testing/contract` | `AuthRequestStorageContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runAuthRequestStorageContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runAuthRequestStorageContractTests` | `Udibo::OAuth2::Testing::Contracts.auth_request_storage` |
 | `@udibo/oauth2/testing/contract` | `DiscoveryCacheContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDiscoveryCacheContractTests` | `Udibo::OAuth2::Testing::Contracts.discovery_cache` |
 | `@udibo/oauth2/testing/contract` | `runTenantContractTests` | Pending |
