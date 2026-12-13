@@ -856,34 +856,122 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 
 | TypeScript | C# |
 | --- | --- |
-| `verifyIdToken` | `VerifyIdTokenAsync` |
-| `verifyLogoutToken` | `VerifyLogoutTokenAsync` |
-| `subscribe` | `SessionChanged` |
-| `isConfidential` | `IsConfidential` |
-| `usesDpop` | `UsesDpop` |
-| `discover` | `DiscoverAsync` |
-| `metadata` | `Metadata` |
-| `authorizationEndpoint` | `AuthorizationEndpoint` |
-| `endSessionEndpoint` | `EndSessionEndpoint` |
-| `clientId` | `ClientId` |
-| `redirectUri` | `RedirectUri` |
-| `login` | `LoginAsync` |
-| `handleAuthorizationCallback` | `HandleAuthorizationCallbackAsync` |
-| `verifyAuthorizationResponseIssuer` | `VerifyAuthorizationResponseIssuerAsync` |
-| `exchangeAuthorizationCode` | `ExchangeAuthorizationCodeAsync` |
-| `exchangeRefreshToken` | `ExchangeRefreshTokenAsync` |
-| `getClientCredentialsToken` | `GetClientCredentialsTokenAsync` |
-| `refresh` | `RefreshAsync` |
-| `startDeviceAuthorization` | `StartDeviceAuthorizationAsync` |
-| `pollDeviceToken` | `PollDeviceTokenAsync` |
-| `introspect` | `IntrospectAsync` |
-| `revoke` | `RevokeAsync` |
-| `getUserInfo` | `GetUserInfoAsync` |
-| `decodeIdToken` | `DecodeUnverifiedIdToken` |
-| `fetch` | `SendAsync` |
-| `logout` | `LogoutAsync` |
-| `getUser` | `GetUserAsync` |
-| `getSession` | `GetSessionAsync` |
-| `renewSession` | `RenewSessionAsync` |
-| `getAccessToken` | `GetAccessTokenAsync` |
-| `getAuthorizationHeaders` | `GetAuthorizationHeadersAsync` |
+| `verifyIdToken` | `DirectClient.VerifyIdTokenAsync` |
+| `verifyLogoutToken` | `DirectClient.VerifyLogoutTokenAsync` |
+| `subscribe` | `DirectClient.SessionChanged` |
+| `isConfidential` | `DirectClient.IsConfidential` |
+| `usesDpop` | `DirectClient.UsesDpop` |
+| `discover` | `DirectClient.DiscoverAsync` |
+| `metadata` | `DirectClient.Metadata` |
+| `authorizationEndpoint` | `DirectClient.AuthorizationEndpoint` |
+| `endSessionEndpoint` | `DirectClient.EndSessionEndpoint` |
+| `clientId` | `DirectClient.ClientId` |
+| `redirectUri` | `DirectClient.RedirectUri` |
+| `login` | `DirectClient.LoginAsync` |
+| `handleAuthorizationCallback` | `DirectClient.HandleAuthorizationCallbackAsync` |
+| `verifyAuthorizationResponseIssuer` | `DirectClient.VerifyAuthorizationResponseIssuerAsync` |
+| `exchangeAuthorizationCode` | `DirectClient.ExchangeAuthorizationCodeAsync` |
+| `exchangeRefreshToken` | `DirectClient.ExchangeRefreshTokenAsync` |
+| `getClientCredentialsToken` | `DirectClient.GetClientCredentialsTokenAsync` |
+| `refresh` | `DirectClient.RefreshAsync` |
+| `startDeviceAuthorization` | `DirectClient.StartDeviceAuthorizationAsync` |
+| `pollDeviceToken` | `DirectClient.PollDeviceTokenAsync` |
+| `introspect` | `DirectClient.IntrospectAsync` |
+| `revoke` | `DirectClient.RevokeAsync` |
+| `getUserInfo` | `DirectClient.GetUserInfoAsync` |
+| `decodeIdToken` | `DirectClient.DecodeUnverifiedIdToken` |
+| `fetch` | `DirectClient.SendAsync` |
+| `logout` | `DirectClient.LogoutAsync` |
+| `getUser` | `DirectClient.GetUserAsync` |
+| `getSession` | `DirectClient.GetSessionAsync` |
+| `renewSession` | `DirectClient.RenewSessionAsync` |
+| `getAccessToken` | `DirectClient.GetAccessTokenAsync` |
+| `getAuthorizationHeaders` | `DirectClient.GetAuthorizationHeadersAsync` |
+
+## IdentityService members
+
+| TypeScript | C# |
+| --- | --- |
+| `signUp` | `Identity.IdentityService<TUser>.SignUpAsync` |
+| `signIn` | `Identity.IdentityService<TUser>.SignInAsync` |
+| `resetSignInThrottle` | `Identity.IdentityService<TUser>.ResetSignInThrottleAsync` |
+| `requestPasswordReset` | `Identity.IdentityService<TUser>.RequestPasswordResetAsync` |
+| `resetPassword` | `Identity.IdentityService<TUser>.ResetPasswordAsync` |
+| `requestEmailVerification` | `Identity.IdentityService<TUser>.RequestEmailVerificationAsync` |
+| `verifyEmail` | `Identity.IdentityService<TUser>.VerifyEmailAsync` |
+| `requestAccountUnlock` | `Identity.IdentityService<TUser>.RequestAccountUnlockAsync` |
+| `unlockAccount` | `Identity.IdentityService<TUser>.UnlockAccountAsync` |
+| `requestSignInLink` | `Identity.IdentityService<TUser>.RequestSignInLinkAsync` |
+| `consumeSignInLink` | `Identity.IdentityService<TUser>.ConsumeSignInLinkAsync` |
+| `requestSignInCode` | `Identity.IdentityService<TUser>.RequestSignInCodeAsync` |
+| `verifySignInCode` | `Identity.IdentityService<TUser>.VerifySignInCodeAsync` |
+
+## MfaService members
+
+| TypeScript | C# |
+| --- | --- |
+| `startEnrollment` | `Identity.MfaService.StartEnrollmentAsync` |
+| `confirmEnrollment` | `Identity.MfaService.ConfirmEnrollmentAsync` |
+| `verify` | `Identity.MfaService.VerifyAsync` |
+| `isEnrolled` | `Identity.MfaService.IsEnrolledAsync` |
+| `enrollmentStatus` | `Identity.MfaService.EnrollmentStatusAsync` |
+| `disable` | `Identity.MfaService.DisableAsync` |
+| `regenerateRecoveryCodes` | `Identity.MfaService.RegenerateRecoveryCodesAsync` |
+
+## PasskeyService members
+
+| TypeScript | C# |
+| --- | --- |
+| `maxPasskeysPerUser` | `Identity.PasskeyService.MaxPasskeysPerUser` |
+| `startRegistration` | `Identity.PasskeyService.StartRegistrationAsync` |
+| `finishRegistration` | `Identity.PasskeyService.FinishRegistrationAsync` |
+| `startAuthentication` | `Identity.PasskeyService.StartAuthenticationAsync` |
+| `finishAuthentication` | `Identity.PasskeyService.FinishAuthenticationAsync` |
+| `listPasskeys` | `Identity.PasskeyService.ListAsync` |
+| `renamePasskey` | `Identity.PasskeyService.RenameAsync` |
+| `removePasskey` | `Identity.PasskeyService.RemoveAsync` |
+
+## HonoBff members
+
+| TypeScript | C# |
+| --- | --- |
+| `cookieName` | `Bff.CookieName` |
+| `loginStateCookieName` | `Bff.LoginStateCookieName` |
+| `csrfHeaderName` | `Bff.CsrfHeaderName` |
+| `sessionStore` | `Bff.SessionStore` |
+| `clock` | `Bff.Clock` |
+| `routes` | `Bff.HandleAsync` |
+| `loginContinuation` | `Bff.LoginContinuation` |
+| `loginHandler` | `Bff.HandleAsync` |
+| `callbackHandler` | `Bff.HandleAsync` |
+| `logoutHandler` | `Bff.HandleAsync` |
+| `sessionHandler` | `Bff.HandleAsync` |
+| `readSession` | `Bff.ReadSessionAsync` |
+| `backchannelHandler` | `Bff.HandleAsync` |
+| `attachToken` | `Bff.ProtectAsync` |
+| `requireScope` | `Bff.ProtectAsync` |
+| `protect` | `Bff.ProtectAsync` |
+| `proxy` | `Bff.HandleAsync` |
+
+## ResourceServer members
+
+| TypeScript | C# |
+| --- | --- |
+| `errorFormat` | `ResourceServer<TClient, TUser>.UseProblemDetails` |
+| `throwOnError` | `ResourceServer<TClient, TUser>.AuthenticateAsync` |
+| `realm` | `ResourceServer<TClient, TUser>.Realm` |
+| `clockSkewSeconds` | `ResourceServer<TClient, TUser>.ClockSkew` |
+| `buildWwwAuthenticate` | `ResourceServer<TClient, TUser>.BuildWwwAuthenticate` |
+| `createErrorResponse` | `ResourceServer<TClient, TUser>.CreateErrorResponse` |
+| `handleError` | `ResourceServer<TClient, TUser>.CreateErrorResponse` |
+| `handleAuthError` | `ResourceServer<TClient, TUser>.CreateErrorResponse` |
+| `getAccessToken` | `ResourceServer<TClient, TUser>.GetAccessTokenAsync` |
+| `getToken` | `ResourceServer<TClient, TUser>.GetTokenAsync` |
+| `authenticate` | `ResourceServer<TClient, TUser>.AuthenticateAsync` |
+| `assertAuthorized` | `ResourceServer<TClient, TUser>.AssertAuthorized` |
+| `scopeSatisfies` | `ResourceServer<TClient, TUser>.ScopeSatisfies` |
+| `hasScope` | `ResourceServer<TClient, TUser>.HasScope` |
+| `assertScope` | `ResourceServer<TClient, TUser>.AssertScope` |
+
+The C# server validates settings at construction. AuthenticateAsync throws on failure.
+Call CreateErrorResponse at the HTTP boundary to translate the exception and attach the challenge.
