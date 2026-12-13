@@ -102,16 +102,38 @@ public sealed partial class DirectClient
     /// <summary>Revokes a credential with the issuer. Local session storage is unchanged.</summary>
     public async Task RevokeAsync(Secret token, TokenTypeHint? tokenTypeHint = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(token);
-        ArgumentException.ThrowIfNullOrEmpty(token.Expose());
+        var fields = TokenFields(token, tokenTypeHint);
         var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
         var endpoint = endpoints.Revocation ?? throw EndpointHttp.Invalid("Missing revocation endpoint.");
+        await AuthenticatedForm(endpoint).PostAsync(fields, true, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Ask the issuer about a credential under RFC 7662. Requires a confidential client.
+    /// The returned claims include a boolean active member. Treat all claims as private and
+    /// check activity and audience before relying on any other member.</summary>
+    public async Task<JsonElement> IntrospectAsync(Secret token, TokenTypeHint? tokenTypeHint = null, CancellationToken cancellationToken = default)
+    {
+        if (options.ClientSecret is null) throw new InvalidOperationException("Introspection requires a confidential client.");
+        var fields = TokenFields(token, tokenTypeHint);
+        var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        var endpoint = endpoints.Introspection ?? throw EndpointHttp.Invalid("Missing introspection endpoint.");
+        var claims = await AuthenticatedForm(endpoint).PostAsync(fields, false, cancellationToken).ConfigureAwait(false);
+        if (claims.ValueKind != JsonValueKind.Object || !claims.TryGetProperty("active", out var active) ||
+            active.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw EndpointHttp.Invalid("Missing or invalid introspection activity flag.");
+        return claims;
+    }
+
+    private static Dictionary<string, string> TokenFields(Secret token, TokenTypeHint? tokenTypeHint)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentException.ThrowIfNullOrEmpty(token.Expose());
         var fields = new Dictionary<string, string>(StringComparer.Ordinal) { ["token"] = token.Expose() };
         if (tokenTypeHint is { } hint)
         {
             if (hint == default) throw new ArgumentException("Uninitialized token hint.", nameof(tokenTypeHint));
             fields.Add("token_type_hint", hint.ToString());
         }
-        await AuthenticatedForm(endpoint).PostAsync(fields, true, cancellationToken).ConfigureAwait(false);
+        return fields;
     }
 }

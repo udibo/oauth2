@@ -1680,3 +1680,4 @@ static Udibo.OAuth2.PublicSuffixList.RuleCount.get -> int
 static Udibo.OAuth2.PublicSuffixList.Sha256.get -> string!
 static Udibo.OAuth2.PublicSuffixList.Source.get -> System.Uri!
 static Udibo.OAuth2.Pkce.Verify(Udibo.OAuth2.Secret! verifier, string! challenge, string! method) -> bool
+Udibo.OAuth2.DirectClient.IntrospectAsync(Udibo.OAuth2.Secret! token, Udibo.OAuth2.TokenTypeHint? tokenTypeHint = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!

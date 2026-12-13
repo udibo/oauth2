@@ -547,6 +547,7 @@ for (const [name, type] of Object.entries({
   BffEndpoints: "BffPaths",
   OAuth2Client: "DirectClient",
 })) mapped.set(name, type);
+members.set("IntrospectionResult", "DirectClient.IntrospectAsync");
 members.set("AuthorizedRequest", "DirectClient.SendAsync");
 members.set("RECOVERY_CODE_LENGTH", "Identity.RecoveryCodes.Length");
 members.set("BEARER_TOKEN", "TokenScheme.Bearer");
