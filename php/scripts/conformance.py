@@ -32,9 +32,26 @@ try:
     call("/__conformance/reset", 204, {"clock": 42, "random": {"seed": "example"}})
     if call("/__conformance/clock", 200, {"advance": 1}) != {"now": 43}:
         raise RuntimeError("Clock lost across requests")
-    for args in [["--target", url], ["--client-target", url], ["--bff-target", url],
-                 ["--target", url, "--client-target", url]]:
+    for args in [["--target", url], ["--bff-target", url]]:
         subprocess.run(["node", "../conformance/runner/src/cli.ts", "--lang", "php", *args], check=True)
+    # Both synchronous modes need a separate process for the server side of a pairing.
+    with subprocess.Popen(process.args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as peer:
+        try:
+            address = peer.stdout.readline()
+            if not address.startswith("Listening on http://127.0.0.1:"):
+                raise RuntimeError(address)
+            subprocess.run(["node", "../conformance/runner/src/cli.ts", "--lang", "php",
+                            "--target", address.strip().split()[-1], "--client-target", url], check=True)
+        finally:
+            peer.stdin.close()
+            try:
+                peer.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                peer.kill()
+                raise
+        if peer.returncode:
+            raise RuntimeError(f"Pairing server exited with {peer.returncode}")
+    subprocess.run(["node", "scripts/client.ts", url], check=True)
     subprocess.run(["node", "scripts/identity.ts", url], check=True)
 finally:
     process.stdin.close()

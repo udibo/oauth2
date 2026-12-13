@@ -9,6 +9,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 use Udibo\OAuth2\Testing\ManualClock;
 
 require_once __DIR__ . '/IdentityHarness.php';
+require_once __DIR__ . '/ClientHarness.php';
 
 /** Test-only seed and clock handler. Each SQLite request has a fresh instance. */
 final class Harness implements RequestHandlerInterface
@@ -73,6 +74,17 @@ final class Harness implements RequestHandlerInterface
             if ($request->getMethod() !== 'POST' || !$input instanceof stdClass) {
                 throw new InvalidArgumentException('Expected a JSON object via POST');
             }
+            if (str_starts_with($path, '/__conformance/client/')) {
+                if ($path === '/__conformance/client/reset') {
+                    $this->state = (object) ['now' => 1767225600,'client' => true];
+                    return self::json(200, new stdClass());
+                }
+                if (!isset($this->state->client)) {
+                    throw new InvalidArgumentException('Reset the client first');
+                }
+                [$status,$body] = (new ClientHarness($this->state))->dispatch(basename($path), $input);
+                return self::json($status, $body);
+            }
             if ($path === '/__conformance/reset') {
                 $unsupported = array_diff(array_keys((array) $input), ['$comment', 'issuer', 'clock', 'random', 'signing_keys', 'clients', 'users', 'scopes', 'login', 'options']);
                 if ($unsupported !== [] || (property_exists($input, 'options') && (!$input->options instanceof stdClass || (array) $input->options !== []))) {
@@ -114,7 +126,7 @@ final class Harness implements RequestHandlerInterface
         }
     }
 
-    private static function json(int $status, array $body = []): ResponseInterface
+    private static function json(int $status, array|stdClass $body = []): ResponseInterface
     {
         $factory = new Psr17Factory();
         $response = $factory->createResponse($status);
