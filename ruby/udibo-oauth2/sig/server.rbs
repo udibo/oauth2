@@ -115,3 +115,16 @@ module Udibo::OAuth2
     def inspect_token: (_RegisteredClient, String, parameters, revoke: bool) -> Response
   end
 end
+
+module Udibo::OAuth2
+  class AuthenticationRequest
+    PROMPTS: Array[String]
+    attr_reader prompt: Array[String]
+    attr_reader acr_values: Array[String]
+    attr_reader max_age: Integer?
+    def initialize: (parameters) -> void
+    def satisfied_by?: (parameters, ?clock: Jwt::_Clock) -> bool
+    private
+    def values: (untyped) -> Array[String]
+  end
+end

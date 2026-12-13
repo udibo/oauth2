@@ -28,6 +28,16 @@ class ServerSpecTest < Minitest::Test
                                                       verification_uri: "#{ISSUER}/verify")
   end
 
+  def test_login_hook_rejects_ruby_truthiness_and_incomplete_records
+    request = OAuth::AuthenticationRequest.new("max_age" => "0")
+
+    refute request.satisfied_by?({ "reauthenticated" => "false", "auth_time" => @clock.now.to_i }, clock: @clock)
+    refute request.satisfied_by?({ "reauthenticated" => true }, clock: @clock)
+    refute request.satisfied_by?({ "reauthenticated" => true, "auth_time" => Float::NAN }, clock: @clock)
+    assert_raises(OAuth::Error) { OAuth::AuthenticationRequest.new("prompt" => :login) }
+    assert_raises(OAuth::Error) { OAuth::AuthenticationRequest.new("max_age" => 60) }
+  end
+
   def test_store_callbacks_never_receive_serialization_placeholders
     calls = Queue.new
     methods = %i[get get_token get_refresh_token get_revoked_refresh_token get_by_device_code get_authenticated]

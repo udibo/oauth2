@@ -7,9 +7,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `AccessTokenFormat` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
 | `@udibo/oauth2/server` | `ClientCredentials` | Pending |
 | `@udibo/oauth2/server` | `Client` | `Udibo::OAuth2::Token.new` (Application records and token attributes) |
-| `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | Pending |
-| `@udibo/oauth2/server` | `AuthenticationContext` | Pending |
-| `@udibo/oauth2/server` | `AuthenticationRequest` | Pending |
+| `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |
+| `@udibo/oauth2/server` | `AuthenticationContext` | `Udibo::OAuth2::AuthenticationRequest#satisfied_by?` (Login record with recorded time and reauthentication flag) |
+| `@udibo/oauth2/server` | `AuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |
 | `@udibo/oauth2/server` | `ActorClaim` | `Udibo::OAuth2::Token.new` (Application records and token attributes) |
 | `@udibo/oauth2/server` | `IntrospectionResponse` | `Udibo::OAuth2::AuthorizationServer#call` (JSON response body) |
 | `@udibo/oauth2/server` | `RefreshToken` | `Udibo::OAuth2::RefreshToken` |
@@ -66,8 +66,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `OAuth2ErrorClass` | `Udibo::OAuth2::Error` (Ruby exception class and is_a?) |
 | `@udibo/oauth2/server` | `OAuth2ErrorOptions` | `Udibo::OAuth2::Error.new` (Keywords) |
 | `@udibo/oauth2/server` | `OAuth2ProblemDetailsExtensions` | `Udibo::OAuth2::Error#code` (OAuth code on the exception) |
-| `@udibo/oauth2/server` | `AuthenticationOutcome` | Pending |
-| `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | Pending |
+| `@udibo/oauth2/server` | `AuthenticationOutcome` | `Udibo::OAuth2::AuthenticationRequest#satisfied_by?` (Login record with recorded time and reauthentication flag) |
+| `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest#satisfied_by?` (Login record with recorded time and reauthentication flag) |
 | `@udibo/oauth2/server` | `TokenReader` | `Udibo::OAuth2::TokenReader` |
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | `Udibo::OAuth2::Dpop::SIGNING_ALGORITHMS` (Proof algorithms) |
 | `@udibo/oauth2/server` | `MemoryDpopReplayStore` | `Udibo::OAuth2::MemoryDpopReplayStore` |
@@ -93,7 +93,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | `Udibo::OAuth2::AuthorizationServer#call` (Request value) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |
 | `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `HandleConsentFn` | Pending |
 | `@udibo/oauth2/server/authorization` | `ResolvedEndpoints` | Pending |
@@ -198,9 +198,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `UserService` | `Udibo::OAuth2::UserService` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCode` | `Udibo::OAuth2::AuthorizationCode` |
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | `Udibo::OAuth2::AuthorizationServer#call` (Request value) |
-| `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | Pending |
-| `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |
+| `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | `Udibo::OAuth2::AuthenticationRequest#satisfied_by?` (Login record with recorded time and reauthentication flag) |
+| `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest#satisfied_by?` (Login record with recorded time and reauthentication flag) |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | `Udibo::OAuth2::DeviceAuthorization` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | `Udibo::OAuth2::AuthorizationServer#call` (JSON response body) |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | `Udibo::OAuth2::AuthorizationServer#call` (JSON response body) |
