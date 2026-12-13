@@ -110,6 +110,51 @@ class ServerSpecTest < Minitest::Test
     assert_equal @server.call(request).body, adapter.call(request).body
   end
 
+  def test_revocation_callbacks_and_ruby_store_clock
+    [false, -1, Float::INFINITY, Float::NAN].each do |seconds|
+      assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, replay_grace_seconds: seconds) }
+    end
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, on_token_reuse: "event") }
+    events = []
+    callback = lambda do |event|
+      events << event
+      raise IOError
+    end
+    server = OAuth::AuthorizationServer.new(**@base, refresh_token: true, replay_grace_seconds: 2,
+                                                     on_token_reuse: callback, on_code_reuse: callback,
+                                                     on_rotated_out_revocation: callback)
+    pair = lambda do |index|
+      OAuth::RefreshToken.new(client: @client, user: @user, family_id: "family", family_created_at: @clock.now,
+                              access_token: OAuth::Secret.new("access-#{index}"),
+                              refresh_token: OAuth::Secret.new("refresh-#{index}"))
+    end
+    original = pair.call(1)
+    @tokens.save_refresh_token(original)
+    @tokens.rotate(original, pair.call(2))
+    previous = @tokens.get_revoked_refresh_token("refresh-1")
+
+    assert server.send(:within_replay_grace?, previous, "family")
+    server.send(:revoke_predecessor, @client, "refresh-1", reuse: true)
+
+    assert_empty events
+    @clock.advance(milliseconds: 3000)
+
+    refute server.send(:within_replay_grace?, previous, "family")
+    server.send(:revoke_predecessor, @client, "refresh-1", reuse: true)
+
+    assert_predicate events.first, :frozen?
+    assert_equal %i[client family_id family_revoked user], events.first.keys.sort
+    assert events.first[:family_revoked]
+    server.send(:revoke_predecessor, @client, "refresh-1", reuse: false)
+
+    refute events.last[:family_revoked]
+    @tokens.define_singleton_method(:revoke_code) { |*, **| true }
+    server.send(:replay_code, @client, "fixture", "verifier")
+
+    assert_equal %i[client code_hash], events.last.keys.sort
+    assert_equal OAuth::Crypto.sha256("fixture"), events.last[:code_hash]
+  end
+
   def test_grant_configuration
     assert_raises(ArgumentError) do
       OAuth::AuthorizationServer.new(**@base, extra_grants: { "authorization_code" => ->(*) {} })

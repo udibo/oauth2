@@ -117,3 +117,19 @@ Both login and consent can return a core Response to show a page. When
 `prompt=none` forbids interaction, the server redirects with the appropriate
 OAuth error instead. Bind approval to the current session and protect the
 submission against CSRF before resuming the authorization request.
+
+## Observe revocation
+
+Use `on_code_reuse:` to observe revocation after a code is replayed. The
+callback receives the client and a SHA-256 digest of the code. Keep the
+digest private. Use `on_token_reuse:` for refresh replay and
+`on_rotated_out_revocation:` for explicit revocation of a token that has
+already rotated. Each receives a frozen hash with the client, user,
+family ID and whether revocation removed a live member. Do not log these
+records. A failed notification cannot undo a revocation.
+
+Keep `replay_grace_seconds:` at its zero default unless a client needs
+a bounded window for overlapping refreshes. A replay still fails during
+that window. The server spares the replacement only when the store
+confirms both the rotation time and a live successor. Explicit revocation
+never uses this grace period.

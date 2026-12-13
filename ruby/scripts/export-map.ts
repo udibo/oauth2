@@ -210,6 +210,8 @@ describe("BUILT_IN_GRANT_TYPES", "AuthorizationServer::BUILT_IN_GRANT_TYPES", "D
 describe("isGrantType", "GrantType.valid?", "Visible ASCII");
 describe("BEARER_TOKEN", "ResourceServer::BEARER_TOKEN", "Authorization field pattern");
 describe("DPOP_TOKEN", "ResourceServer::DPOP_TOKEN", "Authorization field pattern");
+describe("TokenReuseEvent RotatedOutRevocationEvent", "AuthorizationServer::family_event", "Frozen refresh family result");
+describe("CodeReuseEvent", "AuthorizationServer::code_event", "Client and digest only");
 describe("acceptScope", "AuthorizationServer#accept_scope", "Policy-filtered scope");
 describe("ScopeDecision", "scope_decision", "RBS policy result");
 describe("HandleConsentFn HonoHandleConsentFn ExpressHandleConsentFn", "AuthorizationServer::consent", "Keyword callable shared across adapters");
