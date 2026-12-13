@@ -6,6 +6,19 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  localAuthServerFetch: "Testing\\InProcessIssuer",
+  CreateTestSessionOptions: "Testing\\BffSessionFixture::__construct",
+  createTestSession: "Testing\\BffSessionFixture::__construct",
+  CreateAuthenticatedTestSessionOptions: "Testing\\BffSessionFixture::authenticated",
+  createAuthenticatedTestSession: "Testing\\BffSessionFixture::authenticated",
+  forceTokenExpiry: "Testing\\BffSessionFixture::forceTokenExpiry",
+  readTestSession: "Testing\\BffSessionFixture::read",
+  createMemoryAuthorizationServer: "Testing\\MemoryAuthorizationServer::__construct",
+  CreateMemoryAuthorizationServerOptions: "Testing\\MemoryAuthorizationServer::__construct",
+  MemoryAuthorizationServerClientSeed: "Testing\\MemoryAuthorizationServer::__construct",
+  MemoryAuthorizationServerUserSeed: "Testing\\MemoryAuthorizationServer::__construct",
+  MemoryAuthorizationServerGrants: "Testing\\MemoryAuthorizationServer::__construct",
+  MemoryAuthorizationServerHarness: "Testing\\MemoryAuthorizationServer",
   HonoBff: "Bff\\Bff", HonoBffOptions: "Bff\\Bff::__construct", HonoBffPaths: "Bff\\BffPaths",
   HonoBffBackchannelOptions: "Bff\\Bff::__construct", HonoBffCsrfOptions: "Bff\\Bff::__construct",
   HonoBffCookieOptions: "Bff\\Bff::__construct", HonoBffProxyOptions: "Bff\\BffProxy::__construct",

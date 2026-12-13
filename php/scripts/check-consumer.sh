@@ -36,3 +36,10 @@ for path in "$PWD" "$work/package"; do
   )
   mv "$work/app" "$work/consumer-$(basename "$path")"
 done
+# Exercise the published contract kit outside the source checkout.
+cp examples/PolicyTest.php "$work/consumer-package/"
+(
+  cd "$work/consumer-package"
+  composer require --dev 'phpunit/phpunit:^12 || ^13' --no-plugins --no-scripts --no-interaction
+  vendor/bin/phpunit PolicyTest.php
+)

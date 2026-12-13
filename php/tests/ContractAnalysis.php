@@ -50,3 +50,14 @@ abstract class CoalescingCacheAnalysis extends TestCase
 {
     use Udibo\OAuth2\Testing\Contract\CoalescingDiscoveryCacheContract;
 }
+
+abstract class SingleCodeAnalysis extends TestCase
+{
+    use Udibo\OAuth2\Testing\Contract\SingleCodeOtpStoreContract;
+    use Udibo\OAuth2\Testing\Contract\ScopedAuthRequestStorageContract;
+}
+
+abstract class GrantRaceAnalysis extends TestCase
+{
+    use Udibo\OAuth2\Testing\Contract\GrantConcurrencyContract;
+}
