@@ -479,3 +479,9 @@ initial two-argument callback. This lets an application authorize the
 actual actor and resource. Only a literal true grants delegation or
 impersonation. The observer receives a separate event without token
 objects or raw exception messages.
+
+Identity::Routes accepts form strings and JSON strings for the identifier,
+email, password and token. The TypeScript adapter coerces other JSON values
+to strings. Ruby rejects those inputs to avoid treating an object, number
+or boolean as a credential. The Rack adapter takes a trusted public origin
+so request headers cannot change its same-origin comparison.
