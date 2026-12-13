@@ -11,12 +11,18 @@ public sealed class ContractCase
         this.body = body;
     }
 
+    internal ContractCase(string tag, string rule, string reason)
+        : this(tag, rule, _ => throw new InvalidOperationException(reason)) => SkipReason = reason;
+
+    /// <summary>Reason the selected profile excludes this case. Test adapters must report this as a named skip.</summary>
+    public string? SkipReason { get; }
+
     /// <summary>Stable shared contract identifier.</summary>
     public string Id { get; }
     /// <summary>The behavior this case checks.</summary>
     public string Rule { get; }
 
-    /// <summary>Runs the case using a fresh fixture. A violation throws InvalidOperationException.</summary>
+    /// <summary>Runs the case using a fresh fixture. A violation or a call on an inapplicable case throws InvalidOperationException. Check SkipReason first.</summary>
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
