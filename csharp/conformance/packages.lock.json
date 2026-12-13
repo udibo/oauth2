@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "udibo.oauth2": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.HttpError": "[0.1.0, )"
+        }
+      },
+      "Udibo.HttpError": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "57a8QOtvut0eTAOoRDGFDxrPBcU7y3EiWYFodw3yludnmrIJWtCdoRyxcH+7+PJlAdbn3081bqarow9DSvGuyA=="
+      }
+    }
+  }
+}

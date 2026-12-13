@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>OAuth 2.0 and OpenID Connect for .NET.</Description></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Udibo.HttpError"/>
+  </ItemGroup>
+</Project>

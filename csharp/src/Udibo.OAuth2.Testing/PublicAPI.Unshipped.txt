@@ -1,0 +1,10 @@
+#nullable enable
+Udibo.OAuth2.Testing.ManualClock
+Udibo.OAuth2.Testing.ManualClock.Advance(System.TimeSpan amount) -> void
+Udibo.OAuth2.Testing.ManualClock.ManualClock() -> void
+Udibo.OAuth2.Testing.ManualClock.ManualClock(System.DateTimeOffset start) -> void
+override Udibo.OAuth2.Testing.ManualClock.GetTimestamp() -> long
+override Udibo.OAuth2.Testing.ManualClock.GetUtcNow() -> System.DateTimeOffset
+override Udibo.OAuth2.Testing.ManualClock.LocalTimeZone.get -> System.TimeZoneInfo!
+override Udibo.OAuth2.Testing.ManualClock.TimestampFrequency.get -> long
+Udibo.OAuth2.Testing.ManualClock.Set(System.DateTimeOffset instant) -> void

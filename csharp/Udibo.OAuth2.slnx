@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/conformance/">
+    <Project Path="conformance/Udibo.OAuth2.Conformance.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Udibo.OAuth2.AspNetCore/Udibo.OAuth2.AspNetCore.csproj" />
+    <Project Path="src/Udibo.OAuth2.Cli/Udibo.OAuth2.Cli.csproj" />
+    <Project Path="src/Udibo.OAuth2.Identity/Udibo.OAuth2.Identity.csproj" />
+    <Project Path="src/Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj" />
+    <Project Path="src/Udibo.OAuth2/Udibo.OAuth2.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tests.csproj" />
+  </Folder>
+</Solution>

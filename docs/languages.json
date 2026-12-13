@@ -73,6 +73,17 @@
       "install": "com.udibo:udibo-oauth2",
       "package": "https://central.sonatype.com/artifact/com.udibo/udibo-oauth2",
       "apiReference": "https://javadoc.io/doc/com.udibo/udibo-oauth2"
+    },
+    {
+      "slug": "csharp",
+      "name": "C#",
+      "status": "unreleased",
+      "directory": "csharp",
+      "fences": ["csharp", "cs"],
+      "releaseTag": null,
+      "install": null,
+      "package": null,
+      "apiReference": null
     }
   ]
 }
