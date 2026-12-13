@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Udibo.OAuth2.Tests;
 
-public sealed class AccountCases
+public sealed partial class AccountCases
 {
     private sealed record TestClient(string Id) : IClient;
     private sealed record TestUser(string Id, string Username) : IUser;
@@ -35,6 +35,43 @@ public sealed class AccountCases
             var f = Create();
             return Task.FromResult(new BindingFixture<TestClient, TestUser>(f.Store, f.Client, f.User, f.OtherClient));
         }
+        foreach (var test in ExchangeContracts.HeldDevices<TestClient, TestUser>((barrier, _) =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            var users = new MemoryUserService<TestUser>();
+            var clients = new MemoryClientService<TestClient, TestUser>(users);
+            var client = new TestClient("app");
+            var user = new TestUser("u", "pat");
+            clients.Register(client);
+            users.Register(user, user.Username, new("password"));
+            var service = new MemoryDeviceAuthorizationService<TestClient, TestUser>(clients, users, clock);
+            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, devices: service);
+            var wrapped = new LockingStore(store, barrier, devices: service);
+            ExchangeHandle<IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), wrapped);
+            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
+        })) yield return test;
+        foreach (var test in ExchangeContracts.HeldCodes<TestClient, TestUser>((barrier, _) =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            var users = new MemoryUserService<TestUser>();
+            var clients = new MemoryClientService<TestClient, TestUser>(users);
+            var client = new TestClient("app");
+            var user = new TestUser("u", "pat");
+            clients.Register(client);
+            users.Register(user, user.Username, new("password"));
+            var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
+            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, codes: service);
+            var wrapped = new LockingStore(store, barrier, codes: service);
+            ExchangeHandle<IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), wrapped);
+            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
+        })) yield return test;
+        foreach (var test in RotationContracts.Held<TestClient, TestUser>((barrier, _) =>
+        {
+            var f = Create();
+            var store = (MemoryTokenStore<TestClient, TestUser>)f.Store;
+            var wrapped = new LockingStore(store, barrier);
+            return Task.FromResult(new RotationFixture<TestClient, TestUser>(wrapped, wrapped, ct => Task.FromResult(new RotationHandle<TestClient, TestUser>(wrapped)), f.Client, f.User, f.Clock));
+        })) yield return test;
         foreach (var test in ExchangeContracts.Devices<TestClient, TestUser>(_ =>
         {
             var clock = new ManualClock(DateTimeOffset.UnixEpoch);
@@ -218,5 +255,27 @@ public sealed class AccountCases
         Assert.Equal("subject", actor.Sub);
         Assert.Equal("app", actor.ClientId);
         Assert.Throws<ArgumentException>(() => new ActorClaim("s", "c", actor));
+    }
+
+    [Fact]
+    public async Task MissingClaimHookFailsContractAsync()
+    {
+        var tests = RotationContracts.Held<TestClient, TestUser>((_, _) =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            var users = new MemoryUserService<TestUser>();
+            var clients = new MemoryClientService<TestClient, TestUser>(users);
+            var client = new TestClient("app");
+            var user = new TestUser("u", "pat");
+            clients.Register(client);
+            users.Register(user, user.Username, new("password"));
+            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock);
+            return Task.FromResult(new RotationFixture<TestClient, TestUser>(store, store, ct => Task.FromResult(new RotationHandle<TestClient, TestUser>(store.OpenHandle())), client, user, clock));
+        });
+        foreach (var test in tests)
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => test.RunAsync(TestContext.Current.CancellationToken));
+            Assert.Contains("AfterClaimAsync", error.Message, StringComparison.Ordinal);
+        }
     }
 }
