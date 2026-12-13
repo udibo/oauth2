@@ -24,3 +24,5 @@ govern this port. No behavior divergences are recorded.
 | Disposable JwsKey and SealKey | Native providers own key material and may lack thread safety. Locks serialize use and disposal. Separate imports enforce signing and verification key operations. |
 | Strict compact JWT validation | Canonical base64url, eager string validation and duplicate checks keep parsing independent of platform decoder defaults. A missing optional expiry differs from a malformed one. |
 | ML-DSA through the platform provider | Import fails immediately when the host lacks support. No algorithm fallback is permitted. |
+| ResourceIndicator validates original text | System.Uri normalizes case and imposes transport port limits. RFC 8707 requires preserving the exact URI, including a syntactically valid empty port. |
+| PublicNetwork.CreateHandler returns an owned handler for HttpClient | SocketsHttpHandler resolves once per TCP connection and dials only approved IP endpoints. The original host stays available for TLS. Proxies, cookies, redirects and HTTP/3 upgrades could bypass destination or credential controls. |

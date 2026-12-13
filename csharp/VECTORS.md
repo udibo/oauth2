@@ -31,10 +31,10 @@
 | `../conformance/vectors/pbkdf2.json` | CryptoVectors.Passwords |
 | `../conformance/vectors/phc.json` | Pending #691 |
 | `../conformance/vectors/pkce.json` | Credentials.PkceVectors |
-| `../conformance/vectors/private-address.json` | Pending #691 |
+| `../conformance/vectors/private-address.json` | NetworkVectors.Addresses |
 | `../conformance/vectors/recovery-codes.json` | Pending #691 |
 | `../conformance/vectors/redirect-uri.json` | Pending #691 |
-| `../conformance/vectors/resource-indicator.json` | Pending #691 |
+| `../conformance/vectors/resource-indicator.json` | NetworkVectors.Resources |
 | `../conformance/vectors/scope.json` | Values.ScopeVectors |
 | `../conformance/vectors/seal.json` | CryptoVectors.SealedValues |
 | `../conformance/vectors/text.json` | Pending #691 |

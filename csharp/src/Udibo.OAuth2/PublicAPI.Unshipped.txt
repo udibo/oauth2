@@ -167,3 +167,9 @@ Udibo.OAuth2.JwsKey.VerifyAccessToken(Udibo.OAuth2.Secret! token, string! issuer
 static Udibo.OAuth2.JwsKey.ImportPrivate(Udibo.OAuth2.Secret! jwk) -> Udibo.OAuth2.JwsKey!
 static Udibo.OAuth2.JwsKey.ImportPublic(System.Text.Json.JsonElement jwk) -> Udibo.OAuth2.JwsKey!
 static Udibo.OAuth2.SealKey.Derive(System.ReadOnlySpan<byte> material, string! info) -> Udibo.OAuth2.SealKey!
+Udibo.OAuth2.PublicNetwork
+Udibo.OAuth2.ResourceIndicator
+static Udibo.OAuth2.PublicNetwork.CreateHandler() -> System.Net.Http.HttpMessageHandler!
+static Udibo.OAuth2.PublicNetwork.IsPublic(System.Net.IPAddress! address) -> bool
+static Udibo.OAuth2.ResourceIndicator.IsValid(string! value) -> bool
+static Udibo.OAuth2.ResourceIndicator.Parse(string! value) -> string!
