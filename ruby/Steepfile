@@ -5,6 +5,8 @@ target :library do
   library "udibo-http_error"
   library "json"
   library "uri"
+  library "ipaddr"
+  library "socket"
   library "openssl"
   library "securerandom"
   check "udibo-*/lib"
