@@ -1,0 +1,259 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Udibo.OAuth2.Testing;
+using Xunit;
+
+namespace Udibo.OAuth2.Tests;
+
+public sealed class TokenEndpointAdapter
+{
+    private sealed record Client(string Id) : IClient
+    {
+        public IReadOnlySet<GrantType> Grants { get; init; } = new HashSet<GrantType> { GrantType.ClientCredentials };
+    }
+    private interface IAccount : IUser { }
+    private static readonly Uri Target = new("https://example.org/token");
+    private const string Grant = "grant_type=client_credentials";
+    private static HttpRequestMessage Post(string text = Grant)
+    {
+        var message = new HttpRequestMessage(HttpMethod.Post, Target) { Content = new StringContent(text, Encoding.UTF8, "application/x-www-form-urlencoded") };
+        message.Headers.TryAddWithoutValidation("Authorization", new BasicAuth("app", new("secret")).Encode().Expose());
+        return message;
+    }
+    private static AuthorizationServices<Client, IAccount> Services(TimeProvider clock)
+    {
+        var accounts = new MemoryUserService<IAccount>();
+        var clients = new MemoryClientService<Client, IAccount>(accounts);
+        clients.Register(new("app"), new("secret"));
+        return new() { Clients = clients, Tokens = new MemoryTokenStore<Client, IAccount>(clients, accounts, clock), Policy = new DefaultTokenPolicy<Client, IAccount>(clock), Generator = new OpaqueTokenGenerator<Client, IAccount>() };
+    }
+
+    [Fact]
+    public async Task LogoutMessagePrivacyAndCookieLines()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var count = 0;
+        var server = new AuthorizationServer<Client, IAccount>(new()
+        {
+            Resolve = (_, _) => throw new InvalidOperationException(),
+            EndSessionAsync = (context, _) =>
+            {
+                count++;
+                Assert.DoesNotContain("sensitive", JsonSerializer.Serialize(context), StringComparison.Ordinal);
+                var result = new EndSessionResult
+                {
+                    Headers = [new("Set-Cookie", "a=sensitive"), new("Set-Cookie", "b=sensitive"), new("Location", "https://untrusted.example"), new("Cache-Control", "public")]
+                };
+                Assert.DoesNotContain("sensitive", JsonSerializer.Serialize(result), StringComparison.Ordinal);
+                return Task.FromResult(result);
+            }
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("https://id.example/end_session?logout_hint=sensitive"));
+        request.Headers.Add("Cookie", "sensitive");
+        using var reply = await server.HandleEndSessionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.NoContent, reply.StatusCode);
+        Assert.Equal(["a=sensitive", "b=sensitive"], reply.Headers.GetValues("Set-Cookie"));
+        Assert.True(reply.Headers.CacheControl!.NoStore);
+        Assert.Null(reply.Headers.Location);
+        request.Method = HttpMethod.Get;
+        request.RequestUri = new("https://id.example/end_session?id_token_hint=sensitive");
+        using var hint = await server.HandleEndSessionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.NoContent, hint.StatusCode);
+        request.Method = HttpMethod.Delete;
+        using var refused = await server.HandleEndSessionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, refused.StatusCode);
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
+    public async Task ResolutionIsSingleAndKeepsContentReadableAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var services = Services(clock);
+        int calls = 0;
+        async Task<AuthorizationServices<Client, IAccount>> ResolveAsync(HttpRequestMessage message, CancellationToken token)
+        {
+            calls++;
+            Assert.Equal(ct, token);
+            Assert.Equal(Grant, await message.Content!.ReadAsStringAsync(token).ConfigureAwait(true));
+            if (calls > 1) throw new OAuth2Exception(ErrorCode.AccessDenied);
+            return services;
+        }
+        Assert.Throws<ArgumentException>(() => new AuthorizationServer<Client, IAccount>(new() { Services = services, Resolve = ResolveAsync }));
+        Assert.Throws<ArgumentException>(() => new AuthorizationServer<Client, IAccount>(new() { Services = services, MaxBodyBytes = 0 }));
+        var server = new AuthorizationServer<Client, IAccount>(new() { Resolve = ResolveAsync, ClientCredentials = new(), Clock = clock, MaxBodyBytes = 60 });
+        using var tooLarge = Post(new string('a', 61));
+        using var largeResponse = await server.HandleTokenRequestAsync(tooLarge, ct);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, largeResponse.StatusCode);
+        using var duplicate = Post(Grant + "&scope=a&scope=b");
+        using var invalid = await server.HandleTokenRequestAsync(duplicate, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal(0, calls);
+        using var request = Post();
+        using var response = await server.HandleTokenRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, calls);
+        var json = JsonElement.Parse(await response.Content.ReadAsStringAsync(ct));
+        Assert.NotNull(await services.Tokens.GetTokenAsync(json.GetProperty("access_token").GetString()!, ct));
+        using var unknown = Post();
+        using var denied = await server.HandleTokenRequestAsync(unknown, ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task StaticOptionsAndHeaderHandlingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var services = Services(clock);
+        var server = new AuthorizationServer<Client, IAccount>(new() { Services = services, ClientCredentials = new(), Clock = clock, ScopesSupported = Scope.Parse("read") });
+        using var request = Post(Grant + "&scope=read");
+        using var response = await server.HandleTokenRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        request.Headers.Authorization = new("Basic", "wrong");
+        using var failure = await server.HandleTokenRequestAsync(request, ct);
+        Assert.Equal("Basic realm=\"Service\"", failure.Headers.WwwAuthenticate.ToString());
+        using var disabled = Post();
+        using var unsupported = await new AuthorizationServer<Client, IAccount>(new() { Services = services }).HandleTokenRequestAsync(disabled, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unsupported.StatusCode);
+    }
+
+    private sealed class FaultedBody : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => Task.FromException(new IOException("private"));
+        protected override bool TryComputeLength(out long length) { length = 0; return false; }
+    }
+    [Fact]
+    public async Task UnreadableBodyAndTokenLimitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var server = new AuthorizationServer<Client, IAccount>(new() { Services = Services(clock), ClientCredentials = new(), Clock = clock, Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, MaxAccessTokenBytes = 1 });
+        using var broken = new HttpRequestMessage(HttpMethod.Post, Target) { Content = new FaultedBody() };
+        using var wrongMedia = await server.HandleTokenRequestAsync(broken, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongMedia.StatusCode);
+        broken.Content.Headers.ContentType = new("application/x-www-form-urlencoded");
+        using var failed = await server.HandleTokenRequestAsync(broken, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, failed.StatusCode);
+        Assert.DoesNotContain("private", await failed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        using var request = Post();
+        using var response = await server.HandleTokenRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+    }
+
+    private sealed class BrokenStore(bool readThrows, bool revokeThrows) : ITokenStore<Client, IAccount>
+    {
+        private Token<Client, IAccount>? saved;
+        internal bool Cleanup;
+        public Task<Token<Client, IAccount>> SaveAsync(Token<Client, IAccount> token, CancellationToken cancellationToken = default)
+        {
+            saved = token;
+            return Task.FromResult(token);
+        }
+        public Task<Token<Client, IAccount>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default)
+        {
+            Assert.True(cancellationToken.CanBeCanceled);
+            if (readThrows) throw new IOException("read failure");
+            return Task.FromResult<Token<Client, IAccount>?>(new(saved!.AccessToken, saved.Client) { Scope = saved.Scope, AccessTokenExpiresAt = saved.AccessTokenExpiresAt, Confirmation = saved.Confirmation });
+        }
+        public Task<bool> RevokeAsync(string value, TokenTypeHint tokenType, CancellationToken cancellationToken = default)
+        {
+            Cleanup = cancellationToken.CanBeCanceled && saved!.AccessToken.MatchesPresented(value);
+            return revokeThrows ? throw new OAuth2Exception(ErrorCode.InvalidClient) : Task.FromResult(true);
+        }
+        public Task<RefreshToken<Client, IAccount>?> GetRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<RefreshToken<Client, IAccount>?> GetRevokedRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<RefreshToken<Client, IAccount>> SaveRefreshTokenAsync(RefreshToken<Client, IAccount> token, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RevokeFamilyAsync(string familyId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RevokeByUserAsync(string userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task BrokenDriverCleanupIsBoundedAsync(bool readThrows, bool revokeThrows)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var original = Services(clock);
+        var store = new BrokenStore(readThrows, revokeThrows);
+        var server = new AuthorizationServer<Client, IAccount>(new()
+        {
+            Services = new()
+            {
+                Clients = original.Clients,
+                Policy = original.Policy,
+                Tokens = store,
+                Generator = original.Generator,
+                AcceptResourceAsync = (_, _, resource, _, _, _) => Task.FromResult(resource == "https://api.example")
+            },
+            Clock = clock,
+            ClientCredentials = new(),
+            Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
+        });
+        using var request = Post(Grant + "&resource=https://api.example");
+        using var response = await server.HandleTokenRequestAsync(request, ct);
+        Assert.True(store.Cleanup);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+    }
+
+    private sealed record Person(string Id, string Username) : IAccount;
+    private sealed class ThrowingLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => throw new IOException("broken sink");
+    }
+    [Fact]
+    public async Task CommittedNotificationAndLoggingFailuresAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var people = new MemoryUserService<IAccount>();
+        var person = new Person("u", "alice");
+        people.Register(person, person.Username, new("password"));
+        var clients = new MemoryClientService<Client, IAccount>(people);
+        var client = new Client("app");
+        clients.Register(client, new("secret"));
+        var store = new MemoryTokenStore<Client, IAccount>(clients, people, clock);
+        RefreshToken<Client, IAccount> Pair(string id) => new(new(new("access" + id), client, person) { Actor = new("a", "b") }, new("refresh" + id)) { FamilyId = "family", FamilyCreatedAt = clock.GetUtcNow() };
+        var first = await store.SaveRefreshTokenAsync(Pair("1"), ct);
+        RotatedOutRevocationEvent<Client, IAccount>? seen = null;
+        bool unsafeNumber = false;
+        var server = new AuthorizationServer<Client, IAccount>(new()
+        {
+            Clock = clock,
+            Logger = new ThrowingLogger(),
+            Services = new()
+            {
+                Clients = clients,
+                Tokens = store,
+                Policy = new DefaultTokenPolicy<Client, IAccount>(clock),
+                Generator = new OpaqueTokenGenerator<Client, IAccount>(),
+                OnRotatedOutRevocationAsync = (evt, _) => { seen = evt; throw new IOException("observer"); },
+                IntrospectionClaimsAsync = (_, _) => Task.FromResult(new System.Text.Json.Nodes.JsonObject { ["counter"] = unsafeNumber ? long.MaxValue : 1, ["cnf"] = "forbidden" })
+            }
+        });
+        using var request = Post("token=refresh1&token_type_hint=refresh_token");
+        using var active = await server.HandleIntrospectionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.OK, active.StatusCode);
+        var fields = JsonElement.Parse(await active.Content.ReadAsStringAsync(ct));
+        Assert.Equal(1, fields.GetProperty("counter").GetInt32());
+        Assert.False(fields.TryGetProperty("cnf", out _));
+        unsafeNumber = true;
+        using var invalid = await server.HandleIntrospectionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.InternalServerError, invalid.StatusCode);
+        Assert.NotNull(await store.RotateAsync(first, Pair("2"), ct));
+        using var revoked = await server.HandleRevocationRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        Assert.NotNull(seen);
+        Assert.True(seen.FamilyRevoked);
+        Assert.Equal(client.Id, seen.Client.Id);
+        Assert.Equal(person, Assert.IsType<Person>(seen.User));
+        Assert.Equal("family", seen.FamilyId);
+        Assert.Null(await store.GetRefreshTokenAsync("refresh2", ct));
+    }
+}

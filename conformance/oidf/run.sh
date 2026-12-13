@@ -2,7 +2,7 @@
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans,
 # and with pkce-optional the RP-Initiated Logout OP plan,
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
-#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java|python]
+#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java|python|ruby]
 # `default` runs idp.json as written; `pkce-optional` runs it with
 # "requirePKCE": false, checked against expected-failures-pkce-optional.json.
 # `typescript` (the default) runs the package's `idp dev`; `rust` runs the
@@ -12,6 +12,7 @@
 # java/cli/build/install/udibo-oauth2 (JAVA_CLI_DIR overrides it).
 # `python` installs the locked python/ package and its dependencies for
 # Linux into <work-dir>/python-site with uv, and runs `idp dev` from there.
+# Ruby stages local gems in the work directory and installs them offline.
 # Needs Docker with Compose, python3, openssl, git and a built provider.
 # Exits non-zero when a result differs from expected-failures.json or
 # expected-skips.json.
@@ -53,6 +54,10 @@ case "$LANGUAGE" in
   java)
     test -x "${JAVA_CLI_DIR:-$HERE/../../java/cli/build/install/udibo-oauth2}/bin/udibo-oauth2" ||
       { echo "Run ./gradlew :cli:installDist in java/ first" >&2; exit 2; } ;;
+  ruby)
+    export RUBY_SITE_DIR
+    RUBY_SITE_DIR="$(mktemp -d "$WORK/ruby-site.XXXXXXXX")"
+    (cd "$HERE/../../ruby" && bash scripts/oidf.sh "$RUBY_SITE_DIR") ;;
   python)
     command -v uv >/dev/null || { echo "Install uv first" >&2; exit 2; }
     export PYTHON_SITE_DIR="$WORK/python-site"

@@ -6,8 +6,17 @@ class ErrorTest < Minitest::Test
   Error = Udibo::OAuth2::Error
   FORMATS = %i[oauth2 problem_details].freeze
 
+  def test_catalog
+    SharedInputs.spec("errors").fetch("errors").each do |row|
+      error = Error.new(code: row.fetch("code"))
+
+      assert_equal row.fetch("status"), error.status
+      assert_equal row.fetch("default_description"), error.description
+    end
+  end
+
   def test_responses
-    JSON.parse(File.read("../conformance/vectors/error-responses.json")).fetch("cases").each do |row|
+    SharedInputs.vector("error-responses").fetch("cases").each do |row|
       error = Error.new(code: row.fetch("code"), message: row["message"], uri: row["error_uri"],
                         extensions: row.fetch("extensions", {}))
       FORMATS.each do |format|

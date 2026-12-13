@@ -243,6 +243,22 @@ TypeScript, `IntrospectionTokenReader`'s opt-in `cacheTtlMs` trades some of
 that prompt revocation for fewer introspection calls: an API reuses an active
 answer for up to five minutes.
 
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+# Rehearse rotation with disposable keys. Publish only the public members.
+previous = Udibo::OAuth2::SigningKey.generate(algorithm: "RS256")
+current = Udibo::OAuth2::SigningKey.generate(algorithm: "ES256")
+jwks = { "keys" => [current, previous].map(&:public_jwk) }
+raise unless jwks.fetch("keys").map { |key| key.fetch("kid") }.uniq.size == 2
+```
+
+For production, load persistent keys from protected storage. Verify that
+all consumers support the new algorithm before changing the issuer default.
+Ruby signing with ML-DSA requires support from the OpenSSL provider.
+
 ## Which verifiers handle ML-DSA
 
 Checked on 4 December 2026:
@@ -252,7 +268,7 @@ Checked on 4 December 2026:
   in Rust. The TypeScript `DirectClient`, and the BFFs built on it, verify
   ML-DSA ID tokens when `idTokenAlgorithms` names the level, on Node.js 24.7 or
   later; so does the Go `DirectClient` (`IDTokenAlgorithms`) on Go 1.27 or
-  later. The Rust, Java and Python clients verify ES256 and RS256 ID tokens
+  later. The Rust, Java, Python and Ruby clients verify ES256 and RS256 ID tokens
   only.
 - **[jose](https://github.com/panva/jose) for JavaScript.** Version 6.2.19
   verifies this package's ML-DSA tokens against its JWKS, and this package
