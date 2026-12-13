@@ -33,6 +33,8 @@ final readonly class ServerServices
     public TokenPolicyInterface $policy;
     /** @var array<string,ExtensionGrantInterface<TClient,TUser>> Extension grants by exact wire name. */
     public array $extensions;
+    /** @var null|(\Closure(string):bool) Wildcard redirects are disabled without a suffix checker. */
+    public ?\Closure $isPublicSuffix;
 
     /**
      * Enable only the grant slots the application serves.
@@ -53,6 +55,7 @@ final readonly class ServerServices
      * @param array<string,string> $endpoints Public URL overrides indexed by Endpoint value.
      * @param list<string>|null $resources RFC 8707 audience allowlist.
      * @param list<ExtensionGrantInterface<TClient,TUser>> $extensions
+     * @param null|callable(string):bool $isPublicSuffix Enable wildcard redirects with a trusted suffix checker.
      * @param (\Closure(TClient,Token<TClient,TUser>):bool)|null $canIntrospect
      * @param (\Closure(Token<TClient,TUser>):\stdClass)|null $introspectionClaims
      */
@@ -104,7 +107,9 @@ final readonly class ServerServices
         array $promptValuesSupported = ['none','login','consent'],
         array $acrValuesSupported = [],
         ?array $claimsSupported = null,
+        ?callable $isPublicSuffix = null,
     ) {
+        $this->isPublicSuffix = $isPublicSuffix === null ? null : $isPublicSuffix(...);
         ClientHttp::endpoint($issuer);
         if ($verificationUri !== null) {
             ClientHttp::endpoint($verificationUri);

@@ -256,7 +256,7 @@ final readonly class Exchange
             throw new OAuth2Error(ErrorCode::UnauthorizedClient);
         }
         $redirect = $fields['redirect_uri'] ?? (count($registration->redirectUris) === 1 ? $registration->redirectUris[0] : '');
-        if ($redirect === '' || RedirectUri::match($registration->redirectUris, $redirect) === null) {
+        if ($redirect === '' || RedirectUri::match($registration->redirectUris, $redirect, $s->isPublicSuffix) === null) {
             throw new OAuth2Error(ErrorCode::UnauthorizedClient, 'redirect_uri not authorized');
         }
         $reply = ['iss' => $s->issuer];

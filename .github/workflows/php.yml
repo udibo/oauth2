@@ -74,6 +74,7 @@ jobs:
           vendor/bin/composer-require-checker check --config-file composer-require-checker.json
           vendor/bin/composer-unused
           node scripts/export-map.ts --check
+          node scripts/public-suffix.ts
           (cd ../typescript && pnpm install --frozen-lockfile)
           node scripts/jws-interop.ts
           php scripts/errors.php

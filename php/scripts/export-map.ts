@@ -6,6 +6,9 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  isRedirectUriPattern: "RedirectUri::isPattern", checkRedirectUriPattern: "RedirectUri::checkPattern",
+  RedirectUriPatternRule: "RedirectUriPatternRule", RedirectUriPatternViolation: "RedirectUriPatternViolation",
+  isPublicSuffix: "PublicSuffixList::__invoke", publicSuffixListInfo: "PublicSuffixList",
   DEFAULT_MAX_RETURN_TO_LENGTH: "ReturnTo::DEFAULT_MAX_LENGTH",
   safeReturnTo: "ReturnTo::safe", SafeReturnToOptions: "ReturnTo::safe",
   loginContinuation: "ReturnTo::loginContinuation", LoginContinuationOptions: "ReturnTo::loginContinuation",

@@ -27,3 +27,12 @@ Require a fresh session or explicit consent when the request calls for
 it. Add [account login](add-login.md) before enabling browser sign-in.
 
 Run the [store contracts](testing.md) before deploying custom storage.
+
+## Preview callbacks
+
+Prefer exact callback registrations. When a preview deployment needs a
+wildcard, create a PublicSuffixList and check the proposed URL with
+RedirectUri::checkPattern before saving it. Reject any violation. Supply
+the same list as the isPublicSuffix argument to ServerServices. The
+server otherwise ignores wildcard registrations. Restrict preview hosts
+to a parent domain you control and keep the registered path fixed.

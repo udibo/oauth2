@@ -77,12 +77,12 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server` | `DpopProof` | `Resource\DpopVerifier::verify` |
 | `@udibo/oauth2/server` | `DpopProofTarget` | `Resource\DpopVerifier::verify` |
 | `@udibo/oauth2/server` | `DpopReplayStore` | `Store\DpopReplayStoreInterface` |
-| `@udibo/oauth2/server` | `checkRedirectUriPattern` | Pending |
-| `@udibo/oauth2/server` | `isRedirectUriPattern` | Pending |
+| `@udibo/oauth2/server` | `checkRedirectUriPattern` | `RedirectUri::checkPattern` |
+| `@udibo/oauth2/server` | `isRedirectUriPattern` | `RedirectUri::isPattern` |
 | `@udibo/oauth2/server` | `matchRedirectUri` | `RedirectUri::match` |
 | `@udibo/oauth2/server` | `IsPublicSuffix` | Pass a callable(string): bool to RedirectUri::match. |
-| `@udibo/oauth2/server` | `RedirectUriPatternRule` | Pending |
-| `@udibo/oauth2/server` | `RedirectUriPatternViolation` | Pending |
+| `@udibo/oauth2/server` | `RedirectUriPatternRule` | `RedirectUriPatternRule` |
+| `@udibo/oauth2/server` | `RedirectUriPatternViolation` | `RedirectUriPatternViolation` |
 | `@udibo/oauth2/server/authorization` | `EndSessionContext` | `Server\ServerServices::endSession` |
 | `@udibo/oauth2/server/authorization` | `EndSessionResult` | `Server\ServerServices::endSession` |
 | `@udibo/oauth2/server/authorization` | `EndSessionFn` | `Server\ServerServices::endSession` |
@@ -223,12 +223,12 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `parseBasicAuth` | `BasicAuth::parse` |
 | `@udibo/oauth2/server/authorization` | `tryParseBasicAuth` | `BasicAuth::parse` |
 | `@udibo/oauth2/server/authorization` | `BasicAuth` | `BasicAuth` |
-| `@udibo/oauth2/server/authorization` | `checkRedirectUriPattern` | Pending |
-| `@udibo/oauth2/server/authorization` | `isRedirectUriPattern` | Pending |
+| `@udibo/oauth2/server/authorization` | `checkRedirectUriPattern` | `RedirectUri::checkPattern` |
+| `@udibo/oauth2/server/authorization` | `isRedirectUriPattern` | `RedirectUri::isPattern` |
 | `@udibo/oauth2/server/authorization` | `matchRedirectUri` | `RedirectUri::match` |
 | `@udibo/oauth2/server/authorization` | `IsPublicSuffix` | Pass a callable(string): bool to RedirectUri::match. |
-| `@udibo/oauth2/server/authorization` | `RedirectUriPatternRule` | Pending |
-| `@udibo/oauth2/server/authorization` | `RedirectUriPatternViolation` | Pending |
+| `@udibo/oauth2/server/authorization` | `RedirectUriPatternRule` | `RedirectUriPatternRule` |
+| `@udibo/oauth2/server/authorization` | `RedirectUriPatternViolation` | `RedirectUriPatternViolation` |
 | `@udibo/oauth2/server/resource` | `BEARER_TOKEN` | Use the Bearer and DPoP scheme strings on PSR-7 requests. |
 | `@udibo/oauth2/server/resource` | `DPOP_TOKEN` | Use the Bearer and DPoP scheme strings on PSR-7 requests. |
 | `@udibo/oauth2/server/resource` | `ResourceServerServices` | `Resource\ResourceContext` |
@@ -244,8 +244,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/resource` | `JwksTokenReader` | `Resource\JwksTokenReader` |
 | `@udibo/oauth2/server/resource` | `JwksTokenReaderOptions` | `Resource\JwksTokenReader::__construct` |
 | `@udibo/oauth2/server/resource` | `JwtAccessTokenClaims` | `Resource\TokenProjection` |
-| `@udibo/oauth2/server/public-suffix` | `isPublicSuffix` | Pending |
-| `@udibo/oauth2/server/public-suffix` | `publicSuffixListInfo` | Pending |
+| `@udibo/oauth2/server/public-suffix` | `isPublicSuffix` | `PublicSuffixList::__invoke` |
+| `@udibo/oauth2/server/public-suffix` | `publicSuffixListInfo` | `PublicSuffixList` |
 | `@udibo/oauth2/client` | `BaseLoginOptions` | `Client\DirectClient::login` |
 | `@udibo/oauth2/client` | `BaseOptions` | `Client\ClientHttp::__construct` |
 | `@udibo/oauth2/client` | `LoginRedirect` | `Client\LoginRedirect` |

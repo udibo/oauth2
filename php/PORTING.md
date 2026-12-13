@@ -500,3 +500,15 @@ and validation. The metadata test evaluates the full condition matrix in
 - SealKey::unsealJson decodes JSON in object mode, preserving empty objects
   and numeric property names. Serialize explicit stored forms before
   sealing. A Secret in a JSON value serializes to its redaction placeholder.
+
+## Wildcard registrations
+
+- Rule 17. Leave wildcard matching disabled by default. Applications can
+  supply a PublicSuffixList instance or a callable that returns a boolean.
+  ServerServices converts it to a closure once. A positive or non-boolean
+  result for the parent or its probe child rules out the registration.
+- The list is an immutable, application-owned copy of the same ICANN and
+  private rules as TypeScript. Regenerate the packaged JSON with
+  `node scripts/public-suffix.ts --write` after refreshing the TypeScript
+  snapshot. The drift gate checks all rules and their source metadata.
+  The registration diagnostic reports the rule without echoing a URL.
