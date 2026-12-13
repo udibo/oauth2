@@ -11,6 +11,11 @@ public sealed class SignInHooks
     private sealed record User(string Id) : IUser;
     private sealed class Dependencies : IIdentityUserStore<User>, ILegacyCredentialStore, IAccountLockout, IRateLimiter, ILogger
     {
+        public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string?> EmailOfAsync(User user, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task MarkEmailVerifiedAsync(string userId, string? email = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task SetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> ResetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         internal PasswordCredential? Stored;
         public Task<Secret?> GetLegacyCredentialAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult<Secret?>(new Secret("import"));
         public Task<bool> UpgradeCredentialAsync(string userId, Secret expected, PasswordCredential replacement, CancellationToken cancellationToken = default) => Task.FromResult(false);
