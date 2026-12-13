@@ -6,6 +6,19 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  AuthorizationServer: "Server\\AuthorizationServer", AuthorizationServerOptions: "Server\\AuthorizationServer::__construct",
+  AuthorizationServerConstructor: "Server\\AuthorizationServer::__construct", AuthorizationServerServices: "Server\\ServerServices",
+  AuthorizationServerGrants: "Server\\ServerServices::grants", EndpointKey: "Server\\Endpoint", ENDPOINT_PATHS: "Server\\Endpoint",
+  ENDPOINT_METHODS: "Server\\Endpoint::methods", ResolvedEndpoints: "Server\\ServerServices::endpoints",
+  AuthenticationOutcome: "Server\\AuthenticationOutcome", AuthenticateUserFn: "Server\\AuthorizationCodeGrant::user",
+  HandleConsentFn: "Server\\AuthorizationCodeGrant::approve", EndSessionFn: "Server\\ServerServices::endSession",
+  AuthorizationCodeGrant: "Server\\AuthorizationCodeGrant", AuthorizationCodeGrantOptions: "Server\\AuthorizationCodeGrant::__construct",
+  RefreshTokenGrant: "Server\\RefreshTokenGrant", RefreshTokenGrantOptions: "Server\\RefreshTokenGrant::__construct",
+  TokenExchangeGrant: "Server\\TokenExchangeGrant", TokenExchangeGrantOptions: "Server\\TokenExchangeGrant::__construct",
+  DeviceAuthorizationGrant: "Server\\ServerServices::devices", ClientCredentialsGrant: "Server\\ServerServices::clientCredentials",
+  PasswordGrant: "Server\\ServerServices::legacyPassword", jwtTokenGenerator: "Server\\JwtTokenGenerator",
+  JwtTokenGeneratorOptions: "Server\\JwtTokenGenerator::__construct", DpopNonceOptions: "Server\\DpopNonceInterface",
+  parseBasicAuth: "BasicAuth::parse",
   ResourceServerContext: "Resource\\ResourceContext", ResourceServer: "Resource\\ResourceServer", ResourceServerOptions: "Resource\\ResourceServer::__construct",
   AuthenticatedContext: "Resource\\AuthenticatedContext", CombinedTokenReader: "Resource\\CombinedTokenReader",
   CombinedTokenReaderOptions: "Resource\\CombinedTokenReader::__construct", JwksTokenReader: "Resource\\JwksTokenReader",

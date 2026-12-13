@@ -17,13 +17,13 @@ foreach (['../spec/*.yaml', '../conformance/vectors/*.json'] as $pattern) {
         } else {
             json_decode(file_get_contents($path), flags: JSON_THROW_ON_ERROR);
         }
-        if (!in_array($file, $active, true) && !in_array($file, ['scope.yaml', 'expiry.yaml'], true)) {
+        if (!in_array($file, $active, true) && !in_array($file, ['scope.yaml', 'expiry.yaml', 'endpoints.yaml', 'exchange.yaml'], true)) {
             $pending[] = $file;
         }
     }
 }
 $document = "# Vector and specification coverage\n\nRegenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.\n\n## Replayed\n\n";
-foreach ([...$active, 'scope.yaml', 'expiry.yaml'] as $file) {
+foreach ([...$active, 'scope.yaml', 'expiry.yaml', 'endpoints.yaml', 'exchange.yaml'] as $file) {
     $document .= "- `$file`\n";
 }
 $document .= "\n## Pending or partially covered under [#688](https://github.com/udibo/oauth2/issues/688)\n\n";

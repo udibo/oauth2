@@ -11,6 +11,7 @@ use Udibo\OAuth2\Testing\ManualClock;
 require_once __DIR__ . '/IdentityHarness.php';
 require_once __DIR__ . '/ClientHarness.php';
 require_once __DIR__ . '/ResourceHarness.php';
+require_once __DIR__ . '/ServerHarness.php';
 
 /** Test-only seed and clock handler. Each SQLite request has a fresh instance. */
 final class Harness implements RequestHandlerInterface
@@ -18,7 +19,7 @@ final class Harness implements RequestHandlerInterface
     private ?IdentityHarness $identity = null;
     private ?stdClass $state = null;
 
-    public function __construct(private readonly ?PDO $store = null)
+    public function __construct(private readonly ?PDO $store = null, private readonly ?ServerHarness $server = null)
     {
         $store?->exec('CREATE TABLE IF NOT EXISTS harness (id INTEGER PRIMARY KEY, state TEXT NOT NULL)');
     }
@@ -47,6 +48,9 @@ final class Harness implements RequestHandlerInterface
     private function dispatch(ServerRequestInterface $request): ResponseInterface
     {
         $path = $request->getUri()->getPath();
+        if ($this->server !== null && isset($this->state->seed) && (!str_starts_with($path, '/__conformance/') || $path === '/__conformance/device')) {
+            return $this->server->handle($request, $this->state);
+        }
         if ($this->state !== null && $path === '/__resource') {
             return ResourceHarness::serve($request, $this->state);
         }
@@ -91,7 +95,7 @@ final class Harness implements RequestHandlerInterface
             }
             if ($path === '/__conformance/reset') {
                 $unsupported = array_diff(array_keys((array) $input), ['$comment', 'issuer', 'clock', 'random', 'signing_keys', 'clients', 'users', 'scopes', 'login', 'options']);
-                if ($unsupported !== [] || (property_exists($input, 'options') && (!$input->options instanceof stdClass || (array) $input->options !== []))) {
+                if ($unsupported !== [] || ($this->server === null && property_exists($input, 'options') && (!$input->options instanceof stdClass || (array) $input->options !== []))) {
                     throw new InvalidArgumentException('Unsupported seed field or option');
                 }
                 $random = $input->random ?? 'system';
@@ -102,6 +106,7 @@ final class Harness implements RequestHandlerInterface
                 if (!is_int($now)) {
                     throw new InvalidArgumentException('Invalid clock');
                 }
+                $this->server?->reset($input);
                 $this->state = (object) ['seed' => $input, 'now' => $now, 'counter' => 0, 'remaining' => ''];
                 return self::json(204);
             }

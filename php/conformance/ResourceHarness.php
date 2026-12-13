@@ -25,6 +25,6 @@ final class ResourceHarness implements RequestHandlerInterface
     {
         $token = $request->getAttribute(AuthenticatedContext::class)->token;
         $claims = ['client_id' => $token->client->registration()->id,'sub' => $token->user?->id(),'scope' => $token->scope];
-        return new Response(200, ['Content-Type' => 'application/json'], json_encode(array_filter($claims, static fn($field) => $field !== null), JSON_THROW_ON_ERROR));
+        return new Response(200, ['Content-Type' => 'application/json'], json_encode($claims, JSON_THROW_ON_ERROR));
     }
 }

@@ -278,3 +278,18 @@ TypeScript and runner dependencies. Both directions use the server
 language's expected-failures ledger. This keeps PHP server issues from
 masking regressions in the PHP client against the TypeScript server.
 Each mode produces a JUnit file named for each server.
+
+## Authorization server
+
+| Decision | Reason |
+| --- | --- |
+| Use named grant arguments on ServerServices and check their store capabilities at construction (rule 6). | A configured code or device grant must share an atomic commit with token storage. Password authentication requires an explicit legacy service. |
+| Accept either fixed services or a request resolver (rule 16). | PSR-15 handlers share immutable configuration while each request resolves its own transaction and application models once. Use endpoint values as keys in the endpoints map. The dispatcher, discovery and proof checks use the same URLs. |
+| Return AuthenticationOutcome to indicate active authentication for the current request. | A restored session can supply AuthenticationContext but cannot satisfy a forced sign-in. The application controls interaction and consent. |
+| Prepare claims and signing before spending a credential (rule 8). | Equivalent hydrated records reuse the prepared response. A changed identity, scope, actor or authentication event requires fresh claims. Read only the outer exception and isolate notification failures from the result. |
+| Snapshot the may_act constraint as JSON in token storage. | Preserve absent, null and object values across memory and PDO handles without persisting an arbitrary claims object or an access credential (rule 14). |
+| Use PSR-17 for every response. | Applications can use any PSR-7 message implementation. The development SQLite router sets the status after headers because PHP changes it on WWW-Authenticate. |
+
+Run the server example with PHP assertions enabled. It uses in-memory adapters
+and a manual clock. Use a real PSR-20 clock and persistent stores in production.
+The shared exchange matrix drives store outcome tests for both code grants.

@@ -55,14 +55,20 @@ final readonly class ResourceServer implements MiddlewareInterface
         try {
             $context = $this->authenticate($request);
         } catch (\Throwable $failure) {
-            $error = OAuth2Error::atBoundary($failure);
-            if ($error->status >= 500) {
-                $this->logger?->error('OAuth resource authentication failed', ['cause' => $failure::class]);
-            }
-            $response = $this->problemDetails ? $error->toResponse($this->responses, $this->streams) : $error->toOAuthResponse($this->responses, $this->streams);
-            return in_array($error->status, [401,403], true) ? $response->withHeader('WWW-Authenticate', $this->challenge($error)) : $response;
+            return $this->refuse($failure);
         }
         return $handler->handle($request->withAttribute(AuthenticatedContext::class, $context));
+    }
+
+    /** Render a refusal at a protected endpoint, including the registered challenge. */
+    public function refuse(\Throwable $failure): ResponseInterface
+    {
+        $error = OAuth2Error::atBoundary($failure);
+        if ($error->status >= 500) {
+            $this->logger?->error('OAuth resource authentication failed', ['cause' => $failure::class]);
+        }
+        $response = $this->problemDetails ? $error->toResponse($this->responses, $this->streams) : $error->toOAuthResponse($this->responses, $this->streams);
+        return in_array($error->status, [401,403], true) ? $response->withHeader('WWW-Authenticate', $this->challenge($error)) : $response;
     }
 
     /** @return AuthenticatedContext<TClient,TUser> Verified context or an OAuth2Error on refusal. */
