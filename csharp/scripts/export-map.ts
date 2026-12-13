@@ -46,6 +46,8 @@ members.set("createSignInLinkBinding","Identity.SignInLinkBinding.Create");
 members.set("verifySignInLinkBinding","Identity.SignInLinkBinding.Verify");
 for(const method of ["buildResetUrl","buildUnlockUrl","buildSignInUrl","buildVerificationUrl"])members.set(method,"Identity.DeliveryMessage.BuildUrl");
 members.set("buildTokenUrl","Identity.DeliveryMessage.BuildTokenUrl");
+for(const type of ["CodeDeliveryMessage","OtpRecord","RequestedOtp","MemoryOtpStore","EmailOtpService","VerifyOtpResult"]) mapped.set(type,"Identity."+type);
+mapped.set("OtpStore","Identity.IOtpStore");
 mapped.set("SessionSummary","Identity.SessionSummary");
 for(const type of ["TokenPurpose","CreatedToken","TokenFlowRecord","TokenFlowService","MemoryTokenFlowStore","TokenStatus"])mapped.set(type,"Identity."+type);
 mapped.set("TokenFlowStore","Identity.ITokenFlowStore");

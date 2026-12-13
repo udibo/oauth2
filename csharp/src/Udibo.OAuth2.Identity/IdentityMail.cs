@@ -166,7 +166,7 @@ public sealed partial class IdentityService<TUser>
     private async Task MailLimitAsync(string key, string flow, string email, string? user, CancellationToken ct)
     {
         var purpose = flow switch { "password_reset" => TokenPurpose.PasswordReset, "email_verification" => TokenPurpose.EmailVerification, "account_unlock" => TokenPurpose.AccountUnlock, _ => TokenPurpose.SignIn };
-        var limiter = options.MailLimiters.GetValueOrDefault(purpose) ?? mailLimiter;
+        var limiter = (flow == "signin_code" ? options.SignInCodeLimiter : options.MailLimiters.GetValueOrDefault(purpose)) ?? mailLimiter;
         RateLimitResult check;
         try { check = await limiter.CheckAsync(key, ct).ConfigureAwait(false) ?? throw new InvalidOperationException(); }
         catch (IdentityException) { throw; }
@@ -188,14 +188,17 @@ public sealed partial class IdentityService<TUser>
     public Task RequestSignInLinkAsync(string email, string? binding = null, TimeSpan? lifetime = null, CancellationToken cancellationToken = default)
         => RequestPrivateAsync(email, TokenPurpose.SignIn, lifetime ?? Mail.SignInLinkLifetime, binding, cancellationToken);
 
-    private async Task RequestPrivateAsync(string input, TokenPurpose purpose, TimeSpan lifetime, string? binding, CancellationToken ct)
+    private async Task RequestPrivateAsync(string input, TokenPurpose purpose, TimeSpan lifetime, string? binding, CancellationToken ct, bool code = false)
     {
-        _ = Mail;
-        ArgumentOutOfRangeException.ThrowIfLessThan(lifetime, TimeSpan.FromMilliseconds(1));
+        if (!code)
+        {
+            _ = Mail;
+            ArgumentOutOfRangeException.ThrowIfLessThan(lifetime, TimeSpan.FromMilliseconds(1));
+        }
         var email = Identifiers.Classify(input).Value;
         bool reset = purpose == TokenPurpose.PasswordReset;
-        string flow = reset ? "password_reset" : "signin_link";
-        await MailLimitAsync((reset ? "pwreset:" : "pwless:") + Identifiers.FoldEmail(email), flow, email, null, ct).ConfigureAwait(false);
+        string flow = code ? "signin_code" : reset ? "password_reset" : "signin_link";
+        await MailLimitAsync(code ? EmailOtpService.RateKey(purpose, email) : (reset ? "pwreset:" : "pwless:") + Identifiers.FoldEmail(email), flow, email, null, ct).ConfigureAwait(false);
         var start = Stopwatch.GetTimestamp();
         var user = await options.Users.FindByEmailAsync(email, ct).ConfigureAwait(false);
         try
@@ -203,6 +206,7 @@ public sealed partial class IdentityService<TUser>
             string? to = user == null ? null : await options.Users.EmailOfAsync(user, ct).ConfigureAwait(false);
             if (to == null || Identifiers.Classify(to).Value.Length == 0)
                 await EmitAsync(new(flow + ".requested") { Email = email }, ct).ConfigureAwait(false);
+            else if (code) await IssueCodeAsync(user!.Id, to, email, ct).ConfigureAwait(false);
             else await IssueAsync(purpose, flow, user!.Id, to, email, lifetime, binding, ct).ConfigureAwait(false);
         }
         catch (IdentityException) { throw; }
@@ -326,6 +330,11 @@ public sealed partial class IdentityService<TUser>
             ct = CancellationToken.None;
             try { await Mail.Tokens.InvalidateAsync(TokenPurpose.SignIn, id, ct).ConfigureAwait(false); }
             catch (Exception) when (!ct.IsCancellationRequested) { Report("sign-in link invalidation"); }
+            if (options.Codes != null && result.Email != null)
+            {
+                try { await options.Codes.InvalidateAsync(result.Email, TokenPurpose.SignIn, ct).ConfigureAwait(false); }
+                catch (Exception) { Report("sign-in code invalidation"); }
+            }
             reason = "session_revocation_failed";
             if (options.Sessions != null) revoked += await options.Sessions.RevokeAllByUserAsync(id, ct).ConfigureAwait(false);
             reason = "lockout_reset_failed";

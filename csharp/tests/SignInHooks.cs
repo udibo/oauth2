@@ -197,4 +197,19 @@ public sealed class SignInHooks
         Assert.NotNull(sent?.Url);
         Assert.Equal("/verify-email", new Uri(sent.Url.Expose()).AbsolutePath);
     }
+
+    [Fact]
+    public async Task StandaloneCodeLimiterCannotDoubleChargeSignIn()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var limiter = new DefaultRateLimiter(new MemoryRateLimitStore(), clock, limit: 1);
+        var otp = new EmailOtpService(new MemoryOtpStore(), clock, limiter: limiter);
+        var options = new IdentityServiceOptions<User> { Users = new Dependencies(), Codes = otp, SendCodeAsync = (_, _) => Task.CompletedTask };
+        Assert.Throws<ArgumentException>(() => new IdentityService<User>(options));
+        Task<RequestedOtp> RequestAsync() => otp.RequestAsync("test@example.org", TokenPurpose.SignIn, (_, _, _) => Task.CompletedTask, ct);
+        await RequestAsync();
+        var error = await Assert.ThrowsAsync<IdentityException>(RequestAsync);
+        Assert.Equal(IdentityErrorCode.RateLimited, error.Code);
+    }
 }
