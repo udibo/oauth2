@@ -704,3 +704,53 @@ Udibo.OAuth2.IssuerDiscovery
 Udibo.OAuth2.IssuerDiscovery.DiscoverAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DiscoveryCacheEntry!>!
 Udibo.OAuth2.IssuerDiscovery.GetEndpointsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationServerEndpoints!>!
 Udibo.OAuth2.IssuerDiscovery.IssuerDiscovery(System.Uri! issuer, System.Net.Http.HttpClient? trustedHttpClient = null, Udibo.OAuth2.IDiscoveryCache? cache = null, System.TimeProvider? clock = null, System.TimeSpan? timeout = null, bool allowInsecureEndpoints = false) -> void
+Udibo.OAuth2.AuthorizationRedirect
+Udibo.OAuth2.AuthorizationRedirect.State.get -> string!
+Udibo.OAuth2.AuthorizationRedirect.Url.get -> System.Uri!
+Udibo.OAuth2.DirectClient
+Udibo.OAuth2.DirectClient.DirectClient(Udibo.OAuth2.DirectClientOptions! options) -> void
+Udibo.OAuth2.DirectClient.LoginAsync(Udibo.OAuth2.LoginOptions? login = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationRedirect!>!
+Udibo.OAuth2.DirectClientOptions
+Udibo.OAuth2.DirectClientOptions.AllowInsecureEndpoints.get -> bool
+Udibo.OAuth2.DirectClientOptions.AllowInsecureEndpoints.init -> void
+Udibo.OAuth2.DirectClientOptions.AuthRequestStorage.get -> Udibo.OAuth2.IAuthRequestStorage?
+Udibo.OAuth2.DirectClientOptions.AuthRequestStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.AuthenticationMethod.get -> Udibo.OAuth2.ClientAuthenticationMethod?
+Udibo.OAuth2.DirectClientOptions.AuthenticationMethod.init -> void
+Udibo.OAuth2.DirectClientOptions.ClientId.get -> string!
+Udibo.OAuth2.DirectClientOptions.ClientId.init -> void
+Udibo.OAuth2.DirectClientOptions.ClientSecret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DirectClientOptions.ClientSecret.init -> void
+Udibo.OAuth2.DirectClientOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.DirectClientOptions.Clock.init -> void
+Udibo.OAuth2.DirectClientOptions.DirectClientOptions() -> void
+Udibo.OAuth2.DirectClientOptions.DiscoveryCache.get -> Udibo.OAuth2.IDiscoveryCache?
+Udibo.OAuth2.DirectClientOptions.DiscoveryCache.init -> void
+Udibo.OAuth2.DirectClientOptions.Endpoints.get -> Udibo.OAuth2.AuthorizationServerEndpoints?
+Udibo.OAuth2.DirectClientOptions.Endpoints.init -> void
+Udibo.OAuth2.DirectClientOptions.Issuer.get -> System.Uri!
+Udibo.OAuth2.DirectClientOptions.Issuer.init -> void
+Udibo.OAuth2.DirectClientOptions.ProofKey.get -> Udibo.OAuth2.DpopKey?
+Udibo.OAuth2.DirectClientOptions.ProofKey.init -> void
+Udibo.OAuth2.DirectClientOptions.RedirectUri.get -> System.Uri?
+Udibo.OAuth2.DirectClientOptions.RedirectUri.init -> void
+Udibo.OAuth2.DirectClientOptions.RefreshTokenStorage.get -> Udibo.OAuth2.IRefreshTokenStorage?
+Udibo.OAuth2.DirectClientOptions.RefreshTokenStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.DirectClientOptions.Scope.init -> void
+Udibo.OAuth2.DirectClientOptions.Timeout.get -> System.TimeSpan
+Udibo.OAuth2.DirectClientOptions.Timeout.init -> void
+Udibo.OAuth2.DirectClientOptions.TokenStorage.get -> Udibo.OAuth2.ITokenStorage?
+Udibo.OAuth2.DirectClientOptions.TokenStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.TrustedHttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.DirectClientOptions.TrustedHttpClient.init -> void
+Udibo.OAuth2.LoginOptions
+Udibo.OAuth2.LoginOptions.ExtraParameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Udibo.OAuth2.LoginOptions.ExtraParameters.init -> void
+Udibo.OAuth2.LoginOptions.LoginOptions() -> void
+Udibo.OAuth2.LoginOptions.ReturnTo.get -> string?
+Udibo.OAuth2.LoginOptions.ReturnTo.init -> void
+Udibo.OAuth2.LoginOptions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.LoginOptions.Scope.init -> void
+Udibo.OAuth2.DirectClientOptions.SessionBinding.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DirectClientOptions.SessionBinding.init -> void
