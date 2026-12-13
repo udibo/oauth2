@@ -35,6 +35,16 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with:
           global-json-file: csharp/global.json
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
+      - run: pnpm install --frozen-lockfile
+        working-directory: typescript
       - id: commit
         run: |
           git fetch origin main
@@ -46,13 +56,16 @@ jobs:
           tag=$(python3 scripts/release.py)
           if [[ -z "$tag" ]]; then exit 0; fi
           python3 scripts/release-test.py
-          dotnet restore --locked-mode
+          baseline=$(git tag --merged HEAD --list 'csharp/v*' --sort=-version:refname | sed -nE 's|^csharp/v([0-9]+\.[0-9]+\.[0-9]+)$|\1|p' | sed -n '1p')
+          dotnet restore --locked-mode -p:PackageValidationBaselineVersion="$baseline"
           python3 scripts/release-age.py
           python3 scripts/licenses.py
           dotnet test --no-restore -c Release
+          dotnet pack --no-restore -c Release -p:PackageValidationBaselineVersion="$baseline" -o artifacts
+          python3 scripts/package-audit.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add Directory.Build.props CHANGELOG.md skills/udibo-oauth2-csharp/SKILL.md
+          git add Directory.Build.props CHANGELOG.md skills/udibo-oauth2-csharp/SKILL.md '*/packages.lock.json'
           if ! git diff --cached --quiet; then git commit -m "chore(release): $tag [skip ci]"; fi
           git tag "$tag"
           git push --atomic origin HEAD:main "refs/tags/$tag"
@@ -78,6 +91,7 @@ jobs:
       - run: |
           dotnet restore --locked-mode
           dotnet pack --no-restore -c Release -p:ContinuousIntegrationBuild=true -o artifacts
+          python3 scripts/package-audit.py
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841
         id: login
         with:
@@ -92,4 +106,4 @@ jobs:
             dotnet nuget push "$file" --source https://api.nuget.org/v3/index.json --api-key "$API_KEY" --skip-duplicate
           done
           awk -v h="## $version" '/^## / {show=($0==h); next} show' CHANGELOG.md > artifacts/notes.md
-          gh release create "$TAG" --verify-tag --notes-file artifacts/notes.md
+          gh release create "$TAG" artifacts/csharp.cdx.json --verify-tag --notes-file artifacts/notes.md
