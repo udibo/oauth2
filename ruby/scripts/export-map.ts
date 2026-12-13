@@ -308,6 +308,9 @@ identity("generateAppleClientSecret", "AppleClientSecret#generate", "Wrapped ass
 identity("ExternalAuthErrorCode", "ExternalError#code", "Error code");
 identity("isExternalAuthError", "ExternalError", "Use is_a?");
 identity("ExternalAuthFlowOptions OidcProviderOptions GoogleProviderOptions GithubProviderOptions AppleProviderOptions DiscordProviderOptions OAuth2ProviderOptions OAuth2ProfileMapper AzpPolicy", "ExternalAuthFlow.new", "Provider configuration");
+identity("storedExternalAuthTransient StoredExternalAuthTransient", "ExternalAuthFlow#stored_transient", "Plain JSON for encrypted storage");
+identity("restoreExternalAuthTransient", "ExternalAuthFlow#restore_transient", "Validate and wrap the stored attempt");
+identity("DEFAULT_MAX_TRANSIENT_AGE_MS", "ExternalAuthFlow::DEFAULT_MAX_TRANSIENT_AGE_MS", "Pending attempt lifetime");
 identity("ExternalAuthStartInput ExternalAuthStartResult ExternalAuthTransient", "ExternalAuthFlow#start", "Keywords and pending sign-in");
 identity("ExternalAuthFinishInput ExternalProfile", "ExternalAuthFlow#finish", "Keywords and profile");
 identity("buildOtpauthUri OtpauthUriOptions", "Totp#provision", "Provisioning URI");

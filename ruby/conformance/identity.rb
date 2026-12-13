@@ -250,7 +250,7 @@ class IdentityHarness < ServerHarness
         pairs.size == 1 ? pairs.first.last : pairs.map(&:last)
       end
       handle = SecureRandom.hex(16)
-      @attempts[handle] = result[:transient]
+      @attempts[handle] = @external.restore_transient(@external.stored_transient(result[:transient]))
       { url: { origin: uri.origin, path: uri.path, query: query }, transient: handle }
     when "external.finish"
       @external.finish(params: args["params"], transient: @attempts.fetch(args["transient"]))

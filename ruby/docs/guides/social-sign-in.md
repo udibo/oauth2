@@ -16,6 +16,11 @@ raise unless URI.parse(attempt.fetch(:url).expose).host == "github.com"
 raise unless attempt.fetch(:transient).is_a?(Udibo::OAuth2::Secret)
 ```
 
+For storage across requests, use `flow.stored_transient` only inside an
+encrypted, authenticated session adapter. The returned hash contains the
+plaintext PKCE verifier when one is used. Preserve its string keys. Use
+`flow.restore_transient` on the decrypted record before finishing sign-in.
+
 Send the URL in a redirect response. At the callback, atomically take
 the stored record and call `flow.finish(params: params, transient: record)`.
 Preserve repeated callback parameters until validation. A failed exchange
