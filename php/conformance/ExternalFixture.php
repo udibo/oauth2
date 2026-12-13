@@ -90,6 +90,9 @@ final class ExternalFixture implements NetworkGuardInterface
         $c = $this->config;
         $factory = new Psr17Factory();
         $http = new ClientHttp($this, $factory, $factory);
+        if ($c->provider === 'apple') {
+            return new \Udibo\OAuth2\Identity\AppleProvider($c->client_id, $http, $this->clock, $c->team_id, $c->key_id, new Secret($c->private_key), scopes: $c->scopes ?? ['name','email'], jwksCache: $this->keys);
+        }
         $secret = new Secret($c->client_secret ?? '');
         if (in_array($c->provider, ['google','oidc'], true)) {
             $options = ['discoveryCache' => $this->discovery,'jwksCache' => $this->keys,'azp' => AzpPolicy::from($c->azp ?? 'conditional')];
