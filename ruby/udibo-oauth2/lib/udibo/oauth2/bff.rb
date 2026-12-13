@@ -228,7 +228,7 @@ module Udibo
         session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now)
         id = save(session, old_id)
         redirect(@origin + OAuth2.safe_return_to(record["returnTo"], @default, max_length: @max_return_to_length),
-                 [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, 1_209_600)])
+                 [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, @sessions.max_age)])
       rescue Error => e
         return invalid unless e.upstream? && e.code == "invalid_grant"
 
@@ -238,29 +238,23 @@ module Udibo
       end
 
       def save(session, old_id)
-        if @cookies
-          data = session.client.stored.merge("createdAt" => (session.created.to_r * 1000).floor,
-                                             "user" => session.user, "sid" => session.sid).compact
-          return @cookies.seal_session(data)
-        end
+        row = session.client.snapshot.merge(created_at: session.created, user: session.user, sid: session.sid)
+        return @cookies.seal_session(SessionRecord.stored(row)) if @cookies
+
         @sessions.destroy(Secret.new(old_id)) if old_id && !old_id.empty?
-        @sessions.create(session.client.snapshot.merge(created_at: session.created,
-                                                       user: session.user, sid: session.sid)).expose
+        @sessions.create(row).expose
       end
 
       def lookup(id)
         return if id.to_s.empty?
 
-        if @cookies
-          data = @cookies.session(id)
-          return unless data
-
-          client = new_client.restore(data)
-          return Session.new(client, data["user"], data["sub"], data["sid"],
-                             Time.at(Rational(data.fetch("createdAt"), 1000)))
-        end
-        row = @sessions.read(Secret.new(id.to_s))
-        return unless row
+        row = if @cookies
+                data = @cookies.session(id)
+                data && SessionRecord.restore(data)
+              else
+                @sessions.read(Secret.new(id.to_s))
+              end
+        return unless row && (!row[:iss] || row[:iss] == @issuer)
 
         Session.new(new_client.resume(row), row[:user], row[:sub], row[:sid], row.fetch(:created_at))
       end
@@ -372,7 +366,7 @@ module Udibo
             end
           end
         end
-        headers << cookie("session", save(session, id), 1_209_600) if @cookies
+        headers << cookie("session", save(session, id), @sessions.max_age) if @cookies
         Response.new(status: reply.status, headers: headers, body: reply.body)
       rescue Error => e
         raise unless e.upstream? && e.code == "invalid_grant"

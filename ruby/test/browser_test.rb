@@ -72,7 +72,9 @@ class BrowserTest < Minitest::Test
     store = cookies(data)
     { "sealed" => "session", "sealed_minimal" => "minimal" }.each do |key, expected|
       data.fetch(key).each_value do |value|
-        assert_equal data.fetch(expected), store.session(value)
+        row = OAuth::SessionRecord.restore(store.session(value))
+
+        assert_equal data.fetch(expected), OAuth::SessionRecord.stored(row)
       end
     end
   end

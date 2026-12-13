@@ -270,7 +270,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `ExchangeResult` | `Udibo::OAuth2::DirectClient::exchange_result` (RBS record with wrapped credentials) |
 | `@udibo/oauth2/client` | `IntrospectionResult` | `Udibo::OAuth2::DirectClient#introspect` (String-keyed response) |
 | `@udibo/oauth2/client` | `LoginOptions` | `Udibo::OAuth2::DirectClient#authorize` (Keywords and redirect URL) |
-| `@udibo/oauth2/client` | `LogoutTokenSubject` | Pending |
+| `@udibo/oauth2/client` | `LogoutTokenSubject` | `Udibo::OAuth2::SessionRecord.matches_logout?` (OP session and subject selectors) |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | `Udibo::OAuth2::DirectClient#poll_device_token` (Interval, deadline and delay block) |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | `Udibo::OAuth2::PrivateNetworkRefusedError` |
 | `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
@@ -573,21 +573,21 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | `Udibo::OAuth2::Bff::DEFAULT_PROXY_FORWARD_HEADERS` (Default inbound header allowlist) |
 | `@udibo/oauth2/hono/bff` | `HonoBffProxyOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutStore` | `Udibo::OAuth2::MemorySessionStore#logout` (Subject and session selectors) |
-| `@udibo/oauth2/hono/bff` | `BoundedSessionStore` | Pending |
-| `@udibo/oauth2/hono/bff` | `DEFAULT_SESSION_MAX_AGE_MS` | Pending |
+| `@udibo/oauth2/hono/bff` | `BoundedSessionStore` | `Udibo::OAuth2::MemorySessionStore#max_age` (Seconds) |
+| `@udibo/oauth2/hono/bff` | `DEFAULT_SESSION_MAX_AGE_MS` | `Udibo::OAuth2::DEFAULT_SESSION_MAX_AGE_MS` (Default browser session lifetime) |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStore` | Pending |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStoreOptions` | Pending |
-| `@udibo/oauth2/hono/bff` | `matchesLogout` | Pending |
+| `@udibo/oauth2/hono/bff` | `matchesLogout` | `Udibo::OAuth2::SessionRecord.matches_logout?` (OP session and subject selectors) |
 | `@udibo/oauth2/hono/bff` | `MemorySessionStore` | `Udibo::OAuth2::MemorySessionStore` |
 | `@udibo/oauth2/hono/bff` | `MemorySessionStoreOptions` | `Udibo::OAuth2::MemorySessionStore.new` (Keywords) |
 | `@udibo/oauth2/hono/bff` | `RefreshLease` | `Udibo::OAuth2::MemorySessionStore::Lease` |
 | `@udibo/oauth2/hono/bff` | `RefreshLockStore` | `Udibo::OAuth2::MemorySessionStore#with_refresh_lock` (Lease block) |
-| `@udibo/oauth2/hono/bff` | `restoreSessionData` | Pending |
+| `@udibo/oauth2/hono/bff` | `restoreSessionData` | `Udibo::OAuth2::SessionRecord.restore` (Rewrap session credentials) |
 | `@udibo/oauth2/hono/bff` | `SessionData` | `Udibo::OAuth2::MemorySessionStore#create` (Storage protocol and session record) |
 | `@udibo/oauth2/hono/bff` | `SessionStore` | `Udibo::OAuth2::MemorySessionStore#create` (Storage protocol and session record) |
 | `@udibo/oauth2/hono/bff` | `sessionStoreMaxAgeMs` | Pending |
-| `@udibo/oauth2/hono/bff` | `StoredSessionData` | Pending |
-| `@udibo/oauth2/hono/bff` | `storedSessionData` | Pending |
+| `@udibo/oauth2/hono/bff` | `StoredSessionData` | `Udibo::OAuth2::SessionRecord.stored` (Plaintext storage boundary) |
+| `@udibo/oauth2/hono/bff` | `storedSessionData` | `Udibo::OAuth2::SessionRecord.stored` (Plaintext storage boundary) |
 | `@udibo/oauth2/hono/bff` | `supportsBackchannelLogout` | Pending |
 | `@udibo/oauth2/hono/bff/testing` | `CreateTestSessionOptions` | Pending |
 | `@udibo/oauth2/hono/bff/testing` | `createTestSession` | Pending |

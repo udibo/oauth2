@@ -20,17 +20,6 @@ module Udibo
         @verified || {}
       end
 
-      def restore(data)
-        values = data.fetch("tokens")
-        @expires_at = Time.at(Rational(values["accessTokenExpiresAt"], 1000)) if values["accessTokenExpiresAt"]
-        @subject = data["sub"]
-        @tokens = { "access_token" => Secret.new(values.fetch("accessToken")), "token_type" => values.fetch("tokenType"),
-                    "refresh_token" => data["refreshToken"] && Secret.new(data["refreshToken"]),
-                    "id_token" => values["idToken"] && Secret.new(values["idToken"]),
-                    "scope" => values["scope"] }.compact.freeze
-        self
-      end
-
       def resume(row, &persist)
         @tokens = row.fetch(:tokens)
         @expires_at = row[:expires_at]
@@ -40,15 +29,7 @@ module Udibo
       end
 
       def snapshot
-        { tokens: tokens, expires_at: @expires_at, sub: @subject }
-      end
-
-      def stored
-        { "tokens" => { "accessToken" => tokens.fetch("access_token").expose,
-                        "tokenType" => tokens.fetch("token_type"), "scope" => tokens["scope"],
-                        "accessTokenExpiresAt" => @expires_at && (@expires_at.to_r * 1000).floor,
-                        "idToken" => tokens["id_token"]&.expose }.compact,
-          "refreshToken" => tokens["refresh_token"]&.expose, "sub" => @subject, "updatedAt" => milliseconds }.compact
+        { tokens: tokens, expires_at: @expires_at, sub: @subject, iss: @issuer, updated_at: @clock.now }
       end
 
       def remaining

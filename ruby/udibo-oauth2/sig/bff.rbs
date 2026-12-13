@@ -27,11 +27,9 @@ module Udibo::OAuth2
     @verified: parameters?
     def begin_login: (String?, String) -> [String, String, parameters]
     def complete: (String, String, parameters) -> parameters
-    def restore: (parameters) -> self
     @persist: (^(untyped) -> untyped)?
     def resume: (session_row) ?{ (untyped) -> untyped } -> self
     def snapshot: () -> session_row
-    def stored: () -> parameters
     def remaining: () -> Integer?
     def proxy: (Request, String, headers, Integer) -> Response
     def sign_out: (String, bool) -> String

@@ -169,7 +169,8 @@ module Udibo
         record = decode(@sessions, value)
         return unless record && current?(record["issuedAt"], 1_209_600)
 
-        data = record.fetch("data").slice("tokens", "refreshToken", "user", "sid", "createdAt", "updatedAt", "sub").compact
+        data = record.fetch("data").slice("tokens", "refreshToken", "user", "sid", "createdAt", "updatedAt", "sub",
+                                          "iss").compact
         data["tokens"] =
           data.fetch("tokens").slice("accessToken", "tokenType", "accessTokenExpiresAt", "scope", "idToken").compact
         data
