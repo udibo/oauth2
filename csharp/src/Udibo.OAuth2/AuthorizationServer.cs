@@ -26,6 +26,12 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public required ITokenPolicy<TClient, TUser> Policy { get; init; }
     /// <summary>Creates credentials independently of persistence.</summary>
     public required ITokenGenerator<TClient, TUser> Generator { get; init; }
+    /// <summary>Code service paired with the token store's atomic code exchange.</summary>
+    public IAuthorizationCodeService<TClient, TUser>? Codes { get; init; }
+    /// <summary>Builds an optional ID token before a grant commits. Failures leave the credential claimable.</summary>
+    public Func<Token<TClient, TUser>, CancellationToken, Task<Secret?>>? PrepareIdTokenAsync { get; init; }
+    /// <summary>Reports a successful replay revocation using a SHA-256 code digest and the authenticated registration.</summary>
+    public Func<string, TClient, CancellationToken, Task>? OnCodeReuseAsync { get; init; }
     /// <summary>Scope vocabulary for this context. Null inherits the server setting.</summary>
     public Scope? ScopesSupported { get; init; }
 
@@ -41,12 +47,14 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public Uri? TokenEndpoint { get; init; }
     /// <summary>Checks one RFC 8707 target for grants accepting resource indicators. Null disables the extension.</summary>
     public ResourcePolicy<TClient, TUser>? AcceptResourceAsync { get; init; }
-    internal void Validate(bool proof)
+    internal void Validate(bool proof, bool code)
     {
         ArgumentNullException.ThrowIfNull(Clients);
         ArgumentNullException.ThrowIfNull(Tokens);
         ArgumentNullException.ThrowIfNull(Policy);
         ArgumentNullException.ThrowIfNull(Generator);
+        if (code && (Codes == null || Tokens is not IAuthorizationCodeTokenStore<TClient, TUser>))
+            throw new ArgumentException("The authorization code grant requires Codes and an atomic IAuthorizationCodeTokenStore.");
         if (Issuer != null && (!EndpointHttp.Safe(Issuer, false) || Issuer.Query.Length != 0)) throw new ArgumentException("Invalid issuer address.");
         if (proof && (TokenEndpoint == null || !EndpointHttp.Safe(TokenEndpoint, false))) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
     }
@@ -86,30 +94,47 @@ public sealed class ClientCredentialsGrant
         var token = new Token<TClient, TUser>(credential, client, user) { Scope = scope, AccessTokenExpiresAt = expires, Resource = resource, Confirmation = binding };
         cancellationToken.ThrowIfCancellationRequested();
         var saved = await services.Tokens.SaveAsync(token, cancellationToken).ConfigureAwait(false);
-        await VerifySavedAsync(services.Tokens, token, saved, options, cancellationToken).ConfigureAwait(false);
+        await VerifySavedAsync(services.Tokens, new IssuedToken<TClient, TUser>.Access(token), new IssuedToken<TClient, TUser>.Access(saved), options, cancellationToken).ConfigureAwait(false);
         return new IssuedToken<TClient, TUser>.Access(saved);
     }
 
     private static readonly Action<ILogger, string, Exception?> CleanupFailed = LoggerMessage.Define<string>(LogLevel.Error, new EventId(2, "CleanupFailure"), "Token cleanup failed with {ErrorType}");
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Cleanup cannot replace the original failure.")]
-    internal static async Task VerifySavedAsync<TClient, TUser>(ITokenStore<TClient, TUser> store, Token<TClient, TUser> expected, Token<TClient, TUser> saved, AuthorizationServerOptions<TClient, TUser> options, CancellationToken cancellationToken)
+    internal static async Task VerifySavedAsync<TClient, TUser>(ITokenStore<TClient, TUser> store, IssuedToken<TClient, TUser> issued, IssuedToken<TClient, TUser> committed, AuthorizationServerOptions<TClient, TUser> options, CancellationToken cancellationToken)
         where TClient : class, IClient where TUser : class, IUser
     {
-        bool Preserved(Token<TClient, TUser>? actual) => actual != null && actual.Resource == expected.Resource && actual.Confirmation == expected.Confirmation &&
+        var expected = issued.Token;
+        var saved = committed.Token;
+        var refresh = (issued as IssuedToken<TClient, TUser>.WithRefresh)?.Refresh;
+        bool Preserved(Token<TClient, TUser>? actual, bool access = true) => actual != null &&
+            actual.Resource == expected.Resource && actual.Confirmation == expected.Confirmation && actual.Actor == expected.Actor &&
             actual.Client.Id == expected.Client.Id && actual.User?.Id == expected.User?.Id && actual.Scope == expected.Scope &&
+            actual.AuthenticationContext == expected.AuthenticationContext &&
             actual.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() == expected.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() &&
-            expected.AccessToken.Matches(actual.AccessToken);
+            (!access || expected.AccessToken.Matches(actual.AccessToken));
+        bool SamePair(RefreshToken<TClient, TUser>? actual) => refresh == null ? actual == null :
+            actual != null && refresh.Credential.Matches(actual.Credential) && refresh.FamilyId == actual.FamilyId &&
+            refresh.FamilyCreatedAt?.ToUnixTimeMilliseconds() == actual.FamilyCreatedAt?.ToUnixTimeMilliseconds() &&
+            refresh.RefreshTokenExpiresAt?.ToUnixTimeMilliseconds() == actual.RefreshTokenExpiresAt?.ToUnixTimeMilliseconds() && Preserved(actual.Token, false);
         var value = expected.AccessToken.Expose();
+        bool gone = false;
         try
         {
-            if (!Preserved(saved)) throw new OAuth2Exception(ErrorCode.ServerError);
-            if (expected.Confirmation != null || expected.Resource != null)
+            if (!Preserved(saved) || !SamePair((committed as IssuedToken<TClient, TUser>.WithRefresh)?.Refresh)) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (expected.Confirmation != null || expected.Resource != null || expected.Actor != null)
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5), options.Clock);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
                 var stored = await store.GetTokenAsync(value, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
+                gone = stored == null;
                 if (!Preserved(stored)) throw new OAuth2Exception(ErrorCode.ServerError);
+                if (refresh != null)
+                {
+                    var pair = await store.GetRefreshTokenAsync(refresh.Credential.Expose(), linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
+                    gone = pair == null;
+                    if (!SamePair(pair)) throw new OAuth2Exception(ErrorCode.ServerError);
+                }
             }
         }
         catch (Exception failure)
@@ -124,6 +149,7 @@ public sealed class ClientCredentialsGrant
                 options.Report(CleanupFailed, cleanup);
             }
             cancellationToken.ThrowIfCancellationRequested();
+            if (gone && (expected.Resource != null || expected.Actor != null)) throw new OAuth2Exception(ErrorCode.InvalidGrant, new() { Message = "grant was revoked" });
             throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = failure });
         }
     }
@@ -136,6 +162,8 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public AuthorizationServices<TClient, TUser>? Services { get; init; }
     /// <summary>Resolve exactly once per endpoint request. Throw an OAuth2Exception for an unknown context.</summary>
     public Func<HttpRequestMessage, CancellationToken, Task<AuthorizationServices<TClient, TUser>>>? Resolve { get; init; }
+    /// <summary>Enables authorization and single-use code exchange when supplied.</summary>
+    public AuthorizationCodeGrant? AuthorizationCode { get; init; }
     /// <summary>Enables the client_credentials grant when supplied.</summary>
     public ClientCredentialsGrant? ClientCredentials { get; init; }
     /// <summary>Issuer vocabulary. Null leaves scope checks to the policy. DefaultTokenPolicy grants every requested scope.</summary>
@@ -176,7 +204,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         ArgumentNullException.ThrowIfNull(options.Clock);
         if (options.MaxBodyBytes < 1 || options.MaxAccessTokenBytes < 1 || options.Realm == null || options.Realm.Any(c => c is < ' ' or > '~'))
             throw new ArgumentException("Invalid endpoint limits or realm.", nameof(options));
-        options.Services?.Validate(options.ProofVerifier != null);
+        options.Services?.Validate(options.ProofVerifier != null, options.AuthorizationCode != null);
         realm = options.Realm.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         this.options = options;
     }
@@ -185,7 +213,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
     {
         if (options.Services != null) return options.Services;
         var services = await options.Resolve!(request, cancellationToken).ConfigureAwait(false);
-        services.Validate(options.ProofVerifier != null);
+        services.Validate(options.ProofVerifier != null, options.AuthorizationCode != null);
         return services;
     }
 
@@ -249,13 +277,14 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         return NoStore(response);
     }
 
-    private HttpResponseMessage TokenResponse(IssuedToken<TClient, TUser> issued)
+    private HttpResponseMessage TokenResponse(IssuedToken<TClient, TUser> issued, Secret? idToken = null)
     {
         var token = issued.Token;
         var body = new JsonObject { ["token_type"] = token.Confirmation == null ? "Bearer" : "DPoP", ["access_token"] = token.AccessToken.Expose() };
         if (token.AccessTokenExpiresAt is { } expiry) body["expires_in"] = (long)Math.Floor((expiry.ToUnixTimeMilliseconds() - options.Clock.GetUtcNow().ToUnixTimeMilliseconds()) / 1000d + 0.5);
         if (token.Scope is { Tokens.Count: > 0 }) body["scope"] = token.Scope.ToString();
         if (issued is IssuedToken<TClient, TUser>.WithRefresh pair) body["refresh_token"] = pair.Refresh.Credential.Expose();
+        if (idToken is not null) body["id_token"] = idToken.Expose();
         var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body.ToJsonString())) };
         response.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json;charset=UTF-8");
         return NoStore(response);
@@ -272,11 +301,20 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             var form = await ReadFormAsync(request, cancellationToken).ConfigureAwait(false);
             var type = Single(form, "grant_type");
             if (type == "client_credentials" && options.ClientCredentials != null) Single(form, "scope");
+            bool codeGrant = type == "authorization_code" && options.AuthorizationCode != null;
+            if (codeGrant)
+            {
+                Single(form, "code");
+                Single(form, "code_verifier");
+                Single(form, "redirect_uri");
+            }
             var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
             if (type == null) throw Invalid("grant_type parameter required");
-            if (type != "client_credentials" || options.ClientCredentials == null) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
-            var client = (await ClientCredentials.Extract(request, form).AuthenticateAsync(services.Clients, cancellationToken: cancellationToken).ConfigureAwait(false)).Client;
-            if (!client.Grants.Contains(GrantType.ClientCredentials)) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = "client is not authorized to use the client_credentials grant type" });
+            if (!codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
+            var credentials = ClientCredentials.Extract(request, form);
+            var caller = await credentials.AuthenticateAsync(services.Clients, !codeGrant, cancellationToken).ConfigureAwait(false);
+            var client = caller.Client;
+            if (!client.Grants.Contains(GrantType.Parse(type))) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = $"client is not authorized to use the {type} grant type" });
             Scope? scope;
             try { scope = Single(form, "scope") is { Length: > 0 } text ? Scope.Parse(text) : null; }
             catch (FormatException) { throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "invalid scope" }); }
@@ -290,6 +328,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
                 else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.InvalidDPoPProof, new() { Message = "DPoP proof required" });
             }
             else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (codeGrant) return await ExchangeCodeAsync(services, caller, form, binding, cancellationToken).ConfigureAwait(false);
             var issued = await ClientCredentialsGrant.IssueAsync(services, client, scope, form, binding, options, cancellationToken).ConfigureAwait(false);
             return TokenResponse(issued);
         }
