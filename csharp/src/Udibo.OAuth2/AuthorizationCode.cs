@@ -111,3 +111,32 @@ public interface IAuthorizationCodeService<TClient, TUser> where TClient : class
     /// <summary>Claims a code. Returns true only for the caller that removed it.</summary>
     Task<bool> RevokeAsync(string code, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Reusable generation and lifetime defaults for application-owned authorization code stores.</summary>
+public sealed class AuthorizationCodeDefaults
+{
+    private readonly TimeProvider clock;
+    private readonly TimeSpan lifetime;
+
+    /// <summary>Use the supplied time provider and a ten-minute default lifetime.</summary>
+    public AuthorizationCodeDefaults(TimeProvider? clock = null, TimeSpan? lifetime = null)
+    {
+        this.clock = clock ?? TimeProvider.System;
+        this.lifetime = lifetime ?? TimeSpan.FromSeconds(ProtocolDefaults.AuthorizationCodeLifetime);
+        if (this.lifetime < TimeSpan.FromMilliseconds(1)) throw new ArgumentOutOfRangeException(nameof(lifetime));
+    }
+
+    /// <summary>Generate a fresh 256-bit opaque authorization code.</summary>
+    public static Task<Secret> GenerateCodeAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Secret.RandomToken());
+    }
+
+    /// <summary>Calculate expiry at the time of issuance.</summary>
+    public Task<DateTimeOffset> ExpiresAtAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(clock.GetUtcNow() + lifetime);
+    }
+}

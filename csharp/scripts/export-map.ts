@@ -581,6 +581,13 @@ members.set("capAtFamilyExpiry", "Grants.CapAtFamilyExpiry");
 members.set("generateToken", "Grants.GenerateTokenAsync");
 members.set("saveIssuedToken", "Grants.SaveIssuedTokenAsync");
 members.set("grantServiceRequirements", "ExtensionGrant<TClient, TUser>.ValidateServices");
+for (const name of ["AuthorizationCodeServiceDefaults", "AuthorizationCodeServiceDefaultsOptions", "authorizationCodeServiceDefaults"])
+  mapped.set(name, "AuthorizationCodeDefaults");
+mapped.set("IdentifierLookups", "Identity.IdentifierResolver<TUser>");
+members.set("createIdentifierResolver", "Identity.IdentifierResolver<TUser>.ResolveAsync");
+members.set("CreateTokenOptions", "Identity.TokenFlowService.CreateAsync");
+members.set("ReplaceCredentialBinding", "Identity.ILegacyCredentialStore.UpgradeCredentialAsync");
+members.set("JwtAccessTokenClaims", "AccessTokenMapping<TClient, TUser>.GetClientAsync");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

@@ -139,3 +139,5 @@ govern this port. The table includes platform divergences.
 | ClientTokenSizes.Check encodes the JOSE header and claims and adds the exact signature length | Every supported algorithm uses a fixed signature size for a given key. Registration checks can predict compact byte counts without issuing usable tokens. |
 | Secret.RandomToken accepts 1 to 65,536 random bytes and returns Secret | Empty credentials are unusable. The upper bound matches the Web Crypto limit and the default of 32 bytes matches the reference. |
 | Grants.CapAtFamilyExpiry bounds each expiry before the generator signs a token | Token records are immutable. Supplying the ceiling in AccessTokenRequest.ExpiresAt keeps both stored expiries and signed claims consistent. |
+| AuthorizationCodeDefaults issues 256-bit random base64url codes | The wire contract treats codes as opaque. This preserves the existing C# memory store format and uses the same credential generator as PKCE. TypeScript uses random UUIDs. |
+| JwtAccessTokenClaims is the JsonElement passed to both AccessTokenMapping callbacks | A detached JSON object preserves extension claim names and supports source-generated consumers. |

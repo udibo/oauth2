@@ -463,7 +463,7 @@ public sealed class ProtocolCases
     }
 
     [Fact]
-    public void TextRules()
+    public async Task TextRules()
     {
         var vectors = JsonElement.Parse(Replay.Load("vectors", "text.json"));
         var rules = Rows("text.yaml", "rules").Children.Cast<YamlMappingNode>().ToDictionary(row => row["id"].ToString());
@@ -477,10 +477,19 @@ public sealed class ProtocolCases
             Assert.NotEmpty(cases);
             return cases;
         }
+        var resolver = new IdentifierResolver<string>
+        {
+            EmailAsync = (value, _) => Task.FromResult<string?>("Email:" + value),
+            PhoneAsync = (value, _) => Task.FromResult<string?>("Phone:" + value),
+            UsernameAsync = (value, _) => Task.FromResult<string?>("Username:" + value)
+        };
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Null(await new IdentifierResolver<string>().ResolveAsync("unconfigured", ct));
         foreach (var row in Group("identifier-kind"))
         {
             var result = Identifiers.Classify(row.GetProperty("input").GetString()!);
             Assert.Equal(row.GetProperty("value").GetString(), result.Value);
+            Assert.Equal(result.Kind + ":" + result.Value, await resolver.ResolveAsync(row.GetProperty("input").GetString()!, ct));
             Assert.Equal(Enum.Parse<IdentifierKind>(row.GetProperty("kind").GetString()!, ignoreCase: true), result.Kind);
         }
         foreach (var row in Group("email-fold"))

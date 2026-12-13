@@ -1768,3 +1768,7 @@ static Udibo.OAuth2.Grants.GenerateTokenAsync<TClient, TUser>(Udibo.OAuth2.IToke
 static Udibo.OAuth2.Grants.SaveIssuedTokenAsync<TClient, TUser>(Udibo.OAuth2.ITokenStore<TClient!, TUser!>! store, Udibo.OAuth2.IssuedToken<TClient!, TUser!>! issued, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.IssuedToken<TClient!, TUser!>!>!
 Udibo.OAuth2.GrantRequest<TClient, TUser>.Settings.get -> Udibo.OAuth2.GrantSettings!
 static Udibo.OAuth2.Grants.ParseScope(string? scope) -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthorizationCodeDefaults
+Udibo.OAuth2.AuthorizationCodeDefaults.AuthorizationCodeDefaults(System.TimeProvider? clock = null, System.TimeSpan? lifetime = null) -> void
+Udibo.OAuth2.AuthorizationCodeDefaults.ExpiresAtAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset>!
+static Udibo.OAuth2.AuthorizationCodeDefaults.GenerateCodeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!

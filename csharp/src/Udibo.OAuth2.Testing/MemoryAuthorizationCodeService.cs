@@ -1,4 +1,3 @@
-using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,8 +13,7 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
     private readonly ConcurrentDictionary<string, StoredAuthorizationCode> codes = new(StringComparer.Ordinal);
     private readonly IClientService<TClient, TUser> clients;
     private readonly IUserService<TUser> users;
-    private readonly TimeProvider clock;
-    private readonly TimeSpan lifetime;
+    private readonly AuthorizationCodeDefaults defaults;
     private static readonly UTF8Encoding Strict = new(false, true);
 
     /// <summary>Creates a store with a ten-minute lifetime by default.</summary>
@@ -25,16 +23,19 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
         ArgumentNullException.ThrowIfNull(users);
         this.clients = clients;
         this.users = users;
-        this.clock = clock ?? TimeProvider.System;
-        this.lifetime = lifetime ?? TimeSpan.FromSeconds(ProtocolDefaults.AuthorizationCodeLifetime);
-        if (this.lifetime < TimeSpan.FromMilliseconds(1)) throw new ArgumentOutOfRangeException(nameof(lifetime));
+        defaults = new(clock, lifetime);
     }
 
     /// <summary>Opens an independent service handle sharing the same registrations and atomic code store.</summary>
     public MemoryAuthorizationCodeService<TClient, TUser> OpenHandle() => new(this);
 
     private MemoryAuthorizationCodeService(MemoryAuthorizationCodeService<TClient, TUser> other)
-        : this(other.clients, other.users, other.clock, other.lifetime) => codes = other.codes;
+    {
+        clients = other.clients;
+        users = other.users;
+        defaults = other.defaults;
+        codes = other.codes;
+    }
 
     private static string Key(string code)
     {
@@ -45,17 +46,11 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
 
     /// <inheritdoc/>
     public Task<Secret> GenerateCodeAsync(TClient client, TUser user, Scope? scope = null, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(new Secret(Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32))));
-    }
+        => AuthorizationCodeDefaults.GenerateCodeAsync(cancellationToken);
 
     /// <inheritdoc/>
     public Task<DateTimeOffset> ExpiresAtAsync(TClient client, TUser user, Scope? scope = null, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(clock.GetUtcNow() + lifetime);
-    }
+        => defaults.ExpiresAtAsync(cancellationToken);
 
     /// <inheritdoc/>
     public Task<AuthorizationCode<TClient, TUser>> SaveAsync(AuthorizationCode<TClient, TUser> code, CancellationToken cancellationToken = default)
