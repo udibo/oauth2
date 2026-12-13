@@ -3,6 +3,9 @@ using System.Net;
 namespace Udibo.OAuth2;
 
 /// <summary>Receive signed logout tokens from the configured provider.</summary>
+/// <example><code>
+/// static int BodyLimit(BffBackchannelOptions options) =&gt; options.MaxBodyBytes;
+/// </code></example>
 public sealed record BffBackchannelOptions
 {
     /// <summary>Atomic spends shared by all replicas. Logout identifiers use a dedicated prefix.</summary>

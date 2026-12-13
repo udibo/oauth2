@@ -3,6 +3,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>Device sign-in instructions and private polling credentials.</summary>
+/// <example><code>
+/// static Uri Instructions(DeviceAuthorizationResponse device) =&gt; device.VerificationUri;
+/// </code></example>
 public sealed class DeviceAuthorizationResponse
 {
     internal DeviceAuthorizationResponse(JsonElement response, DateTimeOffset now, bool insecure)

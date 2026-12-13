@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>Refresh grant with atomic rotation and family-wide replay detection.</summary>
+/// <example><code>
+/// static bool Enabled(AuthorizationServerOptions&lt;IClient, IUser&gt; options) =&gt; options.RefreshToken is not null;
+/// </code></example>
 public sealed class RefreshTokenGrant
 {
     private readonly TimeSpan grace;
@@ -19,6 +22,9 @@ public sealed class RefreshTokenGrant
 /// <param name="Client">Registration that owned the credential.</param>
 /// <param name="User">User associated with the session.</param>
 /// <param name="FamilyRevoked">Whether any live member was revoked.</param>
+/// <example><code>
+/// static string Application(TokenReuseEvent&lt;IClient, IUser&gt; reuse) =&gt; reuse.Client.Id;
+/// </code></example>
 public sealed record TokenReuseEvent<TClient, TUser>(string FamilyId, TClient Client, TUser? User, bool FamilyRevoked)
     where TClient : class, IClient where TUser : class, IUser;
 

@@ -3,6 +3,9 @@ using System.Globalization;
 namespace Udibo.OAuth2;
 
 /// <summary>The registration rule violated by a wildcard redirect URI.</summary>
+/// <example><code>
+/// static bool InvalidSyntax(RedirectUriPatternViolation error) =&gt; error.Rule == RedirectUriPatternRule.Syntax;
+/// </code></example>
 public enum RedirectUriPatternRule
 {
     /// <summary>Malformed URL or host.</summary>
@@ -20,9 +23,15 @@ public enum RedirectUriPatternRule
 /// <summary>Reason for refusing a wildcard registration.</summary>
 /// <param name="Rule">Failed rule.</param>
 /// <param name="Message">How to correct the registration.</param>
+/// <example><code>
+/// static bool InvalidSyntax(RedirectUriPatternViolation error) =&gt; error.Rule == RedirectUriPatternRule.Syntax;
+/// </code></example>
 public sealed record RedirectUriPatternViolation(RedirectUriPatternRule Rule, string Message);
 
 /// <summary>Redirect URI matching for a client's registered callbacks.</summary>
+/// <example><code>
+/// static string AfterLogin(string? next) =&gt; RedirectUris.SafeReturnTo(next, "/notes");
+/// </code></example>
 public static class RedirectUris
 {
     private static readonly Uri ResolutionOrigin = new("https://app.invalid/");

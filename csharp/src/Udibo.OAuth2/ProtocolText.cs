@@ -3,6 +3,9 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>Wire text and numeric parameters shared by OAuth endpoints.</summary>
+/// <example><code>
+/// static long? Seconds(string value) =&gt; ProtocolText.ParseNonNegativeInteger(value);
+/// </code></example>
 public static class ProtocolText
 {
     /// <summary>Reads ASCII decimal digits in the nonnegative I-JSON integer range, returning null on failure.</summary>

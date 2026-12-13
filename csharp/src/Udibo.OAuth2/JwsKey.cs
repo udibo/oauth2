@@ -8,6 +8,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>A single algorithm-bound key for signing or verifying compact JWTs. Dispose after use.</summary>
+/// <example><code>
+/// static JwsKey VerificationKey(System.Text.Json.JsonElement key) =&gt; JwsKey.ImportPublic(key);
+/// </code></example>
 public sealed class JwsKey : IDisposable
 {
     private readonly IDisposable key;

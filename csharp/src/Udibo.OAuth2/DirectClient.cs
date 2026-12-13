@@ -6,6 +6,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>One relying party and one user session. Never share a session between users. Give each token and refresh store pair a single active DirectClient writer.</summary>
+/// <example><code>
+/// static DirectClient Configure(DirectClientOptions options) =&gt; new(options);
+/// </code></example>
 public sealed class DirectClientOptions
 {
     /// <summary>Maximum age of pending sign-in state. Defaults to ten minutes. An injected store may expire records earlier.
@@ -63,6 +66,10 @@ public sealed class DirectClientOptions
 }
 
 /// <summary>Parameters specific to one sign-in.</summary>
+/// <example><code>
+/// static Task&lt;AuthorizationRedirect&gt; SignInAsync(DirectClient client) =&gt;
+///     client.LoginAsync(new LoginOptions { ReturnTo = "/notes" });
+/// </code></example>
 public sealed class LoginOptions
 {
     internal bool? ScopeForwarded { get; init; }
@@ -76,6 +83,10 @@ public sealed class LoginOptions
 }
 
 /// <summary>Location and correlation value for an authorization redirect. Keep both out of logs.</summary>
+/// <example><code>
+/// static Task&lt;AuthorizationRedirect&gt; SignInAsync(DirectClient client) =&gt;
+///     client.LoginAsync(new LoginOptions { ReturnTo = "/notes" });
+/// </code></example>
 public sealed class AuthorizationRedirect
 {
     internal AuthorizationRedirect(Uri url, string state) { Url = url; State = state; }

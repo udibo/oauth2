@@ -5,6 +5,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>OAuth server addresses for explicit configuration or validated discovery.</summary>
+/// <example><code>
+/// static Task&lt;AuthorizationServerEndpoints&gt; LoadAsync(IssuerDiscovery issuer) =&gt; issuer.GetEndpointsAsync();
+/// </code></example>
 public sealed class AuthorizationServerEndpoints
 {
     /// <summary>Authorization endpoint used to begin a sign-in.</summary>
@@ -187,6 +190,9 @@ internal sealed class EndpointHttp
 }
 
 /// <summary>Validates issuer metadata and resolves endpoints from RFC 8414 or OpenID Connect discovery.</summary>
+/// <example><code>
+/// static Task&lt;AuthorizationServerEndpoints&gt; LoadAsync(IssuerDiscovery issuer) =&gt; issuer.GetEndpointsAsync();
+/// </code></example>
 public sealed class IssuerDiscovery
 {
     private readonly IDiscoveryCache cache;

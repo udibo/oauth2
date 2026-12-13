@@ -4,6 +4,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>Verified provider subject or session and the replay key for a back-channel logout.</summary>
+/// <example><code>
+/// static bool SessionSpecific(LogoutTokenSubject value) =&gt; value.SessionId is not null;
+/// </code></example>
 public sealed class LogoutTokenSubject
 {
     /// <summary>Supply verified identifiers and the replay deadline including any accepted clock tolerance.</summary>

@@ -4,6 +4,9 @@ using System.Globalization;
 namespace Udibo.OAuth2;
 
 /// <summary>Bundled ICANN and private rules, loaded only when wildcard support is selected.</summary>
+/// <example><code>
+/// static bool IsSuffix(string host) =&gt; PublicSuffixList.IsPublicSuffix(host);
+/// </code></example>
 public static class PublicSuffixList
 {
     private sealed record Snapshot(Uri Source, DateOnly Retrieved, string Sha256, FrozenSet<string> Rules);

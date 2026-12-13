@@ -11,6 +11,9 @@ namespace Udibo.OAuth2;
 /// <param name="Client">Resolved registration, when available.</param>
 /// <param name="Subject">Subject of a verified, possibly expired ID token hint. Never sufficient to authenticate the visitor.</param>
 /// <param name="LogoutHint">Unverified application hint, if supplied.</param>
+/// <example><code>
+/// static bool HasClient(EndSessionContext&lt;IClient&gt; context) =&gt; context.Client is not null;
+/// </code></example>
 public sealed record EndSessionContext<TClient>([property: JsonIgnore] HttpRequestMessage Request, TClient? Client, string? Subject, Secret? LogoutHint) where TClient : class, IClient
 {
     /// <inheritdoc/>
@@ -18,6 +21,9 @@ public sealed record EndSessionContext<TClient>([property: JsonIgnore] HttpReque
 }
 
 /// <summary>Application result of ending a session.</summary>
+/// <example><code>
+/// static bool IsRefused(EndSessionResult result) =&gt; result.Refused;
+/// </code></example>
 public sealed class EndSessionResult
 {
     /// <summary>Declines logout and suppresses response headers and client redirects.</summary>

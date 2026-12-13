@@ -13,9 +13,17 @@ namespace Udibo.OAuth2;
 /// <param name="scope">Accepted scope or null when absent.</param>
 /// <param name="grantType">Grant requesting access.</param>
 /// <param name="cancellationToken">Request cancellation.</param>
+/// <example><code>
+/// static ResourcePolicy&lt;IClient, IUser&gt; NotesOnly() =&gt;
+///     (client, user, resource, scope, grant, ct) =&gt; Task.FromResult(resource == "https://api.example/notes");
+/// </code></example>
 public delegate Task<bool> ResourcePolicy<TClient, TUser>(TClient client, TUser? user, string? resource, Scope? scope, GrantType grantType, CancellationToken cancellationToken = default) where TClient : class, IClient where TUser : class, IUser;
 
 /// <summary>Services for one authorization context. Reuse service instances across requests.</summary>
+/// <example><code>
+/// static AuthorizationServerOptions&lt;IClient, IUser&gt; MachineClients(AuthorizationServices&lt;IClient, IUser&gt; services) =&gt;
+///     new() { Services = services, ClientCredentials = new ClientCredentialsGrant() };
+/// </code></example>
 public sealed class AuthorizationServices<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Client registration and credential checks.</summary>
@@ -98,6 +106,10 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
 }
 
 /// <summary>Confidential machine clients exchanging credentials for access tokens. Never issues refresh tokens.</summary>
+/// <example><code>
+/// static AuthorizationServerOptions&lt;IClient, IUser&gt; MachineClients(AuthorizationServices&lt;IClient, IUser&gt; services) =&gt;
+///     new() { Services = services, ClientCredentials = new ClientCredentialsGrant() };
+/// </code></example>
 public sealed class ClientCredentialsGrant
 {
     internal static async Task<IssuedToken<TClient, TUser>> IssueAsync<TClient, TUser>(AuthorizationServices<TClient, TUser> services, TClient client, Scope? requested, IReadOnlyList<KeyValuePair<string, string>> form, TokenConfirmation? binding, AuthorizationServerOptions<TClient, TUser> options, CancellationToken cancellationToken)
@@ -188,6 +200,10 @@ public sealed class ClientCredentialsGrant
 }
 
 /// <summary>Authorization server configuration. Supply either a fixed service set or one request resolver.</summary>
+/// <example><code>
+/// static AuthorizationServerOptions&lt;IClient, IUser&gt; MachineClients(AuthorizationServices&lt;IClient, IUser&gt; services) =&gt;
+///     new() { Services = services, ClientCredentials = new ClientCredentialsGrant() };
+/// </code></example>
 public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Public suffix check for wildcard redirects. Null disables wildcard matching.</summary>

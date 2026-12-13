@@ -4,6 +4,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Immutable pending sign-in state, including the PKCE verifier and any session being replaced.</summary>
+/// <example><code>
+/// static Task&lt;AuthRequestRecord?&gt; ClaimAsync(IAuthRequestStorage pending, string state) =&gt;
+///     pending.TakeAsync(state);
+/// </code></example>
 public sealed class AuthRequestRecord
 {
     /// <summary>Default pending-request lifetime.</summary>
@@ -77,6 +81,9 @@ public sealed class AuthRequestRecord
 }
 
 /// <summary>Storage boundary for a pending authorization. Only ExposeJson writes raw credentials.</summary>
+/// <example><code>
+/// static AuthRequestRecord Load(StoredAuthRequestRecord stored) =&gt; stored.Restore();
+/// </code></example>
 public sealed class StoredAuthRequestRecord
 {
     private readonly AuthRequestRecord record;
@@ -117,6 +124,10 @@ public sealed class StoredAuthRequestRecord
 }
 
 /// <summary>Pending authorization requests keyed by caller-presented state. Each client must have an isolated namespace.</summary>
+/// <example><code>
+/// static Task&lt;AuthRequestRecord?&gt; ClaimAsync(IAuthRequestStorage pending, string state) =&gt;
+///     pending.TakeAsync(state);
+/// </code></example>
 public interface IAuthRequestStorage
 {
     /// <summary>Reads a request without consuming it.</summary>
@@ -132,6 +143,9 @@ public interface IAuthRequestStorage
 }
 
 /// <summary>Thread-safe bounded storage for a single client. Use a fresh instance for each client.</summary>
+/// <example><code>
+/// static IAuthRequestStorage Pending(TimeProvider clock) =&gt; new MemoryAuthRequestStorage(clock, shared: true);
+/// </code></example>
 public sealed class MemoryAuthRequestStorage : IAuthRequestStorage
 {
     private sealed class State

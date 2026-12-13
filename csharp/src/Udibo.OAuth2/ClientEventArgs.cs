@@ -3,6 +3,10 @@ using System.Text.Json.Serialization;
 namespace Udibo.OAuth2;
 
 /// <summary>Why the client cleared its local session.</summary>
+/// <example><code>
+/// static bool UserInitiated(ClientEventArgs args) =&gt;
+///     args is ClientEventArgs.LoggedOut { Reason: LogoutReason.User };
+/// </code></example>
 public enum LogoutReason
 {
     /// <summary>The caller requested logout.</summary>
@@ -14,11 +18,19 @@ public enum LogoutReason
 #pragma warning disable CA1034 // Qualify the closed set of notification cases with their parent type.
 /// <summary>Notifications belong to the shared operation, independent of the number of waiters.
 /// Restoring from a refresh credential emits TokenRefreshed followed by Authenticated.</summary>
+/// <example><code>
+/// static bool TokensChanged(ClientEventArgs args) =&gt;
+///     args is ClientEventArgs.Authenticated or ClientEventArgs.TokenRefreshed;
+/// </code></example>
 public abstract class ClientEventArgs : EventArgs
 {
     private ClientEventArgs() { }
 
     /// <summary>Newly stored sign-in, including restoration from a refresh credential alone.</summary>
+    /// <example><code>
+    /// static bool TokensChanged(ClientEventArgs args) =&gt;
+    ///     args is ClientEventArgs.Authenticated or ClientEventArgs.TokenRefreshed;
+    /// </code></example>
     public sealed class Authenticated : ClientEventArgs
     {
         internal Authenticated(TokenBundle tokens) => Tokens = tokens;
@@ -27,6 +39,10 @@ public abstract class ClientEventArgs : EventArgs
     }
 
     /// <summary>A refresh exchange committed replacement credentials.</summary>
+    /// <example><code>
+    /// static bool TokensChanged(ClientEventArgs args) =&gt;
+    ///     args is ClientEventArgs.Authenticated or ClientEventArgs.TokenRefreshed;
+    /// </code></example>
     public sealed class TokenRefreshed : ClientEventArgs
     {
         internal TokenRefreshed(TokenBundle tokens) => Tokens = tokens;
@@ -35,6 +51,10 @@ public abstract class ClientEventArgs : EventArgs
     }
 
     /// <summary>The local session has ended.</summary>
+    /// <example><code>
+    /// static bool UserInitiated(ClientEventArgs args) =&gt;
+    ///     args is ClientEventArgs.LoggedOut { Reason: LogoutReason.User };
+    /// </code></example>
     public sealed class LoggedOut : ClientEventArgs
     {
         internal LoggedOut(LogoutReason reason) => Reason = reason;
@@ -43,6 +63,9 @@ public abstract class ClientEventArgs : EventArgs
     }
 
     /// <summary>Authorization or refresh failed.</summary>
+    /// <example><code>
+    /// static bool Failed(ClientEventArgs args) =&gt; args is ClientEventArgs.Failed;
+    /// </code></example>
     public sealed class Failed : ClientEventArgs
     {
         internal Failed(Exception error) => Error = error;

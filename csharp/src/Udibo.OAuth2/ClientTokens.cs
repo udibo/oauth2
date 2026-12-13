@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Authentication scheme for a client-held access credential.</summary>
+/// <example><code>
+/// static bool RequiresProof(TokenBundle tokens) =&gt; tokens.TokenType == TokenScheme.DPoP;
+/// </code></example>
 public enum TokenScheme
 {
     /// <summary>Bearer presentation under RFC 6750.</summary>
@@ -13,6 +16,9 @@ public enum TokenScheme
 }
 
 /// <summary>Client-side access and identity credentials. Store refresh credentials separately.</summary>
+/// <example><code>
+/// static bool RequiresProof(TokenBundle tokens) =&gt; tokens.TokenType == TokenScheme.DPoP;
+/// </code></example>
 public sealed class TokenBundle
 {
     /// <summary>Wraps a nonempty access credential for the specified presentation scheme.</summary>
@@ -46,6 +52,9 @@ public sealed class TokenBundle
 }
 
 /// <summary>Persistable token bundle with explicit credential disclosure.</summary>
+/// <example><code>
+/// static TokenBundle Load(StoredTokenBundle stored) =&gt; stored.Restore();
+/// </code></example>
 public sealed class StoredTokenBundle
 {
     private readonly TokenBundle bundle;
@@ -94,6 +103,9 @@ public sealed class StoredTokenBundle
 }
 
 /// <summary>Access and ID token storage for one signed-in session.</summary>
+/// <example><code>
+/// static Task&lt;TokenBundle?&gt; LoadAsync(ITokenStorage store) =&gt; store.GetAsync();
+/// </code></example>
 public interface ITokenStorage
 {
     /// <summary>Returns the current bundle, including expired credentials, or null.</summary>
@@ -105,6 +117,9 @@ public interface ITokenStorage
 }
 
 /// <summary>Separate refresh credential storage for one signed-in session.</summary>
+/// <example><code>
+/// static Task&lt;Secret?&gt; LoadAsync(IRefreshTokenStorage store) =&gt; store.GetAsync();
+/// </code></example>
 public interface IRefreshTokenStorage
 {
     /// <summary>Returns the current credential or null.</summary>
@@ -116,6 +131,9 @@ public interface IRefreshTokenStorage
 }
 
 /// <summary>Thread-safe, process-local bundle storage. Use one instance per session.</summary>
+/// <example><code>
+/// static ITokenStorage ForTests() =&gt; new MemoryTokenStorage();
+/// </code></example>
 public sealed class MemoryTokenStorage : ITokenStorage
 {
     private volatile StoredTokenBundle? stored;
@@ -143,6 +161,9 @@ public sealed class MemoryTokenStorage : ITokenStorage
 }
 
 /// <summary>Thread-safe, process-local refresh storage. Use one instance per session.</summary>
+/// <example><code>
+/// static IRefreshTokenStorage ForTests() =&gt; new MemoryRefreshTokenStorage();
+/// </code></example>
 public sealed class MemoryRefreshTokenStorage : IRefreshTokenStorage
 {
     private volatile Secret? stored;

@@ -4,6 +4,10 @@ using System.Security.Cryptography;
 namespace Udibo.OAuth2;
 
 /// <summary>Write capability valid only for the duration of a refresh callback.</summary>
+/// <example><code>
+/// static Task&lt;bool&gt; SignOutAsync(IRefreshLockStore store, Secret cookie, Secret refresh) =&gt;
+///     store.WithRefreshLockAsync(cookie, (lease, ct) =&gt; lease.DestroyAsync(refresh, ct));
+/// </code></example>
 public interface IRefreshLease
 {
     /// <summary>Replace a live session atomically while holding the lock. Otherwise throw invalid_grant.</summary>
@@ -13,6 +17,10 @@ public interface IRefreshLease
 }
 
 /// <summary>Serialize refresh across callers sharing the same session.</summary>
+/// <example><code>
+/// static Task&lt;bool&gt; SignOutAsync(IRefreshLockStore store, Secret cookie, Secret refresh) =&gt;
+///     store.WithRefreshLockAsync(cookie, (lease, ct) =&gt; lease.DestroyAsync(refresh, ct));
+/// </code></example>
 public interface IRefreshLockStore : ISessionStore
 {
     /// <summary>Serialize callbacks per stable cookie without blocking other cookies or ordinary session operations.
@@ -22,6 +30,10 @@ public interface IRefreshLockStore : ISessionStore
 }
 
 /// <summary>Terminate sessions targeted by a verified OpenID Provider logout.</summary>
+/// <example><code>
+/// static Task&lt;int&gt; EndSessionsAsync(IBackchannelLogoutStore store, LogoutCriteria logout) =&gt;
+///     store.DestroyByLogoutAsync(logout);
+/// </code></example>
 public interface IBackchannelLogoutStore : ISessionStore
 {
     /// <summary>Remove matching sessions and return the number destroyed. Use a store per trusted issuer.</summary>
@@ -29,6 +41,10 @@ public interface IBackchannelLogoutStore : ISessionStore
 }
 
 /// <summary>Provider identifiers from a verified logout token.</summary>
+/// <example><code>
+/// static Task&lt;int&gt; EndSessionsAsync(IBackchannelLogoutStore store, LogoutCriteria logout) =&gt;
+///     store.DestroyByLogoutAsync(logout);
+/// </code></example>
 public sealed record LogoutCriteria
 {
     /// <summary>Require at least one nonempty subject or session ID.</summary>
@@ -51,6 +67,9 @@ public sealed record LogoutCriteria
 }
 
 /// <summary>Single-process sessions for testing and local development. All sessions are lost on restart.</summary>
+/// <example><code>
+/// static ISessionStore ForTests() =&gt; new MemorySessionStore();
+/// </code></example>
 public sealed class MemorySessionStore : IRefreshLockStore, IBackchannelLogoutStore
 {
     private readonly Lock gate = new();

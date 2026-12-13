@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>Decision made by an issuance policy. Treat unrecognized results as refusals.</summary>
+/// <example><code>
+/// static ScopeDecision Deny() =&gt; new ScopeDecision.Reject();
+/// </code></example>
 #pragma warning disable CA1034 // Qualify each short case name with its decision type.
 public abstract record ScopeDecision
 {
@@ -12,16 +15,25 @@ public abstract record ScopeDecision
 
     private ScopeDecision() { }
     /// <summary>Keep exactly the scope requested, including absence.</summary>
+    /// <example><code>
+    /// static bool IsAccept(ScopeDecision decision) =&gt; decision is ScopeDecision.Accept;
+    /// </code></example>
     public sealed record Accept : ScopeDecision
     {
         private protected override string CaseName => nameof(Accept);
     }
     /// <summary>Refuse the requested scope with invalid_scope.</summary>
+    /// <example><code>
+    /// static bool IsReject(ScopeDecision decision) =&gt; decision is ScopeDecision.Reject;
+    /// </code></example>
     public sealed record Reject : ScopeDecision
     {
         private protected override string CaseName => nameof(Reject);
     }
     /// <summary>Replace the request with an explicit permitted scope.</summary>
+    /// <example><code>
+    /// static bool IsGrant(ScopeDecision decision) =&gt; decision is ScopeDecision.Grant;
+    /// </code></example>
     public sealed record Grant : ScopeDecision
     {
         private protected override string CaseName => nameof(Grant);
@@ -38,6 +50,10 @@ public abstract record ScopeDecision
 
 #pragma warning restore CA1034
 /// <summary>Decides scope and lifetimes independently of token generation and persistence.</summary>
+/// <example><code>
+/// static ITokenPolicy&lt;IClient, IUser&gt; Policy(TimeProvider clock) =&gt;
+///     new DefaultTokenPolicy&lt;IClient, IUser&gt;(clock, accessLifetime: TimeSpan.FromMinutes(10));
+/// </code></example>
 public interface ITokenPolicy<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Applies the issuer's scope vocabulary and any scope expansion.</summary>
@@ -52,6 +68,10 @@ public interface ITokenPolicy<TClient, TUser> where TClient : class, IClient whe
 
 /// <summary>Accepts requested scopes unchanged. Defaults to one-hour access and fourteen-day refresh tokens.
 /// Supply a restrictive policy when the application limits grants by scope.</summary>
+/// <example><code>
+/// static ITokenPolicy&lt;IClient, IUser&gt; Policy(TimeProvider clock) =&gt;
+///     new DefaultTokenPolicy&lt;IClient, IUser&gt;(clock, accessLifetime: TimeSpan.FromMinutes(10));
+/// </code></example>
 public sealed class DefaultTokenPolicy<TClient, TUser> : ITokenPolicy<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     private readonly TimeProvider clock;

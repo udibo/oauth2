@@ -4,6 +4,9 @@ using System.Net.Sockets;
 namespace Udibo.OAuth2;
 
 /// <summary>Syntax of one RFC 8707 resource indicator. Server policy decides which resources are allowed.</summary>
+/// <example><code>
+/// static bool ValidResource(string target) =&gt; ResourceIndicator.IsValid(target);
+/// </code></example>
 public static class ResourceIndicator
 {
     /// <summary>Returns the original absolute URI or raises invalid_target. No component is normalized.</summary>

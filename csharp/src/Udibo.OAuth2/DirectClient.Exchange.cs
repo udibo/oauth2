@@ -3,6 +3,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>Verified credentials for caller-owned storage. No session has been written.</summary>
+/// <example><code>
+/// static TokenBundle Issued(ExchangeResult result) =&gt; result.Tokens;
+/// </code></example>
 public sealed class ExchangeResult
 {
     internal ExchangeResult(PendingTokens result, AuthRequestRecord? request, string? returnTo)

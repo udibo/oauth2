@@ -6,6 +6,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Browser policy for sending cookies across sites.</summary>
+/// <example><code>
+/// static BffCookieOptions BrowserCookie() =&gt; new() { Secure = true, SameSite = BffSameSite.Lax };
+/// </code></example>
 public enum BffSameSite
 {
     /// <summary>Include on top-level safe navigations such as a sign-in callback.</summary>
@@ -17,6 +20,9 @@ public enum BffSameSite
 }
 
 /// <summary>Cookie policy. Defaults to a host-only, Secure, HttpOnly cookie at the root.</summary>
+/// <example><code>
+/// static BffCookieOptions BrowserCookie() =&gt; new() { Secure = true, SameSite = BffSameSite.Lax };
+/// </code></example>
 public sealed record BffCookieOptions
 {
     /// <summary>Explicit cookie name. The default has the __Host- prefix when possible.</summary>
@@ -103,6 +109,9 @@ internal static class BffCookies
 }
 
 /// <summary>Encrypted pending sign-ins in a browser cookie. Consumption is atomic within one bound handle. Independent requests can present the same cookie snapshot. Use server-side transactional storage to prevent cross-request replay.</summary>
+/// <example><code>
+/// static EncryptedCookieAuthRequestStorage Cookies(Secret key) =&gt; new(key, keyContext: "notes-production");
+/// </code></example>
 public sealed class EncryptedCookieAuthRequestStorage : IDisposable
 {
     private readonly SealKey key;

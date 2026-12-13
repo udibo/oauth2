@@ -3,6 +3,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>Inclusive expiry comparisons using the caller's time source.</summary>
+/// <example><code>
+/// static bool Expired(TimeProvider clock, DateTimeOffset end) =&gt; Expiry.IsExpired(clock, end);
+/// </code></example>
 public static class Expiry
 {
     /// <summary>Checks a stored instant at millisecond precision. A missing expiry never expires by time.</summary>

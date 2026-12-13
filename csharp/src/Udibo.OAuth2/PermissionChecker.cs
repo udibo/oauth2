@@ -7,6 +7,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>A specific resource whose permissions should be checked.</summary>
+/// <example><code>
+/// static CheckResource Organization(string id) =&gt; new("organization", id);
+/// </code></example>
 public sealed record CheckResource
 {
     /// <summary>Identify a resource by nonempty type and identifier.</summary>
@@ -26,6 +29,9 @@ public sealed record CheckResource
 }
 
 /// <summary>Validated permission decisions for one subject and resource.</summary>
+/// <example><code>
+/// static bool CanEdit(CheckPermissionsResult answer) =&gt; answer.Allowed("posts:write");
+/// </code></example>
 public sealed class CheckPermissionsResult
 {
     internal CheckPermissionsResult(string subject, CheckResource? resource, Dictionary<string, bool> results)
@@ -45,6 +51,9 @@ public sealed class CheckPermissionsResult
 }
 
 /// <summary>Network and timeout settings for one trusted check endpoint.</summary>
+/// <example><code>
+/// static CheckPermissionsOptions Configure() =&gt; new() { Endpoint = new("https://login.example/api/check") };
+/// </code></example>
 public sealed record CheckPermissionsOptions
 {
     /// <summary>HTTPS URL of the permission endpoint.</summary>

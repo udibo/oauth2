@@ -3,6 +3,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Access token and the authorization it represents.</summary>
+/// <example><code>
+/// static bool Expired(Token&lt;IClient, IUser&gt; token, TimeProvider clock) =&gt;
+///     Expiry.IsExpired(clock, token.AccessTokenExpiresAt);
+/// </code></example>
 public sealed class Token<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Checks the client and optional user identifiers. Digest-only stores may leave the access secret empty on a refresh lookup.</summary>
@@ -45,6 +49,10 @@ public sealed class Token<TClient, TUser> where TClient : class, IClient where T
 }
 
 /// <summary>An access token with its refresh credential and rotation history.</summary>
+/// <example><code>
+/// static Task&lt;RefreshToken&lt;IClient, IUser&gt;?&gt; FindAsync(ITokenStore&lt;IClient, IUser&gt; store, Secret refresh) =&gt;
+///     store.GetRefreshTokenAsync(refresh.Expose());
+/// </code></example>
 public sealed class RefreshToken<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Pairs an access record with its refresh credential.</summary>
@@ -71,6 +79,10 @@ public sealed class RefreshToken<TClient, TUser> where TClient : class, IClient 
 }
 
 /// <summary>Reads the access record for an unauthenticated presentation.</summary>
+/// <example><code>
+/// static Task&lt;Token&lt;IClient, IUser&gt;?&gt; FindAsync(ITokenReader&lt;IClient, IUser&gt; reader, Secret token) =&gt;
+///     reader.GetTokenAsync(token.Expose());
+/// </code></example>
 public interface ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Returns null for unknown or revoked tokens. Callers check expiry and binding.</summary>
@@ -78,6 +90,10 @@ public interface ITokenReader<TClient, TUser> where TClient : class, IClient whe
 }
 
 /// <summary>Stores credential digests and stable account identifiers. Preserve bindings and original authentication evidence. Never persist the transient nonce.</summary>
+/// <example><code>
+/// static Task&lt;RefreshToken&lt;IClient, IUser&gt;?&gt; FindAsync(ITokenStore&lt;IClient, IUser&gt; store, Secret refresh) =&gt;
+///     store.GetRefreshTokenAsync(refresh.Expose());
+/// </code></example>
 public interface ITokenStore<TClient, TUser> : ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Finds a refresh credential that has not been revoked or rotated out.</summary>
@@ -97,6 +113,10 @@ public interface ITokenStore<TClient, TUser> : ITokenReader<TClient, TUser> wher
 }
 
 /// <summary>Required persistence operations for refresh grants.</summary>
+/// <example><code>
+/// static Task&lt;bool&gt; ActiveAsync(IRefreshTokenStore&lt;IClient, IUser&gt; store, string family) =&gt;
+///     store.HasLiveRefreshTokenAsync(family);
+/// </code></example>
 public interface IRefreshTokenStore<TClient, TUser> : ITokenStore<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Atomically replaces a live credential and makes its tombstone visible at claim time. Use the injected clock for the rotation instant. Refuse rotation if either family is revoked. Return null for a lost claim. Roll back the claim if saving fails.</summary>
@@ -109,6 +129,9 @@ public interface IRefreshTokenStore<TClient, TUser> : ITokenStore<TClient, TUser
 
 #pragma warning disable CA1034 // Qualify the closed set of result cases with their parent type.
 /// <summary>One issuance, either an access credential alone or a pair saved together.</summary>
+/// <example><code>
+/// static Token&lt;IClient, IUser&gt; Access(IssuedToken&lt;IClient, IUser&gt; issued) =&gt; issued.Token;
+/// </code></example>
 public abstract record IssuedToken<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     // A record's protected copy constructor can bypass a private constructor.
@@ -125,6 +148,9 @@ public abstract record IssuedToken<TClient, TUser> where TClient : class, IClien
     /// <summary>Access record common to both cases.</summary>
     public Token<TClient, TUser> Token { get; }
     /// <summary>Access-only issuance.</summary>
+    /// <example><code>
+    /// static bool IsAccess(IssuedToken&lt;IClient, IUser&gt; result) =&gt; result is IssuedToken&lt;IClient, IUser&gt;.Access;
+    /// </code></example>
     public sealed record Access : IssuedToken<TClient, TUser>
     {
         private protected override string CaseName => nameof(Access);
@@ -132,6 +158,9 @@ public abstract record IssuedToken<TClient, TUser> where TClient : class, IClien
         public Access(Token<TClient, TUser> token) : base(token) { }
     }
     /// <summary>Access and refresh credentials issued together.</summary>
+    /// <example><code>
+    /// static bool IsWithRefresh(IssuedToken&lt;IClient, IUser&gt; result) =&gt; result is IssuedToken&lt;IClient, IUser&gt;.WithRefresh;
+    /// </code></example>
     public sealed record WithRefresh : IssuedToken<TClient, TUser>
     {
         private protected override string CaseName => nameof(WithRefresh);
@@ -143,6 +172,10 @@ public abstract record IssuedToken<TClient, TUser> where TClient : class, IClien
 }
 
 /// <summary>Result of atomically claiming a presented code and saving the issuance. Unexpected failures propagate for retry.</summary>
+/// <example><code>
+/// static bool Committed(CodeExchangeOutcome&lt;IClient, IUser&gt; result) =&gt;
+///     result is CodeExchangeOutcome&lt;IClient, IUser&gt;.Exchanged;
+/// </code></example>
 public abstract record CodeExchangeOutcome<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     // A record's protected copy constructor can bypass a private constructor.
@@ -153,6 +186,9 @@ public abstract record CodeExchangeOutcome<TClient, TUser> where TClient : class
 
     private CodeExchangeOutcome() { }
     /// <summary>The store committed both operations.</summary>
+    /// <example><code>
+    /// static bool IsExchanged(CodeExchangeOutcome&lt;IClient, IUser&gt; result) =&gt; result is CodeExchangeOutcome&lt;IClient, IUser&gt;.Exchanged;
+    /// </code></example>
     public sealed record Exchanged : CodeExchangeOutcome<TClient, TUser>
     {
         private protected override string CaseName => nameof(Exchanged);
@@ -162,11 +198,17 @@ public abstract record CodeExchangeOutcome<TClient, TUser> where TClient : class
         public IssuedToken<TClient, TUser> Token { get; }
     }
     /// <summary>Another caller claimed this code or it was absent. Nothing was saved.</summary>
+    /// <example><code>
+    /// static bool IsClaimed(CodeExchangeOutcome&lt;IClient, IUser&gt; result) =&gt; result is CodeExchangeOutcome&lt;IClient, IUser&gt;.Claimed;
+    /// </code></example>
     public sealed record Claimed : CodeExchangeOutcome<TClient, TUser>
     {
         private protected override string CaseName => nameof(Claimed);
     }
     /// <summary>Nothing was saved. Only a client error spends the code at the grant boundary.</summary>
+    /// <example><code>
+    /// static bool IsRefused(CodeExchangeOutcome&lt;IClient, IUser&gt; result) =&gt; result is CodeExchangeOutcome&lt;IClient, IUser&gt;.Refused;
+    /// </code></example>
     public sealed record Refused : CodeExchangeOutcome<TClient, TUser>
     {
         private protected override string CaseName => nameof(Refused);
@@ -179,6 +221,12 @@ public abstract record CodeExchangeOutcome<TClient, TUser> where TClient : class
 #pragma warning restore CA1034
 
 /// <summary>Atomic persistence required for authorization code grants.</summary>
+/// <example><code>
+/// static Task&lt;CodeExchangeOutcome&lt;IClient, IUser&gt;&gt; CommitAsync(
+///     IAuthorizationCodeTokenStore&lt;IClient, IUser&gt; store, Secret code,
+///     AuthorizationCode&lt;IClient, IUser&gt; record, IssuedToken&lt;IClient, IUser&gt; issued) =&gt;
+///     store.ExchangeCodeAsync(code.Expose(), record, issued);
+/// </code></example>
 public interface IAuthorizationCodeTokenStore<TClient, TUser> : ITokenStore<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Claim and index by the presented code. Commit the claim and issuance together or neither.</summary>
@@ -188,6 +236,12 @@ public interface IAuthorizationCodeTokenStore<TClient, TUser> : ITokenStore<TCli
 }
 
 /// <summary>Atomic persistence required for device code grants.</summary>
+/// <example><code>
+/// static Task&lt;CodeExchangeOutcome&lt;IClient, IUser&gt;&gt; CommitAsync(
+///     IDeviceCodeTokenStore&lt;IClient, IUser&gt; store, Secret code,
+///     DeviceAuthorization&lt;IClient, IUser&gt; record, IssuedToken&lt;IClient, IUser&gt; issued) =&gt;
+///     store.ExchangeDeviceCodeAsync(code.Expose(), record, issued);
+/// </code></example>
 public interface IDeviceCodeTokenStore<TClient, TUser> : ITokenStore<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Claims the presented device code and saves the issuance together or neither.</summary>

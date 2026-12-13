@@ -5,6 +5,10 @@ using Udibo.HttpError;
 namespace Udibo.OAuth2;
 
 /// <summary>Additional data for a locally generated OAuth error.</summary>
+/// <example><code>
+/// static OAuth2Exception MissingScope() =&gt;
+///     new(ErrorCode.InvalidScope, new OAuth2ErrorOptions { Message = "A scope is required." });
+/// </code></example>
 public sealed class OAuth2ErrorOptions
 {
     internal bool DeviceDenied { get; init; }
@@ -24,6 +28,9 @@ public sealed class OAuth2ErrorOptions
 }
 
 /// <summary>A local OAuth error that can be rendered as RFC 6749 JSON or Problem Details.</summary>
+/// <example><code>
+/// static bool InvalidGrant(OAuth2Exception error) =&gt; error.Code == ErrorCode.InvalidGrant;
+/// </code></example>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "An OAuth error requires a code and an upstream error can only originate in the client.")]
 public sealed class OAuth2Exception : HttpErrorException
 {
@@ -101,6 +108,9 @@ public sealed class OAuth2Exception : HttpErrorException
 }
 
 /// <summary>Describes a failed upstream exchange. Its data is untrusted and never relayed to callers.</summary>
+/// <example><code>
+/// static ErrorCode ProviderCode(UpstreamOAuth2Exception error) =&gt; error.Code;
+/// </code></example>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "An OAuth error requires a code and an upstream error can only originate in the client.")]
 public sealed class UpstreamOAuth2Exception : Exception
 {

@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>Credentials presented at an OAuth endpoint. Identification without a secret is never proof of client identity.</summary>
+/// <example><code>
+/// static string Application(ClientCredentials credentials) =&gt; credentials.ClientId;
+/// </code></example>
 public sealed class ClientCredentials
 {
     private ClientCredentials(string id, Secret? secret, ClientAuthenticationMethod method)
