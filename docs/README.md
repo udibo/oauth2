@@ -19,9 +19,8 @@ has its own guides.
 | Go         | `go get github.com/udibo/oauth2/go@latest` | [Go](../go/README.md)                  | [pkg.go.dev](https://pkg.go.dev/github.com/udibo/oauth2/go)     |
 | Python     | `pip install udibo-oauth2`                 | [Python](../python/README.md)          | [Read the Docs](https://udibo-oauth2.readthedocs.io/)           |
 | Java       | `com.udibo:udibo-oauth2` (Maven Central)   | [Java](../java/README.md)              | [javadoc.io](https://javadoc.io/doc/com.udibo/udibo-oauth2)     |
-| Ruby       | Unreleased                                 | [Ruby](../ruby/README.md)              | Pending release                                                 |
-
-Unreleased languages are in development.
+| C# | Unreleased | [C#](../csharp/README.md) | [In development](https://github.com/udibo/oauth2/issues/691) |
+| Ruby | Unreleased | [Ruby](../ruby/README.md) | [In development](https://github.com/udibo/oauth2/issues/711) |
 
 ## Start with what your application needs
 

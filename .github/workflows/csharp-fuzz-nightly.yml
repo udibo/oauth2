@@ -1,0 +1,35 @@
+name: C# fuzz nightly
+on:
+  schedule:
+    - cron: '35 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: csharp-fuzz-nightly
+  cancel-in-progress: false
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: csharp
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+      - run: bash scripts/http-error.sh
+      - run: dotnet restore --locked-mode
+      - run: python3 scripts/release-age.py
+      - run: bash scripts/fuzz.sh 600
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: csharp-reproducers
+          path: |
+            csharp/crash-*
+            csharp/timeout-*
+            csharp/oom-*
+          if-no-files-found: ignore

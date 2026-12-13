@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Identity and sign-in helpers for Udibo.OAuth2.</Description></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Udibo.OAuth2/Udibo.OAuth2.csproj"/>
+  </ItemGroup>
+</Project>

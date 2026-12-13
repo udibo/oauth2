@@ -1,0 +1,176 @@
+#nullable enable
+override Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.IssuanceContracts.Generators<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IssuanceFixture<Udibo.OAuth2.ITokenGenerator<TClient!, TUser!>!, TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.IssuanceContracts.Policies<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IssuanceFixture<Udibo.OAuth2.ITokenPolicy<TClient!, TUser!>!, TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+Udibo.OAuth2.Testing.Contracts.IssuanceContracts
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Client.init -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Deconstruct(out TService! Service, out TClient! Client, out TUser! User, out Udibo.OAuth2.Scope! Scope, out System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.IssuanceFixture(TService! Service, TClient! Client, TUser! User, Udibo.OAuth2.Scope! Scope, System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Scope.get -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Scope.init -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Service.get -> TService!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Service.init -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.User.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.User.init -> void
+Udibo.OAuth2.Testing.ManualClock
+Udibo.OAuth2.Testing.ManualClock.Advance(System.TimeSpan amount) -> void
+Udibo.OAuth2.Testing.ManualClock.ManualClock() -> void
+Udibo.OAuth2.Testing.ManualClock.ManualClock(System.DateTimeOffset start) -> void
+override Udibo.OAuth2.Testing.ManualClock.GetTimestamp() -> long
+override Udibo.OAuth2.Testing.ManualClock.GetUtcNow() -> System.DateTimeOffset
+override Udibo.OAuth2.Testing.ManualClock.LocalTimeZone.get -> System.TimeZoneInfo!
+override Udibo.OAuth2.Testing.ManualClock.TimestampFrequency.get -> long
+Udibo.OAuth2.Testing.ManualClock.Set(System.DateTimeOffset instant) -> void
+Udibo.OAuth2.Testing.Contracts.ContractCase
+Udibo.OAuth2.Testing.Contracts.ContractCase.Id.get -> string!
+Udibo.OAuth2.Testing.Contracts.ContractCase.Rule.get -> string!
+Udibo.OAuth2.Testing.Contracts.ContractCase.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.DiscoveryCacheContracts
+override Udibo.OAuth2.Testing.Contracts.ContractCase.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.DiscoveryCacheContracts.Cases(System.Func<Udibo.OAuth2.IDiscoveryCache!>! create, bool coalescesLoads = true) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.GetAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TClient?>!
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.GetAuthenticatedAsync(string! id, string? secret, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TClient?>!
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.GetUserAsync(TClient! client, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.MemoryClientService(Udibo.OAuth2.IUserService<TUser!>! users) -> void
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.Register(TClient! client, Udibo.OAuth2.Secret? secret = null, string? userId = null) -> void
+Udibo.OAuth2.Testing.MemoryUserService<TUser>
+Udibo.OAuth2.Testing.MemoryUserService<TUser>.GetAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Testing.MemoryUserService<TUser>.GetAuthenticatedAsync(string! username, string! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Testing.MemoryUserService<TUser>.MemoryUserService() -> void
+Udibo.OAuth2.Testing.MemoryUserService<TUser>.Register(TUser! user, string! username, Udibo.OAuth2.Secret! password) -> void
+Udibo.OAuth2.Testing.Contracts.AccountContracts
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.ClientFixture(Udibo.OAuth2.IClientService<TClient!, TUser!>! Service, TClient! Public, TClient! Confidential, Udibo.OAuth2.Secret! Credential, TUser! Owner) -> void
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Confidential.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Confidential.init -> void
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Credential.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Credential.init -> void
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Deconstruct(out Udibo.OAuth2.IClientService<TClient!, TUser!>! Service, out TClient! Public, out TClient! Confidential, out Udibo.OAuth2.Secret! Credential, out TUser! Owner) -> void
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Owner.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Owner.init -> void
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Public.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Public.init -> void
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Service.get -> Udibo.OAuth2.IClientService<TClient!, TUser!>!
+Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Service.init -> void
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.Deconstruct(out Udibo.OAuth2.IUserService<TUser!>! Service, out TUser! User, out Udibo.OAuth2.Secret! Password) -> void
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.Password.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.Password.init -> void
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.Service.get -> Udibo.OAuth2.IUserService<TUser!>!
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.Service.init -> void
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.User.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.User.init -> void
+Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.UserFixture(Udibo.OAuth2.IUserService<TUser!>! Service, TUser! User, Udibo.OAuth2.Secret! Password) -> void
+override Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.ToString() -> string!
+override Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.AccountContracts.Clients<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.AccountContracts.Users<TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.UserFixture<TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+~static Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? right) -> bool
+~Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>!
+~Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>? other) -> bool
+~Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>!
+~Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? other) -> bool
+~Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>!
+~Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.Equals(Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>? other) -> bool
+~static Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>? left, Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>? left, Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>? right) -> bool
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeContracts
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.ExpiresAtAsync(TClient! client, TUser! user, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.GenerateCodeAsync(TClient! client, TUser! user, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.GetAsync(string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationCode<TClient!, TUser!>?>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.RevokeAsync(string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.SaveAsync(Udibo.OAuth2.AuthorizationCode<TClient!, TUser!>! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationCode<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.AuthorizationCodeFixture(Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>! Service, TClient! Client, TUser! User, System.TimeProvider! Clock, System.Func<Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>!>! OpenHandle) -> void
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Client.init -> void
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Deconstruct(out Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>! Service, out TClient! Client, out TUser! User, out System.TimeProvider! Clock, out System.Func<Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>!>! OpenHandle) -> void
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.OpenHandle.get -> System.Func<Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.OpenHandle.init -> void
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Service.get -> Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>!
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Service.init -> void
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.User.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.User.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.MemoryAuthorizationCodeService(Udibo.OAuth2.IClientService<TClient!, TUser!>! clients, Udibo.OAuth2.IUserService<TUser!>! users, System.TimeProvider? clock = null, System.TimeSpan? lifetime = null) -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.OpenHandle() -> Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient!, TUser!>!
+override Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.AuthorizationCodeContracts.Cases<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+~Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>!
+~Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>? other) -> bool
+~static Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>? right) -> bool
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.ApproveAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, TUser! user, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.DenyAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.ExpiresAtAsync(TClient! client, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.GenerateDeviceCodeAsync(TClient! client, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.GenerateUserCodeAsync(TClient! client, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.GetByDeviceCodeAsync(string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>?>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.GetByUserCodeAsync(string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>?>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.Interval.get -> System.TimeSpan
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.MemoryDeviceAuthorizationService(Udibo.OAuth2.IClientService<TClient!, TUser!>! clients, Udibo.OAuth2.IUserService<TUser!>! users, System.TimeProvider? clock = null, System.TimeSpan? lifetime = null, System.TimeSpan? interval = null) -> void
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.OpenHandle() -> Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.RevokeAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.SaveAsync(Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>! authorization, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.UpdateLastPolledAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, System.TimeSpan interval, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.Lifetime.get -> System.TimeSpan
+Udibo.OAuth2.Testing.Contracts.DeviceContracts
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Client.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Deconstruct(out Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>! Service, out System.Func<Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!>! OpenHandle, out TClient! Client, out TUser! User, out TUser! Other, out System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.DeviceFixture(Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>! Service, System.Func<Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!>! OpenHandle, TClient! Client, TUser! User, TUser! Other, System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.OpenHandle.get -> System.Func<Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.OpenHandle.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Other.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Other.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Service.get -> Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Service.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.User.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.User.init -> void
+override Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.DeviceContracts.Cases<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+~Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>!
+~Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? other) -> bool
+~static Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? right) -> bool
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.ExchangeCodeAsync(string! code, Udibo.OAuth2.AuthorizationCode<TClient!, TUser!>! authorizationCode, Udibo.OAuth2.IssuedToken<TClient!, TUser!>! token, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.CodeExchangeOutcome<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.ExchangeDeviceCodeAsync(string! deviceCode, Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>! authorization, Udibo.OAuth2.IssuedToken<TClient!, TUser!>! token, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.CodeExchangeOutcome<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.GetRefreshTokenAsync(string! refreshToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.RefreshToken<TClient!, TUser!>?>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.GetRevokedRefreshTokenAsync(string! refreshToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.RefreshToken<TClient!, TUser!>?>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.HasLiveRefreshTokenAsync(string! familyId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.IsWithinReplayGraceAsync(Udibo.OAuth2.RefreshToken<TClient!, TUser!>! tombstone, System.TimeSpan grace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.MemoryTokenStore(Udibo.OAuth2.IClientService<TClient!, TUser!>! clients, Udibo.OAuth2.IUserService<TUser!>! users, System.TimeProvider? clock = null, Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient!, TUser!>? codes = null, Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient!, TUser!>? devices = null) -> void
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.OpenHandle() -> Udibo.OAuth2.Testing.MemoryTokenStore<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.RevokeAsync(string! value, Udibo.OAuth2.TokenTypeHint tokenType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.RevokeByUserAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.RevokeCodeAsync(string! code, TClient? client, string? codeVerifierHash, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.RevokeFamilyAsync(string! familyId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.RotateAsync(Udibo.OAuth2.RefreshToken<TClient!, TUser!>! current, Udibo.OAuth2.RefreshToken<TClient!, TUser!>! successor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.RefreshToken<TClient!, TUser!>?>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.SaveAsync(Udibo.OAuth2.Token<TClient!, TUser!>! token, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.MemoryTokenStore<TClient, TUser>.SaveRefreshTokenAsync(Udibo.OAuth2.RefreshToken<TClient!, TUser!>! token, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.RefreshToken<TClient!, TUser!>!>!

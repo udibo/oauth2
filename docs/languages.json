@@ -75,6 +75,17 @@
       "apiReference": "https://javadoc.io/doc/com.udibo/udibo-oauth2"
     },
     {
+      "slug": "csharp",
+      "name": "C#",
+      "status": "unreleased",
+      "directory": "csharp",
+      "fences": ["csharp", "cs"],
+      "releaseTag": null,
+      "install": null,
+      "package": null,
+      "apiReference": null
+    },
+    {
       "slug": "ruby",
       "name": "Ruby",
       "status": "unreleased",

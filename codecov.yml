@@ -17,6 +17,9 @@ flags:
   ruby:
     paths: [ruby/]
     carryforward: true
+  csharp:
+    paths: [csharp/]
+    carryforward: true
   typescript:
     paths: [typescript/]
     carryforward: true
@@ -57,3 +60,8 @@ component_management:
     - { component_id: ruby-oauth2-identity, name: udibo-oauth2-identity, paths: [ruby/udibo-oauth2-identity/lib/] }
     - { component_id: ruby-oauth2-rails, name: udibo-oauth2-rails, paths: [ruby/udibo-oauth2-rails/lib/] }
     - { component_id: ruby-oauth2-testing, name: udibo-oauth2-testing, paths: [ruby/udibo-oauth2-testing/lib/] }
+    - { component_id: csharp-oauth2, name: Udibo.OAuth2, paths: [csharp/src/Udibo.OAuth2/] }
+    - { component_id: csharp-testing, name: Udibo.OAuth2.Testing, paths: [csharp/src/Udibo.OAuth2.Testing/] }
+    - { component_id: csharp-identity, name: Udibo.OAuth2.Identity, paths: [csharp/src/Udibo.OAuth2.Identity/] }
+    - { component_id: csharp-aspnetcore, name: Udibo.OAuth2.AspNetCore, paths: [csharp/src/Udibo.OAuth2.AspNetCore/] }
+    - { component_id: csharp-cli, name: Udibo.OAuth2.Cli, paths: [csharp/src/Udibo.OAuth2.Cli/] }
