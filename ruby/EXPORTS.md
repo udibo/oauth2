@@ -731,11 +731,11 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing` | `MemoryUserService` | `Udibo::OAuth2::Testing::MemoryUserService` |
 | `@udibo/oauth2/testing` | `MemoryUserServiceOptions` | Pending |
 | `@udibo/oauth2/testing` | `MemoryUserShape` | Pending |
-| `@udibo/oauth2/testing` | `createMemoryAuthorizationServer` | Pending |
+| `@udibo/oauth2/testing` | `createMemoryAuthorizationServer` | `Udibo::OAuth2::Testing::MemoryAuthorizationServer.new` |
 | `@udibo/oauth2/testing` | `CreateMemoryAuthorizationServerOptions` | Pending |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerClientSeed` | Pending |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerGrants` | Pending |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerHarness` | Pending |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerHarness` | `Udibo::OAuth2::Testing::MemoryAuthorizationServer` |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerUserSeed` | Pending |
 | `@udibo/oauth2/testing` | `createFakeTenant` | `Udibo::OAuth2::Testing::FakeTenant.new` |
 | `@udibo/oauth2/testing` | `FakeTenant` | `Udibo::OAuth2::Testing::FakeTenant` |
@@ -753,7 +753,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing` | `FakeTenantUser` | Pending |
 | `@udibo/oauth2/testing` | `TestPasskeyAlgorithm` | Pending |
 | `@udibo/oauth2/testing` | `TestPasskeyAuthenticateOptions` | Pending |
-| `@udibo/oauth2/testing` | `TestPasskeyAuthenticator` | Pending |
+| `@udibo/oauth2/testing` | `TestPasskeyAuthenticator` | `Udibo::OAuth2::Testing::TestPasskeyAuthenticator` |
 | `@udibo/oauth2/testing` | `TestPasskeyAuthenticatorOptions` | Pending |
 | `@udibo/oauth2/testing` | `TestPasskeyCredential` | Pending |
 | `@udibo/oauth2/testing` | `TestPasskeyRegisterOptions` | Pending |

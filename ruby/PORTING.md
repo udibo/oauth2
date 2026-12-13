@@ -223,3 +223,15 @@ the organization selection with the original session across refreshes.
 The application-facing handler has no seed route. Only the unpublished
 loopback contract adapter accepts setup operations with a per-run key.
 It calls the shared TypeScript contract directly so new cases run in Ruby.
+
+### Application testing helpers
+
+`MemoryAuthorizationServer` doubles as a DirectClient transport. It refuses
+requests outside the fixture issuer and returns the same responses as its
+core handler. The login hook defaults to no approval. Supply a callback to
+simulate consent in a code flow.
+
+`TestPasskeyAuthenticator` uses OpenSSL for real signatures. A mutex binds
+each counter increment to its signature and snapshots expose only public
+credential metadata. ES256 and EdDSA run against the identity gem in tests.
+ML-DSA is opt-in on interpreters whose OpenSSL provider supports the key.
