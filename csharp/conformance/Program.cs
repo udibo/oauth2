@@ -7,13 +7,14 @@ using Udibo.OAuth2;
 int port = 0;
 Uri? resourceIssuer = null;
 bool exitWithInput = false;
-bool serverMode = false, adapter = false;
+bool serverMode = false, adapter = false, identity = false;
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
     {
         case "--resource-issuer": resourceIssuer = new Uri(args[++i]); break;
         case "--exit-with-stdin": exitWithInput = true; break;
+        case "--identity": identity = true; break;
         case "--aspnet": serverMode = adapter = true; break;
         case "--server": serverMode = true; break;
         case "--port": port = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
@@ -33,9 +34,10 @@ var app = builder.Build();
 await using var lifetime = app.ConfigureAwait(false);
 resources?.Map(app);
 using var control = new ClientControl(http);
-if (serverMode) serverControl.Map(app, adapter);
+if (identity) new IdentityControl().Map(app);
+else if (serverMode) serverControl.Map(app, adapter);
 else app.MapPost("/__conformance/clock", control.HandleAsync);
-app.MapPost("/__conformance/client/{command}", control.HandleAsync);
+if (!identity) app.MapPost("/__conformance/client/{command}", control.HandleAsync);
 app.MapFallback(async context =>
 {
     context.Response.StatusCode = 503;
