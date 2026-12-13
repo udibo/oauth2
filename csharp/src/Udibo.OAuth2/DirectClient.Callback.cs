@@ -171,7 +171,7 @@ public sealed partial class DirectClient
             if (maxAge.HasValue) throw new UpstreamOAuth2Exception(ErrorCode.LoginRequired, "An ID token is required to verify authentication age.", null, null) { RequiresFreshLogin = true };
             return result;
         }
-        var claims = await VerifyIdentityAsync(identity, endpoints, metadata, original, false, grant["grant_type"] != GrantType.DeviceCode.ToString(), cancellationToken).ConfigureAwait(false);
+        var claims = await VerifyIdentityAsync(identity, endpoints, metadata, original, false, grant["grant_type"] is "authorization_code" or "refresh_token", cancellationToken).ConfigureAwait(false);
         if (maxAge.HasValue)
         {
             long now = options.Clock.GetUtcNow().ToUnixTimeSeconds();

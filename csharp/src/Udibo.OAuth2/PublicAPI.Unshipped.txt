@@ -1796,3 +1796,5 @@ Udibo.OAuth2.BffOptions.RefreshSkew.get -> System.TimeSpan
 Udibo.OAuth2.BffOptions.RefreshSkew.init -> void
 Udibo.OAuth2.BffOptions.RotatedCookieGrace.get -> System.TimeSpan
 Udibo.OAuth2.BffOptions.RotatedCookieGrace.init -> void
+Udibo.OAuth2.DirectClient.GetClientCredentialsTokenAsync(Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle!>!
+Udibo.OAuth2.DirectClient.IsConfidential.get -> bool
