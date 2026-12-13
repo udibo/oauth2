@@ -1,0 +1,73 @@
+module Udibo::OAuth2::Identity
+  class MemoryTokenFlowStore
+    @mutex: Mutex
+    @records: Hash[String, result]
+    def initialize: () -> void
+    def save: (result) -> nil
+    def replace_pending: (result) -> nil
+    def get: (String) -> result?
+    def mark_consumed: (String, now_ms: Integer) -> bool
+    def delete_by_subject: (String, String) -> nil
+    private
+    def snapshot: (result) -> result
+    def drop: (String, String) -> void
+  end
+  class MemoryOtpStore
+    @mutex: Mutex
+    @records: Hash[String, result]
+    @keys: Hash[Array[String], String]
+    def initialize: () -> void
+    def create: (result) -> nil
+    def find_active: (String, String) -> result?
+    def record_attempt: (String) -> Integer
+    def consume: (String, now_ms: Integer) -> bool
+    def invalidate_by_id: (String) -> bool
+    def invalidate: (String, String, ?expected: String?) -> bool
+    private
+    def remove?: (String) -> bool
+  end
+  interface _MailAccounts
+    include _Accounts
+    def email_of: (String) -> String?
+    def find_by_email: (String) -> _Account?
+    def reset_credential: (String, PasswordCredential) -> Integer
+    def mark_email_verified: (String, String) -> bool
+  end
+  class MailService < Service
+    LIFETIME: Hash[String, Integer]
+    @accounts: _MailAccounts
+    @clock: untyped
+    @mail_limiter: _Limiter
+    @delivery: untyped
+    @tokens: untyped
+    @otp: untyped
+    @digits: Integer
+    @attempts: Integer
+    @ttl: Integer
+    def initialize: (users: _MailAccounts, delivery: ^(result) -> untyped, ?tokens: untyped, ?otp: untyped,
+                     ?digits: Integer, ?max_attempts: Integer, ?ttl_ms: Integer, ?clock: untyped, ?mail_limiter: _Limiter?, **untyped) -> void
+    def request_password_reset: (String) -> nil
+    def reset_password: (token: secret, password: secret) -> String?
+    def request_email_verification: (user_id: String, email: String) -> nil
+    def verify_email: (secret, session_user_id: String?) -> result
+    def request_account_unlock: (user_id: String, email: String) -> nil
+    def unlock_account: (secret) -> result
+    def request_sign_in_link: (String, ?binding: String?) -> nil
+    def consume_sign_in_link: (secret, nonce: secret?, ?require_binding: bool) -> result
+    def request_sign_in_code: (String) -> nil
+    def verify_sign_in_code: (email: String, code: secret) -> result
+    private
+    def revoke_passwordless: (String, String) -> void
+    def now_ms: () -> Integer
+    def digest: (secret) -> String
+    def addressed: (String, String, String) -> nil
+    def request: (String, String, String?) -> nil
+    def issue: (String, String, String, String?) -> nil
+    def deliver: (result, String) -> void
+    def spend: (String, secret) ?{ (result) -> untyped } -> result
+    def refusal: (String, String) -> result
+    def mint_code: (result) -> String
+    def code_hash: (String, secret) -> secret
+    def check_code: (String, secret, String?) -> String?
+  end
+end
