@@ -1,3 +1,4 @@
+using Udibo.OAuth2.Testing.Contracts;
 using System.Text.Json.Nodes;
 using Udibo.OAuth2;
 using Udibo.OAuth2.Identity;
@@ -148,7 +149,7 @@ internal sealed partial class IdentityControl
             await HitAsync("users.get_credential", cancellationToken).ConfigureAwait(false);
             lock (accountGate) return accounts.GetValueOrDefault(userId)?.Credential;
         }
-        private readonly Dictionary<string, string> userSessions = new(StringComparer.Ordinal);
+        private Dictionary<string, string> userSessions = new(StringComparer.Ordinal);
         private static bool Same(PasswordCredential? left, PasswordCredential? right) => left is null ? right is null :
             right is not null && left.Hash.Matches(right.Hash) && left.Salt == right.Salt && left.Parameters == right.Parameters;
         public async Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken = default)
@@ -178,9 +179,15 @@ internal sealed partial class IdentityControl
             {
                 if (!accounts.TryGetValue(userId, out var user)) return 0;
                 var keys = userSessions.Where(pair => pair.Value == userId).Select(pair => pair.Key).ToArray();
-                user.Credential = credential;
-                user.Legacy = null;
-                foreach (var key in keys) userSessions.Remove(key);
+                var staged = user with { Credential = credential };
+                staged.Legacy = null;
+                var sessions = new Dictionary<string, string>(userSessions, StringComparer.Ordinal);
+                foreach (var key in keys) sessions.Remove(key);
+                CheckReset(ResetStep.Credential);
+                CheckReset(ResetStep.Legacy);
+                CheckReset(ResetStep.Sessions);
+                accounts[userId] = staged;
+                userSessions = sessions;
                 return keys.Length;
             }
         }
