@@ -6,6 +6,10 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  DirectClient: "Client\\DirectClient", DirectClientOptions: "Client\\DirectClient::__construct",
+  TokenBundle: "Client\\TokenBundle", LoginRedirect: "Client\\LoginRedirect",
+  LoginOptions: "Client\\DirectClient::login", PollDeviceTokenOptions: "Client\\DirectClient::pollDeviceToken",
+  DeviceAuthorizationOptions: "Client\\DirectClient::authorizeDevice", createDpopProof: "Client\\DpopProof::sign",
   DiscoveryCache: "Client\\DiscoveryCacheInterface", DiscoveryCacheEntry: "Client\\DiscoveryCacheEntry",
   MemoryDiscoveryCache: "Client\\MemoryDiscoveryCache", MemoryDiscoveryCacheOptions: "Client\\MemoryDiscoveryCache::__construct",
   DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: "Client\\MemoryDiscoveryCache::DEFAULT_MAX_ENTRIES",

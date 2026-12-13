@@ -228,3 +228,25 @@ of the runtime used in CI. A milestone closes only after its checks run.
   cutoff. That column is a cleanup hint. Enforcement uses the sealed expiry.
   During offline maintenance remove udibo_flow_pairs rows with no remaining
   records. Keep those locks in place while writers are active.
+
+## Direct client
+
+- Rules 13, 14 and 24. Pass a PSR-18 transport and PSR-17 factories to
+  ClientHttp. Configure the transport to refuse redirects and bound DNS,
+  connect, read and total request time. PSR-18 cannot interrupt a blocked
+  call. The client also checks elapsed monotonic time after sending and
+  while reading bounded JSON. With private networking disabled, a transport
+  must implement NetworkGuardInterface and pin the actual dial address.
+- Rules 8 and 15. DirectClient accepts a PSR-20 clock, an atomic pending
+  request store scoped to the initiating session and an optional discovery
+  cache. A separate trusted PSR-16 cache may retain verified public signing
+  keys for five minutes. Isolate both caches by transport policy. ID tokens
+  use the issuer's RS256 or ES256 keys and the shared 120-second tolerance.
+  Device polling accepts an absolute deadline and a cancellable wait callback.
+- Rule 14. Pass TokenBundle explicitly and persist the replacement returned
+  by refresh or ProtectedResponse. If resource I/O fails after rotation,
+  RefreshedRequestException carries the replacement. Keep the DPoP key with
+  the credentials. Automatic retries require a seekable request body.
+  Client instances contain no process-wide session or token singleton.
+- In the conformance suite, a separate peer process serves cross pairings
+  so a synchronous client never waits on its own blocked event loop.

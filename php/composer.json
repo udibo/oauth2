@@ -20,7 +20,8 @@
         "ext-filter": "*",
         "psr/log": "^3.0",
         "brick/math": "^0.14",
-        "psr/simple-cache": "^3.0"
+        "psr/simple-cache": "^3.0",
+        "psr/http-client": "^1.0"
     },
     "suggest": {
         "ext-pdo": "Install PDO and pdo_sqlite, pdo_mysql or pdo_pgsql to use the SQL stores",
