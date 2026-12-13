@@ -16,6 +16,7 @@ public sealed class ClientConformance
     [InlineData(true, false, false, false)]
     [InlineData(true, true, false, false)]
     [InlineData(false, false, false, true)]
+    [InlineData(false, true, false, true)]
     public async Task RunSharedSuitesAsync(bool server, bool adapter, bool identity, bool bff)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -27,10 +28,10 @@ public sealed class ClientConformance
         using var http = new HttpClient(handler, false) { Timeout = Timeout.InfiniteTimeSpan };
         using var control = new ClientControl(http);
         var serverControl = new ServerControl();
-        if (adapter) ServerControl.RegisterAdapter(builder.Services);
+        if (adapter && server) ServerControl.RegisterAdapter(builder.Services);
         var app = builder.Build();
         await using var lifetime = app.ConfigureAwait(true);
-        if (bff) new BffControl().Map(app);
+        if (bff) new BffControl().Map(app, adapter);
         else if (identity) new IdentityControl().Map(app);
         else if (server) serverControl.Map(app, adapter);
         else app.MapPost("/__conformance/clock", control.HandleAsync);

@@ -141,7 +141,7 @@ public sealed partial class Bff
             if (rotated) entry = await RotateAsync(entry, ct).ConfigureAwait(false);
             if (entry == null) return SignedOut();
             response = await ForwardAsync(request, proxy, address, entry, ct).ConfigureAwait(false);
-            if (proxy.RetryOnUnauthorized && request.Content == null && entry.Data.RefreshToken is not null &&
+            if (proxy.RetryOnUnauthorized && (request.Content == null || request.Content.Headers.ContentLength == 0) && entry.Data.RefreshToken is not null &&
                 response.StatusCode == HttpStatusCode.Unauthorized && response.Headers.TryGetValues("WWW-Authenticate", out var challenges) &&
                 challenges.Any(c => DirectClient.Challenge(c, "Bearer", "invalid_token")))
             {

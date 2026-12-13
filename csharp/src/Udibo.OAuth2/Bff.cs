@@ -22,10 +22,10 @@ public sealed record BffPaths
     /// <summary>Receive a provider logout.</summary>
     public string Backchannel { get; init; } = "/auth/backchannel";
 
-    internal void Validate(string? prefix)
+    internal void Validate(string? prefix, bool backchannel)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in new[] { Login, Callback, Session, Logout, Backchannel })
+        foreach (var path in backchannel ? new[] { Login, Callback, Session, Logout, Backchannel } : new[] { Login, Callback, Session, Logout })
         {
             if (string.IsNullOrEmpty(path) || !path.StartsWith('/') || path.EndsWith('/') || path.Contains("//", StringComparison.Ordinal) ||
                 path.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('/' or '_' or '-')) || !seen.Add(path) ||
@@ -115,7 +115,7 @@ public sealed partial class Bff
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Clock);
         ArgumentNullException.ThrowIfNull(options.Paths);
-        options.Paths.Validate(options.Proxy?.Prefix);
+        options.Paths.Validate(options.Proxy?.Prefix, options.BackchannelLogout != null);
         ArgumentNullException.ThrowIfNull(options.Origin);
         ArgumentNullException.ThrowIfNull(options.Sessions);
         ArgumentNullException.ThrowIfNull(options.Cookie);
@@ -218,6 +218,8 @@ public sealed partial class Bff
         if (request.RequestUri is not { IsAbsoluteUri: true } url) throw new ArgumentException("Expected an absolute request target.", nameof(request));
         try
         {
+            // Check the original target before Uri normalization can move a request out of the proxy mount.
+            if (BffProxyUrl.Resolve(options.Origin, url.OriginalString, null) == null) return Error();
             if (url.AbsolutePath == Paths.Logout && (request.Method == HttpMethod.Get || request.Method == HttpMethod.Post))
                 return await LogoutAsync(request, url, cancellationToken).ConfigureAwait(false);
             if (url.AbsolutePath == Paths.Backchannel && request.Method == HttpMethod.Post && options.BackchannelLogout is { } receiver)
@@ -229,7 +231,13 @@ public sealed partial class Bff
                 var cookie = Cookie(request);
                 if (MissingCsrf(request, cookie)) return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
                 var data = await ReadAsync(cookie, cancellationToken).ConfigureAwait(false);
-                var answer = new JsonObject { ["isAuthenticated"] = data != null, ["user"] = data?.User };
+                var answer = new JsonObject
+                {
+                    ["isAuthenticated"] = data != null,
+                    ["user"] = data?.User,
+                    ["logoutUrl"] = data == null ? null : Paths.Logout,
+                    ["sessionExpiresIn"] = null
+                };
                 if (data?.Tokens.AccessTokenExpiresAt is { } end) answer["sessionExpiresIn"] = Math.Max(0, (long)Math.Round((end - options.Clock.GetUtcNow()).TotalSeconds, MidpointRounding.AwayFromZero));
                 var result = Json(answer);
                 if (data == null && cookie is not null) BffCookies.Write(result, cookieName, options.Cookie, null, null);
