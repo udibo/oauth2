@@ -399,3 +399,10 @@ and validation. The metadata test evaluates the full condition matrix in
 | Keep a list of provider permissions and a configurable separator (rule 10). | External providers can require comma-separated permissions. The application can replace provider defaults and a single start can override them again. |
 | Pass the token result as Secret-wrapped JSON and the profile as stdClass. | Do not copy token responses to profile raw data. Generic UserInfo must be a JSON object. If there is no profile endpoint the mapping callback receives the sensitive token object directly. |
 | ExternalAuthError has an enum code, an upstream flag and an operator message (rules 8 and 26). | PHP uses fixed diagnostics for upstream errors and omits provider error text. The handler must show a local outcome. No upstream cause crosses the response boundary. |
+
+## GitHub and Discord
+
+| PHP decision | Reason |
+| --- | --- |
+| GithubProvider implements ExternalProviderInterface. DiscordProvider::create returns a configured OAuth2Provider. | GitHub uses a separate email endpoint and its own authorization parameters. Discord uses the generic connector with a fixed mapping. |
+| Require nonempty client credentials at construction for these confidential providers (rule 14). | A missing secret is a configuration fault. GitHub uses PKCE on every ExternalAuthFlow start and checks its presence on completion. The lower-level GitHub methods also accept direct inputs without PKCE, as in TypeScript. |

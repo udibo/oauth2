@@ -30,7 +30,7 @@ final readonly class OAuth2Provider implements ExternalProviderInterface
                 ExternalHttp::endpoint($id, $url);
             }
         }
-        if ($id === '' || $clientId === '' || ($authorizationResponseIssParameterSupported && $issuer === null)) {
+        if ($id === '' || $clientId === '' || $clientSecret->expose() === '' || ($authorizationResponseIssParameterSupported && $issuer === null)) {
             throw new ExternalAuthError($id, ExternalAuthErrorCode::Configuration);
         }
         $params = [];
