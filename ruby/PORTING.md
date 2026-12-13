@@ -5,9 +5,9 @@ Follow the [shared porting standard](../PORTING.md) and [tracking issue](https:/
 | Decision | Reason |
 | --- | --- |
 | Ruby 3.4+, synchronous duck types with RBS | Integrates with threaded Ruby servers. Cancellation outside StandardError propagates. |
-| Four gems with one VERSION and development lock | Identity, testing and Rails have different dependency needs. Their entry points are scaffolding until their milestones land. |
+| Four gems with one VERSION and development lock | Identity, testing and Rails have different dependency needs. |
 | The development Gemfile pins HTTP Error by commit | Reproducible installs while the registry package is unavailable. Replace the pin and gemspec constraint before release. |
-| Railties is currently a development dependency | The Rails integration is pending. Its transitive RDoc license needs review against the shared allowlist before shipping the adapter. |
+| Railties and Action Pack come from the host Rails application | The adapter loads the host framework and names the gems to install when absent. Pulling Railties into every consumer would install framework tooling, including RDoc, outside the shared runtime license allowlist. CI exercises both host configurations. |
 | Frozen Scope with Enumerable and string JSON | Iteration preserves insertion order. Equality and hashing use set membership. Parsing raises ArgumentError so the caller can distinguish corrupt storage from invalid requests. |
 | Secret holds a frozen copy in a closure | A reflective dump of instance variables sees a Proc. Marshal refuses it and YAML serialization raises. Compare fixed-size digests with OpenSSL and reject empty credentials. |
 | GrantType.parse is the only constructor | Named cases cannot be recreated as extensions. |
@@ -22,3 +22,261 @@ ML-DSA-87 keys, signed with a nil digest and verified with public keys
 reloaded from DER. Calling PKey#oid on the 65 key raised ArgumentError.
 Feature detection must exercise signing and verification. This probe does
 not establish JOSE support or enable an algorithm by default.
+
+## JOSE
+
+The signing set follows TypeScript's `server/signing-keys.ts`. ES256 and
+RS256 are portable. Requesting an ML-DSA algorithm explicitly imports its
+32-byte seed using PKCS#8 and verifies a signature against its public half.
+A missing provider rejects configuration. The resource profile additionally
+supports ES384, ES512, RS384, RS512 and the three RSA-PSS variants. The
+algorithm argument comes from trusted configuration. Generic JWT checks
+do not establish issuer, audience, subject or token use.
+
+Private JWK JSON and compact tokens use Secret. Public exports select only
+the required key fields and public metadata. RSA size is measured in bits.
+The OpenSSL adapter converts ECDSA integer pairs between DER and JOSE's
+fixed-width encoding.
+
+## URI handling
+
+Ruby's URI parser does not preserve every spelling allowed by RFC 3986.
+Resource indicators therefore use a syntax check and retain the exact input.
+Loopback comparison reads the raw authority and permits only a canonical
+decimal port to differ. Wildcard redirects require an explicit public suffix
+checker. The optional checker uses the TypeScript ICANN and private suffix
+snapshot. Regenerate it with `ruby scripts/public_suffix.rb`.
+
+SimpleIDN supplies Punycode conversion for wildcard hosts. Ruby rejects
+control characters and non-round-tripping A-labels. The wildcard matcher
+currently requires an ASCII URI and compares paths as written. Full WHATWG
+normalization beyond the shared vectors remains pending in #711.
+
+## Direct client
+
+A DirectClient holds one session. A mutex protects one-time state consumption
+and credential replacement. Requests through the same session serialize,
+including refresh. Discovery caches can be shared across sessions. The
+transport limits concurrent workers and joins each with a deadline covering
+DNS, connect, headers and body. Net::HTTP receives the checked address
+through ipaddr, so TLS still checks the original hostname.
+
+The client harness enables HTTP and private networks for the local runner.
+Production callers must enable each separately. Use device_poll for a single
+request or poll_device_token for automatic scheduling. The optional Ruby
+block receives the wait in seconds outside the session mutex so a scheduler
+can advance a manual clock or cancel. A pending poll checks the original
+token snapshot under the mutex before each retry to avoid overwriting a
+newer login. Pluggable token storage remains pending.
+
+## Resource and authorization servers
+
+| Decision | Reason |
+| --- | --- |
+| ResourceServer authenticates a Request or yields the token to a block | A block can return the application response without exposing credentials to Rack environment keys. |
+| AuthorizationServer resolves services and grant slots in its constructor | A missing code exchange, device exchange or rotation operation fails before traffic reaches the server. |
+| Client authentication returns a client and method pair | A registration can allow Basic and POST. Replay and public client checks depend on how this request authenticated. |
+| A login callback returns a decision with string keys | Claim names and the difference between omitted and explicit fields survive the application boundary. |
+| An extra grant maps its unique grant type to a callable | It receives the authenticated client, authentication method and parameters, and supplies a user for the same issuance pipeline. |
+| The HTTP boundary uses generated protocol tables | The gem works outside this repository. CI checks the tables against the shared YAML files. |
+| Both harnesses use a loopback Puma listener inside Minitest | The Node runner exercises the real Rack adapter and its work counts towards Ruby coverage. |
+
+The server harness refuses deterministic randomness and unsupported seed
+options. The current implementation serves the shared server scenarios.
+Custom endpoint paths, framework integration and the full set of provider
+extension points still need work. The in-memory stores are test doubles.
+
+## Browser sessions
+
+| Decision | Reason |
+| --- | --- |
+| Bff wraps one DirectClient per session | Session credentials and refresh locks stay separate. A shared discovery cache coalesces metadata requests. |
+| The origin is mandatory | Redirects and logout provenance checks use the configured scheme and authority, independent of Host. |
+| Default to bounded process-local sessions | Credentials stay on the server. Per-session locks serialize refresh and logout. |
+| A cookie secret selects AES-GCM storage | The authenticated records carry the TypeScript and Rust wire keys. The issuer, application and origin separate the derived keys. |
+| Back-channel logout requires server-side sessions | A receiver needs to invalidate sessions by OP subject and session id. A browser-held cookie cannot provide that index. |
+| The proxy rejects ambiguous paths before URL construction | URI normalization could erase traversal evidence before the upstream boundary checks it. |
+
+In-memory session state and replay protection have process scope. Encrypted
+cookie sessions can be restored by other workers given the same secret and
+context, but do not coordinate concurrent refresh across workers. Use one
+process for this implementation pending shared store support.
+
+## Identity credentials
+
+| Decision | Reason |
+| --- | --- |
+| Native password credentials hold a salt, a Secret digest and the work factor | Old records without parameters use the legacy work factor. A successful login can request rehashing without retaining a password. |
+| Load bcrypt and argon2 when selecting an import verifier | Users of native PBKDF2 need no native extension beyond OpenSSL. Both optional integrations run against the shared vectors in CI. |
+| Write an explicit version 16 when an Argon2 import omits its version | The optional gem otherwise rejects the reference implementation's older encoding. |
+| Bound imported work factors and use a nonblocking SizedQueue | Malformed parameters cannot request unbounded work. Capacity refusal is distinct from a wrong password. |
+| Use Secret for authenticator keys, enrollment URIs, codes and recovery hashes | These values are credentials or can carry credentials. The verifier returns the matched step or index for atomic consumption. |
+
+The legacy format comparator follows the shared vectors, including foreign
+formats that encode an empty password. Application authentication must
+refuse empty passwords before calling that low-level comparator.
+
+### Account protection, MFA and mail
+
+| Decision | Reason |
+| --- | --- |
+| Return a user or nil for password sign-in and raise Identity::Error for expected service errors | The application can give unknown and incorrect credentials the same answer. Only an outer identity error carries an HTTP status. |
+| Take an elapsed clock separately from the account clock and pass seconds to the sleeper | Advancing an injected wall clock cannot bypass the failed sign-in floor. Ruby sleep takes fractional seconds. |
+| Use integer epoch milliseconds for lockout, OTP, token-flow and rate-limit records | The stores need exact boundary comparisons and portable conditional writes. A per-store mutex protects compound operations within a process. |
+| Offer MailService as a subclass of Service | Applications with no mail flows need only their password store. A mail-enabled application supplies delivery and can substitute durable stores. |
+| Commit the confirmation step and recovery digests together | A failed enrollment cannot leave the account active without backup codes. The active secret also guards step advancement during re-enrollment. |
+| Replace an email passcode on resend | An overlapping stale claim or delivery failure must leave its replacement intact. A historical test adapter exercises the additional multi-record contract cases. |
+| Keep the account store in conformance only | Uniqueness, password replacement and session revocation must use the application's transaction. The contract kit accepts a fixture adapter with session setup, snapshots and a precommit failure hook. |
+
+The identity test runs the shared sign-in, defaults, canonicalization, migration,
+floor, lockout, rate-limit, MFA, mail, sign-in link and sign-in code areas.
+It also runs external provider and passkey ceremonies through the same
+identity harness. See VECTORS.md for the input inventory.
+
+### Passkeys
+
+| Decision | Reason |
+| --- | --- |
+| Decode bounded CBOR locally, retaining the original encoded COSE key | Authenticator data requires minimal encodings. The separate attestation envelope allows long-form lengths. As in Rust and Python, a malformed Firefox 117 map is refused. |
+| Keep browser-facing keys as exact strings and store ceremony IDs as Secret values | The browser needs the options. The initiating session retains the single-use handle. |
+| Use OpenSSL for Ed25519 verification and the core key importer for EC, RSA and opt-in ML-DSA | Trusted algorithms are set before registration. Strict DER round trips reject padded or otherwise ambiguous signatures. |
+| Compare the previous signature counter and public key in the same critical section as the update | A stale assertion cannot advance a credential removed and replaced during verification. |
+| Use the default JSON parser's object writer alongside its duplicate-key option | Ruby 3.4 ships JSON 2.9, which ignores the option. The object writer sees repeated names after escape decoding. This also protects discovery, token, proof and cookie parsing on that runtime. |
+
+### External sign-in
+
+| Decision | Reason |
+| --- | --- |
+| ExternalAuthFlow selects a connector by provider name | Applications can use discovery, supply a generic OAuth profile mapper, or select a built-in provider without adapting the HTTP or storage API. |
+| Wrap the browser URL and serialized transient in Secret | The URL contains state. The transient contains the PKCE verifier and nonce, so only the application should persist it and release it to the initiating session. |
+| Keep error messages fixed and inspect the outer error code | No provider text or credential enters the operator message. |
+| Share discovery loads and serialize key refreshes per connector | Overlapping callbacks reuse one fetch. Unknown key IDs and failed loads cannot force another fetch within thirty seconds. |
+| Preserve the signed email and verification pair unless UserInfo supplies an address | A new address requires its own verification flag. UserInfo cannot replace signed protocol claims and must name the same subject. |
+| Generate Apple client secrets from a P-256 PEM through OpenSSL | Signing uses the injected clock. A signed Apple ID token is required even when no access token accompanies it. |
+
+The identity runner now checks all 44 operations without an area filter.
+The test HTTP adapter forwards only to the runner's configured loopback fakes.
+
+### Authorization request storage
+
+DirectClient owns a bounded MemoryAuthRequestStorage by default. Supply
+`auth_request_storage:` for persistence and isolate its keys per client and
+browser session. A callback always uses atomic `take`. Snapshot records use
+symbol keys at this Ruby boundary, a wrapped `:code_verifier`, UTC `:created_at`
+and a three-state `:max_age`. Only a missing key consults the callback fallback.
+The contract opener receives a fixture and a block so connection-backed
+adapters can release handles in ensure. The bundled tests use separate
+delegators over one memory backend and make no cross-process durability claim.
+
+### Server-side BFF sessions
+
+`session_store:` accepts a store implementing the RBS session protocol.
+The default store hashes cookie credentials and freezes nested session data.
+A per-session mutex covers a fresh read and the proxied call because an
+invalid-token challenge can rotate credentials during the call. Refresh
+writes happen before the proxy retries. The lease belongs to the yielding
+fiber and expires in ensure. Conditional deletion compares the credential
+that actually failed. Sealed cookies remain a separate deployment mode.
+
+### Permission checks
+
+`Udibo::OAuth2.check_permissions` takes a Secret and a configured HTTPS
+endpoint. A single string stays a string on the wire. Resource and answer
+keys remain exact JSON strings. The result is an immutable hash limited to
+the requested permission names, with upstream errors for malformed replies.
+
+### Store transaction schedules
+
+The testing kit reserves each presented credential before publishing under
+the memory store mutex. The optional claim hook runs outside the mutex,
+so a held claim cannot block an unrelated family. An exception releases
+the reservation without spending the input. The contract fixture opens
+independent Ruby handles over one shared backend. A durable adapter can
+supply its own connection per block. These tests do not establish
+cross-process durability for the memory implementation.
+
+### Rails
+
+One route helper mounts any core request handler. The public origin is
+configured independently of inbound forwarding headers. The controller
+filter rewinds the Rack input and requires every role and permission from
+a trusted application resolver. The Railtie augments parameter filtering.
+Endpoint failures log a fixed event through Rails.logger. HTTP exceptions
+use the shared Action Controller renderer to preserve repeated fields.
+
+### Development provider
+
+The core executable loads the testing gem and Puma on demand. The provider
+accepts numeric addresses or localhost, checks the bound address before
+starting Puma, and prints only its issuer. It uses disposable memory stores,
+automatic consent, exact client registrations and a single-use browser form
+bound to the authorization URL. The OIDF profile explicitly opts into a
+non-loopback listener inside its private Compose network.
+
+### Hosted service test double
+
+`Testing::FakeTenant` uses the real code grant, PKCE, token store and
+introspection endpoint. A mutex serializes each simulated request with
+fixture changes so a role removal takes effect on the next request.
+The fixture indexes opaque browser credentials by digest and keeps
+the organization selection with the original session across refreshes.
+The application-facing handler has no seed route. Only the unpublished
+loopback contract adapter accepts setup operations with a per-run key.
+It calls the shared TypeScript contract directly so new cases run in Ruby.
+
+### Application testing helpers
+
+`MemoryAuthorizationServer` doubles as a DirectClient transport. It refuses
+requests outside the fixture issuer and returns the same responses as its
+core handler. The login hook defaults to no approval. Supply a callback to
+simulate consent in a code flow.
+
+`TestPasskeyAuthenticator` uses OpenSSL for real signatures. A mutex binds
+each counter increment to its signature and snapshots expose only public
+credential metadata. ES256 and EdDSA run against the identity gem in tests.
+ML-DSA is opt-in on interpreters whose OpenSSL provider supports the key.
+
+### Parser properties
+
+Ruzzy is in a separate locked development bundle. Its native extension
+requires Clang and changes Ruby integer operations during tracing. Each
+target therefore runs in a fresh interpreter outside the application tests.
+The ten targets cover the Rust format list, cookies and HTTP Problem Details.
+Seeds contain synthetic values only. PR runs use a fixed seed and the nightly
+workflow varies it by run number.
+
+### Remote access token readers
+
+The opaque and signed readers use application callbacks for the client
+and optional user. Both preserve an immutable, string-keyed claims object
+and validate actor chains and confirmation data before mapping a token.
+The JWKS reader serializes refreshes per issuer instance, rate-limits
+unknown-key requests and bounds stale key use during a transport failure.
+HTTPS is required on remote reader endpoints. A combined reader chooses
+one path from the access-token media type. It never retries a rejected
+JWT through introspection.
+
+## Export inventory
+
+The generated map distinguishes a callable Ruby entry point from the place
+where a TypeScript type is used. Options usually become keywords, records
+become method arguments or return values, and callbacks are callables or
+blocks. A mapping to a constructor identifies the integration point. It
+does not certify field-by-field parity. Browser storage and JavaScript
+framework plumbing stay with their host platforms.
+
+The generator checks the TypeScript names against the reference. The docs
+check resolves each Ruby constant, class method and public instance method
+in the loaded gems. A pending row still needs implementation or review.
+
+### Secret output in Rails and Ruby
+
+Active Support reflects instance variables when a class does not supply
+as_json. Return the same redaction string as JSON.generate. SQLite rejects
+a Secret binding, and YAML and Marshal refuse serialization.
+
+Udibo/SecretOutput checks direct wrappers, common credential readers and
+local aliases in literal containers at JSON, form, formatting and logging
+calls. The keygen command explicitly emits private key material to the
+selected output stream. The cop cannot infer arbitrary application types
+or follow mutation across calls. Review storage and wire boundaries by hand.

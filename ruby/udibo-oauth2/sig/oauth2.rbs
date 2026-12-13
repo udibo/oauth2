@@ -33,6 +33,7 @@ module Udibo::OAuth2
     def matches?: (String) -> bool
     def to_s: () -> String
     alias inspect to_s
+    def as_json: (*untyped) -> String
     def to_json: (*untyped) -> String
     def pretty_print: (untyped) -> void
     def encode_with: (untyped) -> bot
