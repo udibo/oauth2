@@ -14,6 +14,15 @@ final readonly class Secret implements \Stringable, \JsonSerializable
     private \Closure $value;
     private string $redacted;
 
+    /** Generate a fresh unpadded base64url token. The size counts bytes before encoding. */
+    public static function randomToken(int $bytes = 32, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure()): self
+    {
+        if ($bytes < 1 || $bytes > 65536) {
+            throw new \InvalidArgumentException('Expected between 1 and 65536 random bytes');
+        }
+        return new self(sodium_bin2base64((new \Random\Randomizer($engine))->getBytes($bytes), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING));
+    }
+
     /** Wrap bytes, including empty protocol fields that must fail authentication. */
     public function __construct(#[\SensitiveParameter] string $value)
     {

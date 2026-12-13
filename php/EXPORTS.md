@@ -67,7 +67,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server` | `OAuth2ErrorOptions` | `OAuth2Error::__construct` |
 | `@udibo/oauth2/server` | `OAuth2ProblemDetailsExtensions` | OAuth2Error::extensions() returns a stdClass. |
 | `@udibo/oauth2/server` | `AuthenticationOutcome` | `Server\AuthenticationOutcome` |
-| `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | Pending |
+| `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | `Server\AuthenticationRequest::satisfiedBy` |
 | `@udibo/oauth2/server` | `TokenReader` | `Store\TokenReaderInterface` |
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | Client\DpopProof and Resource\DpopVerifier use ES256. |
 | `@udibo/oauth2/server` | `MemoryDpopReplayStore` | `Store\MemoryDpopReplayStore` |
@@ -200,7 +200,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | `Server\AuthenticationRequest` |
 | `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | `Server\AuthenticationRequest` |
 | `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | `Server\AuthenticationOutcome` |
-| `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | `Server\AuthenticationRequest::satisfiedBy` |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | `DeviceAuthorization` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | Protocol JSON objects use stdClass to preserve object keys and empty objects. |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | `Client\DevicePrompt` |
@@ -294,17 +294,17 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `AuthRequestStorage` | `Store\AuthRequestStorageInterface` |
 | `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | `Store\MemoryAuthRequestStorage` |
 | `@udibo/oauth2/client` | `MemoryAuthRequestStorageOptions` | `Store\MemoryAuthRequestStorage::__construct` |
-| `@udibo/oauth2/client` | `MemoryRefreshTokenStorage` | Pending |
-| `@udibo/oauth2/client` | `MemoryTokenStorage` | Pending |
-| `@udibo/oauth2/client` | `RefreshTokenStorage` | Pending |
+| `@udibo/oauth2/client` | `MemoryRefreshTokenStorage` | `Client\MemoryRefreshTokenStorage` |
+| `@udibo/oauth2/client` | `MemoryTokenStorage` | `Client\MemoryTokenStorage` |
+| `@udibo/oauth2/client` | `RefreshTokenStorage` | `Client\RefreshTokenStorageInterface` |
 | `@udibo/oauth2/client` | `restoreAuthRequestRecord` | `Store\StoredAuthRequestRecord::restore` |
-| `@udibo/oauth2/client` | `restoreTokenBundle` | Pending |
+| `@udibo/oauth2/client` | `restoreTokenBundle` | `Client\StoredTokenBundle::restore` |
 | `@udibo/oauth2/client` | `StoredAuthRequestRecord` | `Store\StoredAuthRequestRecord` |
 | `@udibo/oauth2/client` | `storedAuthRequestRecord` | `Store\StoredAuthRequestRecord::fromRecord` |
-| `@udibo/oauth2/client` | `StoredTokenBundle` | Pending |
-| `@udibo/oauth2/client` | `storedTokenBundle` | Pending |
+| `@udibo/oauth2/client` | `StoredTokenBundle` | `Client\StoredTokenBundle` |
+| `@udibo/oauth2/client` | `storedTokenBundle` | `Client\StoredTokenBundle::fromBundle` |
 | `@udibo/oauth2/client` | `TokenBundle` | `Client\TokenBundle` |
-| `@udibo/oauth2/client` | `TokenStorage` | Pending |
+| `@udibo/oauth2/client` | `TokenStorage` | `Client\TokenStorageInterface` |
 | `@udibo/oauth2/client` | `isSecretPlaceholder` | Compare the string strictly with Secret::PLACEHOLDER. |
 | `@udibo/oauth2/client` | `Secret` | `Secret` |
 | `@udibo/oauth2/client` | `SECRET_PLACEHOLDER` | `Secret::PLACEHOLDER` |
@@ -327,7 +327,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `SessionStorageAuthRequestStorage` | Browser storage belongs to the TypeScript client. |
 | `@udibo/oauth2/client` | `SessionStorageAuthRequestStorageOptions` | Browser storage belongs to the TypeScript client. |
 | `@udibo/oauth2/identity` | `DEFAULT_PBKDF2_ITERATIONS` | `Identity\Pbkdf2PasswordHasher::__construct` |
-| `@udibo/oauth2/identity` | `generateSalt` | Pending |
+| `@udibo/oauth2/identity` | `generateSalt` | `Identity\Pbkdf2PasswordHasher::generateSalt` |
 | `@udibo/oauth2/identity` | `hashPassword` | `Crypto\Password::hash` |
 | `@udibo/oauth2/identity` | `LEGACY_PBKDF2_ITERATIONS` | Identity\Pbkdf2PasswordHasher recognizes historical records with 100000 iterations. |
 | `@udibo/oauth2/identity` | `PasswordCredential` | `Identity\PasswordCredential` |
@@ -338,9 +338,9 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `PBKDF2_SHA256` | `Identity\Pbkdf2PasswordHasher::hash` |
 | `@udibo/oauth2/identity` | `verifyPassword` | `Crypto\Password::verify` |
 | `@udibo/oauth2/identity` | `classifyIdentifier` | `Text::identifier` |
-| `@udibo/oauth2/identity` | `createIdentifierResolver` | Pending |
+| `@udibo/oauth2/identity` | `createIdentifierResolver` | `Identity\IdentifierResolver` |
 | `@udibo/oauth2/identity` | `IdentifierKind` | `Text::identifier` |
-| `@udibo/oauth2/identity` | `IdentifierLookups` | Pending |
+| `@udibo/oauth2/identity` | `IdentifierLookups` | `Identity\IdentifierResolver::__construct` |
 | `@udibo/oauth2/identity` | `CreatedToken` | `Identity\CreatedToken` |
 | `@udibo/oauth2/identity` | `CreateTokenOptions` | `Identity\TokenFlowService::create` |
 | `@udibo/oauth2/identity` | `MemoryTokenFlowStore` | `Store\MemoryTokenFlowStore` |
@@ -365,7 +365,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `SIGN_IN_LINK_BINDING_PARAM` | `Identity\SignInLinkBinding::PARAM` |
 | `@udibo/oauth2/identity` | `SignInLinkBinding` | `Identity\SignInLinkBinding` |
 | `@udibo/oauth2/identity` | `verifySignInLinkBinding` | `Identity\SignInLinkBinding::verify` |
-| `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | Pending |
+| `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | `AuthenticationContext::isRecentlyAuthenticated` |
 | `@udibo/oauth2/identity` | `ListableSessionService` | `Identity\ListableSessionServiceInterface` |
 | `@udibo/oauth2/identity` | `RevocableSessionService` | `Identity\RevocableSessionServiceInterface` |
 | `@udibo/oauth2/identity` | `SessionSummary` | `Identity\SessionSummary` |
@@ -835,7 +835,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/crypto` | `timingSafeEqualString` | Use hash_equals with the known value first. For credentials use Secret::matches. |
 | `@udibo/oauth2/crypto` | `base64urlEncode` | `Crypto\Jwk::encode` |
 | `@udibo/oauth2/crypto` | `base64urlDecode` | `Crypto\Jwk::decode` |
-| `@udibo/oauth2/crypto` | `randomToken` | Pending |
+| `@udibo/oauth2/crypto` | `randomToken` | `Secret::randomToken` |
 | `@udibo/oauth2/crypto` | `deriveSealKey` | `SealKey::__construct` |
 | `@udibo/oauth2/crypto` | `seal` | `SealKey::seal` |
 | `@udibo/oauth2/crypto` | `unseal` | `SealKey::unseal` |
@@ -844,7 +844,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/crypto` | `sha256Hash` | Use hash("sha256", $bytes) for a hexadecimal digest. |
 | `@udibo/oauth2/crypto` | `toArrayBuffer` | PHP strings hold bytes directly. |
 | `@udibo/oauth2/clock` | `Clock` | Use PSR-20 ClockInterface. |
-| `@udibo/oauth2/clock` | `systemClock` | Pending |
+| `@udibo/oauth2/clock` | `systemClock` | `SystemClock` |
 | `@udibo/oauth2/clock` | `epochSeconds` | Use DateTimeImmutable::getTimestamp(). |
 | `@udibo/oauth2/url` | `DEFAULT_MAX_RETURN_TO_LENGTH` | `ReturnTo::DEFAULT_MAX_LENGTH` |
 | `@udibo/oauth2/url` | `SafeReturnToOptions` | `ReturnTo::safe` |

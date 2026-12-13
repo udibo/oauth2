@@ -292,15 +292,9 @@ final readonly class Exchange
             $user = ($grant->user)($request, $client) ?? throw new OAuth2Error(ErrorCode::LoginRequired);
             $outcome = $grant->authentication === null ? null : ($grant->authentication)($request, $user);
             $context = $outcome instanceof AuthenticationOutcome ? $outcome->context : $outcome;
-            if ((in_array('login', $prompt, true) || ($age !== null && (int) $age === 0)) && (!$outcome instanceof AuthenticationOutcome || !$outcome->reauthenticated)) {
+            $event = $outcome instanceof AuthenticationOutcome ? $outcome : new AuthenticationOutcome($context);
+            if (!$input->satisfiedBy($event, $s->clock->now())) {
                 throw new OAuth2Error(ErrorCode::LoginRequired);
-            }
-            if ($age !== null) {
-                $when = $context->authTime ?? throw new OAuth2Error(ErrorCode::LoginRequired);
-                $elapsed = $s->clock->now()->getTimestamp() - $when->getTimestamp();
-                if ($elapsed < -60 || ((int) $age > 0 && $elapsed > (int) $age)) {
-                    throw new OAuth2Error(ErrorCode::LoginRequired);
-                }
             }
             try {
                 $actor = $grant->actor === null ? null : ($grant->actor)($request, $client, $user);

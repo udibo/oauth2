@@ -27,3 +27,16 @@ explicit upstream destinations and keep proxy responses private.
 
 Use [Udibo](use-udibo.md) for hosted sign-in or
 [run a local issuer](run-a-local-identity-provider.md) for development.
+
+## Store credentials
+
+Keep a MemoryTokenStorage instance private to one login session. For
+persistent storage, turn the complete result into a StoredTokenBundle
+using fromBundle. Encrypt its document with a key held outside the store.
+On read, authenticate and decrypt the document, wrap the plaintext in
+Secret, then call restore on the StoredTokenBundle. Default JSON encoding
+redacts credentials and cannot persist a usable session.
+
+Keep each token set scoped to its owner. If your application separates
+the refresh credential, coordinate replacement in the same transaction.
+On logout clear every copy and invalidate the browser session.

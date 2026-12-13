@@ -512,3 +512,20 @@ and validation. The metadata test evaluates the full condition matrix in
   `node scripts/public-suffix.ts --write` after refreshing the TypeScript
   snapshot. The drift gate checks all rules and their source metadata.
   The registration diagnostic reports the rule without echoing a URL.
+
+## Client storage and clocks
+
+- Rules 5 and 14. TokenStorageInterface stores a complete immutable
+  TokenBundle for one login session. PHP keeps the rotated refresh token
+  and logout binding on that bundle. Use RefreshTokenStorageInterface
+  for an application that keeps the refresh credential separately.
+  Unlike the TypeScript split stores, clearing that independent store
+  leaves the complete bundle intact. Clear both at sign-out.
+  A StoredTokenBundle exposes its JSON as a Secret only at the encryption
+  boundary. The timestamp retains microseconds and the UTC offset.
+- Rules 14 and 24. Secret::randomToken and Pbkdf2PasswordHasher::generateSalt
+  accept a positive byte count up to 65536. The upper bound matches Web
+  Crypto. Zero bytes cannot provide a credential or a salt.
+- Use SystemClock for a stateless PSR-20 UTC clock. A ManualClock belongs
+  to its fixture. AuthenticationRequest::satisfiedBy accepts a specific
+  instant so the application and the server can use the same observation.
