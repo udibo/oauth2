@@ -13,7 +13,8 @@ module Udibo
       #   Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example", clients: clients,
       #     tokens: tokens, client_credentials: true)
       def initialize(issuer:, clients:, tokens:, scopes: nil, users: nil, codes: nil, login: nil, logout: nil,
-                     clock: Clock.new, policy: nil, generator: TokenGenerator.new, signing_keys: [],
+                     clock: Clock.new, policy: nil, generator: nil, signing_keys: [],
+                     access_token_claims: nil,
                      device_code: false, devices: nil, verification_uri: nil, token_exchange: nil,
                      extra_grants: {}, claims_supported: nil, acr_values: nil,
                      client_credentials: false, password: false, authorization_code: false, refresh_token: false,
@@ -37,13 +38,15 @@ module Udibo
         @clock = clock
         @scopes = scopes
         @policy = policy || TokenPolicy.new(clock: clock)
-        @generator = generator
         @keys = case signing_keys
                 when Array
                   StaticSigningKeyProvider.new(signing_keys) unless signing_keys.empty?
                 else
                   signing_keys
                 end
+        @generator = generator
+        @opaque = TokenGenerator.new
+        @access_claims = access_token_claims
         @claims = claims
         @dpop = dpop
         @resources = resource_indicators&.map { |item| item.dup.freeze }&.freeze
@@ -323,20 +326,17 @@ module Udibo
           parent = Crypto.sha256(source.access_token.expose)
         end
         context = source&.authentication_context
-        if client.access_token_format == "jwt"
-          key = @keys&.signing_key(client.access_token_signed_response_alg)
-          reject!("server_error") unless key && expiry
-          payload = { "iss" => @issuer, "sub" => data[:user]&.id || client.id, "client_id" => client.id,
-                      "aud" => resource || client.audience || @issuer, "iat" => @clock.now.to_i, "exp" => expiry.to_i,
-                      "jti" => SecureRandom.uuid, "act" => actor, "cnf" => jkt && { "jkt" => jkt } }.compact
-          payload["scope"] = data[:scope].to_s if data[:scope]&.any?
-          access = key.sign(payload, type: "at+jwt")
-          reject!("server_error") if access.expose.bytesize > DEFAULTS.fetch("max_access_token_bytes")
-        else
-          access = @generator.generate_access_token(client: client, user: user, scope: scope,
-                                                    expires_at: expiry, authentication_context: context,
-                                                    resource: resource)
-        end
+        generator = @generator || if client.access_token_format == "jwt"
+                                    provider = @keys || raise(Error.new(code: "server_error"))
+                                    JwtTokenGenerator.new(issuer: @issuer, signing_keys: provider, clock: @clock,
+                                                          audience: client.audience, user_claims: @access_claims)
+                                  else
+                                    @opaque
+                                  end
+        extensions = { "actor" => actor, "confirmation" => jkt && { "jkt" => jkt } }.compact
+        access = generator.generate_access_token(client: client, user: user, scope: scope,
+                                                 expires_at: expiry, authentication_context: context,
+                                                 resource: resource, extensions: extensions)
         fields = { access_token_expires_at: expiry, authentication_context: context,
                    actor: actor, exchanged_from: parent, resource: resource, confirmation: jkt && { "jkt" => jkt } }
         fields[:code_verifier_hash] = source.challenge if source.is_a?(AuthorizationCode)
@@ -354,7 +354,7 @@ module Udibo
                                                           family_created_at: created)
         expires = [@policy.refresh_token_expires_at(client: client, user: user, scope: scope), maximum].compact.min
         reject!("invalid_grant") if Expiry.stored?(now: @clock.now, expires_at: expires)
-        refresh = @generator.generate_refresh_token(client: client, user: user, scope: scope)
+        refresh = (@generator || @opaque).generate_refresh_token(client: client, user: user, scope: scope)
         RefreshToken.new(access_token: access, client: client, user: user, scope: scope, **fields, refresh_token: refresh,
                          refresh_token_expires_at: expires, family_created_at: created,
                          family_id: current&.family_id || SecureRandom.uuid)

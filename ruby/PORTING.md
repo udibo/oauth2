@@ -317,3 +317,13 @@ provider supplies signing_algorithms, signing_key and public_jwks. The
 rotating provider stores only public material for previous keys. Immutable
 snapshots let a deployment change signing keys without mutating a provider
 while requests are using it.
+
+### Token generators
+
+The server honors an explicit generator for every format. By default
+opaque clients use TokenGenerator and JWT clients use JwtTokenGenerator.
+The latter receives the stored expiry and bounds exp by its own lifetime.
+Use access_token_claims to opt in to extra claims for a resource server.
+The callback cannot overwrite the protocol claims. The shared harness
+supplies the same scoped profile fields as TypeScript. Registration-time
+size checks expose only algorithm names and byte counts.

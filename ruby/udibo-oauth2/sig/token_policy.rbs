@@ -22,3 +22,25 @@ module Udibo::OAuth2
     include _TokenGenerator
   end
 end
+
+module Udibo::OAuth2
+  interface _JwtClient
+    include _Client
+    def access_token_format: () -> String
+    def access_token_signed_response_alg: () -> String?
+    def id_token_signed_response_alg: () -> String?
+  end
+  class JwtTokenGenerator < TokenGenerator
+    @issuer: String
+    @keys: _SigningKeyProvider
+    @clock: Jwt::_Clock
+    @audience: String?
+    @limit: Numeric
+    @lifetime: Integer
+    @claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?
+    def initialize: (issuer: String, signing_keys: _SigningKeyProvider, ?audience: String?, ?lifetime: Integer, ?max_token_bytes: Numeric, ?clock: Jwt::_Clock, ?user_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?) -> void
+    def generate_access_token: (client: _JwtClient, ?user: _User?, ?scope: Scope?, ?authentication_context: parameters?, ?expires_at: Time?, ?resource: String?, ?extensions: parameters?) -> Secret
+  end
+  def self.check_client_token_sizes: (_JwtClient, issuer: String, signing_keys: _SigningKeyProvider, ?id_token: bool, ?id_token_claims: parameters, ?access_token_claims: parameters, ?subject: String?, ?audience: String?, ?scope: String?, ?clock: Jwt::_Clock, ?max_id_token_bytes: Numeric, ?max_access_token_bytes: Numeric) -> Hash[Symbol, Hash[Symbol, untyped]]
+  def self.measure_token: (SigningKey, parameters, String, Numeric) -> Hash[Symbol, untyped]
+end
