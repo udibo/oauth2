@@ -87,3 +87,50 @@ static Udibo.OAuth2.Identity.LockoutStatus.operator !=(Udibo.OAuth2.Identity.Loc
 static Udibo.OAuth2.Identity.LockoutStatus.operator ==(Udibo.OAuth2.Identity.LockoutStatus? left, Udibo.OAuth2.Identity.LockoutStatus? right) -> bool
 Udibo.OAuth2.Identity.DefaultAccountLockout.RecordFailureAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.LockoutStatus!>!
 Udibo.OAuth2.Identity.LockoutStatus.Locked.init -> void
+Udibo.OAuth2.Identity.DefaultRateLimiter
+Udibo.OAuth2.Identity.DefaultRateLimiter.CheckAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RateLimitResult!>!
+Udibo.OAuth2.Identity.DefaultRateLimiter.DefaultRateLimiter(Udibo.OAuth2.Identity.IRateLimitStore! store, System.TimeProvider? clock = null, int limit = 10, System.TimeSpan? window = null) -> void
+Udibo.OAuth2.Identity.DefaultRateLimiter.ResetAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IRateLimitStore
+Udibo.OAuth2.Identity.IRateLimitStore.IncrementAsync(string! key, System.TimeSpan window, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RateLimitCounter!>!
+Udibo.OAuth2.Identity.IRateLimitStore.ResetAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IRateLimiter
+Udibo.OAuth2.Identity.IRateLimiter.CheckAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RateLimitResult!>!
+Udibo.OAuth2.Identity.IRateLimiter.ResetAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.MemoryRateLimitStore
+Udibo.OAuth2.Identity.MemoryRateLimitStore.Count.get -> int
+Udibo.OAuth2.Identity.MemoryRateLimitStore.IncrementAsync(string! key, System.TimeSpan window, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.RateLimitCounter!>!
+Udibo.OAuth2.Identity.MemoryRateLimitStore.MemoryRateLimitStore() -> void
+Udibo.OAuth2.Identity.MemoryRateLimitStore.ResetAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.RateLimitCounter
+Udibo.OAuth2.Identity.RateLimitCounter.<Clone>$() -> Udibo.OAuth2.Identity.RateLimitCounter!
+Udibo.OAuth2.Identity.RateLimitCounter.Count.get -> long
+Udibo.OAuth2.Identity.RateLimitCounter.Count.init -> void
+Udibo.OAuth2.Identity.RateLimitCounter.Deconstruct(out long Count, out System.DateTimeOffset ResetAt) -> void
+Udibo.OAuth2.Identity.RateLimitCounter.Equals(Udibo.OAuth2.Identity.RateLimitCounter? other) -> bool
+Udibo.OAuth2.Identity.RateLimitCounter.RateLimitCounter(long Count, System.DateTimeOffset ResetAt) -> void
+Udibo.OAuth2.Identity.RateLimitCounter.ResetAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.RateLimitCounter.ResetAt.init -> void
+Udibo.OAuth2.Identity.RateLimitResult
+Udibo.OAuth2.Identity.RateLimitResult.<Clone>$() -> Udibo.OAuth2.Identity.RateLimitResult!
+Udibo.OAuth2.Identity.RateLimitResult.Allowed.get -> bool
+Udibo.OAuth2.Identity.RateLimitResult.Allowed.init -> void
+Udibo.OAuth2.Identity.RateLimitResult.Deconstruct(out bool Allowed, out long Remaining, out System.DateTimeOffset ResetAt, out System.TimeSpan RetryAfter) -> void
+Udibo.OAuth2.Identity.RateLimitResult.Equals(Udibo.OAuth2.Identity.RateLimitResult? other) -> bool
+Udibo.OAuth2.Identity.RateLimitResult.RateLimitResult(bool Allowed, long Remaining, System.DateTimeOffset ResetAt, System.TimeSpan RetryAfter) -> void
+Udibo.OAuth2.Identity.RateLimitResult.Remaining.get -> long
+Udibo.OAuth2.Identity.RateLimitResult.Remaining.init -> void
+Udibo.OAuth2.Identity.RateLimitResult.ResetAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.RateLimitResult.ResetAt.init -> void
+Udibo.OAuth2.Identity.RateLimitResult.RetryAfter.get -> System.TimeSpan
+Udibo.OAuth2.Identity.RateLimitResult.RetryAfter.init -> void
+override Udibo.OAuth2.Identity.RateLimitCounter.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.RateLimitCounter.GetHashCode() -> int
+override Udibo.OAuth2.Identity.RateLimitCounter.ToString() -> string!
+override Udibo.OAuth2.Identity.RateLimitResult.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.RateLimitResult.GetHashCode() -> int
+override Udibo.OAuth2.Identity.RateLimitResult.ToString() -> string!
+static Udibo.OAuth2.Identity.RateLimitCounter.operator !=(Udibo.OAuth2.Identity.RateLimitCounter? left, Udibo.OAuth2.Identity.RateLimitCounter? right) -> bool
+static Udibo.OAuth2.Identity.RateLimitCounter.operator ==(Udibo.OAuth2.Identity.RateLimitCounter? left, Udibo.OAuth2.Identity.RateLimitCounter? right) -> bool
+static Udibo.OAuth2.Identity.RateLimitResult.operator !=(Udibo.OAuth2.Identity.RateLimitResult? left, Udibo.OAuth2.Identity.RateLimitResult? right) -> bool
+static Udibo.OAuth2.Identity.RateLimitResult.operator ==(Udibo.OAuth2.Identity.RateLimitResult? left, Udibo.OAuth2.Identity.RateLimitResult? right) -> bool

@@ -410,12 +410,12 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity` | `IdentityErrorStatus` | Pending |
 | `@udibo/oauth2/identity` | `identityErrorStatus` | Pending |
 | `@udibo/oauth2/identity` | `isIdentityError` | Pending |
-| `@udibo/oauth2/identity` | `MemoryRateLimitStore` | Pending |
-| `@udibo/oauth2/identity` | `DefaultRateLimiter` | Pending |
-| `@udibo/oauth2/identity` | `RateLimiter` | Pending |
+| `@udibo/oauth2/identity` | `MemoryRateLimitStore` | Identity.MemoryRateLimitStore |
+| `@udibo/oauth2/identity` | `DefaultRateLimiter` | Identity.DefaultRateLimiter |
+| `@udibo/oauth2/identity` | `RateLimiter` | Identity.IRateLimiter |
 | `@udibo/oauth2/identity` | `RateLimiterOptions` | Pending |
-| `@udibo/oauth2/identity` | `RateLimitResult` | Pending |
-| `@udibo/oauth2/identity` | `RateLimitStore` | Pending |
+| `@udibo/oauth2/identity` | `RateLimitResult` | Identity.RateLimitResult |
+| `@udibo/oauth2/identity` | `RateLimitStore` | Identity.IRateLimitStore |
 | `@udibo/oauth2/identity` | `CaptchaOutcome` | Pending |
 | `@udibo/oauth2/identity` | `CaptchaProvider` | Pending |
 | `@udibo/oauth2/identity` | `CaptchaVerifyContext` | Pending |
