@@ -109,26 +109,26 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | `Udibo::OAuth2::AuthorizationServer#authenticate_client` (Read and authenticate an OAuth form request) |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | `Udibo::OAuth2::DirectClient.new` (Keywords) |
 | `@udibo/oauth2/server/authorization` | `acceptScope` | `Udibo::OAuth2::AuthorizationServer#accept_scope` (Policy-filtered scope) |
-| `@udibo/oauth2/server/authorization` | `bindingExtensions` | Pending |
-| `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | Pending |
-| `@udibo/oauth2/server/authorization` | `generateToken` | Pending |
-| `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `Grant` | Pending |
-| `@udibo/oauth2/server/authorization` | `GrantOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | Pending |
-| `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | Pending |
-| `@udibo/oauth2/server/authorization` | `GrantServices` | Pending |
-| `@udibo/oauth2/server/authorization` | `GrantSettings` | Pending |
-| `@udibo/oauth2/server/authorization` | `grantSettings` | Pending |
+| `@udibo/oauth2/server/authorization` | `bindingExtensions` | `Udibo::OAuth2::Grant.binding_extensions` (Verified request binding) |
+| `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | `Udibo::OAuth2::Grant.cap_at_family_expiry` (Cap expiry before signing) |
+| `@udibo/oauth2/server/authorization` | `generateToken` | `Udibo::OAuth2::Grant#generate_token` (Issue credentials before a store commit) |
+| `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | `Udibo::OAuth2::Grant#generate_token` (Issue credentials before a store commit) |
+| `@udibo/oauth2/server/authorization` | `Grant` | `Udibo::OAuth2::Grant.new` (Clock, refresh eligibility and issuance services) |
+| `@udibo/oauth2/server/authorization` | `GrantOptions` | `Udibo::OAuth2::Grant.new` (Clock, refresh eligibility and issuance services) |
+| `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | `Udibo::OAuth2::Grant.service_requirements` (Construction-time method requirements) |
+| `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | `Udibo::OAuth2::Grant.service_requirements` (Construction-time method requirements) |
+| `@udibo/oauth2/server/authorization` | `GrantServices` | `Udibo::OAuth2::Grant.new` (Clock, refresh eligibility and issuance services) |
+| `@udibo/oauth2/server/authorization` | `GrantSettings` | `Udibo::OAuth2::Grant.new` (Clock, refresh eligibility and issuance services) |
+| `@udibo/oauth2/server/authorization` | `grantSettings` | `Udibo::OAuth2::Grant.new` (Clock, refresh eligibility and issuance services) |
 | `@udibo/oauth2/server/authorization` | `parseScope` | `Udibo::OAuth2::Scope.parse` |
-| `@udibo/oauth2/server/authorization` | `saveIssuedToken` | Pending |
+| `@udibo/oauth2/server/authorization` | `saveIssuedToken` | `Udibo::OAuth2::Grant.save_issued_token` (Initial storage only) |
 | `@udibo/oauth2/server/authorization` | `TokenRequest` | `Udibo::OAuth2::AuthorizationServer#call` (Request value) |
-| `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | `Udibo::OAuth2::Grant.binding_extensions` (Verified request binding) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | `Udibo::OAuth2::AuthorizationServer.new` (authorization_code slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (authorization_code slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | `Udibo::OAuth2::AuthorizationServer::code_event` (Client and digest only) |
-| `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | `Udibo::OAuth2::AuthorizationCodeService#generate_code` (Client, user and scope keywords) |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | `Udibo::OAuth2::AuthorizationServer.new` (client_credentials slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (client_credentials slot and server-level services) |
@@ -189,12 +189,12 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `TokenTypeHint` | `Udibo::OAuth2::DirectClient#introspect` (Token type hint keyword) |
 | `@udibo/oauth2/server/authorization` | `ClientService` | `Udibo::OAuth2::ClientService` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | `Udibo::OAuth2::AuthorizationCodeService` |
-| `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | `Udibo::OAuth2::AuthorizationCodeService.new` (Clock and lifetime defaults) |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | `Udibo::OAuth2::AuthorizationCodeService.new` (Clock and lifetime defaults) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | `Udibo::OAuth2::AuthorizationCodeService` |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | `Udibo::OAuth2::DeviceAuthorization#key` (Wrapped decision key) |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | `Udibo::OAuth2::DeviceAuthorizationService` |
-| `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | Pending |
+| `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | `Udibo::OAuth2::DeviceAuthorization#key` (Wrapped decision key) |
 | `@udibo/oauth2/server/authorization` | `UserService` | `Udibo::OAuth2::UserService` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCode` | `Udibo::OAuth2::AuthorizationCode` |
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | `Udibo::OAuth2::AuthorizationServer#call` (Request value) |

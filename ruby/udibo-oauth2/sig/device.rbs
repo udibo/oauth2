@@ -10,6 +10,7 @@ module Udibo::OAuth2
     attr_reader last_polled: Time?
     attr_reader denied: bool
     def initialize: (device_code: Secret, user_code: Secret, client: _Client, expires_at: Time, ?scope: Scope?, ?user: _User?, ?interval: Integer, ?last_polled: Time?, ?denied: bool) -> void
+    def key: () -> Hash[Symbol, Secret]
     def authorized?: () -> bool
   end
   module DeviceAuthorizationService

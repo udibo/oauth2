@@ -117,6 +117,11 @@ module Udibo
                 end
         @generator = generator
         @opaque = TokenGenerator.new
+        # @type var services: Hash[Symbol, untyped]
+        services = { clients: clients, tokens: tokens, policy: @policy, generator: generator || @opaque }
+        Grant.service_requirements(allow_refresh_token: refresh_token).each do |name, methods|
+          methods.each { |operation| services.fetch(name).public_method(operation) }
+        end
         @access_claims = access_token_claims
         @claims = claims
         @dpop = dpop
@@ -413,10 +418,8 @@ module Udibo
           end
         elsif current
           reject!("invalid_grant") unless @tokens.rotate(current, token)
-        elsif token.is_a?(RefreshToken)
-          @tokens.save_refresh_token(token)
         else
-          @tokens.save(token)
+          Grant.save_issued_token(@tokens, token)
         end
         if token.actor && @tokens.get_token(token.access_token.expose)&.actor != token.actor
           @tokens.revoke(token.access_token.expose)
@@ -486,10 +489,9 @@ module Udibo
 
       def build_token(data, source, grant, jkt, resource, actor)
         client, user, scope = data.values_at(:client, :user, :scope)
-        expiry = @policy.access_token_expires_at(client: client, user: user, scope: scope)
         if grant == EXCHANGE
           reject!("server_error") unless source.is_a?(Token)
-          expiry = [expiry, source.access_token_expires_at, data[:actor_expiry]].compact.min
+          ceiling = Grant.cap_at_family_expiry(source.access_token_expires_at, data[:actor_expiry])
           parent = Crypto.sha256(source.access_token.expose)
         end
         context = source&.authentication_context
@@ -500,34 +502,16 @@ module Udibo
                                   else
                                     @opaque
                                   end
-        extensions = { "actor" => actor, "confirmation" => jkt && { "jkt" => jkt } }.compact
-        access = generator.generate_access_token(client: client, user: user, scope: scope,
-                                                 expires_at: expiry, authentication_context: context,
-                                                 resource: resource, extensions: extensions)
-        fields = { access_token_expires_at: expiry, authentication_context: context,
-                   actor: actor, exchanged_from: parent, resource: resource, confirmation: jkt && { "jkt" => jkt } }
-        fields[:code_verifier_hash] = source.challenge if source.is_a?(AuthorizationCode)
-        if actor || grant == EXCHANGE
-          return Token.new(access_token: access, client: client, user: user, scope: scope,
-                           **fields)
-        end
-        unless grant != "client_credentials" && @grants.include?("refresh_token") &&
-               client.grant_types.include?("refresh_token")
-          return Token.new(access_token: access, client: client, user: user, scope: scope,
-                           **fields)
-        end
-
-        reject!("server_error") unless user
+        refresh = !["client_credentials", EXCHANGE].include?(grant) && @grants.include?("refresh_token") &&
+                  client.grant_types.include?("refresh_token")
+        reject!("server_error") if refresh && !user
         current = source if source.is_a?(RefreshToken)
-        created = current&.family_created_at || @clock.now
-        maximum = @policy.refresh_token_family_expires_at(client: data[:client], user: data[:user],
-                                                          family_created_at: created)
-        expires = [@policy.refresh_token_expires_at(client: client, user: user, scope: scope), maximum].compact.min
-        reject!("invalid_grant") if Expiry.stored?(now: @clock.now, expires_at: expires)
-        refresh = (@generator || @opaque).generate_refresh_token(client: client, user: user, scope: scope)
-        RefreshToken.new(access_token: access, client: client, user: user, scope: scope, **fields, refresh_token: refresh,
-                         refresh_token_expires_at: expires, family_created_at: created,
-                         family_id: current&.family_id || SecureRandom.uuid)
+        verifier = source.challenge if source.is_a?(AuthorizationCode)
+        Grant.new(clock: @clock, policy: @policy, generator: generator, allow_refresh_token: refresh).generate_token(
+          client: client, user: user, scope: scope, resource: resource, jkt: jkt, actor: actor, exchanged_from: parent,
+          authentication_context: context, family_expires_at: ceiling, family_created_at: current&.family_created_at,
+          family_id: current&.family_id, code_verifier_hash: verifier
+        )
       end
 
       def token_response(token, nonce)
