@@ -15,13 +15,15 @@ module Udibo::OAuth2
     def update: (session_row) -> Secret
     def destroy: (Secret) -> bool
   end
+  interface _LogoutStore
+    def logout: (sub: String?, sid: String?) -> void
+  end
   interface _SessionStore
     def max_age: () -> Integer
     def create: (session_row) -> Secret
     def read: (Secret) -> session_row?
     def update: (Secret, session_row) -> Secret
     def destroy: (Secret) -> void
-    def logout: (sub: String?, sid: String?) -> void
     def with_refresh_lock: (Secret) { (_RefreshLease) -> untyped } -> untyped
   end
   class MemorySessionStore
@@ -34,6 +36,7 @@ module Udibo::OAuth2
       def check: () -> void
     end
     include _SessionStore
+    include _LogoutStore
     @rows: Hash[String, session_row]
     @locks: Hash[String, untyped]
     @clock: Jwt::_Clock
