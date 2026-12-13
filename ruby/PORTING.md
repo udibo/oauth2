@@ -268,3 +268,15 @@ framework plumbing stay with their host platforms.
 The generator checks the TypeScript names against the reference. The docs
 check resolves each Ruby constant, class method and public instance method
 in the loaded gems. A pending row still needs implementation or review.
+
+### Secret output in Rails and Ruby
+
+Active Support reflects instance variables when a class does not supply
+as_json. Return the same redaction string as JSON.generate. SQLite rejects
+a Secret binding, and YAML and Marshal refuse serialization.
+
+Udibo/SecretOutput checks direct wrappers, common credential readers and
+local aliases in literal containers at JSON, form, formatting and logging
+calls. The keygen command explicitly emits private key material to the
+selected output stream. The cop cannot infer arbitrary application types
+or follow mutation across calls. Review storage and wire boundaries by hand.

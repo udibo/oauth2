@@ -98,6 +98,8 @@ module Udibo
 
       def generate(flags)
         key = SigningKey.generate(algorithm: flags.fetch("--alg", "ES256"))
+        # Explicit keygen output to the selected stream.
+        # rubocop:disable-next Udibo/SecretOutput
         @out.puts key.private_jwk.expose
         @err.puts "Store stdout as OIDC_SIGNING_KEY in your secret store. Never log or commit the private key."
       end
