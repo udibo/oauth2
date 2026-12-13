@@ -27,3 +27,15 @@ for guide in ["index", *manifest["guides"]]:
     assert f"](docs/{guide}.md)" in Path("llms.txt").read_text(), guide
 for name in ["sign-in", "check-permissions"]:
     assert Path("docs/guides/use-udibo.md").read_text().count(f"<!-- sample: {name} -->\n```csharp") == 1
+
+from release import git, update_lock
+
+locks = git("ls-files", "--", "*/packages.lock.json").splitlines()
+assert "tests/packages.lock.json" in locks
+for name in locks:
+    original = Path(name).read_text()
+    assert update_lock(original, pin) == original, name
+    moved = update_lock(original, "0.99.99")
+    assert update_lock(moved, pin) == original
+    if name == "tests/packages.lock.json":
+        assert moved != original and '"Udibo.HttpError": "[0.99.99, )"' not in moved
