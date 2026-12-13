@@ -202,3 +202,26 @@ static Udibo.OAuth2.RedirectUriPatternViolation.operator ==(Udibo.OAuth2.Redirec
 static Udibo.OAuth2.RedirectUris.CheckPattern(string! pattern, System.Func<string!, bool>? isPublicSuffix = null) -> Udibo.OAuth2.RedirectUriPatternViolation?
 static Udibo.OAuth2.RedirectUris.IsPattern(string! value) -> bool
 static Udibo.OAuth2.RedirectUris.Match(System.Collections.Generic.IReadOnlyList<string!>! registered, string! requested, System.Func<string!, bool>? isPublicSuffix = null) -> string?
+Udibo.OAuth2.AccessTokenFormat
+Udibo.OAuth2.AccessTokenFormat.Jwt = 0 -> Udibo.OAuth2.AccessTokenFormat
+Udibo.OAuth2.AccessTokenFormat.Opaque = 1 -> Udibo.OAuth2.AccessTokenFormat
+Udibo.OAuth2.IClient
+Udibo.OAuth2.IClient.AccessTokenFormat.get -> Udibo.OAuth2.AccessTokenFormat
+Udibo.OAuth2.IClient.AccessTokenSignedResponseAlgorithm.get -> Udibo.OAuth2.SigningAlgorithm?
+Udibo.OAuth2.IClient.DPoPBoundAccessTokens.get -> bool
+Udibo.OAuth2.IClient.Grants.get -> System.Collections.Generic.IReadOnlySet<Udibo.OAuth2.GrantType>!
+Udibo.OAuth2.IClient.Id.get -> string!
+Udibo.OAuth2.IClient.IdTokenSignedResponseAlgorithm.get -> Udibo.OAuth2.SigningAlgorithm?
+Udibo.OAuth2.IClient.PostLogoutRedirectUris.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Udibo.OAuth2.IClient.RedirectUris.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Udibo.OAuth2.IUser
+Udibo.OAuth2.IUser.Id.get -> string!
+Udibo.OAuth2.IUser.Username.get -> string?
+Udibo.OAuth2.SigningAlgorithm
+Udibo.OAuth2.SigningAlgorithm.ES256 = 0 -> Udibo.OAuth2.SigningAlgorithm
+Udibo.OAuth2.SigningAlgorithm.MLDsa44 = 2 -> Udibo.OAuth2.SigningAlgorithm
+Udibo.OAuth2.SigningAlgorithm.MLDsa65 = 3 -> Udibo.OAuth2.SigningAlgorithm
+Udibo.OAuth2.SigningAlgorithm.MLDsa87 = 4 -> Udibo.OAuth2.SigningAlgorithm
+Udibo.OAuth2.SigningAlgorithm.RS256 = 1 -> Udibo.OAuth2.SigningAlgorithm
+Udibo.OAuth2.Subjects
+static Udibo.OAuth2.Subjects.Resolve(Udibo.OAuth2.IClient! client, Udibo.OAuth2.IUser? user) -> string!

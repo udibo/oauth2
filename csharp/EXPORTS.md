@@ -4,9 +4,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 
 | Import | TypeScript | C# |
 | --- | --- | --- |
-| `@udibo/oauth2/server` | `AccessTokenFormat` | Pending |
+| `@udibo/oauth2/server` | `AccessTokenFormat` | AccessTokenFormat |
 | `@udibo/oauth2/server` | `ClientCredentials` | Pending |
-| `@udibo/oauth2/server` | `Client` | Pending |
+| `@udibo/oauth2/server` | `Client` | IClient |
 | `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server` | `AuthenticationContext` | Pending |
 | `@udibo/oauth2/server` | `AuthenticationRequest` | Pending |
@@ -16,7 +16,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `Token` | Pending |
 | `@udibo/oauth2/server` | `TokenConfirmation` | Pending |
 | `@udibo/oauth2/server` | `TokenResponse` | Pending |
-| `@udibo/oauth2/server` | `User` | Pending |
+| `@udibo/oauth2/server` | `User` | IUser |
 | `@udibo/oauth2/server` | `OAuth2Types` | Pending |
 | `@udibo/oauth2/server` | `Scope` | Scope |
 | `@udibo/oauth2/server` | `ScopeSyntaxError` | System.FormatException |
@@ -146,7 +146,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProvider` | Pending |
 | `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProviderOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `SIGNING_ALGORITHMS` | Pending |
-| `@udibo/oauth2/server/authorization` | `SigningAlgorithm` | Pending |
+| `@udibo/oauth2/server/authorization` | `SigningAlgorithm` | SigningAlgorithm |
 | `@udibo/oauth2/server/authorization` | `SigningKey` | Pending |
 | `@udibo/oauth2/server/authorization` | `SigningKeyProvider` | Pending |
 | `@udibo/oauth2/server/authorization` | `signJwt` | JwsKey.Sign |

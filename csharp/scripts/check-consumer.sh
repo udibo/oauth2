@@ -3,6 +3,7 @@ set -euo pipefail
 dotnet pack -c Release --no-restore -o artifacts
 root=$PWD
 cp .feed/Udibo.HttpError.*.nupkg artifacts/
+cp .packages/bouncycastle.cryptography/*/*.nupkg artifacts/
 consumer=$(mktemp -d)
 cd "$consumer"
 export NUGET_PACKAGES="$consumer/packages"

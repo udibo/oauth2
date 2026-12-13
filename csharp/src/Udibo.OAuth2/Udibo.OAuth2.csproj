@@ -4,5 +4,6 @@
     <EmbeddedResource Include="public-suffix-list.txt" LogicalName="Udibo.OAuth2.public-suffix-list.txt"/>
     <InternalsVisibleTo Include="Tests"/>
     <PackageReference Include="Udibo.HttpError"/>
+    <PackageReference Include="BouncyCastle.Cryptography"/>
   </ItemGroup>
 </Project>
