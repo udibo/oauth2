@@ -51,8 +51,8 @@ submission to the Foundation, and this package has not been submitted.
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
 
-`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust, Go, Java, Python and PHP
-and the default profile for Ruby every Tuesday and on demand. It uploads each run's exported logs as the
+`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust, Go, Java, Python, PHP
+and Ruby every Tuesday and on demand. It uploads each run's exported logs as the
 `oidc-conformance-results-<language>-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
 "OIDC conformance run failed" when a run fails on `main`.
 
@@ -77,6 +77,8 @@ conformance/oidf/run.sh /tmp/oauth2-conformance default java
 conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional java
 
 conformance/oidf/run.sh /tmp/oauth2-conformance default ruby
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional ruby
+
 conformance/oidf/run.sh /tmp/oauth2-conformance default python
 conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional python
 # With http-error checked out beside oauth2:
