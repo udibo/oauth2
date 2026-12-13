@@ -418,3 +418,12 @@ the predecessor carries a rotation timestamp. The three notification
 callables receive frozen hashes after revocation. Their failures do not
 change the fixed response. Optional replay grace checks both clocks and
 requires a live successor.
+
+### RP-initiated logout
+
+Use end_session for a context-aware callback and logout for an existing
+zero-argument cleanup callable. The callback may compare the verified
+subject to the current session. The ID token hint may be expired. Only
+this hint path reads a signature-checked payload without an expiry
+decision. Access, ID and back-channel logout token validation continue
+to check expiry. A refusal suppresses redirect state and all cookies.

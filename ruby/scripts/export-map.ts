@@ -212,6 +212,8 @@ describe("BEARER_TOKEN", "ResourceServer::BEARER_TOKEN", "Authorization field pa
 describe("DPOP_TOKEN", "ResourceServer::DPOP_TOKEN", "Authorization field pattern");
 describe("TokenReuseEvent RotatedOutRevocationEvent", "AuthorizationServer::family_event", "Frozen refresh family result");
 describe("CodeReuseEvent", "AuthorizationServer::code_event", "Client and digest only");
+describe("EndSessionContext", "AuthorizationServer::end_session_context", "Verified subject and untrusted hint");
+describe("EndSessionResult", "AuthorizationServer::end_session_result", "Refusal, ordered headers and fallback");
 describe("acceptScope", "AuthorizationServer#accept_scope", "Policy-filtered scope");
 describe("ScopeDecision", "scope_decision", "RBS policy result");
 describe("HandleConsentFn HonoHandleConsentFn ExpressHandleConsentFn", "AuthorizationServer::consent", "Keyword callable shared across adapters");

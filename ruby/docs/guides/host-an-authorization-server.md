@@ -133,3 +133,17 @@ a bounded window for overlapping refreshes. A replay still fails during
 that window. The server spares the replacement only when the store
 confirms both the rotation time and a live successor. Explicit revocation
 never uses this grace period.
+
+## End a browser session
+
+Use the `end_session:` callback to compare the current browser session
+with the subject of a verified ID token hint. A hint can be stale or
+copied. Never use it to select another session. Treat `:logout_hint` as
+untrusted input. If the subjects disagree, return `{ refused: true }`.
+The server suppresses the caller's redirect and any cookie-clearing
+headers in that case.
+
+On success, end the current session and return `:headers` as an array
+of field pairs. Repeat the Set-Cookie field for each cookie. The server
+owns the redirect and checks the relying party's registered URI. Use
+`:fallback` only for an application-configured destination.

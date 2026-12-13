@@ -155,6 +155,41 @@ class ServerSpecTest < Minitest::Test
     assert_equal OAuth::Crypto.sha256("fixture"), events.last[:code_hash]
   end
 
+  def test_logout_hook_preserves_cookie_fields_and_owns_only_the_current_session
+    target = "https://app.example/done?state=prior"
+    @clients.add(@client.with(id: "web", post_logout_redirect_uris: [target]))
+    key = OAuth::SigningKey.generate
+    cookies = ["session=; Expires=Thu, 01 Jan 1970 00:00:00 GMT", "csrf=; Max-Age=0"]
+    fields = cookies.map { |cookie| ["set-cookie", cookie] } + [["location", "https://ignored.example"]]
+    contexts = []
+    hook = lambda do |context|
+      contexts << context
+      { refused: context[:subject] != "user", headers: fields }
+    end
+    options = @base.merge(signing_keys: [key], end_session: hook, client_credentials: true)
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**options, logout: -> {}) }
+    server = OAuth::AuthorizationServer.new(**options)
+    claims = { "sub" => "user", "aud" => %w[app web], "iss" => ISSUER, "exp" => 1 }
+    request = lambda do |type|
+      params = URI.encode_www_form(client_id: "web", id_token_hint: key.sign(claims, type: type).expose, state: "new",
+                                   post_logout_redirect_uri: target, logout_hint: "untrusted")
+      OAuth::Request.new(method: "GET", url: "#{ISSUER}/end_session?#{params}")
+    end
+    response = server.call(request.call("JWT"))
+
+    assert_equal cookies, response.values("set-cookie")
+    assert_equal ["https://app.example/done?state=new"], response.values("location")
+    assert_equal "user", contexts.last.fetch(:subject)
+    assert_equal "untrusted", contexts.last.fetch(:logout_hint)
+    assert_predicate contexts.last, :frozen?
+    refused = server.call(request.call("at+jwt"))
+
+    assert_nil contexts.last.fetch(:subject)
+    assert_equal 204, refused.status
+    assert_empty refused.values("set-cookie")
+    assert_nil refused.header("location")
+  end
+
   def test_grant_configuration
     assert_raises(ArgumentError) do
       OAuth::AuthorizationServer.new(**@base, extra_grants: { "authorization_code" => ->(*) {} })

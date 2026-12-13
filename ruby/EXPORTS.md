@@ -83,8 +83,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `IsPublicSuffix` | `Udibo::OAuth2::PublicSuffix.public_suffix?` (Predicate) |
 | `@udibo/oauth2/server` | `RedirectUriPatternRule` | `Udibo::OAuth2::RedirectUri.check_pattern` (Validation result) |
 | `@udibo/oauth2/server` | `RedirectUriPatternViolation` | `Udibo::OAuth2::RedirectUri.check_pattern` (Validation result) |
-| `@udibo/oauth2/server/authorization` | `EndSessionContext` | Pending |
-| `@udibo/oauth2/server/authorization` | `EndSessionResult` | Pending |
+| `@udibo/oauth2/server/authorization` | `EndSessionContext` | `Udibo::OAuth2::AuthorizationServer::end_session_context` (Verified subject and untrusted hint) |
+| `@udibo/oauth2/server/authorization` | `EndSessionResult` | `Udibo::OAuth2::AuthorizationServer::end_session_result` (Refusal, ordered headers and fallback) |
 | `@udibo/oauth2/server/authorization` | `EndSessionFn` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `UncheckedServices` | TypeScript generics |
 | `@udibo/oauth2/server/authorization` | `ServedBy` | TypeScript generics |

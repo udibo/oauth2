@@ -186,29 +186,77 @@ module Udibo
         result.token
       end
 
-      def end_session(params)
-        reject!("invalid_request") unless @logout
-        id = params["client_id"]
-        hint = params["id_token_hint"]
-        if hint
-          # @type var claims: parameters?
-          claims = nil
-          provider = @keys || raise(Error.new(code: "not_found"))
-          provider.public_jwks.fetch("keys").each do |key|
-            claims = Jwt.verify(hint, key: key, algorithm: key.fetch("alg"), clock: @clock)
-            break if claims
+      def end_session(request, params)
+        handler = @end_session
+        return Response.new(status: 404) unless handler || @logout
+
+        claims = logout_claims(params["id_token_hint"])
+        audiences = Array(claims["aud"]).grep(String)
+        id = params["client_id"] || audiences.first
+        reject!("invalid_request") if id && !id.empty? && !audiences.empty? && !audiences.include?(id)
+        client = logout_client(id)
+        subject = claims["sub"] if claims["sub"].is_a?(String)
+        if handler
+          # @type var context: end_session_context
+          context = { request: request, client: client, subject: subject, logout_hint: params["logout_hint"] }
+          result = handler.call(context.freeze)
+        else
+          @logout.call
+          result = nil
+        end
+        logout_response(client, params, result.nil? ? {} : result)
+      end
+
+      def logout_client(id)
+        @clients.get(id) if id && !id.empty?
+      rescue StandardError
+        nil
+      end
+
+      def logout_claims(hint)
+        keys = @keys
+        return {} unless keys && hint
+
+        header = UniqueMembers.header(hint)
+        return {} unless header && (!header.key?("typ") || header["typ"].to_s.casecmp?("JWT"))
+
+        key = if header.key?("kid")
+                keys.public_jwks.fetch("keys").find { |entry| entry["kid"] == header["kid"] }
+              else
+                keys.signing_key.public_jwk
+              end
+        return {} unless key
+
+        claims = JwsKey.verified_parts(hint, key, key.fetch("alg"))&.last
+        claims && claims["iss"] == @issuer ? claims : {}
+      end
+
+      def logout_response(client, params, result)
+        unless result.is_a?(Hash) && (result.keys - %i[refused headers fallback]).empty? &&
+               [true, false].include?(result.fetch(:refused, false))
+          reject!("server_error")
+        end
+
+        refused = result[:refused]
+        empty = [] # : headers
+        fields = refused ? empty : result.fetch(:headers, empty)
+        headers = fields.reject { |name, _| %w[location cache-control].include?(name.downcase) }
+        headers << %w[cache-control no-store]
+        target = result[:fallback]
+        requested = params["post_logout_redirect_uri"]
+        if !refused && requested && client&.post_logout_redirect_uris&.include?(requested)
+          target = requested
+          state = params["state"]
+          if state && !state.empty?
+            uri = URI.parse(requested)
+            query = URI.decode_www_form(uri.query.to_s).reject { |pair| pair.first == "state" }
+            uri.query = URI.encode_www_form(query << ["state", state])
+            target = uri.to_s
           end
-          reject!("invalid_request") unless claims && claims["iss"] == @issuer && claims["aud"].is_a?(String)
-          reject!("invalid_request") if id && id != claims["aud"]
-          id = claims["aud"]
         end
-        uri = params["post_logout_redirect_uri"]
-        if uri
-          client = @clients.get(id) if id
-          reject!("invalid_request") unless client&.post_logout_redirect_uris&.include?(uri)
-        end
-        @logout.call
-        uri ? redirect(uri, { "state" => params["state"] }) : Response.new(status: 200)
+        return Response.new(status: 204, headers: headers) if !target || target.empty?
+
+        Response.new(status: 302, headers: headers << ["location", target])
       end
     end
   end
