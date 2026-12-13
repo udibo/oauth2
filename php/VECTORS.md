@@ -23,15 +23,15 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `recovery-codes.json`
 - `scope.yaml`
 - `expiry.yaml`
+- `endpoints.yaml`
+- `exchange.yaml`
 
 ## Pending or partially covered under [#688](https://github.com/udibo/oauth2/issues/688)
 
 - `bff.yaml`
 - `check.yaml`
 - `defaults.yaml`
-- `endpoints.yaml`
 - `errors.yaml`
-- `exchange.yaml`
 - `identity.yaml`
 - `metadata.yaml`
 - `passkeys.yaml`

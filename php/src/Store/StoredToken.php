@@ -28,6 +28,7 @@ final readonly class StoredToken
         public ?TokenConfirmation $confirmation,
         public ?string $codeHash,
         public ?string $verifierHash,
+        public ?string $delegation,
     ) {}
 
     /** @param Token<ClientInterface,UserInterface>|RefreshToken<ClientInterface,UserInterface> $input */
@@ -57,6 +58,8 @@ final readonly class StoredToken
             $token->confirmation,
             $presentedCodeHash ?? ($token->code === null ? null : hash('sha256', $token->code->expose())),
             $token->codeVerifierHash,
+            $token->claims !== null && property_exists($token->claims, 'may_act')
+                ? json_encode($token->claims->may_act, JSON_THROW_ON_ERROR) : null,
         );
     }
 
@@ -84,6 +87,9 @@ final readonly class StoredToken
     public function encode(): string
     {
         $record = (array) $this;
+        if ($this->delegation === null) {
+            unset($record['delegation']);
+        }
         foreach (['accessExpiry', 'refreshExpiry', 'familyCreatedAt'] as $field) {
             $record[$field] = $this->{$field}?->format(self::TIME);
         }
@@ -123,6 +129,7 @@ final readonly class StoredToken
             $jkt === null ? null : new TokenConfirmation($jkt),
             self::text($data, 'codeHash'),
             self::text($data, 'verifierHash'),
+            self::text($data, 'delegation'),
         );
         // Only our own lossless encoding is a stored token. A missing binding must never silently become null.
         if ($token->encode() !== $payload) {

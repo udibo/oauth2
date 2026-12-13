@@ -110,6 +110,7 @@ abstract readonly class ReferenceTokenStore implements RefreshTokenStoreInterfac
             $record->accessExpiry,
             $record->scope,
             $record->resource,
+            claims: $record->delegation === null ? null : (object) ['may_act' => json_decode($record->delegation, flags: JSON_THROW_ON_ERROR)],
             authenticationContext: $record->context,
             actor: $record->actor,
             exchangedFrom: $record->exchangedFrom,

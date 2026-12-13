@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /** Test-only HMAC byte stream. The caller persists the counter and unused tail. */
-final readonly class SeededEngine implements Random\Engine
+final readonly class SeededEngine implements Random\CryptoSafeEngine
 {
     public function __construct(private stdClass $state) {}
 
