@@ -69,6 +69,14 @@ internal sealed class TokenEndpointClient
 
     internal async Task<PendingTokens> ExchangeAsync(Dictionary<string, string> grant, CancellationToken cancellationToken)
     {
+        var json = await PostAsync(grant, false, cancellationToken).ConfigureAwait(false);
+        var result = PendingTokens.Parse(json, clock.GetUtcNow());
+        if (result.Scheme == TokenScheme.DPoP && key == null) throw EndpointHttp.Invalid("A DPoP token requires a proof key.");
+        return result;
+    }
+
+    internal async Task<JsonElement> PostAsync(Dictionary<string, string> grant, bool discardSuccess, CancellationToken cancellationToken)
+    {
         var fields = new Dictionary<string, string>(grant, StringComparer.Ordinal);
         fields.Remove("client_id");
         fields.Remove("client_secret");
@@ -96,10 +104,9 @@ internal sealed class TokenEndpointClient
         {
             try
             {
-                var json = await http.JsonAsync(Create, endpoint, false, ProtocolDefaults.MaxResponseBytes, cancellationToken, Observe).ConfigureAwait(false);
-                var result = PendingTokens.Parse(json, clock.GetUtcNow());
-                if (result.Scheme == TokenScheme.DPoP && key == null) throw EndpointHttp.Invalid("A DPoP token requires a proof key.");
-                return result;
+                var json = await http.JsonAsync(Create, endpoint, false, ProtocolDefaults.MaxResponseBytes, cancellationToken, Observe, discardSuccess).ConfigureAwait(false);
+                if (json.ValueKind == JsonValueKind.Object && EndpointHttp.ReportedError(json) is { } error) throw error;
+                return json;
             }
             catch (UpstreamOAuth2Exception e) when (attempt == 0 && key != null && e.Code == ErrorCode.UseDPoPNonce) { }
         }

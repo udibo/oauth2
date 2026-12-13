@@ -48,6 +48,8 @@ internal sealed class ClientControl(HttpClient http) : IDisposable
     private readonly ManualClock clock = new(DateTimeOffset.FromUnixTimeSeconds(1767225600));
     private DirectClient? client;
     private DpopKey? key;
+    private MemoryTokenStorage tokens = new();
+    private DeviceAuthorizationResponse? device;
     private MemoryRefreshTokenStorage refresh = new();
 
     public void Dispose() { key?.Dispose(); serial.Dispose(); }
@@ -86,7 +88,7 @@ internal sealed class ClientControl(HttpClient http) : IDisposable
         {
             key?.Dispose(); key = null;
             client = null;
-            refresh = new();
+            tokens = new(); device = null; refresh = new();
             if (command == "reset") { clock.Set(DateTimeOffset.FromUnixTimeSeconds(1767225600)); return new(); }
             static Uri? Address(JsonNode? value) => value == null ? null : new Uri(value.GetValue<string>(), UriKind.Absolute);
             AuthorizationServerEndpoints? endpoints = null;
@@ -109,6 +111,7 @@ internal sealed class ClientControl(HttpClient http) : IDisposable
                 ProofKey = key,
                 RedirectUri = Address(body["redirect_uri"]),
                 Endpoints = endpoints,
+                TokenStorage = tokens,
                 RefreshTokenStorage = refresh,
                 TrustedHttpClient = body["allow_private_network"]?.GetValue<bool>() == false ? null : http,
                 Timeout = TimeSpan.FromMilliseconds(body["timeout_ms"]?.GetValue<int>() ?? 10000)
@@ -125,9 +128,30 @@ internal sealed class ClientControl(HttpClient http) : IDisposable
                     ExtraParameters = body["extra"]?.AsObject().ToDictionary(x => x.Key, x => x.Value!.GetValue<string>(), StringComparer.Ordinal)
                 }, cancellationToken).ConfigureAwait(false);
                 return new() { ["url"] = login.Url.AbsoluteUri };
+            case "revoke":
+                var hint = TokenTypeHint.Parse(body["token_type_hint"]!.GetValue<string>());
+                var credential = hint == TokenTypeHint.RefreshToken ? await refresh.GetAsync(cancellationToken).ConfigureAwait(false) :
+                    hint == TokenTypeHint.AccessToken ? (await tokens.GetAsync(cancellationToken).ConfigureAwait(false))?.AccessToken : null;
+                await active.RevokeAsync(credential ?? throw new InvalidOperationException("No stored credential."), hint, cancellationToken).ConfigureAwait(false);
+                return new();
+            case "device_authorize":
+                device = await active.StartDeviceAuthorizationAsync(body["scope"] is { } requestedScope ? Scope.Parse(requestedScope.GetValue<string>()) : null, cancellationToken).ConfigureAwait(false);
+                var instructions = new JsonObject
+                {
+                    ["device_code"] = device.DeviceCode.Expose(),
+                    ["user_code"] = device.UserCode.Expose(),
+                    ["verification_uri"] = device.VerificationUri.OriginalString,
+                    ["interval"] = device.Interval.TotalSeconds,
+                    ["expires_in"] = device.ExpiresIn.TotalSeconds
+                };
+                if (device.VerificationUriComplete is { } link) instructions["verification_uri_complete"] = link.Expose();
+                return instructions;
+            case "device_poll":
             case "refresh":
             case "callback":
-                var bundle = command == "refresh" ? await active.RefreshAsync(body["scope"] is { } requested ? Scope.Parse(requested.GetValue<string>()) : null, cancellationToken).ConfigureAwait(false) :
+                var bundle = command == "device_poll" ? await active.PollDeviceCodeAsync(new Secret(body["device_code"]!.GetValue<string>()),
+                    body["interval"] is { } wait ? TimeSpan.FromSeconds(wait.GetValue<int>()) : device?.Interval, device?.ExpiresAt, cancellationToken).ConfigureAwait(false) :
+                    command == "refresh" ? await active.RefreshAsync(body["scope"] is { } requested ? Scope.Parse(requested.GetValue<string>()) : null, cancellationToken).ConfigureAwait(false) :
                     (await active.HandleAuthorizationCallbackAsync(new Uri(body["url"]!.GetValue<string>()), cancellationToken).ConfigureAwait(false)).Tokens;
                 var response = new JsonObject { ["access_token"] = bundle.AccessToken.Expose(), ["token_type"] = bundle.TokenType.ToString() };
                 if (await refresh.GetAsync(cancellationToken).ConfigureAwait(false) is { } rotated) response["refresh_token"] = rotated.Expose();

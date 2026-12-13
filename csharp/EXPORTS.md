@@ -203,7 +203,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | DeviceAuthorization<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | Pending |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse |
 | `@udibo/oauth2/server/authorization` | `ErrorResponse` | Pending |
 | `@udibo/oauth2/server/authorization` | `OAuth2ErrorCode` | ErrorCode |
 | `@udibo/oauth2/server/authorization` | `challengeMethods` | Pending |
