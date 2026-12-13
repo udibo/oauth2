@@ -31,3 +31,6 @@ Udibo.OAuth2.AspNetCore.BffRoutingOptions.BffRoutingOptions() -> void
 static Udibo.OAuth2.AspNetCore.BffRouting.AddUdiboOAuth2Bff(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Udibo.OAuth2.Bff! backend) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Udibo.OAuth2.AspNetCore.BffRouting.HandleBffAsync(this Udibo.OAuth2.Bff! backend, Microsoft.AspNetCore.Http.HttpContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Udibo.OAuth2.AspNetCore.BffRouting.MapUdiboOAuth2Bff(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+Udibo.OAuth2.AspNetCore.RequestLogging
+static Udibo.OAuth2.AspNetCore.RequestLogging.RedactedRequestTarget(System.Uri! url) -> string!
+static Udibo.OAuth2.AspNetCore.RequestLogging.UseUdiboOAuth2RequestLogging(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!

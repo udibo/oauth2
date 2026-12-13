@@ -53,11 +53,13 @@ public static class RedirectUris
         if (authorizeEndpoint != null && Uri.TryCreate(ResolutionOrigin, authorizeEndpoint, out var endpoint) &&
             Uri.TryCreate(ResolutionOrigin, safe, out var target) && target.AbsolutePath == endpoint.AbsolutePath)
             return safe;
-        var escaped = Uri.EscapeDataString(safe).Replace("%21", "!", StringComparison.Ordinal)
+        return loginPath + "?return_to=" + EncodeComponent(safe);
+    }
+
+    internal static string EncodeComponent(string value) =>
+        Uri.EscapeDataString(value).Replace("%21", "!", StringComparison.Ordinal)
             .Replace("%27", "'", StringComparison.Ordinal).Replace("%28", "(", StringComparison.Ordinal)
             .Replace("%29", ")", StringComparison.Ordinal).Replace("%2A", "*", StringComparison.Ordinal);
-        return loginPath + "?return_to=" + escaped;
-    }
 
     /// <summary>Whether a value contains a wildcard. This does not establish validity.</summary>
     public static bool IsPattern(string value)
