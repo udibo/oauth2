@@ -1,0 +1,16 @@
+module Udibo::OAuth2
+  module ResourceIndicator
+    PART: Regexp
+    AUTHORITY: Regexp
+    def self.valid?: (untyped) -> bool
+    def self.read: (Array[String]) -> String?
+    def self.literal?: (String) -> bool
+  end
+  module NetworkAddress
+    BLOCKED: Array[IPAddr]
+    GLOBAL: IPAddr
+    NAT64: IPAddr
+    def self.literal: (String) -> IPAddr?
+    def self.public?: (IPAddr) -> bool
+  end
+end

@@ -1,0 +1,27 @@
+module Udibo::OAuth2::Testing::Contracts
+  interface _ExchangeStore
+    include Udibo::OAuth2::_TokenStore
+    include Udibo::OAuth2::_DeviceCodeTokenStore
+    include Udibo::OAuth2::_AuthorizationCodeTokenStore
+  end
+  def self.code_exchange: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> exchange_services } -> cases
+  def self.device_code_exchange: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> exchange_services } -> cases
+  type exchange_services = [_ExchangeStore, Udibo::OAuth2::_AuthorizationCodeService, Udibo::OAuth2::_DeviceAuthorizationService]
+  class Exchanges
+    CODE_EXCHANGE: Hash[String,Symbol]
+    DEVICE_CODE_EXCHANGE: Hash[String,Symbol]
+    @store: _ExchangeStore
+    @codes: Udibo::OAuth2::_AuthorizationCodeService
+    @devices: Udibo::OAuth2::_DeviceAuthorizationService
+    @client: Udibo::OAuth2::_Client
+    @user: Udibo::OAuth2::_User
+    @clock: Udibo::OAuth2::Testing::ManualClock
+    @resource: String
+    def initialize: (exchange_services, Udibo::OAuth2::_Client, Udibo::OAuth2::_User, Udibo::OAuth2::Testing::ManualClock) -> void
+    def run: (Symbol, device: bool) -> untyped
+    private
+    def save: (String, bool) -> (Udibo::OAuth2::AuthorizationCode | Udibo::OAuth2::DeviceAuthorization)
+    def exchange: (Udibo::OAuth2::AuthorizationCode | Udibo::OAuth2::DeviceAuthorization, Integer) -> Udibo::OAuth2::CodeExchange
+    def gone?: (bool) -> bool
+  end
+end

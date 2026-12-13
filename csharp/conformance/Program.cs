@@ -1,0 +1,141 @@
+using Udibo.OAuth2.Testing;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Udibo.OAuth2;
+
+int port = 0;
+bool exitWithInput = false;
+for (int i = 0; i < args.Length; i++)
+{
+    switch (args[i])
+    {
+        case "--exit-with-stdin": exitWithInput = true; break;
+        case "--port": port = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        default: throw new ArgumentException("Unknown harness argument.");
+    }
+}
+var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+builder.WebHost.UseKestrelCore().ConfigureKestrel(o => { o.Listen(System.Net.IPAddress.Loopback, port); o.Limits.MaxRequestBodySize = 1048576; });
+builder.Services.AddRouting();
+builder.Logging.ClearProviders();
+var app = builder.Build();
+await using var lifetime = app.ConfigureAwait(false);
+using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false };
+using var http = new HttpClient(handler, false) { Timeout = Timeout.InfiniteTimeSpan };
+using var control = new ClientControl(http);
+app.MapPost("/__conformance/clock", control.HandleAsync);
+app.MapPost("/__conformance/client/{command}", control.HandleAsync);
+app.MapFallback(async context =>
+{
+    context.Response.StatusCode = 503;
+    context.Response.ContentType = "application/json";
+    await context.Response.WriteAsync("""{"error":"not_seeded"}""", context.RequestAborted).ConfigureAwait(false);
+});
+await app.StartAsync().ConfigureAwait(false);
+Console.WriteLine("Listening on " + app.Urls.Single());
+if (exitWithInput) _ = Task.Run(async () =>
+{
+    var buffer = new char[256];
+    while (await Console.In.ReadAsync(buffer.AsMemory(), app.Lifetime.ApplicationStopping).ConfigureAwait(false) > 0) { }
+    app.Lifetime.StopApplication();
+});
+await app.WaitForShutdownAsync().ConfigureAwait(false);
+
+internal sealed class ClientControl(HttpClient http) : IDisposable
+{
+    private readonly SemaphoreSlim serial = new(1);
+    private readonly ManualClock clock = new(DateTimeOffset.FromUnixTimeSeconds(1767225600));
+    private DirectClient? client;
+    private DpopKey? key;
+    private MemoryRefreshTokenStorage refresh = new();
+
+    public void Dispose() { key?.Dispose(); serial.Dispose(); }
+    internal async Task HandleAsync(HttpContext context)
+    {
+        var ct = context.RequestAborted;
+        await serial.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            context.Response.ContentType = "application/json";
+            var body = await JsonNode.ParseAsync(context.Request.Body, documentOptions: new() { AllowDuplicateProperties = false }, cancellationToken: ct).ConfigureAwait(false);
+            var result = await RunAsync((string?)context.Request.RouteValues["command"] ?? "clock", body!.AsObject(), ct).ConfigureAwait(false);
+            await context.Response.WriteAsync(result.ToJsonString(), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is UpstreamOAuth2Exception or JsonException or ArgumentException or InvalidOperationException or FormatException or HttpRequestException)
+        {
+            context.Response.StatusCode = 400;
+            string code = e is UpstreamOAuth2Exception upstream && upstream.Code != ErrorCode.TemporarilyUnavailable ? upstream.Code.ToString() : "client_error";
+            var error = new JsonObject { ["error"] = code, ["error_description"] = "Client command refused." };
+            await context.Response.WriteAsync(error.ToJsonString(), ct).ConfigureAwait(false);
+        }
+        finally { serial.Release(); }
+    }
+
+    private async Task<JsonObject> RunAsync(string command, JsonObject body, CancellationToken cancellationToken)
+    {
+        if (command == "clock")
+        {
+            if (body.Count != 1) throw new ArgumentException("One clock operation required.");
+            if (body["set"] is { } instant) clock.Set(DateTimeOffset.FromUnixTimeSeconds(instant.GetValue<long>()));
+            else if (body["advance"]?.GetValue<int>() is > 0 and var seconds) clock.Advance(TimeSpan.FromSeconds(seconds));
+            else throw new ArgumentException("Invalid clock change.");
+            return new() { ["now"] = clock.GetUtcNow().ToUnixTimeSeconds() };
+        }
+        if (command is "reset" or "configure")
+        {
+            key?.Dispose(); key = null;
+            client = null;
+            refresh = new();
+            if (command == "reset") { clock.Set(DateTimeOffset.FromUnixTimeSeconds(1767225600)); return new(); }
+            static Uri? Address(JsonNode? value) => value == null ? null : new Uri(value.GetValue<string>(), UriKind.Absolute);
+            AuthorizationServerEndpoints? endpoints = null;
+            if (body["endpoints"] is JsonObject fixedUrls)
+            {
+                foreach (var (name, _) in fixedUrls)
+                    if (name is not ("authorization" or "token" or "jwks" or "device_authorization")) throw new ArgumentException("Unsupported endpoint.");
+                endpoints = new() { Authorization = Address(fixedUrls["authorization"]), Token = Address(fixedUrls["token"]), Jwks = Address(fixedUrls["jwks"]), DeviceAuthorization = Address(fixedUrls["device_authorization"]) };
+            }
+            foreach (var (name, _) in body)
+                if (name is not ("client_id" or "client_secret" or "issuer" or "redirect_uri" or "token_endpoint_auth_method" or "dpop" or "timeout_ms" or "allow_private_network" or "endpoints")) throw new ArgumentException("Unsupported client option.");
+            if (body["dpop"]?.GetValue<bool>() == true) key = DpopKey.Generate(clock);
+            client = new(new()
+            {
+                Issuer = Address(body["issuer"]) ?? throw new ArgumentException("Missing issuer."),
+                ClientId = body["client_id"]?.GetValue<string>() ?? throw new ArgumentException("Missing client ID."),
+                ClientSecret = body["client_secret"] is { } secret ? new Secret(secret.GetValue<string>()) : null,
+                AuthenticationMethod = body["token_endpoint_auth_method"] is { } method ? ClientAuthenticationMethod.Parse(method.GetValue<string>()) : null,
+                Clock = clock,
+                ProofKey = key,
+                RedirectUri = Address(body["redirect_uri"]),
+                Endpoints = endpoints,
+                RefreshTokenStorage = refresh,
+                TrustedHttpClient = body["allow_private_network"]?.GetValue<bool>() == false ? null : http,
+                Timeout = TimeSpan.FromMilliseconds(body["timeout_ms"]?.GetValue<int>() ?? 10000)
+            });
+            return new();
+        }
+        var active = client ?? throw new InvalidOperationException("Client is not configured.");
+        switch (command)
+        {
+            case "authorize":
+                var login = await active.LoginAsync(new()
+                {
+                    Scope = body["scope"] is { } scope ? Scope.Parse(scope.GetValue<string>()) : null,
+                    ExtraParameters = body["extra"]?.AsObject().ToDictionary(x => x.Key, x => x.Value!.GetValue<string>(), StringComparer.Ordinal)
+                }, cancellationToken).ConfigureAwait(false);
+                return new() { ["url"] = login.Url.AbsoluteUri };
+            case "refresh":
+            case "callback":
+                var bundle = command == "refresh" ? await active.RefreshAsync(body["scope"] is { } requested ? Scope.Parse(requested.GetValue<string>()) : null, cancellationToken).ConfigureAwait(false) :
+                    (await active.HandleAuthorizationCallbackAsync(new Uri(body["url"]!.GetValue<string>()), cancellationToken).ConfigureAwait(false)).Tokens;
+                var response = new JsonObject { ["access_token"] = bundle.AccessToken.Expose(), ["token_type"] = bundle.TokenType.ToString() };
+                if (await refresh.GetAsync(cancellationToken).ConfigureAwait(false) is { } rotated) response["refresh_token"] = rotated.Expose();
+                if (bundle.AccessTokenExpiresAt is { } expiry) response["expires_at"] = expiry.ToUnixTimeSeconds();
+                if (bundle.Scope is { } granted) response["scope"] = granted.ToString();
+                if (bundle.IdToken is { } id) response["id_token"] = id.Expose();
+                return response;
+            default: throw new ArgumentException("Unknown client command.", nameof(command));
+        }
+    }
+}
