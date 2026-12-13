@@ -17,7 +17,8 @@ module Udibo
       # @example
       #   Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
       def initialize(origin:, issuer:, client_id:, client_secret: nil, scope: nil, api_upstream: nil, api_prefix: "/api",
-                     default_return_to: "/", refresh_skew_seconds: 60,
+                     default_return_to: "/", max_return_to_length: DEFAULT_MAX_RETURN_TO_LENGTH,
+                     refresh_skew_seconds: 60,
                      rp_initiated_logout: CONFIG.fetch("rp_initiated_logout"),
                      secure: true, same_site: CONFIG.fetch("session_cookie_same_site"),
                      csrf: CONFIG.fetch("csrf_enabled"), cookie_secret: nil, session_store: nil,
@@ -43,6 +44,8 @@ module Udibo
         @origin = origin.dup.freeze
         @prefix = api_prefix.delete_suffix("/").freeze
         @upstream = api_upstream&.dup&.freeze
+        OAuth2.safe_return_to(nil, max_length: max_return_to_length)
+        @max_return_to_length = max_return_to_length
         @default = default_return_to.dup.freeze
         @scope = scope&.dup&.freeze
         @secure = secure
@@ -148,8 +151,7 @@ module Udibo
       end
 
       def return_to(params)
-        path = params["return_to"]
-        Browser.local_path?(path) ? path : @default
+        OAuth2.safe_return_to(params["return_to"], @default, max_length: @max_return_to_length)
       end
 
       def login(params, key)
@@ -210,7 +212,7 @@ module Udibo
         user = @resolver ? @resolver.call(claims) : claims
         session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now)
         id = save(session, old_id)
-        redirect(@origin + record.fetch("returnTo", @default),
+        redirect(@origin + OAuth2.safe_return_to(record["returnTo"], @default, max_length: @max_return_to_length),
                  [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, 1_209_600)])
       rescue Error => e
         return invalid unless e.upstream? && e.code == "invalid_grant"

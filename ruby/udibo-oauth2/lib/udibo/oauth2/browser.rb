@@ -1,7 +1,45 @@
 # frozen_string_literal: true
 
 module Udibo
+  # Browser navigation helpers for applications and the BFF.
   module OAuth2
+    # Default limit for a stored browser destination, in UTF-16 code units.
+    DEFAULT_MAX_RETURN_TO_LENGTH = 2048
+
+    # Return an application-local destination or the trusted fallback.
+    # @example
+    #   Udibo::OAuth2.safe_return_to("/reports?year=2026", "/home")
+    def self.safe_return_to(value, fallback = "/", max_length: DEFAULT_MAX_RETURN_TO_LENGTH)
+      unless (max_length.is_a?(Integer) && max_length >= 0) || max_length == Float::INFINITY
+        raise ArgumentError, "invalid return path limit"
+      end
+      return fallback unless value.is_a?(String) && value.bytesize <= max_length * 3
+
+      text = value.b.force_encoding("UTF-8")
+      return fallback unless text.valid_encoding? && text.encode("UTF-16LE").bytesize <= max_length * 2
+
+      Browser.local_path?(text) ? text : fallback
+    end
+
+    # Resume an in-flight authorization request or start sign-in for a local destination.
+    # The configured login path and fallback must be trusted.
+    # @example
+    #   Udibo::OAuth2.login_continuation("/notes", authorize_endpoint: "https://issuer.example/authorize")
+    def self.login_continuation(return_to, authorize_endpoint: nil, login_path: "/auth/login", default_return_to: "/",
+                                max_return_to_length: DEFAULT_MAX_RETURN_TO_LENGTH)
+      target = safe_return_to(return_to, default_return_to, max_length: max_return_to_length)
+      if authorize_endpoint && !authorize_endpoint.empty?
+        endpoint = URI.parse(authorize_endpoint)
+        path = endpoint.path || raise(ArgumentError, "invalid authorization endpoint")
+        path = "/#{path}" unless path.start_with?("/")
+        return target if Browser.normalized_path(target) == Browser.normalized_path(path)
+      end
+      encoded = target.b.gsub(/[^A-Za-z0-9!~*'()._-]/) { |byte| format("%%%02X", byte.ord) }
+      "#{login_path}?return_to=#{encoded}"
+    rescue URI::InvalidURIError
+      raise ArgumentError, "invalid authorization endpoint", cause: nil
+    end
+
     # Browser-facing URL and cookie parsing shared by the proxy and callback.
     module Browser
       module_function
@@ -23,9 +61,28 @@ module Udibo
         nil
       end
 
+      # Browser URL parsing handles backslashes as separators and percent-encoded
+      # dots as dot segments before exposing the pathname. Preserve empty segments.
+      def normalized_path(value)
+        path = value.partition("?").first.partition("#").first.tr("\\", "/")
+        segments = path.delete_prefix("/").split("/", -1)
+        # @type var result: Array[String]
+        result = []
+        segments.each_with_index do |part, index|
+          decoded = part.gsub(/%2e/i, ".")
+          if [".", ".."].include?(decoded)
+            result.pop if decoded == ".."
+            result << "" if index == segments.size - 1
+          else
+            result << part
+          end
+        end
+        "/#{result.join('/')}"
+      end
+
       def local_path?(value)
         value.is_a?(String) && value.start_with?("/") && !value.start_with?("//", "/\\") &&
-          !/[\x00-\x1f\x7f]/.match?(value)
+          value.valid_encoding? && !/[\x00-\x1f\x7f]/.match?(value) && !normalized_path(value).start_with?("//")
       end
 
       def proxy_url(base, request_url, strip_prefix: "")

@@ -302,3 +302,10 @@ scope check stays on ResourceServer so its challenge can name the required
 scope. Authorization#require! covers the remaining grants. Rails accepts
 only recognized action filters in addition to authorization keywords,
 so a misspelled permission option cannot silently remove a check.
+
+### Browser continuations
+
+Measure destinations in UTF-16 code units to match the TypeScript browser
+limit. Interpret Ruby binary strings as strict UTF-8. Check the browser
+pathname after processing backslashes and encoded dot segments while
+returning the original safe text, so authorization parameters survive.
