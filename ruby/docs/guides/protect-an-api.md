@@ -117,3 +117,29 @@ A missing organization, role or permission yields `insufficient_permissions`.
 A missing OAuth scope yields `insufficient_scope`. Rails accepts the same
 organization, role and permission keywords on `require_oauth2` with a
 `claims:` callable that reads the verified token.
+
+## Bound the revocation delay for opaque tokens
+
+By default the reader asks the issuer about each token on every request.
+Keep that default for immediate revocation checks. For an API that can
+tolerate a short delay, set a limit in milliseconds and cap the number
+of entries per worker. A cached answer can remain active after revocation
+until the earlier of the configured limit and the token expiry.
+
+```ruby
+def notes_reader(secret, lookup)
+  Udibo::OAuth2::IntrospectionTokenReader.new(
+    introspection_endpoint: "https://issuer.example/introspect",
+    client_id: "notes-api", client_secret: secret, get_client: lookup,
+    cache_ttl_ms: 2_000, cache_max_entries: 500
+  )
+end
+
+reader = notes_reader(Udibo::OAuth2::Secret.new("example"), ->(claims) { model.new(claims.fetch("client_id")) })
+raise unless reader.is_a?(Udibo::OAuth2::IntrospectionTokenReader)
+```
+
+Share a reader only within one issuer, credential and resource policy.
+The reader stores active answers in memory and invokes the client and
+user mappers on every lookup. Budget for the parsed claims in each
+worker, including nested values. The maximum lifetime is five minutes.
