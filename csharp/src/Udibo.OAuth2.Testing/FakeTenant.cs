@@ -39,7 +39,7 @@ public sealed partial class FakeTenant : IDisposable
         internal Dictionary<string, string[]> Roles { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, HashSet<string>> Members { get; } = new(StringComparer.Ordinal);
     }
-    private sealed record Binding(string User, string? Organization, string Session);
+    private sealed record Binding(string User, string? Organization, string? Session);
     private sealed record Grant(CheckResource Resource, string Subject, bool Organization, string[] Permissions, string Role, string? RoleId) { internal string GrantId { get; } = Id(); }
     private readonly Dictionary<string, Person> people = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Org> organizations = new(StringComparer.Ordinal);
@@ -50,6 +50,7 @@ public sealed partial class FakeTenant : IDisposable
     private readonly HashSet<string> removed = new(StringComparer.Ordinal);
     private readonly MemoryAuthorizationServer<App, Person> server;
     private readonly TimeProvider clock;
+    private readonly HashSet<string> redirectOrigins = new(StringComparer.Ordinal);
     private static readonly Uri Redirect = new("https://app.example/callback");
     private readonly SemaphoreSlim gate = new(1, 1);
     private static string Id() => Guid.NewGuid().ToString("N");
@@ -66,7 +67,7 @@ public sealed partial class FakeTenant : IDisposable
         this.clock = clock ?? TimeProvider.System;
         Issuer = issuer ?? new("https://tenant.example");
         if (!EndpointHttp.Safe(Issuer, false) || Issuer.PathAndQuery != "/") throw new ArgumentException("Expected an issuer origin.", nameof(issuer));
-        Client = new(Id(), Pkce.GenerateVerifier());
+
         Uri Endpoint(string name) => new(Issuer, "/api/oauth2/" + name);
         server = new(new()
         {
@@ -91,7 +92,51 @@ public sealed partial class FakeTenant : IDisposable
             CanIntrospectAsync = (app, issued, _) => Task.FromResult(app.Id == issued.Token.Client.Id),
             IntrospectionClaimsAsync = (issued, _) => Task.FromResult(Claims(issued.Token))
         });
-        server.Clients.Register(new(Client.Id, new HashSet<GrantType> { GrantType.AuthorizationCode, GrantType.RefreshToken }, [Redirect.OriginalString]), Client.Secret);
+        Client = AddClient(Redirect);
+    }
+
+    /// <summary>Register a browser application with a single redirect. Public applications receive no secret.</summary>
+    public FakeTenantClient AddClient(Uri redirectUri, bool confidential = true)
+    {
+        ArgumentNullException.ThrowIfNull(redirectUri);
+        if (!EndpointHttp.Safe(redirectUri, false)) throw new ArgumentException("Expected a web redirect URI.", nameof(redirectUri));
+        var client = new FakeTenantClient(Id(), confidential ? Secret.RandomToken() : null);
+        server.Clients.Register(new(client.Id, new HashSet<GrantType> { GrantType.AuthorizationCode, GrantType.RefreshToken }, [redirectUri.OriginalString]), client.Secret);
+        redirectOrigins.Add(redirectUri.GetLeftPart(UriPartial.Authority));
+        return client;
+    }
+
+    private string? OrganizationFor(string userId, string? organizationId)
+    {
+        if (organizationId != null)
+        {
+            if (Current(userId, organizationId) == null) throw new ArgumentException("Membership required.", nameof(organizationId));
+            return organizationId;
+        }
+        var joined = organizations.Values.Where(o => o.Members.ContainsKey(userId)).Take(2).ToArray();
+        return joined.Length == 1 ? joined[0].Id : null;
+    }
+
+    /// <summary>Issue a user access credential directly for tests. Defaults to openid scope and selects a
+    /// sole membership when the organization is omitted. This creates no browser session or refresh token.</summary>
+    public async Task<Secret> IssueAccessTokenAsync(string clientId, string userId, string? organizationId = null, Scope? scope = null, CancellationToken cancellationToken = default)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var app = await server.Clients.GetAsync(clientId, cancellationToken).ConfigureAwait(false) ?? throw new ArgumentException("Unknown client.", nameof(clientId));
+            if (!people.TryGetValue(userId, out var person)) throw new ArgumentException("Unknown user.", nameof(userId));
+            var binding = new Binding(userId, OrganizationFor(userId, organizationId), null);
+            var proposed = await Grants.GenerateTokenAsync(server.Policy, server.Generator, new(app, person)
+            {
+                Scope = scope ?? Scope.Parse("openid")
+            }, new() { Clock = clock }, cancellationToken).ConfigureAwait(false);
+            var saved = await Grants.SaveIssuedTokenAsync(server.Tokens, proposed, cancellationToken).ConfigureAwait(false);
+            var access = saved.Token.AccessToken;
+            credentials[Digest(access.Expose())] = binding;
+            return access;
+        }
+        finally { gate.Release(); }
     }
 
     /// <summary>Add a person with the specified tenant-wide permissions and return the generated identifier.</summary>
@@ -194,8 +239,7 @@ public sealed partial class FakeTenant : IDisposable
         try
         {
             var person = people[userId];
-            if (organizationId != null && Current(userId, organizationId) == null) throw new ArgumentException("Membership required.", nameof(organizationId));
-            var joined = organizations.Values.Where(o => o.Members.ContainsKey(userId)).Take(2).ToArray();
+            var selected = OrganizationFor(userId, organizationId);
 
             using var http = server.CreateHttpClient();
             var refresh = new MemoryRefreshTokenStorage();
@@ -210,7 +254,7 @@ public sealed partial class FakeTenant : IDisposable
             sessions.Add(session.Id, session);
             browsers[userId] = session.Id;
             session.Access.Add(pair.AccessToken);
-            var binding = new Binding(userId, organizationId ?? (joined.Length == 1 ? joined[0].Id : null), session.Id);
+            var binding = new Binding(userId, selected, session.Id);
             credentials[Digest(pair.AccessToken.Expose())] = credentials[Digest(pair.RefreshToken.Expose())] = binding;
             return pair;
         }

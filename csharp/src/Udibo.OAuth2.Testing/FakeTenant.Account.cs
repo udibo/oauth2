@@ -41,7 +41,7 @@ public sealed partial class FakeTenant
         var presented = First(text, "token");
         var binding = presented == null ? null : credentials.GetValueOrDefault(Digest(presented));
         var response = await server.HandleAsync(request, ct).ConfigureAwait(false);
-        if (response.IsSuccessStatusCode && binding != null && sessions.TryGetValue(binding.Session, out var login))
+        if (response.IsSuccessStatusCode && binding?.Session != null && sessions.TryGetValue(binding.Session, out var login))
         {
             foreach (var access in login.Access)
                 if (await server.Tokens.GetTokenAsync(access.Expose(), CancellationToken.None).ConfigureAwait(false) != null) return response;

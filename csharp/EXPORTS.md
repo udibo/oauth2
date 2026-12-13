@@ -749,7 +749,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing` | `FakeTenantOrganizationRole` | Testing.FakeTenant.AddRole |
 | `@udibo/oauth2/testing` | `FakeTenantSignIn` | Testing.FakeTenant.SignInAsync |
 | `@udibo/oauth2/testing` | `FakeTenantSubject` | Testing.FakeTenant.GrantResource |
-| `@udibo/oauth2/testing` | `FakeTenantTokenRequest` | Pending |
+| `@udibo/oauth2/testing` | `FakeTenantTokenRequest` | Testing.FakeTenant.IssueAccessTokenAsync |
 | `@udibo/oauth2/testing` | `FakeTenantUser` | Testing.FakeTenant.AddUser |
 | `@udibo/oauth2/testing` | `TestPasskeyAlgorithm` | Identity.PasskeyAlgorithm |
 | `@udibo/oauth2/testing` | `TestPasskeyAuthenticateOptions` | Testing.TestPasskeyAuthenticateOptions |

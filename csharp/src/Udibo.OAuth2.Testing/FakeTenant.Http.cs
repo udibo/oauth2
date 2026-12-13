@@ -44,11 +44,11 @@ public sealed partial class FakeTenant
                     return new OAuth2Exception(ErrorCode.InvalidRequest, new() { Message = "organization_id is only accepted on the refresh_token grant" }).ToOAuth2Response();
                 var previous = refresh ? First(text, "refresh_token") : null;
                 var binding = previous == null ? null : credentials.GetValueOrDefault(Digest(previous));
-                var last = binding == null ? null : sessions[binding.Session].Access.Single();
+                var last = binding?.Session == null ? null : sessions[binding.Session].Access.Single();
                 var response = await server.HandleAsync(request, cancellationToken).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode && binding != null && await server.Tokens.GetTokenAsync(last!.Expose(), CancellationToken.None).ConfigureAwait(false) == null)
+                if (!response.IsSuccessStatusCode && binding?.Session != null && await server.Tokens.GetTokenAsync(last!.Expose(), CancellationToken.None).ConfigureAwait(false) == null)
                     await EndAsync(sessions[binding.Session]).ConfigureAwait(false);
-                if (response.IsSuccessStatusCode && binding != null)
+                if (response.IsSuccessStatusCode && binding?.Session != null)
                 {
                     var data = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken.None).ConfigureAwait(false))!;
                     var session = sessions[binding.Session];
