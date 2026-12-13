@@ -43,6 +43,7 @@
         "symfony/yaml": "^7.2 || ^8.0",
         "revolt/event-loop": "^1.0"
     },
+    "bin": ["bin/udibo-oauth2"],
     "autoload": {
         "psr-4": {
             "Udibo\\OAuth2\\": "src/"

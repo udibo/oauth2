@@ -16,24 +16,34 @@ final readonly class SigningKeys
     private array $published;
 
     /**
-     * @param non-empty-list<\stdClass> $private Ordered private JWKs.
-     * @param list<\stdClass> $previous Public verification keys kept during rotation.
+     * @param non-empty-list<\stdClass|SigningKey> $private Ordered private JWKs.
+     * @param list<\stdClass|SigningKey> $previous Verification keys kept during rotation.
      */
-    public function __construct(#[\SensitiveParameter] array $private, array $previous = [])
+    public function __construct(#[\SensitiveParameter] array $private, #[\SensitiveParameter] array $previous = [])
     {
         $seen = $published = $signers = [];
         foreach ([...$private,...$previous] as $index => $input) {
-            $kid = $input->kid ?? null;
-            $alg = $input->alg ?? null;
+            $signer = null;
+            if ($index < count($private)) {
+                $signer = $input instanceof SigningKey ? $input : new SigningKey($input);
+                $input = $signer;
+            }
+            if ($input instanceof SigningKey) {
+                $input = $input->publicJwk();
+            }
+            $kid = $input->kid ?? \Udibo\OAuth2\Crypto\Jwk::thumbprint($input);
+            $alg = $input->alg ?? (($input->kty ?? null) === 'RSA' ? 'RS256' : 'ES256');
             if (!is_string($kid) || $kid === '' || isset($seen[$kid]) || !is_string($alg)) {
                 throw new \InvalidArgumentException('Each key needs a distinct kid and algorithm');
             }
             $seen[$kid] = true;
-            if ($index < count($private)) {
-                $signer = new SigningKey($input);
-                $signers[$alg] ??= $signer;
+            if ($signer !== null) {
+                if (isset($signers[$alg])) {
+                    throw new \InvalidArgumentException('Repeated current signing algorithm');
+                }
+                $signers[$alg] = $signer;
             }
-            $fields = [];
+            $fields = ['kid' => $kid,'alg' => $alg];
             foreach (['kid','alg','kty','crv','x','y','n','e','pub'] as $name) {
                 if (is_string($input->$name ?? null)) {
                     $fields[$name] = $input->$name;
@@ -77,7 +87,7 @@ final readonly class SigningKeys
             return null;
         }
         foreach ($this->published as $key) {
-            if (($header->kid ?? null) !== $key->kid || ($header->alg ?? null) !== $key->alg || !is_string($key->alg)) {
+            if (($header->kid ?? null) !== $key->kid || ($header->alg ?? null) !== $key->alg) {
                 continue;
             }
             $claims = (new VerificationKey($key, $key->alg))->verify(new Secret($raw), $clock);

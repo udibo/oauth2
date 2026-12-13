@@ -429,3 +429,10 @@ and validation. The metadata test evaluates the full condition matrix in
 | Cookie encryption uses XChaCha20-Poly1305 and HKDF-SHA256 with a separate purpose and application context. Pass keys newest first (rule 14). | Previous keys open existing cookies while every write uses the first key. A stateless session cannot revoke a retained copy or coordinate concurrent refreshes. Use PdoSessionStore for those guarantees and for back-channel logout. |
 | Enabling back-channel logout requires shared replay protection. The built-in verifier uses issuer metadata. Applications can supply a verifier returning VerifiedLogout. | The receiver spends the signed token identifier before removing sessions, and matches the provider subject independently of any local display profile. |
 | The BFF preserves an updated cookie even after a subsequent PSR-18 transport failure. | Once the issuer rotates a refresh credential, discarding a replacement cookie would silently sign out the user. |
+
+## Key management
+
+| Decision | Reason |
+| --- | --- |
+| SigningKey::generate uses OpenSSL for EC and RSA key generation. An injected CryptoSafeEngine supplies UUIDv4 identifiers and ML-DSA seeds (rules 14 and 24). | Each generated key can go straight into SigningKeys. The private JWK leaves SigningKey only through export as a Secret. The public JWK is a separate copy. |
+| The Composer binary uses explicit command options and PSR-20 time for rotation. | The command writes a synchronized file with mode 0600 in the target directory before atomically renaming it. It refuses symlinks and non-regular outputs. Store keys in a directory private to the operator. |

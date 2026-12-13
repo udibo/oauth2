@@ -15,6 +15,7 @@ for path in "$PWD" "$work/package"; do
       config: {policy:{cooldown:{period:"3 days",ignore:["udibo/http-error","udibo/oauth2"]}}}
     }' > composer.json
     composer update --no-dev --no-plugins --no-scripts --no-interaction
+    vendor/bin/udibo-oauth2 oidc keygen --help > /dev/null
     php -r 'require "vendor/autoload.php"; exit((new Udibo\OAuth2\Scope("0"))->jsonSerialize() === "0" ? 0 : 1);'
     php -r '
       require "vendor/autoload.php";

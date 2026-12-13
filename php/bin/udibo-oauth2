@@ -1,0 +1,54 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Udibo\OAuth2\Cli\KeyCommand;
+use Udibo\OAuth2\Secret;
+
+require $_composer_autoload_path ?? __DIR__ . '/../vendor/autoload.php';
+
+$args = array_slice($argv, 1);
+$commands = [
+    'oidc keygen' => '[--alg ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87]' . "\nGenerate a private signing JWK on stdout. The default is ES256.",
+    'oidc rotate' => '--keys FILE (--out FILE | --stdout) --token-lifetime SECONDS [--alg ALG]' . "\nRotate one signing algorithm. Use a private JWK, list of keys, or {current, previous} object. Defaults to the first current algorithm. Supply the longest token lifetime in seconds. Output includes private keys.",
+];
+if ($args === ['--version'] || $args === ['-V']) {
+    echo "udibo-oauth2 ",json_decode(file_get_contents(__DIR__ . '/../composer.json'), flags: JSON_THROW_ON_ERROR)->extra->{'release-version'},"\n";
+    exit(0);
+}
+$usage = "Usage: udibo-oauth2 <command> [options]\n  " . implode("\n  ", array_keys($commands)) . "\n";
+$help = in_array('--help', $args, true) || in_array('-h', $args, true);
+$group = array_shift($args);
+$name = array_shift($args);
+$command = "$group $name";
+if ($help) {
+    echo isset($commands[$command]) ? "Usage: udibo-oauth2 $command " . $commands[$command] . "\n" : $usage;
+    exit(0);
+}
+if (!isset($commands[$command])) {
+    fwrite(STDERR, $usage);
+    exit(1);
+}
+$clock = new class implements Psr\Clock\ClockInterface {
+    public function now(): DateTimeImmutable
+    {
+        return new DateTimeImmutable();
+    }
+};
+try {
+    KeyCommand::run($name, $args, static function (#[SensitiveParameter] Secret $secret): void {
+        $bytes = $secret->expose() . "\n";
+        if (fwrite(STDOUT, $bytes) !== strlen($bytes)) {
+            throw new RuntimeException('Incomplete write');
+        }
+    }, static function (string $message): void {
+        fwrite(STDERR, $message . "\n");
+    }, $clock);
+} catch (InvalidArgumentException $error) {
+    fwrite(STDERR, "$command failed. " . $error->getMessage() . "\n");
+    exit(1);
+} catch (Throwable) {
+    fwrite(STDERR, "$command failed. Check the arguments, key material, OpenSSL support and file permissions. Use --help for usage.\n");
+    exit(1);
+}

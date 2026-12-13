@@ -57,6 +57,7 @@ const mapping = new Map(Object.entries({
   DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: "Client\\MemoryDiscoveryCache::DEFAULT_MAX_ENTRIES",
   DEFAULT_DISCOVERY_TTL_MS: "Client\\MemoryDiscoveryCache::DEFAULT_TTL_MS",
   runDiscoveryCacheContractTests: "Testing\\Contract\\DiscoveryCacheContract",
+  generateSigningKey: "Crypto\\SigningKey::generate", GenerateSigningKeyOptions: "SigningAlgorithm", exportSigningKeyJwk: "Crypto\\SigningKey::export",
   SigningKey: "Crypto\\SigningKey", importSigningKeyJwk: "Crypto\\SigningKey::__construct",
   signJwt: "Crypto\\SigningKey::sign", verifyJwt: "Crypto\\VerificationKey::verify",
   hashPassword: "Crypto\\Password::hash", verifyPassword: "Crypto\\Password::verify",
