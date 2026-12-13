@@ -1,0 +1,76 @@
+{
+    "name": "udibo/oauth2",
+    "description": "OAuth 2.0 and OpenID Connect for PHP",
+    "license": "MIT",
+    "extra": {
+        "release-version": "0.1.0"
+    },
+    "require": {
+        "php": "^8.3",
+        "php-64bit": "^8.3",
+        "psr/http-factory": "^1.1",
+        "psr/http-message": "^2.0",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-sodium": "*",
+        "psr/http-server-handler": "^1.0",
+        "psr/clock": "^1.0",
+        "udibo/http-error": "dev-main",
+        "symfony/polyfill-intl-idn": "^1.33",
+        "ext-filter": "*",
+        "psr/log": "^3.0"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.80",
+        "nyholm/psr7": "^1.8",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^12.0 || ^13.0",
+        "maglnet/composer-require-checker": "^4",
+        "icanhazstring/composer-unused": "^0.9",
+        "react/http": "^1.11 || ^2.0 || ^3.0",
+        "phpstan/phpstan-deprecation-rules": "^2.0",
+        "symfony/yaml": "^7.2 || ^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Udibo\\OAuth2\\": "src/"
+        }
+    },
+    "config": {
+        "policy": {
+            "cooldown": {
+                "period": "3 days",
+                "ignore": [
+                    "udibo/http-error"
+                ]
+            }
+        }
+    },
+    "archive": {
+        "exclude": [
+            "/tests",
+            "/scripts",
+            "/composer.lock",
+            "/phpstan.neon",
+            "/phpunit.xml",
+            "/.php-cs-fixer.php",
+            "/conformance",
+            "/coverage.xml",
+            "/vendor"
+        ]
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../http-error/php",
+            "options": {
+                "versions": {
+                    "udibo/http-error": "dev-main"
+                },
+                "symlink": false,
+                "reference": "config"
+            }
+        }
+    ]
+}
