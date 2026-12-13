@@ -547,3 +547,13 @@ termination. Proxies must preserve Host. A directly mounted `Bff`
 instead ignores Host for routing and builds callbacks from its fixed
 origin, as required by `bff.origin.configured-redirect-uri`. Applications
 using the lower-level `Rack.request` conversion own the dispatch check.
+
+### Active introspection answers
+
+As in TypeScript #1100, caching is opt-in and bounded by both elapsed
+and wall time from the start of the request. The SHA-256 key indexes a
+deeply frozen JSON answer. Ruby can safely reuse this immutable tree
+instead of parsing a serialized copy on each hit. The transport enforces
+the byte limit before parsing. Recheck the encoded size after numeric
+normalization before retaining an answer. The mutex protects lookup and oldest-first
+eviction only. Application mapping runs for every request.

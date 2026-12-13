@@ -88,17 +88,32 @@ module Udibo
 
     # Ask a trusted authorization server about opaque tokens (RFC 7662).
     class IntrospectionTokenReader < RemoteTokenReader
-      # Authenticate this API at an HTTPS introspection endpoint.
+      # Authenticate this API at an HTTPS introspection endpoint. Leave
+      # cache_ttl_ms at zero for immediate revocation checks. Positive lifetimes
+      # (up to 300000 ms) allow reuse until either clock or the token expires.
+      # The oldest entry is evicted at cache_max_entries (default 10000).
+      # Application mappers run on every lookup, including cache hits.
       # @example
       #   app = Data.define(:id)
       #   Udibo::OAuth2::IntrospectionTokenReader.new(introspection_endpoint: "https://issuer.example/introspect",
       #     client_id: "api", client_secret: Udibo::OAuth2::Secret.new("fixture"),
       #     get_client: ->(claims) { app.new(claims.fetch("client_id")) })
-      def initialize(introspection_endpoint:, client_id:, client_secret:,
+      def initialize(introspection_endpoint:, client_id:, client_secret:, clock: Clock.new,
+                     cache_ttl_ms: 0, cache_max_entries: 10_000,
                      max_response_bytes: DEFAULTS.fetch("max_response_bytes"), **)
         super(max_response_bytes: max_response_bytes, **)
         raise ArgumentError if client_id.empty? || !client_secret.is_a?(Secret) || client_secret.expose.empty?
 
+        unless cache_ttl_ms.is_a?(Integer) && cache_ttl_ms.between?(0, 300_000) &&
+               cache_max_entries.is_a?(Integer) && cache_max_entries.between?(1, 9_007_199_254_740_991)
+          raise ArgumentError, "invalid introspection cache limits"
+        end
+
+        @clock = clock
+        @ttl = cache_ttl_ms
+        @capacity = cache_max_entries
+        @answers = {}
+        @lock = Mutex.new
         @url = endpoint(introspection_endpoint).to_s.freeze
         @id = client_id.dup.freeze
         @secret = client_secret
@@ -112,17 +127,56 @@ module Udibo
       def get_token(value)
         return if value.empty? || Secret.placeholder?(value)
 
-        request = Request.new(method: "POST", url: @url,
-                              headers: [%w[content-type application/x-www-form-urlencoded], %w[accept application/json],
-                                        ["authorization", Basic.encode(@id, @secret)]],
-                              body: URI.encode_www_form("token" => value))
-        answer = fetch_json(request)
+        answer = @ttl.zero? ? introspect(value) : cached_answer(value)
         return unless answer["active"] == true && answer["token_type"].is_a?(String)
 
         scheme = answer.fetch("token_type").downcase(:ascii)
         return unless scheme == "bearer" || (scheme == "dpop" && answer["cnf"])
 
         build(value, answer)
+      end
+
+      private
+
+      def cached_answer(value)
+        key = Crypto.sha256(value)
+        started = @clock.monotonic_seconds
+        wall = @clock.now
+        @lock.synchronize do
+          entry = @answers[key]
+          if entry
+            mono, stored, data = entry
+            return data if (started - mono) * 1000 < @ttl && (wall - stored) * 1000 < @ttl && live?(data, wall)
+
+            @answers.delete(key)
+          end
+        end
+
+        # Network calls and application callbacks must never hold the cache lock.
+        answer = introspect(value)
+        if answer["active"] == true && live?(answer, @clock.now) && JSON.generate(answer).bytesize <= @limit
+          @lock.synchronize do
+            @answers.delete(key)
+            @answers[key] = [started, wall, answer]
+            @answers.shift while @answers.size > @capacity
+          end
+        end
+        answer
+      end
+
+      def live?(data, now)
+        return true unless data.key?("exp")
+
+        expiry = data["exp"]
+        (expiry.is_a?(Integer) || expiry.is_a?(Float)) && expiry.finite? && expiry > now.to_r
+      end
+
+      def introspect(value)
+        request = Request.new(method: "POST", url: @url,
+                              headers: [%w[content-type application/x-www-form-urlencoded], %w[accept application/json],
+                                        ["authorization", Basic.encode(@id, @secret)]],
+                              body: URI.encode_www_form("token" => value))
+        fetch_json(request)
       end
     end
 
