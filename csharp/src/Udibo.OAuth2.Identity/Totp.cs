@@ -5,6 +5,9 @@ using System.Security.Cryptography;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>RFC 6238 HMAC algorithms.</summary>
+/// <example><code>
+/// static Totp ForEnrollment(TimeProvider clock) =&gt; new(clock, TotpAlgorithm.Sha1);
+/// </code></example>
 public enum TotpAlgorithm
 {
     /// <summary>HMAC-SHA-1, the interoperable default.</summary>
@@ -17,6 +20,9 @@ public enum TotpAlgorithm
 
 /// <summary>Time-based one-time passwords. An accepting service must atomically record the matched step
 /// and reject every step at or below the recorded value.</summary>
+/// <example><code>
+/// static Totp ForEnrollment(TimeProvider clock) =&gt; new(clock, TotpAlgorithm.Sha1);
+/// </code></example>
 public sealed class Totp
 {
     private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

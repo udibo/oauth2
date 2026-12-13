@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Credentials and permissions for a provider with fixed OAuth endpoints.</summary>
+/// <example><code>
+/// static IExternalProvider Configure(SocialProviderOptions options) =&gt; ExternalProviders.GitHub(options);
+/// </code></example>
 public sealed record SocialProviderOptions
 {
     /// <summary>Registered application identifier.</summary>

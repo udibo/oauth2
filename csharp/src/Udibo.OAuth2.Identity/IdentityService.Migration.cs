@@ -3,6 +3,10 @@ using System.Collections.Immutable;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Implement alongside IIdentityUserStore when migrating accounts. A native credential always takes precedence.</summary>
+/// <example><code>
+/// static async Task&lt;bool&gt; NeedsMigrationAsync(ILegacyCredentialStore store, string id) =&gt;
+///     await store.GetLegacyCredentialAsync(id) is not null;
+/// </code></example>
 public interface ILegacyCredentialStore
 {
     /// <summary>Load an imported hash, if present.</summary>

@@ -3,6 +3,9 @@ using Microsoft.Extensions.Logging;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Authenticator enrollment state.</summary>
+/// <example><code>
+/// static bool Active(MfaEnrollmentStatus value) =&gt; value == MfaEnrollmentStatus.Active;
+/// </code></example>
 public enum MfaEnrollmentStatus
 {
     /// <summary>No credential.</summary>
@@ -13,6 +16,9 @@ public enum MfaEnrollmentStatus
     Active
 }
 /// <summary>Accepted second factor.</summary>
+/// <example><code>
+/// static bool UsedRecovery(MfaMethod value) =&gt; value == MfaMethod.Recovery;
+/// </code></example>
 public enum MfaMethod
 {
     /// <summary>Time-based authenticator code.</summary>
@@ -23,31 +29,65 @@ public enum MfaMethod
 /// <summary>Enrollment material to show only to the authenticated account owner.</summary>
 /// <param name="Base32">Manual setup key.</param>
 /// <param name="ProvisioningUri">Authenticator provisioning URI.</param>
+/// <example><code>
+/// static Secret ForLocalQrCode(MfaEnrollmentStart start) =&gt; start.ProvisioningUri;
+/// </code></example>
 public sealed record MfaEnrollmentStart(Secret Base32, Secret ProvisioningUri);
 
 #pragma warning disable CA1034 // Qualify closed alternatives with the result type.
 /// <summary>Result of confirming a pending TOTP credential.</summary>
+/// <example><code>
+/// static bool Activated(MfaEnrollmentConfirmation result) =&gt;
+///     result is MfaEnrollmentConfirmation.Confirmed;
+/// </code></example>
 public abstract record MfaEnrollmentConfirmation
 {
     private MfaEnrollmentConfirmation() { }
     /// <summary>The code did not confirm a pending credential.</summary>
+    /// <example><code>
+    /// static bool Refused(MfaEnrollmentConfirmation result) =&gt; result is MfaEnrollmentConfirmation.Refused;
+    /// </code></example>
     public sealed record Refused : MfaEnrollmentConfirmation;
     /// <summary>Enrollment completed. Show the new recovery codes once.</summary>
     /// <param name="RecoveryCodes">Plaintext codes for offline storage.</param>
+    /// <example><code>
+    /// static bool Activated(MfaEnrollmentConfirmation result) =&gt;
+    ///     result is MfaEnrollmentConfirmation.Confirmed;
+    /// </code></example>
     public sealed record Confirmed(ImmutableArray<Secret> RecoveryCodes) : MfaEnrollmentConfirmation;
 }
 /// <summary>Second-factor result. Return a uniform refusal outside the trust boundary.</summary>
+/// <example><code>
+/// static bool Verified(MfaVerification result) =&gt;
+///     result is MfaVerification.Totp or MfaVerification.Recovery;
+/// </code></example>
 public abstract record MfaVerification
 {
     private MfaVerification() { }
     /// <summary>Valid authenticator code.</summary>
+    /// <example><code>
+    /// static bool Verified(MfaVerification result) =&gt;
+    ///     result is MfaVerification.Totp or MfaVerification.Recovery;
+    /// </code></example>
     public sealed record Totp : MfaVerification;
     /// <summary>Valid recovery code.</summary>
     /// <param name="RemainingRecoveryCodes">Estimated remaining count from the observed set.</param>
+    /// <example><code>
+    /// static bool Verified(MfaVerification result) =&gt;
+    ///     result is MfaVerification.Totp or MfaVerification.Recovery;
+    /// </code></example>
     public sealed record Recovery(int RemainingRecoveryCodes) : MfaVerification;
     /// <summary>Unrecognized credential.</summary>
+    /// <example><code>
+    /// static bool Rejected(MfaVerification result) =&gt;
+    ///     result is MfaVerification.Invalid or MfaVerification.Replayed;
+    /// </code></example>
     public sealed record Invalid : MfaVerification;
     /// <summary>The time step was already spent or the credential changed.</summary>
+    /// <example><code>
+    /// static bool Rejected(MfaVerification result) =&gt;
+    ///     result is MfaVerification.Invalid or MfaVerification.Replayed;
+    /// </code></example>
     public sealed record Replayed : MfaVerification;
 }
 #pragma warning restore CA1034
@@ -59,6 +99,9 @@ public sealed partial class IdentityEvent
     public int? RemainingRecoveryCodes { get; internal init; }
 }
 /// <summary>Configuration shared by enrollment and verification.</summary>
+/// <example><code>
+/// static MfaService ForTests() =&gt; new(new MfaOptions { Store = new MemoryMfaStore() });
+/// </code></example>
 public sealed record MfaOptions
 {
     /// <summary>Credential storage.</summary>

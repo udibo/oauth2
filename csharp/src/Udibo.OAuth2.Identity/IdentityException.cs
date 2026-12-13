@@ -20,6 +20,9 @@ internal static class IdentityDefaults
 }
 
 /// <summary>Closed set of application-facing identity failures.</summary>
+/// <example><code>
+/// static bool Throttled(IdentityException error) =&gt; error.Code == IdentityErrorCode.RateLimited;
+/// </code></example>
 public enum IdentityErrorCode
 {
     /// <summary>The identifier and secret do not match an account.</summary>
@@ -49,6 +52,9 @@ public enum IdentityErrorCode
 }
 
 /// <summary>Identity failure with a stable wire name, HTTP status and optional retry delay. Only expose the code and delay.</summary>
+/// <example><code>
+/// static bool Throttled(IdentityException error) =&gt; error.Code == IdentityErrorCode.RateLimited;
+/// </code></example>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "An identity error requires an explicit code and rate limits require a retry delay.")]
 public sealed class IdentityException : Exception
 {

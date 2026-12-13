@@ -8,6 +8,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>The successful password operation that precedes an application session decision.</summary>
+/// <example><code>
+/// static bool IsRegistration(AuthenticatedAction value) =&gt; value == AuthenticatedAction.SignUp;
+/// </code></example>
 public enum AuthenticatedAction
 {
     /// <summary>Created a local account.</summary>
@@ -17,6 +20,10 @@ public enum AuthenticatedAction
 }
 
 /// <summary>Application callbacks and limits for identity HTTP endpoints.</summary>
+/// <example><code>
+/// static IdentityRoutes&lt;IUser&gt; Routes(IdentityService&lt;IUser&gt; service) =&gt;
+///     new(service, new IdentityRouteOptions&lt;IUser&gt; { AllowedOrigins = ["https://app.example"] });
+/// </code></example>
 public sealed record IdentityRouteOptions<TUser> where TUser : class, IUser
 {
     /// <summary>Create the application session or begin a second-factor challenge after registration or password sign-in. Omit to disable both endpoints.</summary>
@@ -30,6 +37,10 @@ public sealed record IdentityRouteOptions<TUser> where TUser : class, IUser
 }
 
 /// <summary>HTTP password and verification handlers. Mount under a path prefix in the adapter. The application owns sessions.</summary>
+/// <example><code>
+/// static IdentityRoutes&lt;IUser&gt; Routes(IdentityService&lt;IUser&gt; service) =&gt;
+///     new(service, new IdentityRouteOptions&lt;IUser&gt; { AllowedOrigins = ["https://app.example"] });
+/// </code></example>
 public sealed class IdentityRoutes<TUser> where TUser : class, IUser
 {
     private readonly IdentityService<TUser> service;

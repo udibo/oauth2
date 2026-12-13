@@ -9,6 +9,10 @@ namespace Udibo.OAuth2.Identity;
 #pragma warning disable CA1031
 
 /// <summary>Persistence operations for password sign-in. Enforce identifier uniqueness atomically across all lookup keys.</summary>
+/// <example><code>
+/// static Task&lt;IUser?&gt; LookupAsync(IIdentityUserStore&lt;IUser&gt; users, string email) =&gt;
+///     users.FindByEmailAsync(email);
+/// </code></example>
 public interface IIdentityUserStore<TUser> where TUser : class, IUser
 {
     /// <summary>Insert an account or throw IdentifierTaken on conflict.</summary>
@@ -32,6 +36,12 @@ public interface IIdentityUserStore<TUser> where TUser : class, IUser
 }
 
 /// <summary>A resolver could not check a password, for example because its concurrency limit was reached.</summary>
+/// <example><code>
+/// static void RequireCheck(bool checkedPassword)
+/// {
+///     if (!checkedPassword) throw new PasswordNotCheckedException();
+/// }
+/// </code></example>
 public sealed class PasswordNotCheckedException : Exception
 {
     /// <summary>Signal a refusal without a password decision.</summary>

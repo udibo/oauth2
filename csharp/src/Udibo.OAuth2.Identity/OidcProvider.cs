@@ -7,6 +7,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Authorized-party validation for provider ID tokens.</summary>
+/// <example><code>
+/// static bool ChecksAuthorizedParty(AzpPolicy value) =&gt; value == AzpPolicy.Conditional;
+/// </code></example>
 public enum AzpPolicy
 {
     /// <summary>Require the client identifier when azp is present or the audience contains multiple entries.</summary>
@@ -15,6 +18,9 @@ public enum AzpPolicy
     Ignore
 }
 /// <summary>OpenID Connect client registration and verification settings.</summary>
+/// <example><code>
+/// static IExternalProvider Configure(OidcProviderOptions options) =&gt; new OidcProvider(options);
+/// </code></example>
 public sealed record OidcProviderOptions
 {
     /// <summary>Stable application routing key.</summary>
@@ -42,6 +48,9 @@ public sealed record OidcProviderOptions
 }
 
 /// <summary>Authorization code sign-in with discovery, PKCE and signed ID tokens.</summary>
+/// <example><code>
+/// static IExternalProvider Configure(OidcProviderOptions options) =&gt; new OidcProvider(options);
+/// </code></example>
 public sealed class OidcProvider : IExternalProvider
 {
     private readonly OidcProviderOptions options;
@@ -227,6 +236,9 @@ internal sealed class ProviderKeys(string id, string clientId, EndpointHttp tran
     }
 }
 
+/// <example><code>
+/// static IExternalProvider ForApple(AppleProviderOptions options) =&gt; ExternalProviders.Apple(options);
+/// </code></example>
 public static partial class ExternalProviders
 {
     /// <summary>Create a Google OpenID Connect connector for the registered client.</summary>

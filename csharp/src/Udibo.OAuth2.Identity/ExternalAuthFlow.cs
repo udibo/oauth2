@@ -4,6 +4,9 @@ namespace Udibo.OAuth2.Identity;
 #pragma warning disable CA1032 // A provider and a machine-readable code are mandatory.
 
 /// <summary>Failure categories for sign-in with an external provider.</summary>
+/// <example><code>
+/// static bool InvalidState(ExternalAuthException error) =&gt; error.Code == ExternalAuthErrorCode.StateMismatch;
+/// </code></example>
 public enum ExternalAuthErrorCode
 {
     /// <summary>Invalid provider or callback configuration.</summary>
@@ -20,6 +23,9 @@ public enum ExternalAuthErrorCode
     NonceMismatch
 }
 /// <summary>Sign-in failure with a fixed diagnostic that cannot echo upstream credentials.</summary>
+/// <example><code>
+/// static bool InvalidState(ExternalAuthException error) =&gt; error.Code == ExternalAuthErrorCode.StateMismatch;
+/// </code></example>
 public sealed class ExternalAuthException : Exception
 {
     /// <summary>Report a categorized provider failure.</summary>
@@ -39,6 +45,9 @@ public sealed class ExternalAuthException : Exception
     public ExternalAuthErrorCode Code { get; }
 }
 /// <summary>Account attributes from one provider. Identify the account using the provider and subject together.</summary>
+/// <example><code>
+/// static bool HasVerifiedEmail(ExternalProfile value) =&gt; value.EmailVerified == true &amp;&amp; !string.IsNullOrEmpty(value.Email);
+/// </code></example>
 public sealed record ExternalProfile
 {
     /// <summary>Configured provider identifier.</summary>
@@ -63,6 +72,9 @@ public sealed record ExternalProfile
     public override string ToString() => nameof(ExternalProfile);
 }
 /// <summary>Short-lived request state. Bind it to the initiating browser session and take it once.</summary>
+/// <example><code>
+/// static ExternalAuthTransient Resume(StoredExternalAuthTransient stored) =&gt; stored.Restore();
+/// </code></example>
 public sealed record ExternalAuthTransient
 {
     /// <summary>Provider routing key.</summary>
@@ -81,6 +93,9 @@ public sealed record ExternalAuthTransient
     public StoredExternalAuthTransient ToStored() => new(this);
 }
 /// <summary>Explicit persistence adapter. Protect the serialized data from disclosure and modification.</summary>
+/// <example><code>
+/// static ExternalAuthTransient Resume(StoredExternalAuthTransient stored) =&gt; stored.Restore();
+/// </code></example>
 public sealed class StoredExternalAuthTransient
 {
     private readonly ExternalAuthTransient value;
@@ -106,9 +121,17 @@ public sealed class StoredExternalAuthTransient
 /// <summary>Redirect and state to retain for a single sign-in attempt.</summary>
 /// <param name="Url">Provider authorization URL including sensitive state.</param>
 /// <param name="Transient">Transaction to persist before redirecting.</param>
+/// <example><code>
+/// static Task&lt;ExternalAuthStartResult&gt; BeginAsync(IExternalProvider provider) =&gt;
+///     new ExternalAuthFlow(provider).StartAsync("https://app.example/callback");
+/// </code></example>
 public sealed record ExternalAuthStartResult(Secret Url, ExternalAuthTransient Transient);
 
 /// <summary>Authorization endpoint and profile exchange for a single external identity provider.</summary>
+/// <example><code>
+/// static Task&lt;ExternalAuthStartResult&gt; BeginAsync(IExternalProvider provider) =&gt;
+///     new ExternalAuthFlow(provider).StartAsync("https://app.example/callback");
+/// </code></example>
 public interface IExternalProvider
 {
     /// <summary>Stable routing key.</summary>
@@ -127,6 +150,10 @@ public interface IExternalProvider
     Task<ExternalProfile> FetchProfileAsync(ExternalAuthTransient transient, Secret code, string? issuer = null, CancellationToken cancellationToken = default);
 }
 /// <summary>Start and finish sign-in with an external provider using browser-bound request state.</summary>
+/// <example><code>
+/// static Task&lt;ExternalAuthStartResult&gt; BeginAsync(IExternalProvider provider) =&gt;
+///     new ExternalAuthFlow(provider).StartAsync("https://app.example/callback");
+/// </code></example>
 public sealed class ExternalAuthFlow
 {
     private readonly TimeProvider clock;

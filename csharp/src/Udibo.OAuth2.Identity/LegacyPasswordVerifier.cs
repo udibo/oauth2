@@ -7,6 +7,10 @@ using Org.BouncyCastle.Crypto.Parameters;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Verifier for imported records only. Use a native password hasher for all new accounts.</summary>
+/// <example><code>
+/// static ILegacyPasswordVerifier? Select(Secret hash) =&gt;
+///     LegacyPasswordVerifier.Find([LegacyPasswordVerifier.Argon2()], hash);
+/// </code></example>
 public interface ILegacyPasswordVerifier
 {
     /// <summary>Non-sensitive label used to report upgrades.</summary>
@@ -18,6 +22,10 @@ public interface ILegacyPasswordVerifier
 }
 
 /// <summary>Bounded imported password verification. Share each verifier between requests to enforce its concurrency limit.</summary>
+/// <example><code>
+/// static ILegacyPasswordVerifier? Select(Secret hash) =&gt;
+///     LegacyPasswordVerifier.Find([LegacyPasswordVerifier.Argon2()], hash);
+/// </code></example>
 public sealed partial class LegacyPasswordVerifier : ILegacyPasswordVerifier
 {
     private readonly Func<string, Func<Secret, bool>?> prepare;

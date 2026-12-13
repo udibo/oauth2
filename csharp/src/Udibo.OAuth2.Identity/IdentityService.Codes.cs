@@ -5,6 +5,9 @@ namespace Udibo.OAuth2.Identity;
 /// <param name="Subject">Account identifier.</param>
 /// <param name="Code">Private credential.</param>
 /// <param name="ExpiresAt">First invalid instant.</param>
+/// <example><code>
+/// static string Destination(CodeDeliveryMessage message) =&gt; message.To;
+/// </code></example>
 public sealed record CodeDeliveryMessage(string To, string Subject, Secret Code, DateTimeOffset ExpiresAt);
 
 public sealed partial class IdentityServiceOptions<TUser>

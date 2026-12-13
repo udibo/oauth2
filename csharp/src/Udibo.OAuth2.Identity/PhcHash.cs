@@ -4,6 +4,9 @@ using System.Globalization;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Decoded password hash string for migration. Parsing describes the record and does not authorize its cost or algorithm.</summary>
+/// <example><code>
+/// static string Algorithm(PhcHash hash) =&gt; hash.Id;
+/// </code></example>
 public sealed class PhcHash
 {
     private PhcHash(string id, long? version, ImmutableDictionary<string, string> parameters, Secret? salt, Secret? hash)

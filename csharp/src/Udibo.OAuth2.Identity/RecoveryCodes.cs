@@ -5,6 +5,9 @@ using System.Text;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>One set of recovery codes. Show the codes once and persist only their hashes.</summary>
+/// <example><code>
+/// static RecoveryCodes NewSet() =&gt; RecoveryCodes.Generate();
+/// </code></example>
 public sealed class RecoveryCodes
 {
     /// <summary>Canonical code length without the separator.</summary>

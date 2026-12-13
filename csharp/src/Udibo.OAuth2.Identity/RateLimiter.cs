@@ -3,9 +3,15 @@ namespace Udibo.OAuth2.Identity;
 /// <summary>One fixed-window counter observation.</summary>
 /// <param name="Count">Hits including this attempt.</param>
 /// <param name="ResetAt">Exclusive end of the window.</param>
+/// <example><code>
+/// static long Attempts(RateLimitCounter counter) =&gt; counter.Count;
+/// </code></example>
 public sealed record RateLimitCounter(long Count, DateTimeOffset ResetAt);
 
 /// <summary>Storage shared by all workers enforcing a given limit.</summary>
+/// <example><code>
+/// static IRateLimitStore ForTests() =&gt; new MemoryRateLimitStore();
+/// </code></example>
 public interface IRateLimitStore
 {
     /// <summary>Increment the counter atomically, opening a new window only on the first hit or after expiry.</summary>
@@ -19,9 +25,17 @@ public interface IRateLimitStore
 /// <param name="Remaining">Attempts still available in the window.</param>
 /// <param name="ResetAt">When the key can start a new window.</param>
 /// <param name="RetryAfter">Wait time for a denied request, otherwise zero.</param>
+/// <example><code>
+/// static Task&lt;RateLimitResult&gt; CheckAsync(IRateLimiter limiter, string subject) =&gt;
+///     limiter.CheckAsync(subject);
+/// </code></example>
 public sealed record RateLimitResult(bool Allowed, long Remaining, DateTimeOffset ResetAt, TimeSpan RetryAfter);
 
 /// <summary>Application rate limit policy.</summary>
+/// <example><code>
+/// static Task&lt;RateLimitResult&gt; CheckAsync(IRateLimiter limiter, string subject) =&gt;
+///     limiter.CheckAsync(subject);
+/// </code></example>
 public interface IRateLimiter
 {
     /// <summary>Count one attempt and report the remaining allowance.</summary>
@@ -31,6 +45,9 @@ public interface IRateLimiter
 }
 
 /// <summary>Fixed-window limiter allowing ten attempts per fifteen minutes by default.</summary>
+/// <example><code>
+/// static Task&lt;RateLimitResult&gt; CheckAsync(DefaultRateLimiter limiter, string subject) =&gt; limiter.CheckAsync(subject);
+/// </code></example>
 public sealed class DefaultRateLimiter : IRateLimiter
 {
     private readonly TimeProvider clock;
@@ -61,6 +78,9 @@ public sealed class DefaultRateLimiter : IRateLimiter
 }
 
 /// <summary>Process-local rate counters capped at ten thousand keys. Evicts the least used windows first.</summary>
+/// <example><code>
+/// static IRateLimitStore ForTests() =&gt; new MemoryRateLimitStore();
+/// </code></example>
 public sealed class MemoryRateLimitStore : IRateLimitStore
 {
     private readonly Lock gate = new();

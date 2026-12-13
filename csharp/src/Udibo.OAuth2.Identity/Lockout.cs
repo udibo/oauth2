@@ -3,12 +3,19 @@ namespace Udibo.OAuth2.Identity;
 /// <summary>Consecutive attempts and an optional lock deadline.</summary>
 /// <param name="Failures">Number of reservations, including failures.</param>
 /// <param name="LockedUntil">Exclusive lock deadline.</param>
+/// <example><code>
+/// static Task&lt;LockoutRecord?&gt; InspectAsync(ILockoutStore store, string id, TimeProvider clock) =&gt;
+///     store.GetAsync(id, clock.GetUtcNow());
+/// </code></example>
 public sealed record LockoutRecord(int Failures, DateTimeOffset? LockedUntil = null);
 
 /// <summary>Current account lock state.</summary>
 /// <param name="Failures">Count in storage.</param>
 /// <param name="LockedUntil">Active lock deadline or null.</param>
 /// <param name="JustLocked">Admit the threshold attempt. Release and refuse subsequent locked reservations without checking passwords.</param>
+/// <example><code>
+/// static Task&lt;LockoutStatus&gt; InspectAsync(IAccountLockout lockout, string id) =&gt; lockout.StatusAsync(id);
+/// </code></example>
 public sealed record LockoutStatus(int Failures, DateTimeOffset? LockedUntil, bool JustLocked = false)
 {
     /// <summary>Whether the account was locked at the time of this observation.</summary>
@@ -16,6 +23,10 @@ public sealed record LockoutStatus(int Failures, DateTimeOffset? LockedUntil, bo
 }
 
 /// <summary>Atomic, per-account operations for lockout enforcement. Use a shared implementation across workers.</summary>
+/// <example><code>
+/// static Task&lt;LockoutRecord?&gt; InspectAsync(ILockoutStore store, string id, TimeProvider clock) =&gt;
+///     store.GetAsync(id, clock.GetUtcNow());
+/// </code></example>
 public interface ILockoutStore
 {
     /// <summary>Read the retained record, if any.</summary>
@@ -33,6 +44,9 @@ public interface ILockoutStore
 }
 
 /// <summary>Account admission policy. Reserve before consulting a password verifier.</summary>
+/// <example><code>
+/// static Task&lt;LockoutStatus&gt; InspectAsync(IAccountLockout lockout, string id) =&gt; lockout.StatusAsync(id);
+/// </code></example>
 public interface IAccountLockout
 {
     /// <summary>Observe the lock without reserving.</summary>
@@ -46,6 +60,9 @@ public interface IAccountLockout
 }
 
 /// <summary>Consecutive failure lockout, defaulting to ten attempts and fifteen minutes.</summary>
+/// <example><code>
+/// static IAccountLockout ForTests() =&gt; new DefaultAccountLockout(new MemoryLockoutStore());
+/// </code></example>
 public sealed class DefaultAccountLockout : IAccountLockout
 {
     private readonly ILockoutStore store;
@@ -100,6 +117,9 @@ public sealed class DefaultAccountLockout : IAccountLockout
 }
 
 /// <summary>Bounded, process-local lockout tracking. Active locks survive idle expiry.</summary>
+/// <example><code>
+/// static IAccountLockout ForTests() =&gt; new DefaultAccountLockout(new MemoryLockoutStore());
+/// </code></example>
 public sealed class MemoryLockoutStore : ILockoutStore
 {
     private sealed record Entry(LockoutRecord Record, DateTimeOffset Touched, long Order);

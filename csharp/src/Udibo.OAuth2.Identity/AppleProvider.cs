@@ -5,6 +5,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Signing configuration for an Apple Services ID.</summary>
+/// <example><code>
+/// static Task&lt;Secret&gt; ForAppleAsync(AppleClientSecretOptions options) =&gt;
+///     new AppleClientSecretFactory(options).GetAsync();
+/// </code></example>
 public sealed record AppleClientSecretOptions
 {
     /// <summary>Apple authorization server audience for signed client secrets.</summary>
@@ -29,6 +33,10 @@ public sealed record AppleClientSecretOptions
 }
 
 /// <summary>Signs and caches ES256 client assertions for one Apple Services ID.</summary>
+/// <example><code>
+/// static Task&lt;Secret&gt; ForAppleAsync(AppleClientSecretOptions options) =&gt;
+///     new AppleClientSecretFactory(options).GetAsync();
+/// </code></example>
 public sealed class AppleClientSecretFactory
 {
     private readonly AppleClientSecretOptions options;
@@ -87,6 +95,9 @@ public sealed class AppleClientSecretFactory
 }
 
 /// <summary>Apple registration and client assertion callback. Supply an AppleClientSecretFactory or your own key service.</summary>
+/// <example><code>
+/// static IExternalProvider ForApple(AppleProviderOptions options) =&gt; ExternalProviders.Apple(options);
+/// </code></example>
 public sealed record AppleProviderOptions
 {
     /// <summary>Services ID.</summary>
