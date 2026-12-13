@@ -105,12 +105,7 @@ public sealed class ClientCredentialsGrant
     {
         var user = await services.Clients.GetUserAsync(client, cancellationToken).ConfigureAwait(false);
         _ = Subjects.Resolve(client, user);
-        var scope = await services.Policy.AcceptedScopeAsync(client, user, requested, cancellationToken).ConfigureAwait(false) switch
-        {
-            ScopeDecision.Accept => requested,
-            ScopeDecision.Grant grant => grant.Scope,
-            _ => throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = requested == null ? "scope required" : "invalid scope" })
-        };
+        var scope = await Grants.AcceptScopeAsync(services.Policy, client, user, requested, cancellationToken).ConfigureAwait(false);
         string? resource = null;
         if (services.AcceptResourceAsync != null)
         {
@@ -416,9 +411,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             var client = caller.Client;
             if (exchange && caller.Method == ClientAuthenticationMethod.None && (options.TokenExchange!.AllowPublicClientAsync == null || !await options.TokenExchange.AllowPublicClientAsync(client, cancellationToken).ConfigureAwait(false))) throw new OAuth2Exception(ErrorCode.InvalidClient, new() { Message = "client authentication failed" });
             if (!client.Grants.Contains(GrantType.Parse(type))) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = $"client is not authorized to use the {type} grant type" });
-            Scope? scope;
-            try { scope = (device ? form.FirstOrDefault(p => p.Key == "scope").Value : Single(form, "scope")) is { Length: > 0 } text ? Scope.Parse(text) : null; }
-            catch (FormatException) { throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "invalid scope" }); }
+            var scope = Grants.ParseScope(device ? form.FirstOrDefault(p => p.Key == "scope").Value : Single(form, "scope"));
             if (scope != null && (services.ScopesSupported ?? options.ScopesSupported) is { } vocabulary && !vocabulary.Contains(scope))
                 throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "unsupported scope: " + scope.Tokens.First(name => !vocabulary.Tokens.Contains(name)) });
             TokenConfirmation? binding = null;
@@ -429,7 +422,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
                 else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.InvalidDPoPProof, new() { Message = "DPoP proof required" });
             }
             else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.ServerError);
-            if (extra != null) return await ExtensionAsync(extra, new() { Services = services, Caller = caller, Scope = scope, Confirmation = binding, Input = input! }, cancellationToken).ConfigureAwait(false);
+            if (extra != null) return await ExtensionAsync(extra, new() { Settings = new() { Clock = options.Clock, MaxAccessTokenBytes = options.MaxAccessTokenBytes }, Services = services, Caller = caller, Scope = scope, Confirmation = binding, Input = input! }, cancellationToken).ConfigureAwait(false);
             if (exchange) return await DelegateAsync(services, client, form, scope, binding, cancellationToken).ConfigureAwait(false);
             if (device) return await PollAsync(services, client, form, binding, cancellationToken).ConfigureAwait(false);
             if (password) return await PasswordAsync(services, client, form, scope, binding, cancellationToken).ConfigureAwait(false);

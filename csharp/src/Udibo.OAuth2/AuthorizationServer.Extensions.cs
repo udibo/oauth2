@@ -38,6 +38,8 @@ public sealed class GrantRequest<TClient, TUser> where TClient : class, IClient 
     public TokenConfirmation? Confirmation { get; init; }
     /// <summary>Borrowed HTTP request and decoded extension fields.</summary>
     public required GrantInput Input { get; init; }
+    /// <summary>The server's issuance clock and size limit. Enable refresh explicitly in a copy when appropriate.</summary>
+    public GrantSettings Settings { get; internal init; } = new();
 }
 
 /// <summary>Extension grant parameters before client authentication. Never log the request or credentials.</summary>

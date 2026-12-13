@@ -1401,3 +1401,12 @@ static Udibo.OAuth2.Identity.PasskeyService.AuthenticationMethodReference.get ->
 const Udibo.OAuth2.Identity.AppleClientSecretOptions.Audience = "https://appleid.apple.com" -> string!
 const Udibo.OAuth2.Identity.AppleClientSecretOptions.MaxLifetimeSeconds = 15777000 -> int
 const Udibo.OAuth2.Identity.SignInLinkBinding.Parameter = "binding" -> string!
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>.EmailAsync.get -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<TUser?>!>?
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>.EmailAsync.init -> void
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>.IdentifierResolver() -> void
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>.PhoneAsync.get -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<TUser?>!>?
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>.PhoneAsync.init -> void
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>.ResolveAsync(string! identifier, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>.UsernameAsync.get -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<TUser?>!>?
+Udibo.OAuth2.Identity.IdentifierResolver<TUser>.UsernameAsync.init -> void

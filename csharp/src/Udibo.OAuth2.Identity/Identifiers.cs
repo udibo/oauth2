@@ -70,3 +70,28 @@ public static class Identifiers
         return ((index < 0 ? ~index : index + 1) & 1) != 0;
     }
 }
+
+/// <summary>Dispatch a sign-in identifier to exactly one configured account lookup. Give callers the same response for a missing lookup and an unknown account.</summary>
+public sealed class IdentifierResolver<TUser> where TUser : class
+{
+    /// <summary>Lookup for email identifiers. The callback receives the original case.</summary>
+    public Func<string, CancellationToken, Task<TUser?>>? EmailAsync { get; init; }
+    /// <summary>Lookup for telephone identifiers, preserving separators.</summary>
+    public Func<string, CancellationToken, Task<TUser?>>? PhoneAsync { get; init; }
+    /// <summary>Lookup for usernames.</summary>
+    public Func<string, CancellationToken, Task<TUser?>>? UsernameAsync { get; init; }
+
+    /// <summary>Trim the identifier using the protocol whitespace rules. Missing lookup kinds return null.</summary>
+    public Task<TUser?> ResolveAsync(string identifier, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var (kind, value) = Identifiers.Classify(identifier);
+        var lookup = kind switch
+        {
+            IdentifierKind.Email => EmailAsync,
+            IdentifierKind.Phone => PhoneAsync,
+            _ => UsernameAsync
+        };
+        return lookup == null ? Task.FromResult<TUser?>(null) : lookup(value, cancellationToken);
+    }
+}

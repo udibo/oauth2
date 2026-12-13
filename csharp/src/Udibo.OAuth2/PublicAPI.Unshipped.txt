@@ -1746,3 +1746,29 @@ static Udibo.OAuth2.TokenSize.operator ==(Udibo.OAuth2.TokenSize? left, Udibo.OA
 Udibo.OAuth2.Secret.Sha256Hash() -> string!
 const Udibo.OAuth2.DpopKey.Algorithm = "ES256" -> string!
 static Udibo.OAuth2.Secret.RandomToken(int byteCount = 32) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.GrantSettings
+Udibo.OAuth2.GrantSettings.<Clone>$() -> Udibo.OAuth2.GrantSettings!
+Udibo.OAuth2.GrantSettings.AllowRefreshToken.get -> bool
+Udibo.OAuth2.GrantSettings.AllowRefreshToken.init -> void
+Udibo.OAuth2.GrantSettings.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.GrantSettings.Clock.init -> void
+Udibo.OAuth2.GrantSettings.Equals(Udibo.OAuth2.GrantSettings? other) -> bool
+Udibo.OAuth2.GrantSettings.GrantSettings() -> void
+Udibo.OAuth2.GrantSettings.MaxAccessTokenBytes.get -> int
+Udibo.OAuth2.GrantSettings.MaxAccessTokenBytes.init -> void
+Udibo.OAuth2.Grants
+override Udibo.OAuth2.GrantSettings.Equals(object? obj) -> bool
+override Udibo.OAuth2.GrantSettings.GetHashCode() -> int
+override Udibo.OAuth2.GrantSettings.ToString() -> string!
+static Udibo.OAuth2.GrantSettings.operator !=(Udibo.OAuth2.GrantSettings? left, Udibo.OAuth2.GrantSettings? right) -> bool
+static Udibo.OAuth2.GrantSettings.operator ==(Udibo.OAuth2.GrantSettings? left, Udibo.OAuth2.GrantSettings? right) -> bool
+static Udibo.OAuth2.Grants.AcceptScopeAsync<TClient, TUser>(Udibo.OAuth2.ITokenPolicy<TClient!, TUser!>! policy, TClient! client, TUser? user, Udibo.OAuth2.Scope? requested, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Scope?>!
+static Udibo.OAuth2.Grants.CapAtFamilyExpiry(System.DateTimeOffset? expiry, System.DateTimeOffset familyExpiry) -> System.DateTimeOffset
+static Udibo.OAuth2.Grants.GenerateTokenAsync<TClient, TUser>(Udibo.OAuth2.ITokenPolicy<TClient!, TUser!>! policy, Udibo.OAuth2.ITokenGenerator<TClient!, TUser!>! generator, Udibo.OAuth2.AccessTokenRequest<TClient!, TUser!>! request, Udibo.OAuth2.GrantSettings? settings = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.IssuedToken<TClient!, TUser!>!>!
+static Udibo.OAuth2.Grants.SaveIssuedTokenAsync<TClient, TUser>(Udibo.OAuth2.ITokenStore<TClient!, TUser!>! store, Udibo.OAuth2.IssuedToken<TClient!, TUser!>! issued, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.IssuedToken<TClient!, TUser!>!>!
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Settings.get -> Udibo.OAuth2.GrantSettings!
+static Udibo.OAuth2.Grants.ParseScope(string? scope) -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthorizationCodeDefaults
+Udibo.OAuth2.AuthorizationCodeDefaults.AuthorizationCodeDefaults(System.TimeProvider? clock = null, System.TimeSpan? lifetime = null) -> void
+Udibo.OAuth2.AuthorizationCodeDefaults.ExpiresAtAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset>!
+static Udibo.OAuth2.AuthorizationCodeDefaults.GenerateCodeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!

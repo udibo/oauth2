@@ -29,9 +29,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             var client = caller.Client;
             if (!client.Grants.Contains(GrantType.DeviceCode)) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = $"client is not authorized to use the {GrantType.DeviceCode} grant type" });
             if (options.DeviceCode == null) throw new OAuth2Exception(ErrorCode.ServerError);
-            Scope? scope;
-            try { scope = string.IsNullOrEmpty(text) ? null : Scope.Parse(text); }
-            catch (FormatException) { throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "invalid scope" }); }
+            var scope = Grants.ParseScope(text);
             if (scope != null && (services.ScopesSupported ?? options.ScopesSupported) is { } supported && !supported.Contains(scope))
                 throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "unsupported scope: " + scope.Tokens.First(x => !supported.Tokens.Contains(x)) });
             var devices = services.Devices!;
