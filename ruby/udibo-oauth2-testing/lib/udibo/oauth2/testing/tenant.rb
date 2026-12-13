@@ -181,11 +181,23 @@ module Udibo
           end
         end
 
-        # Answer an application request without reaching the network.
+        # Answer an application request without reaching the network. Supply
+        # this fixture as the transport for DirectClient or check_permissions.
         # @example
         #   tenant = Udibo::OAuth2::Testing::FakeTenant.new
         #   tenant.call(Udibo::OAuth2::Request.new(method: "GET", url: "https://tenant.example/api/memberships"))
-        def call(request)
+        def call(request, timeout: 10, max_bytes: 65_536)
+          raise ArgumentError unless timeout.positive?
+
+          answer = dispatch(request)
+          raise ResponseTooLarge if answer.body.bytesize > max_bytes
+
+          answer
+        end
+
+        private
+
+        def dispatch(request)
           return Response.new(status: 404) unless request.url.start_with?("#{@issuer}/")
 
           @lock.synchronize do
@@ -199,8 +211,6 @@ module Udibo
         rescue JSON::JSONError, ArgumentError, Error, URI::InvalidURIError
           Response.new(status: 400)
         end
-
-        private
 
         def timestamp
           @clock.now.getutc.iso8601
