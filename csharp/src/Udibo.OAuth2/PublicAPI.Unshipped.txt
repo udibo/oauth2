@@ -176,3 +176,29 @@ static Udibo.OAuth2.ResourceIndicator.Parse(string! value) -> string!
 Udibo.OAuth2.ProtocolText
 static Udibo.OAuth2.ProtocolText.DecodeForm(System.ReadOnlySpan<byte> body) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
 static Udibo.OAuth2.ProtocolText.ParseNonNegativeInteger(string! text) -> long?
+Udibo.OAuth2.PublicSuffixList
+Udibo.OAuth2.RedirectUriPatternRule
+Udibo.OAuth2.RedirectUriPatternRule.ParentDomain = 4 -> Udibo.OAuth2.RedirectUriPatternRule
+Udibo.OAuth2.RedirectUriPatternRule.Scheme = 1 -> Udibo.OAuth2.RedirectUriPatternRule
+Udibo.OAuth2.RedirectUriPatternRule.Syntax = 0 -> Udibo.OAuth2.RedirectUriPatternRule
+Udibo.OAuth2.RedirectUriPatternRule.WildcardCount = 2 -> Udibo.OAuth2.RedirectUriPatternRule
+Udibo.OAuth2.RedirectUriPatternRule.WildcardPlacement = 3 -> Udibo.OAuth2.RedirectUriPatternRule
+Udibo.OAuth2.RedirectUriPatternViolation
+Udibo.OAuth2.RedirectUriPatternViolation.<Clone>$() -> Udibo.OAuth2.RedirectUriPatternViolation!
+Udibo.OAuth2.RedirectUriPatternViolation.Deconstruct(out Udibo.OAuth2.RedirectUriPatternRule Rule, out string! Message) -> void
+Udibo.OAuth2.RedirectUriPatternViolation.Equals(Udibo.OAuth2.RedirectUriPatternViolation? other) -> bool
+Udibo.OAuth2.RedirectUriPatternViolation.Message.get -> string!
+Udibo.OAuth2.RedirectUriPatternViolation.Message.init -> void
+Udibo.OAuth2.RedirectUriPatternViolation.RedirectUriPatternViolation(Udibo.OAuth2.RedirectUriPatternRule Rule, string! Message) -> void
+Udibo.OAuth2.RedirectUriPatternViolation.Rule.get -> Udibo.OAuth2.RedirectUriPatternRule
+Udibo.OAuth2.RedirectUriPatternViolation.Rule.init -> void
+Udibo.OAuth2.RedirectUris
+override Udibo.OAuth2.RedirectUriPatternViolation.Equals(object? obj) -> bool
+override Udibo.OAuth2.RedirectUriPatternViolation.GetHashCode() -> int
+override Udibo.OAuth2.RedirectUriPatternViolation.ToString() -> string!
+static Udibo.OAuth2.PublicSuffixList.IsPublicSuffix(string! domain) -> bool
+static Udibo.OAuth2.RedirectUriPatternViolation.operator !=(Udibo.OAuth2.RedirectUriPatternViolation? left, Udibo.OAuth2.RedirectUriPatternViolation? right) -> bool
+static Udibo.OAuth2.RedirectUriPatternViolation.operator ==(Udibo.OAuth2.RedirectUriPatternViolation? left, Udibo.OAuth2.RedirectUriPatternViolation? right) -> bool
+static Udibo.OAuth2.RedirectUris.CheckPattern(string! pattern, System.Func<string!, bool>? isPublicSuffix = null) -> Udibo.OAuth2.RedirectUriPatternViolation?
+static Udibo.OAuth2.RedirectUris.IsPattern(string! value) -> bool
+static Udibo.OAuth2.RedirectUris.Match(System.Collections.Generic.IReadOnlyList<string!>! registered, string! requested, System.Func<string!, bool>? isPublicSuffix = null) -> string?

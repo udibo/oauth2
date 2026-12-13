@@ -85,6 +85,7 @@ jobs:
           node scripts/export-map.ts --check
           node scripts/check-seal.ts
           node scripts/unicode.ts --check
+          node scripts/public-suffix.ts --check
           python3 scripts/inventory.py
           python3 scripts/licenses.py
           python3 scripts/release-age.py

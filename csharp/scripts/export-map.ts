@@ -25,6 +25,12 @@ members.set("importSigningKeyJwk", "JwsKey.ImportPrivate");
 mapped.set("BasicAuth", "BasicAuth");
 mapped.set("IdentifierKind", "Identity.IdentifierKind");
 members.set("classifyIdentifier", "Identity.Identifiers.Classify");
+members.set("isRedirectUriPattern", "RedirectUris.IsPattern");
+members.set("matchRedirectUri", "RedirectUris.Match");
+members.set("checkRedirectUriPattern", "RedirectUris.CheckPattern");
+members.set("isPublicSuffix", "PublicSuffixList.IsPublicSuffix");
+mapped.set("RedirectUriPatternRule", "RedirectUriPatternRule");
+mapped.set("RedirectUriPatternViolation", "RedirectUriPatternViolation");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
