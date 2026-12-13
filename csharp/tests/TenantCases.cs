@@ -72,8 +72,12 @@ public sealed class TenantCases
         var third = tenant.RegisterClient(new() { Id = "third", RedirectUris = [callback], ThirdParty = true });
         DirectClient Create(FakeTenantClient app) => new(new()
         {
-            Issuer = tenant.Issuer, ClientId = app.Id, ClientSecret = app.Secret, TrustedHttpClient = http,
-            RedirectUri = callback, Scope = Scope.Parse("openid")
+            Issuer = tenant.Issuer,
+            ClientId = app.Id,
+            ClientSecret = app.Secret,
+            TrustedHttpClient = http,
+            RedirectUri = callback,
+            Scope = Scope.Parse("openid")
         });
         var client = Create(own);
         var other = Create(third);
