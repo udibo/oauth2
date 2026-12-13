@@ -49,7 +49,7 @@ jobs:
             # Isolate the test matrix from the PHP range of development linters.
             version=^13
             if [[ "${{ matrix.php }}" == 8.3 ]]; then version=^12; fi
-            jq --arg version "$version" '.["require-dev"] = {"phpunit/phpunit":$version,"nyholm/psr7":"^1.8.3","symfony/yaml":"^7.2 || ^8.0"}' composer.json > matrix.json
+            jq --arg version "$version" '.["require-dev"] = {"phpunit/phpunit":$version,"nyholm/psr7":"^1.8.3","revolt/event-loop":"^1.0","symfony/yaml":"^7.2 || ^8.0"}' composer.json > matrix.json
             export COMPOSER=matrix.json
             echo "COMPOSER=matrix.json" >> "$GITHUB_ENV"
             args=()
