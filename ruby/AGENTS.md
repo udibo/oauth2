@@ -66,3 +66,8 @@ For the format properties install Clang with its compiler runtime and
 libFuzzer, then run `(cd fuzz && MAKEFLAGS="CC=clang CXX=clang++" bundle install)`.
 Run `bash scripts/parser-checks.sh` for the PR budget. To reproduce a nightly
 run set `SEED` to the workflow run number and `RUNS=100000`.
+
+The client cross script also runs the five TypeScript token-reader
+integration checks against the same loopback harness. It supplies the
+test-only transport and issuer mapping. Run the script from ruby/ after
+installing both the TypeScript package and shared runner dependencies.
