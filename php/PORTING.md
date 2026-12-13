@@ -459,3 +459,4 @@ and validation. The metadata test evaluates the full condition matrix in
 | --- | --- |
 | Publish separate PHPUnit traits for scoped clearing and single-code replacement (rule 20). | Each policy has its own cases and fixture. Applications select the trait that matches their store. The PHP memory and PDO defaults retain overlapping deliveries and clear all pending sign-ins for a private client. |
 | Suspend two PHP Fibers at the OTP create boundary. | Both sends have invalidated previous codes before either insert. This reproduces overlapping sends without sleeping or changing production code. |
+| Use a PHPUnit scheduling hook for grant concurrency (rule 20). | Fibers coordinate HTTP requests and a second PHP process contends for the same database row. Independent transactions distinguish a lost claim from an issuer-wide lock. |

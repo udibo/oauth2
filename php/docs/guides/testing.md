@@ -38,3 +38,15 @@ stores. Choose SingleCodeOtpStoreContract when a resend immediately replaces
 the active code for that email address and purpose. If delivery then fails,
 the user needs to request a new code. Both contracts overlap two requests
 and verify that claiming the latest code leaves no earlier one usable.
+
+### Grant concurrency
+
+Use `GrantConcurrencyContract` with a fresh issuer per test. Seed a public
+client with S256 and refresh rotation. Give each worker an independent store
+handle. Pause the first request after it has claimed the parent and before
+it inserts tokens, while the transaction is still open. For the rotation
+ordering case, use the earlier barrier requested by the scheduler.
+A competing claim must lose without leaving credentials behind. Run the
+unrelated-family cases on a backend that supports concurrent writers.
+SQLite serializes writers, so our suite also runs on MariaDB, MySQL and
+PostgreSQL.

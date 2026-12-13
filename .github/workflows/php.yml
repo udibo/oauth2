@@ -139,4 +139,4 @@ jobs:
             php -r 'new PDO(getenv("WINDOW_TEST_DSN"), getenv("WINDOW_DB_USER"), getenv("WINDOW_DB_PASSWORD"));' 2>/dev/null && break
             sleep 1
           done
-          vendor/bin/phpunit tests/PdoStoreTest.php
+          vendor/bin/phpunit tests/PdoStoreTest.php tests/GrantConcurrencyTest.php
