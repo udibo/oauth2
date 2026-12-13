@@ -44,3 +44,7 @@ module Udibo
     end
   end
 end
+
+require_relative "testing/contracts"
+require_relative "testing/services"
+require_relative "testing/authorization_code"
