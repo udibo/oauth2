@@ -9,10 +9,18 @@ public sealed class ClaimBarrier
     private int armed;
     private bool fail;
     internal ClaimBarrier() { }
+    internal bool BeforeRotation { get; set; }
+
+    /// <summary>Await at entry to RotateAsync before acquiring the claim. This makes a caller that already read the parent lose to a concurrent rotation.</summary>
+    public Task BeforeRotationAsync(CancellationToken cancellationToken = default) =>
+        BeforeRotation ? PauseAsync(cancellationToken) : Task.CompletedTask;
 
     /// <summary>Await immediately after the claim and before the insert, inside the transaction.
     /// On an injected exception, roll back as on an insert failure and propagate the error.</summary>
-    public async Task AfterClaimAsync(CancellationToken cancellationToken = default)
+    public Task AfterClaimAsync(CancellationToken cancellationToken = default) =>
+        BeforeRotation ? Task.CompletedTask : PauseAsync(cancellationToken);
+
+    private async Task PauseAsync(CancellationToken cancellationToken)
     {
         if (Interlocked.Exchange(ref armed, 0) == 0) return;
         reached.SetResult();
@@ -29,7 +37,7 @@ public sealed class ClaimBarrier
     internal async Task WaitAsync(Task operation, CancellationToken ct)
     {
         await Task.WhenAny(operation, reached.Task).WaitAsync(TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
-        if (!reached.Task.IsCompleted) throw new InvalidOperationException("Store did not await AfterClaimAsync.");
+        if (!reached.Task.IsCompleted) throw new InvalidOperationException(BeforeRotation ? "Store did not await BeforeRotationAsync." : "Store did not await AfterClaimAsync.");
     }
 
     internal void Release() => resume.TrySetResult();
