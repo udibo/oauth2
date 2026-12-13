@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><Description>OAuth 2.0 and OpenID Connect for .NET.</Description></PropertyGroup>
   <ItemGroup>
+    <None Include="../../adapters/xunit/ContractAdapter.cs" Pack="true" PackagePath="tools/xunit/"/>
     <ProjectReference Include="../Udibo.OAuth2/Udibo.OAuth2.csproj"/>
     <ProjectReference Include="../Udibo.OAuth2.Identity/Udibo.OAuth2.Identity.csproj"/>
   </ItemGroup>
