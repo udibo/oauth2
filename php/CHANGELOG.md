@@ -34,3 +34,4 @@
 - Add bounded bcrypt, Argon2 and scrypt migration adapters with per-verifier limits on memory-intensive checks.
 - Add browser-bound external sign-in, stored transients and a generic OAuth provider with application profile mapping.
 - Add GitHub and Discord sign-in, verified email selection and provider-specific avatar handling.
+- Discover OpenID Connect and Google providers, verify ID tokens against rotating issuer keys and merge subject-bound UserInfo.

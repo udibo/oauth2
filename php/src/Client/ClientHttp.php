@@ -106,6 +106,19 @@ final readonly class ClientHttp
         }
     }
 
+    /** @internal Try the OpenID document when the authorization-server document cannot be loaded for this issuer. */
+    public function discover(string $issuer): \stdClass
+    {
+        $base = str_ends_with($issuer, '/') ? $issuer : $issuer . '/';
+        try {
+            $doc = $this->json($this->request('GET', $base . '.well-known/oauth-authorization-server'));
+            DiscoveryPolicy::check(DiscoveryPolicy::key($issuer), $doc);
+        } catch (\Throwable) {
+            $doc = $this->json($this->request('GET', $base . '.well-known/openid-configuration'));
+            DiscoveryPolicy::check(DiscoveryPolicy::key($issuer), $doc);
+        }
+        return $doc;
+    }
     /** @internal Fetch bounded discovery metadata or signing keys. */
     public function json(#[\SensitiveParameter] RequestInterface $request): \stdClass
     {

@@ -406,3 +406,12 @@ and validation. The metadata test evaluates the full condition matrix in
 | --- | --- |
 | GithubProvider implements ExternalProviderInterface. DiscordProvider::create returns a configured OAuth2Provider. | GitHub uses a separate email endpoint and its own authorization parameters. Discord uses the generic connector with a fixed mapping. |
 | Require nonempty client credentials at construction for these confidential providers (rule 14). | A missing secret is a configuration fault. GitHub uses PKCE on every ExternalAuthFlow start and checks its presence on completion. The lower-level GitHub methods also accept direct inputs without PKCE, as in TypeScript. |
+
+## External OpenID Connect
+
+| PHP decision | Reason |
+| --- | --- |
+| OidcProvider uses ClientHttp discovery and the direct client's response shape checks. | Both well-known documents are tried under the issuer path. Validate the issuer before caching, and check the endpoints again on cache reads. An external OIDC response may omit token_type as in TypeScript. When present it must be Bearer. |
+| Require both PKCE and nonce on direct OIDC provider calls as well as through ExternalAuthFlow (rule 26, [#681](https://github.com/udibo/oauth2/issues/681)). | PHP refuses incomplete low-level inputs before the first network call. Use ExternalAuthFlow to generate and retain both values. |
+| Inject DiscoveryCacheInterface and a separate optional PSR-16 JWKS cache (rules 20 and 24). | Key rotation and failed-fetch cooldown use the same clock across callbacks. Scope caches to the transport trust boundary. |
+| GoogleProvider::create configures OidcProvider. Keep AzpPolicy::Conditional by default. | The explicit Ignore policy supports cross-client Google accounts. In either mode the audience must contain the configured client. |

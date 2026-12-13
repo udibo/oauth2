@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 use Udibo\OAuth2\Identity\{GithubProvider,DiscordProvider,ExternalAuthorizationUrlInput};
+use Udibo\OAuth2\Identity\OidcProvider;
 use PHPUnit\Framework\TestCase;
 use Nyholm\Psr7\{Response,Factory\Psr17Factory};
 use Psr\Http\Client\ClientInterface;
@@ -83,5 +84,67 @@ final class ExternalAdapterTest extends TestCase
             $request = new ExternalAuthorizationUrlInput('https://app.test/callback', new Secret('state'), [], nonce: new Secret('nonce-value'));
             self::assertStringNotContainsString('nonce-value', $provider->buildAuthorizationUrl($request)->expose());
         }
+    }
+
+    public function testOidcConfigurationAndPsrMetadataFallback(): void
+    {
+        $psr = $this->createStub(ClientInterface::class);
+        $requested = [];
+        $psr->method('sendRequest')->willReturnCallback(static function ($request) use (&$requested) {
+            $requested[] = $request->getUri()->getPath();
+            return count($requested) === 1 ? new Response(503) : new Response(200, [], '{"issuer":"https://id.test/app","authorization_endpoint":"https://id.test/start"}');
+        });
+        $factory = new Psr17Factory();
+        $http = new ClientHttp($psr, $factory, $factory);
+        $clock = new ManualClock(new DateTimeImmutable('@0'));
+        $provider = new OidcProvider('https://id.test/app', 'web', $http, $clock);
+        self::assertSame('OpenID Connect', $provider->displayName());
+        $start = (new ExternalAuthFlow($provider, $clock))->start('https://app.test/callback');
+        self::assertStringStartsWith('https://id.test/start?', $start->url->expose());
+        self::assertSame(['/app/.well-known/oauth-authorization-server','/app/.well-known/openid-configuration'], $requested);
+        foreach ([fn() => new OidcProvider('https://id.test', 'web', $http, $clock, clockToleranceSeconds: -1),fn() => new OidcProvider('https://id.test', 'web', $http, $clock, new Secret('')),fn() => $provider->buildAuthorizationUrl(new ExternalAuthorizationUrlInput('https://app.test/callback', new Secret('state'), []))] as $check) {
+            try {
+                $check();
+                self::fail('Expected configuration failure');
+            } catch (ExternalAuthError $error) {
+                self::assertSame(ExternalAuthErrorCode::Configuration, $error->error);
+            }
+        }
+    }
+
+    public function testPsrCacheAndNativeFieldTypes(): void
+    {
+        $factory = new Psr17Factory();
+        $psr = $this->createStub(ClientInterface::class);
+        $psr->method('sendRequest')->willReturnCallback(static function ($request) {
+            if ($request->getMethod() === 'GET') {
+                return new Response(200, [], '{"issuer":"https://id.test","token_endpoint":"https://id.test/token"}');
+            }
+            self::assertStringContainsString('client_id=public', (string) $request->getBody());
+            return new Response(200, [], '{"id_token":"jwt","access_token":"token","expires_in":false}');
+        });
+        $clock = new ManualClock(new DateTimeImmutable('@0'));
+        $http = new ClientHttp($psr, $factory, $factory);
+        $provider = new OidcProvider('https://id.test', 'public', $http, $clock);
+        $validate = new ReflectionMethod($provider, 'validate');
+        foreach ([['issuer' => 'https://other.test'],['issuer' => 'https://id.test','token_endpoint' => []]] as $doc) {
+            try {
+                $validate->invoke($provider, (object) $doc);
+                self::fail('Expected invalid cached metadata');
+            } catch (ExternalAuthError $e) {
+                self::assertTrue($e->upstream);
+            }
+        }
+        $keys = new ReflectionMethod(\Udibo\OAuth2\Identity\ExternalIdTokens::class, 'keys');
+        $target = (new ReflectionProperty($provider, 'tokens'))->getValue($provider);
+        self::assertSame([], $keys->invoke($target, [false,(object) ['k' => 'symmetric']]));
+        try {
+            $keys->invoke($target, new stdClass());
+            self::fail('Expected invalid cached key set');
+        } catch (ExternalAuthError $e) {
+            self::assertTrue($e->upstream);
+        }
+        $this->expectException(ExternalAuthError::class);
+        $provider->fetchProfile(new ExternalProfileInput(new Secret('code'), 'https://app.test/callback', new Secret(str_repeat('a', 43)), new Secret('nonce')));
     }
 }

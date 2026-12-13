@@ -94,14 +94,7 @@ final readonly class DirectClient
             return $doc;
         }
         $entry = $this->cache->resolve($this->issuer, function (): \stdClass {
-            $issuer = rtrim($this->issuer, '/');
-            $path = parse_url($issuer, PHP_URL_PATH);
-            $base = is_string($path) && $path !== '' ? substr($issuer, 0, -strlen($path)) : $issuer;
-            $discovery = $base . '/.well-known/oauth-authorization-server' . (is_string($path) ? $path : '');
-            $response = $this->http->send($this->http->request('GET', $discovery), 262144);
-            $doc = $response->getStatusCode() === 404
-                ? $this->http->json($this->http->request('GET', $issuer . '/.well-known/openid-configuration'))
-                : ClientHttp::decode($response);
+            $doc = $this->http->discover($this->issuer);
             $this->checkMetadata($doc);
             return $doc;
         });
@@ -448,17 +441,11 @@ final readonly class DirectClient
         $data = ClientHttp::decode($this->post('token_endpoint', $fields));
         $access = new Secret(self::field($data, 'access_token'));
         $type = $this->dpop === null ? 'Bearer' : 'DPoP';
-        if (strcasecmp(self::field($data, 'token_type'), $type) !== 0 || (property_exists($data, 'scope') && !is_string($data->scope))) {
+        if (strcasecmp(self::field($data, 'token_type'), $type) !== 0) {
             throw new \UnexpectedValueException('Unexpected token type or scope');
         }
-        $expires = null;
-        if (property_exists($data, 'expires_in')) {
-            $seconds = $data->expires_in;
-            if (!is_int($seconds) || $seconds < 0 || $seconds > 9007199254740991) {
-                throw new \UnexpectedValueException('Invalid token lifetime');
-            }
-            $expires = Database::instant(Database::ms($this->clock->now()) + $seconds * 1000);
-        }
+        $seconds = TokenResponse::validate($data);
+        $expires = $seconds === null ? null : Database::instant(Database::ms($this->clock->now()) + $seconds * 1000);
         $refresh = property_exists($data, 'refresh_token') ? new Secret(self::field($data, 'refresh_token')) : $prior?->refreshToken;
         $subject = $prior?->subject;
         $sid = $prior?->providerSession;

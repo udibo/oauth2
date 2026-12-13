@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Udibo\OAuth2\Identity\{OidcProvider,GoogleProvider,AzpPolicy};
+use Udibo\OAuth2\Client\MemoryDiscoveryCache;
 use Nyholm\Psr7\{Factory\Psr17Factory,Uri};
 use Psr\Http\Message\{RequestInterface,ResponseInterface};
 use Udibo\OAuth2\{Secret,Text};
@@ -9,12 +11,64 @@ use Udibo\OAuth2\Client\{ClientHttp,NetworkGuardInterface};
 use Udibo\OAuth2\Identity\{GithubProvider,DiscordProvider,ExternalAuthFlow,ExternalProviderInterface,OAuth2Provider,OAuth2ProfileMapping,StoredExternalAuthTransient};
 use Udibo\OAuth2\Store\Database;
 
+/** Fixture state persists across HTTP requests. The connector checks its seeded clock. */
+final class FixtureKeyCache implements \Psr\SimpleCache\CacheInterface
+{
+    private array $items = [];
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $this->items[$key] ?? $default;
+    }
+    public function set(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
+    {
+        $this->items[$key] = $value;
+        return true;
+    }
+    public function delete(string $key): bool
+    {
+        unset($this->items[$key]);
+        return true;
+    }
+    public function clear(): bool
+    {
+        $this->items = [];
+        return true;
+    }
+    public function has(string $key): bool
+    {
+        return isset($this->items[$key]);
+    }
+    public function getMultiple(iterable $keys, mixed $default = null): iterable
+    {
+        foreach ($keys as $key) {
+            yield $key => $this->get($key, $default);
+        }
+    }
+    public function setMultiple(iterable $values, int|DateInterval|null $ttl = null): bool
+    {
+        foreach ($values as $k => $v) {
+            $this->set($k, $v, $ttl);
+        }return true;
+    }
+    public function deleteMultiple(iterable $keys): bool
+    {
+        foreach ($keys as $key) {
+            $this->delete($key);
+        }return true;
+    }
+}
 /** Route virtual HTTPS hosts exclusively to the runner's ephemeral loopback servers. */
 final class ExternalFixture implements NetworkGuardInterface
 {
     public array $unmapped = [];
     private array $records = [];
-    public function __construct(private stdClass $config, private \Psr\Clock\ClockInterface $clock) {}
+    private MemoryDiscoveryCache $discovery;
+    private FixtureKeyCache $keys;
+    public function __construct(private stdClass $config, private \Psr\Clock\ClockInterface $clock)
+    {
+        $this->discovery = new MemoryDiscoveryCache($clock);
+        $this->keys = new FixtureKeyCache();
+    }
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
         return $this->sendBounded($request, 10000, true);
@@ -37,6 +91,16 @@ final class ExternalFixture implements NetworkGuardInterface
         $factory = new Psr17Factory();
         $http = new ClientHttp($this, $factory, $factory);
         $secret = new Secret($c->client_secret ?? '');
+        if (in_array($c->provider, ['google','oidc'], true)) {
+            $options = ['discoveryCache' => $this->discovery,'jwksCache' => $this->keys,'azp' => AzpPolicy::from($c->azp ?? 'conditional')];
+            if (isset($c->scopes)) {
+                $options['scopes'] = $c->scopes;
+            }
+            if ($c->provider === 'google') {
+                return GoogleProvider::create($c->client_id, $secret, $http, $this->clock, ...$options);
+            }
+            return new OidcProvider($c->issuer, $c->client_id, $http, $this->clock, isset($c->client_secret) ? $secret : null, ...$options);
+        }
         if ($c->provider === 'github') {
             return new GithubProvider($c->client_id, $secret, $http, ...(isset($c->scopes) ? [$c->scopes] : []));
         }
