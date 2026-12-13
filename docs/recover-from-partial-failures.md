@@ -269,6 +269,19 @@ abstract class Users<U extends IdentityUser> implements IdentityUserStore<U> {
 }
 ```
 
+In C#:
+
+```csharp
+var passwords = new PasswordIdentityService();
+var credential = await passwords.HashAsync(Pkce.GenerateVerifier());
+using var transaction = new System.Transactions.TransactionScope(
+    System.Transactions.TransactionScopeAsyncFlowOption.Enabled);
+// In ResetCredentialAsync, enlist the database connection here.
+// Replace the credential, clear any imported hash and revoke the sessions.
+if (passwords.NeedsRehash(credential)) throw new InvalidOperationException();
+transaction.Complete();
+```
+
 In Ruby:
 
 ```ruby
@@ -292,6 +305,8 @@ class AccountRepository
   end
 end
 ```
+
+In C# pass TransactionScopeAsyncFlowOption.Enabled across awaits. The example shows the scope boundary. Use an explicit database transaction if the driver does not enlist in an ambient one. Call Complete only after all three writes succeed.
 
 Let database exceptions leave the transaction block so Active Record
 rolls it back. A successful block returns the number of sessions deleted.

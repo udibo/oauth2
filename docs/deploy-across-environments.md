@@ -140,6 +140,25 @@ final class LocalBff {
 }
 ```
 
+In C#:
+
+```csharp
+using var local = new HttpClient(new HttpClientHandler
+{
+    AllowAutoRedirect = false, UseCookies = false, UseProxy = false
+});
+var app = new Bff(new()
+{
+    Origin = new("http://127.0.0.1:3000"),
+    Issuer = new("http://127.0.0.1:9000"),
+    ClientId = "notes",
+    Cookie = new() { Secure = false },
+    Sessions = new MemorySessionStore(),
+    Pending = new MemoryAuthRequestStorage(shared: true),
+    TrustedHttpClient = local, AllowInsecureEndpoints = true
+});
+```
+
 In Ruby:
 
 ```ruby
@@ -158,6 +177,8 @@ end
 
 local_notes_app
 ```
+
+In C# the local HTTP setting and the injected transport are independent. Only use this transport with a trusted development issuer. Omit both overrides in production.
 
 Register the Ruby callback as `http://127.0.0.1:3000/auth/callback` on the
 local issuer. Restrict the transport with private network access to this
