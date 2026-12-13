@@ -15,7 +15,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/server` | `RefreshToken` | RefreshToken<TClient, TUser> |
 | `@udibo/oauth2/server` | `Token` | Token<TClient, TUser> |
 | `@udibo/oauth2/server` | `TokenConfirmation` | TokenConfirmation |
-| `@udibo/oauth2/server` | `TokenResponse` | TokenBundle |
+| `@udibo/oauth2/server` | `TokenResponse` | TokenResponse |
 | `@udibo/oauth2/server` | `User` | IUser |
 | `@udibo/oauth2/server` | `OAuth2Types` | TypeScript type registry. .NET uses generic type parameters on services. |
 | `@udibo/oauth2/server` | `Scope` | Scope |
@@ -851,6 +851,38 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/url` | `safeReturnTo` | RedirectUris.SafeReturnTo |
 | `@udibo/oauth2/url` | `LoginContinuationOptions` | RedirectUris.LoginContinuation |
 | `@udibo/oauth2/url` | `loginContinuation` | RedirectUris.LoginContinuation |
+
+## AuthorizationServer members
+
+| TypeScript | C# |
+| --- | --- |
+| `resourceServer` | `ResourceServer<TClient, TUser>.AuthenticateAsync` |
+| `throwOnError` | `ResourceServer<TClient, TUser>.AuthenticateAsync` |
+| `grants` | `AuthorizationServerOptions<TClient, TUser>.{AuthorizationCode, ClientCredentials, RefreshToken, DeviceCode, Password, TokenExchange, ExtraGrants}` |
+| `scopesSupported` | `AuthorizationServerOptions<TClient, TUser>.ScopesSupported` |
+| `claimsSupported` | `AuthorizationServerOptions<TClient, TUser>.ClaimsSupported` |
+| `discoveryCacheControl` | `AuthorizationServer<TClient, TUser>.DiscoveryCacheControl` |
+| `signingKeys` | `AuthorizationServices<TClient, TUser>.SigningKeys` |
+| `oidcEnabled` | `AuthorizationServices<TClient, TUser>.OidcEnabled` |
+| `authorizationContext` | `AuthorizationServer<TClient, TUser>.ResolveServicesAsync` |
+| `resolveEndpoints` | `AuthorizationServices<TClient, TUser>.ResolveEndpoints` |
+| `bearerToken` | `AuthorizationServer<TClient, TUser>.BearerToken` |
+| `createTokenResponse` | `AuthorizationServer<TClient, TUser>.CreateTokenResponseAsync` |
+| `handleTokenRequest` | `AuthorizationServer<TClient, TUser>.HandleTokenRequestAsync` |
+| `mintIdToken` | `AuthorizationServer<TClient, TUser>.MintIdTokenAsync` |
+| `handleOidcMetadataRequest` | `AuthorizationServer<TClient, TUser>.HandleOidcMetadataRequestAsync` |
+| `handleJwksRequest` | `AuthorizationServer<TClient, TUser>.HandleJwksRequestAsync` |
+| `handleUserInfoRequest` | `AuthorizationServer<TClient, TUser>.HandleUserInfoRequestAsync` |
+| `handleEndSessionRequest` | `AuthorizationServer<TClient, TUser>.HandleEndSessionRequestAsync` |
+| `authorizeRequestAsGet` | `AuthorizationServer<TClient, TUser>.ConvertAuthorizeFormAsync` |
+| `parseAuthorizeParameters` | `AuthorizeParameters.Parse` |
+| `handleAuthorizeRequest` | `AuthorizationServer<TClient, TUser>.HandleAuthorizeRequestAsync` |
+| `authenticateClient` | `ClientCredentials.AuthenticateAsync` |
+| `handleRevocationRequest` | `AuthorizationServer<TClient, TUser>.HandleRevocationRequestAsync` |
+| `handleIntrospectionRequest` | `AuthorizationServer<TClient, TUser>.HandleIntrospectionRequestAsync` |
+| `getMetadata` | `AuthorizationServer<TClient, TUser>.Metadata` |
+| `handleMetadataRequest` | `AuthorizationServer<TClient, TUser>.HandleMetadataRequestAsync` |
+| `handleDeviceAuthorizationRequest` | `AuthorizationServer<TClient, TUser>.HandleDeviceAuthorizationRequestAsync` |
 
 ## DirectClient members
 

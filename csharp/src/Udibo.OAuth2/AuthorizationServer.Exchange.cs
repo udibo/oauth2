@@ -231,6 +231,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         };
         var id = services.SigningKeys is { } keys ? await SignIdAsync(keys, services.Issuer, snapshot, cancellationToken).ConfigureAwait(false) :
             await services.PrepareIdTokenAsync!(snapshot, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         if (id is not null)
         {
             if (id.Expose().Length == 0) throw new OAuth2Exception(ErrorCode.ServerError);

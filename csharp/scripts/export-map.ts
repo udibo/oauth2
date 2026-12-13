@@ -518,7 +518,7 @@ for (const [name, type] of Object.entries({
   RotationTokenStore: "IRefreshTokenStore<TClient, TUser>",
   TokenRequest: "GrantRequest<TClient, TUser>",
   TokenRequestBinding: "TokenConfirmation",
-  TokenResponse: "TokenBundle",
+  TokenResponse: "TokenResponse",
 })) mapped.set(name, type);
 for (const [name, member] of Object.entries({
   CodeReuseEvent: "AuthorizationServices<TClient, TUser>.OnCodeReuseAsync",
@@ -624,35 +624,59 @@ for (const {specifier, name} of symbols) {
 // closing brace at column zero. Refuse unfamiliar forms so new APIs need review.
 function checkClass(file: string, type: string, target: string, aliases: Record<string, string> = {}) {
   const source = readFileSync("../typescript/src/" + file, "utf8");
-  const declaration = new RegExp("^(?:export )?class " + type + "\\b[^\\n]*\\{\\r?\\n([\\s\\S]*?)^\\}", "m");
+  const declaration = new RegExp("^(?:export )?class " + type + "\\b(?:<[^{}]*>)?[^\\n]*\\{\\r?\\n([\\s\\S]*?)^\\}", "m");
   const body = declaration.exec(source)?.[1];
   if (!body) throw Error("Cannot find class " + type);
   const found = new Map<string, string>();
   for (const line of body.split(/\r?\n/)) {
     if (!/^  [A-Za-z_$]/.test(line) || /^  (?:protected |private |constructor\(|(?:readonly |async |get |set )*#)/.test(line)) continue;
-    const match = /^  (?:public )?(?:(async|get|set) )?([\w$]+)(\(|:)/.exec(line);
+    const match = /^  (?:public )?(?:readonly )?(?:(async|get|set) )?([\w$]+)\??(\(|:)/.exec(line);
     if (!match) throw Error("Unrecognized " + type + " declaration: " + line);
     const [, kind, name, delimiter] = match;
     const property = kind === "get" || kind === "set" || delimiter === ":";
+    if (type === "AuthorizationServerClass" && name === "grants") {
+      const slots = ["AuthorizationCode", "ClientCredentials", "RefreshToken", "DeviceCode", "Password", "TokenExchange", "ExtraGrants"];
+      const options = "AuthorizationServerOptions<TClient, TUser>";
+      for (const slot of slots) {
+        if (!api.some(symbol => symbol.startsWith("Udibo.OAuth2." + options + "." + slot + ".get -> ")))
+          throw Error("Missing C# grant slot " + slot);
+      }
+      found.set(name, options + ".{" + slots.join(", ") + "}");
+      continue;
+    }
     if (type === "ResourceServerClass" && name === "throwOnError") {
-      found.set(name, "AuthenticateAsync");
+      found.set(name, target + ".AuthenticateAsync");
       continue;
     }
     const method = Object.hasOwn(aliases, name) ? aliases[name] :
       name[0].toUpperCase() + name.slice(1) + (property ? "" : "Async");
-    const prefix = "Udibo.OAuth2." + target + "." + method;
-    const endings = property ? [".get -> "] : name === "subscribe" ? [" -> "] : ["(", "<"];
+    const qualified = method.includes(".") ? method : target + "." + method;
+    const prefix = "Udibo.OAuth2." + qualified;
+    const endings = property && !method.endsWith("Async") ? [".get -> "] : name === "subscribe" ? [" -> "] : ["(", "<"];
     if (!api.some(symbol => endings.some(end => symbol.replace(/^static /, "").startsWith(prefix + end))))
       throw Error("Missing C# equivalent of " + type + "." + name);
-    found.set(name, method);
+    found.set(name, qualified);
   }
   if (!found.size) throw Error("No members for " + type);
   for (const name of Object.keys(aliases)) {
     if (!found.has(name)) throw Error("Stale member mapping for " + type + "." + name);
   }
   lines.push("", "## " + type.replace(/Class$/, "") + " members", "", "| TypeScript | C# |", "| --- | --- |");
-  for (const [name, method] of found) lines.push("| `" + name + "` | `" + target + "." + method + "` |");
+  for (const [name, method] of found) lines.push("| `" + name + "` | `" + method + "` |");
 }
+checkClass("server/authorization-server.ts", "AuthorizationServerClass", "AuthorizationServer<TClient, TUser>", {
+  resourceServer: "ResourceServer<TClient, TUser>.AuthenticateAsync",
+  throwOnError: "ResourceServer<TClient, TUser>.AuthenticateAsync",
+  scopesSupported: "AuthorizationServerOptions<TClient, TUser>.ScopesSupported",
+  claimsSupported: "AuthorizationServerOptions<TClient, TUser>.ClaimsSupported",
+  signingKeys: "AuthorizationServices<TClient, TUser>.SigningKeys",
+  oidcEnabled: "AuthorizationServices<TClient, TUser>.OidcEnabled",
+  authorizationContext: "ResolveServicesAsync",
+  resolveEndpoints: "AuthorizationServices<TClient, TUser>.ResolveEndpoints",
+  bearerToken: "BearerToken", authorizeRequestAsGet: "ConvertAuthorizeFormAsync",
+  parseAuthorizeParameters: "AuthorizeParameters.Parse", authenticateClient: "ClientCredentials.AuthenticateAsync",
+  getMetadata: "Metadata",
+});
 checkClass("client/direct-client.ts", "DirectClient", "DirectClient", {
   subscribe: "SessionChanged", fetch: "SendAsync", decodeIdToken: "DecodeUnverifiedIdToken",
 });
