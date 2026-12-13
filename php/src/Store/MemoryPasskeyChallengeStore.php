@@ -49,6 +49,6 @@ final class MemoryPasskeyChallengeStore implements PasskeyChallengeStoreInterfac
         $slot = CeremonySlot::of($ceremonyId);
         $record = $this->records[$slot] ?? null;
         unset($this->records[$slot]);
-        return $record;
+        return $record !== null && !Expiry::stored($record->expiresAt, $this->clock->now()) ? $record : null;
     }
 }
