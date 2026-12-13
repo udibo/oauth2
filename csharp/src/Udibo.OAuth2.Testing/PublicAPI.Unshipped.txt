@@ -333,3 +333,36 @@ static Udibo.OAuth2.Testing.Contracts.ExchangeContracts.Devices<TClient, TUser>(
 ~static Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.operator !=(Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? right) -> bool
 ~static Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.operator ==(Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? right) -> bool
 Udibo.OAuth2.Testing.Contracts.ContractCase.SkipReason.get -> string?
+Udibo.OAuth2.Testing.Contracts.AuthRequestContracts
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.AuthRequestFixture!
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.AuthRequestFixture(Udibo.OAuth2.Testing.Contracts.AuthRequestHandle! Primary, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.AuthRequestHandle!>!>! OpenHandle, System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.Deconstruct(out Udibo.OAuth2.Testing.Contracts.AuthRequestHandle! Primary, out System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.AuthRequestHandle!>!>! OpenHandle, out System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.Equals(Udibo.OAuth2.Testing.Contracts.AuthRequestFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.OpenHandle.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.AuthRequestHandle!>!>!
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.OpenHandle.init -> void
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.Primary.get -> Udibo.OAuth2.Testing.Contracts.AuthRequestHandle!
+Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.Primary.init -> void
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.AuthRequestHandle!
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.AuthRequestHandle(Udibo.OAuth2.IAuthRequestStorage! Storage, System.Func<System.Threading.Tasks.ValueTask>? Close = null) -> void
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.Close.get -> System.Func<System.Threading.Tasks.ValueTask>?
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.Close.init -> void
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.Deconstruct(out Udibo.OAuth2.IAuthRequestStorage! Storage, out System.Func<System.Threading.Tasks.ValueTask>? Close) -> void
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.Equals(Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? other) -> bool
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.Storage.get -> Udibo.OAuth2.IAuthRequestStorage!
+Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.Storage.init -> void
+override Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.ToString() -> string!
+override Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.AuthRequestContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.AuthRequestFixture!>!>! create, bool shared = false) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.operator !=(Udibo.OAuth2.Testing.Contracts.AuthRequestFixture? left, Udibo.OAuth2.Testing.Contracts.AuthRequestFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.operator ==(Udibo.OAuth2.Testing.Contracts.AuthRequestFixture? left, Udibo.OAuth2.Testing.Contracts.AuthRequestFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.operator !=(Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? left, Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.operator ==(Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? left, Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? right) -> bool

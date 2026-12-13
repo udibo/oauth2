@@ -10,6 +10,15 @@ public sealed class DiscoveryCases
 {
     public static IEnumerable<TheoryDataRow<ContractCase>> Fixtures()
     {
+        foreach (bool shared in new[] { false, true })
+        {
+            foreach (var test in AuthRequestContracts.Cases(_ =>
+            {
+                var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(1700000000));
+                var store = new MemoryAuthRequestStorage(clock, shared: shared);
+                return Task.FromResult(new AuthRequestFixture(new(store), ct => Task.FromResult(new AuthRequestHandle(store.OpenHandle())), clock));
+            }, shared)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (shared ? " shared" : " private"));
+        }
         foreach (var test in AccountCases.Cases()) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in DiscoveryCacheContracts.Cases(() => new MemoryDiscoveryCache()))
             yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);

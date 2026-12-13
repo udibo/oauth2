@@ -64,6 +64,8 @@ for (const prefix of ["CodeExchange","DeviceCodeExchange"]) {
   mapped.set(prefix+"ContractOptions","Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>");
   mapped.set(prefix+"ContractServices","Testing.Contracts.ExchangeHandle<TService, TStore>");
 }
+members.set("runAuthRequestStorageContractTests","Testing.Contracts.AuthRequestContracts.Cases");
+mapped.set("AuthRequestStorageContractOptions","Testing.Contracts.AuthRequestFixture");
 members.set("runTokenRotationContractTests","Testing.Contracts.RotationContracts.Cases");
 mapped.set("TokenRotationContractOptions","Testing.Contracts.RotationFixture<TClient, TUser>");
 mapped.set("TokenRotationContractServices","Testing.Contracts.RotationHandle<TClient, TUser>");

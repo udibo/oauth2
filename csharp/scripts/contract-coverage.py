@@ -47,6 +47,13 @@ independent = {
 }
 expected = {(key, None) for key in tags if key != "discovery-cache/loads-not-coalesced-overlapping-callers"}
 expected.update((key, " independent") for key in independent)
+for key in tags:
+    if key.startswith("auth-request-storage/"):
+        expected.remove((key, None))
+        if not key.endswith("/clears-every-record"):
+            expected.add((key, " shared"))
+        if not key.endswith(("/leaves-every-progress-record-place", "/removes-record-past-any-lifetime")):
+            expected.add((key, " private"))
 ran = set()
 skipped = set()
 for test in tests:
