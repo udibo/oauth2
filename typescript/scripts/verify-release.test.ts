@@ -380,6 +380,35 @@ describe("the --references-only entry point", () => {
       "Release input references a private repository",
     );
   });
+  it("refuses a branch commit that changes no published file but names a private issue", () => {
+    tree = createTree();
+    for (const name of ["verify-release.ts", "_main.ts", "_shipped-paths.ts"]) {
+      tree.write(
+        `scripts/${name}`,
+        readFileSync(new URL(`./${name}`, import.meta.url), "utf8"),
+      );
+    }
+    git(tree.root, "init");
+    git(tree.root, "add", "--all");
+    git(tree.root, "commit", "-m", "test: synthetic baseline");
+    const base = git(tree.root, "rev-parse", "HEAD");
+    tree.write("go/client.go", "package oauth2\n");
+    git(tree.root, "add", "--all");
+    git(tree.root, "commit", "-m", PRIVATE_MESSAGE);
+    const result = run(
+      tree.root,
+      {
+        RELEASE_REFERENCE_BASE: base,
+        RELEASE_REFERENCE_PR_TITLE: "fix: synthetic change",
+        RELEASE_REFERENCE_PR_BODY: "",
+      },
+      join(tree.root, "scripts", "verify-release.ts"),
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "Release input references a private repository",
+    );
+  });
 });
 
 describe("verifyReleaseDependencies", () => {
