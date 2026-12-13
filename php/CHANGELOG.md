@@ -4,3 +4,4 @@
 
 - Add PHP protocol values, PSR-15 client endpoint error handling and the conformance harness.
 - Add OpenSSL JOSE signing and verification, JWT expiry checks, password hashing, TOTP and recovery codes.
+- Add memory and PDO replay, rate-limit and passkey challenge stores with PHPUnit contract traits.

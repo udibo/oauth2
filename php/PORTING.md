@@ -59,3 +59,12 @@ of the runtime used in CI. A milestone closes only after its checks run.
   runtimes reject them at construction. Argon2id uses sodium. Legacy Argon2i support depends on the PHP
   password provider. Argon2d and PHC scrypt records fail closed pending
   suitable backends. The legacy vector file remains partial.
+- Rules 13 and 20. The replay store takes DateTimeImmutable wall-clock
+  expiries. Rate windows are elapsed milliseconds on a monotonic timeline.
+  Every worker must use the same origin for counter reads and pruning.
+  Wall-clock cleanup cannot expire a live rate window.
+- Rule 20. Reusable PHPUnit traits live under Testing\Contract. Fibers
+  exercise synchronous single-worker stores. Each database contender opens
+  its own connection in a child process before waiting for the parent's
+  start signal. Schema installation is explicit. The MySQL adapter verifies
+  InnoDB because a nontransactional table cannot enforce exclusive claims.

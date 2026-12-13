@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+use Udibo\OAuth2\Testing\Contract\PasskeyChallengeStoreContract;
+use Udibo\OAuth2\Store\{PasskeyChallenge, PasskeyCeremonyKind, PdoPasskeyChallengeStore};
+use PHPUnit\Framework\TestCase;
+use Udibo\OAuth2\Store\PdoWindowStore;
+use Udibo\OAuth2\Testing\Contract\{DpopReplayStoreContract, RateLimitStoreContract};
+use Udibo\OAuth2\Testing\ManualClock;
+
+final class PdoStoreTest extends TestCase
+{
+    use PasskeyChallengeStoreContract;
+    use DpopReplayStoreContract;
+    use RateLimitStoreContract;
+
+    private string $dsn;
+    private ?string $file = null;
+    private ManualClock $clock;
+
+    protected function challengeNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function challenges(): PdoPasskeyChallengeStore
+    {
+        return new PdoPasskeyChallengeStore($this->connection(), $this->clock);
+    }
+
+    protected function raceChallenges(#[\SensitiveParameter] string $id, int $workers): array
+    {
+        $rows = $this->race($workers, [$this->dsn, $id, 'challenge', null, null]);
+        return array_map(static fn($row) => $row === null ? null : new PasskeyChallenge($row->challenge, PasskeyCeremonyKind::from($row->ceremony), $row->rpId, new DateTimeImmutable($row->expiresAt), $row->userId), $rows);
+    }
+
+    public function testChallengeRollback(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
+        $store = new PdoPasskeyChallengeStore($db, $this->clock);
+        $id = 'one';
+        self::assertNull($store->take('[REDACTED]'));
+        $db->exec('CREATE TRIGGER fail BEFORE INSERT ON udibo_challenges BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->put($id, $this->fixtureChallenge()), RuntimeException::class);
+        $db->exec('DROP TRIGGER fail');
+        $store->put($id, $this->fixtureChallenge());
+        $db->exec('CREATE TRIGGER fail BEFORE DELETE ON udibo_challenges BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->take($id), RuntimeException::class);
+        self::assertFalse($db->inTransaction());
+        $db->exec('DROP TRIGGER fail');
+        foreach (['{}', '{"challenge":"0","ceremony":"authentication","rpId":"rp","userId":null,"expiresAt":"tomorrow"}'] as $payload) {
+            $store->put($id, $this->fixtureChallenge());
+            $db->prepare('UPDATE udibo_challenges SET payload = ?')->execute([$payload]);
+            $this->reject(fn() => $store->take($id), UnexpectedValueException::class);
+        }
+    }
+
+    protected function setUp(): void
+    {
+        $this->clock = new ManualClock(new DateTimeImmutable('@123'));
+        $this->dsn = getenv('WINDOW_TEST_DSN') ?: 'sqlite:' . ($this->file = tempnam(sys_get_temp_dir(), 'udibo-'));
+        $connection = $this->connection();
+        if ($this->file === null) {
+            $name = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_database()';
+            self::assertSame('udibo_php_contract_test', $connection->query("SELECT $name")->fetchColumn());
+        }
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/windows.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
+        if ($this->file === null) {
+            // This variable names a disposable test database.
+            $connection->exec('DELETE FROM udibo_windows');
+            $connection->exec('DELETE FROM udibo_challenges');
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->file !== null) {
+            unlink($this->file);
+        }
+    }
+
+    private function connection(): PDO
+    {
+        return new PDO($this->dsn, getenv('WINDOW_DB_USER') ?: null, getenv('WINDOW_DB_PASSWORD') ?: null);
+    }
+
+    protected function replayStore(): PdoWindowStore
+    {
+        return new PdoWindowStore($this->connection(), $this->clock);
+    }
+
+    protected function replayNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function rateStore(): PdoWindowStore
+    {
+        return $this->replayStore();
+    }
+
+    protected function raceSpends(string $key, DateTimeImmutable $expiry, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $key, $expiry->format(DATE_ATOM), null, null]);
+    }
+
+    protected function raceIncrements(string $key, int $windowMs, int $nowMs, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $key, null, $windowMs, $nowMs]);
+    }
+
+    private function race(int $workers, array $input): array
+    {
+        $children = [];
+        $results = [];
+        try {
+            for ($i = 0; $i < $workers; ++$i) {
+                $child = proc_open([PHP_BINARY, __DIR__ . '/window-worker.php'], [['pipe', 'r'], ['pipe', 'w'], STDERR], $pipes);
+                self::assertIsResource($child);
+                $children[] = [$child, ...$pipes];
+                stream_set_timeout($pipes[1], 30);
+                fwrite($pipes[0], json_encode($input, JSON_THROW_ON_ERROR) . "\n");
+            }
+            foreach ($children as [, , $output]) {
+                self::assertSame("ready\n", fgets($output));
+            }
+            foreach ($children as [, $pipe]) {
+                fwrite($pipe, "go\n");
+            }
+            foreach ($children as [, , $output]) {
+                $results[] = json_decode(fgets($output), flags: JSON_THROW_ON_ERROR);
+            }
+        } finally {
+            foreach ($children as [$child, $pipe, $output]) {
+                fclose($pipe);
+                fclose($output);
+                $statuses[] = proc_close($child);
+            }
+        }
+        self::assertSame(array_fill(0, $workers, 0), $statuses);
+        return $results;
+    }
+
+    public function testRaceAfterClosingExpiredWriter(): void
+    {
+        $this->replayStore()->spend('key', $this->clock->now()->modify('-1 second'));
+        $expiry = $this->clock->now()->modify('+60 seconds');
+        self::assertCount(1, array_filter($this->raceSpends('key', $expiry, 2)));
+        self::assertFalse($this->replayStore()->spend('key', $expiry));
+    }
+
+    public function testConnectionModeAndRollback(): void
+    {
+        $db = $this->connection();
+        $store = new PdoWindowStore($db, $this->clock);
+        $store->spend('dead', $this->clock->now());
+        $store->increment('dead', 10, 1);
+        $store->prune(2);
+        self::assertSame(1, (int) $db->query('SELECT COUNT(*) FROM udibo_windows')->fetchColumn());
+        $store->prune(11);
+        self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM udibo_windows')->fetchColumn());
+        $db->beginTransaction();
+        $this->reject(static fn() => $store->increment('a', 1, 1), LogicException::class);
+        self::assertTrue($db->inTransaction());
+        $db->rollBack();
+        $this->reject(static fn() => $store->increment('a', 0, 1), InvalidArgumentException::class);
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+        $this->reject(fn() => $store->spend('one', $this->clock->now()), LogicException::class);
+        $this->reject(fn() => new PdoWindowStore($db, $this->clock), InvalidArgumentException::class);
+        $db = new PDO('sqlite::memory:');
+        $this->reject(fn() => (new PdoWindowStore($db, $this->clock))->increment('a', 1, 1), PDOException::class);
+        self::assertFalse($db->inTransaction());
+    }
+
+    public function testNontransactionalEngine(): void
+    {
+        $db = new class ('sqlite::memory:') extends PDO {
+            public function getAttribute(int $attribute): mixed
+            {
+                return $attribute === PDO::ATTR_DRIVER_NAME ? 'mysql' : parent::getAttribute($attribute);
+            }
+
+            public function prepare(string $query, array $options = []): PDOStatement|false
+            {
+                return parent::prepare("SELECT 'MyISAM' WHERE ? IS NOT NULL");
+            }
+        };
+        $this->reject(fn() => new PdoWindowStore($db, $this->clock), InvalidArgumentException::class);
+    }
+
+    public function testSqliteWriteFailure(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/windows.sql'));
+        $store = new PdoWindowStore($db, $this->clock);
+        $expiry = $this->clock->now()->modify('+60 seconds');
+        foreach (["RAISE(ABORT, 'test')", 'RAISE(IGNORE)'] as $fault) {
+            $db->exec("CREATE TRIGGER fail BEFORE UPDATE OF hits ON udibo_windows BEGIN SELECT $fault; END");
+            $this->reject(fn() => $store->spend('one', $expiry), RuntimeException::class);
+            self::assertFalse($db->inTransaction());
+            $db->exec('DROP TRIGGER fail');
+        }
+        self::assertTrue($store->spend('one', $expiry));
+        self::assertFalse($store->spend('one', $expiry));
+    }
+
+    private function reject(Closure $operation, string $exception): void
+    {
+        try {
+            $operation();
+            self::fail('Unexpected success');
+        } catch (Throwable $failure) {
+            self::assertInstanceOf($exception, $failure);
+        }
+    }
+}
