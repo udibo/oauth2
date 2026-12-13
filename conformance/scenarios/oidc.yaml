@@ -188,13 +188,14 @@ scenarios:
             query: { error: login_required, state: s, code: { $absent: true } }
 
   - id: oidc.max-age.skew-boundary
-    title: max_age older than the user's authentication answers login_required
+    title: max_age accepts an authentication exactly 60 seconds ahead of the server clock
     seed:
       login: { user: user-alice, approve: requested, auth_time: 1767225660 }
     steps:
+      - call: pkce
       - request:
           path: /authorize
-          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "60", code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "60", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
         expect:
           status: 302
           location:
@@ -202,13 +203,14 @@ scenarios:
             query: { code: { $type: string }, state: s, error: { $absent: true } }
 
   - id: oidc.max-age.future-authentication
-    title: max_age older than the user's authentication answers login_required
+    title: max_age rejects authentication more than 60 seconds ahead of the server clock
     seed:
       login: { user: user-alice, approve: requested, auth_time: 1767225661 }
     steps:
+      - call: pkce
       - request:
           path: /authorize
-          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "60", code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "60", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
         expect:
           status: 302
           location:
@@ -216,13 +218,14 @@ scenarios:
             query: { error: login_required, state: s, code: { $absent: true } }
 
   - id: oidc.max-age.zero-requires-reauthentication
-    title: max_age older than the user's authentication answers login_required
+    title: max_age zero requires fresh authentication even with a session from this second
     seed:
       login: { user: user-alice, approve: requested, auth_time: 1767225600 }
     steps:
+      - call: pkce
       - request:
           path: /authorize
-          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "0", code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "0", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
         expect:
           status: 302
           location:
@@ -230,13 +233,14 @@ scenarios:
             query: { error: login_required, state: s, code: { $absent: true } }
 
   - id: oidc.prompt.login-requires-reauthentication
-    title: max_age older than the user's authentication answers login_required
+    title: prompt=login cannot reuse the current session
     seed:
       login: { user: user-alice, approve: requested, auth_time: 1767225600 }
     steps:
+      - call: pkce
       - request:
           path: /authorize
-          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: login, code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: login, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
         expect:
           status: 302
           location:
