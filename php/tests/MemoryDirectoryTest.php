@@ -25,6 +25,7 @@ final class MemoryDirectoryTest extends TestCase
     use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
     use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
+    use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -289,5 +290,46 @@ final class MemoryDirectoryTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         new Udibo\OAuth2\Store\PasskeyUse(0, 1 << 32, false, new DateTimeImmutable());
+    }
+
+    protected function addIdentitySession(string $userId, Udibo\OAuth2\Identity\SessionSummary $session, DateTimeImmutable $expires, ?DateTimeImmutable $idle = null): void
+    {
+        $this->identitySessions()->add($userId, $session, $expires, $idle);
+    }
+
+    protected function liveIdentitySession(string $userId, string $id): bool
+    {
+        return $this->identitySessions()->isLive($userId, $id);
+    }
+
+    private Udibo\OAuth2\Store\MemoryIdentitySessionService $sessions;
+
+    protected function identitySessions(): Udibo\OAuth2\Store\MemoryIdentitySessionService
+    {
+        return $this->sessions ??= new Udibo\OAuth2\Store\MemoryIdentitySessionService($this->clock);
+    }
+
+    protected function raceSessionRevocation(): array
+    {
+        return $this->runFibers(8, fn() => $this->identitySessions()->revokeAllByUser('alice'));
+    }
+
+    public function testIdentitySessionDuplicateId(): void
+    {
+        $this->seedIdentitySessions();
+        $this->expectException(LogicException::class);
+        $this->seedIdentitySessions();
+    }
+
+    public function testIdentitySessionInvalidId(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Udibo\OAuth2\Identity\SessionSummary('', $this->clock->now(), $this->clock->now());
+    }
+
+    public function testIdentitySessionInvalidHeaderEncoding(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Udibo\OAuth2\Identity\SessionSummary('id', $this->clock->now(), $this->clock->now(), "\xff");
     }
 }

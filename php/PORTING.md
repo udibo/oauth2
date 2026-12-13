@@ -169,3 +169,12 @@ of the runtime used in CI. A milestone closes only after its checks run.
   and counter policy before the store compares the previous count.
   The PDO adapter retries the entire rolled-back registration up to three
   times on serialization conflicts, deadlocks and MariaDB error 1020.
+- Rules 13, 14 and 20. Applications implement RevocableSessionServiceInterface
+  and optionally ListableSessionServiceInterface. Use instanceof for listing
+  support. SessionSummary contains a non-secret record ID and UTF-8 display
+  fields. Omit undecodable browser hints. The reference registries store a
+  fixed activity snapshot and fixed absolute and idle deadlines at registration.
+  Install schema/identity-sessions.sql for PDO. Never reuse a record ID.
+  Authenticate each request separately and consult isLive with the authenticated
+  owner and record ID before accepting the session. Implement the interfaces
+  on your own authority for rolling session lifetimes.
