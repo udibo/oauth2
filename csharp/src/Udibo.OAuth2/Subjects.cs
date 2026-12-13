@@ -4,6 +4,9 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>Format selected for access tokens issued to a client.</summary>
+/// <example><code>
+/// static bool IsOpaque(AccessTokenFormat value) =&gt; value == AccessTokenFormat.Opaque;
+/// </code></example>
 public enum AccessTokenFormat
 {
     /// <summary>A signed RFC 9068 JWT.</summary>
@@ -13,6 +16,9 @@ public enum AccessTokenFormat
 }
 
 /// <summary>Approved signing algorithms for tokens issued by this server.</summary>
+/// <example><code>
+/// static SigningKeys ForTests() =&gt; new([SigningKey.Generate(SigningAlgorithm.ES256)]);
+/// </code></example>
 public enum SigningAlgorithm
 {
     /// <summary>ECDSA using P-256 and SHA-256.</summary>
@@ -28,6 +34,9 @@ public enum SigningAlgorithm
 }
 
 /// <summary>An application's OAuth client registration. A minimal registration permits no grants or redirects.</summary>
+/// <example><code>
+/// static string Subject(IClient client, IUser? user) =&gt; Subjects.Resolve(client, user);
+/// </code></example>
 public interface IClient
 {
     /// <summary>Stable, nonempty client identifier, distinct from every user identifier.</summary>
@@ -49,6 +58,9 @@ public interface IClient
 }
 
 /// <summary>An application's resource owner.</summary>
+/// <example><code>
+/// static string Subject(IClient client, IUser? user) =&gt; Subjects.Resolve(client, user);
+/// </code></example>
 public interface IUser
 {
     /// <summary>Stable, nonempty identifier used verbatim as sub. Allocate it separately from all client identifiers.</summary>
@@ -58,6 +70,9 @@ public interface IUser
 }
 
 /// <summary>Resolves the subject used by issued tokens.</summary>
+/// <example><code>
+/// static string Subject(IClient client, IUser? user) =&gt; Subjects.Resolve(client, user);
+/// </code></example>
 public static class Subjects
 {
     private static readonly UTF8Encoding Strict = new(false, true);

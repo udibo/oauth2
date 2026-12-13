@@ -4,6 +4,10 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>Low-level password derivation for interoperability with stored records.</summary>
+/// <example><code>
+/// static Secret Derive(Secret password, string uniqueSalt) =&gt;
+///     PasswordDerivation.Pbkdf2(password, uniqueSalt, 600000);
+/// </code></example>
 public static class PasswordDerivation
 {
     /// <summary>Derives 32 bytes with PBKDF2-HMAC-SHA-256 and returns lowercase hexadecimal text.

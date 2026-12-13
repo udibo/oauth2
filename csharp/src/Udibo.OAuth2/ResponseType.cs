@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>A case-sensitive OAuth response type. Recognition does not enable a flow.</summary>
+/// <example><code>
+/// static bool IsCode(ResponseType response) =&gt; response == ResponseType.Code;
+/// </code></example>
 [System.Text.Json.Serialization.JsonConverter(typeof(ResponseTypeConverter))]
 public readonly record struct ResponseType
 {

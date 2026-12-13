@@ -6,6 +6,9 @@ using System.Text.Json.Serialization;
 namespace Udibo.OAuth2;
 
 /// <summary>An immutable set of exact RFC 6749 scope tokens in first-seen order.</summary>
+/// <example><code>
+/// static bool CanRead(Scope granted) =&gt; granted.Contains(Scope.Parse("notes:read"));
+/// </code></example>
 [JsonConverter(typeof(ScopeConverter))]
 public sealed class Scope : IEquatable<Scope>
 {

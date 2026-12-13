@@ -4,6 +4,9 @@ using System.Net.Sockets;
 namespace Udibo.OAuth2;
 
 /// <summary>Outbound transport restricted to publicly routable IP addresses.</summary>
+/// <example><code>
+/// static bool PublicAddress(System.Net.IPAddress address) =&gt; PublicNetwork.IsPublic(address);
+/// </code></example>
 public static class PublicNetwork
 {
     /// <summary>Checks an actual destination, including the IPv4 address carried by NAT64 or IPv4-mapped IPv6.</summary>

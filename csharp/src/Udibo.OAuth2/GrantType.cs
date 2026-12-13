@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>A case-sensitive GrantType value preserving extension spellings.</summary>
+/// <example><code>
+/// static bool MachineClient(GrantType grant) =&gt; grant == GrantType.ClientCredentials;
+/// </code></example>
 [System.Text.Json.Serialization.JsonConverter(typeof(GrantTypeConverter))]
 public readonly record struct GrantType
 {

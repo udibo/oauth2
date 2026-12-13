@@ -5,6 +5,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Default route, accepted methods and discovery field shared by the core and framework adapters.</summary>
+/// <example><code>
+/// static string Route(ServerEndpoint endpoint) =&gt; endpoint.Path;
+/// </code></example>
 public sealed class ServerEndpoint
 {
     private ServerEndpoint(string name, string path, string? metadataField, params string[] methods)

@@ -8,6 +8,9 @@ using System.Text.Json.Serialization;
 namespace Udibo.OAuth2;
 
 /// <summary>A credential whose default text and JSON representations are redacted.</summary>
+/// <example><code>
+/// static Secret NewToken() =&gt; Secret.RandomToken();
+/// </code></example>
 [DebuggerDisplay("[REDACTED]")]
 [JsonConverter(typeof(SecretConverter))]
 public sealed class Secret

@@ -3,6 +3,10 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>A discovery document and its own freshness deadline.</summary>
+/// <example><code>
+/// static Task&lt;DiscoveryCacheEntry&gt; ReadAsync(IDiscoveryCache cache, string issuer,
+///     Func&lt;CancellationToken, Task&lt;System.Text.Json.JsonElement&gt;&gt; load) =&gt; cache.ResolveAsync(issuer, load);
+/// </code></example>
 public sealed class DiscoveryCacheEntry
 {
     /// <summary>Copies the document so it remains readable after the caller disposes its JsonDocument.</summary>
@@ -20,6 +24,10 @@ public sealed class DiscoveryCacheEntry
 }
 
 /// <summary>An issuer-keyed cache shared across clients in one trust domain.</summary>
+/// <example><code>
+/// static Task&lt;DiscoveryCacheEntry&gt; ReadAsync(IDiscoveryCache cache, string issuer,
+///     Func&lt;CancellationToken, Task&lt;System.Text.Json.JsonElement&gt;&gt; load) =&gt; cache.ResolveAsync(issuer, load);
+/// </code></example>
 public interface IDiscoveryCache
 {
     /// <summary>Returns a fresh entry or calls the loader. Validate metadata and enforce a deadline in the loader.</summary>
@@ -29,6 +37,9 @@ public interface IDiscoveryCache
 
 /// <summary>Bounded least-recently-used cache. Overlapping lookups share a result or failure.
 /// Cancelling a wait does not cancel the shared operation.</summary>
+/// <example><code>
+/// static IDiscoveryCache ForTests(TimeProvider clock) =&gt; new MemoryDiscoveryCache(clock);
+/// </code></example>
 public sealed class MemoryDiscoveryCache : IDiscoveryCache
 {
     private readonly TimeProvider clock;

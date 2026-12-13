@@ -5,6 +5,9 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>RFC 7636 proof keys using the S256 method.</summary>
+/// <example><code>
+/// static Secret NewVerifier() =&gt; Pkce.GenerateVerifier();
+/// </code></example>
 public static class Pkce
 {
     /// <summary>Minimum verifier length allowed by RFC 7636.</summary>

@@ -4,6 +4,9 @@ namespace Udibo.OAuth2;
 
 /// <summary>Display state for a direct client. End the session through LogoutAsync.
 /// Use the resource server for access decisions.</summary>
+/// <example><code>
+/// static bool SignedIn(ClientSessionState value) =&gt; value.IsAuthenticated;
+/// </code></example>
 public sealed class ClientSessionState
 {
     internal ClientSessionState(bool authenticated, JsonElement? user, long? seconds)
@@ -22,6 +25,9 @@ public sealed class ClientSessionState
 }
 
 /// <summary>Credentials for one outbound request. Never log or reuse the proof.</summary>
+/// <example><code>
+/// static bool HasProof(ClientAuthorizationHeaders value) =&gt; value.DPoP is not null;
+/// </code></example>
 public sealed class ClientAuthorizationHeaders
 {
     internal ClientAuthorizationHeaders(Secret authorization, Secret? proof)

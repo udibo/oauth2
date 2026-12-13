@@ -4,6 +4,9 @@ using Microsoft.Extensions.Logging;
 namespace Udibo.OAuth2;
 
 /// <summary>RFC 8693 token type identifiers.</summary>
+/// <example><code>
+/// static bool AccessTokenRequested(string type) =&gt; type == TokenExchangeTypes.AccessToken;
+/// </code></example>
 public static class TokenExchangeTypes
 {
     /// <summary>OAuth access token.</summary>
@@ -11,6 +14,9 @@ public static class TokenExchangeTypes
 }
 
 /// <summary>RFC 8693 delegation settings. By default only authenticated clients registered for exchange can act.</summary>
+/// <example><code>
+/// static bool Enabled(AuthorizationServerOptions&lt;IClient, IUser&gt; options) =&gt; options.TokenExchange is not null;
+/// </code></example>
 public sealed class TokenExchangeGrant<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Allow target selection through the resource policy. Otherwise inherit the subject resource.</summary>
@@ -28,6 +34,9 @@ public sealed class TokenExchangeGrant<TClient, TUser> where TClient : class, IC
 }
 
 /// <summary>Validated delegation inputs. Treat both token records as confidential.</summary>
+/// <example><code>
+/// static string RequestingClient(TokenExchangeContext&lt;IClient, IUser&gt; context) =&gt; context.Client.Id;
+/// </code></example>
 public sealed class TokenExchangeContext<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     internal TokenExchangeContext() { }
@@ -46,6 +55,9 @@ public sealed class TokenExchangeContext<TClient, TUser> where TClient : class, 
 }
 
 /// <summary>Audit record for an attempted exchange. Contains no raw token fields.</summary>
+/// <example><code>
+/// static string? SubjectClient(TokenExchangeEvent&lt;IClient, IUser&gt; exchange) =&gt; exchange.SubjectClientId;
+/// </code></example>
 public sealed class TokenExchangeEvent<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     internal TokenExchangeEvent(TClient client) => Client = client;

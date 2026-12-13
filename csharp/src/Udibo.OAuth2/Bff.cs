@@ -10,6 +10,9 @@ using System.Text.Json.Serialization;
 namespace Udibo.OAuth2;
 
 /// <summary>Browser-facing session snapshot. Contains only the user profile, expiration delay and logout path.</summary>
+/// <example><code>
+/// static bool SignedIn(BffSessionState value) =&gt; value.IsAuthenticated;
+/// </code></example>
 public sealed class BffSessionState
 {
     internal BffSessionState(SessionData? data, string logoutPath, TimeProvider clock)
@@ -40,6 +43,9 @@ public sealed class BffSessionState
 internal sealed partial class BffJsonContext : JsonSerializerContext;
 
 /// <summary>Distinct absolute paths on the trusted application origin.</summary>
+/// <example><code>
+/// static BffPaths Endpoints(BffOptions options) =&gt; options.Paths;
+/// </code></example>
 public sealed record BffPaths
 {
     /// <summary>Start a login.</summary>
@@ -69,6 +75,9 @@ public sealed record BffPaths
 /// <summary>Sanitized sign-in failure. The description is local and contains no upstream text or callback parameters.</summary>
 /// <param name="Code">The validated error code.</param>
 /// <param name="Description">A fixed explanation suitable for the browser.</param>
+/// <example><code>
+/// static bool HasCause(BffCallbackError failure) =&gt; failure.Cause is not null;
+/// </code></example>
 public sealed record BffCallbackError(ErrorCode Code, string Description)
 {
     /// <summary>Optional server-side diagnostic information. Never forward this to a browser or log it without redaction.</summary>
@@ -79,6 +88,9 @@ public sealed record BffCallbackError(ErrorCode Code, string Description)
 }
 
 /// <summary>The browser cannot reliably store a session cookie of this size.</summary>
+/// <example><code>
+/// static bool TooLarge(SessionCookieTooLargeException value) =&gt; value.Size &gt; value.Limit;
+/// </code></example>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "A size and limit are required to diagnose the configured session store.")]
 public sealed class SessionCookieTooLargeException : Exception
 {
@@ -95,6 +107,9 @@ public sealed class SessionCookieTooLargeException : Exception
 }
 
 /// <summary>Ownership of the session behind the browser cookie.</summary>
+/// <example><code>
+/// static bool ApplicationOwnsLifetime(BffSessionMode value) =&gt; value == BffSessionMode.Shared;
+/// </code></example>
 public enum BffSessionMode
 {
     /// <summary>The backend creates a fresh session on each successful sign-in.</summary>
@@ -104,6 +119,9 @@ public enum BffSessionMode
 }
 
 /// <summary>Trusted server configuration for one browser application and issuer.</summary>
+/// <example><code>
+/// static BffPaths Endpoints(BffOptions options) =&gt; options.Paths;
+/// </code></example>
 public sealed record BffOptions
 {
     /// <summary>Optionally render a sign-in error page or redirect to a trusted local path.

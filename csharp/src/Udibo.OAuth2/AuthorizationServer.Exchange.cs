@@ -4,6 +4,9 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>Options for authorization code issuance and atomic redemption.</summary>
+/// <example><code>
+/// static bool Enabled(AuthorizationServerOptions&lt;IClient, IUser&gt; options) =&gt; options.AuthorizationCode is not null;
+/// </code></example>
 public sealed class AuthorizationCodeGrant
 {
     /// <summary>Check registered client credentials. Disabling this for legacy integrations applies to every client of this grant.

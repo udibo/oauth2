@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>Issuance settings for custom grants. Use the authorization server's clock and access token limit.</summary>
+/// <example><code>
+/// static int Budget(GrantSettings settings) =&gt; settings.MaxAccessTokenBytes;
+/// </code></example>
 public sealed record GrantSettings
 {
     /// <summary>Allow refresh credentials for a user without a delegated actor. Disabled by default.</summary>
@@ -12,6 +15,9 @@ public sealed record GrantSettings
 }
 
 /// <summary>Shared steps for implementing authorization server extension grants.</summary>
+/// <example><code>
+/// static Scope? Requested(string? scope) =&gt; Grants.ParseScope(scope);
+/// </code></example>
 public static class Grants
 {
     /// <summary>Parse a grant scope field. Missing and empty values are absent. Invalid syntax raises invalid_scope.</summary>

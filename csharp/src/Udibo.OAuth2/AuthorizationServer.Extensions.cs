@@ -4,6 +4,11 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>An application-defined OAuth grant. Use a dedicated slot for every built-in type.</summary>
+/// <example><code>
+/// static Task&lt;GrantIssuance&lt;IClient, IUser&gt;&gt; PrepareAsync(
+///     ExtensionGrant&lt;IClient, IUser&gt; grant, GrantRequest&lt;IClient, IUser&gt; request, CancellationToken ct) =&gt;
+///     grant.PrepareAsync(request, ct);
+/// </code></example>
 public sealed class ExtensionGrant<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Exact, case-sensitive extension name or URI.</summary>
@@ -25,6 +30,11 @@ public sealed class ExtensionGrant<TClient, TUser> where TClient : class, IClien
 }
 
 /// <summary>Verified caller and request data for one invocation of an extension grant.</summary>
+/// <example><code>
+/// static Task&lt;GrantIssuance&lt;IClient, IUser&gt;&gt; PrepareAsync(
+///     ExtensionGrant&lt;IClient, IUser&gt; grant, GrantRequest&lt;IClient, IUser&gt; request, CancellationToken ct) =&gt;
+///     grant.PrepareAsync(request, ct);
+/// </code></example>
 public sealed class GrantRequest<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     internal GrantRequest() { }
@@ -43,6 +53,9 @@ public sealed class GrantRequest<TClient, TUser> where TClient : class, IClient 
 }
 
 /// <summary>Extension grant parameters before client authentication. Never log the request or credentials.</summary>
+/// <example><code>
+/// static bool HasDuplicate(GrantInput input, string name) =&gt; input.Values(name).Skip(1).Any();
+/// </code></example>
 public sealed class GrantInput
 {
     private readonly HttpRequestMessage request;
@@ -67,6 +80,11 @@ public sealed class GrantInput
 }
 
 /// <summary>Proposed token and the atomic operation that persists it. The server prepares any ID token first.</summary>
+/// <example><code>
+/// static Task&lt;GrantIssuance&lt;IClient, IUser&gt;&gt; PrepareAsync(
+///     ExtensionGrant&lt;IClient, IUser&gt; grant, GrantRequest&lt;IClient, IUser&gt; request, CancellationToken ct) =&gt;
+///     grant.PrepareAsync(request, ct);
+/// </code></example>
 public sealed class GrantIssuance<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Proposed credentials with final scope, binding, lifetime and subject.</summary>

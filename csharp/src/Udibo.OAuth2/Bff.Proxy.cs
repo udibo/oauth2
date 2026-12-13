@@ -4,6 +4,9 @@ using System.Net.Http.Headers;
 namespace Udibo.OAuth2;
 
 /// <summary>Mount a single trusted resource API beneath the browser application.</summary>
+/// <example><code>
+/// static Uri Destination(BffProxyOptions proxy) =&gt; proxy.Upstream;
+/// </code></example>
 public sealed record BffProxyOptions
 {
     /// <summary>Resource server root including any fixed path and query fields.</summary>

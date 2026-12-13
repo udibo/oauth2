@@ -4,6 +4,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>RFC 9068 issuance policy. Supply the keys also published by the authorization server.</summary>
+/// <example><code>
+/// static ITokenGenerator&lt;IClient, IUser&gt; Signed(JwtTokenGeneratorOptions&lt;IClient, IUser&gt; options) =&gt;
+///     new JwtTokenGenerator&lt;IClient, IUser&gt;(options);
+/// </code></example>
 public sealed class JwtTokenGeneratorOptions<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Current signers and retired verification keys.</summary>
@@ -23,6 +27,10 @@ public sealed class JwtTokenGeneratorOptions<TClient, TUser> where TClient : cla
 }
 
 /// <summary>Signs JWT access tokens for registered clients. Opaque clients and all refresh credentials use random values. Offline verification cannot detect revocation.</summary>
+/// <example><code>
+/// static ITokenGenerator&lt;IClient, IUser&gt; Signed(JwtTokenGeneratorOptions&lt;IClient, IUser&gt; options) =&gt;
+///     new JwtTokenGenerator&lt;IClient, IUser&gt;(options);
+/// </code></example>
 public sealed class JwtTokenGenerator<TClient, TUser> : ITokenGenerator<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     private static readonly UTF8Encoding Strict = new(false, true);

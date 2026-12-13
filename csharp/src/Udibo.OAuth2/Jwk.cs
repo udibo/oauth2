@@ -7,6 +7,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>Public JSON Web Key identifiers.</summary>
+/// <example><code>
+/// static string KeyId(System.Text.Json.JsonElement key) =&gt; Jwk.Thumbprint(key);
+/// </code></example>
 public static class Jwk
 {
     /// <summary>Computes an RFC 7638 SHA-256 thumbprint over the required public members only.</summary>

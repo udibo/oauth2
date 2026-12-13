@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>Client registrations and authentication for an application's own client and user types.</summary>
+/// <example><code>
+/// static Task&lt;IClient?&gt; FindAsync(IClientService&lt;IClient, IUser&gt; clients, string id) =&gt; clients.GetAsync(id);
+/// </code></example>
 public interface IClientService<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Returns a registered client by exact ID, or null.</summary>
@@ -12,6 +15,9 @@ public interface IClientService<TClient, TUser> where TClient : class, IClient w
 }
 
 /// <summary>User lookups and credential checks for the application's own user type.</summary>
+/// <example><code>
+/// static Task&lt;IUser?&gt; FindAsync(IUserService&lt;IUser&gt; users, string id) =&gt; users.GetAsync(id);
+/// </code></example>
 public interface IUserService<TUser> where TUser : class, IUser
 {
     /// <summary>Returns the account with this exact ID, or null.</summary>
@@ -21,6 +27,10 @@ public interface IUserService<TUser> where TUser : class, IUser
 }
 
 /// <summary>A verified registration paired with the method the authenticator actually checked.</summary>
+/// <example><code>
+/// static bool UsedBasic(AuthenticatedClient&lt;IClient&gt; caller) =&gt;
+///     caller.Method == ClientAuthenticationMethod.ClientSecretBasic;
+/// </code></example>
 public sealed class AuthenticatedClient<TClient> where TClient : class, IClient
 {
     /// <summary>Records a completed authentication decision, including public identification via none.</summary>

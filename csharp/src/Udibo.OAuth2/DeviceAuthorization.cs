@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>A single device authorization lookup key with an explicit namespace.</summary>
+/// <example><code>
+/// static DeviceAuthorizationKey ForUser(Secret code) =&gt; DeviceAuthorizationKey.ByUserCode(code);
+/// </code></example>
 public sealed class DeviceAuthorizationKey
 {
     private DeviceAuthorizationKey(Secret code, bool byUser)
@@ -28,6 +31,10 @@ public sealed class DeviceAuthorizationKey
 }
 
 /// <summary>Device grant state. A lookup returns only the presented credential and leaves the other one empty.</summary>
+/// <example><code>
+/// static Task&lt;DeviceAuthorization&lt;IClient, IUser&gt;&gt; PersistAsync(
+///     IDeviceAuthorizationService&lt;IClient, IUser&gt; store, DeviceAuthorization&lt;IClient, IUser&gt; device) =&gt; store.SaveAsync(device);
+/// </code></example>
 public sealed class DeviceAuthorization<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Creates an authorization snapshot with at least one lookup credential.</summary>
@@ -67,6 +74,10 @@ public sealed class DeviceAuthorization<TClient, TUser> where TClient : class, I
 }
 
 /// <summary>Device credential service with single-decision and single-consumer semantics across both key namespaces.</summary>
+/// <example><code>
+/// static Task&lt;DeviceAuthorization&lt;IClient, IUser&gt;&gt; PersistAsync(
+///     IDeviceAuthorizationService&lt;IClient, IUser&gt; store, DeviceAuthorization&lt;IClient, IUser&gt; device) =&gt; store.SaveAsync(device);
+/// </code></example>
 public interface IDeviceAuthorizationService<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Lifetime for a newly issued device authorization.</summary>

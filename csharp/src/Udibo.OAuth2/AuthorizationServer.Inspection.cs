@@ -5,6 +5,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Revocation outcome for a previously rotated credential, without its secret.</summary>
+/// <example><code>
+/// static bool Revoked(RotatedOutRevocationEvent&lt;IClient, IUser&gt; change) =&gt; change.FamilyRevoked;
+/// </code></example>
 public sealed class RotatedOutRevocationEvent<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     internal RotatedOutRevocationEvent(string familyId, TClient client, TUser? user, bool revoked)

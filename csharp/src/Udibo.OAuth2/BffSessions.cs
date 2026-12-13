@@ -6,6 +6,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Immutable BFF session snapshot. The issuer's subject and session are independent of the application user.</summary>
+/// <example><code>
+/// static SessionData Restore(StoredSessionData stored) =&gt; stored.Restore();
+/// </code></example>
 public sealed record SessionData
 {
     /// <summary>Start a session at the supplied clock instant.</summary>
@@ -45,6 +48,9 @@ public sealed record SessionData
 }
 
 /// <summary>Explicit persistence boundary for BFF credentials.</summary>
+/// <example><code>
+/// static SessionData Load(StoredSessionData stored) =&gt; stored.Restore();
+/// </code></example>
 public sealed class StoredSessionData
 {
     private readonly SessionData data;
@@ -91,6 +97,9 @@ public sealed class StoredSessionData
 }
 
 /// <summary>Application-owned session persistence. Cookie values are bearer credentials.</summary>
+/// <example><code>
+/// static Task SignOutAsync(ISessionStore store, Secret cookie) =&gt; store.DestroyAsync(cookie);
+/// </code></example>
 public interface ISessionStore
 {
     /// <summary>Start a fresh session and return its cookie value.</summary>
@@ -104,6 +113,9 @@ public interface ISessionStore
 }
 
 /// <summary>A store with an enforced maximum age.</summary>
+/// <example><code>
+/// static TimeSpan? Lifetime(IBoundedSessionStore store) =&gt; store.MaxAge;
+/// </code></example>
 public interface IBoundedSessionStore : ISessionStore
 {
     /// <summary>Longest lifetime following issue.</summary>
@@ -111,6 +123,9 @@ public interface IBoundedSessionStore : ISessionStore
 }
 
 /// <summary>Stateless encrypted sessions. MaxAge is a sliding lifetime from each seal, defaulting to 14 days. The BFF can independently bound age from CreatedAt. A copied cookie remains usable until expiry. Use server-side sessions for revocation or coordinated refresh.</summary>
+/// <example><code>
+/// static EncryptedCookieSessionStore Cookies(Secret key) =&gt; new(key, keyContext: "notes-production");
+/// </code></example>
 public sealed class EncryptedCookieSessionStore : IBoundedSessionStore, IDisposable
 {
     private const string Purpose = "udibo:oauth2:bff:session-cookie:v1";

@@ -3,6 +3,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Sample claims and per-token limits for a client registration check.</summary>
+/// <example><code>
+/// static ClientTokenSizes Measure(IClient client, ClientTokenSizeOptions options) =&gt;
+///     ClientTokenSizes.Check(client, options);
+/// </code></example>
 public sealed record ClientTokenSizeOptions
 {
     /// <summary>Signing keys used by the authorization server.</summary>
@@ -32,11 +36,18 @@ public sealed record ClientTokenSizeOptions
 /// <summary>Size of a representative signed token.</summary>
 /// <param name="Algorithm">JOSE signing algorithm.</param>
 /// <param name="Bytes">Compact encoding length, including the signature.</param>
+/// <example><code>
+/// static bool Fits(TokenSize size, int budget) =&gt; size.Bytes &lt;= budget;
+/// </code></example>
 public sealed record TokenSize(string Algorithm, int Bytes);
 
 /// <summary>Estimated sizes for the signed credentials issued to one client.</summary>
 /// <param name="IdToken">ID token estimate, omitted when disabled.</param>
 /// <param name="AccessToken">JWT access token estimate, omitted for opaque access tokens.</param>
+/// <example><code>
+/// static ClientTokenSizes Measure(IClient client, ClientTokenSizeOptions options) =&gt;
+///     ClientTokenSizes.Check(client, options);
+/// </code></example>
 public sealed record ClientTokenSizes(TokenSize? IdToken, TokenSize? AccessToken)
 {
     /// <summary>Validate a client registration against the configured byte limits without minting tokens.

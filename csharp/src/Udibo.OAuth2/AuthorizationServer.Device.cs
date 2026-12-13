@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>RFC 8628 device authorization and polling.</summary>
+/// <example><code>
+/// static bool Enabled(AuthorizationServerOptions&lt;IClient, IUser&gt; options) =&gt; options.DeviceCode is not null;
+/// </code></example>
 public sealed class DeviceAuthorizationGrant
 {
     /// <summary>Allow a refresh credential after approval.</summary>

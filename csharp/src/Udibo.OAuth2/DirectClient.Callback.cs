@@ -6,6 +6,9 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>The new session and the optional local destination recorded before authorization.</summary>
+/// <example><code>
+/// static string Destination(AuthorizationCallbackResult callback) =&gt; RedirectUris.SafeReturnTo(callback.ReturnTo);
+/// </code></example>
 public sealed class AuthorizationCallbackResult
 {
     internal Secret? ReplacesSession { get; init; }

@@ -4,6 +4,9 @@ using System.Security.Cryptography;
 namespace Udibo.OAuth2;
 
 /// <summary>Sender binding for a DPoP proof key.</summary>
+/// <example><code>
+/// static TokenConfirmation Bind(DpopKey key) =&gt; new(key.Thumbprint);
+/// </code></example>
 public sealed record TokenConfirmation
 {
     /// <summary>Creates a confirmation with a nonempty SHA-256 key thumbprint.</summary>
@@ -19,9 +22,17 @@ public sealed record TokenConfirmation
 /// <summary>Optional claims attached to issued access tokens.</summary>
 /// <param name="Actor">Delegation chain.</param>
 /// <param name="Confirmation">Required proof of possession key.</param>
+/// <example><code>
+/// static AccessTokenExtensions Delegated(string subject, string clientId) =&gt;
+///     new(Actor: new ActorClaim(subject, clientId));
+/// </code></example>
 public sealed record AccessTokenExtensions(ActorClaim? Actor = null, TokenConfirmation? Confirmation = null);
 
 /// <summary>Inputs for the access token generator after policy resolution.</summary>
+/// <example><code>
+/// static Task&lt;Secret&gt; GenerateAsync(ITokenGenerator&lt;IClient, IUser&gt; generator, AccessTokenRequest&lt;IClient, IUser&gt; request) =&gt;
+///     generator.GenerateAccessTokenAsync(request);
+/// </code></example>
 public sealed class AccessTokenRequest<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Checks the subject identifiers before issuance.</summary>
@@ -48,6 +59,10 @@ public sealed class AccessTokenRequest<TClient, TUser> where TClient : class, IC
 }
 
 /// <summary>Inputs for a refresh token generator.</summary>
+/// <example><code>
+/// static Task&lt;Secret&gt; GenerateAsync(ITokenGenerator&lt;IClient, IUser&gt; generator, RefreshTokenRequest&lt;IClient, IUser&gt; request) =&gt;
+///     generator.GenerateRefreshTokenAsync(request);
+/// </code></example>
 public sealed class RefreshTokenRequest<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Requires a client and a separate user.</summary>
@@ -68,6 +83,9 @@ public sealed class RefreshTokenRequest<TClient, TUser> where TClient : class, I
 }
 
 /// <summary>Creates fresh credentials without persisting them.</summary>
+/// <example><code>
+/// static ITokenGenerator&lt;IClient, IUser&gt; RandomTokens() =&gt; new OpaqueTokenGenerator&lt;IClient, IUser&gt;();
+/// </code></example>
 public interface ITokenGenerator<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Creates one access credential for this request. A signed generator must use Resource as the exclusive audience when supplied, honor the clamped ExpiresAt deadline, and emit act and cnf for supplied extensions.</summary>
@@ -77,6 +95,9 @@ public interface ITokenGenerator<TClient, TUser> where TClient : class, IClient 
 }
 
 /// <summary>Generates opaque, unpadded base64url credentials with 256 random bits each.</summary>
+/// <example><code>
+/// static ITokenGenerator&lt;IClient, IUser&gt; RandomTokens() =&gt; new OpaqueTokenGenerator&lt;IClient, IUser&gt;();
+/// </code></example>
 public sealed class OpaqueTokenGenerator<TClient, TUser> : ITokenGenerator<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <inheritdoc/>

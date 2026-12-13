@@ -6,6 +6,10 @@ namespace Udibo.OAuth2;
 /// <summary>Projects authenticated issuer claims onto application types. A null client refuses the token.</summary>
 /// <typeparam name="TClient">Application registration type.</typeparam>
 /// <typeparam name="TUser">Application user type.</typeparam>
+/// <example><code>
+/// static ITokenReader&lt;IClient, IUser&gt; Signed(JwksTokenReaderOptions options, AccessTokenMapping&lt;IClient, IUser&gt; mapping) =&gt;
+///     new JwksTokenReader&lt;IClient, IUser&gt;(options, mapping);
+/// </code></example>
 public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Resolves a registered client from trusted claims. Enforce application-specific audience rules for introspected tokens here.</summary>
@@ -83,6 +87,10 @@ internal sealed class AccessTokenTypes
 }
 
 /// <summary>Routes JWT access tokens to their verifier and opaque credentials to introspection. A JWT refusal is final.</summary>
+/// <example><code>
+/// static Task&lt;Token&lt;IClient, IUser&gt;?&gt; FindAsync(CombinedTokenReader&lt;IClient, IUser&gt; reader, Secret token) =&gt;
+///     reader.GetTokenAsync(token.Expose());
+/// </code></example>
 public sealed class CombinedTokenReader<TClient, TUser> : ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     private readonly ITokenReader<TClient, TUser> jwt;
@@ -122,6 +130,11 @@ public sealed class CombinedTokenReader<TClient, TUser> : ITokenReader<TClient, 
 }
 
 /// <summary>Limits for introspection responses and optional active-answer caching.</summary>
+/// <example><code>
+/// static ITokenReader&lt;IClient, IUser&gt; Opaque(Uri endpoint, string clientId, Secret credential,
+///     AccessTokenMapping&lt;IClient, IUser&gt; mapping, IntrospectionTokenReaderOptions options) =&gt;
+///     new IntrospectionTokenReader&lt;IClient, IUser&gt;(endpoint, clientId, credential, mapping, options: options);
+/// </code></example>
 public sealed class IntrospectionTokenReaderOptions
 {
     /// <summary>Maximum age for cached active answers. Zero disables caching. Revocation can take this long to become visible.</summary>
@@ -133,6 +146,11 @@ public sealed class IntrospectionTokenReaderOptions
 }
 
 /// <summary>RFC 7662 token reader. By default each lookup checks active state with the authorization server.</summary>
+/// <example><code>
+/// static ITokenReader&lt;IClient, IUser&gt; Opaque(Uri endpoint, string clientId, Secret credential,
+///     AccessTokenMapping&lt;IClient, IUser&gt; mapping, IntrospectionTokenReaderOptions options) =&gt;
+///     new IntrospectionTokenReader&lt;IClient, IUser&gt;(endpoint, clientId, credential, mapping, options: options);
+/// </code></example>
 public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     private readonly TokenEndpointClient sender;
@@ -247,6 +265,10 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
 }
 
 /// <summary>Issuer trust and validation settings for RFC 9068 access tokens.</summary>
+/// <example><code>
+/// static ITokenReader&lt;IClient, IUser&gt; Signed(JwksTokenReaderOptions options, AccessTokenMapping&lt;IClient, IUser&gt; mapping) =&gt;
+///     new JwksTokenReader&lt;IClient, IUser&gt;(options, mapping);
+/// </code></example>
 public sealed class JwksTokenReaderOptions
 {
     /// <summary>Exact issuer expected in verified claims.</summary>
@@ -284,6 +306,10 @@ public sealed class JwksTokenReaderOptions
 }
 
 /// <summary>Validates typed access tokens against issuer keys. Revocation is not visible until expiry unless separately checked.</summary>
+/// <example><code>
+/// static ITokenReader&lt;IClient, IUser&gt; Signed(JwksTokenReaderOptions options, AccessTokenMapping&lt;IClient, IUser&gt; mapping) =&gt;
+///     new JwksTokenReader&lt;IClient, IUser&gt;(options, mapping);
+/// </code></example>
 public sealed class JwksTokenReader<TClient, TUser> : ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     private readonly JwksTokenReaderOptions options;

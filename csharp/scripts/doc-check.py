@@ -37,16 +37,37 @@ for folder in (root / "docs", root.parent / "docs", root / "skills"):
 
 guide_count = len(calls)
 xml_count = 0
+types = set()
+runnable = set()
+libraries = {"Udibo.OAuth2", "Udibo.OAuth2.Identity", "Udibo.OAuth2.Testing", "Udibo.OAuth2.AspNetCore"}
+seen = set()
 for path in sorted((root / "src").glob("*/bin/Release/net10.0/Udibo.OAuth2*.xml")):
     if path.stem != path.parents[3].name:
         continue
-    for example in ET.parse(path).iter("example"):
-        if example.find("code") is None:
-            raise ValueError(f"Missing example code in {path}")
-        for code in example.iter("code"):
-            emit(path.name, "".join(code.itertext()), code.get("run") == "true")
-            xml_count += 1
-if not guide_count or len(calls) - guide_count < 7:
+    for member in ET.parse(path).iter("member"):
+        name = member.attrib["name"]
+        if name.startswith("T:"):
+            seen.add(path.stem)
+            types.add(name)
+            if member.find("example/code") is None:
+                raise ValueError(f"Missing XML example for {name}")
+        for example in member.iter("example"):
+            if example.find("code") is None:
+                raise ValueError(f"Missing example code for {name}")
+            for code in example.iter("code"):
+                run = code.get("run") == "true"
+                if run:
+                    runnable.add(name)
+                emit(name[2:], "".join(code.itertext()), run)
+                xml_count += 1
+if libraries - seen:
+    raise ValueError(f"Missing XML for {sorted(libraries - seen)}")
+required = {"T:Udibo.OAuth2." + name for name in (
+    "ResourceServer`2", "DirectClient", "AuthorizationServer`2", "Bff", "PermissionChecker",
+    "Identity.MfaService", "Identity.PasskeyService")}
+if required - runnable:
+    raise ValueError(f"Missing runnable examples for {sorted(required - runnable)}")
+if not guide_count:
     raise ValueError("Expected guide and API examples")
 dest.write_text(preamble + "\n".join(calls + classes) + "\n")
-print(f"Checking {guide_count} guide samples and {xml_count} XML examples ({len(calls)-guide_count} runnable)")
+print(f"Checking {guide_count} guide samples and {xml_count} XML examples across {len(types)} types ({len(runnable)} runnable)")

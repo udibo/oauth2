@@ -7,6 +7,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Atomically remembers proof identifiers for the full acceptance window.</summary>
+/// <example><code>
+/// static Task&lt;bool&gt; FirstUseAsync(IDpopReplayStore store, string key, DateTimeOffset expiry) =&gt;
+///     store.SpendAsync(key, expiry);
+/// </code></example>
 public interface IDpopReplayStore
 {
     /// <summary>Returns true only when this worker spent an unclaimed key. Every worker must share committed spends.</summary>
@@ -15,6 +19,9 @@ public interface IDpopReplayStore
 
 /// <summary>Bounded replay storage for one process. Use a shared store across instances.
 /// At capacity, new proofs fail closed until a record expires.</summary>
+/// <example><code>
+/// static IDpopReplayStore ForTests(TimeProvider clock) =&gt; new MemoryDpopReplayStore(clock);
+/// </code></example>
 public sealed class MemoryDpopReplayStore : IDpopReplayStore
 {
     private readonly Lock gate = new();
@@ -50,6 +57,9 @@ public sealed class MemoryDpopReplayStore : IDpopReplayStore
 }
 
 /// <summary>Server-provided nonce policy. Share nonce state across workers serving the same origin.</summary>
+/// <example><code>
+/// static Task&lt;string&gt; ChallengeAsync(IDpopNoncePolicy policy) =&gt; policy.IssueAsync();
+/// </code></example>
 public interface IDpopNoncePolicy
 {
     /// <summary>Issues a fresh nonce for a retry.</summary>
@@ -61,6 +71,10 @@ public interface IDpopNoncePolicy
 }
 
 /// <summary>Request details bound into a DPoP proof. The URL must come from trusted public endpoint configuration.</summary>
+/// <example><code>
+/// static Task&lt;DpopProof?&gt; VerifyAsync(DpopVerifier verifier, HttpRequestMessage request, DpopTarget target) =&gt;
+///     verifier.VerifyAsync(request, target);
+/// </code></example>
 public sealed class DpopTarget
 {
     /// <summary>Uses the HTTP origin and path, excluding the query and fragment.</summary>
@@ -100,6 +114,9 @@ public sealed class DpopTarget
 }
 
 /// <summary>A P-256 signing key for a single client's DPoP proofs. Keep it for the lifetime of the bound credentials.</summary>
+/// <example><code>
+/// static TokenConfirmation Bind(DpopKey key) =&gt; new(key.Thumbprint);
+/// </code></example>
 public sealed class DpopKey : IDisposable
 {
     /// <summary>The sole JOSE algorithm supported for DPoP proofs.</summary>
@@ -177,6 +194,10 @@ public sealed class DpopKey : IDisposable
 }
 
 /// <summary>Public key and binding from a verified proof.</summary>
+/// <example><code>
+/// static Task&lt;DpopProof?&gt; VerifyAsync(DpopVerifier verifier, HttpRequestMessage request, DpopTarget target) =&gt;
+///     verifier.VerifyAsync(request, target);
+/// </code></example>
 public sealed class DpopProof
 {
     internal DpopProof(JsonElement jwk)
@@ -191,6 +212,10 @@ public sealed class DpopProof
 }
 
 /// <summary>Verifies RFC 9449 ES256 proofs and spends each proof identifier only after all checks succeed.</summary>
+/// <example><code>
+/// static Task&lt;DpopProof?&gt; VerifyAsync(DpopVerifier verifier, HttpRequestMessage request, DpopTarget target) =&gt;
+///     verifier.VerifyAsync(request, target);
+/// </code></example>
 public sealed class DpopVerifier
 {
     private readonly IDpopReplayStore replay;

@@ -3,6 +3,9 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>HTTP Basic client credentials encoded as specified in RFC 6749 section 2.3.1.</summary>
+/// <example><code>
+/// static BasicAuth Credentials(string clientId, Secret secret) =&gt; new(clientId, secret);
+/// </code></example>
 public sealed class BasicAuth
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);

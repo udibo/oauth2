@@ -4,6 +4,9 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>Validated authorization details available to login and consent handlers.</summary>
+/// <example><code>
+/// static string Application(AuthorizeAuthenticationRequest&lt;IClient&gt; request) =&gt; request.Client.Id;
+/// </code></example>
 public sealed class AuthorizeAuthenticationRequest<TClient> where TClient : class, IClient
 {
     internal AuthorizeAuthenticationRequest(TClient client, Uri redirectUri, Scope? scope, string? resource, string[] prompt, long? maxAge, string[] acrValues)
@@ -42,6 +45,9 @@ public sealed class AuthorizeAuthenticationRequest<TClient> where TClient : clas
 }
 
 /// <summary>Result of a login hook. Supply an authenticated user or a browser response.</summary>
+/// <example><code>
+/// static LoginResult&lt;IUser&gt; SignedIn(IUser user) =&gt; new(user);
+/// </code></example>
 public sealed class LoginResult<TUser> where TUser : class, IUser
 {
     /// <summary>Reports a verified user.</summary>
@@ -63,6 +69,9 @@ public sealed class LoginResult<TUser> where TUser : class, IUser
 }
 
 /// <summary>Consent decision. A denied decision never issues a code.</summary>
+/// <example><code>
+/// static ConsentResult Decline() =&gt; new() { Approved = false };
+/// </code></example>
 public sealed class ConsentResult
 {
     /// <summary>Whether the requested access was approved.</summary>

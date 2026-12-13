@@ -2,6 +2,9 @@ namespace Udibo.OAuth2;
 
 /// <summary>Legacy password grant for existing integrations only. Use the authorization code flow for new clients.
 /// The user service must reject accounts requiring another factor.</summary>
+/// <example><code>
+/// static bool Enabled(AuthorizationServerOptions&lt;IClient, IUser&gt; options) =&gt; options.Password is not null;
+/// </code></example>
 public sealed class PasswordGrant
 {
     /// <summary>Allow a refresh credential with the access token.</summary>

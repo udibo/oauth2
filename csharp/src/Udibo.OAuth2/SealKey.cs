@@ -5,6 +5,9 @@ using System.Text;
 namespace Udibo.OAuth2;
 
 /// <summary>A purpose-specific AES-256-GCM key. Dispose it after the last operation.</summary>
+/// <example><code>
+/// static SealKey Derive(Secret key) =&gt; SealKey.Derive(key, "notes-session");
+/// </code></example>
 public sealed class SealKey : IDisposable
 {
     private const int NonceSize = 12;

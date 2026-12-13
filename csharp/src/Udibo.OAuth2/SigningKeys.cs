@@ -7,6 +7,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Validated signing material. Only the public JWK is exposed by default.</summary>
+/// <example><code>
+/// static SigningKeys ForTests() =&gt; new([SigningKey.Generate(SigningAlgorithm.ES256)]);
+/// </code></example>
 public sealed class SigningKey
 {
     private readonly Secret material;
@@ -109,6 +112,9 @@ public sealed class SigningKey
 }
 
 /// <summary>One immutable generation of signing keys, with retired public keys retained during rotation.</summary>
+/// <example><code>
+/// static SigningKeys ForTests() =&gt; new([SigningKey.Generate(SigningAlgorithm.ES256)]);
+/// </code></example>
 public sealed class SigningKeys
 {
     private readonly ImmutableArray<SigningKey> current;

@@ -5,6 +5,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2;
 
 /// <summary>Controls authentication for one protected API.</summary>
+/// <example><code>
+/// static ResourceServerOptions Configure() =&gt; new() { Realm = "Notes" };
+/// </code></example>
 public sealed class ResourceServerOptions
 {
     /// <summary>Printable ASCII realm advertised in authentication challenges.</summary>
@@ -28,6 +31,10 @@ public sealed class ResourceServerOptions
 }
 
 /// <summary>Authorization requirements. All supplied conditions must hold.</summary>
+/// <example><code>
+/// static Task&lt;AuthenticatedContext&lt;IClient, IUser&gt;&gt; ReadAsync(ResourceServer&lt;IClient, IUser&gt; api, HttpRequestMessage request) =&gt;
+///     api.AuthenticateAsync(request, new RequireConditions { Scope = Scope.Parse("notes:read") });
+/// </code></example>
 public sealed class RequireConditions
 {
     private static System.Collections.ObjectModel.ReadOnlyCollection<string> Copy(IReadOnlyCollection<string> source)
@@ -54,6 +61,10 @@ public sealed class RequireConditions
 }
 
 /// <summary>Authenticated credential and immutable authorization data.</summary>
+/// <example><code>
+/// static Task&lt;AuthenticatedContext&lt;IClient, IUser&gt;&gt; ReadAsync(ResourceServer&lt;IClient, IUser&gt; api, HttpRequestMessage request) =&gt;
+///     api.AuthenticateAsync(request, new RequireConditions { Scope = Scope.Parse("notes:read") });
+/// </code></example>
 public sealed class AuthenticatedContext<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     internal AuthenticatedContext(Token<TClient, TUser> token)
@@ -75,31 +86,62 @@ public sealed class AuthenticatedContext<TClient, TUser> where TClient : class, 
 
 #pragma warning disable CA1034 // Qualify each case with its parent, as for the store results.
 /// <summary>The first unsatisfied authorization condition, excluding scope.</summary>
+/// <example><code>
+/// static bool MissingRole(AuthorizationFailure failure) =&gt;
+///     failure is AuthorizationFailure.Role or AuthorizationFailure.OrganizationRole;
+/// </code></example>
 public abstract record AuthorizationFailure
 {
     private AuthorizationFailure() { }
 
     /// <summary>The request requires an active organization.</summary>
+    /// <example><code>
+    /// static bool MissingOrganization(AuthorizationFailure failure) =&gt;
+    ///     failure is AuthorizationFailure.Organization;
+    /// </code></example>
     public sealed record Organization : AuthorizationFailure;
     /// <summary>The active organization must have the given identifier.</summary>
     /// <param name="Id">Organization identifier required by policy.</param>
+    /// <example><code>
+    /// static bool MissingOrganizationId(AuthorizationFailure failure) =&gt;
+    ///     failure is AuthorizationFailure.OrganizationId;
+    /// </code></example>
     public sealed record OrganizationId(string Id) : AuthorizationFailure;
     /// <summary>The active organization must have the given slug.</summary>
     /// <param name="Slug">Organization slug required by policy.</param>
+    /// <example><code>
+    /// static bool MissingOrganizationSlug(AuthorizationFailure failure) =&gt;
+    ///     failure is AuthorizationFailure.OrganizationSlug;
+    /// </code></example>
     public sealed record OrganizationSlug(string Slug) : AuthorizationFailure;
     /// <summary>The subject lacks an issuer-wide role.</summary>
     /// <param name="Name">Role required by policy.</param>
+    /// <example><code>
+    /// static bool MissingRole(AuthorizationFailure failure) =&gt;
+    ///     failure is AuthorizationFailure.Role;
+    /// </code></example>
     public sealed record Role(string Name) : AuthorizationFailure;
     /// <summary>The subject lacks a role in the active organization.</summary>
     /// <param name="Name">Organization role required by policy.</param>
+    /// <example><code>
+    /// static bool MissingOrganizationRole(AuthorizationFailure failure) =&gt;
+    ///     failure is AuthorizationFailure.OrganizationRole;
+    /// </code></example>
     public sealed record OrganizationRole(string Name) : AuthorizationFailure;
     /// <summary>The subject lacks a permission.</summary>
     /// <param name="Name">Permission required by policy.</param>
+    /// <example><code>
+    /// static bool MissingPermissionRequired(AuthorizationFailure failure) =&gt;
+    ///     failure is AuthorizationFailure.PermissionRequired;
+    /// </code></example>
     public sealed record PermissionRequired(string Name) : AuthorizationFailure;
 }
 #pragma warning restore CA1034
 
 /// <summary>Immutable scopes and permissions from a previously authenticated credential.</summary>
+/// <example><code>
+/// static bool CanRead(Authorization access) =&gt; access.HasScope(Scope.Parse("notes:read"));
+/// </code></example>
 public sealed class Authorization
 {
     /// <summary>Builds an immutable authorization from verified, application-specific claims.
@@ -193,6 +235,10 @@ public sealed class Authorization
 }
 
 /// <summary>Trusted reader and public origin selected for one request.</summary>
+/// <example><code>
+/// static ResourceServices&lt;IClient, IUser&gt; Services(ITokenReader&lt;IClient, IUser&gt; reader) =&gt;
+///     new(reader, new Uri("https://api.example"));
+/// </code></example>
 public sealed record ResourceServices<TClient, TUser>(ITokenReader<TClient, TUser> Reader, Uri? PublicOrigin = null) where TClient : class, IClient where TUser : class, IUser { internal Uri? ProofTarget { get; init; } }
 
 /// <summary>Authenticates Bearer and proof-bound tokens using the application's reader.</summary>

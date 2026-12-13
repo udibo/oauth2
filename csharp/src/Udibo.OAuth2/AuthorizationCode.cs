@@ -3,6 +3,9 @@ using System.Collections.Immutable;
 namespace Udibo.OAuth2;
 
 /// <summary>Authentication information carried from sign-in into a token.</summary>
+/// <example><code>
+/// static bool HasAuthenticationTime(AuthenticationContext context) =&gt; context.AuthTime is not null;
+/// </code></example>
 public sealed record AuthenticationContext
 {
     /// <summary>Instant of authentication, corresponding to auth_time.</summary>
@@ -31,6 +34,10 @@ public sealed record AuthenticationContext
 }
 
 /// <summary>An RFC 8693 actor and its optional delegation chain.</summary>
+/// <example><code>
+/// static AccessTokenExtensions Delegated(string subject, string clientId) =&gt;
+///     new(Actor: new ActorClaim(subject, clientId));
+/// </code></example>
 public sealed record ActorClaim
 {
     /// <summary>Maximum number of actors including the outermost one.</summary>
@@ -56,6 +63,10 @@ public sealed record ActorClaim
 }
 
 /// <summary>A short-lived authorization bound to one client and one resource owner.</summary>
+/// <example><code>
+/// static Task&lt;AuthorizationCode&lt;IClient, IUser&gt;&gt; SaveAsync(
+///     IAuthorizationCodeService&lt;IClient, IUser&gt; codes, AuthorizationCode&lt;IClient, IUser&gt; code) =&gt; codes.SaveAsync(code);
+/// </code></example>
 public sealed class AuthorizationCode<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Creates a code record, refusing empty codes or ambiguous subjects.</summary>
@@ -98,6 +109,10 @@ public sealed class AuthorizationCode<TClient, TUser> where TClient : class, ICl
 }
 
 /// <summary>Issues and stores authorizations. RevokeAsync must atomically remove a single code.</summary>
+/// <example><code>
+/// static Task&lt;AuthorizationCode&lt;IClient, IUser&gt;&gt; SaveAsync(
+///     IAuthorizationCodeService&lt;IClient, IUser&gt; codes, AuthorizationCode&lt;IClient, IUser&gt; code) =&gt; codes.SaveAsync(code);
+/// </code></example>
 public interface IAuthorizationCodeService<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Generates a fresh unpredictable code.</summary>
@@ -113,6 +128,9 @@ public interface IAuthorizationCodeService<TClient, TUser> where TClient : class
 }
 
 /// <summary>Reusable generation and lifetime defaults for application-owned authorization code stores.</summary>
+/// <example><code>
+/// static AuthorizationCodeDefaults ShortLived(TimeProvider clock) =&gt; new(clock, TimeSpan.FromMinutes(2));
+/// </code></example>
 public sealed class AuthorizationCodeDefaults
 {
     private readonly TimeProvider clock;
