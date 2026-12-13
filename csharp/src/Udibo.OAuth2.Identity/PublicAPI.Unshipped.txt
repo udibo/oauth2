@@ -288,3 +288,30 @@ Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.FindByEmailAsync(string! email, 
 Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.MarkEmailVerifiedAsync(string! userId, string? email = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.ResetCredentialAsync(string! userId, Udibo.OAuth2.Identity.PasswordCredential! credential, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.SetCredentialAsync(string! userId, Udibo.OAuth2.Identity.PasswordCredential! credential, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IListableSessionService
+Udibo.OAuth2.Identity.IListableSessionService.ListByUserAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Identity.SessionSummary!>!>!
+Udibo.OAuth2.Identity.IRevocableSessionService
+Udibo.OAuth2.Identity.IRevocableSessionService.RevokeAllByUserAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Udibo.OAuth2.Identity.IRevocableSessionService.RevokeOthersAsync(string! userId, string! keepSessionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Udibo.OAuth2.Identity.IdentitySessions
+Udibo.OAuth2.Identity.SessionSummary
+Udibo.OAuth2.Identity.SessionSummary.<Clone>$() -> Udibo.OAuth2.Identity.SessionSummary!
+Udibo.OAuth2.Identity.SessionSummary.CreatedAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.SessionSummary.CreatedAt.init -> void
+Udibo.OAuth2.Identity.SessionSummary.Deconstruct(out string! Id, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset LastSeenAt) -> void
+Udibo.OAuth2.Identity.SessionSummary.Equals(Udibo.OAuth2.Identity.SessionSummary? other) -> bool
+Udibo.OAuth2.Identity.SessionSummary.Id.get -> string!
+Udibo.OAuth2.Identity.SessionSummary.Id.init -> void
+Udibo.OAuth2.Identity.SessionSummary.LastSeenAt.get -> System.DateTimeOffset
+Udibo.OAuth2.Identity.SessionSummary.LastSeenAt.init -> void
+Udibo.OAuth2.Identity.SessionSummary.Location.get -> string?
+Udibo.OAuth2.Identity.SessionSummary.Location.init -> void
+Udibo.OAuth2.Identity.SessionSummary.SessionSummary(string! Id, System.DateTimeOffset CreatedAt, System.DateTimeOffset LastSeenAt) -> void
+Udibo.OAuth2.Identity.SessionSummary.UserAgent.get -> string?
+Udibo.OAuth2.Identity.SessionSummary.UserAgent.init -> void
+override Udibo.OAuth2.Identity.SessionSummary.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.SessionSummary.GetHashCode() -> int
+override Udibo.OAuth2.Identity.SessionSummary.ToString() -> string!
+static Udibo.OAuth2.Identity.IdentitySessions.IsRecentlyAuthenticated(System.DateTimeOffset authenticatedAt, System.TimeSpan maxAge, System.TimeProvider! clock) -> bool
+static Udibo.OAuth2.Identity.SessionSummary.operator !=(Udibo.OAuth2.Identity.SessionSummary? left, Udibo.OAuth2.Identity.SessionSummary? right) -> bool
+static Udibo.OAuth2.Identity.SessionSummary.operator ==(Udibo.OAuth2.Identity.SessionSummary? left, Udibo.OAuth2.Identity.SessionSummary? right) -> bool
