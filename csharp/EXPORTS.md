@@ -601,8 +601,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | Identity.IdentityRouteOptions<TUser> |
 | `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | Identity.IdentityRouteOptions<TUser> |
 | `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | AspNetCore.IdentityRouting.MapUdiboOAuth2Identity |
-| `@udibo/oauth2/hono/log` | `redactedRequestTarget` | Pending |
-| `@udibo/oauth2/hono/log` | `requestLogger` | Pending |
+| `@udibo/oauth2/hono/log` | `redactedRequestTarget` | AspNetCore.RequestLogging.RedactedRequestTarget |
+| `@udibo/oauth2/hono/log` | `requestLogger` | AspNetCore.RequestLogging.UseUdiboOAuth2RequestLogging |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | ResourceServerOptions |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | AspNetCore.ResourceAuthentication |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Microsoft.AspNetCore.Http.RequestDelegate |
