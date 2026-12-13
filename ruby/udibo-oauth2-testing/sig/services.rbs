@@ -1,0 +1,21 @@
+module Udibo::OAuth2::Testing
+  class MemoryUserService
+    @users: Hash[String, ::Udibo::OAuth2::_User]
+    @credentials: Hash[String, [::Udibo::OAuth2::_User, ::Udibo::OAuth2::Secret]]
+    @lock: Mutex
+    def initialize: () -> void
+    def add: (::Udibo::OAuth2::_User, ?username: String?, ?password: ::Udibo::OAuth2::Secret?) -> ::Udibo::OAuth2::_User
+    def get: (String) -> ::Udibo::OAuth2::_User?
+    def get_authenticated: (String, String) -> ::Udibo::OAuth2::_User?
+  end
+  class MemoryClientService
+    @lock: Mutex
+    @clients: Hash[String, [::Udibo::OAuth2::_Client, ::Udibo::OAuth2::Secret?, String?]]
+    @users: ::Udibo::OAuth2::_UserService
+    def initialize: (?users: ::Udibo::OAuth2::_UserService) -> void
+    def add: (::Udibo::OAuth2::_Client, ?secret: ::Udibo::OAuth2::Secret?, ?owner_user_id: String?) -> ::Udibo::OAuth2::_Client
+    def get: (String) -> ::Udibo::OAuth2::_Client?
+    def get_authenticated: (String, ?String?) -> ::Udibo::OAuth2::_Client?
+    def get_user: (::Udibo::OAuth2::_Client) -> ::Udibo::OAuth2::_User?
+  end
+end

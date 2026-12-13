@@ -1,0 +1,95 @@
+# Host an authorization server
+
+Use this path when your application owns the accounts and decides which
+clients may access its API. Start with the grants you need. A code flow
+requires a login decision, registered redirects, a code store and atomic
+exchange support. Refresh rotation needs its own store operations.
+
+## Wire the services
+
+This example enables only client credentials. It uses the memory services
+for a local integration check. It deliberately has no registered clients.
+
+```ruby
+require "udibo/oauth2/testing"
+
+oauth = Udibo::OAuth2
+clock = oauth::Clock.new
+users = oauth::Testing::MemoryUserService.new
+clients = oauth::Testing::MemoryClientService.new(users: users)
+tokens = oauth::Testing::MemoryTokenStore.new(users: users, clients: clients, clock: clock)
+server = oauth::AuthorizationServer.new(
+  issuer: "https://issuer.example", clients: clients, tokens: tokens, clock: clock,
+  client_credentials: true, scopes: oauth::Scope.parse("notes:read")
+)
+metadata = server.call(oauth::Request.new(
+  method: "GET", url: "https://issuer.example/.well-known/oauth-authorization-server"
+))
+raise unless JSON.parse(metadata.body).fetch("grant_types_supported") == ["client_credentials"]
+```
+
+The issuer must match the public URL. Route requests to the handler without
+normalizing away repeated form values. Preserve the response status, cache
+headers, body and every authentication challenge.
+
+## Enable the browser flow
+
+Register exact callbacks. Authenticate the user, bind the pending request
+to the initiating browser and require consent before returning a login
+decision. Never derive the subject or approval from query fields. Provide
+persistent signing keys to issue ID tokens. Keep old verification keys
+available through the last token lifetime and discovery cache window.
+
+The [Rails example](../../examples/app-with-own-auth/README.md) demonstrates
+a one-client approval form. Before deployment replace memory state with
+durable services, [run the contracts](testing.md) and review the
+[extension points](../extension-points.md).
+
+## Rotate signing keys
+
+Pass a key provider as `signing_keys:` to the server. Load the wrapped
+private JSON produced by `udibo-oauth2 rotate` with
+`RotatingSigningKeyProvider.load`. For an application that loads keys
+individually, build the provider directly.
+
+```ruby
+require "udibo/oauth2"
+
+old = Udibo::OAuth2::SigningKey.generate
+current = Udibo::OAuth2::SigningKey.generate
+provider = Udibo::OAuth2::RotatingSigningKeyProvider.new(
+  current: [current], previous: [old]
+)
+raise unless provider.signing_key.equal?(current)
+raise unless provider.public_jwks.fetch("keys").size == 2
+```
+
+Only current keys can sign. Publish the new public key before switching
+signers so caches can refresh. Keep the retired public key available for
+the full token lifetime plus clock skew after the last signer switches.
+The first current key is the default. Assign one current key per algorithm
+and a distinct key ID to each key.
+
+## Check header sizes before deployment
+
+Run the size check with representative claims when a client changes
+algorithm or requests additional profile fields. Use the smallest header
+limit along the path to your application.
+
+```ruby
+require "udibo/oauth2"
+
+app = Data.define(:id, :access_token_format, :access_token_signed_response_alg,
+                  :id_token_signed_response_alg).new("notes", "jwt", "ES256", "ES256")
+keys = Udibo::OAuth2::StaticSigningKeyProvider.new([Udibo::OAuth2::SigningKey.generate])
+sizes = Udibo::OAuth2.check_client_token_sizes(
+  app, issuer: "https://issuer.example", signing_keys: keys,
+  audience: "https://notes.example", scope: "notes:read",
+  access_token_claims: { "roles" => ["editor"] }
+)
+raise unless sizes.fetch(:access_token).fetch(:bytes).positive?
+```
+
+The check raises ArgumentError if a sample exceeds the configured limit.
+Real tokens may carry longer values. The JWT generator checks the actual
+size again before issuance.

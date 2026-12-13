@@ -1,0 +1,200 @@
+# frozen_string_literal: true
+
+module Udibo
+  module OAuth2
+    # Browser-facing part of the authorization server.
+    class AuthorizationServer
+      private
+
+      def redirect(target, fields)
+        uri = URI.parse(target)
+        query = URI.encode_www_form(fields.compact)
+        uri.query = [uri.query, query].compact.reject(&:empty?).join("&")
+        Response.new(status: 302, headers: [["location", uri.to_s], %w[cache-control no-store]])
+      end
+
+      def authorize(params)
+        reject!("unauthorized_client") unless @grants.include?("authorization_code")
+        client = fixed_answer(nil) { @clients.get(params["client_id"]) }
+        reject!("invalid_client") unless client
+        reject!("unauthorized_client") unless client.grant_types.include?("authorization_code")
+        target = params["redirect_uri"]
+        if target.to_s.empty?
+          unless client.redirect_uris.size == 1 && !RedirectUri.pattern?(client.redirect_uris.first)
+            reject!("invalid_request")
+          end
+          target = client.redirect_uris.first
+        end
+        reject!("unauthorized_client") unless RedirectUri.match(client.redirect_uris, target)
+        fields = { "state" => params["state"], "iss" => @issuer }
+        begin
+          record = authorize_user(client, params)
+          @codes.save(record)
+          if record.actor && @codes.get(record.code.expose)&.actor != record.actor
+            @codes.revoke(record.code.expose)
+            reject!("server_error")
+          end
+          redirect(target, fields.merge("code" => record.code.expose))
+        rescue StandardError => e
+          error = Error.at_boundary(e)
+          redirect(target, fields.merge("error" => error.code, "error_description" => error.description))
+        end
+      end
+
+      def authorize_user(client, params)
+        reject!("request_not_supported") if params.key?("request")
+        reject!("request_uri_not_supported") if params.key?("request_uri")
+        reject!("invalid_request") if params["state"].to_s.empty?
+        reject!("invalid_request") if params["response_type"].to_s.empty?
+        reject!("unsupported_response_type") unless params["response_type"] == "code"
+        scope = parse_scope(params["scope"])
+        challenge = params["code_challenge"]
+        if challenge
+          unless params["code_challenge_method"] == "S256" && /\A[A-Za-z0-9_-]{43,128}\z/.match?(challenge)
+            reject!("invalid_request")
+          end
+        elsif @pkce || params.key?("code_challenge_method")
+          reject!("invalid_request")
+        end
+        prompts = params["prompt"].to_s.split
+        reject!("invalid_request") unless (prompts - %w[none login consent]).empty?
+        reject!("invalid_request") if prompts.include?("none") && prompts.length > 1
+        age = params["max_age"]
+        reject!("invalid_request") if age && (!/\A[0-9]+\z/.match?(age) || age.to_i > 9_007_199_254_740_991)
+        resource = read_resource(params)
+        login = @login.call(client, params.freeze)
+        user = @users.get(login["user"]) if login && login["user"]
+        reject!("login_required") unless user
+        reject!("login_required") if (prompts.include?("login") || age&.to_i&.zero?) && !login["reauthenticated"]
+        context = login.slice("acr", "amr", "auth_time")
+        context["auth_time"] ||= @clock.now.to_i
+        reject!("login_required") if age && @clock.now.to_i - context["auth_time"] > age.to_i
+        approval = login["approve"]
+        if approval.is_a?(Array)
+          scope = Scope.new(approval) & (scope || Scope.new)
+        elsif approval != "requested"
+          reject!("access_denied")
+        end
+        actor = login["actor"]
+        validate_actor(actor) if login.key?("actor")
+        scope -= Scope.new(["offline_access"]) if scope && actor
+        data = { client: client, user: user, scope: scope }
+        AuthorizationCode.new(client: client, user: user, scope: scope,
+                              code: @codes.generate_code(**data), expires_at: @codes.expires_at(**data),
+                              redirect_uri: params["redirect_uri"], nonce: params["nonce"], challenge: challenge,
+                              challenge_method: params["code_challenge_method"], authentication_context: context,
+                              actor: actor, resource: resource)
+      end
+
+      def validate_actor(actor)
+        16.times do
+          reject!("server_error") unless actor.is_a?(Hash) && %w[sub client_id].all? do |k|
+            actor[k].is_a?(String) && !actor[k].empty?
+          end
+          return unless actor.key?("act")
+
+          actor = actor["act"]
+        end
+        reject!("server_error")
+      end
+
+      def verify_code(client, params)
+        value = params["code"]
+        reject!("invalid_request") if value.to_s.empty?
+        reject!("invalid_grant") if Secret.placeholder?(value)
+        record = fixed_answer(nil) { @codes.get(value) }
+        raw = params["code_verifier"].to_s
+        unless Secret.placeholder?(raw)
+          verifier = Secret.new(raw)
+          hash = Crypto.challenge(verifier) if Crypto.valid_verifier?(verifier)
+        end
+        unless record
+          replay_code(client, value, hash)
+          reject!("invalid_grant")
+        end
+        reject!("invalid_grant") if Expiry.stored?(now: @clock.now, expires_at: record.expires_at)
+        begin
+          if params.key?("code_verifier")
+            reject!("invalid_request") unless hash
+            unless record.challenge && record.challenge_method == "S256" && Secret.new(record.challenge).matches?(hash)
+              reject!("invalid_grant")
+            end
+          elsif record.challenge || @pkce
+            reject!("invalid_request")
+          end
+          reject!("invalid_grant") if record.client.id != client.id || record.redirect_uri != params["redirect_uri"]
+          resource = read_resource(params)
+          reject!("invalid_target") if resource && record.resource != resource
+        rescue StandardError
+          consume_code(client, value, hash)
+          raise
+        end
+        record
+      end
+
+      def replay_code(client, value, hash)
+        if client.token_endpoint_auth_method != "none"
+          @tokens.revoke_code(value, client: client)
+        elsif hash
+          @tokens.revoke_code(value, client: client, code_verifier_hash: hash)
+        end
+      end
+
+      def consume_code(client, value, hash)
+        replay_code(client, value, hash) unless @codes.revoke(value)
+      end
+
+      def exchange(client, params, token, code, device)
+        begin
+          result = if device
+                     @tokens.exchange_device_code(params.fetch("device_code"), authorization: device, token: token)
+                   else
+                     @tokens.exchange_code(params.fetch("code"), authorization: code, token: token)
+                   end
+          raise result.error if result.outcome == :refused
+        rescue Error => e
+          if e.exposed?
+            if device
+              @devices.revoke(device_code: params.fetch("device_code"))
+            else
+              consume_code(client, params.fetch("code"), code&.challenge)
+            end
+          end
+          raise
+        end
+        if result.outcome == :claimed
+          replay_code(client, params.fetch("code"), code&.challenge) if code
+          reject!("invalid_grant")
+        end
+        reject!("server_error") unless result.outcome == :exchanged && result.token
+
+        result.token
+      end
+
+      def end_session(params)
+        reject!("invalid_request") unless @logout
+        id = params["client_id"]
+        hint = params["id_token_hint"]
+        if hint
+          # @type var claims: parameters?
+          claims = nil
+          provider = @keys || raise(Error.new(code: "not_found"))
+          provider.public_jwks.fetch("keys").each do |key|
+            claims = Jwt.verify(hint, key: key, algorithm: key.fetch("alg"), clock: @clock)
+            break if claims
+          end
+          reject!("invalid_request") unless claims && claims["iss"] == @issuer && claims["aud"].is_a?(String)
+          reject!("invalid_request") if id && id != claims["aud"]
+          id = claims["aud"]
+        end
+        uri = params["post_logout_redirect_uri"]
+        if uri
+          client = @clients.get(id) if id
+          reject!("invalid_request") unless client&.post_logout_redirect_uris&.include?(uri)
+        end
+        @logout.call
+        uri ? redirect(uri, { "state" => params["state"] }) : Response.new(status: 200)
+      end
+    end
+  end
+end
