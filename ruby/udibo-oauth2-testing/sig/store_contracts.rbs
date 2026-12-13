@@ -1,0 +1,43 @@
+module Udibo::OAuth2::Testing::Contracts
+  interface _FullStore
+    include Udibo::OAuth2::_TokenStore
+    include Udibo::OAuth2::_RefreshTokenStore
+    include Udibo::OAuth2::_AuthorizationCodeTokenStore
+  end
+  def self.token_store: (client: Udibo::OAuth2::_Client, other_client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other_user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
+  def self.token_rotation: (client: Udibo::OAuth2::_Client, other_client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other_user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
+  def self.token_reader: (client: Udibo::OAuth2::_Client, other_client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other_user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
+  def self.token_exchange: (client: Udibo::OAuth2::_Client, other_client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other_user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
+  def self.dpop_token_storage: (client: Udibo::OAuth2::_Client, other_client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other_user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
+  class Tokens
+    class Unpersistable < Udibo::OAuth2::RefreshToken
+      def refresh_token: () -> bot
+    end
+    TOKEN_ROTATION: Hash[String,Symbol]
+    TOKEN_STORE: Hash[String,Symbol]
+    TOKEN_READER: Hash[String,Symbol]
+    TOKEN_EXCHANGE: Hash[String,Symbol]
+    DPOP_TOKEN_STORAGE: Hash[String,Symbol]
+    @store: _FullStore
+    @client: Udibo::OAuth2::_Client
+    @other_client: Udibo::OAuth2::_Client
+    @user: Udibo::OAuth2::_User
+    @other_user: Udibo::OAuth2::_User
+    @clock: Udibo::OAuth2::Testing::ManualClock
+    @scope: Udibo::OAuth2::Scope
+    @deadline: Time
+    @resource: String
+    def initialize: (_FullStore, Udibo::OAuth2::_Client, Udibo::OAuth2::_Client, Udibo::OAuth2::_User, Udibo::OAuth2::_User, Udibo::OAuth2::Testing::ManualClock) -> void
+    def run: (Symbol) -> untyped
+    private
+    def access: (?String, **untyped) -> Udibo::OAuth2::Token
+    def pair: (?String, **untyped) -> Udibo::OAuth2::RefreshToken
+    def read: (?String) -> Udibo::OAuth2::Token
+    def refresh: (?String) -> Udibo::OAuth2::RefreshToken
+    def revoked: () -> Udibo::OAuth2::RefreshToken
+    def gone?: (?String) -> bool
+    def concurrent_rotation: (Symbol) -> untyped
+    def rotation: (Symbol) -> untyped
+    def replay: (Symbol) -> untyped
+  end
+end

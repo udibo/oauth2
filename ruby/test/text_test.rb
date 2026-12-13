@@ -7,7 +7,7 @@ class TextTest < Minitest::Test
   Basic = Udibo::OAuth2::Basic
 
   def test_text
-    data = JSON.parse(File.read("../conformance/vectors/text.json"))
+    data = SharedInputs.vector("text")
 
     assert_equal %w[description emailFold formDecode identifiers nonNegativeInteger], data.keys.sort
     data.fetch("identifiers").each do |row|
@@ -25,7 +25,7 @@ class TextTest < Minitest::Test
   end
 
   def test_basic
-    data = JSON.parse(File.read("../conformance/vectors/basic-auth.json"))
+    data = SharedInputs.vector("basic-auth")
     data.fetch("parse").each do |row|
       result = Basic.parse(row.fetch("header"))
       expected = row.fetch("credentials")

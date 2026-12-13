@@ -176,9 +176,9 @@ public static class TokenContracts
             Case("[contract:token-store/revokecode/revokes-nothing-rotated-family-client]",
                 "revokeCode: revokes nothing in a rotated family for a client other than the one the code's tokens were issued to",
                 s=>s.BindingAsync(Replay.RotatedClient)),
-            Case("[contract:token-store/revokecode/revokecode-ignores-presenting-client-any]",
+            new ContractCase("[contract:token-store/revokecode/revokecode-ignores-presenting-client-any]",
                 "revokeCode: revokeCode ignores the presenting client — any client that presents a spent code revokes its tokens (revokeCodeChecksClient: false)",
-                s=>s.BindingAsync(Replay.RequireClient)),
+                "C# stores check the presenting client before revoking a replayed code's tokens."),
             Case("[contract:token-store/revokecode/revokes-nothing-codeverifierhash-other-than]",
                 "revokeCode: revokes nothing for a codeVerifierHash other than the one the code's tokens were saved with",
                 s=>s.BindingAsync(Replay.WrongVerifier)),
@@ -197,9 +197,9 @@ public static class TokenContracts
             Case("[contract:token-store/revokecode/revokes-nothing-rotated-family-codeverifierhash]",
                 "revokeCode: revokes nothing in a rotated family for a codeVerifierHash other than the one the code's tokens were saved with",
                 s=>s.BindingAsync(Replay.RotatedVerifier)),
-            Case("[contract:token-store/revokecode/revokecode-ignores-presented-verifier-replay]",
+            new ContractCase("[contract:token-store/revokecode/revokecode-ignores-presented-verifier-replay]",
                 "revokeCode: revokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes its spent code's tokens (revokeCodeChecksVerifier: false)",
-                s=>s.BindingAsync(Replay.RequireVerifier)),
+                "C# stores bind a replayed code to the verifier that redeemed it."),
             Case("[contract:token-store/refresh-token-rotation/keeps-rotated-out-refresh-token]",
                 "refresh-token rotation family: keeps a rotated-out refresh token findable, with its family",
                 s=>s.TombstoneAsync()),
@@ -347,7 +347,7 @@ public static class TokenContracts
         }
 
     }
-    private enum Replay { ForeignClient, CorrectClient, RotatedClient, RequireClient, WrongVerifier, CorrectVerifier, Mixed, Missing, Authenticated, RotatedVerifier, RequireVerifier }
+    private enum Replay { ForeignClient, CorrectClient, RotatedClient, WrongVerifier, CorrectVerifier, Mixed, Missing, Authenticated, RotatedVerifier }
     private sealed class Scenario<TClient, TUser>(TokenStoreFixture<TClient, TUser> f, CancellationToken ct)
         where TClient : class, IClient where TUser : class, IUser
     {
@@ -499,14 +499,14 @@ public static class TokenContracts
         }
         internal async Task BindingAsync(Replay mode)
         {
-            bool byClient = mode is Replay.ForeignClient or Replay.CorrectClient or Replay.RotatedClient or Replay.RequireClient;
+            bool byClient = mode is Replay.ForeignClient or Replay.CorrectClient or Replay.RotatedClient;
             var verifier = byClient || mode == Replay.Missing ? null : Verifier;
             var single = await Store.SaveAsync(NewAccess(grant: code, verifier: verifier), ct).ConfigureAwait(false);
             var pair = await SaveAsync(NewPair(grant: code, verifier: byClient || mode == Replay.Missing ? null : Verifier)).ConfigureAwait(false);
             if (mode is Replay.RotatedClient or Replay.RotatedVerifier) pair = await RotateAsync(pair).ConfigureAwait(false);
             if (mode != Replay.Authenticated)
             {
-                var client = byClient || mode == Replay.Mixed ? f.OtherClient : mode == Replay.RequireVerifier ? null : f.Client;
+                var client = byClient || mode == Replay.Mixed ? f.OtherClient : f.Client;
                 var proof = byClient ? null : mode == Replay.Mixed ? Verifier : Wrong;
                 Check(!await ReplayAsync(client, proof).ConfigureAwait(false));
                 Check(await ReadAsync(single).ConfigureAwait(false) != null);

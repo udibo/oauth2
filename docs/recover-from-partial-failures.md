@@ -269,6 +269,34 @@ abstract class Users<U extends IdentityUser> implements IdentityUserStore<U> {
 }
 ```
 
+In Ruby:
+
+```ruby
+# All three models use the same Active Record connection.
+class AccountRepository
+  def initialize(accounts:, credentials:, sessions:)
+    @accounts = accounts
+    @credentials = credentials
+    @sessions = sessions
+  end
+
+  def reset_credential(user_id, credential)
+    @accounts.transaction do
+      account = @accounts.lock.find(user_id)
+      @credentials.find_by!(user_id: account.id).update!(
+        salt: credential.salt, iterations: credential.iterations,
+        password_digest: credential.digest.expose, imported_hash: nil
+      )
+      @sessions.where(user_id: account.id).delete_all
+    end
+  end
+end
+```
+
+Let database exceptions leave the transaction block so Active Record
+rolls it back. A successful block returns the number of sessions deleted.
+Filter credential columns from query logs.
+
 Session state that lives outside that database, such as a cache of accepted
 session ids, is outside the transaction. If you also configure a `sessions`
 service, `resetPassword` calls its `revokeAllByUser` after the transaction

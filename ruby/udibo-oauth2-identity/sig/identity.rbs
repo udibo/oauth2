@@ -6,3 +6,12 @@ module Udibo
     end
   end
 end
+module Udibo::OAuth2::Identity
+  class Error < StandardError
+    STATUS: Hash[String, Integer]
+    attr_reader status: Integer
+    attr_reader code: String
+    attr_reader retry_after_ms: Integer?
+    def initialize: (String, ?retry_after_ms: Integer?) -> void
+  end
+end

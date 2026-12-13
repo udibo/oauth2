@@ -28,6 +28,30 @@ module Udibo
         Secret.new(Crypto.base64url(iv + data + cipher.final + cipher.auth_tag(16)))
       end
 
+      # Seal JSON-ready values. Convert wrapped credentials explicitly at the storage boundary.
+      # @example
+      #   sealer = Udibo::OAuth2::Sealer.new(secret: Udibo::OAuth2::Crypto.random_token, info: "example")
+      #   sealer.seal_json({"sub" => "user"})
+      def seal_json(value)
+        seal(JSON.generate(value, max_nesting: 64))
+      end
+
+      # Return the authenticated JSON value or nil on authentication or decoding failure.
+      # @example
+      #   sealer = Udibo::OAuth2::Sealer.new(secret: Udibo::OAuth2::Crypto.random_token, info: "example")
+      #   sealer.open_json(sealer.seal_json({"sub" => "user"}))
+      def open_json(sealed)
+        bytes = self.open(sealed)
+        return unless bytes
+
+        text = bytes.force_encoding("UTF-8")
+        return unless text.valid_encoding?
+
+        JSON.parse(text, object_class: UniqueMembers, allow_duplicate_key: false, max_nesting: 64)
+      rescue JSON::ParserError, ArgumentError
+        nil
+      end
+
       # Return authenticated bytes or nil for a malformed or untrusted value.
       # @example
       #   key = Udibo::OAuth2::Secret.new("x" * 32)
