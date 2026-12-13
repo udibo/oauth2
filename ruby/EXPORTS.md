@@ -272,14 +272,14 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `LoginOptions` | `Udibo::OAuth2::DirectClient#authorize` (Keywords and redirect URL) |
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | Pending |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | `Udibo::OAuth2::DirectClient#poll_device_token` (Interval, deadline and delay block) |
-| `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | Pending |
+| `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | `Udibo::OAuth2::PrivateNetworkRefusedError` |
 | `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
 | `@udibo/oauth2/client` | `createDpopProof` | `Udibo::OAuth2::Dpop.proof` (Proof keywords and wrapped compact JWT) |
 | `@udibo/oauth2/client` | `DpopKey` | `Udibo::OAuth2::SigningKey` (Dedicated ES256 key) |
 | `@udibo/oauth2/client` | `DpopProofClaims` | `Udibo::OAuth2::Dpop.proof` (Proof keywords and wrapped compact JWT) |
 | `@udibo/oauth2/client` | `generateDpopKey` | `Udibo::OAuth2::SigningKey.generate` (Dedicated ES256 key) |
-| `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending |
-| `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_TTL_MS` | Pending |
+| `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `Udibo::OAuth2::DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` |
+| `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_TTL_MS` | `Udibo::OAuth2::DEFAULT_DISCOVERY_TTL_MS` |
 | `@udibo/oauth2/client` | `DiscoveryCache` | `Udibo::OAuth2::DiscoveryCache` |
 | `@udibo/oauth2/client` | `DiscoveryCacheEntry` | `Udibo::OAuth2::DiscoveryCacheEntry` |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCache` | `Udibo::OAuth2::MemoryDiscoveryCache` |
@@ -448,8 +448,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/external` | `oidcProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` |
 | `@udibo/oauth2/identity/external` | `OidcProviderOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
 | `@udibo/oauth2/identity/external` | `AzpPolicy` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
-| `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending |
-| `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_TTL_MS` | Pending |
+| `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `Udibo::OAuth2::DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` |
+| `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_TTL_MS` | `Udibo::OAuth2::DEFAULT_DISCOVERY_TTL_MS` |
 | `@udibo/oauth2/identity/external` | `DiscoveryCache` | `Udibo::OAuth2::DiscoveryCache` |
 | `@udibo/oauth2/identity/external` | `DiscoveryCacheEntry` | `Udibo::OAuth2::DiscoveryCacheEntry` |
 | `@udibo/oauth2/identity/external` | `MemoryDiscoveryCache` | `Udibo::OAuth2::MemoryDiscoveryCache` |

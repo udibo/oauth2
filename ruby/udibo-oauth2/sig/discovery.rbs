@@ -9,6 +9,8 @@ module Udibo::OAuth2
   interface _DiscoveryCache
     def resolve: (String) { () -> Hash[String, untyped] } -> DiscoveryCacheEntry
   end
+  DEFAULT_DISCOVERY_TTL_MS: Integer
+  DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: Integer
   class MemoryDiscoveryCache
     Flight: untyped
     @lock: Mutex

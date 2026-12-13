@@ -31,6 +31,12 @@ module Udibo
       end
     end
 
+    # Freshness window for discovered metadata, in milliseconds.
+    DEFAULT_DISCOVERY_TTL_MS = 3_600_000
+
+    # Maximum number of issuer documents kept in the default process cache.
+    DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES = 100
+
     # Bounded per-process discovery cache. Never holds the lock over a load.
     class MemoryDiscoveryCache
       Flight = Struct.new(:ready, :entry, :failure, :done)
@@ -39,7 +45,7 @@ module Udibo
       # Choose a cache size, an injected clock and a lifetime in milliseconds.
       # @example
       #   Udibo::OAuth2::MemoryDiscoveryCache.new(max_entries: 100)
-      def initialize(clock: Clock.new, ttl_ms: 3_600_000, max_entries: 100)
+      def initialize(clock: Clock.new, ttl_ms: DEFAULT_DISCOVERY_TTL_MS, max_entries: DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES)
         raise ArgumentError, "invalid cache size" unless max_entries.is_a?(Integer) && max_entries.positive?
         unless ttl_ms == Float::INFINITY || (ttl_ms.is_a?(Integer) && ttl_ms >= 0)
           raise ArgumentError, "invalid discovery lifetime"
