@@ -485,3 +485,10 @@ email, password and token. The TypeScript adapter coerces other JSON values
 to strings. Ruby rejects those inputs to avoid treating an object, number
 or boolean as a credential. The Rack adapter takes a trusted public origin
 so request headers cannot change its same-origin comparison.
+
+For browser sign-ins the auth_request_storage factory receives the core
+request. Its store atomically saves and consumes browser-bound records.
+Create a separate factory for each BFF so clients have independent
+capacities. MemoryBrowserRequests digests both keys and returns a fresh
+cookie for unrecognized browsers. Cookie storage remains a separate
+mode. The session store needs logout only for back-channel logout.

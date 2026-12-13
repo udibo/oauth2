@@ -31,7 +31,7 @@ module Udibo
                      secure: true, same_site: CONFIG.fetch("session_cookie_same_site"),
                      csrf: CONFIG.fetch("csrf_enabled"), cookie_secret: nil, session_store: nil,
                      cookie_max_age: DEFAULT_SESSION_MAX_AGE_MS / 1000, max_pending: 3,
-                     backchannel_logout: nil, resolve_user: nil, on_callback_error: nil,
+                     auth_request_storage: nil, backchannel_logout: nil, resolve_user: nil, on_callback_error: nil,
                      clock: Clock.new, transport: nil,
                      allow_insecure_endpoints: false)
         uri = URI.parse(origin)
@@ -93,14 +93,21 @@ module Udibo
           @cookies = BrowserCookies.new(secret: cookie_secret, context: "#{origin}:#{issuer}:#{client_id}", clock: clock,
                                         max_age: cookie_max_age, max_pending: max_pending)
         end
-        @lock = Mutex.new
         raise ArgumentError, "conflicting session stores" if session_store && cookie_secret
 
         @sessions = session_store || MemorySessionStore.new(clock: clock)
+        if @back && !Bff.supports_backchannel_logout?(@sessions)
+          raise ArgumentError, "session store must support back-channel logout"
+        end
+
         @session_age = @cookies&.max_age || @sessions.max_age
         raise ArgumentError, "invalid session lifetime" unless @session_age.is_a?(Integer) && @session_age.positive?
 
-        @pending = {}
+        if auth_request_storage && (cookie_secret || !auth_request_storage.respond_to?(:call))
+          raise ArgumentError, "expected a request factory with server-side storage"
+        end
+
+        @pending = auth_request_storage || MemoryBrowserRequests.new
         @issuer = issuer.dup.freeze
         @client_id = client_id.dup.freeze
         @settings = { client_secret: client_secret,
@@ -109,6 +116,13 @@ module Udibo
                       discovery_cache: MemoryDiscoveryCache.new(clock: clock),
                       redirect_uri: origin + @paths.fetch(:callback) }.freeze
         @verifier = new_client
+      end
+
+      # Check the optional session-store operation before enabling back-channel logout.
+      # @example
+      #   Udibo::OAuth2::Bff.supports_backchannel_logout?(Udibo::OAuth2::MemorySessionStore.new)
+      def self.supports_backchannel_logout?(store)
+        store.respond_to?(:logout)
       end
 
       # Application-local paths, also used to construct the OAuth redirect URI.
@@ -160,7 +174,7 @@ module Udibo
         header = request.values("cookie").join("; ")
         id = Browser.cookie(header, cookie_name("session"))
         pending = Browser.cookie(header, cookie_name("login_state"))
-        return login(params, pending) if path == @paths.fetch(:login) && request.method == "GET"
+        return login(request, params, pending) if path == @paths.fetch(:login) && request.method == "GET"
         return callback(request, params, pending, id) if path == @paths.fetch(:callback) && request.method == "GET"
         return backchannel(request) if path == @paths.fetch(:backchannel) && @back && request.method == "POST"
 
@@ -248,7 +262,7 @@ module Udibo
         OAuth2.safe_return_to(params["return_to"], @default, max_length: @max_return_to_length)
       end
 
-      def login(params, key)
+      def login(request, params, key)
         client = new_client
         url, state, record = client.begin_login(@scope, return_to(params))
         if (cookies = @cookies)
@@ -256,19 +270,15 @@ module Udibo
           records[state] = record
           key = cookies.seal_pending(records, keep: state).expose
         else
-          @lock.synchronize do
-            key = SecureRandom.urlsafe_base64(32) unless key && @pending.key?(key)
-            @pending.shift while @pending.length >= 10_000 && !@pending.key?(key)
-            records = (@pending[key.to_s] ||= {})
-            record["codeVerifier"] = Secret.new(record.fetch("codeVerifier"))
-            records.shift while records.length >= 100
-            records[state] = record
-          end
+          pending = { created_at: Time.at(Rational(record.fetch("createdAt"), 1000)),
+                      code_verifier: Secret.new(record.fetch("codeVerifier")),
+                      return_to: record["returnTo"], max_age: record["maxAge"] }
+          key = @pending.call(request).save(key && Secret.new(key), Secret.new(state), pending).expose
         end
         redirect(url, [cookie("login_state", key.to_s, 600)])
       end
 
-      def consume(key, state)
+      def consume(request, key, state)
         return unless key && state && !state.empty?
 
         if (cookies = @cookies)
@@ -279,15 +289,14 @@ module Udibo
 
           return [row, records.empty? ? "" : cookies.seal_pending(records).expose]
         end
-        @lock.synchronize do
-          records = @pending[key]
-          row = records&.delete(state)
-          return unless row
+        result = @pending.call(request).take(Secret.new(key), Secret.new(state))
+        return unless result
 
-          row["codeVerifier"] = row.fetch("codeVerifier").expose
-          @pending.delete(key) if records.empty?
-          [row, records.empty? ? "" : key]
-        end
+        pending, remaining = result
+        row = { "createdAt" => (pending.fetch(:created_at).to_r * 1000).to_i,
+                "codeVerifier" => pending.fetch(:code_verifier).expose,
+                "returnTo" => pending[:return_to], "maxAge" => pending[:max_age] }
+        [row, remaining ? key : ""]
       end
 
       def callback(request, params, key, old_id)
@@ -302,7 +311,7 @@ module Udibo
 
       def complete_callback(request, params, key, old_id)
         state = params["state"]
-        record, remaining = consume(key, state)
+        record, remaining = consume(request, key, state)
         return Error.upstream(code: "invalid_request") unless record && remaining
 
         begin
@@ -405,7 +414,8 @@ module Udibo
         key = OpenSSL::Digest::SHA256.hexdigest(JSON.generate([@issuer, @client_id, jti]))
         return invalid unless @replay.spend("logout:#{key}", expires_at: Time.at(claims.fetch("exp")))
 
-        @sessions.logout(sub: sub, sid: sid)
+        store = @sessions # : _LogoutStore
+        store.logout(sub: sub, sid: sid)
         HttpBoundary.json({})
       rescue StandardError
         invalid

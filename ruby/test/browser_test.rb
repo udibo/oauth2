@@ -148,3 +148,28 @@ class BrowserTest < Minitest::Test
                               clock: clock)
   end
 end
+
+class BrowserRequestsTest < Minitest::Test
+  OAuth = Udibo::OAuth2
+
+  def test_concurrent_callbacks
+    store = OAuth::MemoryBrowserRequests.new(limit: 2, browsers: 2)
+    state = OAuth::Secret.new("state")
+    record = { created_at: Time.at(0), code_verifier: OAuth::Secret.new("verifier") }
+    key = store.save(nil, state, record)
+    other = store.save(nil, OAuth::Secret.new("other"), record)
+
+    assert_nil store.take(other, state)
+    threads = Array.new(16) { Thread.new { store.take(key, state) } }
+
+    assert_equal 1, threads.filter_map(&:value).length
+    assert_nil store.take(key, state)
+  end
+
+  def test_storage_configuration
+    options = { origin: "https://app.example", issuer: "https://issuer.example", client_id: "web" }
+    assert_raises(ArgumentError) { OAuth::MemoryBrowserRequests.new(limit: 0) }
+    assert_raises(ArgumentError) { OAuth::Bff.new(**options, auth_request_storage: Object.new) }
+    assert_raises(ArgumentError) { OAuth::Bff.new(**options, session_store: Object.new, backchannel_logout: {}) }
+  end
+end

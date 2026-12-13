@@ -273,6 +273,10 @@ describe("createTestSession CreateTestSessionOptions", "Testing::BrowserSession#
 describe("createAuthenticatedTestSession CreateAuthenticatedTestSessionOptions", "Testing::BrowserSession#authenticate", "Issue through the test token store");
 describe("readTestSession", "Testing::BrowserSession#read", "Session fixture snapshot");
 describe("forceTokenExpiry", "Testing::BrowserSession#expire", "Age the access token in the browser session");
+describe("AuthRequestStorageFactory", "MemoryBrowserRequests#call", "Per-request factory for browser-bound pending sign-ins");
+describe("MemoryAuthRequestStorageFactory", "MemoryBrowserRequests.new", "Bounded per BFF and browser");
+describe("supportsBackchannelLogout", "Bff.supports_backchannel_logout?", "Check the session store before enabling logout");
+describe("HonoAuthorizeHandlerOptions ExpressAuthorizeHandlerOptions", "AuthorizationServer.new", "Login and consent callbacks on the mounted server");
 describe("HonoBffPaths", "Bff#paths", "Full local paths mounted directly by Rack");
 describe("DEFAULT_PROXY_FORWARD_HEADERS", "Bff::DEFAULT_PROXY_FORWARD_HEADERS", "Default inbound header allowlist");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");
