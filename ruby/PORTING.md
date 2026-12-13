@@ -5,9 +5,9 @@ Follow the [shared porting standard](../PORTING.md) and [tracking issue](https:/
 | Decision | Reason |
 | --- | --- |
 | Ruby 3.4+, synchronous duck types with RBS | Integrates with threaded Ruby servers. Cancellation outside StandardError propagates. |
-| Four gems with one VERSION and development lock | Identity, testing and Rails have different dependency needs. Their entry points are scaffolding until their milestones land. |
+| Four gems with one VERSION and development lock | Identity, testing and Rails have different dependency needs. |
 | The development Gemfile pins HTTP Error by commit | Reproducible installs while the registry package is unavailable. Replace the pin and gemspec constraint before release. |
-| Railties is currently a development dependency | The Rails integration is pending. Its transitive RDoc license needs review against the shared allowlist before shipping the adapter. |
+| Railties and Action Pack come from the host Rails application | The adapter loads the host framework and names the gems to install when absent. Pulling Railties into every consumer would install framework tooling, including RDoc, outside the shared runtime license allowlist. CI exercises both host configurations. |
 | Frozen Scope with Enumerable and string JSON | Iteration preserves insertion order. Equality and hashing use set membership. Parsing raises ArgumentError so the caller can distinguish corrupt storage from invalid requests. |
 | Secret holds a frozen copy in a closure | A reflective dump of instance variables sees a Proc. Marshal refuses it and YAML serialization raises. Compare fixed-size digests with OpenSSL and reject empty credentials. |
 | GrantType.parse is the only constructor | Named cases cannot be recreated as extensions. |
@@ -194,3 +194,12 @@ the reservation without spending the input. The contract fixture opens
 independent Ruby handles over one shared backend. A durable adapter can
 supply its own connection per block. These tests do not establish
 cross-process durability for the memory implementation.
+
+### Rails
+
+One route helper mounts any core request handler. The public origin is
+configured independently of inbound forwarding headers. The controller
+filter rewinds the Rack input and requires every role and permission from
+a trusted application resolver. The Railtie augments parameter filtering.
+Endpoint failures log a fixed event through Rails.logger. HTTP exceptions
+use the shared Action Controller renderer to preserve repeated fields.
