@@ -336,6 +336,88 @@ for(const type of ["RefreshLease","RefreshLockStore","BackchannelLogoutStore"]) 
 members.set("matchesLogout","LogoutCriteria.Matches");
 mapped.set("SessionStoreContractOptions","Testing.Contracts.SessionStoreFixture");
 members.set("runSessionStoreContractTests","Testing.Contracts.SessionStoreContracts.Cases");
+// OAuth2Exception carries the code as data. Check the exact static member for
+// each TypeScript exception so a newly added error needs an explicit mapping.
+for (const code of [
+  "AccessDenied", "AccountSelectionRequired", "AuthorizationPending", "ConsentRequired",
+  "ExpiredToken", "InsufficientPermissions", "InsufficientScope", "InteractionRequired",
+  "InvalidClient", "InvalidDpopProof", "InvalidGrant", "InvalidRequest", "InvalidScope",
+  "InvalidTarget", "InvalidToken", "LoginRequired", "RequestNotSupported",
+  "RequestUriNotSupported", "Server", "SlowDown", "TemporarilyUnavailable",
+  "UnauthorizedClient", "UnsupportedGrantType", "UnsupportedResponseType",
+  "UnsupportedTokenType", "UseDpopNonce",
+]) members.set(code + "Error", "ErrorCode." + (code === "Server" ? "ServerError" : code.replace("Dpop", "DPoP")));
+for (const [name, fixture] of Object.entries({
+  AuthorizationCodeService: "AuthorizationCodeFixture<TClient, TUser>",
+  ClientService: "ClientFixture<TClient, TUser>",
+  DeviceAuthorizationService: "DeviceFixture<TClient, TUser>",
+  DiscoveryCache: "DiscoveryCacheContracts",
+  IdentityUserStore: "IIdentityUserFixture<TUser>",
+  ListableSessionService: "IIdentitySessionFixture",
+  RevocableSessionService: "IIdentitySessionFixture",
+  TokenGenerator: "IssuanceFixture<TService, TClient, TUser>",
+  TokenPolicy: "IssuanceFixture<TService, TClient, TUser>",
+  TokenReader: "TokenReaderFixture<TClient, TUser>",
+  UserService: "UserFixture<TUser>",
+})) mapped.set(name + "ContractOptions", "Testing.Contracts." + fixture);
+for (const name of ["CodeExchangeBarriers", "DeviceCodeExchangeBarriers", "TokenRotationBarriers"])
+  mapped.set(name, "Testing.Contracts.ClaimBarrier");
+for (const name of ["AuthorizationCodeGrantServices", "ClientCredentialsGrantServices", "AuthorizationServerContext"])
+  mapped.set(name, "AuthorizationServices<TClient, TUser>");
+for (const name of ["AuthorizationCodeGrant", "ClientCredentialsGrant"])
+  mapped.set(name + "Options", name);
+mapped.set("DeviceAuthorizationOptions", "DeviceAuthorizationGrant");
+mapped.set("AuthorizationServerConstructor", "AuthorizationServerOptions<TClient, TUser>");
+mapped.set("ResourceServerConstructor", "ResourceServerOptions");
+mapped.set("SecretInput", "Secret");
+mapped.set("OAuth2ErrorClass", "OAuth2Exception");
+mapped.set("isLocalOAuth2Error", "OAuth2Exception");
+mapped.set("isUpstreamOAuth2Error", "UpstreamOAuth2Exception");
+mapped.set("isExternalAuthError", "Identity.ExternalAuthException");
+mapped.set("isIdentityError", "Identity.IdentityException");
+mapped.set("BackchannelLogoutSubject", "LogoutCriteria");
+members.set("parseScope", "Scope.Parse");
+members.set("isSecretPlaceholder", "Secret.Placeholder");
+for (const framework of ["Hono", "Express"]) {
+  mapped.set(framework + "AuthorizationServer", "AspNetCore.AuthorizationRouting");
+  mapped.set(framework + "AuthorizationServerConstructor", "AuthorizationServerOptions<TClient, TUser>");
+  mapped.set(framework + "ResourceServer", "AspNetCore.ResourceAuthentication");
+  mapped.set(framework + "ResourceServerConstructor", "ResourceServerOptions");
+  mapped.set(framework + "AuthorizeHandlerOptions", "AuthorizationServices<TClient, TUser>");
+  members.set(framework + "AuthenticateUserFn", "AuthorizationServices<TClient, TUser>.AuthenticateUserAsync");
+  members.set(framework + "HandleConsentFn", "AuthorizationServices<TClient, TUser>.HandleConsentAsync");
+  members.set(framework + "RoutesOptions", "AspNetCore.AuthorizationRouting.MapUdiboOAuth2AuthorizationServer");
+}
+members.set("HonoIdentityPaths", "Identity.IdentityRoutes<TUser>.Paths");
+mapped.set("EncryptedCookieSessionStoreOptions", "EncryptedCookieSessionStore");
+mapped.set("EncryptedCookieAuthRequestStorageOptions", "EncryptedCookieAuthRequestStorage");
+mapped.set("MemorySessionStoreOptions", "MemorySessionStore");
+mapped.set("supportsBackchannelLogout", "IBackchannelLogoutStore");
+members.set("sessionStoreMaxAgeMs", "IBoundedSessionStore.MaxAge");
+members.set("DEFAULT_PROXY_FORWARD_HEADERS", "BffProxyOptions.ForwardHeaders");
+members.set("DEFAULT_SESSION_MAX_AGE_MS", "BffOptions.SessionMaxAge");
+const platform = new Map([
+  ["isOAuth2Error", "Pattern match OAuth2Exception or UpstreamOAuth2Exception. Only the former may cross the local boundary."],
+  ["ExpressMiddleware", "Microsoft.AspNetCore.Http.RequestDelegate"],
+  ["ExpressNextFunction", "ASP.NET Core supplies the next RequestDelegate."],
+  ["ExpressRequestLike", "Microsoft.AspNetCore.Http.HttpRequest"],
+  ["ExpressResponseLike", "Microsoft.AspNetCore.Http.HttpResponse"],
+  ["HonoResourceServerVariables", "ASP.NET Core sets HttpContext.User to the authenticated ClaimsPrincipal."],
+  ["OAUTH2_CONTEXT_KEY", "ASP.NET Core uses HttpContext.User without a string key."],
+  ["Clock", "System.TimeProvider"],
+  ["systemClock", "System.TimeProvider.System"],
+  ["epochSeconds", "System.DateTimeOffset.ToUnixTimeSeconds()"],
+  ["base64urlEncode", "System.Buffers.Text.Base64Url.EncodeToString()"],
+  ["base64urlDecode", "System.Buffers.Text.Base64Url.DecodeFromChars()"],
+  ["toArrayBuffer", "JavaScript buffer conversion. .NET uses byte arrays and spans directly."],
+  ["OAuth2Types", "TypeScript type registry. .NET uses generic type parameters on services."],
+  ["IndexedDBRefreshTokenStorage", "IndexedDB is a browser API. Use IRefreshTokenStorage on the server."],
+  ["IndexedDBRefreshTokenStorageOptions", "Configuration for browser-only IndexedDB."],
+  ["SessionStorageAuthRequestStorage", "Browser sessionStorage belongs to the JavaScript client."],
+  ["SessionStorageAuthRequestStorageOptions", "Configuration for browser-only sessionStorage."],
+]);
+for (const name of platform.keys())
+  if (!symbols.some(symbol => symbol.name === name)) throw Error("Stale platform mapping for " + name);
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
@@ -352,7 +434,7 @@ const lines = ["# TypeScript to C# export map", "",
   "Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tracked in [#691](https://github.com/udibo/oauth2/issues/691).", "",
   "| Import | TypeScript | C# |", "| --- | --- | --- |"];
 for (const {specifier, name} of symbols) {
-  const target = mapped.get(name) ?? members.get(name) ?? (name === "runTenantContractTests" ? "TenantContract.RunAsync (source adapter in tools/tenant)" : name === "ScopeSyntaxError" ? "System.FormatException" :
+  const target = mapped.get(name) ?? members.get(name) ?? platform.get(name) ?? (name === "runTenantContractTests" ? "TenantContract.RunAsync (source adapter in tools/tenant)" : name === "ScopeSyntaxError" ? "System.FormatException" :
     specifier.includes("/react") ? "React UI stays in TypeScript" : "Pending");
   lines.push("| `" + specifier + "` | `" + name + "` | " + target + " |");
 }
