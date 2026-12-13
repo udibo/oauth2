@@ -50,7 +50,7 @@ internal sealed partial class ServerControl
             users.Register(new((string)row["id"]!, (string)row["username"]!, row["claims"]?.AsObject() ?? new()), (string)row["username"]!, new((string)row["password"]!));
         }
         var clients = new MemoryClientService<Client, User>(users);
-        bool machines = false, codesEnabled = false, refreshEnabled = false;
+        bool passwords = false, machines = false, codesEnabled = false, refreshEnabled = false;
         foreach (var node in seed["clients"]!.AsArray())
         {
             var row = node!.AsObject();
@@ -62,6 +62,7 @@ internal sealed partial class ServerControl
             codesEnabled |= grants.Contains(GrantType.AuthorizationCode);
             refreshEnabled |= grants.Contains(GrantType.RefreshToken);
             machines |= grants.Contains(GrantType.ClientCredentials);
+            passwords |= grants.Contains(GrantType.Password);
             clients.Register(new((string)row["id"]!, grants) { PostLogoutRedirectUris = row["post_logout_redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], IdTokenSignedResponseAlgorithm = (string?)row["id_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown ID token algorithm") }, RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
         }
         var clientService = new FaultClients(clients, Fault(faults["client_lookup"]));
@@ -89,6 +90,7 @@ internal sealed partial class ServerControl
             UserClaimsAsync = (user, scope, auth, _) => { profileFailure(); return Task.FromResult(Profile(user, scope, auth)); },
             AuthorizationCode = codesEnabled ? new() { RequirePkce = (bool?)options["require_pkce"] ?? true, AllowRefreshToken = refreshEnabled } : null,
             RefreshToken = refreshEnabled ? new() { ResourceIndicators = resources != null } : null,
+            Password = passwords ? new() { AllowRefreshToken = refreshEnabled } : null,
             ClientCredentials = machines ? new() : null,
             ScopesSupported = seed["scopes"] is JsonArray scopes ? Scope.Parse(string.Join(' ', scopes.Select(n => (string)n!))) : null,
             Services = new()
@@ -123,6 +125,7 @@ internal sealed partial class ServerControl
                 AcceptResourceAsync = resources == null ? null : (_, _, resource, _, _, _) => Task.FromResult(resource == null || resources.Contains(resource)),
                 CanIntrospectAsync = (_, _, _) => { policyFailure(); return Task.FromResult(true); },
                 IntrospectionClaimsAsync = (_, _) => { claimFailure(); return Task.FromResult(new JsonObject()); },
+                Users = users,
                 Clients = clientService,
                 Tokens = store,
                 Policy = policy,

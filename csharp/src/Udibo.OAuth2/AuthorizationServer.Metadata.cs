@@ -57,7 +57,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     {
         ArgumentNullException.ThrowIfNull(services);
         var issuer = services.Issuer ?? throw new OAuth2Exception(ErrorCode.ServerError);
-        services.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null, options.RequireOidc);
+        services.Validate(options);
         var urls = services.Endpoints;
         var doc = new JsonObject { ["issuer"] = issuer.OriginalString };
         void Add(ServerEndpoint endpoint, Uri? address) => doc[endpoint.MetadataField!] = services.Address(endpoint, address)!.OriginalString;
@@ -72,6 +72,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         if (code) grants.Add(GrantType.AuthorizationCode.ToString());
         if (options.RefreshToken != null) grants.Add(GrantType.RefreshToken.ToString());
         if (options.ClientCredentials != null) grants.Add(GrantType.ClientCredentials.ToString());
+        if (options.Password != null) grants.Add(GrantType.Password.ToString());
         doc["grant_types_supported"] = Values(grants);
         doc["token_endpoint_auth_methods_supported"] = Values(["client_secret_basic", "client_secret_post", "none"]);
         doc["response_types_supported"] = Values(code ? ["code"] : []);

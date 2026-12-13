@@ -11,7 +11,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(services);
         cancellationToken.ThrowIfCancellationRequested();
-        services.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null, options.RequireOidc);
+        services.Validate(options);
         return PrepareAsync(services, token, token.Nonce, false, cancellationToken);
     }
 

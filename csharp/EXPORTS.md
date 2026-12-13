@@ -159,9 +159,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrantOptions` | RefreshTokenGrant |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrantServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `TokenReuseEvent` | TokenReuseEvent<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `PasswordGrant` | Pending |
-| `@udibo/oauth2/server/authorization` | `PasswordGrantOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `PasswordGrantServices` | Pending |
+| `@udibo/oauth2/server/authorization` | `PasswordGrant` | PasswordGrant |
+| `@udibo/oauth2/server/authorization` | `PasswordGrantOptions` | PasswordGrant |
+| `@udibo/oauth2/server/authorization` | `PasswordGrantServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrant` | Pending |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantServices` | Pending |
