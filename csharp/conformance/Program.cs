@@ -125,13 +125,15 @@ internal sealed class ClientControl(HttpClient http) : IDisposable
                     ExtraParameters = body["extra"]?.AsObject().ToDictionary(x => x.Key, x => x.Value!.GetValue<string>(), StringComparer.Ordinal)
                 }, cancellationToken).ConfigureAwait(false);
                 return new() { ["url"] = login.Url.AbsoluteUri };
+            case "refresh":
             case "callback":
-                var result = await active.HandleAuthorizationCallbackAsync(new Uri(body["url"]!.GetValue<string>()), cancellationToken).ConfigureAwait(false);
-                var response = new JsonObject { ["access_token"] = result.Tokens.AccessToken.Expose(), ["token_type"] = result.Tokens.TokenType.ToString() };
+                var bundle = command == "refresh" ? await active.RefreshAsync(body["scope"] is { } requested ? Scope.Parse(requested.GetValue<string>()) : null, cancellationToken).ConfigureAwait(false) :
+                    (await active.HandleAuthorizationCallbackAsync(new Uri(body["url"]!.GetValue<string>()), cancellationToken).ConfigureAwait(false)).Tokens;
+                var response = new JsonObject { ["access_token"] = bundle.AccessToken.Expose(), ["token_type"] = bundle.TokenType.ToString() };
                 if (await refresh.GetAsync(cancellationToken).ConfigureAwait(false) is { } rotated) response["refresh_token"] = rotated.Expose();
-                if (result.Tokens.AccessTokenExpiresAt is { } expiry) response["expires_at"] = expiry.ToUnixTimeSeconds();
-                if (result.Tokens.Scope is { } granted) response["scope"] = granted.ToString();
-                if (result.Tokens.IdToken is { } id) response["id_token"] = id.Expose();
+                if (bundle.AccessTokenExpiresAt is { } expiry) response["expires_at"] = expiry.ToUnixTimeSeconds();
+                if (bundle.Scope is { } granted) response["scope"] = granted.ToString();
+                if (bundle.IdToken is { } id) response["id_token"] = id.Expose();
                 return response;
             default: throw new ArgumentException("Unknown client command.", nameof(command));
         }

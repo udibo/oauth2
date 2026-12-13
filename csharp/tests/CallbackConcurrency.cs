@@ -11,6 +11,7 @@ public sealed class CallbackConcurrency
     {
         internal readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Requests;
+        internal bool Refuse;
         internal string? Identity;
         internal string? Keys;
         internal string? Metadata;
@@ -19,6 +20,7 @@ public sealed class CallbackConcurrency
             if (request.Method == HttpMethod.Get) return new() { Content = new StringContent(request.RequestUri!.AbsolutePath == "/keys" ? Keys! : Metadata!) };
             Interlocked.Increment(ref Requests);
             await Ready.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (Refuse && Requests == 1) return new(System.Net.HttpStatusCode.BadRequest) { Content = new StringContent("""{"error":"invalid_grant"}""") };
             var body = new JsonObject { ["access_token"] = "at", ["refresh_token"] = "rt", ["token_type"] = "Bearer" };
             if (Identity != null) body["id_token"] = Identity;
             return new() { Content = new StringContent(body.ToJsonString()) };
@@ -169,5 +171,72 @@ public sealed class CallbackConcurrency
         await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => first);
         Assert.Same(second.Tokens, await storage.GetAsync(ct));
         Assert.Equal(1, handler.Requests);
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvalidCallbackCannotForkRefreshAsync(bool refused)
+    {
+        using var handler = new Provider { Refuse = refused };
+        using var http = new HttpClient(handler, false);
+        var storage = new MemoryTokenStorage();
+        var refresh = new MemoryRefreshTokenStorage();
+        var ct = TestContext.Current.CancellationToken;
+        await refresh.SetAsync(new("old"), ct);
+        await storage.SetAsync(new(new("access"), TokenScheme.Bearer), ct);
+        var client = Create(http, storage, refresh);
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var first = client.RefreshAsync(cancellationToken: cancelled.Token);
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.HandleAuthorizationCallbackAsync(new(Callback, "?code=c&state=missing"), ct));
+        var second = client.RefreshAsync(cancellationToken: ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.RefreshAsync(Scope.Parse("a"), ct));
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        handler.Ready.SetResult();
+        if (refused)
+        {
+            await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => second);
+            Assert.Null(await storage.GetAsync(ct));
+            Assert.True(await refresh.GetAsync(ct) is null);
+        }
+        else Assert.Equal("at", (await second.ConfigureAwait(true)).AccessToken.Expose());
+        Assert.Equal(1, handler.Requests);
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReplacementDuringInvalidGrantAsync(bool sameSubject)
+    {
+        using var handler = new Provider { Refuse = true };
+        using var http = new HttpClient(handler, false);
+        var storage = new MemoryTokenStorage();
+        var refresh = new MemoryRefreshTokenStorage();
+        var ct = TestContext.Current.CancellationToken;
+        static TokenBundle Stored(string subject)
+        {
+            var claims = new JsonObject { ["iss"] = "https://issuer.example", ["sub"] = subject };
+            var payload = System.Buffers.Text.Base64Url.EncodeToString(System.Text.Encoding.UTF8.GetBytes(claims.ToJsonString()));
+            return new(new("previous"), TokenScheme.Bearer) { IdToken = new("header." + payload + ".signature") };
+        }
+        await storage.SetAsync(Stored("alice"), ct);
+        await refresh.SetAsync(new("previous"), ct);
+        var client = Create(http, storage, refresh);
+        var rotation = client.RefreshAsync(cancellationToken: ct);
+        Assert.Equal(1, handler.Requests);
+        var newer = Stored(sameSubject ? "alice" : "other");
+        await storage.SetAsync(newer, ct);
+        await refresh.SetAsync(new("replacement"), ct);
+        handler.Ready.SetResult();
+        if (sameSubject)
+        {
+            Assert.Equal("at", (await rotation.ConfigureAwait(true)).AccessToken.Expose());
+            Assert.Equal(2, handler.Requests);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => rotation);
+            Assert.Equal(1, handler.Requests);
+            Assert.Same(newer, await storage.GetAsync(ct));
+        }
     }
 }

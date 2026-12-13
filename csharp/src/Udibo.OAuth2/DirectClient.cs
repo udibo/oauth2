@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Udibo.OAuth2;
 
-/// <summary>One relying party and one user session. Never share a session between users.</summary>
+/// <summary>One relying party and one user session. Never share a session between users. Give each token and refresh store pair a single active DirectClient writer.</summary>
 public sealed class DirectClientOptions
 {
     /// <summary>Issuer used for discovery and exact ID token verification.</summary>
