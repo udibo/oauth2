@@ -76,7 +76,7 @@ public sealed record OAuth2ProviderOptions
 internal static class ProviderHttp
 {
     internal static HttpClient PublicClient { get; } = new(PublicNetwork.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan };
-    private const int Limit = 64 * 1024;
+    private const int Limit = IdentityDefaults.ExternalProviderResponseBytes;
     internal static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
     internal static bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var flag) && flag;
     internal static ExternalAuthException Refused(string id) => new(id, ExternalAuthErrorCode.ProviderError);
@@ -86,7 +86,7 @@ internal static class ProviderHttp
     }
     internal static async Task<JsonNode> ReadAsync(HttpClient http, TimeProvider clock, string id, HttpRequestMessage request, CancellationToken ct, bool optional = false)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10), clock);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(IdentityDefaults.ExternalProviderTimeoutMs), clock);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         var target = request.RequestUri;
         try

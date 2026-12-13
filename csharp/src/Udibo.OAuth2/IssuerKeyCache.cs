@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 // One instance per validated JWKS URI and transport policy.
-internal sealed class IssuerKeyCache(EndpointHttp http, Uri endpoint, TimeProvider clock)
+internal sealed class IssuerKeyCache(EndpointHttp http, Uri endpoint, TimeProvider clock, int ttlMs = 3600000, int refetchIntervalMs = 30000)
 {
     private readonly Lock gate = new();
     private JsonElement cached;
@@ -18,8 +18,8 @@ internal sealed class IssuerKeyCache(EndpointHttp http, Uri endpoint, TimeProvid
         TaskCompletionSource<JsonElement> completion;
         lock (gate)
         {
-            bool recent = attempted is { } last && now - last < TimeSpan.FromSeconds(30);
-            if (cached.ValueKind == JsonValueKind.Array && now - fetched < TimeSpan.FromHours(1))
+            bool recent = attempted is { } last && now - last < TimeSpan.FromMilliseconds(refetchIntervalMs);
+            if (cached.ValueKind == JsonValueKind.Array && now - fetched < TimeSpan.FromMilliseconds(ttlMs))
             {
                 if (!header.TryGetProperty("kid", out _) || cached.EnumerateArray().Any(key => IdTokenValidation.Candidate(key, header)) || pending == null && recent)
                     return Task.FromResult(cached);

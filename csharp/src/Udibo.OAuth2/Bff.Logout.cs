@@ -51,7 +51,7 @@ public sealed partial class Bff
         var result = Redirect(new(), destination);
         if (request.Method == HttpMethod.Post) result.StatusCode = HttpStatusCode.SeeOther;
         BffCookies.Write(result, cookieName, options.Cookie, null, null);
-        BffCookies.Write(result, loginName, loginCookie, null, null);
+        BffCookies.Write(result, loginName, LoginCookie, null, null);
         return result;
     }
 
