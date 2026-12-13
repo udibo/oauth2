@@ -68,3 +68,11 @@ of the runtime used in CI. A milestone closes only after its checks run.
   its own connection in a child process before waiting for the parent's
   start signal. Schema installation is explicit. The MySQL adapter verifies
   InnoDB because a nontransactional table cannot enforce exclusive claims.
+- Rules 5, 6 and 10. ClientInterface exposes one immutable registration so an
+  application can use ClientRegistration directly or provide its own client.
+  Snapshot PHP array elements individually to sever references to the caller.
+  Policies return ScopeDecision::Accept, ScopeDecision::Reject or a concrete
+  Scope. A concrete empty scope remains distinct from accepting an absent one.
+- Rules 14 and 24. OpaqueTokenGenerator takes an instance of CryptoSafeEngine.
+  Application code can replace TokenGeneratorInterface without making a
+  predictable random engine a valid production setting.
