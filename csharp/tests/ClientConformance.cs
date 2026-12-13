@@ -11,9 +11,10 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ClientConformance
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RunSharedSuitesAsync(bool server)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RunSharedSuitesAsync(bool server, bool adapter)
     {
         var ct = TestContext.Current.CancellationToken;
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -23,9 +24,11 @@ public sealed class ClientConformance
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false };
         using var http = new HttpClient(handler, false) { Timeout = Timeout.InfiniteTimeSpan };
         using var control = new ClientControl(http);
+        var serverControl = new ServerControl();
+        if (adapter) ServerControl.RegisterAdapter(builder.Services);
         var app = builder.Build();
         await using var lifetime = app.ConfigureAwait(true);
-        if (server) new ServerControl().Map(app);
+        if (server) serverControl.Map(app, adapter);
         else app.MapPost("/__conformance/clock", control.HandleAsync);
         app.MapPost("/__conformance/client/{command}", control.HandleAsync);
         await app.StartAsync(ct);

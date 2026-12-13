@@ -1,3 +1,4 @@
+using Udibo.OAuth2.AspNetCore;
 using System.Text.Json;
 using System.Net;
 using System.Text.Json.Nodes;
@@ -145,22 +146,49 @@ internal sealed partial class ServerControl
         return profile;
     }
 
-    internal void Map(WebApplication app)
+    private sealed class PerRequest
+    {
+        public AuthorizationServer<Client, User>? Server { get; set; }
+    }
+
+    internal static void RegisterAdapter(IServiceCollection services)
+    {
+        services.AddScoped<PerRequest>();
+        services.AddScoped(sp => sp.GetRequiredService<PerRequest>().Server ?? throw new InvalidOperationException("Reset first."));
+    }
+
+    internal void Map(WebApplication app, bool adapter = false)
     {
         app.Lifetime.ApplicationStarted.Register(() => origin = new Uri(app.Urls.Single()));
         app.MapGet("/__resource/bearer-only", EndpointAsync);
         app.MapPost("/__conformance/login", ControlAsync);
-        app.MapMethods("/end_session", ["GET", "POST"], EndpointAsync);
-        app.MapGet("/.well-known/oauth-authorization-server", EndpointAsync);
-        app.MapGet("/.well-known/openid-configuration", EndpointAsync);
-        app.MapGet("/jwks", EndpointAsync);
-        app.MapMethods("/userinfo", ["GET", "POST"], EndpointAsync);
-        app.MapMethods("/authorize", ["GET", "POST"], EndpointAsync);
         app.MapPost("/__conformance/reset", ControlAsync);
         app.MapPost("/__conformance/clock", ControlAsync);
-        app.MapPost("/revoke", EndpointAsync);
-        app.MapPost("/introspect", EndpointAsync);
-        app.Map("/token", EndpointAsync);
+        if (adapter)
+        {
+            app.Use(async (HttpContext context, RequestDelegate next) =>
+            {
+                if (ServerEndpoint.All.Any(endpoint => context.Request.Path == endpoint.Path))
+                {
+                    if (current is not { } state) { context.Response.StatusCode = 503; return; }
+                    context.RequestServices.GetRequiredService<PerRequest>().Server = state.Server;
+                }
+                await next(context).ConfigureAwait(false);
+            });
+            app.MapUdiboOAuth2AuthorizationServer<Client, User>();
+        }
+        else
+        {
+            app.MapMethods("/end_session", ["GET", "POST"], EndpointAsync);
+            app.MapGet("/.well-known/oauth-authorization-server", EndpointAsync);
+            app.MapGet("/.well-known/openid-configuration", EndpointAsync);
+            app.MapGet("/jwks", EndpointAsync);
+            app.MapMethods("/userinfo", ["GET", "POST"], EndpointAsync);
+            app.MapMethods("/authorize", ["GET", "POST"], EndpointAsync);
+            app.MapPost("/revoke", EndpointAsync);
+            app.MapPost("/introspect", EndpointAsync);
+            app.Map("/token", EndpointAsync);
+        }
         app.MapGet("/__resource", EndpointAsync);
     }
 
