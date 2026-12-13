@@ -33,6 +33,7 @@ module Udibo::OAuth2::Testing
       def claims: (untyped, Udibo::OAuth2::Scope?) -> Hash[String,untyped]
       def cookie: (String, String, Integer) -> [String,String]
       def handle: (Udibo::OAuth2::Request) -> Udibo::OAuth2::Response
+      def logout_page: (Udibo::OAuth2::Request, Udibo::OAuth2::Response) -> Udibo::OAuth2::Response
       def authorization_error: (Udibo::OAuth2::Response) -> Udibo::OAuth2::Response
       def authorize_post: (Udibo::OAuth2::Request, Hash[String,untyped]) -> Udibo::OAuth2::Response
       def sign_in: (Udibo::OAuth2::Request, String?) -> Udibo::OAuth2::session_row?
