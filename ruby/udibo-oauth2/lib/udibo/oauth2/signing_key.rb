@@ -7,6 +7,9 @@ module Udibo
   module OAuth2
     # A validated signing key. Exporting the private JWK requires explicit access.
     class SigningKey
+      # Issuer signing algorithms. ML-DSA availability depends on the OpenSSL build.
+      ALGORITHMS = %w[ES256 RS256 ML-DSA-44 ML-DSA-65 ML-DSA-87].freeze
+
       # Public verification material, safe to include in a JWKS.
       # @example
       #   Udibo::OAuth2::SigningKey.generate.public_jwk
@@ -46,6 +49,8 @@ module Udibo
         raise ArgumentError, "expected JWK" unless jwk.is_a?(Hash)
 
         algorithm = jwk.fetch("alg") { jwk["kty"] == "RSA" ? "RS256" : "ES256" }
+        raise ArgumentError, "unsupported signing algorithm" unless ALGORITHMS.include?(algorithm)
+
         JwsKey.new(jwk, algorithm, signing: true)
         kid = jwk.fetch("kid") { Crypto.thumbprint(jwk) }
         raise ArgumentError, "invalid key ID" unless kid.is_a?(String)

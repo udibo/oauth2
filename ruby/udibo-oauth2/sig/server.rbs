@@ -83,14 +83,14 @@ module Udibo::OAuth2
     @realm: String
     @grants: Array[String]
     @scopes: Scope?
-    @keys: Array[SigningKey]
+    @keys: _SigningKeyProvider?
     @resource: ResourceServer
     @resources: Array[String]?
     @policy: _TokenPolicy
     @generator: _TokenGenerator
     @dpop: DpopVerifier?
     @pkce: bool
-    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?login: (^(_RegisteredClient, parameters) -> parameters?)?, ?logout: (^() -> void)?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: _TokenGenerator, ?signing_keys: Array[SigningKey], ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: (^(_RegisteredClient, Token) -> bool)?, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
+    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?login: (^(_RegisteredClient, parameters) -> parameters?)?, ?logout: (^() -> void)?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: _TokenGenerator, ?signing_keys: Array[SigningKey] | _SigningKeyProvider, ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: (^(_RegisteredClient, Token) -> bool)?, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
     def call: (Request) -> Response
     private
     def reject!: (String, ?StandardError?) -> bot

@@ -143,14 +143,14 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `GenerateSigningKeyOptions` | `Udibo::OAuth2::SigningKey.generate` (algorithm keyword) |
 | `@udibo/oauth2/server/authorization` | `generateSigningKey` | `Udibo::OAuth2::SigningKey.generate` |
 | `@udibo/oauth2/server/authorization` | `importSigningKeyJwk` | `Udibo::OAuth2::SigningKey.new` |
-| `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProvider` | Pending |
-| `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProviderOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `SIGNING_ALGORITHMS` | Pending |
+| `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProvider` | `Udibo::OAuth2::RotatingSigningKeyProvider` (Current and previous keys) |
+| `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProviderOptions` | `Udibo::OAuth2::RotatingSigningKeyProvider.new` (Keywords) |
+| `@udibo/oauth2/server/authorization` | `SIGNING_ALGORITHMS` | `Udibo::OAuth2::SigningKey::ALGORITHMS` (Issuer algorithms) |
 | `@udibo/oauth2/server/authorization` | `SigningAlgorithm` | `Udibo::OAuth2::SigningKey.generate` (algorithm keyword) |
 | `@udibo/oauth2/server/authorization` | `SigningKey` | `Udibo::OAuth2::SigningKey` |
-| `@udibo/oauth2/server/authorization` | `SigningKeyProvider` | Pending |
+| `@udibo/oauth2/server/authorization` | `SigningKeyProvider` | `Udibo::OAuth2::StaticSigningKeyProvider` (Signing key provider protocol) |
 | `@udibo/oauth2/server/authorization` | `signJwt` | `Udibo::OAuth2::Jwt.sign` |
-| `@udibo/oauth2/server/authorization` | `StaticSigningKeyProvider` | Pending |
+| `@udibo/oauth2/server/authorization` | `StaticSigningKeyProvider` | `Udibo::OAuth2::StaticSigningKeyProvider` (Signing key provider protocol) |
 | `@udibo/oauth2/server/authorization` | `JwtAccessTokenClient` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenSize` | Pending |
 | `@udibo/oauth2/server/authorization` | `verifyJwt` | `Udibo::OAuth2::Jwt.verify` |

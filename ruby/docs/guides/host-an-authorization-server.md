@@ -44,3 +44,28 @@ The [Rails example](../../examples/app-with-own-auth/README.md) demonstrates
 a one-client approval form. Before deployment replace memory state with
 durable services, [run the contracts](testing.md) and review the
 [extension points](../extension-points.md).
+
+## Rotate signing keys
+
+Pass a key provider as `signing_keys:` to the server. Load the wrapped
+private JSON produced by `udibo-oauth2 rotate` with
+`RotatingSigningKeyProvider.load`. For an application that loads keys
+individually, build the provider directly.
+
+```ruby
+require "udibo/oauth2"
+
+old = Udibo::OAuth2::SigningKey.generate
+current = Udibo::OAuth2::SigningKey.generate
+provider = Udibo::OAuth2::RotatingSigningKeyProvider.new(
+  current: [current], previous: [old]
+)
+raise unless provider.signing_key.equal?(current)
+raise unless provider.public_jwks.fetch("keys").size == 2
+```
+
+Only current keys can sign. Publish the new public key before switching
+signers so caches can refresh. Keep the retired public key available for
+the full token lifetime plus clock skew after the last signer switches.
+The first current key is the default. Assign one current key per algorithm
+and a distinct key ID to each key.

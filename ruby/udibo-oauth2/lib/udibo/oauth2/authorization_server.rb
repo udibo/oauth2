@@ -38,7 +38,12 @@ module Udibo
         @scopes = scopes
         @policy = policy || TokenPolicy.new(clock: clock)
         @generator = generator
-        @keys = signing_keys.dup.freeze
+        @keys = case signing_keys
+                when Array
+                  StaticSigningKeyProvider.new(signing_keys) unless signing_keys.empty?
+                else
+                  signing_keys
+                end
         @claims = claims
         @dpop = dpop
         @resources = resource_indicators&.map { |item| item.dup.freeze }&.freeze
@@ -105,11 +110,11 @@ module Udibo
         methods = endpoint.fetch("methods")
         return Response.new(status: 405, headers: [["allow", methods.join(", ")]]) unless methods.include?(request.method)
 
-        reject!("not_found") if @keys.empty? && %w[oidcMetadata userinfo jwks endSession].include?(name)
+        reject!("not_found") unless @keys || !%w[oidcMetadata userinfo jwks endSession].include?(name)
         case name
         when "metadata", "oidcMetadata" then HttpBoundary.json(metadata, cache: DEFAULTS.fetch("discovery_cache_control"),
                                                                          pragma: false)
-        when "jwks" then HttpBoundary.json({ "keys" => @keys.map(&:public_jwk) },
+        when "jwks" then HttpBoundary.json(@keys&.public_jwks || raise(Error.new(code: "not_found")),
                                            cache: DEFAULTS.fetch("jwks_cache_control"))
         when "userinfo"
           @resource.protect(request, required_scope: Scope.new(["openid"])) do |token|
@@ -150,7 +155,7 @@ module Udibo
         code = @grants.include?("authorization_code")
         flags = { "claims_supported" => @claims_supported, "acr_values" => @acr_values&.any?,
                   "device_authorization" => @devices, "dpop" => @dpop, "scopes_supported" => @scopes,
-                  "signing_keys" => !@keys.empty?, "end_session" => @logout,
+                  "signing_keys" => @keys, "end_session" => @logout,
                   "authorization_code_grant" => code, "challenge_methods" => code }
         # @type var responses: Array[String]
         responses = []
@@ -159,7 +164,7 @@ module Udibo
                    "issuer" => @issuer, "grant_types_supported" => @grants, "scopes_supported" => @scopes&.to_a,
                    "response_types_supported" => responses, "code_challenge_methods_supported" => ["S256"],
                    "prompt_values_supported" => %w[none login consent],
-                   "id_token_signing_alg_values_supported" => @keys.map { |k| k.public_jwk.fetch("alg") }.uniq }
+                   "id_token_signing_alg_values_supported" => @keys&.signing_algorithms || [] }
         ENDPOINTS.each_value do |entry|
           field = entry["metadata_field"]
           values[field] = @issuer.delete_suffix("/") + entry.fetch("path") if field
@@ -319,9 +324,7 @@ module Udibo
         end
         context = source&.authentication_context
         if client.access_token_format == "jwt"
-          key = @keys.find do |item|
-            !client.access_token_signed_response_alg || item.public_jwk["alg"] == client.access_token_signed_response_alg
-          end
+          key = @keys&.signing_key(client.access_token_signed_response_alg)
           reject!("server_error") unless key && expiry
           payload = { "iss" => @issuer, "sub" => data[:user]&.id || client.id, "client_id" => client.id,
                       "aud" => resource || client.audience || @issuer, "iat" => @clock.now.to_i, "exp" => expiry.to_i,
@@ -368,7 +371,7 @@ module Udibo
           # @type var registered: untyped
           registered = token.client
           alg = registered.id_token_signed_response_alg
-          key = @keys.find { |entry| !alg || entry.public_jwk["alg"] == alg }
+          key = @keys&.signing_key(alg)
           reject!("server_error") unless key
           now = @clock.now.to_i
           claims = user_claims(token).merge(token.authentication_context || {}).merge(

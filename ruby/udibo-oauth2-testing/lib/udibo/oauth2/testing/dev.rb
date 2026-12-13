@@ -157,15 +157,12 @@ module Udibo
 
           def signing_keys(keys, config)
             if keys
-              rows = keys.is_a?(Array) ? keys : [keys]
-              raise ArgumentError if rows.empty?
-
-              rows.map { |key| SigningKey.new(Secret.new(JSON.generate(key))) }
+              RotatingSigningKeyProvider.load(Secret.new(JSON.generate(keys)))
             else
               algorithms = config.fetch("signingAlgorithms", ["ES256"])
               raise ArgumentError if algorithms.empty?
 
-              algorithms.map { |alg| SigningKey.generate(algorithm: alg) }
+              StaticSigningKeyProvider.new(algorithms.map { |alg| SigningKey.generate(algorithm: alg) })
             end
           end
 
@@ -188,7 +185,7 @@ module Udibo
             raise ArgumentError unless (grants - %w[authorization_code refresh_token client_credentials]).empty?
 
             alg = row["idTokenSignedResponseAlg"]
-            raise ArgumentError if alg && @keys.none? { |key| key.public_jwk["alg"] == alg }
+            raise ArgumentError if alg && !@keys.signing_algorithms.include?(alg)
 
             secret = row["secret"] && Secret.new(row["secret"])
             client = Client.new(row.fetch("id"), grants, secret ? "client_secret_basic" : "none",
