@@ -72,8 +72,8 @@ module Udibo
         refresh_storage
         redirect = @redirect || raise(ArgumentError, "redirect URI required")
         target = endpoint(url_for("authorization"))
-        state = Secret.new(SecureRandom.urlsafe_base64(32))
-        verifier = Secret.new(SecureRandom.urlsafe_base64(32))
+        state = Crypto.generate_state
+        verifier = Crypto.generate_code_verifier
         parameters = { "response_type" => "code", "client_id" => @id, "redirect_uri" => redirect,
                        "state" => state.expose, "code_challenge_method" => "S256",
                        "code_challenge" => Crypto.challenge(verifier) }

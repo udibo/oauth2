@@ -150,15 +150,15 @@ module Udibo
 
       def seal_pending(records)
         records.shift while records.length > 3
-        @pending.seal(JSON.generate(records)).expose
+        @pending.seal_json(records).expose
       end
 
       def seal_session(data)
         record = { "issuedAt" => milliseconds, "data" => data }
-        value = @sessions.seal(JSON.generate(record)).expose
+        value = @sessions.seal_json(record).expose
         if value.length > 3800
           data.fetch("tokens").delete("idToken")
-          value = @sessions.seal(JSON.generate(record)).expose
+          value = @sessions.seal_json(record).expose
         end
         raise ArgumentError, "cookie too large" if value.length > 3800
 
@@ -188,11 +188,9 @@ module Udibo
       def decode(sealer, value)
         return unless value && !value.empty?
 
-        plain = sealer.open(Secret.new(value))
-        return unless plain
-
-        JSON.parse(plain.force_encoding("UTF-8"), object_class: UniqueMembers, allow_duplicate_key: false)
-      rescue JSON::ParserError, ArgumentError
+        data = sealer.open_json(Secret.new(value))
+        data if data.is_a?(Hash)
+      rescue ArgumentError
         nil
       end
     end

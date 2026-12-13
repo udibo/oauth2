@@ -161,6 +161,22 @@ describe("isSecretPlaceholder", "Secret.placeholder?", "Reserved value predicate
 describe("BasicAuth tryParseBasicAuth", "Basic.parse", "Pair or nil");
 describe("base64urlEncode", "Crypto.base64url", "Binary string input");
 describe("base64urlDecode", "Crypto.decode", "Binary string output");
+describe("timingSafeEqualString", "Crypto.secure_equal?", "Digest comparison");
+describe("randomToken", "Crypto.random_token", "Wrapped credential");
+describe("sha256Hash", "Crypto.sha256", "Hex digest");
+describe("deriveSealKey", "Sealer.new", "Purpose-specific key");
+describe("seal", "Sealer#seal", "Authenticated bytes");
+describe("unseal", "Sealer#open", "Authenticated bytes");
+describe("sealJson", "Sealer#seal_json", "Authenticated JSON");
+describe("unsealJson", "Sealer#open_json", "Authenticated JSON");
+for (const constant of ["CODE_VERIFIER_PATTERN", "CODE_VERIFIER_MIN_LENGTH", "CODE_VERIFIER_MAX_LENGTH"]) {
+  describe(constant, "Crypto::" + constant, "PKCE syntax");
+}
+describe("generateState", "Crypto.generate_state", "Random UUID");
+describe("generateCodeVerifier", "Crypto.generate_code_verifier", "Wrapped verifier");
+describe("validateCodeChallenge", "Crypto.valid_challenge?", "Syntax check");
+describe("verifyCodeChallenge", "Crypto.verify_challenge?", "S256");
+describe("getChallengeMethod challengeMethods ChallengeMethod ChallengeMethods", "Crypto.challenge_method", "String-keyed callable lookup");
 describe("generateCodeChallenge", "Crypto.challenge", "S256");
 describe("systemClock", "Clock.new", "Default clock");
 describe("epochSeconds", "Clock#now", "Use Time#to_i");
