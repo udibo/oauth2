@@ -8,6 +8,8 @@ public sealed class MemoryUserService<TUser> : IUserService<TUser> where TUser :
     private readonly Dictionary<string, Entry> users = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Entry> names = new(StringComparer.Ordinal);
 
+    internal TUser? First { get { lock (gate) return users.Values.FirstOrDefault()?.User; } }
+
     /// <summary>Adds or replaces a test account, removing its previous username atomically.</summary>
     public void Register(TUser user, string username, Secret password)
     {

@@ -104,7 +104,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | ServerEndpoint |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServer` | AuthorizationServer<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Pending |
+| `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Testing.LocalHttpMessageHandler |
 | `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | AuthenticatedClient<TClient> |
 | `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | ClientCredentials.AuthenticateAsync |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | ClientAuthenticationMethod |
@@ -731,12 +731,12 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing` | `MemoryUserService` | Testing.MemoryUserService<TUser> |
 | `@udibo/oauth2/testing` | `MemoryUserServiceOptions` | Pending |
 | `@udibo/oauth2/testing` | `MemoryUserShape` | Pending |
-| `@udibo/oauth2/testing` | `createMemoryAuthorizationServer` | Pending |
-| `@udibo/oauth2/testing` | `CreateMemoryAuthorizationServerOptions` | Pending |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerClientSeed` | Pending |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerGrants` | Pending |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerHarness` | Pending |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerUserSeed` | Pending |
+| `@udibo/oauth2/testing` | `createMemoryAuthorizationServer` | Testing.MemoryAuthorizationServer<TClient, TUser> |
+| `@udibo/oauth2/testing` | `CreateMemoryAuthorizationServerOptions` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerClientSeed` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerGrants` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerHarness` | Testing.MemoryAuthorizationServer<TClient, TUser> |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerUserSeed` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
 | `@udibo/oauth2/testing` | `createFakeTenant` | Pending |
 | `@udibo/oauth2/testing` | `FakeTenant` | Pending |
 | `@udibo/oauth2/testing` | `FakeTenantClient` | Pending |

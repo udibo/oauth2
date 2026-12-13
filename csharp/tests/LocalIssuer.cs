@@ -1,0 +1,57 @@
+using System.Net;
+using Udibo.OAuth2.Testing;
+using Xunit;
+
+namespace Udibo.OAuth2.Tests;
+
+public sealed class LocalIssuer
+{
+    private sealed record Client(string Id) : IClient
+    {
+        public IReadOnlySet<GrantType> Grants { get; } = new HashSet<GrantType> { GrantType.AuthorizationCode, GrantType.RefreshToken };
+        public IReadOnlyList<string> RedirectUris { get; } = ["https://app.example/callback"];
+    }
+    private sealed record User(string Id) : IUser;
+    [Fact]
+    public async Task InProcessClientAndBrowserAreSeparate()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new MemoryAuthorizationServer<Client, User>(new()
+        {
+            Clients = [(new("app"), null, null)],
+            Users = [(new("u"), "user", new("pw"))]
+        });
+        using var http = issuer.CreateHttpClient();
+        var tokens = new MemoryTokenStorage();
+        var refresh = new MemoryRefreshTokenStorage();
+        var client = new DirectClient(new()
+        {
+            ClientId = "app",
+            Issuer = issuer.Issuer,
+            RedirectUri = new("https://app.example/callback"),
+            TrustedHttpClient = http,
+            TokenStorage = tokens,
+            RefreshTokenStorage = refresh
+        });
+        var login = await client.LoginAsync(cancellationToken: ct);
+        Assert.Equal("/oauth2/authorize", login.Url.AbsolutePath);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => http.GetAsync(login.Url, ct));
+        using var approval = await issuer.AuthorizeAsync(login.Url, cancellationToken: ct);
+        var result = await client.HandleAuthorizationCallbackAsync(approval.Headers.Location!, ct);
+        Assert.Same(result.Tokens, await tokens.GetAsync(ct));
+        await client.RefreshAsync(cancellationToken: ct);
+        await client.LogoutAsync(cancellationToken: ct);
+        Assert.Null(await tokens.GetAsync(ct));
+        using var missing = await http.GetAsync(new Uri("/unknown", UriKind.Relative), ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        await Assert.ThrowsAsync<HttpRequestException>(() => http.GetAsync(new Uri("https://localhost/oauth2/token"), ct));
+        using var foreign = new HttpRequestMessage(HttpMethod.Get, "https://foreign.example/oauth2/authorize");
+        await Assert.ThrowsAsync<HttpRequestException>(() => issuer.HandleAsync(foreign, ct));
+        var empty = new MemoryAuthorizationServer<Client, User>(new() { DeviceCode = false });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => empty.AuthorizeAsync(login.Url, cancellationToken: ct));
+        empty.Users.Register(new("u"), "user", new("pw"));
+        using var refused = await empty.AuthorizeAsync(login.Url, cancellationToken: ct);
+        Assert.Null(refused.Headers.Location);
+        Assert.Throws<ArgumentException>(() => new MemoryAuthorizationServer<Client, User>(new() { Endpoints = new() { Token = new("https://foreign.example/token") } }));
+    }
+}

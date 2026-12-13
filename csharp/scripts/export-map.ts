@@ -10,6 +10,9 @@ const members = new Map([
   ["generateCodeVerifier", "Pkce.GenerateVerifier"], ["verifyCodeChallenge", "Pkce.Verify"],
   ["validateCodeVerifier", "Pkce.IsValidVerifier"],
 ]);
+mapped.set("localAuthServerFetch", "Testing.LocalHttpMessageHandler");
+for (const name of ["createMemoryAuthorizationServer", "MemoryAuthorizationServerHarness"]) mapped.set(name, "Testing.MemoryAuthorizationServer<TClient, TUser>");
+for (const name of ["CreateMemoryAuthorizationServerOptions", "MemoryAuthorizationServerClientSeed", "MemoryAuthorizationServerUserSeed", "MemoryAuthorizationServerGrants"]) mapped.set(name, "Testing.MemoryAuthorizationServerOptions<TClient, TUser>");
 mapped.set("Secret", "Secret");
 mapped.set("OAuth2Error", "OAuth2Exception");
 mapped.set("OAuth2ErrorCode", "ErrorCode");
