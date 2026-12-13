@@ -30,7 +30,7 @@ try {
   const ops = loadOps();
   const files = loadIdentityScenarioFiles();
   let count = 0;
-  for (const area of ["lockout", "service", "canonical", "floor", "defaults", "rate_limit", "mail"]) {
+  for (const area of ["lockout", "service", "canonical", "floor", "defaults", "rate_limit", "mail", "signin_code", "signin_link"]) {
     const suite = files.find(file => file.area === "identity." + area);
     if (!suite) throw Error("Missing identity suite " + area);
     for (const scenario of suite.scenarios) {
@@ -42,7 +42,7 @@ try {
       }
     }
   }
-  if (count < 109) throw Error("Identity scenario coverage decreased");
+  if (count < 133) throw Error("Identity scenario coverage decreased");
   console.error(count + " identity scenarios passed");
 } finally {
   if (!target) {

@@ -70,4 +70,9 @@ final class Text
         return preg_replace("/$valid(*SKIP)(*F)|$four$tail?|$three|[\x80-\xff]/", "\u{fffd}", $bytes)
             ?? throw new \RuntimeException('Could not decode form bytes');
     }
+    /** @internal Remove protocol whitespace from an entered code. */
+    public static function withoutWhitespace(#[\SensitiveParameter] string $code): string
+    {
+        return preg_replace('/[' . self::SPACE . ']/u', '', $code) ?? '';
+    }
 }

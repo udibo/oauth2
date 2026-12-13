@@ -17,6 +17,7 @@ final readonly class IdentityService
     /**
      * Supply shared stores for every protection that spans requests.
      * @param null|\Closure(DeliveryMessage):void $delivery
+     * @param null|\Closure(CodeDeliveryMessage):void $codeDelivery
      * @param IdentityUserStoreInterface<TUser> $users
      * @param null|\Closure(IdentityEvent):void $onEvent
      * @param null|\Closure(string,Secret):?TUser $resolveUnknownIdentifier
@@ -44,7 +45,12 @@ final readonly class IdentityService
         private ?\Udibo\OAuth2\Store\OtpStoreInterface $otpStore = null,
         private IdentityRateLimiters $rateLimiters = new IdentityRateLimiters(),
         private ?string $baseUrl = null,
+        private ?IdentityOtpOptions $otp = null,
+        private ?\Closure $codeDelivery = null,
     ) {
+        if ($otp !== null && $otpStore !== null) {
+            throw new \InvalidArgumentException('Use otp for code issuance or otpStore for reset-only cleanup');
+        }
         if ($failedSignInFloorMs < 0 || $failedSignInFloorMs > intdiv(PHP_INT_MAX, 1000)) {
             throw new \InvalidArgumentException('Invalid sign-in floor');
         }
@@ -239,12 +245,16 @@ final readonly class IdentityService
     {
         return $this->tokens ?? throw new \RuntimeException('Configure a TokenFlowService for identity mail');
     }
-    private function issue(TokenPurpose $purpose, string $id, string $to, int $ttl, IdentityEvent $event): void
+    private function issue(TokenPurpose $purpose, string $id, string $to, int $ttl, IdentityEvent $event, ?string $binding = null): void
     {
-        $created = $this->links()->create($purpose, $id, $ttl, (object) ['email' => $to], true);
+        $data = (object) ['email' => $to];
+        if ($binding !== null) {
+            $data->binding = $binding;
+        }
+        $created = $this->links()->create($purpose, $id, $ttl, $data, true);
         if ($this->delivery !== null) {
             try {
-                ($this->delivery)(new DeliveryMessage($purpose, $to, $id, $created->token, $created->expiresAt, $this->baseUrl === null ? null : DeliveryUrl::forPurpose($this->baseUrl, $purpose, $created->token)));
+                ($this->delivery)(new DeliveryMessage($purpose, $to, $id, $created->token, $created->expiresAt, $this->baseUrl === null ? null : DeliveryUrl::forPurpose($this->baseUrl, $purpose, $created->token, $binding), $binding));
             } catch (\Throwable) {
                 try {
                     $invalidated = $this->links()->consume($purpose, $created->token) !== null;
@@ -252,7 +262,7 @@ final readonly class IdentityService
                     $invalidated = false;
                 }
                 $this->log($invalidated ? 'Delivery failed and the token was voided' : 'Delivery failed and token invalidation was not confirmed');
-                $this->emit(new IdentityEvent(IdentityEventType::DeliveryFailed, hook: 'send' . $purpose->name, invalidated: $invalidated, error: 'Delivery failed'));
+                $this->emit(new IdentityEvent(IdentityEventType::DeliveryFailed, hook: $purpose === TokenPurpose::SignIn ? 'sendSignInLink' : 'send' . $purpose->name, invalidated: $invalidated, error: 'Delivery failed'));
             }
         }
         $this->emit($event);
@@ -260,27 +270,42 @@ final readonly class IdentityService
     /** Send a reset link to the stored address with a uniform acknowledgement. */
     public function requestPasswordReset(string $email): void
     {
-        $start = hrtime(true);
         $this->links();
+        $this->requestMail(
+            $email,
+            'password_reset',
+            $this->rateLimiters->passwordReset ?? $this->mailLimiter,
+            'pwreset:' . Text::emailKey($email),
+            IdentityEventType::PasswordResetRateLimited,
+            IdentityEventType::PasswordResetRequested,
+            function (string $to, string $id, IdentityEvent $requested): void {
+                $this->issue(TokenPurpose::PasswordReset, $id, $to, $this->ttl->passwordResetMs, $requested);
+            },
+        );
+    }
+    /** @param \Closure(string,string,IdentityEvent):void $mint */
+    private function requestMail(string $email, string $flow, RateLimiterInterface $limiter, string $key, IdentityEventType $limited, IdentityEventType $requested, \Closure $mint): void
+    {
+        $start = hrtime(true);
         $email = Text::trim($email);
-        $this->throttle($this->rateLimiters->passwordReset ?? $this->mailLimiter, 'pwreset:' . Text::emailKey($email), IdentityEventType::PasswordResetRateLimited, email: $email);
+        $this->throttle($limiter, $key, $limited, email: $email);
         $user = $this->users->findByEmail($email);
         try {
             $to = $user === null ? null : $this->users->emailOf($user);
             if ($user === null || $to === null || Text::trim($to) === '') {
-                $this->emit(new IdentityEvent(IdentityEventType::PasswordResetRequested, email: $email));
+                $this->emit(new IdentityEvent($requested, email: $email));
             } else {
-                $this->issue(TokenPurpose::PasswordReset, $user->id(), $to, $this->ttl->passwordResetMs, new IdentityEvent(IdentityEventType::PasswordResetRequested, $user->id(), email: $email));
+                $mint($to, $user->id(), new IdentityEvent($requested, $user->id(), email: $email));
             }
         } catch (IdentityError $error) {
             throw $error;
         } catch (\Throwable) {
-            $this->log('Password reset credential unavailable');
-            $this->emit(new IdentityEvent(IdentityEventType::CredentialMintFailed, flow: 'password_reset', error: 'Credential unavailable'));
+            $this->log('Mail credential unavailable');
+            $this->emit(new IdentityEvent(IdentityEventType::CredentialMintFailed, flow: $flow, error: 'Credential unavailable'));
         }
         $this->hold($start);
     }
-    private function claim(TokenPurpose $purpose, #[\SensitiveParameter] Secret $token, IdentityEventType $failure, ?string $session = null): ResolvedToken|LinkRefusal
+    private function claim(TokenPurpose $purpose, #[\SensitiveParameter] Secret $token, IdentityEventType $failure, ?string $session = null, #[\SensitiveParameter] ?Secret $nonce = null, bool $requireBinding = false): ResolvedToken|LinkRefusal|SignInLinkRefusal
     {
         $links = $this->links();
         $result = $links->inspect($purpose, $token);
@@ -299,6 +324,13 @@ final readonly class IdentityService
                     $result = TokenRefusal::Invalid;
                 }
                 if ($result instanceof ResolvedToken) {
+                    if ($purpose === TokenPurpose::SignIn) {
+                        $binding = $result->data->binding ?? null;
+                        if (is_string($binding) ? !SignInLinkBinding::verify($nonce, $binding) : ($binding !== null || $requireBinding)) {
+                            $this->emit(new IdentityEvent($failure, reason: LinkFailureReason::OtherBrowser));
+                            return SignInLinkRefusal::OtherBrowser;
+                        }
+                    }
                     $claimed = $links->consume($purpose, $token);
                     if ($claimed !== null && $claimed->subject === $result->subject && ($claimed->data->email ?? null) === $email) {
                         return $claimed;
@@ -317,7 +349,7 @@ final readonly class IdentityService
         $links = $this->links();
         $this->passwordPolicy->assertValid($password);
         $binding = $this->claim(TokenPurpose::PasswordReset, $token, IdentityEventType::PasswordResetFailed);
-        if ($binding instanceof LinkRefusal) {
+        if (!$binding instanceof ResolvedToken) {
             return null;
         }
         $id = $binding->subject;
@@ -335,7 +367,11 @@ final readonly class IdentityService
         $email = $binding->data->email ?? null;
         if (is_string($email) && $email !== '') {
             try {
-                $this->otpStore?->invalidate(Text::emailKey($email), TokenPurpose::SignIn->value);
+                if ($this->otp !== null) {
+                    $this->otp->codes->invalidate($email, TokenPurpose::SignIn->value);
+                } else {
+                    $this->otpStore?->invalidate(Text::emailKey($email), TokenPurpose::SignIn->value);
+                }
             } catch (\Throwable) {
                 $this->log('Sign-in code invalidation failed');
             }
@@ -366,8 +402,8 @@ final readonly class IdentityService
     public function verifyEmail(#[\SensitiveParameter] Secret $token, ?string $sessionUserId): EmailVerified|LinkRefusal
     {
         $result = $this->claim(TokenPurpose::EmailVerification, $token, IdentityEventType::EmailVerificationFailed, $sessionUserId);
-        if ($result instanceof LinkRefusal) {
-            return $result;
+        if (!$result instanceof ResolvedToken) {
+            return $result instanceof LinkRefusal ? $result : LinkRefusal::Invalid;
         }
         $email = $result->data->email ?? null;
         if ($email !== null && !is_string($email)) {
@@ -387,11 +423,120 @@ final readonly class IdentityService
     public function unlockAccount(#[\SensitiveParameter] Secret $token): AccountUnlocked|UnlockRefusal
     {
         $result = $this->claim(TokenPurpose::AccountUnlock, $token, IdentityEventType::AccountUnlockFailed);
-        if ($result instanceof LinkRefusal) {
+        if (!$result instanceof ResolvedToken) {
             return $result === LinkRefusal::Expired ? UnlockRefusal::Expired : UnlockRefusal::Invalid;
         }
         $this->lockout?->reset($result->subject);
         $this->emit(new IdentityEvent(IdentityEventType::AccountUnlockCompleted, $result->subject));
         return new AccountUnlocked($result->subject);
+    }
+    /** Send a link carrying the public browser binding. Keep the nonce in the browser. */
+    public function requestSignInLink(string $email, ?string $binding = null, ?int $ttlMs = null): void
+    {
+        $this->links();
+        $ttl = $ttlMs ?? $this->ttl->signInLinkMs;
+        if ($ttl < 1) {
+            throw new \InvalidArgumentException('Invalid sign-in link lifetime');
+        }
+        $this->requestMail(
+            $email,
+            'signin_link',
+            $this->rateLimiters->signInLink ?? $this->mailLimiter,
+            'pwless:' . Text::emailKey($email),
+            IdentityEventType::SignInLinkRateLimited,
+            IdentityEventType::SignInLinkRequested,
+            function (string $to, string $id, IdentityEvent $requested) use ($ttl, $binding): void {
+                $this->issue(TokenPurpose::SignIn, $id, $to, $ttl, $requested, $binding);
+            },
+        );
+    }
+    /** Check mailbox ownership and browser proof before claiming a sign-in link. */
+    public function consumeSignInLink(#[\SensitiveParameter] Secret $token, #[\SensitiveParameter] ?Secret $nonce = null, bool $requireBinding = false): SignInLinkConsumed|SignInLinkRefusal
+    {
+        $result = $this->claim(TokenPurpose::SignIn, $token, IdentityEventType::SignInLinkFailed, nonce: $nonce, requireBinding: $requireBinding);
+        if ($result instanceof SignInLinkRefusal) {
+            return $result;
+        }
+        if ($result instanceof LinkRefusal) {
+            return $result === LinkRefusal::Expired ? SignInLinkRefusal::Expired : SignInLinkRefusal::Invalid;
+        }
+        $this->emit(new IdentityEvent(IdentityEventType::SignInLinkConsumed, $result->subject));
+        $email = $result->data->email ?? null;
+        return new SignInLinkConsumed($result->subject, is_string($email) ? $email : null);
+    }
+    private function codes(): EmailOtpService
+    {
+        return $this->otp->codes ?? throw new \RuntimeException('Configure IdentityOtpOptions for sign-in codes');
+    }
+    /** Request a code without revealing whether the mailbox is registered. */
+    public function requestSignInCode(string $email): void
+    {
+        $otp = $this->codes();
+        $purpose = TokenPurpose::SignIn->value;
+        $this->requestMail(
+            $email,
+            'signin_code',
+            $this->rateLimiters->signInCode ?? $this->mailLimiter,
+            EmailOtpService::rateKey($purpose, $email),
+            IdentityEventType::SignInCodeRateLimited,
+            IdentityEventType::SignInCodeRequested,
+            function (string $to, string $id, IdentityEvent $requested) use ($otp, $purpose): void {
+                $otp->request($to, $purpose, function (#[\SensitiveParameter] Secret $code, \DateTimeImmutable $expires, string $deliveryId) use ($otp, $to, $id): void {
+                    if ($this->codeDelivery === null) {
+                        return;
+                    }
+                    try {
+                        ($this->codeDelivery)(new CodeDeliveryMessage($to, $id, $code, $expires));
+                    } catch (\Throwable) {
+                        $invalidated = true;
+                        try {
+                            $otp->invalidateCode($deliveryId);
+                        } catch (\Throwable) {
+                            $invalidated = false;
+                        }
+                        $this->log($invalidated ? 'Code delivery failed' : 'Code delivery and cleanup failed');
+                        $this->emit(new IdentityEvent(IdentityEventType::DeliveryFailed, hook: 'sendSignInCode', invalidated: $invalidated, error: 'Delivery failed'));
+                    }
+                });
+                $this->emit($requested);
+            },
+        );
+    }
+    /** Return the verified account ID only to the successful claimant. */
+    public function verifySignInCode(string $email, #[\SensitiveParameter] Secret $code): ?SignInCodeVerified
+    {
+        $otp = $this->codes();
+        $purpose = TokenPurpose::SignIn->value;
+        $email = Text::trim($email);
+        $key = EmailOtpService::rateKey($purpose, $email);
+        $limiter = $this->rateLimiters->signInCode ?? $this->mailLimiter;
+        $this->throttle($limiter, $key, IdentityEventType::SignInCodeRateLimited, email: $email);
+        $user = $this->users->findByEmail($email);
+        try {
+            $stored = $user === null ? null : $this->users->emailOf($user);
+        } catch (\Throwable) {
+            $this->log('Email lookup failed');
+            $stored = null;
+        }
+        if ($stored !== null && Text::trim($stored) === '') {
+            $stored = null;
+        }
+        $result = $otp->verify($stored ?? $email, $purpose, $code);
+        if ($user === null || $stored === null || $result !== VerifyOtpResult::Success) {
+            $reason = $user === null || $stored === null ? SignInCodeFailureReason::UnknownEmail : match ($result) {
+                VerifyOtpResult::Expired => SignInCodeFailureReason::Expired,
+                VerifyOtpResult::Locked => SignInCodeFailureReason::Locked,
+                default => SignInCodeFailureReason::Invalid,
+            };
+            $this->emit(new IdentityEvent(IdentityEventType::SignInCodeFailed, reason: $reason, email: $email));
+            return null;
+        }
+        try {
+            $limiter->reset($key);
+        } catch (\Throwable) {
+            $this->log('Code budget reset failed');
+        }
+        $this->emit(new IdentityEvent(IdentityEventType::SignInCodeVerified, $user->id()));
+        return new SignInCodeVerified($user->id());
     }
 }

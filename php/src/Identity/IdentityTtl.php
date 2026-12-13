@@ -15,8 +15,10 @@ final readonly class IdentityTtl
         public int $emailVerificationMs = 86400000,
         /** Time to clear a lock. */
         public int $accountUnlockMs = 3600000,
+        /** Browser sign-in link lifetime. */
+        public int $signInLinkMs = 900000,
     ) {
-        if (min($passwordResetMs, $emailVerificationMs, $accountUnlockMs) < 1) {
+        if (min($passwordResetMs, $emailVerificationMs, $accountUnlockMs, $signInLinkMs) < 1) {
             throw new \InvalidArgumentException('Invalid link lifetime');
         }
     }

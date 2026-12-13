@@ -10,7 +10,7 @@ use Udibo\OAuth2\Secret;
 final class DeliveryUrl
 {
     /** Use a trusted absolute HTTP(S) base, independent of inbound Host headers. */
-    public static function forPurpose(string $baseUrl, TokenPurpose $purpose, #[\SensitiveParameter] Secret $token): Secret
+    public static function forPurpose(string $baseUrl, TokenPurpose $purpose, #[\SensitiveParameter] Secret $token, ?string $binding = null): Secret
     {
         $url = parse_url($baseUrl);
         if ($url === false || !isset($url['host'],$url['scheme']) || !in_array($url['scheme'], ['https','http'], true) || isset($url['user']) || str_contains($baseUrl, '\\') || filter_var($baseUrl, FILTER_VALIDATE_URL) === false) {
@@ -23,6 +23,6 @@ final class DeliveryUrl
             TokenPurpose::EmailVerification => '/verify-email',
             TokenPurpose::SignIn => '/signin-link',
         };
-        return new Secret($origin . $path . '?token=' . urlencode($token->expose()));
+        return new Secret($origin . $path . '?token=' . urlencode($token->expose()) . ($binding === null ? "" : "&binding=" . urlencode($binding)));
     }
 }

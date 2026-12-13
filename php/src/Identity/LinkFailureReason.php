@@ -19,4 +19,6 @@ enum LinkFailureReason: string
     case LockoutResetFailed = 'lockout_reset_failed';
     /** External session revocation failed after password replacement. */
     case SessionRevocationFailed = 'session_revocation_failed';
+    /** Browser proof did not match. */
+    case OtherBrowser = 'other_browser';
 }

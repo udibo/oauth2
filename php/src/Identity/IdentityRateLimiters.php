@@ -15,5 +15,9 @@ final readonly class IdentityRateLimiters
         public ?RateLimiterInterface $emailVerification = null,
         /** Unlock messages per account. */
         public ?RateLimiterInterface $accountUnlock = null,
+        /** Sign-in link requests by mailbox. */
+        public ?RateLimiterInterface $signInLink = null,
+        /** Shared code request and submission budget. */
+        public ?RateLimiterInterface $signInCode = null,
     ) {}
 }
