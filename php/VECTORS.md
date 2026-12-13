@@ -23,6 +23,7 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `recovery-codes.json`
 - `passkey-authenticator-data.json`
 - `passkey-ceremonies.json`
+- `legacy-password-hashes.json`
 - `scope.yaml`
 - `expiry.yaml`
 - `endpoints.yaml`
@@ -43,4 +44,3 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `bff-cookie-header.json`
 - `bff-proxy-url.json`
 - `bff-session-cookie.json`
-- `legacy-password-hashes.json`

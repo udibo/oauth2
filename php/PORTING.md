@@ -57,8 +57,7 @@ of the runtime used in CI. A milestone closes only after its checks run.
 - Rule 26, [#670](https://github.com/udibo/oauth2/issues/670). ML-DSA keys
   require PHP 8.4 and OpenSSL 3.5 or newer for digest-free signing. Older
   runtimes reject them at construction. Argon2id uses sodium. Legacy Argon2i support depends on the PHP
-  password provider. Argon2d and PHC scrypt records fail closed pending
-  suitable backends. The legacy vector file remains partial.
+  password provider. Argon2d and PHC scrypt imports require the explicit migration adapters below.
 - Rules 13 and 20. The replay store takes DateTimeImmutable wall-clock
   expiries. Rate windows are elapsed milliseconds on a monotonic timeline.
   Every worker must use the same origin for counter reads and pruning.
@@ -381,3 +380,12 @@ and validation. The metadata test evaluates the full condition matrix in
 | Follow the Rust expectation for Firefox 117 in passkey-authenticator-data.json (rule 26, [#680](https://github.com/udibo/oauth2/issues/680)). | Refuse trailing bytes after the declared map. TypeScript repairs this historical encoding. |
 | PasskeyService accepts an optional assertion limiter. | As in TypeScript, configure it explicitly and provide a rateLimitKey for discoverable sign-in. Apply a start limit at the HTTP boundary before allocating challenges. |
 | Use sodium for Ed25519 and OpenSSL for ES256, RS256 and optional ML-DSA. | Refuse unsupported ML-DSA configurations at construction under the same runtime limits as JOSE. Attestation is never requested or trusted. |
+
+## Native password migration
+
+| PHP decision | Reason |
+| --- | --- |
+| BcryptVerifier uses password_verify. Argon2Verifier and ScryptVerifier are optional, explicitly constructed Linux adapters (rule 4). | PHP exposes neither Argon2d nor arbitrary PHC scrypt through its standard password API. These adapters call the system libraries via ext-ffi. No shell commands or caller-selected library paths are involved. |
+| The PHP runtime must permit FFI::cdef and load libargon2.so.1 for Argon2 or libcrypto.so.3 for scrypt. | Construction throws with the missing dependency when unavailable. FFI is normally restricted outside CLI. Keep it restricted on general-purpose web workers. An application can supply its own LegacyPasswordVerifierInterface implementation instead. |
+| Each native adapter owns four verification slots by default (rules 20 and 24). | A full verifier reports PasswordNotCheckedException. Other adapters have independent capacity. Size the worker pool separately for process-wide memory use. |
+| PHP permits lowering the limits within a 256 MiB ceiling, ten Argon2 iterations, sixteen Argon2 lanes and four scrypt lanes (rule 26, [#681](https://github.com/udibo/oauth2/issues/681)). | Avoid integer overflow and unbounded work on stored configuration. Python allows some higher ceilings. Argon2 uses KiB and scrypt uses bytes. |

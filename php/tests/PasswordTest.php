@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Udibo\OAuth2\Identity\{BcryptVerifier,NativePasswordVerifier};
+use Udibo\OAuth2\Identity\{Argon2Verifier,ScryptVerifier};
 use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\Crypto\{Password, RecoveryCode, Totp};
 use Udibo\OAuth2\Secret;
@@ -39,17 +41,20 @@ final class PasswordTest extends TestCase
     public function testLegacyFormats(): void
     {
         $suite = $this->vectors('legacy-password-hashes');
-        foreach ([$suite->bcrypt, $suite->argon2, $suite->scrypt] as $cases) {
-            foreach ($cases as $row) {
-                $supported = !str_starts_with($row->hash, '$argon2d$') && !str_starts_with($row->hash, '$scrypt$');
+        $verifiers = ['bcrypt' => new BcryptVerifier(),'argon2' => new Argon2Verifier(),'scrypt' => new ScryptVerifier()];
+        foreach ($verifiers as $kind => $verifier) {
+            self::assertSame($kind, $verifier->id());
+            foreach ($suite->$kind as $row) {
                 $stored = new Secret($row->hash);
                 $password = new Secret($row->password);
-                if (!$supported) {
-                    self::assertFalse(Password::verify($password, $stored), $row->name);
-                    continue;
+                self::assertTrue($verifier->canVerify($stored), $row->name);
+                // The format vectors include empty input. The authentication boundary rejects it.
+                $target = $kind === 'bcrypt' ? Password::class : NativePasswordVerifier::class;
+                self::assertSame($row->matches, (new ReflectionMethod($target, 'matchesHash'))->invoke($kind === 'bcrypt' ? null : $verifier, $password, $stored), $row->name);
+                self::assertSame($row->matches && $row->password !== '', $verifier->verify($password, $stored), $row->name);
+                if ($kind === 'argon2' && !str_starts_with($row->hash, '$argon2d$')) {
+                    self::assertSame($row->matches, Password::verify($password, $stored), $row->name);
                 }
-                self::assertSame($row->matches, (new ReflectionMethod(Password::class, 'matchesHash'))->invoke(null, $password, $stored), $row->name);
-                self::assertSame($row->matches && $row->password !== '', Password::verify($password, $stored), $row->name);
             }
         }
     }

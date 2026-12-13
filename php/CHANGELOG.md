@@ -31,3 +31,4 @@
 - Add TOTP enrollment, MFA verification, recovery-code rotation and replay reporting.
 - Add PSR-15 identity routes, CAPTCHA verification and a breached-password validator.
 - Register, verify, rename and remove passkeys with a bounded CBOR reader and single-use challenges.
+- Add bounded bcrypt, Argon2 and scrypt migration adapters with per-verifier limits on memory-intensive checks.
