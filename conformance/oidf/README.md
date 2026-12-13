@@ -34,10 +34,10 @@ submission to the Foundation, and this package has not been submitted.
   clients register the suite's `post_logout_redirect` URL, and their secrets
   are at least 32 bytes because one logout module signs an ID token hint with
   HS256 under the client secret.
-- **Provider:** `idp dev`, in TypeScript, Rust, Go, Java, Python, PHP and Ruby. Each provider uses the shared expected
+- **Provider:** `idp dev`, in TypeScript, Rust, Go, Java, Python, PHP, C# and Ruby. Each provider uses the shared expected
   files for its profiles. The compiled Rust and Go providers run in a Debian container, the
   Java one in an Eclipse Temurin 21 JRE container, and the Python one in a Python 3.13 slim
-  container. PHP uses the PHP 8.4 CLI container. Ruby uses a pinned Ruby 3.4 container and installs the built gems offline. All run with `state` required
+  container. PHP uses the PHP 8.4 CLI container. C# runs in the ASP.NET Core 10 runtime image. Ruby uses a pinned Ruby 3.4 container and installs the built gems offline. All run with `state` required
   and consent granted automatically. It holds an ES256 and an RS256 signing
   key. Two confidential clients are registered by hand, since the provider has
   no dynamic client registration: `conformance-client` gets RS256 ID tokens
@@ -51,8 +51,8 @@ submission to the Foundation, and this package has not been submitted.
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
 
-`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust, Go, Java, Python, PHP
-and Ruby every Tuesday and on demand. It uploads each run's exported logs as the
+`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust, Go, Java, Python, PHP,
+Ruby and C# every Tuesday and on demand. It uploads each run's exported logs as the
 `oidc-conformance-results-<language>-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
 "OIDC conformance run failed" when a run fails on `main`.
 
@@ -75,6 +75,10 @@ conformance/oidf/run.sh /tmp/oauth2-conformance default go
 (cd java && ./gradlew :cli:installDist)
 conformance/oidf/run.sh /tmp/oauth2-conformance default java
 conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional java
+
+(cd csharp && bash scripts/http-error.sh && dotnet restore --locked-mode && dotnet publish src/Udibo.OAuth2.Cli -c Release --no-restore)
+conformance/oidf/run.sh /tmp/oauth2-conformance default csharp
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional csharp
 
 conformance/oidf/run.sh /tmp/oauth2-conformance default ruby
 conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional ruby

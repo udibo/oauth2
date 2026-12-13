@@ -2,7 +2,7 @@
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans,
 # and with pkce-optional the RP-Initiated Logout OP plan,
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
-#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java|python|ruby|php]
+#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java|python|ruby|php|csharp]
 # `default` runs idp.json as written; `pkce-optional` runs it with
 # "requirePKCE": false, checked against expected-failures-pkce-optional.json.
 # `typescript` (the default) runs the package's `idp dev`; `rust` runs the
@@ -59,6 +59,9 @@ case "$LANGUAGE" in
     test -f "$PHP_DIR/vendor/autoload.php" || { echo "Run composer install in php/ first" >&2; exit 2; }
     # Keep both PHP profiles explicit when updating the pinned suite.
     EXPECTED_FAILURES="$HERE/php/$(basename "$EXPECTED_FAILURES")" ;;
+  csharp)
+    test -f "${CSHARP_CLI_DIR:-$HERE/../../csharp/src/Udibo.OAuth2.Cli/bin/Release/net10.0/publish}/Udibo.OAuth2.Cli.dll" ||
+      { echo "Publish the C# CLI first (see conformance/oidf/README.md)" >&2; exit 2; } ;;
   ruby)
     export RUBY_SITE_DIR
     RUBY_SITE_DIR="$(mktemp -d "$WORK/ruby-site.XXXXXXXX")"
