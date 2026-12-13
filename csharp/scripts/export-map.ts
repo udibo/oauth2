@@ -39,6 +39,7 @@ mapped.set("RefreshTokenStorage","IRefreshTokenStorage");
 mapped.set("TokenStorage","ITokenStorage");
 members.set("storedTokenBundle","TokenBundle.ToStored");
 members.set("restoreTokenBundle","StoredTokenBundle.Restore");
+for (const name of ["DirectClient","DirectClientOptions","LoginOptions","AuthorizationRedirect"]) mapped.set(name,name);
 mapped.set("DpopKey","DpopKey");
 mapped.set("DpopProof","DpopProof");
 mapped.set("DpopProofTarget","DpopTarget");
