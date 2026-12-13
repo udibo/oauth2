@@ -302,6 +302,10 @@ for (const type of ["TestPasskeyAuthenticateOptions","TestPasskeyAuthenticator",
 for (const type of ["AuthRequestCookieOptions","HonoBffCookieOptions"]) mapped.set(type,"BffCookieOptions");
 mapped.set("EncryptedCookieAuthRequestStorage","EncryptedCookieAuthRequestStorage");
 members.set("encryptedCookieAuthRequestStorage","EncryptedCookieAuthRequestStorage.ForRequest");
+for(const type of ["SessionData","StoredSessionData","EncryptedCookieSessionStore"]) mapped.set(type,type);
+for(const type of ["SessionStore","BoundedSessionStore"]) mapped.set(type,"I"+type);
+members.set("storedSessionData","SessionData.ToStored");
+members.set("restoreSessionData","StoredSessionData.Restore");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
