@@ -16,7 +16,7 @@ public sealed partial class DirectClient
         lock (gate)
         {
             current = Volatile.Read(ref version);
-            if (refreshing is { } running && running.Version == current)
+            if (refreshing is { } running && running.Version == current && !running.Source.Task.IsCompleted)
             {
                 if (!Equals(scope, running.Scope)) throw new InvalidOperationException("A different refresh scope is already in flight.");
                 return running.Source.Task.WaitAsync(cancellationToken);
@@ -94,8 +94,11 @@ public sealed partial class DirectClient
                         }
                         if (Interlocked.CompareExchange(ref version, current + 1, current) != current) throw InvalidSession();
                         try { await tokens.ClearAsync(CancellationToken.None).ConfigureAwait(false); }
-                        finally { await refresh.ClearAsync(CancellationToken.None).ConfigureAwait(false); }
-                        await pending.ClearAsync(CancellationToken.None).ConfigureAwait(false);
+                        finally
+                        {
+                            try { await refresh.ClearAsync(CancellationToken.None).ConfigureAwait(false); }
+                            finally { await pending.ClearAsync(CancellationToken.None).ConfigureAwait(false); }
+                        }
                         return null;
                     }, CancellationToken.None).ConfigureAwait(false);
                     if (replacement is null || attempt != 0) throw;

@@ -759,3 +759,15 @@ Udibo.OAuth2.AuthorizationCallbackResult.ReturnTo.get -> string?
 Udibo.OAuth2.AuthorizationCallbackResult.Tokens.get -> Udibo.OAuth2.TokenBundle!
 Udibo.OAuth2.DirectClient.HandleAuthorizationCallbackAsync(System.Uri! callback, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationCallbackResult!>!
 Udibo.OAuth2.DirectClient.RefreshAsync(Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle!>!
+Udibo.OAuth2.DeviceAuthorizationResponse
+Udibo.OAuth2.DeviceAuthorizationResponse.DeviceCode.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DeviceAuthorizationResponse.ExpiresAt.get -> System.DateTimeOffset
+Udibo.OAuth2.DeviceAuthorizationResponse.ExpiresIn.get -> System.TimeSpan
+Udibo.OAuth2.DeviceAuthorizationResponse.Interval.get -> System.TimeSpan
+Udibo.OAuth2.DeviceAuthorizationResponse.UserCode.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DeviceAuthorizationResponse.VerificationUri.get -> System.Uri!
+Udibo.OAuth2.DeviceAuthorizationResponse.VerificationUriComplete.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DirectClient.PollDeviceCodeAsync(Udibo.OAuth2.Secret! deviceCode, System.TimeSpan? interval = null, System.DateTimeOffset? expiresAt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle!>!
+Udibo.OAuth2.DirectClient.RevokeAsync(Udibo.OAuth2.Secret! token, Udibo.OAuth2.TokenTypeHint? tokenTypeHint = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.DirectClient.StartDeviceAuthorizationAsync(Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorizationResponse!>!
+Udibo.OAuth2.DirectClient.PollDeviceTokenAsync(Udibo.OAuth2.DeviceAuthorizationResponse! authorization, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle!>!
