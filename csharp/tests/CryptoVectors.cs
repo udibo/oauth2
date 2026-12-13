@@ -11,7 +11,7 @@ namespace Udibo.OAuth2.Tests;
 public sealed class CryptoVectors
 {
     private static JsonElement Load(string name) =>
-        JsonElement.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", name)));
+        JsonElement.Parse(Replay.Load("vectors", name));
 
     [Fact]
     public void SealedValues()
