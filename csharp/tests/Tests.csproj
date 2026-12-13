@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="YamlDotNet"/>
+    <Content Include="../../conformance/contracts/*.yaml" Link="contracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="../../conformance/contracts/untested/csharp.yaml" Link="contracts/untested/csharp.yaml" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../spec/*.yaml" Link="spec/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
     <PackageReference Include="Microsoft.Data.Sqlite.Core"/>

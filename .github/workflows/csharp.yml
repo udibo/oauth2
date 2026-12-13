@@ -74,10 +74,11 @@ jobs:
       - name: Run tests and shared replays
         run: |
           if [[ "${{ matrix.runtime }}" == 11 ]]; then
-            dotnet --roll-forward LatestMajor tests/bin/Release/net10.0/Tests.dll
+            dotnet --roll-forward LatestMajor tests/bin/Release/net10.0/Tests.dll --report-ctrf --report-ctrf-filename contracts.json
           else
-            dotnet test --no-build -c Release --coverage --coverage-output-format cobertura
+            dotnet test --no-build -c Release --coverage --coverage-output-format cobertura --report-ctrf --report-ctrf-filename contracts.json
           fi
+          python3 scripts/contract-coverage.py --language csharp tests/bin/Release/net10.0/TestResults/contracts.json
       - if: matrix.runtime == '10'
         run: python3 scripts/coverage-floor.py tests/bin/Release/net10.0/TestResults/*.cobertura.xml
       - if: runner.os == 'Linux' && matrix.runtime == '10'

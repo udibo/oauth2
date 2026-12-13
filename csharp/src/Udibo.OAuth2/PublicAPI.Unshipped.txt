@@ -225,3 +225,14 @@ Udibo.OAuth2.SigningAlgorithm.MLDsa87 = 4 -> Udibo.OAuth2.SigningAlgorithm
 Udibo.OAuth2.SigningAlgorithm.RS256 = 1 -> Udibo.OAuth2.SigningAlgorithm
 Udibo.OAuth2.Subjects
 static Udibo.OAuth2.Subjects.Resolve(Udibo.OAuth2.IClient! client, Udibo.OAuth2.IUser? user) -> string!
+Udibo.OAuth2.DiscoveryCacheEntry
+Udibo.OAuth2.DiscoveryCacheEntry.DiscoveryCacheEntry(System.Text.Json.JsonElement metadata, System.DateTimeOffset? expiresAt) -> void
+Udibo.OAuth2.DiscoveryCacheEntry.ExpiresAt.get -> System.DateTimeOffset?
+Udibo.OAuth2.DiscoveryCacheEntry.Metadata.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.IDiscoveryCache
+Udibo.OAuth2.IDiscoveryCache.ResolveAsync(string! issuer, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.JsonElement>!>! loadAsync, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DiscoveryCacheEntry!>!
+Udibo.OAuth2.MemoryDiscoveryCache
+Udibo.OAuth2.MemoryDiscoveryCache.Clear() -> void
+Udibo.OAuth2.MemoryDiscoveryCache.Delete(string! issuer) -> void
+Udibo.OAuth2.MemoryDiscoveryCache.MemoryDiscoveryCache(System.TimeProvider? clock = null, System.TimeSpan? lifetime = null, int maxEntries = 100) -> void
+Udibo.OAuth2.MemoryDiscoveryCache.ResolveAsync(string! issuer, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.JsonElement>!>! loadAsync, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DiscoveryCacheEntry!>!

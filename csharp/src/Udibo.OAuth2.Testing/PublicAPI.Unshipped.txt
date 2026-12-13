@@ -8,3 +8,10 @@ override Udibo.OAuth2.Testing.ManualClock.GetUtcNow() -> System.DateTimeOffset
 override Udibo.OAuth2.Testing.ManualClock.LocalTimeZone.get -> System.TimeZoneInfo!
 override Udibo.OAuth2.Testing.ManualClock.TimestampFrequency.get -> long
 Udibo.OAuth2.Testing.ManualClock.Set(System.DateTimeOffset instant) -> void
+Udibo.OAuth2.Testing.Contracts.ContractCase
+Udibo.OAuth2.Testing.Contracts.ContractCase.Id.get -> string!
+Udibo.OAuth2.Testing.Contracts.ContractCase.Rule.get -> string!
+Udibo.OAuth2.Testing.Contracts.ContractCase.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.DiscoveryCacheContracts
+override Udibo.OAuth2.Testing.Contracts.ContractCase.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.DiscoveryCacheContracts.Cases(System.Func<Udibo.OAuth2.IDiscoveryCache!>! create, bool coalescesLoads = true) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
