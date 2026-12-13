@@ -3,7 +3,7 @@
 | File | Replay |
 | --- | --- |
 | `../spec/bff.yaml` | ProtocolCases.BrowserDefaults |
-| `../spec/check.yaml` | Pending #691 |
+| `../spec/check.yaml` | PermissionCases.Answers |
 | `../spec/defaults.yaml` | ProtocolCases.DefaultValues |
 | `../spec/endpoints.yaml` | ProtocolCases.EndpointDefinitions |
 | `../spec/errors.yaml` | ProtocolCases.ErrorCatalog |
@@ -20,7 +20,7 @@
 | `../conformance/vectors/bff-cookie-header.json` | BffCookiesTests.Headers |
 | `../conformance/vectors/bff-proxy-url.json` | BffProxyCases.ForwardingTargets |
 | `../conformance/vectors/bff-session-cookie.json` | CookieSessionTests.SharedSessions |
-| `../conformance/vectors/check-answer.json` | Pending #691 |
+| `../conformance/vectors/check-answer.json` | PermissionCases.Answers |
 | `../conformance/vectors/error-responses.json` | ProtocolCases.ErrorResponses |
 | `../conformance/vectors/grant-type.json` | ProtocolCases.GrantTypes |
 | `../conformance/vectors/jwk-thumbprint.json` | CryptoVectors.Thumbprints |
