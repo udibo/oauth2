@@ -8,6 +8,7 @@ module Udibo
         @elapsed: Integer
         @mutex: Mutex
         def initialize: (now: Time) -> void
+        def set: (Time) -> self
         def advance: (milliseconds: Integer) -> self
         def now: () -> Time
         def monotonic_seconds: () -> Float

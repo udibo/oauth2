@@ -11,7 +11,7 @@ class ValuesTest < Minitest::Test
   Secret = Udibo::OAuth2::Secret
 
   def test_scope_vectors
-    rows = JSON.parse(File.read("../conformance/vectors/scope.json")).fetch("cases")
+    rows = SharedInputs.vector("scope").fetch("cases")
 
     refute_empty rows
     rows.each do |row|
@@ -35,7 +35,7 @@ class ValuesTest < Minitest::Test
   end
 
   def test_scope_satisfaction
-    YAML.safe_load_file("../spec/scope.yaml").fetch("cases").each do |row|
+    SharedInputs.spec("scope").fetch("cases").each do |row|
       granted = Scope.parse(row.fetch("granted")) if row.key?("granted")
       required = Scope.parse(row.fetch("required"))
       predicate = { "always" => ->(*) { true }, "containment" => nil }.fetch(row.fetch("predicate"))
