@@ -1,0 +1,42 @@
+module Udibo::OAuth2::Testing
+  class Dev
+    HELP: String
+    DEMO: Hash[String, untyped]
+    def self.run: (Array[String], ?output: untyped, ?env: untyped, ?clock: Udibo::OAuth2::Jwt::_Clock) ?{ (String) -> untyped } -> untyped
+    def self.parse: (Array[String]) -> Hash[String,String]
+    def self.decode: (String) -> untyped
+    class Provider
+      Client: untyped
+      User: untyped
+      CLAIMS: Hash[String,Array[String]]
+      EMPTY_CLAIMS: Hash[String, untyped]
+      NO_URIS: Array[String]
+      USER_KEYS: Array[String]
+      CLIENT_KEYS: Array[String]
+      CONFIG: Array[String]
+      @issuer: String
+      @host: String
+      @clock: Udibo::OAuth2::Jwt::_Clock
+      @sessions: Udibo::OAuth2::MemorySessionStore
+      @forms: Udibo::OAuth2::MemoryAuthRequestStorage
+      @users: Udibo::OAuth2::Testing::MemoryUserService
+      @keys: Array[Udibo::OAuth2::SigningKey]
+      @clients: Udibo::OAuth2::Testing::MemoryClientService
+      @tokens: Udibo::OAuth2::Testing::MemoryTokenStore
+      @settings: untyped
+      def initialize: (String, untyped, untyped, Udibo::OAuth2::Jwt::_Clock) -> void
+      def call: (Hash[String,untyped]) -> untyped
+      private
+      def signing_keys: (untyped, untyped) -> Array[Udibo::OAuth2::SigningKey]
+      def seed_users: (untyped) -> Array[String]
+      def register: (Udibo::OAuth2::Testing::MemoryClientService, untyped) -> Array[String]
+      def claims: (untyped, Udibo::OAuth2::Scope?) -> Hash[String,untyped]
+      def cookie: (String, String, Integer) -> [String,String]
+      def handle: (Udibo::OAuth2::Request) -> Udibo::OAuth2::Response
+      def authorization_error: (Udibo::OAuth2::Response) -> Udibo::OAuth2::Response
+      def authorize_post: (Udibo::OAuth2::Request, Hash[String,untyped]) -> Udibo::OAuth2::Response
+      def sign_in: (Udibo::OAuth2::Request, String?) -> Udibo::OAuth2::session_row?
+      def form: (String) -> Udibo::OAuth2::Response
+    end
+  end
+end

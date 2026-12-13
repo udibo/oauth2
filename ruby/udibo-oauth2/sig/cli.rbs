@@ -1,0 +1,21 @@
+module Udibo::OAuth2
+  class CLI
+    USAGE: String
+    KEYGEN: String
+    ROTATE: String
+    LIMIT: Integer
+    class Invalid < StandardError
+    end
+    @out: untyped
+    @err: untyped
+    @clock: Jwt::_Clock
+    def initialize: (?output: untyped, ?error: untyped, ?clock: Jwt::_Clock) -> void
+    def run: (Array[String]) -> Integer
+    private
+    def options: (Array[String], Array[String]) -> Hash[String,String]
+    def generate: (Hash[String,String]) -> void
+    def read_keys: (String) -> [Array[untyped], Array[untyped]]
+    def rotate: (Hash[String,String]) -> void
+    def write_key_set: (String, String) -> void
+  end
+end

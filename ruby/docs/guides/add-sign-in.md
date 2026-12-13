@@ -1,0 +1,52 @@
+# Add sign-in
+
+For a browser application, keep tokens in a backend-for-frontend (BFF).
+Register the exact HTTPS callback URL with the issuer. Use a confidential
+client when your server can protect the secret. This configuration uses
+a public client with PKCE and an isolated session store.
+
+```ruby
+require "udibo/oauth2"
+
+app = Udibo::OAuth2::Bff.new(
+  origin: "https://app.example", issuer: "https://issuer.example",
+  client_id: "notes", scope: "openid offline_access notes:read",
+  api_upstream: "https://api.example"
+)
+request = Udibo::OAuth2::Request.new(method: "GET", url: "https://app.example/auth/session")
+raise if JSON.parse(app.call(request).body).fetch("isAuthenticated")
+```
+
+1. Navigate to `/auth/login`. A local `return_to` can preserve the starting page.
+2. The issuer redirects to `https://app.example/auth/callback`. The backend
+   verifies the response and sets the session cookie.
+3. Send a nonempty `X-CSRF` header on session reads, logout and **every**
+   proxied request, including GET. The default API prefix is `/api`.
+4. POST to `/auth/logout`. Clear application state even if the provider
+   cannot complete its own logout.
+
+Use a shared session store for multiple workers. Keep each cookie secret
+private and separate from the OAuth client secret. The [external app](../../examples/app-with-external-auth/README.md)
+shows the browser code.
+
+## A server-side client
+
+For an application managing callbacks itself, create one DirectClient per
+user session. The following fixed endpoint keeps this demonstration offline.
+With discovery, omit the endpoints option and supply your issuer.
+
+```ruby
+require "udibo/oauth2"
+
+client = Udibo::OAuth2::DirectClient.new(
+  issuer: "https://issuer.example", client_id: "notes",
+  redirect_uri: "https://app.example/return",
+  endpoints: { "authorization" => "https://issuer.example/authorize" }
+)
+target = URI.parse(client.authorize(scope: "openid"))
+raise unless URI.decode_www_form(target.query).to_h.fetch("code_challenge_method") == "S256"
+```
+
+Save the client on the server before redirecting. Complete the exchange
+with `client.callback` using the original query. See [Use Udibo](use-udibo.md)
+for a complete offline round trip.
