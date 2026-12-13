@@ -511,3 +511,12 @@ only to AuthorizationServer.new. This prevents combining a resolver and a
 static fallback. The handler rejects an absent or invalid result, converts
 only the outermost StandardError and never changes another request's
 issuer, keys or stores.
+
+### Server-side BFF client
+
+Ruby follows the Python and Go clients for server-rendered applications.
+BffClient is scoped to one user and one origin. It stores only the BFF's
+session and login-state cookies with Path=/ and Max-Age, applies Secure
+and host constraints and serializes updates. It does not implement a
+general browser cookie jar. The server client posts logout itself and
+wraps the redirect in Secret because it may contain an ID token hint.

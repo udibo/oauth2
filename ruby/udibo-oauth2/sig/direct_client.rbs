@@ -46,14 +46,14 @@ module Udibo::OAuth2
     type pending_record = Hash[Symbol, untyped]
     def exchange_authorization_code: (code: Secret, state: Secret, ?auth_request_storage: _AuthRequestStorage) -> pending_record
     def exchange_refresh_token: (Secret, ?previous: TokenBundle?) -> exchange_result
-    type session_state = { authenticated: bool, user: document?, session_expires_in: Integer?, logout_url: nil }
+    type session_state = { authenticated: bool, user: document?, session_expires_in: Integer?, logout_url: String? }
     SIGNED_OUT: session_state
     def user: () -> document?
     def session: () -> session_state
     def renew_session: () -> session_state
     def logout: (?return_to: String?) -> Secret?
     type event = { type: (:authenticated | :token_refreshed), tokens: TokenBundle }
-               | { type: :logged_out, reason: (:user | :invalid_grant) }
+               | { type: :logged_out, reason: (:user | :invalid_grant | :session_expired) }
                | { type: :error, error: StandardError }
     type listener = ^(event) -> void
     @listeners: Array[listener]
