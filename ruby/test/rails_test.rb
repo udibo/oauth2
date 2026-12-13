@@ -21,12 +21,21 @@ class RailsTest < Minitest::Test
     TOKEN = OAuth::Token.new(access_token: OAuth::Secret.new("test"), client: Client.new("app"),
                              scope: OAuth::Scope.parse("read"))
     SERVER = OAuth::ResourceServer.new(token_reader: Reader.new(TOKEN))
-    CLAIMS = ->(_) { { "roles" => ["staff"], "permissions" => ["list"] } }
+    CLAIMS = lambda do |_|
+      { "roles" => ["staff"], "permissions" => ["list"], "org_id" => "north",
+        "org_slug" => "north-company", "org_roles" => ["member"] }
+    end
 
     require_oauth2 SERVER, origin: ORIGIN, scope: "read", roles: ["staff"], permissions: ["list"],
-                           claims: CLAIMS, only: :show
+                           organization: { id: "north" }, org_roles: ["member"], claims: CLAIMS, only: :show
     require_oauth2 SERVER, origin: ORIGIN, roles: ["admin"], claims: CLAIMS, only: :edit
     require_oauth2 SERVER, origin: ORIGIN, scope: "write", only: :create
+
+    require_oauth2 SERVER, origin: ORIGIN, organization: { slug: "south" }, claims: CLAIMS, only: :update
+    require_oauth2 SERVER, origin: ORIGIN, organization: :any, claims: ->(_) { {} }, only: :destroy
+    require_oauth2 SERVER, origin: ORIGIN, organization: { id: "south" }, claims: CLAIMS, only: :archive
+    require_oauth2 SERVER, origin: ORIGIN, org_roles: ["admin"], claims: CLAIMS, only: :transfer
+    require_oauth2 SERVER, origin: ORIGIN, permissions: ["delete"], claims: CLAIMS, only: :remove
 
     def show
       render plain: "#{oauth_token.client.id}:#{request.body.read}"
@@ -35,6 +44,12 @@ class RailsTest < Minitest::Test
     def edit
       render plain: "denied"
     end
+
+    alias update edit
+    alias destroy edit
+    alias archive edit
+    alias transfer edit
+    alias remove edit
 
     def create
       render plain: "denied"
@@ -55,7 +70,11 @@ class RailsTest < Minitest::Test
 
   def test_controller
     assert_equal "app:payload", dispatch(:show, input: "payload").last
-    assert_equal 403, dispatch(:edit).first
+    status, challenge, denial = dispatch(:edit)
+
+    assert_equal 403, status
+    assert_equal "insufficient_permissions", JSON.parse(denial).fetch("error")
+    refute_includes challenge.fetch("www-authenticate"), "insufficient_scope"
     assert_equal 403, dispatch(:create).first
     assert_equal 413, dispatch(:show, input: "x" * 65_537).first
     assert_equal 400, dispatch(:show, "CONTENT_LENGTH" => "bad").first
@@ -64,6 +83,15 @@ class RailsTest < Minitest::Test
     assert_equal 409, status
     assert_equal "busy", JSON.parse(body).fetch("detail")
     assert_equal COOKIES, fields.fetch("set-cookie")
+  end
+
+  def test_claim_filter_denials
+    %i[update destroy archive transfer remove].each do |action|
+      status, _, body = dispatch(action)
+
+      assert_equal 403, status
+      assert_equal "insufficient_permissions", JSON.parse(body).fetch("error")
+    end
   end
 
   def test_missing_host_and_nested_require
@@ -84,6 +112,9 @@ class RailsTest < Minitest::Test
     assert_raises(ArgumentError) { Adapter::Endpoint.new(nil, origin: "#{ORIGIN}/unexpected") }
     assert_raises(ArgumentError) { ProductsController.require_oauth2(nil, origin: ORIGIN, roles: ["admin"]) }
     assert_raises(ArgumentError) { ProductsController.require_oauth2(nil, origin: ORIGIN, permissions: [nil]) }
+    assert_raises(ArgumentError) { ProductsController.require_oauth2(nil, origin: ORIGIN, organization: {}) }
+    assert_raises(ArgumentError) { ProductsController.require_oauth2(nil, origin: ORIGIN, permission: ["admin"]) }
+    assert_raises(ArgumentError) { ProductsController.require_oauth2(nil, origin: ORIGIN, scope: false) }
     app = Struct.new(:config).new(Struct.new(:filter_parameters).new([:existing]))
     Adapter::Railtie.initializers.find { |i| i.name == "udibo.oauth2" }.run(app)
     filter = ActiveSupport::ParameterFilter.new(app.config.filter_parameters)

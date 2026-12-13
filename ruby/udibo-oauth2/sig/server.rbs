@@ -12,6 +12,12 @@ module Udibo::OAuth2
     def self?.realm: (String) -> String
   end
 
+  module Dpop
+    SIGNING_ALGORITHMS: Array[String]
+    def self.proof: (key: SigningKey, method: String, url: String, ?access_token: Secret?, ?nonce: String?, ?clock: Jwt::_Clock) -> Secret
+    def self.target: (String) -> String
+  end
+
   class DpopVerifier
     @clock: Jwt::_Clock
     @replay: _DpopReplayStore
@@ -56,13 +62,16 @@ module Udibo::OAuth2
     private
     def redirect: (String, parameters) -> Response
     def authorize: (parameters) -> Response
-    def authorize_user: (_RegisteredClient, parameters) -> AuthorizationCode
+    def authorize_user: (_RegisteredClient, parameters) -> (AuthorizationCode | Response)
     def validate_actor: (untyped) -> void
     def verify_code: (_RegisteredClient, parameters) -> AuthorizationCode
     def replay_code: (_RegisteredClient, String, String?) -> void
     def consume_code: (_RegisteredClient, String, String?) -> void
     def exchange: (_RegisteredClient, parameters, Token, AuthorizationCode?, DeviceAuthorization?) -> Token
-    def end_session: (parameters) -> Response
+    def end_session: (Request, parameters) -> Response
+    def logout_client: (String?) -> _RegisteredClient?
+    def logout_claims: (String?) -> parameters
+    def logout_response: (_RegisteredClient?, parameters, Hash[Symbol,untyped]) -> Response
   end
 
   class AuthorizationServer
@@ -72,38 +81,102 @@ module Udibo::OAuth2
     private
     def authorize_device: (_RegisteredClient, parameters) -> Response
     def poll_device: (_RegisteredClient, parameters) -> DeviceAuthorization
-    def exchange_subject: (_RegisteredClient, parameters) -> [Token, Scope?, parameters]
-    def read_subject: (String) -> Token
+    def issue_exchange: (_RegisteredClient, parameters, String?, Scope?) -> Response
+    def check_delegation: (Token, parameters) -> void
+    def save_exchange: (Token) -> void
+    def read_subject: (String, String?) -> Token
   end
 
   class AuthorizationServer
+    type end_session_context = { request: Request, client: _RegisteredClient?, subject: String?, logout_hint: String? }
+    type end_session_result = { ?refused: bool, ?headers: headers, ?fallback: String }
+    type end_session_handler = ^(end_session_context) -> end_session_result?
+    @end_session: end_session_handler?
+    type family_event = { family_id: String, client: _Client, user: _User?, family_revoked: bool }
+    type code_event = { code_hash: String, client: _Client }
+    @on_token_reuse: (^(family_event) -> void)?
+    @on_rotated_out_revocation: (^(family_event) -> void)?
+    @on_code_reuse: (^(code_event) -> void)?
+    @replay_grace: Integer | Float
+    type consent = ^(client: _RegisteredClient, scope: Scope?, user: _User, authentication: AuthenticationRequest, resource: String?, actor: parameters?) -> (:approve | :deny | Scope | Response)
+    @consent: consent?
+    type client_credentials = [String, Secret?, String]
+    type authenticated_client = [_RegisteredClient, String]
+    def authenticate_client: (Request) -> authenticated_client
+    def accept_scope: (client: _Client, scope: Scope?, ?user: _User?) -> Scope?
     @base_path: String
     @issuer: String
     @clock: Jwt::_Clock
     @realm: String
     @grants: Array[String]
     @scopes: Scope?
-    @keys: Array[SigningKey]
+    @keys: _SigningKeyProvider?
     @resource: ResourceServer
+    type resource_decision = ^(client: _RegisteredClient, user: _User?, resource: String?, scope: Scope?, grant_type: String) -> bool
+    type exchange_context = { client: _RegisteredClient, subject: Token, actor_token: Token?, actor: parameters, scope: Scope?, resource: String? }
+    type exchange_decision = ^(exchange_context) -> bool
     @resources: Array[String]?
+    @resource_policy: resource_decision?
+    @max_actor_depth: Integer
+    @impersonation: exchange_decision?
+    @on_exchange: (^(Hash[Symbol, untyped]) -> void)?
     @policy: _TokenPolicy
-    @generator: _TokenGenerator
+    @generator: (_TokenGenerator | JwtTokenGenerator)?
+    @opaque: TokenGenerator
+    @access_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?
     @dpop: DpopVerifier?
     @pkce: bool
-    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?login: (^(_RegisteredClient, parameters) -> parameters?)?, ?logout: (^() -> void)?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: _TokenGenerator, ?signing_keys: Array[SigningKey], ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: (^(_RegisteredClient, Token) -> bool)?, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
+    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?consent: consent?, ?on_token_reuse: (^(family_event) -> void)?, ?on_rotated_out_revocation: (^(family_event) -> void)?, ?on_code_reuse: (^(code_event) -> void)?, ?replay_grace_seconds: Integer | Float, ?login: (^(_RegisteredClient, parameters) -> (parameters | Response | nil))?, ?logout: (^() -> void)?, ?end_session: end_session_handler?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: (_TokenGenerator | JwtTokenGenerator)?, ?access_token_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?, ?signing_keys: Array[SigningKey] | _SigningKeyProvider, ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: exchange_decision?, ?resource_policy: resource_decision?, ?impersonation: exchange_decision?, ?on_exchange: (^(Hash[Symbol, untyped]) -> void)?, ?max_actor_depth: Integer, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
     def call: (Request) -> Response
     private
     def reject!: (String, ?StandardError?) -> bot
     def metadata: () -> parameters
     def fixed_answer: [A,B] (A) { () -> B } -> (A | B)
-    def authenticate: (Request, parameters) -> [_RegisteredClient, String]
+    def authenticate: (Request, parameters) -> authenticated_client
+    def presented_credentials: (Request, parameters) -> client_credentials
     def parse_scope: (String?) -> Scope?
     def issue: (Request, _RegisteredClient, String, parameters) -> Response
+    def check_resource: (_RegisteredClient, _User?, String?, Scope?, String) -> void
     def read_resource: (parameters) -> String?
+    def notify: (untyped, **untyped) -> void
+    def within_replay_grace?: (RefreshToken, String) -> bool
+    def revoke_predecessor: (_RegisteredClient, String, reuse: bool) -> void
     def lookup_refresh: (_RegisteredClient, parameters) -> RefreshToken
     def build_token: (Hash[Symbol, untyped], (Token | AuthorizationCode)?, String, String?, String?, parameters?) -> Token
     def token_response: (Token, String?) -> Response
     def user_claims: (Token) -> parameters
     def inspect_token: (_RegisteredClient, String, parameters, revoke: bool) -> Response
+  end
+end
+
+module Udibo::OAuth2
+  class AuthenticationRequest
+    PROMPTS: Array[String]
+    attr_reader prompt: Array[String]
+    attr_reader acr_values: Array[String]
+    attr_reader max_age: Integer?
+    def initialize: (parameters) -> void
+    def satisfied_by?: (parameters, ?clock: Jwt::_Clock) -> bool
+    private
+    def values: (untyped) -> Array[String]
+  end
+end
+
+module Udibo::OAuth2
+  class AuthorizationServer
+    BUILT_IN_GRANT_TYPES: Array[String]
+    attr_reader endpoints: Hash[String,String]
+    def local_transport: () -> _Transport
+
+    class LocalTransport
+      include _Transport
+      @server: AuthorizationServer
+      @targets: Hash[String,String]
+      def initialize: (AuthorizationServer) -> void
+    end
+  end
+  class ResourceServer
+    BEARER_TOKEN: Regexp
+    DPOP_TOKEN: Regexp
   end
 end

@@ -9,7 +9,7 @@ use Udibo\OAuth2\Identity\IdentityUser;
 /** @internal Projection and index shared by the two identity stores. */
 final class IdentityProfile
 {
-    /** @param array<string,mixed> $profile */
+    /** @param array<array-key,mixed> $profile */
     public static function create(array $profile, \Random\Randomizer $random): IdentityUser
     {
         $login = $profile['login'] ?? $profile['username'] ?? $profile['identifier'] ?? null;

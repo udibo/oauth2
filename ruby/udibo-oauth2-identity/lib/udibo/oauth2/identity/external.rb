@@ -40,16 +40,61 @@ module Udibo
         }.freeze
         private_constant :RESERVED, :SCOPES
 
+        # Ten minutes, measured from start to the callback with the injected clock.
+        DEFAULT_MAX_TRANSIENT_AGE_MS = 600_000
+
+        # Extract exact JSON fields only at an encrypted persistence boundary.
+        # The returned hash contains plaintext credentials. Never log it.
+        # @example
+        #   flow = Udibo::OAuth2::Identity::ExternalAuthFlow.new(provider: "github", client_id: "app")
+        #   attempt = flow.start(redirect_uri: "https://app.example/callback")
+        #   flow.stored_transient(attempt.fetch(:transient)).keys
+        def stored_transient(transient)
+          raise ArgumentError, "expected a wrapped transient" unless transient.is_a?(Secret)
+
+          restore(transient)
+        end
+
+        # Rewrap a trusted record after checking its provider, time and credentials.
+        # Caller storage must authenticate the record and consume it atomically.
+        # @example
+        #   flow = Udibo::OAuth2::Identity::ExternalAuthFlow.new(provider: "github", client_id: "app")
+        #   attempt = flow.start(redirect_uri: "https://app.example/callback")
+        #   flow.restore_transient(flow.stored_transient(attempt.fetch(:transient)))
+        def restore_transient(record)
+          unless record.is_a?(Hash) && record.keys.all?(String) &&
+                 record.values.all? { |v| v.is_a?(String) || v.is_a?(Integer) || v.nil? }
+            raise ArgumentError, "expected a stored transient"
+          end
+
+          transient = Secret.new(JSON.generate(record))
+          restore(transient)
+          transient
+        end
+
         # Pin the provider before sending a browser to it. Generic OAuth requires
         # a mapper returning string-keyed profile members including subject.
+        # The mapper receives profile: and tokens: with standard credentials wrapped.
+        # A custom provider implements _ExternalProvider. It must verify the provider
+        # response, including any ID token signature, issuer, audience, expiry and nonce.
         # @example
         #   Udibo::OAuth2::Identity::ExternalAuthFlow.new(provider: "oidc", issuer: "https://id.example.org",
         #                                                 client_id: "app")
         def initialize(provider:, client_id:, client_secret: nil, issuer: nil, authorization_endpoint: nil,
                        token_endpoint: nil, userinfo_endpoint: nil, require_iss: false, uses_pkce: false,
-                       authorization_params: {}, scopes: nil, scope_separator: " ", max_transient_age_ms: 600_000,
+                       authorization_params: {}, scopes: nil, scope_separator: " ",
+                       max_transient_age_ms: DEFAULT_MAX_TRANSIENT_AGE_MS,
+                       apple_client_secret: nil, apple_expires_in: AppleClientSecret::DEFAULT_TTL,
                        team_id: nil, key_id: nil, private_key: nil, azp: "conditional", profile_mapper: nil,
                        clock: Clock.new, transport: NetHttpTransport.new)
+          case provider
+          when String
+            @adapter = nil
+          else
+            @adapter = provider
+            provider = provider.id
+            raise ExternalError, "configuration" if SCOPES.key?(provider) || !text?(provider)
+          end
           @provider = provider.dup.freeze
           @client = client_id.dup.freeze
           @secret = client_secret
@@ -60,11 +105,31 @@ module Udibo
           @separator = scope_separator.dup.freeze
           @azp = azp.dup.freeze
           @authorization = authorization_params.to_h { |k, v| [k.dup.freeze, v.dup.freeze] }.freeze
-          raise ExternalError, "configuration" unless SCOPES.key?(provider) && text?(@client) && text?(@separator)
+          unless (@adapter || SCOPES.key?(provider)) && text?(@client) && text?(@separator)
+            raise ExternalError,
+                  "configuration"
+          end
           raise ExternalError, "configuration" unless @max_age.is_a?(Integer) && @max_age.positive?
           raise ExternalError, "configuration" unless %w[conditional ignore].include?(@azp)
           raise ExternalError, "configuration" unless @authorization.all? { |k, v| text?(k) && v.is_a?(String) }
           raise ExternalError, "configuration" if @secret && (!@secret.is_a?(Secret) || @secret.expose.empty?)
+
+          adapter = @adapter
+          if adapter
+            @issuer = endpoint(issuer) if issuer
+            raise ExternalError, "configuration" if require_iss && !@issuer
+
+            @scopes = scope_list(scopes || adapter.default_scopes)
+            @pkce = adapter.uses_pkce?
+            @oidc = adapter.uses_nonce?
+            raise ExternalError, "configuration" unless [@pkce, @oidc].all? { |v| [true, false].include?(v) }
+
+            url = endpoint(adapter.authorization_endpoint)
+            validate_query(url)
+            @fixed = { "authorization_endpoint" => url,
+                       "authorization_response_iss_parameter_supported" => require_iss }.freeze
+            return
+          end
 
           @scopes = scope_list(scopes || SCOPES.fetch(provider))
           @pkce = %w[oidc github google].include?(provider) || (provider == "oauth2" && uses_pkce)
@@ -84,12 +149,15 @@ module Udibo
             fixed("https://discord.com/oauth2/authorize", "https://discord.com/api/oauth2/token",
                   "https://discord.com/api/users/@me")
           when "apple"
-            @issuer = "https://appleid.apple.com"
-            @team = team_id&.dup&.freeze
-            @kid = key_id&.dup&.freeze
-            @private_key = private_key
-            raise ExternalError, "configuration" unless text?(@team) && text?(@kid) && private_key.is_a?(Secret)
+            @issuer = AppleClientSecret::AUDIENCE
+            if apple_client_secret
+              @apple = apple_client_secret
+            else
+              raise ExternalError, "configuration" unless team_id && key_id && private_key
 
+              @apple = AppleClientSecret.new(team_id: team_id, key_id: key_id, client_id: @client, private_key: private_key,
+                                             expires_in: apple_expires_in, clock: @clock)
+            end
             fixed("#{@issuer}/auth/authorize", "#{@issuer}/auth/token", nil, jwks: "#{@issuer}/auth/keys")
           when "oauth2"
             @issuer = endpoint(issuer) if issuer
@@ -125,7 +193,7 @@ module Udibo
           uri.query = URI.encode_www_form(query)
           record = { "provider" => @provider, "createdAt" => now_ms, "state" => state, "nonce" => nonce,
                      "redirectUri" => callback, "codeVerifier" => verifier }
-          { url: Secret.new(uri.to_s), transient: Secret.new(JSON.generate(record)) }.freeze
+          { url: Secret.new(uri.to_s), transient: Secret.new(JSON.generate(record.compact)) }.freeze
         end
 
         # Finish with the original stored attempt and multi-valued callback parameters.
@@ -151,11 +219,20 @@ module Udibo
           raise ExternalError, "invalid_callback" unless text?(values["state"])
           raise ExternalError, "state_mismatch" unless Secret.new(record.fetch("state")).matches?(values["state"])
           raise ExternalError, "provider_error" if values.key?("error")
-          raise ExternalError, "invalid_callback" unless text?(values["code"])
+          raise ExternalError, "invalid_callback" unless text?(values["code"]) && !Secret.placeholder?(values["code"])
 
           config = metadata
           if values.key?("iss") ? values["iss"] != @issuer : config["authorization_response_iss_parameter_supported"] == true
             raise ExternalError, "invalid_callback"
+          end
+
+          adapter = @adapter
+          if adapter
+            fields = adapter.fetch_profile(client_id: @client, redirect_uri: record.fetch("redirectUri"),
+                                           code: Secret.new(values["code"]), issuer: values["iss"],
+                                           code_verifier: @pkce ? Secret.new(record.fetch("codeVerifier")) : nil,
+                                           nonce: @oidc ? Secret.new(record.fetch("nonce")) : nil)
+            return profile(fields.fetch("subject"), fields, {})
           end
 
           tokens = exchange(config, record, values["code"])
@@ -222,6 +299,11 @@ module Udibo
           raise ExternalError, "configuration" unless text?(row["state"]) && (!@pkce || text?(row["codeVerifier"]))
           raise ExternalError, "configuration" if @oidc && !text?(row["nonce"])
 
+          %w[state nonce codeVerifier].each do |key|
+            next if row[key].nil?
+
+            raise ExternalError, "configuration" unless text?(row[key]) && !Secret.placeholder?(row[key])
+          end
           endpoint(row["redirectUri"])
           created = row["createdAt"]
           unless created.is_a?(Integer) && (now_ms - created).between?(0, @max_age - 1)
@@ -290,9 +372,16 @@ module Udibo
           else
             form["client_id"] = @client
             form["client_secret"] = @secret.expose if @secret
-            form["client_secret"] = apple_secret if @provider == "apple"
+            if @provider == "apple"
+              secret = @apple&.call
+              raise ExternalError, "configuration" unless secret.is_a?(Secret) && !secret.expose.empty?
+
+              form["client_secret"] = secret.expose
+            end
           end
           data = object(request(config.fetch("token_endpoint"), form: form, authorization: authorization))
+          raise ExternalError, "provider_error" if Secret.placeholder?(data["access_token"])
+
           if data.key?("error") || (@provider != "apple" && !text?(data["access_token"]))
             raise ExternalError, "provider_error"
           end

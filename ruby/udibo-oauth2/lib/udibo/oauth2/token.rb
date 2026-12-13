@@ -4,6 +4,13 @@ module Udibo
   module OAuth2
     # An access token and its authorization bindings.
     class Token
+      # Frozen claims from a remote reader, when available.
+      # @example
+      #   app = Data.define(:id).new("app")
+      #   credential = Udibo::OAuth2::Secret.new("example")
+      #   Udibo::OAuth2::Token.new(client: app, access_token: credential).claims
+      attr_reader :claims
+
       # Presented access credential, empty on refresh lookup.
       # @example
       #   value = Udibo::OAuth2::Secret.new("example")
@@ -93,13 +100,15 @@ module Udibo
       #   value = Udibo::OAuth2::Secret.new("example")
       #   app = Data.define(:id).new("app")
       #   Udibo::OAuth2::Token.new(client: app, access_token: value)
-      def initialize(access_token:, client:, user: nil, access_token_expires_at: nil, scope: nil, resource: nil, actor: nil,
+      def initialize(access_token:, client:, user: nil, claims: nil, access_token_expires_at: nil, scope: nil, resource: nil,
+                     actor: nil,
                      confirmation: nil, authentication_context: nil, exchanged_from: nil, code: nil, code_verifier_hash: nil)
         raise ArgumentError, "invalid credential" unless access_token.is_a?(Secret) && (code.nil? || code.is_a?(Secret))
         raise ArgumentError, "invalid client id" unless client.id.is_a?(String) && !client.id.empty?
         raise ArgumentError, "invalid user id" if user && !(user.id.is_a?(String) && !user.id.empty?)
         raise ArgumentError, "invalid scope" if scope && !scope.is_a?(Scope)
 
+        @claims = claims && JSON.parse(JSON.generate(claims), freeze: true)
         @access_token = access_token
         @client = client
         @user = user

@@ -22,7 +22,7 @@ final class Text
         return mb_strtolower(self::trim($text), 'UTF-8');
     }
 
-    /** @return array{kind:string,value:string} Classification and trimmed lookup value. */
+    /** @return array{kind:'email'|'phone'|'username',value:string} Classification and trimmed lookup value. */
     public static function identifier(string $input): array
     {
         $value = self::trim($input);
@@ -58,7 +58,11 @@ final class Text
     {
         // Skip valid scalar sequences. Replace a truncated valid prefix as a unit,
         // but a disallowed second byte starts its own maximal subpart.
-        $bytes = urldecode($part);
+        return self::utf8(urldecode($part));
+    }
+    /** @internal Decode UTF-8 with replacement for invalid bytes. */
+    public static function utf8(#[\SensitiveParameter] string $bytes): string
+    {
         if (mb_check_encoding($bytes, 'UTF-8')) {
             return $bytes;
         }
@@ -69,5 +73,10 @@ final class Text
         $valid = "(?:$two|$three|$four$tail)$tail";
         return preg_replace("/$valid(*SKIP)(*F)|$four$tail?|$three|[\x80-\xff]/", "\u{fffd}", $bytes)
             ?? throw new \RuntimeException('Could not decode form bytes');
+    }
+    /** @internal Remove protocol whitespace from an entered code. */
+    public static function withoutWhitespace(#[\SensitiveParameter] string $code): string
+    {
+        return preg_replace('/[' . self::SPACE . ']/u', '', $code) ?? '';
     }
 }

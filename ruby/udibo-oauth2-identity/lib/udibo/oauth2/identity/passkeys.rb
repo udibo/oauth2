@@ -13,7 +13,7 @@ module Udibo
         #   Udibo::OAuth2::Identity::PasskeyService.new(rp_id: "example.org", rp_name: "Example",
         #                                               origins: ["https://example.org"])
         def initialize(rp_id:, rp_name:, origins:, top_origins: [], user_verification: "preferred",
-                       max_passkeys_per_user: 25, challenge_ttl_ms: 300_000, algorithms: %w[EdDSA ES256 RS256],
+                       max_passkeys_per_user: 25, challenge_ttl_ms: 300_000, algorithms: DEFAULT_PASSKEY_ALGORITHMS,
                        store: MemoryPasskeyStore.new, challenges: MemoryPasskeyChallengeStore.new,
                        clock: Clock.new, rate_limiter: nil, log_only: false, events: nil)
           raise ArgumentError unless [challenge_ttl_ms, max_passkeys_per_user].all? { |n| n.is_a?(Integer) && n.positive? }

@@ -22,6 +22,8 @@ class ProtocolTest < Minitest::Test
   def test_grants
     SharedInputs.vector("grant-type").fetch("cases").each do |row|
       value = row.fetch("value")
+
+      assert_equal row.fetch("valid"), OAuth::GrantType.valid?(value)
       if row.fetch("valid")
         grant = OAuth::GrantType.parse(value)
 

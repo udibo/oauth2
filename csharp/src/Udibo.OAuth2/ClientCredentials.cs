@@ -60,7 +60,11 @@ public sealed class ClientCredentials
     }
 
     /// <summary>Authenticates parsed credentials. Only permit identification without a secret for grants supporting public clients.</summary>
-    public async Task<AuthenticatedClient<TClient>> AuthenticateAsync<TClient, TUser>(IClientService<TClient, TUser> clients, bool requireSecret = true, CancellationToken cancellationToken = default)
+    public Task<AuthenticatedClient<TClient>> AuthenticateAsync<TClient, TUser>(IClientService<TClient, TUser> clients, bool requireSecret = true, CancellationToken cancellationToken = default)
+        where TClient : class, IClient where TUser : class, IUser
+        => ResolveAsync(clients, requireSecret, false, cancellationToken);
+
+    internal async Task<AuthenticatedClient<TClient>> ResolveAsync<TClient, TUser>(IClientService<TClient, TUser> clients, bool requireSecret, bool identifyOnly, CancellationToken cancellationToken)
         where TClient : class, IClient where TUser : class, IUser
     {
         ArgumentNullException.ThrowIfNull(clients);
@@ -70,7 +74,7 @@ public sealed class ClientCredentials
         string? actualId;
         try
         {
-            client = await clients.GetAuthenticatedAsync(ClientId, ClientSecret?.Expose(), cancellationToken).ConfigureAwait(false);
+            client = identifyOnly ? await clients.GetAsync(ClientId, cancellationToken).ConfigureAwait(false) : await clients.GetAuthenticatedAsync(ClientId, ClientSecret?.Expose(), cancellationToken).ConfigureAwait(false);
             actualId = client?.Id;
         }
         catch (OAuth2Exception error) when (error.Status < 500) { throw Refused(); }
@@ -82,7 +86,7 @@ public sealed class ClientCredentials
         cancellationToken.ThrowIfCancellationRequested();
         if (client == null) throw Refused();
         if (actualId != ClientId) throw new OAuth2Exception(ErrorCode.ServerError);
-        return new(client, Method);
+        return new(client, identifyOnly ? ClientAuthenticationMethod.None : Method);
     }
 
     private static OAuth2Exception Refused(string message = "client authentication failed") => new(ErrorCode.InvalidClient, new() { Message = message });

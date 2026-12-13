@@ -29,6 +29,8 @@ module Udibo
         fields = { "state" => params["state"], "iss" => @issuer }
         begin
           record = authorize_user(client, params)
+          return record if record.is_a?(Response)
+
           @codes.save(record)
           if record.actor && @codes.get(record.code.expose)&.actor != record.actor
             @codes.revoke(record.code.expose)
@@ -56,28 +58,41 @@ module Udibo
         elsif @pkce || params.key?("code_challenge_method")
           reject!("invalid_request")
         end
-        prompts = params["prompt"].to_s.split
-        reject!("invalid_request") unless (prompts - %w[none login consent]).empty?
-        reject!("invalid_request") if prompts.include?("none") && prompts.length > 1
-        age = params["max_age"]
-        reject!("invalid_request") if age && (!/\A[0-9]+\z/.match?(age) || age.to_i > 9_007_199_254_740_991)
+        authentication = AuthenticationRequest.new(params)
         resource = read_resource(params)
         login = @login.call(client, params.freeze)
+        if login.is_a?(Response)
+          reject!("login_required") if authentication.prompt.include?("none")
+          return login
+        end
         user = @users.get(login["user"]) if login && login["user"]
         reject!("login_required") unless user
-        reject!("login_required") if (prompts.include?("login") || age&.to_i&.zero?) && !login["reauthenticated"]
+        reject!("login_required") unless authentication.satisfied_by?(login, clock: @clock)
         context = login.slice("acr", "amr", "auth_time")
-        context["auth_time"] ||= @clock.now.to_i
-        reject!("login_required") if age && @clock.now.to_i - context["auth_time"] > age.to_i
-        approval = login["approve"]
-        if approval.is_a?(Array)
-          scope = Scope.new(approval) & (scope || Scope.new)
-        elsif approval != "requested"
-          reject!("access_denied")
-        end
         actor = login["actor"]
         validate_actor(actor) if login.key?("actor")
+        scope = accept_scope(client: client, user: user, scope: scope)
+        consent = @consent
+        approval = if consent
+                     consent.call(client: client, scope: scope, user: user, authentication: authentication,
+                                  resource: resource, actor: actor)
+                   else
+                     login["approve"]
+                   end
+        case approval
+        when Response
+          reject!("consent_required") if authentication.prompt.include?("none")
+          return approval
+        when Array, Scope
+          scope = (approval.is_a?(Scope) ? approval : Scope.new(approval)) & (scope || Scope.new)
+        when "requested", :approve
+          # The application approved the complete policy-filtered request.
+        else
+          reject!("consent_required") if approval.nil? && authentication.prompt.include?("consent")
+          reject!("access_denied")
+        end
         scope -= Scope.new(["offline_access"]) if scope && actor
+        check_resource(client, user, resource, scope, "authorization_code")
         data = { client: client, user: user, scope: scope }
         AuthorizationCode.new(client: client, user: user, scope: scope,
                               code: @codes.generate_code(**data), expires_at: @codes.expires_at(**data),
@@ -101,9 +116,13 @@ module Udibo
       def verify_code(client, params)
         value = params["code"]
         reject!("invalid_request") if value.to_s.empty?
+        reject!("invalid_grant") if Secret.placeholder?(value)
         record = fixed_answer(nil) { @codes.get(value) }
-        verifier = Secret.new(params["code_verifier"].to_s)
-        hash = Crypto.challenge(verifier) if Crypto.valid_verifier?(verifier)
+        raw = params["code_verifier"].to_s
+        unless Secret.placeholder?(raw)
+          verifier = Secret.new(raw)
+          hash = Crypto.challenge(verifier) if Crypto.valid_verifier?(verifier)
+        end
         unless record
           replay_code(client, value, hash)
           reject!("invalid_grant")
@@ -129,11 +148,12 @@ module Udibo
       end
 
       def replay_code(client, value, hash)
-        if client.token_endpoint_auth_method != "none"
-          @tokens.revoke_code(value, client: client)
-        elsif hash
-          @tokens.revoke_code(value, client: client, code_verifier_hash: hash)
-        end
+        revoked = if client.token_endpoint_auth_method != "none"
+                    @tokens.revoke_code(value, client: client)
+                  elsif hash
+                    @tokens.revoke_code(value, client: client, code_verifier_hash: hash)
+                  end
+        notify(@on_code_reuse, client: client, code_hash: Crypto.sha256(value)) if revoked
       end
 
       def consume_code(client, value, hash)
@@ -167,28 +187,77 @@ module Udibo
         result.token
       end
 
-      def end_session(params)
-        reject!("invalid_request") unless @logout
-        id = params["client_id"]
-        hint = params["id_token_hint"]
-        if hint
-          # @type var claims: parameters?
-          claims = nil
-          @keys.each do |key|
-            claims = Jwt.verify(hint, key: key.public_jwk, algorithm: key.public_jwk.fetch("alg"), clock: @clock)
-            break if claims
+      def end_session(request, params)
+        handler = @end_session
+        return Response.new(status: 404) unless handler || @logout
+
+        claims = logout_claims(params["id_token_hint"])
+        audiences = Array(claims["aud"]).grep(String)
+        id = params["client_id"] || audiences.first
+        reject!("invalid_request") if id && !id.empty? && !audiences.empty? && !audiences.include?(id)
+        client = logout_client(id)
+        subject = claims["sub"] if claims["sub"].is_a?(String)
+        if handler
+          # @type var context: end_session_context
+          context = { request: request, client: client, subject: subject, logout_hint: params["logout_hint"] }
+          result = handler.call(context.freeze)
+        else
+          @logout.call
+          result = nil
+        end
+        logout_response(client, params, result.nil? ? {} : result)
+      end
+
+      def logout_client(id)
+        @clients.get(id) if id && !id.empty?
+      rescue StandardError
+        nil
+      end
+
+      def logout_claims(hint)
+        keys = @keys
+        return {} unless keys && hint
+
+        header = UniqueMembers.header(hint)
+        return {} unless header && (!header.key?("typ") || header["typ"].to_s.casecmp?("JWT"))
+
+        key = if header.key?("kid")
+                keys.public_jwks.fetch("keys").find { |entry| entry["kid"] == header["kid"] }
+              else
+                keys.signing_key.public_jwk
+              end
+        return {} unless key
+
+        claims = JwsKey.verified_parts(hint, key, key.fetch("alg"))&.last
+        claims && claims["iss"] == @issuer ? claims : {}
+      end
+
+      def logout_response(client, params, result)
+        unless result.is_a?(Hash) && (result.keys - %i[refused headers fallback]).empty? &&
+               [true, false].include?(result.fetch(:refused, false))
+          reject!("server_error")
+        end
+
+        refused = result[:refused]
+        empty = [] # : headers
+        fields = refused ? empty : result.fetch(:headers, empty)
+        headers = fields.reject { |name, _| %w[location cache-control].include?(name.downcase) }
+        headers << %w[cache-control no-store]
+        target = result[:fallback]
+        requested = params["post_logout_redirect_uri"]
+        if !refused && requested && client&.post_logout_redirect_uris&.include?(requested)
+          target = requested
+          state = params["state"]
+          if state && !state.empty?
+            uri = URI.parse(requested)
+            query = URI.decode_www_form(uri.query.to_s).reject { |pair| pair.first == "state" }
+            uri.query = URI.encode_www_form(query << ["state", state])
+            target = uri.to_s
           end
-          reject!("invalid_request") unless claims && claims["iss"] == @issuer && claims["aud"].is_a?(String)
-          reject!("invalid_request") if id && id != claims["aud"]
-          id = claims["aud"]
         end
-        uri = params["post_logout_redirect_uri"]
-        if uri
-          client = @clients.get(id) if id
-          reject!("invalid_request") unless client&.post_logout_redirect_uris&.include?(uri)
-        end
-        @logout.call
-        uri ? redirect(uri, { "state" => params["state"] }) : Response.new(status: 200)
+        return Response.new(status: 204, headers: headers) if !target || target.empty?
+
+        Response.new(status: 302, headers: headers << ["location", target])
       end
     end
   end

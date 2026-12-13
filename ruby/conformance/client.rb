@@ -58,7 +58,9 @@ class ClientHarness
 
       endpoints.fetch_values("authorization", "token", "jwks")
     end
-    @client = OAuth::DirectClient.new(issuer: data.fetch("issuer"), client_id: data.fetch("client_id"),
+    @client = OAuth::DirectClient.new(auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
+                                      refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new,
+                                      issuer: data.fetch("issuer"), client_id: data.fetch("client_id"),
                                       redirect_uri: data["redirect_uri"],
                                       client_secret: data["client_secret"] && OAuth::Secret.new(data["client_secret"]),
                                       token_endpoint_auth_method: data["token_endpoint_auth_method"], endpoints: endpoints,
@@ -99,7 +101,9 @@ class ClientHarness
       interval = data.fetch("interval", 5)
       raise ArgumentError unless interval.is_a?(Integer) && interval.positive?
 
-      @client.device_poll(device_code: OAuth::Secret.new(data.fetch("device_code")))
+      @client.poll_device_token(device_code: OAuth::Secret.new(data.fetch("device_code")), interval: interval) do |seconds|
+        @clock.advance(milliseconds: (seconds * 1000).ceil)
+      end
     else raise ArgumentError
     end
   end

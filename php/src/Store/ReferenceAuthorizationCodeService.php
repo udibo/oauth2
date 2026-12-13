@@ -15,8 +15,7 @@ use Udibo\OAuth2\{AuthorizationCode, ClientInterface, Scope, Secret, UserInterfa
  */
 final readonly class ReferenceAuthorizationCodeService implements AuthorizationCodeServiceInterface
 {
-    private \Random\Randomizer $random;
-    private \DateInterval $duration;
+    private AuthorizationCodeServiceDefaults $defaults;
 
     /**
      * @internal
@@ -27,31 +26,23 @@ final readonly class ReferenceAuthorizationCodeService implements AuthorizationC
         private TokenRowsInterface $rows,
         private ClientServiceInterface $clients,
         private UserServiceInterface $users,
-        private ClockInterface $clock,
+        ClockInterface $clock,
         int $lifetimeSeconds,
         \Random\CryptoSafeEngine $engine,
     ) {
-        if ($lifetimeSeconds <= 0) {
-            throw new \InvalidArgumentException('Code lifetime must be positive');
-        }
-        try {
-            $this->duration = new \DateInterval("PT{$lifetimeSeconds}S");
-        } catch (\DateMalformedIntervalStringException $e) {
-            throw new \InvalidArgumentException('Unsupported code lifetime', previous: $e);
-        }
-        $this->random = new \Random\Randomizer($engine);
+        $this->defaults = new AuthorizationCodeServiceDefaults($clock, $lifetimeSeconds, $engine);
     }
 
     /** Issue an opaque UUIDv4 credential. */
     public function generateCode(ClientInterface $client, UserInterface $user, ?Scope $scope = null): Secret
     {
-        return OpaqueCredential::generate($this->random);
+        return $this->defaults->generateCode();
     }
 
     /** Add the configured lifetime in seconds to the service clock. */
     public function expiresAt(ClientInterface $client, UserInterface $user, ?Scope $scope = null): \DateTimeImmutable
     {
-        return $this->clock->now()->add($this->duration);
+        return $this->defaults->expiresAt();
     }
 
     /** Save only a digest of the code. */

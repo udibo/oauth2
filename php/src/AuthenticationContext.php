@@ -42,4 +42,11 @@ final readonly class AuthenticationContext
         }
         return $copy;
     }
+
+    /** Check an application's reauthentication window in milliseconds, allowing equal clock skew either way. */
+    public function isRecentlyAuthenticated(int $maxAgeMs, \DateTimeImmutable $now): bool
+    {
+        $authenticated = $this->authTime === null ? 0 : Store\Database::ms($this->authTime);
+        return $authenticated > 0 && abs(Store\Database::ms($now) - $authenticated) <= $maxAgeMs;
+    }
 }

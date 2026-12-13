@@ -44,7 +44,8 @@ module Udibo
         # Supply a per-identifier limiter and an optional account lockout.
         # @example
         #   Udibo::OAuth2::Identity::Service.new(users: Object.new)
-        def initialize(users:, passwords: PasswordHasher.new, lockout: nil, rate_limiter: nil, log_only: false,
+        def initialize(users:, passwords: PasswordHasher.new, password_policy: PasswordPolicy.new,
+                       lockout: nil, rate_limiter: nil, log_only: false,
                        resolver: nil, legacy_verifiers: {}, events: nil, failed_sign_in_floor_ms: 250,
                        elapsed_clock: Clock.new, sleeper: Kernel.method(:sleep))
           raise ArgumentError unless failed_sign_in_floor_ms.is_a?(Integer) && failed_sign_in_floor_ms >= 0
@@ -52,6 +53,7 @@ module Udibo
 
           @users = users
           @passwords = passwords
+          @password_policy = password_policy
           @lockout = lockout
           @limiter = rate_limiter
           @log_only = log_only
@@ -117,8 +119,7 @@ module Udibo
         end
 
         def check_password(password)
-          length = password.expose.encode(Encoding::UTF_16LE).bytesize / 2
-          raise Error, "weak_password" unless (8..256).cover?(length)
+          @password_policy.check!(password)
         end
 
         def window(name)
@@ -213,10 +214,19 @@ module Udibo
             return false unless @passwords.verify?(password, native) == true
             return true unless @passwords.needs_rehash?(native)
           else
-            verifier = @verifiers.find { |_, handler| handler.matches?(password, legacy) == true }
+            verifier = LegacyVerifier.find(@verifiers, legacy)
             return dummy(password) unless verifier
+            return false unless matches_legacy?(verifier.last, password, legacy)
           end
           upgrade(user_id, password, native, legacy, verifier&.first)
+        end
+
+        def matches_legacy?(verifier, password, legacy)
+          verifier.matches?(password, legacy) == true
+        rescue PasswordNotChecked
+          raise
+        rescue StandardError
+          false
         end
 
         def upgrade(user_id, password, native, legacy, verifier_id)

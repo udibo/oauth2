@@ -11,9 +11,11 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ClientConformance
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RunSharedSuitesAsync(bool server)
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    public async Task RunSharedSuitesAsync(bool server, bool adapter, bool identity)
     {
         var ct = TestContext.Current.CancellationToken;
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -23,9 +25,12 @@ public sealed class ClientConformance
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false };
         using var http = new HttpClient(handler, false) { Timeout = Timeout.InfiniteTimeSpan };
         using var control = new ClientControl(http);
+        var serverControl = new ServerControl();
+        if (adapter) ServerControl.RegisterAdapter(builder.Services);
         var app = builder.Build();
         await using var lifetime = app.ConfigureAwait(true);
-        if (server) new ServerControl().Map(app);
+        if (identity) new IdentityControl().Map(app);
+        else if (server) serverControl.Map(app, adapter);
         else app.MapPost("/__conformance/clock", control.HandleAsync);
         app.MapPost("/__conformance/client/{command}", control.HandleAsync);
         await app.StartAsync(ct);
@@ -36,7 +41,7 @@ public sealed class ClientConformance
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        string[] args = server ? ["../../csharp/scripts/server-scenarios.ts", app.Urls.Single()] : ["src/cli.ts", "--client-target", app.Urls.Single(), "--lang", "csharp"];
+        string[] args = ["src/cli.ts", identity ? "--identity-target" : server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync(ct);

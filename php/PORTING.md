@@ -43,8 +43,8 @@ of the runtime used in CI. A milestone closes only after its checks run.
   The PHP built-in server receives only the database location from its parent.
 - Rule 26. Open work is tracked by the [scenario ledger](../conformance/expected-failures/php.json),
   [store inventory](../conformance/contracts/untested/php.yaml) and [vector inventory](VECTORS.md).
-  The no-redirect assertion for unregistered logout URLs holds even before the
-  logout endpoint is implemented. Full logout behavior remains under #678.
+  The logout scenarios exercise registered redirects and check that an
+  unregistered logout URL never receives a redirect.
 - Rules 14 and 23. Signing keys use OpenSSL handles. Import validates RSA
   private integer relationships with brick/math because OpenSSL can silently
   fall back to a full exponentiation when CRT parameters are inconsistent.
@@ -57,8 +57,7 @@ of the runtime used in CI. A milestone closes only after its checks run.
 - Rule 26, [#670](https://github.com/udibo/oauth2/issues/670). ML-DSA keys
   require PHP 8.4 and OpenSSL 3.5 or newer for digest-free signing. Older
   runtimes reject them at construction. Argon2id uses sodium. Legacy Argon2i support depends on the PHP
-  password provider. Argon2d and PHC scrypt records fail closed pending
-  suitable backends. The legacy vector file remains partial.
+  password provider. Argon2d and PHC scrypt imports require the explicit migration adapters below.
 - Rules 13 and 20. The replay store takes DateTimeImmutable wall-clock
   expiries. Rate windows are elapsed milliseconds on a monotonic timeline.
   Every worker must use the same origin for counter reads and pruning.
@@ -119,7 +118,7 @@ of the runtime used in CI. A milestone closes only after its checks run.
   adapter can return Refused with its OAuth2Error or throw. The grant
   classifies the outer error as specified by spec/exchange.yaml.
   Exchange uses the presented code digest for the claim and replay index.
-  Grant-level replay and held-claim cases are still pending under #671.
+  The contract kit exercises grant-level replay and held claims.
 - Rules 12, 13 and 14. The paired devices() service uses the defaults in
   spec/defaults.yaml. Install schema/devices.sql for PDO. The two factories
   on DeviceAuthorizationKey accept strings and immediately wrap the code.
@@ -138,9 +137,9 @@ of the runtime used in CI. A milestone closes only after its checks run.
   A dedicated connection reserves each attempt under a row lock. Release
   an attempt when its credential was never checked, and reset on success.
   The bounded memory store keeps active locks beyond the idle lifetime.
-- Rule 26. The identity runner currently exercises the lockout operations
-  under PHPUnit and both live harness modes. The sign-in fault case still
-  needs the password sign-in implementation. The SQLite harness snapshots
+- Rule 26. The identity runner covers password sign-in, lockout, mail, migration,
+  rate limiting, MFA, passkeys and external sources under PHPUnit and both
+  live harness modes. The SQLite harness snapshots
   only the test fixture inside its private database. It never accepts a
   serialized fixture from the request body.
 - Rules 14 and 20. The OTP store supports overlapping deliveries. It orders
@@ -293,3 +292,449 @@ Each mode produces a JUnit file named for each server.
 Run the server example with PHP assertions enabled. It uses in-memory adapters
 and a manual clock. Use a real PSR-20 clock and persistent stores in production.
 The shared exchange matrix drives store outcome tests for both code grants.
+
+### Sign-in requirements and discovery
+
+Sign-in and consent callbacks receive a PSR-7 request with an
+`AuthenticationRequest::class` attribute. Reading the verified prompt, age
+and context preferences from the attribute avoids reparsing the form and
+keeps the original request immutable. The same prompt list controls discovery
+and validation. The metadata test evaluates the full condition matrix in
+`spec/metadata.yaml`, with S256 available whenever the code grant is enabled.
+
+### Direct-client sessions and logout
+
+- Applications persist TokenBundle explicitly. DirectClient reports the
+  SessionEvent enum, replacement bundle and optional error code through a
+  constructor callback. An invalid refresh grant reports Error. Clear the
+  application's obsolete bundle on that failure. LoggedOut is emitted only
+  after local sign-out succeeded. The callback cannot change an exchange
+  result, and its exceptions never reach the logger (rule 8).
+- Pass the application clear operation to logout. It runs even if pending
+  request cleanup fails. A refresh-token revocation is attempted in either
+  case. The URL returned by endSession is secret because it may include
+  id_token_hint (rule 14). Enable includeClientId for BFF redirects.
+- Bind back-channel sign-out to the verified provider subject and the
+  original provider session identifier. A local user alias has no role in
+  that match. The standalone verifier can validate without consuming.
+  Receivers pass a shared ReplayStoreInterface, such as PdoWindowStore.
+  They must wait for the atomic claim before ending a session. Claims include
+  issuer and client in their digest and live through expiry plus clock skew.
+
+## Password sign-in
+
+| PHP decision | Reason |
+| --- | --- |
+| Map PasswordIdentityService to Pbkdf2PasswordHasher and PasswordHasherInterface. | The class derives and verifies passwords. IdentityService owns account creation and authentication. Rule 14 keeps the original input and digest in Secret wrappers. |
+| Count UTF-16 units before applying a list of validator closures. | This matches the shared password lengths for combining marks and supplementary characters. Validator outages become weak_password unless a typed IdentityError specifies the outcome (rule 8). |
+| Use monotonic milliseconds for fixed windows and real elapsed time for the failed sign-in floor. | Rule 13 separates durations from wall time. Workers sharing counters need a common clock origin. The real sleeper rechecks elapsed time after an interruption (rule 20). |
+| Inject a CryptoSafeEngine per hasher and use backed enums for event types, failure reasons and ProtectionMode. | Rule 24 allows independent test fixtures. Typed events let an application distinguish a refusal from a logged decision without inspecting exception text. |
+
+## Identity mail
+
+| PHP decision | Reason |
+| --- | --- |
+| TokenFlowService accepts TokenPurpose or an application string. Inspection returns ResolvedToken or TokenRefusal. | A typed refusal lets a page distinguish expiry without allowing that page to spend a credential. The atomic store claim decides the winner across processes. |
+| A delivery closure accepts a DeliveryMessage containing the stored address, the purpose and a Secret token. A configured baseUrl supplies a Secret URL (rule 14). | A queue adapter can select the template by purpose. Callers must get the base URL from application configuration and the mailbox from the account record. |
+| A reset writes the credential and revokes local sessions atomically. Optional external session revocation follows that commit. | After a failed external revocation the application must retry that operation separately. Reusing a spent reset token is unsafe. Events report the failed step without exception text (rule 8). |
+| Supply a shared mailLimiter across requests. IdentityRateLimiters can override individual flows. | The default in-memory budget lasts as long as one service object. PHP-FPM and multi-worker applications need shared counters. |
+
+## Passwordless sign-in
+
+| PHP decision | Reason |
+| --- | --- |
+| Bind the link with SignInLinkBinding. Store the Secret nonce in the browser and send only its digest with the link. | An absent or mismatched proof leaves a bound link unspent. Returning SignInLinkRefusal preserves the distinction from an expired or unknown link. |
+| IdentityOtpOptions supplies a store, clock and optional settings. EmailOtpService accepts its own limiter for standalone use. | IdentityService charges one shared budget for code requests and verification. Injecting a separately throttled service would double-count requests. The otpStore argument remains available for reset-only applications. |
+| Use a Secret for digits, even for numeric-looking codes, and sample the clock after retiring the previous delivery. | Rule 14 protects the digits in diagnostics. Keeping a string preserves leading zeros. The full lifetime starts at issuance. |
+
+## Imported passwords
+
+| PHP decision | Reason |
+| --- | --- |
+| Use an ordered list of LegacyPasswordVerifierInterface implementations. Pbkdf2Verifier reads Django, Passlib and PHC records. | Selection is explicit. A failed verification never falls through to another algorithm. Salt and output lengths and the total number of digest blocks bound native work. |
+| Use Secret for both the entered password and the stored encoding (rule 14). | Neither belongs in a trace. A verifier that could not run throws PasswordNotCheckedException, allowing the service to release the reserved attempt. |
+| Replace a legacy credential by comparing both the absent native field and the exact imported encoding. | A concurrent reset wins. On a lost comparison the service verifies the new credential, and a later login always prefers the native credential. |
+
+## Multi-factor authentication
+
+| PHP decision | Reason |
+| --- | --- |
+| Totp::generate returns GeneratedTotpSecret with raw and Base32 Secret fields (rule 14). | Use the raw key for calculations and the encoded form for authenticator setup. Never log the provisioning URI. |
+| MfaService::verify returns MfaVerified or MfaVerifyFailureReason. | Only an explicit instanceof MfaVerified check permits sign-in. A replay carries its own audit reason. Enrollment confirmation and verification use the same budget. |
+| Use a shared limiter and MfaStoreInterface when workers change. | A fresh process must observe both the attempts spent and the latest accepted TOTP time step. The service records a claim before returning success. |
+
+## Identity HTTP integration
+
+| PHP decision | Reason |
+| --- | --- |
+| IdentityRoutes implements PSR-15 middleware and accepts PSR-17 factories. | Applications own session creation and the next handler. Read seekable bodies from the start and preserve raw form keys and repeated values. |
+| Supply CAPTCHA proofs and passwords as Secret (rule 14). | The validator sends only a five-character SHA-1 prefix. Provider failures use sanitized diagnostics. |
+| CaptchaOutcome::verify and BreachedPasswordValidator default to failOpen true during provider outages. | This matches TypeScript. Set failOpen to false on each to refuse requests during outages. Missing CAPTCHA proof always fails with a configured provider. |
+
+## Passkeys
+
+| PHP decision | Reason |
+| --- | --- |
+| Keep the ceremony ID as Secret in the initiating session and send only the typed options to the browser (rules 14 and 24). | An injected CryptoSafeEngine supplies fresh random bytes. Each completion takes the challenge exactly once. |
+| Decode browser responses as stdClass and retain integer and text CBOR labels separately. | PHP arrays conflate integer and numeric string keys. The reader bounds nesting and collection sizes and retains the original COSE bytes. |
+| Follow the Rust expectation for Firefox 117 in passkey-authenticator-data.json (rule 26, [#680](https://github.com/udibo/oauth2/issues/680)). | Refuse trailing bytes after the declared map. TypeScript repairs this historical encoding. |
+| PasskeyService accepts an optional assertion limiter. | As in TypeScript, configure it explicitly and provide a rateLimitKey for discoverable sign-in. Apply a start limit at the HTTP boundary before allocating challenges. |
+| Use sodium for Ed25519 and OpenSSL for ES256, RS256 and optional ML-DSA. | Refuse unsupported ML-DSA configurations at construction under the same runtime limits as JOSE. Attestation is never requested or trusted. |
+
+## Native password migration
+
+| PHP decision | Reason |
+| --- | --- |
+| BcryptVerifier uses password_verify. Argon2Verifier and ScryptVerifier are optional, explicitly constructed Linux adapters (rule 4). | PHP exposes neither Argon2d nor arbitrary PHC scrypt through its standard password API. These adapters call the system libraries via ext-ffi. No shell commands or caller-selected library paths are involved. |
+| The PHP runtime must permit FFI::cdef and load libargon2.so.1 for Argon2 or libcrypto.so.3 for scrypt. | Construction throws with the missing dependency when unavailable. FFI is normally restricted outside CLI. Keep it restricted on general-purpose web workers. An application can supply its own LegacyPasswordVerifierInterface implementation instead. |
+| Each native adapter owns four verification slots by default (rules 20 and 24). | A full verifier reports PasswordNotCheckedException. Other adapters have independent capacity. Size the worker pool separately for process-wide memory use. |
+| PHP permits lowering the limits within a 256 MiB ceiling, ten Argon2 iterations, sixteen Argon2 lanes and four scrypt lanes (rule 26, [#681](https://github.com/udibo/oauth2/issues/681)). | Avoid integer overflow and unbounded work on stored configuration. Python allows some higher ceilings. Argon2 uses KiB and scrypt uses bytes. |
+
+## External sign-in
+
+| PHP decision | Reason |
+| --- | --- |
+| ExternalAuthFlow accepts a raw callback URL, query or form body and a separate transient. | The application knows how to bind the initiating session and consume its transient. Preserve duplicate values so no callback selects an ambiguous state, issuer, code or error. |
+| StoredExternalAuthTransient wraps the JSON in Secret. The creation time uses ISO 8601 with microseconds. | Rules 14 and 24. Keep the verifier, nonce and state out of diagnostics and preserve the lifetime across workers. Require a positive lifetime. |
+| Keep a list of provider permissions and a configurable separator (rule 10). | External providers can require comma-separated permissions. The application can replace provider defaults and a single start can override them again. |
+| Pass the token result as Secret-wrapped JSON and the profile as stdClass. | Do not copy token responses to profile raw data. Generic UserInfo must be a JSON object. If there is no profile endpoint the mapping callback receives the sensitive token object directly. |
+| ExternalAuthError has an enum code, an upstream flag and an operator message (rules 8 and 26). | PHP uses fixed diagnostics for upstream errors and omits provider error text. The handler must show a local outcome. No upstream cause crosses the response boundary. |
+
+## GitHub and Discord
+
+| PHP decision | Reason |
+| --- | --- |
+| GithubProvider implements ExternalProviderInterface. DiscordProvider::create returns a configured OAuth2Provider. | GitHub uses a separate email endpoint and its own authorization parameters. Discord uses the generic connector with a fixed mapping. |
+| Require nonempty client credentials at construction for these confidential providers (rule 14). | A missing secret is a configuration fault. GitHub uses PKCE on every ExternalAuthFlow start and checks its presence on completion. The lower-level GitHub methods also accept direct inputs without PKCE, as in TypeScript. |
+
+## External OpenID Connect
+
+| PHP decision | Reason |
+| --- | --- |
+| OidcProvider uses ClientHttp discovery and the direct client's response shape checks. | Both well-known documents are tried under the issuer path. Validate the issuer before caching, and check the endpoints again on cache reads. An external OIDC response may omit token_type as in TypeScript. When present it must be Bearer. |
+| Require both PKCE and nonce on direct OIDC provider calls as well as through ExternalAuthFlow (rule 26, [#681](https://github.com/udibo/oauth2/issues/681)). | PHP refuses incomplete low-level inputs before the first network call. Use ExternalAuthFlow to generate and retain both values. |
+| Inject DiscoveryCacheInterface and a separate optional PSR-16 JWKS cache (rules 20 and 24). | Key rotation and failed-fetch cooldown use the same clock across callbacks. Scope caches to the transport trust boundary. |
+| GoogleProvider::create configures OidcProvider. Keep AzpPolicy::Conditional by default. | The explicit Ignore policy supports cross-client Google accounts. In either mode the audience must contain the configured client. |
+| AppleClientSecretFactory accepts PKCS#8 PEM or its base64 body as a Secret. An injected callable can sign externally (rule 14). | The factory caches per instance, renews before expiry, and signs again after clock rollback. Workers can use a key service without loading private keys locally. |
+| AppleProvider requires a nonce even on direct calls (rule 26, [#681](https://github.com/udibo/oauth2/issues/681)). | ExternalAuthFlow supplies it automatically. The ID token supplies verified identity claims. Capture any first-grant display name separately from Apple's form post as user input. |
+| BFF cookie lookup keys are sensitive strings, while newly issued cookie values are Secret (rule 14). StoredSessionData preserves object claims. | The PDO adapter authenticates each payload against the cookie index. The namespace separates relying parties and issuers. Both stores enforce creation time and absolute age at millisecond precision. The public lifetime uses seconds to match Max-Age. |
+| RefreshLockStoreInterface passes a short-lived RefreshLeaseInterface into a synchronous callback (rules 13, 20 and 24). | Re-read inside the lock. SessionUnavailable means the browser must sign in again. A PDO worker claims a timed lease in one statement and fences each lease write by identifier and expiry. Configure synchronized clocks and shorter network deadlines than the lease. A memory store can use an injected Revolt driver to wake waiting Fibers. |
+
+## Browser applications
+
+| Decision | Reason |
+| --- | --- |
+| Bff is a PSR-15 handler with PSR-17 factories and a configured public origin (rules 8, 20 and 24). | Redirects and provenance checks must remain independent of Host. Fixed callback outcomes prevent upstream descriptions and URIs from reaching the browser. Supply a PSR-3 logger for sanitized operational warnings. |
+| Use EncryptedCookieAuthRequestStorage for both the browser binding and optional stateless storage. | With a server adapter only state hashes and timestamps ride in the cookie. Use PdoAuthRequestStorage to consume requests atomically across workers. Without it, retain up to three pending requests and rely on the issuer to consume each code once. |
+| Cookie encryption uses AES-256-GCM and HKDF-SHA256 with a separate purpose and application context. Pass keys newest first (rule 14). | Previous keys open existing cookies while every write uses the first key. A stateless session cannot revoke a retained copy or coordinate concurrent refreshes. Use PdoSessionStore for those guarantees and for back-channel logout. |
+| Enabling back-channel logout requires shared replay protection. The built-in verifier uses issuer metadata. Applications can supply a verifier returning VerifiedLogout. | The receiver spends the signed token identifier before removing sessions, and matches the provider subject independently of any local display profile. |
+| The BFF preserves an updated cookie even after a subsequent PSR-18 transport failure. | Once the issuer rotates a refresh credential, discarding a replacement cookie would silently sign out the user. |
+
+## Key management
+
+| Decision | Reason |
+| --- | --- |
+| SigningKey::generate uses OpenSSL for EC and RSA key generation. An injected CryptoSafeEngine supplies UUIDv4 identifiers and ML-DSA seeds (rules 14 and 24). | Each generated key can go straight into SigningKeys. The private JWK leaves SigningKey only through export as a Secret. The public JWK is a separate copy. |
+| The Composer binary uses explicit command options and PSR-20 time for rotation. | The command writes a synchronized file with mode 0600 in the target directory before atomically renaming it. It refuses symlinks and non-regular outputs. Store keys in a directory private to the operator. |
+
+## Local identity provider
+
+| Decision | Reason |
+| --- | --- |
+| Keep React HTTP and Nyholm PSR-7 optional for applications. Install both in the development project for the CLI. | The CLI supplies PSR-17 factories to the same synchronous PSR-15 handler. The core has no dependency on a concrete HTTP implementation. |
+| Only display the bound URL and issuer (rules 14 and 26). Provide IDP_ADMIN_TOKEN explicitly to use admin routes. | A generated admin token stays private even when a CI system captures stdout. |
+| Store browser interactions in one worker with single-use form tokens and HttpOnly cookies. | Returning to the original authorization request never requires trusting a redirect supplied on form submission. |
+
+## Application fixtures
+
+| Decision | Reason |
+| --- | --- |
+| MemoryAuthorizationServer takes a combined PSR-17 factory, a PSR-20 clock, typed seed tuples and named grant switches. | A fixture uses the application types through PHPStan templates. Each test controls its clock and credentials. |
+| InProcessIssuer implements PSR-18 and dispatches to exact PSR-15 endpoint URLs. | DirectClient works unchanged. A browser authorization request requires an explicit call to authorize, where a test chooses its user, sign-in outcome and consent. |
+| BffSessionFixture tracks the current cookie as a Secret (rule 14). | Expiring an access token in a sealed session may replace the cookie. Tests can read the new value without sending it to a logger. |
+
+## Store policies in the test kit
+
+| Decision | Reason |
+| --- | --- |
+| Publish separate PHPUnit traits for scoped clearing and single-code replacement (rule 20). | Each policy has its own cases and fixture. Applications select the trait that matches their store. The PHP memory and PDO defaults retain overlapping deliveries and clear all pending sign-ins for a private client. |
+| Suspend two PHP Fibers at the OTP create boundary. | Both sends have invalidated previous codes before either insert. This reproduces overlapping sends without sleeping or changing production code. |
+| Use a PHPUnit scheduling hook for grant concurrency (rule 20). | Fibers coordinate HTTP requests and a second PHP process contends for the same database row. Independent transactions distinguish a lost claim from an issuer-wide lock. Record both workers' generated credentials so that losing candidates can be checked against the store. |
+| Combine the durable request cases with one clearing policy (rule 20). | Independent connections do not determine whether clear removes all requests or just expired ones. |
+| Use issuer-relative metadata in the in-process server and normalize both sides of the authorization endpoint comparison with PSR-17 (rules 17 and 24). | The fixture exercises DirectClient discovery under a path and accepts equivalent host case and default port representations. Explicit endpoint overrides still take precedence. |
+| Inject CryptoSafeEngine for generated BFF fixture credentials (rule 24). | Each test can supply its own source and production defaults use the system generator. |
+| Accept one permission or a list on PermissionClient and copy each list entry. | PHP references can otherwise change the requested names during a transport callback. The result exposes a fresh stdClass from results() to preserve numeric names and prevent mutation. |
+| Map permission-check failures to upstream exceptions (rules 8 and 14). | The HTTP status determines the error even when closing a rejected response fails. A stalled body is temporary, while an oversized or malformed answer cannot authorize access. |
+| Use a PSR-18 client and PSR-15 handler on one FakeTenant fixture (rules 13 and 17). | Inject a PSR-17 factory and clock. Ordinary PHP named arguments replace seed option bags. addApplication supplies the default code and refresh grants. addClient respects an explicit ClientRegistration, including no grants. |
+| Run the reference tenant contract inside the PHPUnit coverage process (rules 20 and 27). | A private Unix socket carries fixture operations and PSR messages between the unchanged Vitest cases and PHP. A missing case, skip or failed process fails PHP CI. No browser or network listener is needed. |
+| Publish TenantContract as 92 independent PHPUnit methods (rule 20). | A fixture interface provides the application credentials, ClientHttp and named seeding operations. Each test creates its own fixture and releases it through PHPUnit After. Credential fields use Secret and TokenBundle (rule 14). |
+| Separate optional permission deregistration into PermissionDeregistrationFixtureInterface (rule 2). | Applications without permission lifecycle controls skip that case. The bundled fixture implements it and CI requires all 92 cases. |
+| Keep the optional HttpFoundation conversion shared between the adapters (rule 17). | Both use Symfony messages. The application provides the PSR-17 factory and installs symfony/psr-http-message-bridge. The core has no runtime dependency on Symfony or a PSR-7 implementation. |
+| Resolve Laravel PSR-15 handlers by a fixed container binding on each invocation. | Rules 17 and 22. Route metadata can be cached and a long-lived router need not retain the handler. Adapter tags use Composer self.version to pair with the tested core. |
+| Bind named Symfony handlers at container compilation. Use a stateless firewall and a principal with a user or client prefix. | Rules 14 and 17. The principal distinguishes client credentials from users without copying the access token into the security token or session. |
+| Restore the raw query and the Content-Type header after conversion. | The framework query bag loses dotted and repeated fields. Suppressing eager JSON parsing preserves a seekable body and lets each endpoint enforce its own size cap. |
+| Keep the PSR response cache directives and SameSite spelling. | HttpFoundation normally adds private to no-store and lowercases SameSite. Cookies use the framework's name, domain and path key. A later cookie with the same key replaces an earlier one. |
+
+## Resource authorization
+
+- Rules 1, 8 and 17. AuthenticatedContext has a readonly Authorization
+  snapshot. ResourceServer::assertAuthorized checks scope under the
+  configured policy before the account and organization conditions.
+  A policy must return true. Authorization::hasScope checks literal
+  containment, while ResourceServer::hasScope includes the policy.
+- OrganizationRequirement::any(), byId() and bySlug() model the
+  discriminated organization conditions. Passing a missing selector to
+  a named match must never widen access to all active organizations.
+  Role and permission lists detach references, including PHP array
+  elements passed by reference.
+
+## Browser continuation and cryptographic helpers
+
+- Rules 14 and 19. ReturnTo counts UTF-16 code units and resolves HTTP
+  dot segments and path separators for the safety decision. It returns
+  the original text so callback encoding and duplicate fields survive.
+  The application supplies trusted fallback and login routes.
+- Pkce::method resolves only explicitly configured closures. The default
+  map contains S256 alone. Challenge syntax and method admission are
+  separate checks. Generating state produces a UUIDv4 inside Secret.
+- Rule 14. DpopProof::generateKey returns a native OpenSSLAsymmetricKey.
+  PHP permits private key export. Keep the handle private and reuse it for
+  bound credentials. TypeScript uses a non-extractable Web Crypto key.
+- SealKey::unsealJson decodes JSON in object mode, preserving empty objects
+  and numeric property names. Serialize explicit stored forms before
+  sealing. A Secret in a JSON value serializes to its redaction placeholder.
+
+## Wildcard registrations
+
+- Rule 17. Leave wildcard matching disabled by default. Applications can
+  supply a PublicSuffixList instance or a callable that returns a boolean.
+  ServerServices converts it to a closure once. A positive or non-boolean
+  result for the parent or its probe child rules out the registration.
+- The list is an immutable, application-owned copy of the same ICANN and
+  private rules as TypeScript. Regenerate the packaged JSON with
+  `node scripts/public-suffix.ts --write` after refreshing the TypeScript
+  snapshot. The drift gate checks all rules and their source metadata.
+  The registration diagnostic reports the rule without echoing a URL.
+
+## Client storage and clocks
+
+- Rules 5 and 14. TokenStorageInterface stores a complete immutable
+  TokenBundle for one login session. PHP keeps the rotated refresh token
+  and logout binding on that bundle. Use RefreshTokenStorageInterface
+  for an application that keeps the refresh credential separately.
+  Unlike the TypeScript split stores, clearing that independent store
+  leaves the complete bundle intact. Clear both at sign-out.
+  A StoredTokenBundle exposes its JSON as a Secret only at the encryption
+  boundary. The timestamp retains microseconds and the UTC offset.
+- Rules 14 and 24. Secret::randomToken and Pbkdf2PasswordHasher::generateSalt
+  accept a positive byte count up to 65536. The upper bound matches Web
+  Crypto. Zero bytes cannot provide a credential or a salt.
+- Use SystemClock for a stateless PSR-20 UTC clock. A ManualClock belongs
+  to its fixture. AuthenticationRequest::satisfiedBy accepts a specific
+  instant so the application and the server can use the same observation.
+
+## Signing key rotation and budgets
+
+- SigningKeys is the static and rotating provider. Construct a fresh ring
+  with active signing keys first and previous public keys separately.
+  Duplicate active key IDs are configuration errors. Previous keys are
+  deduplicated by ID, current first. This prevents publishing
+  two different keys under one lookup identifier.
+- ClientTokenSizes::check signs representative claims and returns only
+  algorithm and byte counts. Pass the same positive integer limits to
+  ServerServices and JwtTokenGenerator. PHP_INT_MAX is the practical
+  equivalent of an unbounded budget on the required 64-bit runtime.
+  Actual issuance enforces the configured budgets independently. An
+  oversized optional ID token on refresh is omitted with a PSR-3 warning.
+
+## Browser cookie interoperability
+
+- Use the shared AES-256-GCM envelopes and HKDF labels for pending
+  requests and sessions. Their timestamps use epoch milliseconds.
+  The encrypted session lifetime starts when the cookie is issued.
+  A server-side binding has its own label and contains only state
+  digests and times. Keep contexts unique and valid UTF-8.
+- The first valid pair wins within a Cookie field. The PSR adapter
+  rejects conflicting credentials across separate Cookie fields
+  (rule 26, [#688](https://github.com/udibo/oauth2/issues/688)).
+- The proxy retains repeated query parameters in order. If the fixed
+  upstream URL supplies a name, its values replace all incoming values
+  of that name. Validate the raw path before any normalization.
+- PHP caps encrypted cookie values at 3800 bytes on both read and write
+  (rule 26, [#688](https://github.com/udibo/oauth2/issues/688)).
+  This leaves space for browser attributes. Keep large profiles in a
+  server-side store. The BFF also enforces the original session lifetime
+  across refreshes. Cookies from the earlier unreleased XChaCha prototype
+  are invalid and require a new sign-in.
+
+## PSR logging, delivery links and client state
+
+- Rules 13, 14 and 24. RequestLogger takes a PSR-3 logger and an optional
+  monotonic clock. Query values never reach the sink. Keep secrets out
+  of parameter names and URL paths. Each nested PSR call writes its own
+  line, since a worker can serve overlapping requests without a shared
+  request stack (rule 26, [#687](https://github.com/udibo/oauth2/issues/687)).
+- Rule 14. DeliveryUrl::buildTokenUrl returns a Secret and accepts paths
+  under the configured application origin, including directory-relative
+  paths. PHP rejects absolute and network-path overrides to prevent a
+  delivery link sending credentials to a different host (rule 26, #687).
+- SessionState::signedOut constructs a fresh snapshot. The PSR handler
+  returns a null expiry hint for signed-in sessions without an expiry.
+  Signed-out responses omit both expiry and logout hints.
+- Rules 8 and 12. DirectClient::introspect requires confidential client
+  authentication. Its JSON object preserves extension names. PHP refuses
+  a missing or non-boolean active flag as an upstream failure (rule 26,
+  #687), so a truthy string cannot authorize access.
+
+## Grant helpers
+
+- Rules 8 and 14. AuthenticatedClient::fromRequest parses a PSR-7 form
+  once and returns the client and method. The server reuses the same
+  authentication logic after endpoint parsing. A code reuse observer
+  receives only the digest and the client, after confirmed revocation.
+- Rule 24. Compose AuthorizationCodeServiceDefaults into a custom code
+  store to obtain the same UUID generation and PSR-20 deadlines. Use
+  ServerServices::generateAuthorizationCode only after authorization and
+  redirect approval. The PSR handler performs both before calling it.
+- RefreshTokenGrant::capAtFamilyExpiry returns an immutable deadline.
+  Apply it to each expiry before signing so a signed token cannot
+  outlive its family. AccessTokenExtensions::fromBinding returns null
+  when neither a delegation nor a proof binding is present.
+- Even direct calls to generateAuthorizationCode enforce requirePkce
+  (rule 26, #687). A custom authorization page uses the same PKCE
+  requirement as the PSR-15 endpoint.
+
+## Resource policies
+
+- Rules 11 and 12. A ResourcePolicyInterface gets the authenticated
+  principals, optional effective audience, scope and grant identifier.
+  GrantType or ExtensionGrant supplies the only context field. A configured
+  allowlist remains an additional constraint. A policy can reject a missing
+  indicator, including after consent or during token exchange.
+- Redemption and rotation retain the original binding. After committing
+  resource-bound code and refresh exchanges, verify the stored audience on
+  both credentials. A missing record can mean concurrent revocation. Refuse
+  the grant and attempt revocation without returning either credential.
+
+## Grant configuration
+
+- Rule 11. ServerServices::grantSettings uses the configured server
+  clock. RefreshTokenGrant::issueFor controls which end-user grants
+  may start refresh families. An empty list permits only rotation.
+  Client credentials and delegated tokens never start families.
+- PHP checks service requirements through the typed constructor and
+  the atomic store interfaces, as Java does. There is no runtime table
+  of method names. An extension grant receives the authenticated client
+  and ordered form pairs without the client secret. The server owns
+  response preparation before commit so a custom grant cannot skip it.
+
+## Test passkeys
+
+- Rules 1 and 14. The offline TestPasskeyAuthenticator takes public
+  ceremony options and named overrides. It shares PasskeyAlgorithm with
+  the verifier and rejects RSA, which the TypeScript test helper does
+  not generate. ML-DSA requires the same provider support as verification.
+  Each instance owns ephemeral keys and returns immutable public snapshots.
+  Use a new instance for each simulated browser.
+  In a statement map, strings are text and TestPasskeyBytes holds binary
+  data. Nested maps are bounded to 16 levels. The signature counter uses
+  the low 32 bits, matching the reference DataView setter.
+
+## Authorization callbacks
+
+- Rules 8, 12 and 14. DirectClient::exchangeAuthorizationCode takes the
+  complete callback URL so URI, duplicate-field and issuer checks also run
+  on the lower-level path. Configure a client per expected issuer and
+  redirect URI. Only the browser's pending store may vary at exchange.
+  The shorter callback returns just the TokenBundle. ExchangeResult also
+  carries the continuation, max_age and prior session. The refresh token
+  remains on TokenBundle. The standalone issuer check takes the raw
+  query string to preserve repeated fields.
+  Only callback emits session events. The low-level exchange preserves the
+  original continuation for the caller to validate with ReturnTo::safe.
+
+## BFF callback policy
+
+- Rules 8 and 14. An optional onCallbackError receives a PSR-7 request
+  and a BffCallbackError with an ErrorCode or OidcCallbackErrorCode and a fixed public description.
+  The handler omits causes and issuer-supplied descriptions. It stamps
+  no-store on the returned response. The default remains Problem Details.
+- Rule 12. Bff::maxAgeSeconds is a constructor argument. A login records
+  its value, including an explicit null for no limit. Only a legacy record
+  with the field absent falls back to the current configuration. Check
+  auth_time after signature verification and before resolving the user.
+
+## Direct client grants and claims
+
+- Rules 8 and 14. The synchronous client returns the client-credentials
+  bundle to the caller and emits an authenticated event. The lower-level
+  refresh exchange takes a Secret and an optional previously verified ID
+  token. It returns only newly issued credentials and emits no session event.
+  Use refresh with a TokenBundle to retain an unrotated refresh credential.
+- Rules 12 and 16. Discovery, verified ID token claims and UserInfo return
+  JSON objects. UserInfo takes the current TokenBundle and checks its
+  verified subject. An old ID token can supply an additional equality
+  constraint even after expiry. Only verifyIdToken authenticates new claims.
+
+- Rules 6, 12 and 24. Bff copies fixed extraParams and the forwardedParams
+  allowlist by value at construction. Browser names match exactly. Check
+  reservations and configuration collisions without regard to ASCII case,
+  and retain the strictest max_age when several spellings are pinned.
+  An empty prompt preserves the endpoint default. An empty forwarded scope
+  retains the configured default. Record permission to forward scope with
+  max_age so leaving out openid cannot bypass a pinned freshness policy.
+
+- Rule 26. In Symfony 7.4.26 the URL matcher can reject a malformed proxy
+  path before the BFF receives the request. The bundle checks proxy.prefix
+  on kernel.request before routing, using the core proxy path validator.
+  On a dedicated kernel only, malformed paths select the configured BFF
+  controller without sending a response. The firewall and BFF decide the
+  outcome in order (CSRF, session, then path). Valid paths route normally.
+
+### Client configuration and discovery
+
+- Rules 12 and 26. DirectClient records null for an omitted max_age on
+  new logins. It reserves Absent for older records. The token-returning
+  callback checks a verified ID token against that age. The lower-level
+  exchange returns the limit to the application, as it does to the BFF.
+  The TypeScript standalone login can still omit the field entirely.
+- Rules 8 and 26. For an issuer with a path, PHP also tries the RFC 8414
+  location after the two issuer-relative documents the TypeScript client
+  requests. This lets a default OAuth-only ServerServices instance serve
+  a PHP client without enabling OpenID Connect. Every document must match
+  the configured issuer. No shared scenario needs an exception.
+- Pass null for both pending storage and redirect URI for a machine client.
+  A fixed endpoint map can name only the operations the application uses.
+  A missing endpoint fails at use, including a missing JWKS for an ID token.
+- Pin acceptable ID and logout algorithms on DirectClient or Bff. Defaults
+  are RS256 and ES256. An advertised list can only narrow the selection.
+  Opting into ML-DSA requires native support at construction. Cache only
+  public key material, including the AKP public bytes.
+- Rules 20 and 26. PasskeyService accepts a trusted rateLimitKey at
+  registration and sign-in start, using a window distinct from assertion
+  checks. Applications supply the caller identity at their HTTP boundary.
+  Like the Go handler the memory store caps live challenges at 10,000,
+  reclaims expired entries when full and rejects overflow.
+
+## Local APIs in a browser application
+
+Under rules 8, 14, 17 and 22, Bff::protect and Bff::attachToken return
+PSR-15 middleware. Both share the proxy's cookie store and refresh logic.
+Protect passes the verified context on the original PSR-7 request so
+application logging middleware does not see a synthesized credential.
+AttachToken explicitly forwards the credential for a trusted verifier.
+Downstream exceptions propagate to the application's error handler.
+
+Rule 26 (#682). Like Hono and Axum, the session probe reports browser
+sign-in state independently of token expiry. PHP retains its stricter
+check on forwarding. If an access token has already expired and cannot
+be refreshed, the BFF withholds it from middleware and the proxy. The
+reference adapters leave expiry enforcement to the downstream verifier.
+This avoids propagating a credential known to have expired to an API
+that may have a different clock or apply a grace period.
+
+Rule 26 (#682). Bff::readSession only reads state for server rendering.
+It has no PSR-7 response on which to expire a cookie. PHP relies on
+the bounded store and the browser cookie Max-Age to expire sessions,
+and rejects over-age records on every read. Hono can set a clearing
+cookie directly and Axum returns response cookies with the snapshot.

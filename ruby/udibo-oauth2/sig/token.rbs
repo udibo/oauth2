@@ -1,5 +1,6 @@
 module Udibo::OAuth2
   class Token
+    attr_reader claims: Hash[String,untyped]?
     attr_reader access_token: Secret
     attr_reader client: _Client
     attr_reader user: _User?
@@ -12,7 +13,7 @@ module Udibo::OAuth2
     attr_reader exchanged_from: String?
     attr_reader code: Secret?
     attr_reader code_verifier_hash: String?
-    def initialize: (access_token: Secret, client: _Client, ?user: _User?, ?access_token_expires_at: Time?, ?scope: Scope?, ?resource: String?, ?actor: Hash[String, untyped]?, ?confirmation: Hash[String, untyped]?, ?authentication_context: Hash[String, untyped]?, ?exchanged_from: String?, ?code: Secret?, ?code_verifier_hash: String?) -> void
+    def initialize: (access_token: Secret, ?claims: Hash[String,untyped]?, client: _Client, ?user: _User?, ?access_token_expires_at: Time?, ?scope: Scope?, ?resource: String?, ?actor: Hash[String, untyped]?, ?confirmation: Hash[String, untyped]?, ?authentication_context: Hash[String, untyped]?, ?exchanged_from: String?, ?code: Secret?, ?code_verifier_hash: String?) -> void
   end
   class RefreshToken < Token
     attr_reader refresh_token: Secret
@@ -20,7 +21,7 @@ module Udibo::OAuth2
     attr_reader family_id: String?
     attr_reader family_created_at: Time?
     attr_reader rotated_at: Time?
-    def initialize: (refresh_token: Secret, ?refresh_token_expires_at: Time?, ?family_id: String?, ?family_created_at: Time?, ?rotated_at: Time?, access_token: Secret, client: _Client, ?user: _User?, ?access_token_expires_at: Time?, ?scope: Scope?, ?resource: String?, ?actor: Hash[String, untyped]?, ?confirmation: Hash[String, untyped]?, ?authentication_context: Hash[String, untyped]?, ?exchanged_from: String?, ?code: Secret?, ?code_verifier_hash: String?) -> void
+    def initialize: (refresh_token: Secret, ?refresh_token_expires_at: Time?, ?family_id: String?, ?family_created_at: Time?, ?rotated_at: Time?, access_token: Secret, ?claims: Hash[String,untyped]?, client: _Client, ?user: _User?, ?access_token_expires_at: Time?, ?scope: Scope?, ?resource: String?, ?actor: Hash[String, untyped]?, ?confirmation: Hash[String, untyped]?, ?authentication_context: Hash[String, untyped]?, ?exchanged_from: String?, ?code: Secret?, ?code_verifier_hash: String?) -> void
   end
   module TokenReader
   end

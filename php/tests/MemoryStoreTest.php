@@ -13,9 +13,74 @@ use Symfony\Component\Yaml\Yaml;
 
 final class MemoryStoreTest extends TestCase
 {
+    use Udibo\OAuth2\Testing\Contract\SessionStoreContract;
     use PasskeyChallengeStoreContract;
     use DpopReplayStoreContract;
     use RateLimitStoreContract;
+    protected function browserClock(): ManualClock
+    {
+        return $this->clock;
+    }
+    public function testBrowserLookupBoundary(): void
+    {
+        $store = $this->browserSessions();
+        foreach (['',Secret::PLACEHOLDER] as $value) {
+            self::assertNull($store->read($value));
+            $store->destroy($value);
+            foreach ([fn() => $store->withRefreshLock($value, static fn() => true),fn() => $store->update($value, $this->browserData())] as $operation) {
+                try {
+                    $operation();
+                    self::fail();
+                } catch (Udibo\OAuth2\Bff\SessionUnavailable) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+        }
+        $this->clock->set(new DateTimeImmutable('@123.900'));
+        $cookie = $store->create($this->browserData())->expose();
+        $this->clock->set(new DateTimeImmutable('@183.100'));
+        self::assertNotNull($store->read($cookie));
+        self::assertSame(0, $store->destroyByLogout(new Udibo\OAuth2\Client\LogoutTokenSubject('local', null)));
+        self::assertSame(1, $store->destroyByLogout(new Udibo\OAuth2\Client\LogoutTokenSubject('op', null)));
+        self::assertNull($store->read($cookie));
+        $this->expectException(Udibo\OAuth2\Bff\SessionUnavailable::class);
+        $store->withRefreshLock($cookie, static fn() => true);
+    }
+
+    private ?Udibo\OAuth2\Bff\MemorySessionStore $browser = null;
+    private Revolt\EventLoop\Driver $driver;
+    protected function browserSessions(): Udibo\OAuth2\Bff\MemorySessionStore
+    {
+        return $this->browser ??= new Udibo\OAuth2\Bff\MemorySessionStore($this->clock, 60, $this->driver = (new Revolt\EventLoop\DriverFactory())->create());
+    }
+    protected function competeForSession(#[SensitiveParameter] string $cookie, bool $throw): array
+    {
+        $values = [];
+        $store = $this->browserSessions();
+        foreach ([0,1] as $i) {
+            $this->driver->queue(function () use ($store, $i, $cookie, $throw, &$values): void {
+                try {
+                    $store->withRefreshLock($cookie, function ($lease) use ($store, $i, $cookie, $throw, &$values): void {
+                        $session = $store->read($cookie);
+                        self::assertNotNull($session);
+                        $values[] = $value = (int) $session->tokens->accessToken->expose();
+                        if ($i === 0) {
+                            $pause = $this->driver->getSuspension();
+                            $this->driver->queue(static fn() => $pause->resume());
+                            $pause->suspend();
+                            if ($throw) {
+                                throw new DomainException();
+                            }
+                        }
+                        $lease->update($this->browserData((string) ($value + 1)));
+                    });
+                } catch (DomainException) {
+                }
+            });
+        }
+        $this->driver->run();
+        return $values;
+    }
 
     private MemoryPasskeyChallengeStore $passkeys;
     private ManualClock $clock;

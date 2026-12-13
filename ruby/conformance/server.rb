@@ -169,13 +169,23 @@ class ServerHarness
     @resource = OAuth::ResourceServer.new(token_reader: tokens, clock: @clock, dpop: proof)
     @app = OAuth::AuthorizationServer.new(
       issuer: data.fetch("issuer", @origin), allow_insecure_issuer: true, clients: clients, users: @users, tokens: tokens,
+      access_token_claims: ->(user, scope, _, _) { claims(user, scope) },
       signing_keys: keys, dpop: proof, resource_indicators: options["resource_indicators"],
       scopes: OAuth::Scope.new(data.fetch("scopes", [])), codes: codes, policy: policy, clock: @clock,
       devices: @devices, device_code: grants.include?(device), verification_uri: "#{@origin}/verify",
-      token_exchange: grants.include?(exchange) ? ->(_client, _subject) { true } : nil,
+      token_exchange: grants.include?(exchange) ? ->(_context) { true } : nil,
       client_credentials: grants.include?("client_credentials"), password: grants.include?("password"),
       authorization_code: grants.include?("authorization_code"), refresh_token: grants.include?("refresh_token"),
-      require_pkce: options.fetch("require_pkce", true), login: ->(_client, _params) { @login },
+      require_pkce: options.fetch("require_pkce", true),
+      login: lambda { |_client, _params|
+        @login.merge("auth_time" => @login["auth_time"] || @clock.now.to_i)
+      },
+      consent: lambda { |**|
+        approval = @login.fetch("approve", "requested")
+        next OAuth::Scope.new(approval) if approval.is_a?(Array)
+
+        approval == "requested" ? :approve : :deny
+      },
       logout: -> { @login = {} }, claims: method(:claims),
       can_introspect: lambda { |_client, _token|
         fault("can_introspect")
@@ -224,8 +234,8 @@ class ServerHarness
   def claims(user, scope)
     fault("user_claims")
     fields = []
-    fields.push("email", "email_verified") if scope.include?("email")
-    fields.push("name", "given_name", "family_name", "preferred_username", "picture") if scope.include?("profile")
+    fields.push("email", "email_verified") if scope&.include?("email")
+    fields.push("name", "given_name", "family_name", "preferred_username", "picture") if scope&.include?("profile")
     user.claims.slice(*fields)
   end
 end

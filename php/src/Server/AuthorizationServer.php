@@ -17,6 +17,10 @@ use Udibo\OAuth2\{ClientInterface,ErrorCode,OAuth2Error,UserInterface};
  */
 final readonly class AuthorizationServer implements RequestHandlerInterface
 {
+    private const DISCOVERY_CACHE = 'no-store';
+
+    private const JWKS_CACHE = 'public, max-age=300';
+
     /**
      * Resolve services once per request or use fixed services.
      * @param ServerServices<TClient,TUser>|(\Closure(ServerRequestInterface):ServerServices<TClient,TUser>) $services
@@ -90,7 +94,7 @@ final readonly class AuthorizationServer implements RequestHandlerInterface
                 Endpoint::Metadata,Endpoint::OidcMetadata => $flow->metadata($endpoint === Endpoint::OidcMetadata),
                 Endpoint::Jwks => ['keys' => $services->keys?->publicKeys() ?? throw new OAuth2Error(ErrorCode::NotFound)],
             };
-            $response = $this->responses->createResponse()->withHeader('Cache-Control', $endpoint === Endpoint::Jwks ? 'public, max-age=300' : 'no-store');
+            $response = $this->responses->createResponse()->withHeader('Cache-Control', $endpoint === Endpoint::Jwks ? self::JWKS_CACHE : self::DISCOVERY_CACHE);
             if (in_array($endpoint, [Endpoint::DeviceAuthorization,Endpoint::Token,Endpoint::Introspection,Endpoint::Revocation], true)) {
                 $response = $response->withHeader('Pragma', 'no-cache');
             }

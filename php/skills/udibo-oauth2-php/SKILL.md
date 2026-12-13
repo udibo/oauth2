@@ -8,3 +8,22 @@ metadata:
 The intended first release is udibo/oauth2:0.1.0. Check [package status](../../README.md)
 before depending on it. Preserve repeated fields with Text::form(), check scopes
 by containment and keep credentials in Secret until a trusted wire boundary.
+
+## Choose the entry point
+
+- [Protect an API](../../docs/guides/protect-an-api.md) using ResourceServer
+  as PSR-15 middleware. Use the verified context to check permissions.
+- [Sign in](../../docs/guides/add-sign-in.md) with DirectClient or Bff.
+  Keep the callback target intact and bind pending state to the browser.
+- [Issue tokens](../../docs/guides/host-an-authorization-server.md) with
+  explicit grants. Persist one-time state and throttles across workers.
+- [Use Udibo](../../docs/guides/use-udibo.md) for hosted identity. Verify
+  permission responses before acting on protected resources.
+
+## Verify the integration
+
+Run the [application fixtures](../../docs/guides/testing.md) and the
+contract kit for custom stores. Test denial paths and token expiry with
+ManualClock. Use independent connections for persistence tests.
+In a source checkout run the Composer install step and execute
+`php -d zend.assertions=1 scripts/docs.php` from the PHP directory.

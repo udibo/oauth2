@@ -35,7 +35,9 @@ class DevTest < Minitest::Test
       assert_match(%r{\Ahttp://127\.0\.0\.1:\d+\z}, issuer)
       assert_equal "Development only. Listening on #{issuer}\n", output.string
       sender = OAuth::NetHttpTransport.new(allow_private_network: true)
-      client = OAuth::DirectClient.new(issuer: issuer, client_id: "app", redirect_uri: "http://127.0.0.1:3000/callback",
+      client = OAuth::DirectClient.new(auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
+                                       refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new,
+                                       issuer: issuer, client_id: "app", redirect_uri: "http://127.0.0.1:3000/callback",
                                        transport: sender, allow_insecure_endpoints: true)
       url = client.authorize(scope: "openid profile")
       login = sender.call(OAuth::Request.new(method: "GET", url: url))
@@ -57,6 +59,15 @@ class DevTest < Minitest::Test
       logout = sender.call(OAuth::Request.new(method: "GET", url: "#{issuer}/end_session", headers: [["cookie", session]]))
 
       assert_includes logout.header("set-cookie"), "Max-Age=0"
+      assert_equal 200, logout.status
+      assert_includes logout.body, "Signed out"
+      bad = sender.call(OAuth::Request.new(method: "POST", url: "#{issuer}/end_session",
+                                           headers: [["content-type", "application/x-www-form-urlencoded"]],
+                                           body: URI.encode_www_form(post_logout_redirect_uri: "https://other.example/")))
+
+      assert_equal 400, bad.status
+      assert_includes bad.body, "Invalid logout request"
+      refute_includes bad.body, "other.example"
     end
   end
 

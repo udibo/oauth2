@@ -3,10 +3,11 @@
 declare(strict_types=1);
 
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Udibo\OAuth2\Client\{PermissionClient,ClientHttp,CheckResource};
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
-use Udibo\OAuth2\{BasicAuth, ErrorCode, GrantType, NetworkAddress, OAuth2Error, PermissionAnswer, Pkce, RedirectUri, ResourceIndicator, Scope, Secret, Text};
+use Udibo\OAuth2\{BasicAuth, ErrorCode, GrantType, NetworkAddress, OAuth2Error, Pkce, RedirectUri, ResourceIndicator, Scope, Secret, Text};
 
 final class VectorsTest extends TestCase
 {
@@ -26,14 +27,6 @@ final class VectorsTest extends TestCase
                 }
             }
         }
-    }
-
-    private static function isSuffix(string $domain): bool
-    {
-        $snapshot = file_get_contents(__DIR__ . '/../../typescript/src/server/public-suffix/rules.ts');
-        preg_match('/export const PUBLIC_SUFFIX_RULES =\s*(".*");/', $snapshot, $match);
-        $rules = array_flip(explode("\n", json_decode($match[1], flags: JSON_THROW_ON_ERROR)));
-        return !isset($rules['!' . $domain]) && (!str_contains($domain, '.') || isset($rules[$domain]) || isset($rules['*' . strstr($domain, '.')]));
     }
 
     #[DataProvider('vectors')]
@@ -56,6 +49,7 @@ final class VectorsTest extends TestCase
                 break;
             case 'pkce/verifiers':
                 self::assertSame($row->valid, Pkce::valid($row->verifier));
+                self::assertSame($row->valid, Pkce::validChallenge($row->verifier));
                 break;
             case 'scope/cases':
                 if ($row->tokens === null) {
@@ -91,7 +85,7 @@ final class VectorsTest extends TestCase
                 self::assertSame($row->public, NetworkAddress::isPublic($ip));
                 break;
             case 'redirect-uri/cases':
-                self::assertSame($row->match, RedirectUri::match($row->registered, $row->redirect_uri, $row->public_suffix_list ? self::isSuffix(...) : null));
+                self::assertSame($row->match, RedirectUri::match($row->registered, $row->redirect_uri, $row->public_suffix_list ? new \Udibo\OAuth2\PublicSuffixList() : null));
                 break;
             case 'resource-indicator/cases':
                 self::assertSame($row->valid, ResourceIndicator::valid($row->value));
@@ -107,7 +101,16 @@ final class VectorsTest extends TestCase
                 break;
             case 'check-answer/cases':
                 try {
-                    $result = PermissionAnswer::validate($row->answer, $row->permissions, $row->resource);
+                    $transport = $this->createStub(\Psr\Http\Client\ClientInterface::class);
+                    $transport->method('sendRequest')->willReturn(new \Nyholm\Psr7\Response(200, [], json_encode($row->answer, JSON_THROW_ON_ERROR)));
+                    $factory = new Psr17Factory();
+                    $client = new PermissionClient(new ClientHttp($transport, $factory, $factory), 'https://service.example/check');
+                    $resource = $row->resource === null ? null : new CheckResource($row->resource->type, $row->resource->id);
+                    $decision = $client->checkPermissions(new Secret('fixture'), $row->permissions, $resource);
+                    $result = (object) ['subject' => $decision->subject,'resource' => $decision->resource === null ? null : (object) (array) $decision->resource,'results' => $decision->results()];
+                    foreach ($row->permissions as $name) {
+                        self::assertSame($row->result->results->{$name}, $decision->allowed($name));
+                    }
                     self::assertTrue($row->accepted);
                     self::assertEquals($row->result, $result);
                 } catch (OAuth2Error $error) {

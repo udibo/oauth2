@@ -28,26 +28,35 @@ abstract class ReferenceIdentityUserStore implements IdentityUserStoreInterface
     abstract protected function account(string $userId): ?IdentityUser;
 
     /**
+     * @internal
+     * @param array<array-key,mixed> $profile
+     */
+    protected function newAccount(array $profile): IdentityUser
+    {
+        return IdentityProfile::create($profile, $this->random);
+    }
+
+    /**
      * Create an unverified account with a native credential. Use login (then username, then identifier) and email. Other fields are ignored.
-     * @param array<string,mixed> $profile
+     * @param array<array-key,mixed> $profile
      */
     final public function create(array $profile, #[\SensitiveParameter] PasswordCredential $credential): IdentityUser
     {
-        $user = IdentityProfile::create($profile, $this->random);
+        $user = $this->newAccount($profile);
         $this->insert($user, $credential, null);
         return $user;
     }
 
     /**
      * Import an account with a foreign password hash and no native credential.
-     * @param array<string,mixed> $profile
+     * @param array<array-key,mixed> $profile
      */
     final public function import(array $profile, #[\SensitiveParameter] Secret $legacyCredential): IdentityUser
     {
         if ($legacyCredential->expose() === '') {
             throw new \InvalidArgumentException('Expected an imported hash');
         }
-        $user = IdentityProfile::create($profile, $this->random);
+        $user = $this->newAccount($profile);
         $this->insert($user, null, $legacyCredential);
         return $user;
     }

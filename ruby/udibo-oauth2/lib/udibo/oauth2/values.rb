@@ -7,11 +7,18 @@ module Udibo
 
     # An exact grant identifier. Known identifiers always return their named value.
     class GrantType
+      # Check the syntax of a built-in or extension grant without constructing it.
+      # @example
+      #   Udibo::OAuth2::GrantType.valid?("client_credentials")
+      def self.valid?(value)
+        value.is_a?(String) && /\A[!-~]+\z/n.match?(value.b)
+      end
+
       # Construct from visible ASCII, without trimming or case folding.
       # @example
       #   Udibo::OAuth2::GrantType.parse("client_credentials")
       def self.parse(value)
-        raise ArgumentError, "invalid grant type" unless value.is_a?(String) && /\A[!-~]+\z/.match?(value)
+        raise ArgumentError, "invalid grant type" unless valid?(value)
 
         KNOWN.fetch(value) { new(value) }
       end

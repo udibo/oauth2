@@ -220,7 +220,10 @@ class IdentityHarness < ServerHarness
     @external_error = e
   end
 
-  def mapped_profile(data)
+  def mapped_profile(profile:, tokens:)
+    raise TypeError unless tokens.fetch("access_token").is_a?(OAuth::Secret)
+
+    data = profile
     identifier = data["id"]
     identifier = identifier.to_s if identifier.is_a?(Integer) && identifier.abs <= (2**53) - 1
     fields = data.slice("name", "given_name", "family_name", "picture", "email", "email_verified")
@@ -250,7 +253,7 @@ class IdentityHarness < ServerHarness
         pairs.size == 1 ? pairs.first.last : pairs.map(&:last)
       end
       handle = SecureRandom.hex(16)
-      @attempts[handle] = result[:transient]
+      @attempts[handle] = @external.restore_transient(@external.stored_transient(result[:transient]))
       { url: { origin: uri.origin, path: uri.path, query: query }, transient: handle }
     when "external.finish"
       @external.finish(params: args["params"], transient: @attempts.fetch(args["transient"]))

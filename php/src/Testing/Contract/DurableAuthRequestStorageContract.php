@@ -7,12 +7,13 @@ namespace Udibo\OAuth2\Testing\Contract;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Combine with AuthRequestStorageContract or ScopedAuthRequestStorageContract.
  * Use a fresh connection for every requests() call and each concurrent worker.
  * @phpstan-require-extends TestCase
  */
 trait DurableAuthRequestStorageContract
 {
-    use AuthRequestStorageContract;
+    use PendingRequestCases;
 
     /** [contract:auth-request-storage/independent-handles/keeps-record-after-writer-closes] */
     public function testRequestAfterClose(): void

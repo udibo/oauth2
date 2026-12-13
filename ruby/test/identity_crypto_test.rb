@@ -91,7 +91,9 @@ class IdentityCryptoTest < Minitest::Test
     data.except("description").each do |format, rows|
       verifier = Identity::LegacyVerifier.new(format.to_sym)
       rows.each do |row|
-        match = verifier.matches?(Secret.new(row.fetch("password")), Secret.new(row.fetch("hash")))
+        hash = Secret.new(row.fetch("hash"))
+        selected = Identity::LegacyVerifier.find({ format => verifier }, hash)
+        match = !selected.nil? && verifier.matches?(Secret.new(row.fetch("password")), hash)
 
         assert_equal row.fetch("matches"), match, row["name"]
       end

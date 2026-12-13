@@ -6,6 +6,7 @@ use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\{ClientRegistration, Secret, User};
 use Udibo\OAuth2\Store\{MemoryClientService, MemoryUserService};
 
+require_once __DIR__ . '/MemoryContractConditions.php';
 require_once __DIR__ . '/DirectoryFixtures.php';
 require_once __DIR__ . '/TokenFixtures.php';
 require_once __DIR__ . '/LockoutWorkers.php';
@@ -15,6 +16,7 @@ require_once __DIR__ . '/IdentityFixture.php';
 final class MemoryDirectoryTest extends TestCase
 {
     use DirectoryFixtures;
+    use MemoryContractConditions;
     use TokenFixtures;
     use Udibo\OAuth2\Testing\Contract\DeviceCodeExchangeContract;
     use Udibo\OAuth2\Testing\Contract\CodeExchangeContract;

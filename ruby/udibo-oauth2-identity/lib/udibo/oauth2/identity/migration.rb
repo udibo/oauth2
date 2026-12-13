@@ -9,6 +9,9 @@ module Udibo
 
       # Verify bounded work factors on imported credentials.
       class LegacyVerifier
+        BCRYPT = %r{\A\$2[aby]\$(0[4-9]|1[0-4])\$[./A-Za-z0-9]{53}\z}
+        private_constant :BCRYPT
+
         # Enable one import format. bcrypt and argon2 are optional integrations.
         # @example
         #   Udibo::OAuth2::Identity::LegacyVerifier.new(:pbkdf2)
@@ -23,6 +26,38 @@ module Udibo
           @slots = SizedQueue.new(max_concurrent)
         rescue LoadError
           raise ArgumentError, "install the #{format} gem for this import format"
+        end
+
+        # Pick the first verifier that recognizes the storage format, before checking the password.
+        # @example
+        #   verifier = Udibo::OAuth2::Identity::LegacyVerifier.new(:pbkdf2)
+        #   Udibo::OAuth2::Identity::LegacyVerifier.find({"import" => verifier}, Udibo::OAuth2::Secret.new("unknown"))
+        def self.find(verifiers, stored)
+          verifiers.find do |_, verifier|
+            verifier.recognizes?(stored) == true
+          rescue StandardError
+            false
+          end
+        end
+
+        # Check a stored format without performing a password derivation.
+        # @example
+        #   verifier = Udibo::OAuth2::Identity::LegacyVerifier.new(:pbkdf2)
+        #   verifier.recognizes?(Udibo::OAuth2::Secret.new("unknown"))
+        def recognizes?(stored)
+          text = stored.expose
+          return false if text.bytesize > 2048
+
+          case @format
+          when :bcrypt then BCRYPT.match?(text)
+          when :argon2 then text.start_with?("$argon2id$", "$argon2i$", "$argon2d$")
+          when :scrypt then text.start_with?("$scrypt$")
+          else
+            pbkdf2_parameters(text)
+            true
+          end
+        rescue ArgumentError, KeyError
+          false
         end
 
         # Parse a PHC record into string-keyed parameters and binary salt and hash fields.
@@ -90,7 +125,7 @@ module Udibo
         private
 
         def bcrypt?(password, text)
-          return false unless %r{\A\$2[aby]\$(0[4-9]|1[0-4])\$[./A-Za-z0-9]{53}\z}.match?(text)
+          return false unless BCRYPT.match?(text)
 
           BCrypt::Password.new(text).is_password?(password.b.byteslice(0, 72).to_s)
         end
@@ -134,13 +169,19 @@ module Udibo
           OpenSSL.fixed_length_secure_compare(expected, actual)
         end
 
-        def pbkdf2(password, text)
+        def pbkdf2_parameters(text)
           digest, rounds, salt, expected = parse_pbkdf2(text)
-          return false unless expected.bytesize.between?(16, 64) && salt.bytesize.between?(1, 1024)
+          raise ArgumentError unless expected.bytesize.between?(16, 64) && salt.bytesize.between?(1, 1024)
 
           block_size = { "sha1" => 20, "sha256" => 32, "sha512" => 64 }.fetch(digest)
           cost = rounds * expected.bytesize.fdiv(block_size).ceil * (digest == "sha512" ? 2 : 1)
-          return false unless cost.between?(1, 2_000_000)
+          raise ArgumentError unless cost.between?(1, 2_000_000)
+
+          [digest, rounds, salt, expected]
+        end
+
+        def pbkdf2(password, text)
+          digest, rounds, salt, expected = pbkdf2_parameters(text)
 
           actual = OpenSSL::KDF.pbkdf2_hmac(password, salt: salt, iterations: rounds, length: expected.bytesize,
                                                       hash: digest)

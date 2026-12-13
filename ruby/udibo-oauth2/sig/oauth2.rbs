@@ -27,12 +27,14 @@ module Udibo::OAuth2
 
   class Secret
     REDACTED: String
+    def self.placeholder?: (String?) -> bool
     @read: ^() -> String
     def initialize: (String) -> void
     def expose: () -> String
     def matches?: (String) -> bool
     def to_s: () -> String
     alias inspect to_s
+    def as_json: (*untyped) -> String
     def to_json: (*untyped) -> String
     def pretty_print: (untyped) -> void
     def encode_with: (untyped) -> bot
@@ -66,6 +68,7 @@ module Udibo::OAuth2
     TOKEN_EXCHANGE: GrantType
     KNOWN: Hash[String, GrantType]
     @value: String
+    def self.valid?: (untyped) -> bool
     def self.parse: (String) -> GrantType
     def initialize: (String) -> void
     def to_s: () -> String
@@ -104,6 +107,17 @@ end
 
 module Udibo::OAuth2
   module Crypto
+    CODE_VERIFIER_MIN_LENGTH: Integer
+    CODE_VERIFIER_MAX_LENGTH: Integer
+    CODE_VERIFIER_PATTERN: Regexp
+    def self.secure_equal?: (String, String) -> bool
+    def self.sha256: (String) -> String
+    def self.random_token: (?bytes: Integer) -> Secret
+    def self.generate_code_verifier: () -> Secret
+    def self.generate_state: () -> Secret
+    def self.valid_challenge?: (String, ?method: String) -> bool
+    def self.challenge_method: (String, ?methods: Hash[String, untyped]?) -> untyped
+    def self.verify_challenge?: (Secret, String, ?method: String) -> bool
     MEMBERS: Hash[String, Array[String]]
     def self.base64url: (String) -> String
     def self.decode: (String) -> String
@@ -118,6 +132,8 @@ module Udibo::OAuth2
     @random: _Random
     @key: Secret
     def initialize: (secret: Secret, info: String, ?random: _Random) -> void
+    def seal_json: (untyped) -> Secret
+    def open_json: (Secret) -> untyped
     def seal: (String) -> Secret
     def open: (Secret) -> String?
   end

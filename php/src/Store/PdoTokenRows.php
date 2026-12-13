@@ -50,7 +50,13 @@ final readonly class PdoTokenRows implements TokenRowsInterface
     public function matching(TokenIndex $index, string $hash): array
     {
         $lock = $this->db->inTransaction() && $this->driver !== 'sqlite' ? ' FOR UPDATE' : '';
-        $query = $this->db->prepare("SELECT payload, live, rotated_at, access_hash, refresh_hash, family_key, user_key, code_hash FROM udibo_tokens WHERE {$index->value} = ?$lock");
+        // InnoDB can next-key lock the gap adjoining a nullable unique
+        // refresh hash. Resolve the immutable primary key without taking
+        // that range lock, then lock and validate the complete parent row.
+        $where = $this->driver === 'mysql' && $lock !== '' && $index === TokenIndex::Refresh
+            ? 'access_hash = (SELECT access_hash FROM udibo_tokens WHERE refresh_hash = ?)'
+            : "{$index->value} = ?";
+        $query = $this->db->prepare("SELECT payload, live, rotated_at, access_hash, refresh_hash, family_key, user_key, code_hash FROM udibo_tokens WHERE $where$lock");
         $query->execute([$hash]);
         $rows = [];
         while (($row = $query->fetch(\PDO::FETCH_NUM)) !== false) {

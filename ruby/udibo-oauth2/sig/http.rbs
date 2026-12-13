@@ -33,6 +33,8 @@ end
 module Udibo::OAuth2
   class TransportError < StandardError
   end
+  class PrivateNetworkRefusedError < TransportError
+  end
   class TransportTimeout < TransportError
   end
   class ResponseTooLarge < TransportError
@@ -57,4 +59,31 @@ end
 class Net::HTTP
   def request: (Net::HTTPGenericRequest, ?String?) ?{ (Net::HTTPResponse) -> void } -> Net::HTTPResponse
              | ...
+end
+
+module Udibo::OAuth2
+  def self.redacted_request_target: (String) -> String
+  module Rack
+    interface _RequestLogger
+      def info: (String) -> untyped
+    end
+    interface _Timer
+      def monotonic_seconds: () -> Float
+    end
+    interface _App
+      def call: (Hash[String,untyped]) -> untyped
+    end
+    class RequestLogger
+      @app: _App
+      @logger: _RequestLogger
+      @clock: _Timer
+      @context: Object
+      def initialize: (_App, logger: _RequestLogger, ?clock: _Timer) -> void
+      def call: (Hash[String,untyped]) -> untyped
+      private
+      def describe_request: (Hash[String,untyped]) -> String
+      def timestamp: () -> Float?
+      def record: (String, untyped, Float?, Array[String], bool) -> void
+    end
+  end
 end

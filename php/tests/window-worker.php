@@ -82,7 +82,23 @@ echo "ready\n";
 if (fgets(STDIN) !== "go\n") {
     throw new RuntimeException('Barrier closed');
 }
-if ($expiry === 'compete' && $index === 1) {
+if ($expiry === 'browser') {
+    $sessions = new Udibo\OAuth2\Bff\PdoSessionStore($pdo, $clock, 'browser', new Udibo\OAuth2\Secret(str_repeat('k', 32)), 60);
+    try {
+        $sessions->withRefreshLock($key, function ($lease) use ($sessions, $key, $now, $window, &$result) {
+            $record = $sessions->read($key);
+            $result = (int) $record->tokens->accessToken->expose();
+            usleep(50000);
+            if ($window && is_file($now)) {
+                unlink($now);
+                throw new DomainException();
+            }
+            $tokens = new Udibo\OAuth2\Client\TokenBundle(new Udibo\OAuth2\Secret((string) ($result + 1)), 'Bearer');
+            $lease->update(new Udibo\OAuth2\Bff\SessionData($tokens, $record->createdAt, $record->updatedAt));
+        });
+    } catch (DomainException) {
+    }
+} elseif ($expiry === 'compete' && $index === 1) {
     $result = match ($window) {
         'family' => $tokens->revokeFamily('family'),
         'user' => $tokens->revokeByUser('ut-1'),

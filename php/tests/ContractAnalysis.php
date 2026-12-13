@@ -13,7 +13,9 @@ use Udibo\OAuth2\Testing\Contract\{TokenReaderContract, DurableTokenStoreContrac
  */
 abstract class ContractAnalysis extends TestCase
 {
+    use Udibo\OAuth2\Testing\Contract\AuthRequestStorageContract;
     use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
+    use Udibo\OAuth2\Testing\Contract\SessionStoreContract;
     /** @use Udibo\OAuth2\Testing\Contract\DurableCodeExchangeContract<C,U> */
     use Udibo\OAuth2\Testing\Contract\DurableCodeExchangeContract;
     /** @use Udibo\OAuth2\Testing\Contract\DurableDeviceCodeExchangeContract<C,U> */
@@ -48,4 +50,16 @@ abstract class IndependentCacheAnalysis extends TestCase
 abstract class CoalescingCacheAnalysis extends TestCase
 {
     use Udibo\OAuth2\Testing\Contract\CoalescingDiscoveryCacheContract;
+}
+
+abstract class SingleCodeAnalysis extends TestCase
+{
+    use Udibo\OAuth2\Testing\Contract\SingleCodeOtpStoreContract;
+    use Udibo\OAuth2\Testing\Contract\ScopedAuthRequestStorageContract;
+}
+
+abstract class GrantRaceAnalysis extends TestCase
+{
+    use Udibo\OAuth2\Testing\Contract\GrantConcurrencyContract;
+    use Udibo\OAuth2\Testing\Contract\TenantContract;
 }

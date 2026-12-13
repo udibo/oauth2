@@ -96,6 +96,17 @@ final class CryptoAdapterTest extends TestCase
             $der = Der::mlDsa($alg, $seed, true);
             $template = Der::mlDsa($alg, str_repeat("\0", $length), false);
             self::assertSame(54, strlen($der));
+            self::assertSame(str_repeat("\0", $length), Der::mlDsaPublicBytes($alg, base64_encode($template)));
+            foreach ([null,'%%%',base64_encode("x" . $template)] as $badPem) {
+                try {
+                    Der::mlDsaPublicBytes($alg, $badPem);
+                    self::fail();
+                } catch (RuntimeException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $this->refused(static fn() => Der::mlDsaPublicBytes('unknown', ''));
+
             $jwk = (object) ['alg' => $alg, 'kty' => 'AKP', 'priv' => Jwk::encode($seed), 'pub' => Jwk::encode(str_repeat("\0", $length))];
             if (PHP_VERSION_ID < 80400 || OPENSSL_VERSION_NUMBER < 0x30500000) {
                 $this->refused(static fn() => new SigningKey($jwk));

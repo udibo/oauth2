@@ -93,6 +93,16 @@ module Udibo
         freeze
       end
 
+      # Select the credential the store returned. Unwrap only at the store call.
+      # @example
+      #   secret = Udibo::OAuth2::Secret
+      #   record = Udibo::OAuth2::DeviceAuthorization.new(device_code: secret.new(""), user_code: secret.new("u"),
+      #     client: Data.define(:id).new("app"), expires_at: Time.at(1))
+      #   record.key
+      def key
+        device_code.expose.empty? ? { user_code: user_code }.freeze : { device_code: device_code }.freeze
+      end
+
       # Whether approval is recorded. Check expiry separately before issuance.
       # @example
       #   secret = Udibo::OAuth2::Secret

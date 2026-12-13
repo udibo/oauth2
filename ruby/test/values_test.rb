@@ -5,6 +5,8 @@ require "logger"
 require "stringio"
 require "pp"
 require "yaml"
+require "sqlite3"
+require "active_support/json"
 
 class ValuesTest < Minitest::Test
   Scope = Udibo::OAuth2::Scope
@@ -64,6 +66,11 @@ class ValuesTest < Minitest::Test
     outputs.each do |text|
       assert_includes text, "[REDACTED]"
       refute_includes text, value
+    end
+    assert_equal "[REDACTED]", secret.as_json
+    assert_equal({ "nested" => ["[REDACTED]"] }, JSON.parse(ActiveSupport::JSON.encode({ nested: [secret] })))
+    SQLite3::Database.new(":memory:") do |db|
+      assert_raises(RuntimeError) { db.get_first_value("SELECT ?", [secret]) }
     end
     secret.instance_variables.each { |name| refute_includes secret.instance_variable_get(name).inspect, value }
     assert_raises(TypeError) { Marshal.dump(secret) }

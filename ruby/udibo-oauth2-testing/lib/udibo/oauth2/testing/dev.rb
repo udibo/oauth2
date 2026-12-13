@@ -157,15 +157,12 @@ module Udibo
 
           def signing_keys(keys, config)
             if keys
-              rows = keys.is_a?(Array) ? keys : [keys]
-              raise ArgumentError if rows.empty?
-
-              rows.map { |key| SigningKey.new(Secret.new(JSON.generate(key))) }
+              RotatingSigningKeyProvider.load(Secret.new(JSON.generate(keys)))
             else
               algorithms = config.fetch("signingAlgorithms", ["ES256"])
               raise ArgumentError if algorithms.empty?
 
-              algorithms.map { |alg| SigningKey.generate(algorithm: alg) }
+              StaticSigningKeyProvider.new(algorithms.map { |alg| SigningKey.generate(algorithm: alg) })
             end
           end
 
@@ -188,7 +185,7 @@ module Udibo
             raise ArgumentError unless (grants - %w[authorization_code refresh_token client_credentials]).empty?
 
             alg = row["idTokenSignedResponseAlg"]
-            raise ArgumentError if alg && @keys.none? { |key| key.public_jwk["alg"] == alg }
+            raise ArgumentError if alg && !@keys.signing_algorithms.include?(alg)
 
             secret = row["secret"] && Secret.new(row["secret"])
             client = Client.new(row.fetch("id"), grants, secret ? "client_secret_basic" : "none",
@@ -235,12 +232,17 @@ module Udibo
                   "auth_time" => row.fetch(:created_at).to_i, "amr" => ["pwd"] }
               end
             end
-            logout = lambda do
+            # @type var logout: Udibo::OAuth2::AuthorizationServer::end_session_handler
+            logout = lambda do |context|
+              subject = context[:subject]
+              next { refused: true } if subject && row && subject != row.fetch(:sub)
+
               @sessions.destroy(key) if key
-              fields << cookie("udibo_dev", "", 0)
+              { headers: [cookie("udibo_dev", "", 0)] }
             end
             answer = AuthorizationServer.new(issuer: @issuer, clients: @clients, tokens: @tokens,
-                                             **@settings, login: login, logout: logout).call(request)
+                                             **@settings, login: login, end_session: logout).call(request)
+            return logout_page(request, answer) if uri.path == "/end_session"
             return authorization_error(answer) if uri.path == "/authorize" && answer.status == 400
 
             location = answer.header("location")
@@ -250,6 +252,21 @@ module Udibo
               return form(request.url) if result["error"] == "login_required" && params["prompt"] != "none"
             end
             Response.new(status: answer.status, headers: answer.headers + fields, body: answer.body)
+          end
+
+          def logout_page(request, answer)
+            return Response.new(status: 303, headers: answer.headers) if answer.status == 302
+            return answer unless answer.status == 204
+
+            raw = request.method == "POST" ? request.body : URI.parse(request.url).query.to_s
+            redirect = HttpBoundary.parameters(raw)["post_logout_redirect_uri"]
+            invalid = !redirect.to_s.empty?
+            title = invalid ? "Invalid logout request" : "Signed out"
+            message = invalid ? "The requested redirect did not match a registered logout URI." : "The session has ended."
+            headers = answer.headers.dup
+            headers << ["content-type", "text/html; charset=utf-8"]
+            Response.new(status: invalid ? 400 : 200, headers: headers,
+                         body: "<!doctype html><title>#{title}</title><h1>#{title}</h1><p>#{message}</p>")
           end
 
           def authorization_error(answer)

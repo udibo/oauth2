@@ -7,6 +7,37 @@ public sealed class DirectClientConfiguration
 {
     private static readonly Uri Issuer = new("https://issuer.example");
 
+    private sealed class PausedRefresh : IRefreshTokenStorage
+    {
+        internal TaskCompletionSource<Secret?> Read { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<Secret?> GetAsync(CancellationToken cancellationToken = default) => Read.Task.WaitAsync(cancellationToken);
+        public Task ClearAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetAsync(Secret value, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task CallbackCannotConsumePendingStateDuringLogout()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var storage = new PausedRefresh();
+        var client = new DirectClient(new()
+        {
+            Issuer = Issuer,
+            ClientId = "app",
+            RefreshTokenStorage = storage,
+            RedirectUri = new("https://app.example/cb"),
+            Endpoints = new() { Authorization = new(Issuer, "authorize"), Jwks = new(Issuer, "keys") }
+        });
+        var login = await client.LoginAsync(cancellationToken: ct);
+        var logout = client.LogoutAsync(cancellationToken: ct);
+        var callback = client.HandleAuthorizationCallbackAsync(new("https://app.example/cb?code=code&state=" + login.State), ct);
+        Assert.False(callback.IsCompleted);
+        storage.Read.SetResult(null);
+        Assert.Null(await logout.ConfigureAwait(true));
+        var error = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => callback);
+        Assert.Equal(ErrorCode.InvalidGrant, error.Code);
+    }
+
     [Fact]
     public void RejectIncompatibleSettings()
     {

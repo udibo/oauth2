@@ -10,6 +10,7 @@ From this directory use Ruby 3.4+ and Bundler 4.1.2.
 - Run `node scripts/export-map.ts --check` and `bundle exec ruby scripts/error_catalog.rb --check`.
   Regenerate either file by omitting the check flag.
 - Run `bash scripts/consumer.sh` for an isolated install.
+- Run `bash scripts/lowest.sh` for minimum third-party runtime versions and URI vectors.
 - Read each shared input through SharedInputs in the test that exercises it.
   List it in [VECTORS.md](VECTORS.md). Keep secrets out of assertion messages.
 - The owner controls release activation. Never publish or tag manually.
@@ -51,3 +52,17 @@ harness at a real account or use real provider keys.
 
 Run the local provider with `bundle exec ruby udibo-oauth2/exe/udibo-oauth2 idp dev --port 0`.
 Use the loopback default. The development fixtures grant consent automatically.
+
+Install the TypeScript dependencies with `pnpm install --frozen-lockfile --ignore-scripts`
+in `../typescript` before running `bundle exec rake`. Run just the hosted
+service test double with `bundle exec ruby test/tenant_test.rb`. Its local
+adapter supplies the fixture to the TypeScript tenant contract.
+
+Run `bundle exec ruby examples/test.rb` for the application examples.
+The consumer check repeats them using the installed gems. See
+`examples/README.md` for the Chrome run.
+
+For the format properties install Clang with its compiler runtime and
+libFuzzer, then run `(cd fuzz && MAKEFLAGS="CC=clang CXX=clang++" bundle install)`.
+Run `bash scripts/parser-checks.sh` for the PR budget. To reproduce a nightly
+run set `SEED` to the workflow run number and `RUNS=100000`.

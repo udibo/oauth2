@@ -15,6 +15,28 @@ class SessionStoreTest < Minitest::Test
     end
   end
 
+  def test_browser_session_fixture_adapts_to_both_storage_modes
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(100))
+    client = Data.define(:id).new("web")
+    fixture = OAuth::Testing::MemoryAuthorizationServer.new(clock: clock, clients: [{ client: client }])
+    tokens = fixture.services.fetch(:tokens)
+    [nil, OAuth::Crypto.random_token].each do |key|
+      app = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: client.id,
+                           clock: clock, cookie_secret: key)
+      browser = OAuth::Testing::BrowserSession.new(app)
+      cookie = browser.authenticate(client: client, token_store: tokens, claims: { "sub" => "person" })
+      row = browser.read(cookie)
+      value = OAuth::Secret.new(cookie.expose.split("=", 2).last)
+
+      assert_instance_of OAuth::Secret, cookie
+      assert_equal client.id, tokens.get_token(row.dig(:tokens, "access_token").expose).client.id
+      assert_equal "person", browser.read(value).dig(:user, "sub")
+      assert_operator browser.read(browser.expire(cookie)).fetch(:expires_at), :<, clock.now
+      assert_raises(ArgumentError) { browser.read(OAuth::Secret.new("missing=value")) }
+      assert_raises(ArgumentError) { browser.expire(OAuth::Secret.new("absent")) }
+    end
+  end
+
   def test_snapshots_and_fiber_ownership
     store = OAuth::MemorySessionStore.new(limit: 1)
     names = [+"original"]

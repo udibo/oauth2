@@ -36,6 +36,27 @@ class CliTest < Minitest::Test
     refute_includes invoke("keygen", '{"d":"sensitive"}', status: 1).last, "sensitive"
   end
 
+  def test_key_configuration
+    key = OAuth::SigningKey.generate
+    duplicate = OAuth::SigningKey.generate
+    provider = OAuth::RotatingSigningKeyProvider
+
+    assert_raises(ArgumentError) { provider.new(current: []) }
+    assert_raises(ArgumentError) { provider.new(current: [key, duplicate]) }
+    assert_raises(ArgumentError) { provider.load(OAuth::Secret.new("{")) }
+    assert_raises(ArgumentError) { provider.load(OAuth::Secret.new('{"current":null}')) }
+    overlap = JSON.parse(duplicate.private_jwk.expose).merge("kid" => key.public_jwk.fetch("kid"))
+    conflict = OAuth::SigningKey.new(OAuth::Secret.new(JSON.generate(overlap)))
+
+    assert_raises(ArgumentError) { provider.new(current: [key], previous: [conflict]) }
+    snapshot = provider.new(current: [key], previous: [key])
+
+    assert_raises(KeyError) { snapshot.signing_key("RS256") }
+    assert_same key, snapshot.signing_key
+    assert_equal [key.public_jwk], snapshot.public_jwks.fetch("keys")
+    assert_predicate snapshot.public_jwks.fetch("keys"), :frozen?
+  end
+
   def test_atomic_rotation
     Dir.mktmpdir do |dir|
       path = File.join(dir, "current")
@@ -68,6 +89,12 @@ class CliTest < Minitest::Test
       target = File.join(dir, "new")
       invoke(*args, "--out", target, "--alg", "RS256")
       changed = JSON.parse(File.read(target))
+      provider = OAuth::RotatingSigningKeyProvider.load(OAuth::Secret.new(File.read(target)))
+
+      assert_equal %w[ES256 RS256], provider.signing_algorithms
+      assert_equal changed.fetch("current").last.fetch("kid"), provider.signing_key("RS256").public_jwk.fetch("kid")
+      assert_equal 3, provider.public_jwks.fetch("keys").size
+      refute(provider.public_jwks.fetch("keys").any? { |key| key.key?("d") })
 
       assert_private_match changed.fetch("current").first, first
       assert_private_match changed.fetch("previous"), [alternate]

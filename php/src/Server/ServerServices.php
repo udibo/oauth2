@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Server;
 
 use Psr\Clock\ClockInterface;
-use Udibo\OAuth2\{ClientInterface,DefaultTokenPolicy,GrantType,OpaqueTokenGenerator,Scope,Token,TokenGeneratorInterface,TokenPolicyInterface,UserInterface};
+use Udibo\OAuth2\{ActorClaim,AuthenticationContext,AuthorizationCode,ErrorCode,OAuth2Error,Pkce,ClientInterface,DefaultTokenPolicy,ExtensionGrant,GrantType,OpaqueTokenGenerator,Scope,Token,TokenGeneratorInterface,TokenPolicyInterface,UserInterface};
 use Udibo\OAuth2\Client\ClientHttp;
 use Udibo\OAuth2\Resource\DpopVerifier;
 use Udibo\OAuth2\Store\{DeviceAuthorizationServiceInterface,DeviceCodeTokenStoreInterface,UserServiceInterface,AuthorizationCodeTokenStoreInterface,ClientServiceInterface,RefreshTokenStoreInterface,TokenStoreInterface};
@@ -17,16 +17,24 @@ use Udibo\OAuth2\Store\{DeviceAuthorizationServiceInterface,DeviceCodeTokenStore
  */
 final readonly class ServerServices
 {
+    /** @var list<string> Accepted prompt values in discovery order. */
+    public array $promptValuesSupported;
+    /** @var list<string> Authentication context references supported at sign-in. */
+    public array $acrValuesSupported;
+    /** @var list<string>|null Advertised claims, if configured. */
+    public ?array $claimsSupported;
     /** @var array<string,string> Public endpoint URLs indexed by Endpoint value. */
     public array $endpoints;
     /** Advertise a local device grant or a supplied device endpoint. */
     public bool $advertiseDeviceAuthorization;
-    /** @var list<string>|null Exact permitted resources, or null to ignore indicators. */
+    /** @var list<string>|null Optional fixed allowlist. Omit both this list and the policy to disable resource indicators. */
     public ?array $resources;
     /** @var TokenPolicyInterface<TClient,TUser> Scope and lifetime policy. */
     public TokenPolicyInterface $policy;
     /** @var array<string,ExtensionGrantInterface<TClient,TUser>> Extension grants by exact wire name. */
     public array $extensions;
+    /** @var null|(\Closure(string):bool) Wildcard redirects are disabled without a suffix checker. */
+    public ?\Closure $isPublicSuffix;
 
     /**
      * Enable only the grant slots the application serves.
@@ -41,9 +49,14 @@ final readonly class ServerServices
      * @param TokenPolicyInterface<TClient,TUser>|null $policy
      * @param (\Closure(TUser,Scope):\stdClass)|null $claims Scope-filtered profile claims.
      * @param (\Closure(\Psr\Http\Message\ServerRequestInterface,?string):void)|null $endSession Close the authenticated session.
+     * @param list<string> $promptValuesSupported
+     * @param list<string> $acrValuesSupported
+     * @param list<string>|null $claimsSupported
      * @param array<string,string> $endpoints Public URL overrides indexed by Endpoint value.
+     * @param ResourcePolicyInterface<TClient,TUser>|null $resourcePolicy
      * @param list<string>|null $resources RFC 8707 audience allowlist.
      * @param list<ExtensionGrantInterface<TClient,TUser>> $extensions
+     * @param null|callable(string):bool $isPublicSuffix Enable wildcard redirects with a trusted suffix checker.
      * @param (\Closure(TClient,Token<TClient,TUser>):bool)|null $canIntrospect
      * @param (\Closure(Token<TClient,TUser>):\stdClass)|null $introspectionClaims
      */
@@ -92,7 +105,19 @@ final readonly class ServerServices
         /** Enable delegation between authenticated clients. */
         public ?TokenExchangeGrant $tokenExchange = null,
         array $endpoints = [],
+        array $promptValuesSupported = ['none','login','consent'],
+        array $acrValuesSupported = [],
+        ?array $claimsSupported = null,
+        ?callable $isPublicSuffix = null,
+        /** Maximum compact ID token length in bytes. */
+        public int $maxIdTokenBytes = ClientTokenSizes::DEFAULT_MAX_ID_TOKEN_BYTES,
+        /** Dynamic resource authorization in addition to any fixed allowlist. */
+        public ?ResourcePolicyInterface $resourcePolicy = null,
     ) {
+        if ($maxIdTokenBytes <= 0) {
+            throw new \InvalidArgumentException('Expected a positive ID token budget');
+        }
+        $this->isPublicSuffix = $isPublicSuffix === null ? null : $isPublicSuffix(...);
         ClientHttp::endpoint($issuer);
         if ($verificationUri !== null) {
             ClientHttp::endpoint($verificationUri);
@@ -101,6 +126,9 @@ final readonly class ServerServices
             || ($refreshToken !== null && !$tokens instanceof RefreshTokenStoreInterface)) {
             throw new \InvalidArgumentException('Invalid issuer or missing atomic grant storage');
         }
+        $this->promptValuesSupported = self::distinct($promptValuesSupported);
+        $this->acrValuesSupported = self::distinct($acrValuesSupported);
+        $this->claimsSupported = $claimsSupported === null ? null : array_map(static fn(string $claim): string => $claim, $claimsSupported);
         $urls = [];
         $paths = [];
         $prefix = parse_url($issuer, PHP_URL_PATH);
@@ -145,6 +173,24 @@ final readonly class ServerServices
         $this->extensions = $map;
     }
 
+    /**
+     * @param list<string> $values
+     * @return list<string>
+     */
+    private static function distinct(array $values): array
+    {
+        $result = [];
+        foreach ($values as $name) {
+            if (preg_match('/^[\x21-\x7e]+$/D', $name) !== 1) {
+                throw new \InvalidArgumentException('Expected a visible ASCII metadata token');
+            }
+            if (!in_array($name, $result, true)) {
+                $result[] = $name;
+            }
+        }
+        return $result;
+    }
+
     /** @return list<string> Registered grants in discovery order. */
     public function grants(): array
     {
@@ -168,5 +214,97 @@ final readonly class ServerServices
             $grants[] = GrantType::TokenExchange->value;
         }
         return [...$grants,...array_map('strval', array_keys($this->extensions))];
+    }
+
+    /** Resolve refresh permission for the named grant using the server clock. */
+    public function grantSettings(GrantType|ExtensionGrant $grant): GrantSettings
+    {
+        $refresh = $this->refreshToken;
+        $allowed = $refresh !== null && ($grant === GrantType::RefreshToken || in_array($grant, $refresh->issueFor, true));
+        return new GrantSettings($allowed, $this->clock);
+    }
+
+    /** Whether this server accepts RFC 8707 indicators on grants supporting them. */
+    public function resourceIndicatorsEnabled(): bool
+    {
+        return $this->resources !== null || $this->resourcePolicy !== null;
+    }
+
+    /**
+     * @internal
+     * @param TClient $client
+     * @param TUser|null $user
+     */
+    public function checkResource(ClientInterface $client, ?UserInterface $user, ?string $resource, ?Scope $scope, GrantType|ExtensionGrant $grantType): void
+    {
+        if ($resource !== null && !$this->resourceIndicatorsEnabled()) {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        if ($resource !== null && (!\Udibo\OAuth2\ResourceIndicator::valid($resource) || ($this->resources !== null && !in_array($resource, $this->resources, true)))) {
+            throw new OAuth2Error(ErrorCode::InvalidTarget);
+        }
+        if ($this->resourcePolicy !== null && !$this->resourcePolicy->acceptedResource($client, $user, $resource, $scope, $grantType)) {
+            throw new OAuth2Error(ErrorCode::InvalidTarget);
+        }
+    }
+
+    /**
+     * Persist a code for an already approved request. The caller must verify the registered redirect and obtain consent first.
+     * @param TClient $client
+     * @param TUser $user
+     * @return AuthorizationCode<TClient,TUser>
+     */
+    public function generateAuthorizationCode(
+        ClientInterface $client,
+        UserInterface $user,
+        ?Scope $scope = null,
+        ?string $redirectUri = null,
+        #[\SensitiveParameter]
+        ?string $challenge = null,
+        ?string $challengeMethod = null,
+        ?string $nonce = null,
+        ?AuthenticationContext $authenticationContext = null,
+        ?string $resource = null,
+        ?ActorClaim $actor = null,
+    ): AuthorizationCode {
+        $grant = $this->authorizationCode ?? throw new OAuth2Error(ErrorCode::UnsupportedGrantType);
+        $codes = $grant->codes;
+        $this->checkResource($client, $user, $resource, $scope, GrantType::AuthorizationCode);
+        if ($challenge !== null) {
+            $challengeMethod ??= 'S256';
+            if ($challengeMethod !== 'S256' || !Pkce::validChallenge($challenge)) {
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
+            }
+        } elseif ($grant->requirePkce || $challengeMethod !== null) {
+            throw new OAuth2Error(ErrorCode::InvalidRequest);
+        }
+        if ($actor !== null && $scope !== null) {
+            $scope = $scope->difference(new Scope('offline_access'));
+        }
+        $code = $codes->generateCode($client, $user, $scope);
+        if ($code->expose() === '') {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        $stored = $codes->save(new AuthorizationCode(
+            $code,
+            $codes->expiresAt($client, $user, $scope),
+            $client,
+            $user,
+            $scope,
+            $redirectUri,
+            $challenge,
+            $challengeMethod,
+            $nonce,
+            $authenticationContext,
+            $resource,
+            $actor,
+        ));
+        $read = $actor !== null || $resource !== null ? $codes->get($code->expose()) : $stored;
+        if ($read === null || !Exchange::sameActor($stored->actor, $actor) || !Exchange::sameActor($read->actor, $actor)
+            || $stored->resource !== $resource || $read->resource !== $resource || !$stored->code->matches($code->expose())) {
+            $codes->revoke($code->expose());
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        return $stored;
     }
 }

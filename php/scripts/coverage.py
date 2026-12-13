@@ -7,14 +7,28 @@ from pathlib import Path
 
 project = ET.parse("coverage.xml").find("project")
 files = {Path(f.attrib["name"]).resolve(): f.find("metrics") for f in project.iter("file")}
-if not files or files.keys() != {p.resolve() for p in Path("src").rglob("*.php")}:
+roots = {"udibo/oauth2-symfony": Path("symfony/src"), "udibo/oauth2": Path("src"), "udibo/oauth2-laravel": Path("laravel/src")}
+if not files or files.keys() != {p.resolve() for root in roots.values() for p in root.rglob("*.php")}:
     sys.exit("Clover file inventory does not match src/")
 rows = ["| Package or file | Lines | Coverage | Floor |", "|---|---:|---:|---:|"]
 floors = json.loads(Path("coverage-floors.json").read_text())
+if floors["packages"].keys() != roots.keys():
+    sys.exit("Package floors do not match the package inventory")
+
+
+def counts(metrics):
+    return int(metrics.attrib["coveredstatements"]), int(metrics.attrib["statements"])
+
+
+results = {"total": counts(project.find("metrics"))}
+for package, root in roots.items():
+    lines = [counts(m) for path, m in files.items() if path.is_relative_to(root.resolve())]
+    if not lines:
+        sys.exit(f"No coverage for {package}")
+    results[package] = tuple(map(sum, zip(*lines)))
+results.update({path: counts(m) for path, m in files.items()})
 failed = False
-for name, metrics in [("total", project.find("metrics")), ("udibo/oauth2", project.find("metrics")), *files.items()]:
-    hit = int(metrics.attrib["coveredstatements"])
-    total = int(metrics.attrib["statements"])
+for name, (hit, total) in results.items():
     floor = floors["total"] if name == "total" else floors["packages"][name] if isinstance(name, str) else floors["file"]
     if not total and isinstance(name, Path):
         rows.append(f"| {name.relative_to(Path.cwd())} | no executable lines | - | - |")

@@ -23,11 +23,11 @@ module Udibo
           @clock = clock
           @mail_limiter = mail_limiter || @limiter || RateLimiter.new(clock: clock)
           @delivery = delivery
-          @tokens = tokens
-          @otp = otp
-          @digits = digits
-          @attempts = max_attempts
-          @ttl = ttl_ms
+          @links = TokenFlowService.new(store: tokens, clock: clock)
+          return unless otp
+
+          @otp = EmailOtpService.new(store: otp, clock: clock, digits: digits, ttl_ms: ttl_ms, max_attempts: max_attempts,
+                                     rate_limiter: nil)
         end
 
         # Request a reset without disclosing whether the address exists.
@@ -131,7 +131,7 @@ module Udibo
         def consume_sign_in_link(token, nonce:, require_binding: false)
           result = spend("signin_link", token) do |row|
             binding = row[:binding]
-            matches = binding ? nonce && Secret.new(binding).matches?(digest(nonce)) : !require_binding
+            matches = binding ? Identity.verify_sign_in_link_binding?(nonce: nonce, binding: binding) : !require_binding
             unless matches
               emit("signin_link.failed", reason: "other_browser")
               return { status: "other-browser" }.freeze
@@ -149,7 +149,7 @@ module Udibo
         #   service = Udibo::OAuth2::Identity::MailService.new(users: users, otp: otp, delivery: ->(message) {})
         #   service.request_sign_in_code("sam@example.org")
         def request_sign_in_code(email)
-          raise ArgumentError, "configure an OTP store" unless @otp
+          codes
 
           request("signin_code", email, nil)
         end
@@ -162,14 +162,15 @@ module Udibo
         #   service = Udibo::OAuth2::Identity::MailService.new(users: users, otp: otp, delivery: ->(message) {})
         #   service.verify_sign_in_code(email: "sam@example.org", code: Udibo::OAuth2::Secret.new("000000"))
         def verify_sign_in_code(email:, code:)
-          raise ArgumentError, "configure an OTP store" unless @otp
+          service = codes
 
           address = Text.identifier(email).first
           key = "otp:#{Text.email_fold(address)}"
           throttle(@mail_limiter, key, "signin_code.rate_limited", email: address)
           user = @accounts.find_by_email(address)
           stored = user && @accounts.email_of(user.id)
-          reason = check_code(Text.email_fold(stored || address), code, user&.id)
+          response = service.verify(email: stored || address, purpose: "signin", code: code, subject: user&.id)
+          reason = response.fetch(:status) unless response[:status] == "success"
           reason = "unknown_email" if stored.to_s.empty?
           unless user && !reason
             emit("signin_code.failed", email: address, reason: reason)
@@ -188,21 +189,17 @@ module Udibo
 
         def revoke_passwordless(user, email)
           begin
-            @tokens.delete_by_subject(user, "signin_link")
+            @links.invalidate(subject: user, purpose: "signin_link")
           rescue StandardError
             # The credential transaction already committed. Still revoke codes.
           end
-          @otp&.invalidate(Text.email_fold(email), "signin")
+          @otp&.invalidate(email: email, purpose: "signin")
         rescue StandardError
           nil
         end
 
-        def now_ms
-          (@clock.now.to_r * 1000).floor
-        end
-
-        def digest(secret)
-          Crypto.base64url(OpenSSL::Digest::SHA256.digest(secret.expose))
+        def codes
+          @otp || raise(ArgumentError, "configure an OTP store")
         end
 
         def addressed(flow, user, email)
@@ -235,27 +232,30 @@ module Udibo
           # @type var message: Hash[Symbol, untyped]
           message = { kind: kind, to: email.dup.freeze, user_id: user.dup.freeze }
           if flow == "signin_code"
-            identifier = mint_code(message)
+            codes.request(email: email, purpose: "signin", subject: user) do |code, deadline, id|
+              deliver(message.merge(code: code, expires_at_ms: deadline).freeze, id, flow)
+            end
           else
-            token = Secret.new(SecureRandom.urlsafe_base64(32))
-            identifier = digest(token)
-            deadline = now_ms + LIFETIME.fetch(flow)
-            @tokens.replace_pending({ digest: identifier, subject: user, purpose: flow, email: email,
-                                      expires_at_ms: deadline, binding: binding })
-            message[:token] = token
-            message[:expires_at_ms] = deadline
+            issued = @links.create(purpose: flow, subject: user, ttl_ms: LIFETIME.fetch(flow), invalidate_existing: true,
+                                   data: { email: email, binding: binding })
+            identifier = issued.fetch(:token)
+            message.merge!(issued)
             message[:binding] = binding if flow == "signin_link"
+            deliver(message.freeze, identifier, flow)
           end
-          deliver(message.freeze, identifier)
           emit("#{flow}.requested", email: email, user_id: user)
           nil
         end
 
-        def deliver(message, identifier)
+        def deliver(message, identifier, flow)
           @delivery.call(message)
         rescue StandardError
           invalidated = begin
-            message[:code] ? @otp.invalidate_by_id(identifier) : @tokens.mark_consumed(identifier, now_ms: now_ms)
+            if identifier.is_a?(String)
+              codes.invalidate_code(identifier)
+            else
+              !@links.consume(purpose: flow, token: identifier).nil?
+            end
           rescue StandardError
             false
           end
@@ -264,17 +264,17 @@ module Udibo
         end
 
         def spend(flow, token)
-          identifier = digest(token)
-          row = @tokens.get(identifier)
-          return refusal(flow, "invalid") unless row && row[:purpose] == flow && !row[:consumed_at_ms]
-          return refusal(flow, "expired") if now_ms >= row.fetch(:expires_at_ms)
+          result = @links.status(purpose: flow, token: token)
+          return refusal(flow, "expired") if result[:status] == "expired"
+          return refusal(flow, "invalid") unless result[:status] == "valid"
 
+          row = result.fetch(:data).merge(subject: result.fetch(:subject))
           if flow != "email_verification" && @accounts.find_by_email(row.fetch(:email))&.id != row.fetch(:subject)
             return refusal(flow, "invalid")
           end
 
           yield row if block_given?
-          return refusal(flow, "invalid") unless @tokens.mark_consumed(identifier, now_ms: now_ms) == true
+          return refusal(flow, "invalid") unless @links.consume(purpose: flow, token: token)
 
           { status: "success", user_id: row.fetch(:subject), email: row.fetch(:email) }.freeze
         end
@@ -282,43 +282,6 @@ module Udibo
         def refusal(flow, reason)
           emit("#{flow}.failed", reason: flow == "password_reset" ? "invalid_token" : reason)
           { status: reason }.freeze
-        end
-
-        def mint_code(message)
-          address = Text.email_fold(message.fetch(:to))
-          identifier = SecureRandom.hex(16)
-          code = Secret.new(SecureRandom.random_number(10**@digits).to_s.rjust(@digits, "0"))
-          deadline = now_ms + @ttl
-          @otp.create({ id: identifier, email: address, purpose: "signin", subject: message.fetch(:user_id),
-                        digest: code_hash(address, code), expires_at_ms: deadline, max_attempts: @attempts, attempts: 0 })
-          message[:code] = code
-          message[:expires_at_ms] = deadline
-          identifier
-        end
-
-        def code_hash(address, code)
-          digits = code.expose.gsub(/[[:space:]]/, "")
-          Secret.new(OpenSSL::Digest.digest("SHA256", "signin\n#{address}\n#{digits}"))
-        end
-
-        def check_code(address, code, user)
-          submitted = code_hash(address, code)
-          row = @otp.find_active(address, "signin")
-          return "invalid" unless row && row[:subject] == user
-          return "expired" if now_ms >= row.fetch(:expires_at_ms)
-
-          identifier = row.fetch(:id)
-          count = @otp.record_attempt(identifier)
-          return "invalid" unless count.is_a?(Integer) && count.positive?
-
-          limit = row.fetch(:max_attempts)
-          if count <= limit && row.fetch(:digest).matches?(submitted.expose)
-            return @otp.consume(identifier, now_ms: now_ms) == true ? nil : "invalid"
-          end
-          return "invalid" if count < limit
-
-          @otp.invalidate(address, "signin", expected: identifier)
-          "locked"
         end
       end
     end

@@ -19,7 +19,19 @@ final class PhpTest extends TestCase
         $db = new PDO('sqlite::memory:');
         $statement = $db->prepare('SELECT ?');
         $statement->execute([$secret]);
-        foreach ([$dump, (string) $secret, print_r($secret, true), var_export($secret, true),
+        $properties = [];
+        foreach ((new ReflectionObject($secret))->getProperties() as $property) {
+            $properties[$property->getName()] = $property->getValue($secret);
+        }
+        $logger = new class extends Psr\Log\AbstractLogger {
+            public string $line = '';
+            public function log($level, string|Stringable $message, array $context = []): void
+            {
+                $this->line = sprintf('%s %s %s', $level, $message, json_encode($context, JSON_THROW_ON_ERROR));
+            }
+        };
+        $logger->info($secret, ['token' => $secret]);
+        foreach ([$dump, $logger->line, json_encode($properties, JSON_THROW_ON_ERROR), print_r($properties, true), (string) $secret, print_r($secret, true), var_export($secret, true),
             json_encode(['token' => $secret]), serialize($secret), $statement->fetchColumn()] as $output) {
             self::assertStringNotContainsString($raw, $output);
             self::assertStringContainsString(Secret::PLACEHOLDER, $output);

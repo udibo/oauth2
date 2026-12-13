@@ -19,9 +19,9 @@ module Udibo::OAuth2::Rails
     def self.included: (untyped) -> void
     attr_reader oauth_token: Udibo::OAuth2::Token?
     module ClassMethods
-      def require_oauth2: (Udibo::OAuth2::ResourceServer, origin: String, ?scope: (String | Udibo::OAuth2::Scope)?, ?roles: Array[String], ?permissions: Array[String], ?claims: untyped, **untyped) -> void
+      def require_oauth2: (Udibo::OAuth2::ResourceServer, origin: String, ?scope: (String | Udibo::OAuth2::Scope)?, ?roles: Array[String], ?org_roles: Array[String], ?organization: Udibo::OAuth2::Authorization::selector?, ?permissions: Array[String], ?claims: untyped, **untyped) -> void
     end
     private
-    def check_oauth2: (Udibo::OAuth2::ResourceServer, String, Udibo::OAuth2::Scope?, Hash[String,Array[String]], untyped) -> void
+    def check_oauth2: (Udibo::OAuth2::ResourceServer, String, Udibo::OAuth2::Scope?, Hash[Symbol,untyped], untyped) -> void
   end
 end

@@ -313,22 +313,7 @@ public sealed class JwksTokenReader<TClient, TUser> : ITokenReader<TClient, TUse
             audiences.Add(audience);
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ClockSkew, TimeSpan.Zero);
-        if (options.Algorithms is not { Count: > 0 }) throw new ArgumentException("Missing verification algorithms.", nameof(options));
-        foreach (var algorithm in options.Algorithms)
-        {
-            string name = algorithm switch
-            {
-                SigningAlgorithm.RS256 => "RS256",
-                SigningAlgorithm.ES256 => "ES256",
-                SigningAlgorithm.MLDsa44 => "ML-DSA-44",
-                SigningAlgorithm.MLDsa65 => "ML-DSA-65",
-                SigningAlgorithm.MLDsa87 => "ML-DSA-87",
-                _ => throw new ArgumentOutOfRangeException(nameof(options))
-            };
-            if (name.StartsWith("ML-", StringComparison.Ordinal) && !System.Security.Cryptography.MLDsa.IsSupported)
-                throw new PlatformNotSupportedException("ML-DSA is unavailable on this platform.");
-            algorithms.Add(name);
-        }
+        IdTokenValidation.AddAlgorithms(algorithms, options.Algorithms);
         this.options = options;
         this.mapping = mapping;
         cache = new(options);

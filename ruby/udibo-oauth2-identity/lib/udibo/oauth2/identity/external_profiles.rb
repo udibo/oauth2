@@ -32,7 +32,11 @@ module Udibo
           when "github" then github(data, authorization)
           when "discord" then discord(data)
           else
-            fields = @mapper.call(data)
+            wrapped = tokens.to_h.dup
+            %w[access_token refresh_token id_token].each do |name|
+              wrapped[name] = Secret.new(wrapped[name]) if wrapped.key?(name)
+            end
+            fields = @mapper.call(profile: url ? data : wrapped, tokens: wrapped.freeze)
             profile(fields.fetch("subject"), fields, url ? data : {})
           end
         end
@@ -68,23 +72,6 @@ module Udibo
           name = text?(user["global_name"]) ? user["global_name"] : user["username"]
           fields = { "name" => name, "picture" => picture, "email" => user["email"], "email_verified" => user["verified"] }
           profile(identifier, fields, user)
-        end
-
-        def apple_secret
-          key = OpenSSL::PKey.read(@private_key.expose, "")
-          unless key.is_a?(OpenSSL::PKey::EC) && key.group&.curve_name == "prime256v1" && key.private?
-            raise ExternalError, "configuration"
-          end
-
-          now = @clock.now.to_i
-          header = { alg: "ES256", kid: @kid, typ: "JWT" }
-          payload = { sub: @client, iss: @team, aud: @issuer, iat: now, exp: now + 300 }
-          input = [header, payload].map { |data| Crypto.base64url(JSON.generate(data)) }.join(".")
-          signature = OpenSSL::ASN1.decode(key.sign(OpenSSL::Digest.new("SHA256"), input))
-          raw = signature.value.map { |number| number.value.to_s(2).rjust(32, "\0") }.join
-          "#{input}.#{Crypto.base64url(raw)}"
-        rescue OpenSSL::OpenSSLError
-          raise ExternalError.new("configuration"), cause: nil
         end
 
         def openid_profile(config, record, tokens)

@@ -14,7 +14,7 @@ class TransportTest < Minitest::Test
     assert_raises(ArgumentError) { Client.new.call(request, max_bytes: 0) }
     client = Client.new(max_concurrency: 1)
     2.times do
-      error = assert_raises(OAuth::TransportError) { client.call(request) }
+      error = assert_raises(OAuth::PrivateNetworkRefusedError) { client.call(request) }
       assert_equal "address refused", error.message
     end
   end

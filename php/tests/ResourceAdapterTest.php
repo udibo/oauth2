@@ -168,6 +168,30 @@ final class ResourceAdapterTest extends TestCase
         self::assertSame(400, $this->server($reader)->process($repeated, $this->next)->getStatusCode());
     }
 
+    public function testUtf16ProofIdUnits(): void
+    {
+        $key = DpopProof::generateKey();
+        $url = 'https://rp.test/items';
+        [$header,$body] = explode('.', (new DpopProof($key))->sign('GET', $url, $this->clock)->expose());
+        $claims = json_decode(Jwk::decode($body));
+        // spec/text.yaml length-units. PHP byte and code point counts both differ.
+        $limit = str_repeat("\u{10000}", 128);
+        foreach ([$limit,$limit . 'a'] as $id) {
+            $claims->jti = $id;
+            $input = $header . '.' . Jwk::encode(json_encode($claims, JSON_THROW_ON_ERROR));
+            self::assertTrue(openssl_sign($input, $signature, $key, 'sha256'));
+            $proof = new Secret($input . '.' . Jwk::encode(Udibo\OAuth2\Crypto\Der::rawSignature($signature)));
+            try {
+                $thumbprint = $this->verifier->verify($proof, 'GET', $url);
+                self::assertNotSame('', $thumbprint);
+                self::assertSame($limit, $id);
+            } catch (OAuth2Error $error) {
+                self::assertSame(Udibo\OAuth2\ErrorCode::InvalidDpopProof, $error->error);
+                self::assertNotSame($limit, $id);
+            }
+        }
+    }
+
     public function testPsrProofKeyAndReplay(): void
     {
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC,'curve_name' => 'prime256v1']);

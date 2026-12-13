@@ -8,6 +8,8 @@ namespace Udibo.OAuth2;
 /// <summary>One relying party and one user session. Never share a session between users. Give each token and refresh store pair a single active DirectClient writer.</summary>
 public sealed class DirectClientOptions
 {
+    /// <summary>Trusted ID and logout token algorithms. Discovery may further restrict these.</summary>
+    public IReadOnlyCollection<SigningAlgorithm> IdTokenAlgorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
     /// <summary>Issuer used for discovery and exact ID token verification.</summary>
     public required Uri Issuer { get; init; }
     /// <summary>Explicit addresses disable discovery. The expected issuer remains required.</summary>
@@ -83,6 +85,7 @@ public sealed partial class DirectClient
         finally { CryptographicOperations.ZeroMemory(key); }
     }
     private readonly DirectClientOptions options;
+    private readonly HashSet<string> identityAlgorithms = new(StringComparer.Ordinal);
     private readonly IssuerDiscovery discovery;
     private readonly IAuthRequestStorage pending;
     private readonly ClientAuthenticationMethod authentication;
@@ -95,6 +98,7 @@ public sealed partial class DirectClient
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Clock);
+        IdTokenValidation.AddAlgorithms(identityAlgorithms, options.IdTokenAlgorithms);
         ArgumentException.ThrowIfNullOrEmpty(options.ClientId);
         if (options.ClientId.Any(char.IsControl)) throw new ArgumentException("Invalid client identifier.", nameof(options));
         binding = options.SessionBinding ?? Pkce.GenerateVerifier();

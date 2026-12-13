@@ -2,7 +2,7 @@ name: PHP CI
 on:
   push:
     branches: [main]
-    paths: &paths ['php/**', 'conformance/**', 'spec/**', 'typescript/**', 'codecov.yml', '.github/workflows/php*.yml']
+    paths: &paths ['php/**', 'docs/**', 'conformance/**', 'spec/**', 'typescript/**', 'codecov.yml', '.github/workflows/php*.yml']
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -28,7 +28,7 @@ jobs:
       - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
         with:
           php-version: ${{ matrix.php }}
-          extensions: curl, mbstring, pdo_sqlite, sodium, dom, xml, xmlwriter, zip
+          extensions: ffi, curl, mbstring, pdo_sqlite, sodium, dom, xml, xmlwriter, zip
           tools: composer:2.11
           coverage: xdebug
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -49,7 +49,7 @@ jobs:
             # Isolate the test matrix from the PHP range of development linters.
             version=^13
             if [[ "${{ matrix.php }}" == 8.3 ]]; then version=^12; fi
-            jq --arg version "$version" '.["require-dev"] = {"phpunit/phpunit":$version,"nyholm/psr7":"^1.8.3","revolt/event-loop":"^1.0","symfony/yaml":"^7.2 || ^8.0"}' composer.json > matrix.json
+            jq --arg version "$version" '.["require-dev"] = {"phpunit/phpunit":$version,"react/http":"^1.11 || ^2.0 || ^3.0","symfony/config":"^6.4 || ^7.4 || ^8.1","symfony/dependency-injection":"^6.4 || ^7.4 || ^8.1","symfony/http-kernel":"^6.4 || ^7.4 || ^8.1","symfony/routing":"^6.4 || ^7.4 || ^8.1","symfony/security-core":"^6.4 || ^7.4 || ^8.1","symfony/security-http":"^6.4 || ^7.4 || ^8.1","illuminate/contracts":"^12.0 || ^13.0","illuminate/http":"^12.0 || ^13.0","illuminate/routing":"^12.0 || ^13.0","illuminate/support":"^12.0 || ^13.0","illuminate/events":"^12.0 || ^13.0","illuminate/container":"^12.0 || ^13.0","nyholm/psr7":"^1.8.3","revolt/event-loop":"^1.0","symfony/yaml":"^7.2 || ^8.0","symfony/psr-http-message-bridge":"^6.4 || ^7.4 || ^8.1","symfony/http-foundation":"^6.4 || ^7.4 || ^8.1"}' composer.json > matrix.json
             export COMPOSER=matrix.json
             echo "COMPOSER=matrix.json" >> "$GITHUB_ENV"
             args=()
@@ -57,11 +57,24 @@ jobs:
             composer update "${args[@]}" --no-interaction
           fi
       - run: composer audit
-      - run: vendor/bin/phpunit --coverage-clover coverage.xml
+      - name: Check native migration providers
+        run: php -r 'FFI::cdef("", "libargon2.so.1"); FFI::cdef("", "libcrypto.so.3");'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: typescript
+      - run: vendor/bin/phpunit --log-junit /tmp/php-results.xml --coverage-clover coverage.xml
         env:
           XDEBUG_MODE: coverage
+      - run: php scripts/contract-results.php /tmp/php-results.xml
+      - run: php scripts/inventory.php --junit /tmp/php-results.xml
       - run: python3 scripts/coverage.py
       - run: unset COMPOSER && bash scripts/check-consumer.sh
+      - name: Record native signing coverage
+        run: |
+          php -r '
+            $native = PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000;
+            printf("PHP %s with %s tested ML-DSA-44, 65 and 87 %s.\n", PHP_VERSION, OPENSSL_VERSION_TEXT,
+              $native ? "signing and verification" : "refusal at construction");
+          ' >> "$GITHUB_STEP_SUMMARY"
       - if: matrix.php == '8.4' && matrix.dependencies == 'highest'
         run: |
           vendor/bin/phpstan analyse --memory-limit=512M
@@ -69,18 +82,22 @@ jobs:
           vendor/bin/composer-require-checker check --config-file composer-require-checker.json
           vendor/bin/composer-unused
           node scripts/export-map.ts --check
+          node scripts/public-suffix.ts
           (cd ../typescript && pnpm install --frozen-lockfile)
-          (cd ../typescript && node scripts/contract-coverage.ts --language php)
           node scripts/jws-interop.ts
           php scripts/errors.php
           php scripts/check-secrets.php
-          php scripts/inventory.php
+          (cd ../typescript && node scripts/contract-coverage.ts --language php)
           php scripts/fuzz.php 2
+          python3 scripts/mutations.py
           php -d zend.assertions=1 scripts/docs.php
+          python3 scripts/web-examples.py
           python3 -m unittest discover -s scripts
           cd ..
           python3 php/scripts/release.py --dry-run
           bash php/scripts/split.sh
+          bash php/scripts/split.sh HEAD "" laravel
+          bash php/scripts/split.sh HEAD "" symfony
       - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
         if: matrix.php == '8.4' && matrix.dependencies == 'highest'
         with:
@@ -138,4 +155,5 @@ jobs:
             php -r 'new PDO(getenv("WINDOW_TEST_DSN"), getenv("WINDOW_DB_USER"), getenv("WINDOW_DB_PASSWORD"));' 2>/dev/null && break
             sleep 1
           done
-          vendor/bin/phpunit tests/PdoStoreTest.php
+          vendor/bin/phpunit --log-junit /tmp/database.xml tests/PdoStoreTest.php tests/GrantConcurrencyTest.php
+          php scripts/contract-results.php /tmp/database.xml --database

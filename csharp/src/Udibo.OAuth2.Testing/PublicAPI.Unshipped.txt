@@ -384,3 +384,280 @@ override Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.DpopReplayContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.DpopReplayFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.operator !=(Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? left, Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.operator ==(Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? left, Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.LockoutContracts
+Udibo.OAuth2.Testing.Contracts.LockoutFixture
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.LockoutFixture!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Deconstruct(out Udibo.OAuth2.Identity.ILockoutStore! Store, out System.TimeProvider! Clock, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Equals(Udibo.OAuth2.Testing.Contracts.LockoutFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.LockoutFixture(Udibo.OAuth2.Identity.ILockoutStore! Store, System.TimeProvider! Clock, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Store.get -> Udibo.OAuth2.Identity.ILockoutStore!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Store.init -> void
+override Udibo.OAuth2.Testing.Contracts.LockoutFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.LockoutFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.LockoutFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.LockoutContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.LockoutFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.LockoutFixture.operator !=(Udibo.OAuth2.Testing.Contracts.LockoutFixture? left, Udibo.OAuth2.Testing.Contracts.LockoutFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.LockoutFixture.operator ==(Udibo.OAuth2.Testing.Contracts.LockoutFixture? left, Udibo.OAuth2.Testing.Contracts.LockoutFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.OtherUserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.OtherUserId.init -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.UserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.UserId.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitContracts
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.RateLimitFixture!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Deconstruct(out Udibo.OAuth2.Identity.IRateLimitStore! Store, out System.TimeProvider! Clock, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Equals(Udibo.OAuth2.Testing.Contracts.RateLimitFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Key.get -> string!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Key.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.OtherKey.get -> string!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.OtherKey.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.RateLimitFixture(Udibo.OAuth2.Identity.IRateLimitStore! Store, System.TimeProvider! Clock, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Store.get -> Udibo.OAuth2.Identity.IRateLimitStore!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Tolerance.get -> System.TimeSpan
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Tolerance.init -> void
+override Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.RateLimitFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.RateLimitFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.RateLimitContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.RateLimitFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.RateLimitFixture.operator !=(Udibo.OAuth2.Testing.Contracts.RateLimitFixture? left, Udibo.OAuth2.Testing.Contracts.RateLimitFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.RateLimitFixture.operator ==(Udibo.OAuth2.Testing.Contracts.RateLimitFixture? left, Udibo.OAuth2.Testing.Contracts.RateLimitFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.FailNextResetAsync(Udibo.OAuth2.Testing.Contracts.ResetStep phase, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.IsEmailVerifiedAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.IsSessionLiveAsync(Udibo.OAuth2.Secret! handle, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.MakeProfile(int sequence) -> Udibo.OAuth2.Testing.Contracts.IdentityUserProfile!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.RemoveCredentialAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.SetEmailAsync(string! userId, string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.SetLegacyCredentialAsync(string! userId, Udibo.OAuth2.Secret! hash, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.StartSessionAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.Store.get -> Udibo.OAuth2.Identity.IIdentityUserStore<TUser!>!
+Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser>.UnknownUserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.IdentityUserContracts
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.IdentityUserProfile!
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Deconstruct(out System.Text.Json.Nodes.JsonObject! Profile, out string! Identifier, out string! Email) -> void
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Email.get -> string!
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Email.init -> void
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Equals(Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? other) -> bool
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Identifier.get -> string!
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Identifier.init -> void
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.IdentityUserProfile(System.Text.Json.Nodes.JsonObject! Profile, string! Identifier, string! Email) -> void
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Profile.get -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Profile.init -> void
+Udibo.OAuth2.Testing.Contracts.ResetStep
+Udibo.OAuth2.Testing.Contracts.ResetStep.Credential = 0 -> Udibo.OAuth2.Testing.Contracts.ResetStep
+Udibo.OAuth2.Testing.Contracts.ResetStep.Legacy = 1 -> Udibo.OAuth2.Testing.Contracts.ResetStep
+Udibo.OAuth2.Testing.Contracts.ResetStep.Sessions = 2 -> Udibo.OAuth2.Testing.Contracts.ResetStep
+override Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.IdentityUserContracts.Cases<TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser!>!>!>! create, bool legacyCredentials = false) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.operator !=(Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? left, Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.operator ==(Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? left, Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? right) -> bool
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.AddSessionAsync(string! userId, Udibo.OAuth2.Identity.SessionSummary! summary, Udibo.OAuth2.Testing.Contracts.IdentitySessionState state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.IsLiveAsync(string! sessionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.OtherUserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.Service.get -> Udibo.OAuth2.Identity.IRevocableSessionService!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.SessionId(int sequence) -> string!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.UserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.IdentitySessionContracts
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState.Expired = 2 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState.IdleTimedOut = 3 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState.Live = 0 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState.Revoked = 1 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+static Udibo.OAuth2.Testing.Contracts.IdentitySessionContracts.Listing(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.IdentitySessionContracts.Revocation(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+Udibo.OAuth2.Testing.Contracts.TokenFlowContracts
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.TokenFlowFixture!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Deconstruct(out Udibo.OAuth2.Identity.ITokenFlowStore! Store, out System.TimeProvider! Clock, out string! Subject, out string! OtherSubject, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Equals(Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.OtherSubject.get -> string!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.OtherSubject.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Store.get -> Udibo.OAuth2.Identity.ITokenFlowStore!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Subject.get -> string!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Subject.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.TokenFlowFixture(Udibo.OAuth2.Identity.ITokenFlowStore! Store, System.TimeProvider! Clock, string! Subject = "user-1", string! OtherSubject = "user-2", System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+override Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.TokenFlowContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.TokenFlowFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.operator !=(Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? left, Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.operator ==(Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? left, Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.OtpContracts
+Udibo.OAuth2.Testing.Contracts.OtpFixture
+Udibo.OAuth2.Testing.Contracts.OtpFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.OtpFixture!
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Deconstruct(out Udibo.OAuth2.Identity.IOtpStore! Store, out System.TimeProvider! Clock, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Equals(Udibo.OAuth2.Testing.Contracts.OtpFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.OtpFixture.OtpFixture(Udibo.OAuth2.Identity.IOtpStore! Store, System.TimeProvider! Clock, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Store.get -> Udibo.OAuth2.Identity.IOtpStore!
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Store.init -> void
+override Udibo.OAuth2.Testing.Contracts.OtpFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.OtpFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.OtpFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.OtpContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.OtpFixture!>!>! create, bool oneActiveCode = false) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.OtpFixture.operator !=(Udibo.OAuth2.Testing.Contracts.OtpFixture? left, Udibo.OAuth2.Testing.Contracts.OtpFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.OtpFixture.operator ==(Udibo.OAuth2.Testing.Contracts.OtpFixture? left, Udibo.OAuth2.Testing.Contracts.OtpFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.MfaContracts
+Udibo.OAuth2.Testing.Contracts.MfaFixture
+Udibo.OAuth2.Testing.Contracts.MfaFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.MfaFixture!
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Deconstruct(out Udibo.OAuth2.Identity.IMfaStore! Store, out string! Subject, out string! OtherSubject, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Equals(Udibo.OAuth2.Testing.Contracts.MfaFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.MfaFixture.MfaFixture(Udibo.OAuth2.Identity.IMfaStore! Store, string! Subject = "user-1", string! OtherSubject = "user-2", System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.OtherSubject.get -> string!
+Udibo.OAuth2.Testing.Contracts.MfaFixture.OtherSubject.init -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Store.get -> Udibo.OAuth2.Identity.IMfaStore!
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Subject.get -> string!
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Subject.init -> void
+override Udibo.OAuth2.Testing.Contracts.MfaFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.MfaFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.MfaFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.MfaContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.MfaFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.MfaFixture.operator !=(Udibo.OAuth2.Testing.Contracts.MfaFixture? left, Udibo.OAuth2.Testing.Contracts.MfaFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.MfaFixture.operator ==(Udibo.OAuth2.Testing.Contracts.MfaFixture? left, Udibo.OAuth2.Testing.Contracts.MfaFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.PasskeyContracts
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>!
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Deconstruct(out T Store, out System.TimeProvider! Clock, out string! Subject, out string! OtherSubject, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Equals(Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? other) -> bool
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.OtherSubject.get -> string!
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.OtherSubject.init -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.PasskeyFixture(T Store, System.TimeProvider! Clock, string! Subject = "user-1", string! OtherSubject = "user-2", System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Store.get -> T
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Subject.get -> string!
+Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Subject.init -> void
+override Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.PasskeyContracts.Challenges(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.PasskeyFixture<Udibo.OAuth2.Identity.IPasskeyChallengeStore!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.PasskeyContracts.Credentials(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.PasskeyFixture<Udibo.OAuth2.Identity.IPasskeyStore!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.operator !=(Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? left, Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>.operator ==(Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? left, Udibo.OAuth2.Testing.Contracts.PasskeyFixture<T>? right) -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.CredentialId.get -> string?
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.CredentialId.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? other) -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.SignCount.get -> uint?
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.SignCount.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Synced.get -> bool?
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Synced.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.TestPasskeyAuthenticateOptions() -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.UserVerified.get -> bool?
+Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.UserVerified.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.AuthenticateAsync(System.Text.Json.Nodes.JsonObject! options, Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? overrides = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.Credentials.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Testing.TestPasskeyCredential!>
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.Dispose() -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.RegisterAsync(System.Text.Json.Nodes.JsonObject! options, Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? overrides = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
+Udibo.OAuth2.Testing.TestPasskeyAuthenticator.TestPasskeyAuthenticator(Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions! options) -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions!
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Algorithms.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Identity.PasskeyAlgorithm>
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Algorithms.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.CountSignatures.get -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.CountSignatures.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? other) -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Origin.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Origin.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Synced.get -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Synced.init -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.TestPasskeyAuthenticatorOptions() -> void
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.UserVerified.get -> bool
+Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.UserVerified.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential
+Udibo.OAuth2.Testing.TestPasskeyCredential.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyCredential!
+Udibo.OAuth2.Testing.TestPasskeyCredential.Algorithm.get -> Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Testing.TestPasskeyCredential.Algorithm.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.CredentialId.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyCredential.CredentialId.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.Deconstruct(out string! CredentialId, out string! RpId, out string! UserHandle, out uint SignCount, out Udibo.OAuth2.Identity.PasskeyAlgorithm Algorithm) -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.Equals(Udibo.OAuth2.Testing.TestPasskeyCredential? other) -> bool
+Udibo.OAuth2.Testing.TestPasskeyCredential.RpId.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyCredential.RpId.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.SignCount.get -> uint
+Udibo.OAuth2.Testing.TestPasskeyCredential.SignCount.init -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.TestPasskeyCredential(string! CredentialId, string! RpId, string! UserHandle, uint SignCount, Udibo.OAuth2.Identity.PasskeyAlgorithm Algorithm) -> void
+Udibo.OAuth2.Testing.TestPasskeyCredential.UserHandle.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyCredential.UserHandle.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Algorithm.get -> Udibo.OAuth2.Identity.PasskeyAlgorithm?
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Algorithm.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.CoseAlgorithm.get -> int?
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.CoseAlgorithm.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? other) -> bool
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Format.get -> string!
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Format.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Statement.get -> System.Collections.Immutable.ImmutableArray<byte>
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Statement.init -> void
+Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.TestPasskeyRegisterOptions() -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.CrossOrigin.get -> bool?
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.CrossOrigin.init -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Origin.get -> string?
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Origin.init -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.TestPasskeyResponseOptions() -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.TestPasskeyResponseOptions(Udibo.OAuth2.Testing.TestPasskeyResponseOptions! original) -> void
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.TopOrigin.get -> string?
+Udibo.OAuth2.Testing.TestPasskeyResponseOptions.TopOrigin.init -> void
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions!
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.ToString() -> string!
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.ToString() -> string!
+override Udibo.OAuth2.Testing.TestPasskeyCredential.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyCredential.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyCredential.ToString() -> string!
+override Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyRegisterOptions!
+override Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.ToString() -> string!
+override Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.TestPasskeyResponseOptions.GetHashCode() -> int
+override Udibo.OAuth2.Testing.TestPasskeyResponseOptions.ToString() -> string!
+override sealed Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? other) -> bool
+override sealed Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? other) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.operator !=(Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? left, Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions.operator ==(Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? left, Udibo.OAuth2.Testing.TestPasskeyAuthenticateOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.operator !=(Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? left, Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions.operator ==(Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? left, Udibo.OAuth2.Testing.TestPasskeyAuthenticatorOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyCredential.operator !=(Udibo.OAuth2.Testing.TestPasskeyCredential? left, Udibo.OAuth2.Testing.TestPasskeyCredential? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyCredential.operator ==(Udibo.OAuth2.Testing.TestPasskeyCredential? left, Udibo.OAuth2.Testing.TestPasskeyCredential? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.operator !=(Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? left, Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyRegisterOptions.operator ==(Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? left, Udibo.OAuth2.Testing.TestPasskeyRegisterOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyResponseOptions.operator !=(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? left, Udibo.OAuth2.Testing.TestPasskeyResponseOptions? right) -> bool
+static Udibo.OAuth2.Testing.TestPasskeyResponseOptions.operator ==(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? left, Udibo.OAuth2.Testing.TestPasskeyResponseOptions? right) -> bool
+virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.<Clone>$() -> Udibo.OAuth2.Testing.TestPasskeyResponseOptions!
+virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.EqualityContract.get -> System.Type!
+virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? other) -> bool
+virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool

@@ -1,0 +1,16 @@
+module Udibo::OAuth2
+  class Grant
+    @refresh: bool
+    @clock: Jwt::_Clock
+    @policy: _TokenPolicy
+    @generator: _TokenGenerator | JwtTokenGenerator
+    type requirements = Hash[Symbol, Array[Symbol]]
+    def self.service_requirements: (?allow_refresh_token: bool, ?extra: requirements) -> requirements
+    def initialize: (?clock: Jwt::_Clock, ?allow_refresh_token: bool, ?policy: _TokenPolicy, ?generator: _TokenGenerator | JwtTokenGenerator) -> void
+    def self.cap_at_family_expiry: (Time?, Time?) -> Time?
+    def self.binding_extensions: (?jkt: String?, ?actor: parameters?) -> parameters
+    def generate_token: (client: _Client, ?user: _User?, ?scope: Scope?, ?authentication_context: parameters?, ?resource: String?, ?actor: parameters?, ?jkt: String?, ?family_expires_at: Time?, ?family_created_at: Time?, ?family_id: String?, ?exchanged_from: String?, ?code_verifier_hash: String?) -> Token
+    def self.save_issued_token: ((_TokenStore & _RefreshTokenStore), Token) -> Token
+                             | (_TokenStore, Token) -> Token
+  end
+end

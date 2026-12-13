@@ -14,17 +14,27 @@ final class MemoryPasskeyChallengeStore implements PasskeyChallengeStoreInterfac
     /** @var array<string,PasskeyChallenge> */
     private array $records = [];
 
-    /** Supply the same wall clock used by the verifier. */
-    public function __construct(private readonly ClockInterface $clock) {}
+    /** Supply the verifier clock and a positive bound for unclaimed ceremonies. */
+    public function __construct(private readonly ClockInterface $clock, private readonly int $capacity = 10000)
+    {
+        if ($capacity < 1) {
+            throw new \InvalidArgumentException('Expected a positive passkey challenge capacity');
+        }
+    }
 
-    /** Drop expired entries and store the new challenge. */
+    /** Prune expired entries at capacity. Never evict a live ceremony to make room. */
     public function put(#[\SensitiveParameter] string $ceremonyId, PasskeyChallenge $challenge): void
     {
         $slot = CeremonySlot::of($ceremonyId);
-        $now = $this->clock->now();
-        foreach ($this->records as $key => $record) {
-            if (Expiry::stored($record->expiresAt, $now)) {
-                unset($this->records[$key]);
+        if (count($this->records) >= $this->capacity) {
+            $now = $this->clock->now();
+            foreach ($this->records as $key => $record) {
+                if (Expiry::stored($record->expiresAt, $now)) {
+                    unset($this->records[$key]);
+                }
+            }
+            if (count($this->records) >= $this->capacity) {
+                throw new \OverflowException('Too many pending passkey ceremonies');
             }
         }
         $this->records[$slot] = $challenge;
@@ -39,6 +49,6 @@ final class MemoryPasskeyChallengeStore implements PasskeyChallengeStoreInterfac
         $slot = CeremonySlot::of($ceremonyId);
         $record = $this->records[$slot] ?? null;
         unset($this->records[$slot]);
-        return $record;
+        return $record !== null && !Expiry::stored($record->expiresAt, $this->clock->now()) ? $record : null;
     }
 }
