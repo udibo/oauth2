@@ -700,16 +700,6 @@
     "issue": "https://github.com/udibo/oauth2/issues/676"
   },
   {
-    "id": "resource.bearer.missing-token-challenge",
-    "reason": "Authorization server implementation pending in PHP.",
-    "issue": "https://github.com/udibo/oauth2/issues/676"
-  },
-  {
-    "id": "resource.bearer.invalid-token-challenge",
-    "reason": "Authorization server implementation pending in PHP.",
-    "issue": "https://github.com/udibo/oauth2/issues/676"
-  },
-  {
     "id": "resource.bearer.user-token-carries-subject",
     "reason": "Authorization server implementation pending in PHP.",
     "issue": "https://github.com/udibo/oauth2/issues/676"
