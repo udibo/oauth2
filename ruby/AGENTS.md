@@ -33,3 +33,10 @@ Run `bundle exec ruby -Itest test/bff_suite_test.rb` to replay the browser
 scenarios and `bundle exec ruby -Itest test/browser_test.rb` to check cookie
 interoperability and path handling. The browser harness binds to loopback
 and allows only the configured runner origins.
+
+Use `bundle exec ruby test/identity_suite_test.rb` to run the implemented
+identity areas against the shared runner with Puma in the test process.
+Run `bundle exec ruby test/identity_contract_test.rb` for the six identity
+store contracts and `bundle exec ruby conformance/identity.rb --port 0`
+for a loopback harness. This harness intentionally exposes test credentials
+in the runner's outbox. Never use it with real accounts.

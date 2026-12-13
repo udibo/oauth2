@@ -1,0 +1,62 @@
+module Udibo::OAuth2::Identity
+  type result = Hash[Symbol, untyped]
+  class MemoryRateLimitStore
+    @windows: Hash[String, result]
+    @writes: Integer
+    @mutex: Mutex
+    def initialize: () -> void
+    def increment: (String, window_ms: Integer, now_ms: Integer) -> result
+    def reset: (String) -> nil
+    def size: () -> Integer
+  end
+  class RateLimiter
+    @store: _RateLimitStore
+    @limit: Integer
+    @window_ms: Integer
+    @clock: untyped
+    def initialize: (?store: _RateLimitStore, ?limit: Integer, ?window_ms: Integer, ?clock: untyped) -> void
+    def check: (String) -> result
+    def reset: (String) -> void
+  end
+  interface _RateLimitStore
+    def increment: (String, window_ms: Integer, now_ms: Integer) -> result
+    def reset: (String) -> void
+  end
+  interface _LockoutStore
+    def get: (String, now_ms: Integer) -> result?
+    def increment: (String, now_ms: Integer) -> result
+    def lock: (String, failures: Integer, locked_until_ms: Integer, now_ms: Integer) -> Integer?
+    def release: (String, max_attempts: Integer, now_ms: Integer) -> void
+    def clear: (String) -> void
+  end
+  class MemoryLockoutStore
+    include _LockoutStore
+    @entries: Hash[String, untyped]
+    @writes: Integer
+    @mutex: Mutex
+    @ttl: Integer?
+    @cap: Integer?
+    @clock: untyped
+    def initialize: (?ttl_ms: Integer?, ?max_entries: Integer?, ?clock: untyped) -> void
+    def set: (String, failures: Integer, ?locked_until_ms: Integer?) -> result
+    def size: () -> Integer
+    private
+    def live: (String, Integer) -> untyped
+    def expired?: (untyped, Integer) -> bool?
+    def write: (String, Integer, Integer?, Integer) -> result
+  end
+  class Lockout
+    @clock: untyped
+    @store: _LockoutStore
+    @max: Integer
+    @duration: Integer
+    def initialize: (?store: _LockoutStore?, ?max_attempts: Integer, ?lock_duration_ms: Integer, ?clock: untyped) -> void
+    def status: (String) -> result
+    def reserve_attempt: (String) -> result
+    def release_attempt: (String) -> nil
+    def reset: (String) -> void
+    private
+    def now_ms: () -> Integer
+    def snapshot: (Integer, Integer?) -> result
+  end
+end

@@ -1,0 +1,9 @@
+module Udibo::OAuth2::Testing::Contracts
+  def self.rate_limit_store: () { () -> untyped } -> cases
+  def self.lockout_store: () { () -> untyped } -> cases
+  def self.mfa_store: () { () -> untyped } -> cases
+  def self.token_flow_store: () { () -> untyped } -> cases
+  def self.otp_store: (?one_active_code: bool) { () -> untyped } -> cases
+  def self.identity_user_store: () { () -> untyped } -> cases
+  def self.verify_newest?: (untyped) -> bool
+end

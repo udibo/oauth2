@@ -112,3 +112,20 @@ process for this implementation pending shared store support.
 The legacy format comparator follows the shared vectors, including foreign
 formats that encode an empty password. Application authentication must
 refuse empty passwords before calling that low-level comparator.
+
+### Account protection, MFA and mail
+
+| Decision | Reason |
+| --- | --- |
+| Return a user or nil for password sign-in and raise Identity::Error for expected service errors | The application can give unknown and incorrect credentials the same answer. Only an outer identity error carries an HTTP status. |
+| Take an elapsed clock separately from the account clock and pass seconds to the sleeper | Advancing an injected wall clock cannot bypass the failed sign-in floor. Ruby sleep takes fractional seconds. |
+| Use integer epoch milliseconds for lockout, OTP, token-flow and rate-limit records | The stores need exact boundary comparisons and portable conditional writes. A per-store mutex protects compound operations within a process. |
+| Offer MailService as a subclass of Service | Applications with no mail flows need only their password store. A mail-enabled application supplies delivery and can substitute durable stores. |
+| Commit the confirmation step and recovery digests together | A failed enrollment cannot leave the account active without backup codes. The active secret also guards step advancement during re-enrollment. |
+| Replace an email passcode on resend | An overlapping stale claim or delivery failure must leave its replacement intact. A historical test adapter exercises the additional multi-record contract cases. |
+| Keep the account store in conformance only | Uniqueness, password replacement and session revocation must use the application's transaction. The contract kit accepts a fixture adapter with session setup, snapshots and a precommit failure hook. |
+
+The identity test runs the shared sign-in, defaults, canonicalization, migration,
+floor, lockout, rate-limit, MFA, mail, sign-in link and sign-in code areas.
+External providers and passkeys are pending. The identity spec remains pending
+in VECTORS.md until all its rules run.
