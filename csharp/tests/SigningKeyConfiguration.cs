@@ -27,9 +27,15 @@ public sealed class SigningKeyConfiguration
         Assert.Equal(3, keys.PublicKeys.Length);
         Assert.Same(second, keys.Select());
         Assert.Same(rsa, keys.Select(SigningAlgorithm.RS256));
-        Assert.Throws<OAuth2Exception>(() => keys.Select(SigningAlgorithm.MLDsa65));
+        var conflicting = JsonNode.Parse(second.ExportPrivate().Expose())!.AsObject();
+        conflicting["kid"] = key.KeyId;
+        var reused = SigningKey.Import(new(conflicting.ToJsonString()));
+        Assert.Throws<ArgumentException>(() => new SigningKeys([key], [reused]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SigningKey.Generate((SigningAlgorithm)int.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => keys.Select((SigningAlgorithm)int.MaxValue));
         foreach (var alg in new[] { SigningAlgorithm.MLDsa44, SigningAlgorithm.MLDsa65, SigningAlgorithm.MLDsa87 })
         {
+            Assert.Throws<OAuth2Exception>(() => keys.Select(alg));
             if (!MLDsa.IsSupported) { Assert.Throws<PlatformNotSupportedException>(() => SigningKey.Generate(alg)); continue; }
             var ml = SigningKey.Generate(alg);
             Assert.Same(ml, new SigningKeys([ml]).Select(alg));
