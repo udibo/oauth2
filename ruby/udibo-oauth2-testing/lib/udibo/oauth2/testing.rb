@@ -44,3 +44,5 @@ module Udibo
     end
   end
 end
+
+require_relative "testing/contracts"

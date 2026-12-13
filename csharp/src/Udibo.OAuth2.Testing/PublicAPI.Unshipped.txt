@@ -292,3 +292,44 @@ static Udibo.OAuth2.Testing.Contracts.RotationContracts.Cases<TClient, TUser>(Sy
 ~static Udibo.OAuth2.Testing.Contracts.RotationFixture<TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.RotationFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.RotationFixture<TClient, TUser>? right) -> bool
 ~static Udibo.OAuth2.Testing.Contracts.RotationHandle<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.RotationHandle<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.RotationHandle<TClient, TUser>? right) -> bool
 ~static Udibo.OAuth2.Testing.Contracts.RotationHandle<TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.RotationHandle<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.RotationHandle<TClient, TUser>? right) -> bool
+Udibo.OAuth2.Testing.Contracts.ExchangeContracts
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Client.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Client.init -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Deconstruct(out Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService!, TStore!>! Primary, out System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService!, TStore!>!>!>! OpenHandle, out TClient! Client, out TUser! User, out System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.ExchangeFixture(Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService!, TStore!>! Primary, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService!, TStore!>!>!>! OpenHandle, TClient! Client, TUser! User, System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.OpenHandle.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService!, TStore!>!>!>!
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.OpenHandle.init -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Primary.get -> Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService!, TStore!>!
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Primary.init -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.User.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.User.init -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Close.get -> System.Func<System.Threading.Tasks.ValueTask>?
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Close.init -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Deconstruct(out TService! Service, out TStore! Store, out System.Func<System.Threading.Tasks.ValueTask>? Close) -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.ExchangeHandle(TService! Service, TStore! Store, System.Func<System.Threading.Tasks.ValueTask>? Close = null) -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Service.get -> TService!
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Service.init -> void
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Store.get -> TStore!
+Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Store.init -> void
+override Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.ToString() -> string!
+override Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.ExchangeContracts.Codes<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient!, TUser!, Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>!, Udibo.OAuth2.IAuthorizationCodeTokenStore<TClient!, TUser!>!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.ExchangeContracts.Devices<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient!, TUser!, Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!, Udibo.OAuth2.IDeviceCodeTokenStore<TClient!, TUser!>!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+~Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>!
+~Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.Equals(Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>? other) -> bool
+~Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>!
+~Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.Equals(Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? other) -> bool
+~static Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.operator !=(Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.operator ==(Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.operator !=(Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.operator ==(Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? right) -> bool
+Udibo.OAuth2.Testing.Contracts.ContractCase.SkipReason.get -> string?
