@@ -162,4 +162,21 @@ public sealed class CryptoVectors
             Assert.Throws<ArgumentException>(() => JwsKey.ImportPrivate(new(config.ToJsonString())));
         }
     }
+
+    [Fact]
+    public void CryptoProviderInteroperability()
+    {
+        // RFC 8032 section 7.1, test 1.
+        byte[] key = Convert.FromHexString("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
+        byte[] proof = Convert.FromHexString("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155" +
+            "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b");
+        Assert.True(CryptoProvider.VerifyEd25519(key, [], proof));
+        Assert.False(CryptoProvider.VerifyEd25519(key, [1], proof));
+        Assert.False(CryptoProvider.VerifyEd25519(key, [], proof[1..]));
+        Assert.False(CryptoProvider.VerifyEd25519(new byte[32], [], proof));
+        // RFC 4231 section 4.2.
+        byte[] mac = CryptoProvider.MacSha256(Enumerable.Repeat((byte)0x0b, 20).ToArray(), "Hi There"u8);
+        Assert.Equal("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7", Convert.ToHexStringLower(mac));
+        Assert.Throws<ArgumentException>(() => CryptoProvider.MacSha256([], []));
+    }
 }

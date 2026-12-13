@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0"/>
     <PackageVersion Include="YamlDotNet" Version="16.3.0"/>
     <PackageVersion Include="SharpFuzz" Version="2.3.0"/>
     <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.16"/>
