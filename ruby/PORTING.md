@@ -22,3 +22,18 @@ ML-DSA-87 keys, signed with a nil digest and verified with public keys
 reloaded from DER. Calling PKey#oid on the 65 key raised ArgumentError.
 Feature detection must exercise signing and verification. This probe does
 not establish JOSE support or enable an algorithm by default.
+
+## JOSE
+
+The signing set follows TypeScript's `server/signing-keys.ts`. ES256 and
+RS256 are portable. Requesting an ML-DSA algorithm explicitly imports its
+32-byte seed using PKCS#8 and verifies a signature against its public half.
+A missing provider rejects configuration. The resource profile additionally
+supports ES384, ES512, RS384, RS512 and the three RSA-PSS variants. The
+algorithm argument comes from trusted configuration. Generic JWT checks
+do not establish issuer, audience, subject or token use.
+
+Private JWK JSON and compact tokens use Secret. Public exports select only
+the required key fields and public metadata. RSA size is measured in bits.
+The OpenSSL adapter converts ECDSA integer pairs between DER and JOSE's
+fixed-width encoding.
